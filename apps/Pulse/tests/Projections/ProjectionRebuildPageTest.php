@@ -98,7 +98,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         $client->request('POST', '/services/orders/projections/totals/rebuild', ['confirm' => '1']);
         $redirect = (string) $client->getResponse()->headers->get('Location');
         parse_str((string) parse_url($redirect, PHP_URL_QUERY), $redirectQuery);
-        $this->orders->trackings = [$this->tracking('totals', 'done', batchesDone: 1, batchCount: 1, durationMs: 40, tracingId: (string) $redirectQuery['operation'])];
+        $this->orders->trackings = [$this->tracking('totals', 'done', batchesDone: 1, batchCount: 1, durationMs: 40, tracingId: (string) $redirectQuery['tracingId'])];
         $this->resetPulseState($client);
         $this->observe($client);
 

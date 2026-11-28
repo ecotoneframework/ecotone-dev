@@ -14,25 +14,25 @@ final readonly class ProjectionActionNotice
     private const CODES = [self::REQUESTED, self::NOT_CONFIRMED, self::UNKNOWN_PROJECTION, self::SEND_FAILED];
     private const QUERY_KEYS = [Rebuild::REBUILD => 'rebuild', Rebuild::BACKFILL => 'backfill'];
 
-    private const OPERATION_KEY = 'operation';
+    private const TRACING_ID_KEY = 'tracingId';
 
-    private function __construct(public string $action, public string $code, public string $projection, public ?string $requestTracingId)
+    private function __construct(public string $action, public string $code, public string $projection, public ?string $tracingId)
     {
     }
 
     public static function of(string $action, string $code, string $projection): self
     {
-        return new self($action, $code, $projection, null);
+        return new self(action: $action, code: $code, projection: $projection, tracingId: null);
     }
 
-    public static function requested(string $action, string $projection, string $requestTracingId): self
+    public static function requested(string $action, string $projection, string $tracingId): self
     {
-        return new self($action, self::REQUESTED, $projection, $requestTracingId);
+        return new self(action: $action, code: self::REQUESTED, projection: $projection, tracingId: $tracingId);
     }
 
     public function isRecordedBy(?Rebuild $rebuild): bool
     {
-        return $this->requestTracingId !== null && $rebuild !== null && $rebuild->tracingId === $this->requestTracingId;
+        return $this->tracingId !== null && $rebuild !== null && $rebuild->tracingId === $this->tracingId;
     }
 
     /**
@@ -46,9 +46,9 @@ final readonly class ProjectionActionNotice
         }
         foreach (self::QUERY_KEYS as $action => $key) {
             if (is_string($query[$key] ?? null) && in_array($query[$key], self::CODES, true)) {
-                $operation = $query[self::OPERATION_KEY] ?? null;
+                $tracingId = $query[self::TRACING_ID_KEY] ?? null;
 
-                return new self($action, $query[$key], $projection, is_string($operation) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $operation) === 1 ? $operation : null);
+                return new self(action: $action, code: $query[$key], projection: $projection, tracingId: is_string($tracingId) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $tracingId) === 1 ? $tracingId : null);
             }
         }
 
@@ -60,7 +60,7 @@ final readonly class ProjectionActionNotice
      */
     public function toQuery(): array
     {
-        return [self::QUERY_KEYS[$this->action] => $this->code, 'projection' => $this->projection, ...($this->requestTracingId === null ? [] : [self::OPERATION_KEY => $this->requestTracingId])];
+        return [self::QUERY_KEYS[$this->action] => $this->code, 'projection' => $this->projection, ...($this->tracingId === null ? [] : [self::TRACING_ID_KEY => $this->tracingId])];
     }
 
     public function isError(): bool

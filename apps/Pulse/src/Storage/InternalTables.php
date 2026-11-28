@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Storage;
 
+use Doctrine\DBAL\Connection;
+
 final readonly class InternalTables
 {
     public const SERVICE_RECORD = 'pulse_service_record';
@@ -24,5 +26,19 @@ final readonly class InternalTables
             'CREATE TABLE IF NOT EXISTS ' . self::QUERY_POINTER . ' (query_id TEXT NOT NULL PRIMARY KEY, service TEXT NOT NULL, tenant TEXT NOT NULL, query_key TEXT NOT NULL, expires_at INTEGER NOT NULL)',
             'CREATE TABLE IF NOT EXISTS ' . self::HEARTBEAT . ' (process TEXT NOT NULL PRIMARY KEY, beat_at INTEGER NOT NULL)',
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function missingOn(Connection $connection): array
+    {
+        $names = [self::SERVICE_RECORD, self::SERVICE_SECTION, self::QUERY_RECORD, self::QUERY_POINTER, self::HEARTBEAT];
+        $existing = $connection->fetchFirstColumn(
+            sprintf("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (%s)", implode(', ', array_fill(0, count($names), '?'))),
+            $names,
+        );
+
+        return array_values(array_diff($names, $existing));
     }
 }

@@ -87,18 +87,32 @@ final class DeadLetterActionController extends AbstractController
         }
         $this->awaiter->await($results);
 
-        return $this->back($byFilter && $failed === [] ? DeadLetterFilter::fromInput(new InputBag(['service' => $filter->service])) : $filter, $failed === []
+        return $this->back(self::filterAfterAction($filter, filterWasActedOn: $byFilter && $failed === []), $failed === []
             ? DeadLetterNotice::actionSent(
                 action: $replay ? 'replay' : 'delete',
                 services: array_keys($actions),
                 affected: $this->affectedBy(array_keys($actions)),
                 failure: $failureLabel,
                 targetChannel: $replay ? self::targetChannelOf($request->request->all()['targetChannel'] ?? '') : '',
-                replayedMessageIds: $replay && ! $byFilter && ! $byFailure ? array_slice(array_merge(...array_values($this->selectedIds($selected))), 0, DeadLetterNotice::REPLAYED_IDS_SHOWN) : [],
+                replayedMessageIds: $replay && ! $byFilter && ! $byFailure ? $this->replayedIdsShownIn($selected) : [],
                 replayTrace: $replayTrace,
                 replayNotTracedBy: $replayNotTracedBy,
             )
             : DeadLetterNotice::sendFailed($failed));
+    }
+
+    private static function filterAfterAction(DeadLetterFilter $filter, bool $filterWasActedOn): DeadLetterFilter
+    {
+        return $filterWasActedOn ? DeadLetterFilter::fromInput(new InputBag(['service' => $filter->service])) : $filter;
+    }
+
+    /**
+     * @param array<mixed> $selected
+     * @return list<string>
+     */
+    private function replayedIdsShownIn(array $selected): array
+    {
+        return array_slice(array_merge(...array_values($this->selectedIds($selected))), 0, DeadLetterNotice::REPLAYED_IDS_SHOWN);
     }
 
     private function storesTraces(string $service): bool

@@ -33,11 +33,11 @@ final class SetUpInternalStorageCommand extends Command
 
         $connection = $this->database->connection();
         $journalMode = $connection->fetchOne('PRAGMA journal_mode=WAL');
-        $tablesBefore = (int) $connection->fetchOne("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'");
+        $missingBefore = InternalTables::missingOn($connection);
         foreach (InternalTables::createStatements() as $statement) {
             $connection->executeStatement($statement);
         }
-        $created = (int) $connection->fetchOne("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'") - $tablesBefore;
+        $created = count($missingBefore) - count(InternalTables::missingOn($connection));
         $busyTimeout = $connection->fetchOne('PRAGMA busy_timeout');
         $output->writeln($created === 0
             ? sprintf('Pulse internal database at %s is already set up, nothing changed.', $this->settings->internalDatabasePath)

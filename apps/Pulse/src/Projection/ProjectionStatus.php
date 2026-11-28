@@ -75,7 +75,7 @@ final readonly class ProjectionStatus
             ProjectionState::Prepared => 'it is initialized but has not projected yet; Backfill projects the events stored so far.',
             ProjectionState::WaitingForFirstEvent => 'it sets itself up when its first event arrives.',
             ProjectionState::Unknown => sprintf('%s.', rtrim($this->unavailable ?? 'the service did not report its position', '.')),
-            ProjectionState::UpToDate => $this->upToDateExplanation(),
+            ProjectionState::UpToDate, ProjectionState::RebuildIncomplete => $this->upToDateExplanation(),
         };
     }
 

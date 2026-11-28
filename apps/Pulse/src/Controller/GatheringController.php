@@ -64,6 +64,20 @@ final class GatheringController extends AbstractController
             'refusals' => isset(GatheringActionRequester::ROUTING_KEYS[$action]) ? Refusals::of($rows, GatheringActionRequester::ROUTING_KEYS[$action]) : [],
             'actionStatus' => $request->query->getString('status'),
             'groupId' => $request->query->getString('groupId'),
+            'releasesRequested' => $this->releasesRequestedOf($request),
         ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function releasesRequestedOf(Request $request): array
+    {
+        $released = array_values(array_filter(array_map('strval', (array) ($request->query->all()['released'] ?? [])), static fn (string $groupId): bool => $groupId !== ''));
+        if ($request->query->getString('action') === 'release' && $request->query->getString('status') === 'requested') {
+            $released[] = $request->query->getString('groupId');
+        }
+
+        return array_values(array_unique($released));
     }
 }

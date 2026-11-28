@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Snapshot;
 
 use App\Settings\PulseSettings;
+use App\Settings\Transport;
 use Closure;
 use DateTimeImmutable;
 use Ecotone\Api\ExtensionObject\MediaType;
@@ -62,7 +63,17 @@ final readonly class SnapshotRequester
             $this->distributedBus->sendMessage($service, self::ROUTING_KEY, json_encode(['known' => (object) $this->store->digests($scope)], JSON_THROW_ON_ERROR), MediaType::APPLICATION_JSON, metadata: [MessageHeaders::TRACING_ID => $tracingId, ...$this->tenantMetadata->of($scope)], replyRoutingKey: SnapshotReceiver::ROUTING_KEY);
         } catch (DestinationDoesNotExistException $exception) {
             $this->logger->warning('Pulse did not send the snapshot request to service "{service}": {message}', ['service' => $service, 'message' => $exception->getMessage()]);
-            $failure = sprintf("Channel missing: '%s' does not exist on connection '%s', so nothing was sent. The service creates it when it starts consuming; Pulse asks again on the next view.", $exception->destination, $exception->connection);
+            $connection = $this->settings->connections[$this->settings->routes[$service]->connection ?? ''] ?? null;
+            $failure = $connection === null
+                ? sprintf("Channel missing: '%s' does not exist on connection '%s', so nothing was sent. The service creates it when it starts consuming; Pulse asks again on the next view.", $exception->destination, $exception->connection)
+                : sprintf(
+                    "Channel missing: %s '%s' does not exist on connection %s (%s), so nothing was sent. %s Pulse asks again on the next view.",
+                    $connection->transport->destinationKind(),
+                    $exception->destination,
+                    $connection->name,
+                    $connection->transport->brokerLabel(),
+                    $connection->transport === Transport::Kafka ? 'On Kafka a consumer does not create its topic: it exists once something produces to it or your topic tooling creates it.' : 'The service creates it when it starts consuming.',
+                );
             $this->store->update($scope, fn (ServiceRecord $record) => $record->channelMissing($exception->destination, $failure));
 
             return RequestResult::failed();

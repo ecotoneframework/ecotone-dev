@@ -24,11 +24,13 @@
                 <p class="verdict-meta" data-verdict-meta>
                     <span data-hub-status="{{ service.status.value }}">{{ service.status.value == 'channel_missing' ? 'Channel missing' : service.status.name }}</span>
                     · {% if service.hasSnapshot %}<span title="{{ service.lastSeenAt|date('Y-m-d H:i:s T') }}">last answer {{ service.ageSeconds }} s ago</span>{% else %}no answer yet{% endif %} {% include '_concept.html.twig' with {term: 'snapshot'} only %}
+                    {% set broker = pulse.brokerOf(service.service) %}{% if broker %}· <span data-hub-broker>{{ broker }}</span> {% endif %}
                     {% if service.hasSnapshot %}· <span data-hub-versions>Ecotone {{ service.ecotoneVersion ?? 'unknown' }} · PHP {{ service.snapshot.overview.phpVersion|default('unknown') }} · {{ service.snapshot.overview.framework|default('unknown framework') }} · {% if not service.snapshot.overview.licence.testing|default(false) %}licence expires {% endif %}{% include '_licence.html.twig' with {snapshot: service.snapshot} only %}</span>{% endif %}
                 </p>
             {% endblock %}
         {% endembed %}
-        {% if service.requestFailure %}<p class="drift" data-request-error>{{ service.requestFailure }}</p>{% endif %}
+        {% set channelBackNow = failing and service.status.value == 'channel_missing' and diagnosis.checks is not empty and diagnosis.checks|filter(check => check.status in ['warn', 'fail']) is empty %}
+        {% if service.requestFailure and not channelBackNow %}<p class="drift" data-request-error>{{ service.requestFailure }}</p>{% endif %}
         {% set refusing = focus ?? service %}
         {% if refusing.refusalOf('ecotone.pulse.snapshot') %}<p class="drift" role="alert" data-snapshot-refusal>{{ refusing.scope }} refused the snapshot request: {{ refusing.refusalOf('ecotone.pulse.snapshot') }}</p>{% endif %}
         {% if service.replyError %}<p class="drift" data-reply-error>Reply rejected: {{ service.replyError }}</p>{% endif %}
@@ -36,6 +38,15 @@
         {% if failing %}
             <section class="card" id="diagnose" data-diagnose-section>
                 <h2>Diagnose</h2>
+                {% set cause = diagnosis.checks|filter(check => check.status in ['warn', 'fail'])|first %}
+                {% if cause %}
+                    <p class="notice" data-diagnose-conclusion><b>Likely cause:</b> {{ cause.message }}. {{ cause.fix }}</p>
+                {% elseif service.status.value == 'channel_missing' and diagnosis.checks is not empty %}
+                    <p class="notice" data-diagnose-conclusion><b>The request channel {{ service.channel }} was missing when Pulse last asked, and the checks below find it now</b>: {{ service.service }} or the broker created it since. Pulse asks again within {{ pulse.refreshIntervalSeconds }} s, or ask now:</p>
+                    <form method="post" action="{{ path('services_refresh') }}" data-hub-refresh><input type="hidden" name="return" value="service"><input type="hidden" name="service" value="{{ service.service }}"><button type="submit" class="pri" data-await>Ask {{ service.service }} again</button></form>
+                {% elseif service.hasSnapshot %}
+                    <p class="notice" data-diagnose-conclusion><b>{{ service.service }} answered Pulse before</b> ({{ service.ageSeconds }} s ago), so it is set up for Pulse and the checks below find nothing wrong with the broker. A service that stops answering most often has its consumer of the request channel stopped: start it with <code>ecotone:run {{ service.channel }}</code> in {{ service.service }} and look at its logs.</p>
+                {% endif %}
                 {% if diagnosis.skipped %}<p class="muted" data-checks-skipped>The broker checks did not fit the time budget and were skipped. Run <code>bin/console pulse:doctor</code> in the container for the full result, or raise <code>PULSE_DOCTOR_BUDGET_SECONDS</code> (default 8).</p>{% endif %}
                 <ul data-checks>
                     {% for check in diagnosis.checks %}
@@ -51,8 +62,16 @@
                         <li>Both must reach the same broker as <code>PULSE_TRANSPORT_DSN</code>.</li>
                     </ul>
                 </details>
-                <h3>Connect {{ service.service }}</h3>
-                {% include 'connect/_snippets.html.twig' with {snippets: snippets, servicesEntry: servicesEntry} only %}
+                {% set framework = service.hasSnapshot ? (service.snapshot.overview.framework|default('')) : '' %}
+                {% if service.hasSnapshot %}
+                    <details data-setup-guide data-disclosure="hub.{{ service.service }}.setup-guide">
+                        <summary>Set-up guide for {{ service.service }} · only needed when its Pulse configuration changed</summary>
+                        {% include 'connect/_snippets.html.twig' with {snippets: snippets, servicesEntry: servicesEntry, selected: framework in snippets|keys ? framework : null} only %}
+                    </details>
+                {% else %}
+                    <h3>Connect {{ service.service }}</h3>
+                    {% include 'connect/_snippets.html.twig' with {snippets: snippets, servicesEntry: servicesEntry} only %}
+                {% endif %}
             </section>
         {% endif %}
 
@@ -68,7 +87,7 @@
     {% if service.hasSnapshot %}
         <div class="tiles summary-tiles">
             {% for tile in summaryTiles %}
-                <div class="tile-slot" {{ {channels: 'data-hub-channel-summary', 'dead-letters': 'data-hub-dead-letters', projections: 'data-hub-projections', traces: 'data-hub-flow-types'}[tile.kind] }}>
+                <div class="tile-slot" {{ {channels: 'data-hub-channel-summary', 'dead-letters': 'data-hub-dead-letters', projections: 'data-hub-projections', traces: 'data-hub-flow-types', setup: 'data-hub-setup-tile'}[tile.kind] }}>
                     {% include '_tile.html.twig' with {kind: tile.kind, href: tile.href, label: tile.label, count: tile.count, noun: tile.noun, state: tile.state, status: tile.status, detail: tile.detail, concept: tile.concept} only %}
                 </div>
             {% endfor %}

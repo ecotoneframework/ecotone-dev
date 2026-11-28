@@ -74,6 +74,55 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
 
         self::assertCount(0, $page->filter('[data-notice-error]'));
         self::assertStringContainsString('Rebuild of totals requested', $page->filter('[data-notice]')->text());
+        self::assertStringContainsString('It starts when a consumer of rebuild_channel takes its first batch', $page->filter('[data-notice]')->text());
+        self::assertSame('/services/orders/gathering', $page->filter('[data-notice] a[data-notice-gathering]')->attr('href'));
+    }
+
+    public function test_a_requested_rebuild_shows_in_its_projection_row_until_the_service_records_it(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $this->observe($client);
+
+        $client->request('POST', '/services/orders/projections/totals/rebuild', ['confirm' => '1']);
+        $page = $client->followRedirect();
+
+        self::assertSame('Rebuild requested, waiting for a consumer of rebuild_channel', $page->filter('tr[data-projection="totals"] [data-operation-requested]')->text());
+    }
+
+    public function test_a_requested_rebuild_stops_showing_as_requested_once_the_service_reports_that_run(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $this->observe($client);
+        $client->request('POST', '/services/orders/projections/totals/rebuild', ['confirm' => '1']);
+        $redirect = (string) $client->getResponse()->headers->get('Location');
+        parse_str((string) parse_url($redirect, PHP_URL_QUERY), $redirectQuery);
+        $this->orders->trackings = [$this->tracking('totals', 'done', batchesDone: 1, batchCount: 1, durationMs: 40, tracingId: (string) $redirectQuery['operation'])];
+        $this->resetPulseState($client);
+        $this->observe($client);
+
+        $page = $client->request('GET', $redirect);
+
+        self::assertCount(0, $page->filter('tr[data-projection="totals"] [data-operation-requested]'));
+        self::assertSame('done', $page->filter('tr[data-projection="totals"] [data-rebuild-state]')->attr('data-rebuild-state'));
+    }
+
+    public function test_every_rebuild_whose_batches_wait_in_an_open_gathering_group_shows_in_its_row(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals'), $this->projection('per_ticket'), $this->projection('summary')];
+        $this->orders->gatheringGroups = [
+            ['groupId' => 'one', 'endpointId' => 'totals.rebuild', 'state' => 'open'],
+            ['groupId' => 'two', 'endpointId' => 'per_ticket.rebuild', 'state' => 'open'],
+            ['groupId' => 'three', 'endpointId' => 'summary.rebuild', 'state' => 'released'],
+        ];
+
+        $page = $this->observe($client);
+
+        self::assertSame('Rebuild waiting: its batches wait as an open group in Gathering, for a consumer of rebuild_channel', $page->filter('tr[data-projection="totals"] [data-operation-requested]')->text());
+        self::assertSame('Rebuild waiting: its batches wait as an open group in Gathering, for a consumer of rebuild_channel', $page->filter('tr[data-projection="per_ticket"] [data-operation-requested]')->text());
+        self::assertCount(0, $page->filter('tr[data-projection="summary"] [data-operation-requested]'));
     }
 
     public function test_tracked_operations_the_service_refused_to_list_say_so_instead_of_showing_none(): void
@@ -305,7 +354,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         self::assertSame('2 projections · positions up to date · 1 rebuild waiting for replay', $crawler->filter('[data-projections-quiet] [data-summary-state]')->first()->text());
     }
 
-    public function test_an_up_to_date_projection_whose_latest_rebuild_was_discarded_says_which_batches_it_did_not_project(): void
+    public function test_a_projection_whose_latest_rebuild_was_discarded_needs_attention_and_says_which_batches_it_did_not_project(): void
     {
         $client = $this->pulseWithOrders();
         $this->orders->projections = [$this->projection('per_ticket', partitioned: true)];
@@ -313,11 +362,13 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
 
         $crawler = $this->observe($client);
 
-        self::assertSame('Event positions are caught up; the latest rebuild was discarded with batches 8, 9 not projected.', $crawler->filter('tr[data-projection="per_ticket"] [data-projection-reason]')->text());
-        self::assertSame('1 projection · positions up to date · 1 rebuild discarded', $crawler->filter('[data-projections-quiet] [data-summary-state]')->first()->text());
+        self::assertSame('Event positions are caught up; the latest rebuild was discarded with batches 8, 9 not projected, so their rows may be missing until a new rebuild projects them.', $crawler->filter('tr[data-projection="per_ticket"] [data-projection-reason]')->text());
+        self::assertCount(1, $crawler->filter('[data-projections-attention] tr[data-projection="per_ticket"]'));
+        self::assertSame('warning', $crawler->filter('[data-verdict]')->attr('data-verdict'));
+        self::assertStringContainsString('Rebuild incomplete', $crawler->filter('tr[data-projection="per_ticket"]')->text());
     }
 
-    public function test_an_up_to_date_projection_whose_latest_backfill_was_released_by_hand_says_which_batches_it_did_not_project(): void
+    public function test_a_projection_whose_latest_backfill_was_released_by_hand_needs_attention_and_says_which_batches_it_did_not_project(): void
     {
         $client = $this->pulseWithOrders();
         $this->orders->projections = [$this->projection('per_ticket', partitioned: true, backfillChannel: 'backfill_channel')];
@@ -325,8 +376,8 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
 
         $crawler = $this->observe($client);
 
-        self::assertSame('Event positions are caught up; the latest backfill was released by hand with batch 3 not projected.', $crawler->filter('tr[data-projection="per_ticket"] [data-projection-reason]')->text());
-        self::assertSame('1 projection · positions up to date · 1 backfill released by hand', $crawler->filter('[data-projections-quiet] [data-summary-state]')->first()->text());
+        self::assertSame('Event positions are caught up; the latest backfill was released by hand with batch 3 not projected, so their rows may be missing until a new backfill projects them.', $crawler->filter('tr[data-projection="per_ticket"] [data-projection-reason]')->text());
+        self::assertCount(1, $crawler->filter('[data-projections-attention] tr[data-projection="per_ticket"]'));
     }
 
     public function test_rebuild_and_backfill_name_their_projection_with_what_they_affect_and_explain_what_they_do(): void
@@ -730,6 +781,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
             public array $trackings = [];
             public array $rebuildRequests = [];
             public array $actionRequests = [];
+            public array $gatheringGroups = [];
             public ?string $trackingsSince = null;
             public ?string $trackingsRefusal = null;
 
@@ -782,6 +834,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
                     'channels' => [],
                     'deadLetters' => ['total' => 0, 'groups' => [], 'recent' => []],
                     'projections' => $this->projections,
+                    ...($this->gatheringGroups === [] ? [] : ['gathering' => ['groups' => $this->gatheringGroups]]),
                 ], JSON_THROW_ON_ERROR);
             }
         };

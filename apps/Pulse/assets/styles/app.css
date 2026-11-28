@@ -82,6 +82,7 @@ button:hover,.btn:hover{border-color:var(--accent);box-shadow:0 0 10px var(--glo
 button:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;border-color:var(--line)}
 button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+[data-confirm-delete] button.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
 button.danger:hover{border-color:var(--bad);box-shadow:0 0 10px color-mix(in srgb,var(--bad) 35%,transparent)}
 button[aria-busy=true]{opacity:.7;cursor:progress}
 button[aria-busy=true]:after{content:"";display:inline-block;width:.8em;height:.8em;margin-left:.5em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-.1em}
@@ -502,3 +503,10 @@ button.dn-step-ref{border:0;cursor:pointer;font-family:inherit}
 button.link{background:none;border:0;padding:0;color:var(--accent);font:inherit;font-family:var(--mono);font-size:.88rem;cursor:pointer;text-decoration:underline;text-align:left}
 .da-hub.da-added,.da-hub.da-removed,.da-hub.da-changed,.da-label.da-hub.da-added,.da-label.da-hub.da-removed,.da-label.da-hub.da-changed{opacity:1}
 .nowrap{white-space:nowrap}
+
+[data-group-state],[data-group-opened],[data-group-deadline],[data-group-closed]{white-space:nowrap}
+.group-key{display:inline-block;max-width:16ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:nowrap}
+.group-cell{font-weight:normal;min-width:18ch}
+.graph-view,[data-focus]{scroll-margin-top:72px}
+.trace-shortcuts{margin-block:.25rem .75rem}
+[data-confirm-selection]{padding-left:1.2em}

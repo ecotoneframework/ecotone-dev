@@ -59,7 +59,7 @@ final class ProjectionActionController extends AbstractController
         $result = $this->requester->send($scope, $action, $projection);
         $this->awaiter->await([$result]);
 
-        return $this->back($scope, ProjectionActionNotice::of($action, $result->failed ? ProjectionActionNotice::SEND_FAILED : ProjectionActionNotice::REQUESTED, $projection));
+        return $this->back($scope, $result->failed || $result->tracingId === null ? ProjectionActionNotice::of($action, $result->failed ? ProjectionActionNotice::SEND_FAILED : ProjectionActionNotice::REQUESTED, $projection) : ProjectionActionNotice::requested($action, $projection, $result->tracingId));
     }
 
     private function back(ServiceScope $scope, ProjectionActionNotice $notice): RedirectResponse

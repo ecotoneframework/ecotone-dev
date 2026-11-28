@@ -50,9 +50,12 @@ final class ServiceConsumersTest extends ReleasingWebTestCase
         ]);
 
         $row = $crawler->filter('[data-hub-channels] tr[data-channel="orders_async"]');
-        self::assertSame('1 declared · running count not reported', $row->filter('[data-consumers]')->text());
-        self::assertSame('2 handlers on this channel', $row->filter('details summary')->text());
-        self::assertSame('2 · 1 polling, 1 inbound', $crawler->filter('[data-hub-consumers] h2 [data-summary-state]')->text());
+        self::assertSame('1 declared · running not reported', $row->filter('[data-consumers]')->text());
+        self::assertSame('async', $row->filter('[data-channel-kind]')->text());
+        self::assertSame('1 channel · none stuck.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('orders_async: its transport does not report queue size, which is normal and not a fault', $crawler->filter('[data-verdict-meta]')->text());
+        self::assertSame('2 message → handler routes on this channel', $row->filter('details summary')->text());
+        self::assertSame('2 · 1 polling, 1 inbound (listed last)', $crawler->filter('[data-hub-consumers] h2 [data-summary-state]')->text());
         self::assertSame('2 handlers it runs', $crawler->filter('[data-consumer="orders_async"] details summary')->text());
     }
 

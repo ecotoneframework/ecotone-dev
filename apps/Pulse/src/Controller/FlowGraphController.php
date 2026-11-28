@@ -28,6 +28,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class FlowGraphController extends AbstractController
 {
+    private const NEAREST_STEPS = 5;
+
     private const OVERVIEW_ABOVE_SERVICES = 6;
 
     public function __construct(
@@ -53,7 +55,8 @@ final class FlowGraphController extends AbstractController
         $crossed = $highlight === null ? [] : array_values(array_intersect($available, $highlight->services));
         $narrowedByTrace = $requested === [] && $crossed !== [];
         $view = $this->oneOf($request, 'view');
-        $focus = $this->focusOf($flows, $this->oneOf($request, 'focus'));
+        $wholePath = $this->oneOf($request, 'path') === 'whole';
+        $focus = $this->focusOf($flows, $this->oneOf($request, 'focus'), $wholePath);
         if ($focus !== null && $this->listOf($request, 'services') !== []) {
             throw MalformedFlowParameter::focusOverriding($this->oneOf($request, 'focus'), 'services[]', 'services[]', 'the services');
         }
@@ -122,6 +125,10 @@ final class FlowGraphController extends AbstractController
                 'service' => $focus->service,
                 'node' => $focus->node->id,
                 'clearUrl' => $this->generateUrl('flow_graph', $carried),
+                'wholePath' => $wholePath,
+                'depth' => self::NEAREST_STEPS,
+                'wholePathUrl' => $this->generateUrl('flow_graph', ['focus' => $focus->service . ':' . $focus->node->id, 'path' => 'whole', ...$carried]),
+                'nearestStepsUrl' => $this->focusUrl($focus->service, $focus->node->id, $carried),
                 'upstream' => $this->stepsOf($focus->upstream, $carried),
                 'downstream' => $this->stepsOf($focus->downstream, $carried),
             ],
@@ -148,7 +155,7 @@ final class FlowGraphController extends AbstractController
     /**
      * @param list<ServiceFlow> $flows
      */
-    private function focusOf(array $flows, string $requested): ?FlowFocus
+    private function focusOf(array $flows, string $requested, bool $wholePath): ?FlowFocus
     {
         if ($requested === '') {
             return null;
@@ -158,7 +165,7 @@ final class FlowGraphController extends AbstractController
             throw MalformedFlowParameter::focusWithoutServiceAndNode($requested);
         }
 
-        return FlowFocus::of($flows, $service, $nodeId);
+        return $wholePath ? FlowFocus::of($flows, $service, $nodeId) : FlowFocus::neighbourhood($flows, $service, $nodeId, self::NEAREST_STEPS);
     }
 
     /**

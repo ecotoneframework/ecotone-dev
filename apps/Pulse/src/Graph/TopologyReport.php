@@ -160,7 +160,7 @@ final readonly class TopologyReport
             return $ids[$service];
         };
         foreach ($this->commandRoutes as $route) {
-            $edge = new DiagramEdge($nodeOf($route['from']), $nodeOf($route['to']), DiagramEdge::SOLID, 'commands via ' . $route['channel']);
+            $edge = new DiagramEdge($nodeOf($route['from']), $nodeOf($route['to']), DiagramEdge::SOLID, 'commands over channel ' . $route['channel']);
             $edges[$edge->key()] = $edge;
         }
 
@@ -170,7 +170,7 @@ final readonly class TopologyReport
             if ($subscriber === null || $subscriber === $subscription['service'] || ! $publisherPermitted) {
                 continue;
             }
-            $edge = new DiagramEdge($nodeOf($subscription['service']), $nodeOf($subscriber), DiagramEdge::DASHED, 'events ' . implode(', ', $subscription['keys']));
+            $edge = new DiagramEdge($nodeOf($subscription['service']), $nodeOf($subscriber), DiagramEdge::DASHED, 'events matching ' . implode(', ', $subscription['keys']));
             $edges[$edge->key()] = $edge;
         }
 

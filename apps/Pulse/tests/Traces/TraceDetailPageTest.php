@@ -314,6 +314,43 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertSame(['/', '/services', '/services/orders', '/traces?service=orders', '/traces/orders/order.invoice'], $crumbs->filter('a')->each(static fn (Crawler $link): string => (string) $link->attr('href')));
     }
 
+    public function test_a_trace_opened_from_the_runs_of_a_flow_type_keeps_that_flow_type_in_its_breadcrumbs(): void
+    {
+        $client = $this->pulseWithAllServices();
+        $this->tracedServices['orders']->sendCommandWithRouting('order.place', ['orderId' => 7], metadata: $this->inTrace('55555555555555555555555555555555'));
+        $this->heard($client);
+        $this->traceView($client, self::INVOICED);
+
+        $crawler = $client->request('GET', '/traces/trace/' . self::INVOICED . '?service=orders&flowType=order.place');
+
+        $crumbs = $crawler->filter('nav[aria-label="Breadcrumb"] li');
+        self::assertSame(['Home', 'Services', 'orders', 'Traces', 'order.place', 'Trace 22222222…'], $crumbs->each(static fn (Crawler $crumb): string => trim($crumb->text())));
+        self::assertSame('/traces/orders/order.place', $crumbs->filter('a')->last()->attr('href'));
+    }
+
+    public function test_a_trace_opened_with_a_flow_type_its_service_does_not_track_keeps_the_flow_type_of_its_first_step(): void
+    {
+        $client = $this->pulseWithAllServices();
+        $this->traceView($client, self::INVOICED);
+
+        $crawler = $client->request('GET', '/traces/trace/' . self::INVOICED . '?service=orders&flowType=unknown.flow');
+
+        self::assertSame('order.invoice', trim($crawler->filter('nav[aria-label="Breadcrumb"] li')->eq(4)->text()));
+    }
+
+    public function test_a_trace_with_several_entries_is_named_after_the_entry_that_failed(): void
+    {
+        $client = $this->pulseWithAllServices();
+        $this->tracedServices['orders']->sendCommandWithRouting('order.place', ['orderId' => 8], metadata: $this->inTrace('66666666666666666666666666666666'));
+        $this->tracedServices['orders']->sendCommandWithRouting('order.explode', ['orderId' => 8], metadata: $this->inTrace('66666666666666666666666666666666'));
+        $this->consume('orders', 'orders_async');
+        $this->heard($client);
+
+        $crawler = $this->traceView($client, '66666666666666666666666666666666');
+
+        self::assertSame('order.explode', trim($crawler->filter('nav[aria-label="Breadcrumb"] li')->eq(4)->text()));
+    }
+
     public function test_a_trace_nobody_stored_has_breadcrumbs_to_the_traces_page_only(): void
     {
         $client = $this->pulseWithAllServices();

@@ -38,7 +38,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/topology');
 
-        self::assertTrue(Diagram::fromPage($crawler)->hasEdge('', 'orders', 'commands via ' . $this->serviceChannels['billing'], '', 'billing', Diagram::SOLID));
+        self::assertTrue(Diagram::fromPage($crawler)->hasEdge('', 'orders', 'commands over channel ' . $this->serviceChannels['billing'], '', 'billing', Diagram::SOLID));
     }
 
     public function test_a_consistent_topology_has_no_mismatches(): void
@@ -82,7 +82,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         self::assertSame(array_keys($diagram->nodes), preg_grep('/^t\d+$/', array_keys($diagram->nodes)));
         self::assertSame([], $diagram->services);
         foreach (['a-b', 'a_b', 'end'] as $target) {
-            self::assertTrue($diagram->hasEdge('', 'orders', 'commands via ' . $this->serviceChannels[$target], '', $target, Diagram::SOLID));
+            self::assertTrue($diagram->hasEdge('', 'orders', 'commands over channel ' . $this->serviceChannels[$target], '', $target, Diagram::SOLID));
         }
     }
 

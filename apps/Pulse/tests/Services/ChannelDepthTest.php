@@ -37,7 +37,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         self::assertSame(['invoices' => ['600', 'warning'], 'emails' => ['1,500', 'warning'], 'bulk' => ['6,000', 'critical'], 'small' => ['5', 'ok']], $rows);
     }
 
-    public function test_the_consumers_column_counts_consumers_where_the_broker_reports_them_and_says_in_flight_where_it_does_not(): void
+    public function test_the_consumers_column_counts_consumers_where_the_broker_reports_them_and_says_not_reported_where_it_does_not(): void
     {
         $this->configurePulseWithServices('orders');
         $client = $this->clientAnswering($this->channels());
@@ -45,9 +45,26 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/services/orders/channels');
 
         self::assertSame('2', $crawler->filter('tr[data-channel="invoices"] [data-consumers]')->text());
-        self::assertSame('7 in flight', $crawler->filter('tr[data-channel="emails"] [data-consumers]')->text());
+        self::assertSame('–', $crawler->filter('tr[data-channel="emails"] [data-consumers]')->text());
         self::assertSame('–', $crawler->filter('tr[data-channel="small"] [data-consumers]')->text());
         self::assertSame('3', $crawler->filter('tr[data-channel="emails"] [data-delayed]')->text());
+    }
+
+    public function test_each_channel_names_its_broker_and_the_page_says_which_numbers_each_broker_does_not_report(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->clientAnswering([
+            ['name' => 'parcels', 'kind' => 'async', 'transport' => 'kafka', 'ready' => 4, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+            ['name' => 'invoices', 'kind' => 'async', 'transport' => 'amqp', 'ready' => 1, 'delayed' => null, 'inFlight' => null, 'consumers' => 2, 'probeError' => null],
+            ['name' => 'local', 'kind' => 'queue', 'transport' => null, 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+        ]);
+
+        $crawler = $client->request('GET', '/services/orders/channels');
+
+        self::assertSame('Kafka', $crawler->filter('tr[data-channel="parcels"] [data-channel-transport]')->text());
+        self::assertSame('RabbitMQ', $crawler->filter('tr[data-channel="invoices"] [data-channel-transport]')->text());
+        self::assertSame('in memory', $crawler->filter('tr[data-channel="local"] [data-channel-transport]')->text());
+        self::assertSame(["Kafka reports waiting (the consumer group's lag); not scheduled, being handled or running consumers.", 'RabbitMQ reports waiting and running consumers; not scheduled or being handled.'], $crawler->filter('[data-broker-reports] li')->each(static fn ($item): string => $item->text()));
     }
 
     public function test_a_channel_that_could_not_be_measured_shows_why(): void

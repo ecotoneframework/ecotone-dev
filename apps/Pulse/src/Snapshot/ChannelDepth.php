@@ -24,6 +24,7 @@ final readonly class ChannelDepth
         public array $handlers = [],
         public ?bool $setUp = null,
         public ?int $notDrainingSeconds = null,
+        public ?string $transport = null,
     ) {
     }
 
@@ -57,10 +58,56 @@ final readonly class ChannelDepth
                 is_array($channel['handlers'] ?? null) ? array_values(array_filter($channel['handlers'], is_string(...))) : [],
                 is_bool($channel['setUp'] ?? null) ? $channel['setUp'] : null,
                 self::notDrainingSeconds($snapshot, $channel['name'], $ready, $stalledAfterSeconds),
+                is_string($channel['transport'] ?? null) ? $channel['transport'] : null,
             );
         }
 
         return $depths;
+    }
+
+    private const TRANSPORT_LABELS = ['amqp' => 'RabbitMQ', 'redis' => 'Redis', 'kafka' => 'Kafka', 'sqs' => 'Amazon SQS', 'dbal' => 'the database'];
+
+    public function transportLabel(): string
+    {
+        return $this->transport === null ? 'in memory' : (self::TRANSPORT_LABELS[$this->transport] ?? $this->transport);
+    }
+
+    /**
+     * @param list<self> $depths
+     * @return list<string>
+     */
+    public static function unreportedByTransport(array $depths): array
+    {
+        $byTransport = [];
+        foreach ($depths as $depth) {
+            if ($depth->transport !== null && $depth->probeError === null) {
+                $byTransport[$depth->transport][] = $depth;
+            }
+        }
+        $sentences = [];
+        foreach ($byTransport as $channels) {
+            $reported = [];
+            $unreported = [];
+            $waiting = $channels[0]->transport === 'kafka' ? "waiting (the consumer group's lag)" : 'waiting';
+            foreach ([$waiting => 'ready', 'scheduled' => 'delayed', 'being handled' => 'inFlight', 'running consumers' => 'consumers'] as $label => $count) {
+                if (array_filter($channels, static fn (self $depth): bool => $depth->{$count} !== null) === []) {
+                    $unreported[] = $label;
+                } else {
+                    $reported[] = $label;
+                }
+            }
+            $sentences[] = sprintf('%s reports %s%s.', ucfirst($channels[0]->transportLabel()), $reported === [] ? 'nothing' : self::listed($reported, 'and'), $unreported === [] ? '' : '; not ' . self::listed($unreported, 'or'));
+        }
+
+        return $sentences;
+    }
+
+    /**
+     * @param non-empty-list<string> $items
+     */
+    private static function listed(array $items, string $conjunction): string
+    {
+        return count($items) === 1 ? $items[0] : implode(', ', array_slice($items, 0, -1)) . ' ' . $conjunction . ' ' . $items[count($items) - 1];
     }
 
     public function needsAttention(): bool

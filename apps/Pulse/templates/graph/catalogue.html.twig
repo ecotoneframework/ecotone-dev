@@ -46,6 +46,7 @@
             {% for chip in summary.kinds %}
                 <a class="chip" href="{{ path('catalogue', catalogueBase|merge(chip.kind ? {kind: chip.kind} : {})) }}" data-catalogue-kind-filter="{{ chip.kind }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }} · {{ chip.count }}</a>
             {% endfor %}
+            <span class="muted" data-catalogue-kinds-note>Counts are the rows below: a message two services use is listed once in each, so they can add up to more than the message types above.</span>
         </nav>
     {% endif %}
 

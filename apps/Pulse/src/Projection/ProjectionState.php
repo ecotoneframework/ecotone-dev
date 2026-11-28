@@ -17,6 +17,7 @@ enum ProjectionState: string
     case WaitingForFirstEvent = 'waiting_for_first_event';
     case Prepared = 'prepared';
     case Failed = 'failed';
+    case RebuildIncomplete = 'rebuild_incomplete';
     case Unknown = 'unknown';
 
     public function label(): string
@@ -31,6 +32,7 @@ enum ProjectionState: string
             self::WaitingForFirstEvent => 'Waiting for its first event',
             self::Prepared => 'Kicked off, waiting for its first run',
             self::Failed => 'Failed',
+            self::RebuildIncomplete => 'Rebuild incomplete',
             self::Unknown => 'Unknown',
         };
     }
@@ -39,7 +41,7 @@ enum ProjectionState: string
     {
         return match ($this) {
             self::Failed => Status::Critical,
-            self::Stalled, self::CatchingUp, self::NotInitialized => Status::Warning,
+            self::Stalled, self::CatchingUp, self::NotInitialized, self::RebuildIncomplete => Status::Warning,
             self::Rebuilding, self::Backfilling, self::Prepared => Status::Info,
             self::Unknown => Status::Unknown,
             self::UpToDate, self::WaitingForFirstEvent => Status::Ok,
@@ -52,7 +54,7 @@ enum ProjectionState: string
             self::Failed => 0,
             self::Stalled => 1,
             self::Unknown => 2,
-            self::CatchingUp => 3,
+            self::CatchingUp, self::RebuildIncomplete => 3,
             self::Rebuilding, self::Backfilling => 4,
             self::NotInitialized => 5,
             self::Prepared => 6,
@@ -73,6 +75,7 @@ enum ProjectionState: string
             self::WaitingForFirstEvent => 'waiting for a first event',
             self::Prepared => 'kicked off, not run yet',
             self::Failed => 'failed',
+            self::RebuildIncomplete => 'with an incomplete rebuild',
             self::Unknown => 'unknown',
         };
     }
@@ -89,6 +92,7 @@ enum ProjectionState: string
             self::WaitingForFirstEvent => 'is waiting for its first event',
             self::Prepared => 'is kicked off and has not run yet',
             self::Failed => 'failed',
+            self::RebuildIncomplete => 'has batches its latest rebuild or backfill did not project',
             self::Unknown => 'could not be read',
         };
     }

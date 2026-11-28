@@ -9,6 +9,7 @@ use App\Tests\Support\ReleasingWebTestCase;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -204,6 +205,18 @@ final class PeriodicRefreshTest extends ReleasingWebTestCase
         }
 
         self::fail();
+    }
+
+    public function test_a_verbose_refresh_says_how_many_services_it_asked_and_that_it_runs_until_stopped(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseClient();
+
+        $command = new CommandTester((new Application($client->getKernel()))->find('pulse:refresh'));
+        $command->execute(['--ticks' => 1], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]);
+
+        self::assertStringContainsString('asked 2 of 2 services and tenants for a snapshot', $command->getDisplay());
+        self::assertStringContainsString('runs until stopped', $command->getDisplay());
     }
 
     private function refreshTick(KernelBrowser $client, int $ticks = 1): void

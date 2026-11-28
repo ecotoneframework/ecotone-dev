@@ -140,6 +140,28 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         self::assertCount(2, $byException->filter('[data-dead-letter][data-service="orders"]'));
     }
 
+    public function test_an_exception_class_typed_as_its_short_name_filters_by_the_class_the_failed_messages_carry(): void
+    {
+        $client = $this->pulseWithFailures();
+        $this->freshView($client, '/dead-letters');
+
+        $client->request('GET', '/dead-letters?exceptionClass=runtimeexception');
+
+        self::assertResponseRedirects('/dead-letters?exceptionClass=RuntimeException');
+        $crawler = $client->followRedirect();
+        self::assertContains('RuntimeException', $crawler->filter('datalist#known-exceptions option')->each(static fn (Crawler $option): string => (string) $option->attr('value')));
+    }
+
+    public function test_actions_on_a_filter_that_matches_no_stored_failed_message_are_disabled(): void
+    {
+        $client = $this->pulseWithFailures();
+
+        $crawler = $this->freshView($client, '/dead-letters?exceptionClass=NoSuchException');
+
+        self::assertNotNull($crawler->filter('[data-filter-action-form] button[value="replay"]')->attr('disabled'));
+        self::assertNotNull($crawler->filter('[data-filter-action-form] button[value="delete"]')->attr('disabled'));
+    }
+
     public function test_the_list_can_be_filtered_by_failure_time(): void
     {
         $client = $this->pulseWithFailures();
@@ -246,6 +268,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         self::assertCount(1, $messages);
         self::assertNull($messages->attr('open'));
         self::assertStringContainsString('Messages in this failure group · 2 of 2 listed', $messages->filter('summary')->text());
+        self::assertSame('2 in the last 15 minutes', $crawler->filter('[data-group][data-message-name="order.place"] [data-group-recent]')->text());
     }
 
     public function test_the_messages_of_a_failure_open_once_the_list_is_narrowed_to_that_failure(): void
@@ -359,7 +382,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         $byName = $client->request('GET', '/dead-letters?messageName=order.place');
         $byTime = $client->request('GET', '/dead-letters?messageName=order.place&failedFrom=2000-01-01T00:00:00');
 
-        self::assertStringContainsString('all 2 stored failed messages matching this filter', $byName->filter('details[data-filter-actions] > summary')->text());
+        self::assertStringContainsString('the 2 stored failed messages matching this filter', $byName->filter('details[data-filter-actions] > summary')->text());
         self::assertSame('Delete 2 matching failed messages', trim($byName->filter('[data-filter-action-form] button[value="delete"]')->text()));
         self::assertStringContainsString('every stored failed message matching this filter', $byTime->filter('details[data-filter-actions] > summary')->text());
     }

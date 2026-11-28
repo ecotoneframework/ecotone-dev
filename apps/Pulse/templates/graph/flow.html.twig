@@ -102,6 +102,11 @@
         <section class="card focus" data-focus aria-labelledby="focus-heading">
             <h2 id="focus-heading">Following {{ focus.label }} <span class="muted">in {{ focus.service }}</span></h2>
             <p class="muted">Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there. Click a node, or a step listed under the graph, to re-centre on it, or <a href="{{ focus.clearUrl }}" data-focus-clear>show everything</a>. </p>
+            {% if focus.wholePath %}
+                <p data-focus-depth>Showing the whole path through {{ focus.label }}. <a class="btn" href="{{ focus.nearestStepsUrl }}" data-focus-nearest-steps>Show only the nearest steps</a></p>
+            {% else %}
+                <p data-focus-depth>Showing the steps up to {{ focus.depth }} away from {{ focus.label }}, before and after it. <a class="btn" href="{{ focus.wholePathUrl }}" data-focus-whole-path>Show the whole path</a></p>
+            {% endif %}
             <p><a class="btn" href="{{ path('catalogue_node', {service: focus.service, id: focus.node}) }}" data-focus-page>Open the page of {{ focus.label }}</a></p>
         </section>
     {% endif %}
@@ -124,8 +129,11 @@
         <p class="muted graph-view">
             {% if overview %}<span data-flow-overview>Service overview: one node per service, arrows are distributed commands, events and messages.</span> Click a service to see its flow, or <a href="{{ detailUrl }}">show every service in detail</a>.
             {% elseif services|length > 1 %}<a href="{{ overviewUrl }}">Show the service overview</a>{% endif %}
-            {% if not overview %}{% if services|length > 1 %} · {% endif %}{% if not focus %}Click a node to follow it: only what led to it and everything it causes stays drawn. {% endif %}{% if foldChannels %}<a href="{{ foldUrl }}" data-unfold-channels>Show channels</a>{% else %}<a href="{{ foldUrl }}" data-fold-channels>Fold asynchronous channels into arrows</a>{% endif %}{% endif %}
+            {% if not overview %}{% if services|length > 1 %} · {% endif %}{% if not focus %}Click a node to follow it: only what led to it and everything it causes stays drawn. {% endif %}{% if foldChannels %}<a href="{{ foldUrl }}" data-unfold-channels>Show channels</a>{% else %}<a href="{{ foldUrl }}" data-fold-channels>Fold asynchronous channels into arrows</a>{% endif %}{% if collapseUrls|length > 1 %} · <span data-graph-collapse-line>Collapse a service into one box: {% for service, url in collapseUrls %}{% if service in collapsed %}<a class="btn" href="{{ url }}" data-graph-expand="{{ service }}" aria-label="Expand {{ service }}">Expand {{ service }}</a>{% else %}<a class="btn" href="{{ url }}" data-graph-collapse="{{ service }}" aria-label="Collapse {{ service }}">{{ service }}</a>{% endif %}{{ not loop.last ? ', ' }}{% endfor %}</span>{% endif %}{% endif %}
         </p>
+        {% if not overview %}
+            <p class="graph-state" data-graph-state>Showing: {% if focus %}the path through {{ focus.label }}{% else %}every service in detail{% endif %}{% if foldChannels %} · <span class="chip">asynchronous channels folded into arrows <a href="{{ foldUrl }}" data-graph-state-undo="fold">show channels</a></span>{% endif %}{% for service in collapsed %} · <span class="chip">{{ service }} collapsed into one box <a href="{{ collapseUrls[service] }}" data-graph-state-undo="{{ service }}">expand</a></span>{% endfor %}</p>
+        {% endif %}
         {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph'} only %}
         {% if traceSteps and traceSteps.steps is not empty %}
             <details class="card flush trace-drawer" data-trace-drawer data-disclosure="flow.trace-drawer" open>
@@ -153,7 +161,7 @@
             </details>
         {% endif %}
         {% if focus %}
-            <details class="card focus" data-focus-steps data-disclosure="flow.focus-steps">
+            <details class="card focus" data-focus-steps data-disclosure="flow.focus-steps" open>
                 <summary>Steps: {{ focus.upstream|length }} before, {{ focus.downstream|length }} after</summary>
                 <p class="muted" data-focus-order>Both lists are ordered by distance from {{ focus.label }}, nearest last before it and nearest first after it; parallel branches at the same distance sit together, not in the order they run.</p>
                 <div class="focus-steps">
@@ -166,7 +174,8 @@
                     <div>
                         <h3>What happens next</h3>
                         {% if focus.downstream is empty %}<p class="muted">Nothing: the flow ends here.</p>{% else %}
-                        <ol data-focus-downstream>{% for step in focus.downstream %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted">{{ step.kind }} · {{ step.service }}</span></li>{% endfor %}</ol>
+                        {% set upstreamLabels = focus.upstream|map(step => step.service ~ ':' ~ step.label) %}
+                        <ol data-focus-downstream>{% for step in focus.downstream %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted">{{ step.kind }} · {{ step.service }}</span>{% if (step.service ~ ':' ~ step.label) in upstreamLabels %} <span class="chip" data-focus-loop title="It is also listed under What led here: the flow loops back through it">loops back</span>{% endif %}</li>{% endfor %}</ol>
                         {% endif %}
                     </div>
                 </div>

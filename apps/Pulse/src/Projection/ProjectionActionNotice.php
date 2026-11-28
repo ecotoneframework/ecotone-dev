@@ -14,13 +14,25 @@ final readonly class ProjectionActionNotice
     private const CODES = [self::REQUESTED, self::NOT_CONFIRMED, self::UNKNOWN_PROJECTION, self::SEND_FAILED];
     private const QUERY_KEYS = [Rebuild::REBUILD => 'rebuild', Rebuild::BACKFILL => 'backfill'];
 
-    private function __construct(public string $action, public string $code, public string $projection)
+    private const OPERATION_KEY = 'operation';
+
+    private function __construct(public string $action, public string $code, public string $projection, public ?string $requestTracingId)
     {
     }
 
     public static function of(string $action, string $code, string $projection): self
     {
-        return new self($action, $code, $projection);
+        return new self($action, $code, $projection, null);
+    }
+
+    public static function requested(string $action, string $projection, string $requestTracingId): self
+    {
+        return new self($action, self::REQUESTED, $projection, $requestTracingId);
+    }
+
+    public function isRecordedBy(?Rebuild $rebuild): bool
+    {
+        return $this->requestTracingId !== null && $rebuild !== null && $rebuild->tracingId === $this->requestTracingId;
     }
 
     /**
@@ -34,7 +46,9 @@ final readonly class ProjectionActionNotice
         }
         foreach (self::QUERY_KEYS as $action => $key) {
             if (is_string($query[$key] ?? null) && in_array($query[$key], self::CODES, true)) {
-                return new self($action, $query[$key], $projection);
+                $operation = $query[self::OPERATION_KEY] ?? null;
+
+                return new self($action, $query[$key], $projection, is_string($operation) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $operation) === 1 ? $operation : null);
             }
         }
 
@@ -46,7 +60,7 @@ final readonly class ProjectionActionNotice
      */
     public function toQuery(): array
     {
-        return [self::QUERY_KEYS[$this->action] => $this->code, 'projection' => $this->projection];
+        return [self::QUERY_KEYS[$this->action] => $this->code, 'projection' => $this->projection, ...($this->requestTracingId === null ? [] : [self::OPERATION_KEY => $this->requestTracingId])];
     }
 
     public function isError(): bool

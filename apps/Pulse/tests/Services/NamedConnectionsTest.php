@@ -60,6 +60,18 @@ final class NamedConnectionsTest extends ReleasingWebTestCase
         self::assertSame([$this->pulseChannel, $this->pulseChannel . '.legacy'], array_values(array_filter(explode("\n", $command->getDisplay()))));
     }
 
+    public function test_listing_the_reply_channels_explains_on_stderr_which_consumer_to_start_for_each(): void
+    {
+        $client = $this->pulseOnDatabaseAndBroker();
+
+        $command = new CommandTester((new Application($client->getKernel()))->find('pulse:reply-channels'));
+        $command->execute([], ['capture_stderr_separately' => true]);
+
+        self::assertSame([$this->pulseChannel, $this->pulseChannel . '.legacy'], array_values(array_filter(explode("\n", $command->getDisplay()))));
+        self::assertStringContainsString('php bin/console ecotone:run ' . $this->pulseChannel . '.legacy', $command->getErrorOutput());
+        self::assertStringContainsString('connection legacy', $command->getErrorOutput());
+    }
+
     private function pulseOnDatabaseAndBroker(): KernelBrowser
     {
         $this->suffix = uniqid();

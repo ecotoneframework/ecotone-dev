@@ -336,4 +336,15 @@ final readonly class PulseSettings
 
         return $routes;
     }
+
+    public function brokerOf(string $service): ?string
+    {
+        $route = $this->routes[explode('@', $service, 2)[0]] ?? null;
+        $connection = $route === null ? null : ($this->connections[$route->connection] ?? null);
+        if ($connection === null) {
+            return null;
+        }
+
+        return 'over ' . $connection->transport->brokerLabel() . ($connection->isDefault() ? '' : ' (connection ' . $connection->name . ')');
+    }
 }

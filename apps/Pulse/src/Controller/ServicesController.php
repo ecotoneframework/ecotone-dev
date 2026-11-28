@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\DeadLetter\DeadLetterOverview;
+use App\Settings\PulseSettings;
 use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\Snapshots;
 use App\Ui\ServiceTable;
@@ -16,7 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class ServicesController extends AbstractController
 {
-    public function __construct(private readonly Snapshots $snapshots, private readonly ServiceTable $table)
+    public function __construct(private readonly Snapshots $snapshots, private readonly ServiceTable $table, private readonly PulseSettings $settings)
     {
     }
 
@@ -42,6 +43,11 @@ final class ServicesController extends AbstractController
     public function refresh(Request $request): Response
     {
         $this->snapshots->refresh();
+
+        $service = $request->request->getString('service');
+        if ($request->request->get('return') === 'service' && isset($this->settings->routes[$service])) {
+            return new RedirectResponse($this->generateUrl('service_hub', ['service' => $service]));
+        }
 
         return new RedirectResponse($this->generateUrl($request->request->get('return') === 'home' ? 'home' : 'services'));
     }

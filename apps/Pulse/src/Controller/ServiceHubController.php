@@ -13,6 +13,7 @@ use App\Home\ProblemBoard;
 use App\Settings\PulseSettings;
 use App\Setup\SetupStatus;
 use App\Snapshot\ChannelDepth;
+use App\Snapshot\ServiceScope;
 use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\ServiceStatus;
 use App\Snapshot\Snapshots;
@@ -55,9 +56,9 @@ final class ServiceHubController extends AbstractController
             'channelsSummary' => $this->overview->channelsSummary($context['channels']),
             'channelsStatus' => ChannelDepth::statusOf($context['channels'])->value,
             'failing' => $failing,
-            'diagnosis' => $failing ? $this->checksOf($service) : ['checks' => [], 'skipped' => false],
-            'snippets' => $failing ? $this->snippets->for($service) : [],
-            'servicesEntry' => $this->snippets->pulseServicesEntry($service),
+            'diagnosis' => $failing ? $this->checksOf($snapshot->service) : ['checks' => [], 'skipped' => false],
+            'snippets' => $failing ? $this->snippets->for($snapshot->service) : [],
+            'servicesEntry' => $this->snippets->pulseServicesEntry($snapshot->service),
         ]);
     }
 
@@ -70,6 +71,7 @@ final class ServiceHubController extends AbstractController
         return $this->render('services/channels.html.twig', [
             ...$context,
             'shownChannels' => ChannelDepth::byUrgency($context['channels']),
+            'unreportedByTransport' => ChannelDepth::unreportedByTransport($context['channels']),
             'unmeasured' => $this->overview->unmeasured($context['channels'], $context['perTenantChannels']),
             'channelsSummary' => $this->overview->channelsSummary($context['channels']),
             'channelsStatus' => ChannelDepth::statusOf($context['channels'])->value,
@@ -99,14 +101,16 @@ final class ServiceHubController extends AbstractController
     /**
      * @return array{service: ServiceSnapshot, tenant: ?string, focus: ?ServiceSnapshot, tenantRows: list<ServiceSnapshot>, channels: list<ChannelDepth>, perTenantChannels: list<string>, tabs: array<string, string>, failureCount: ?int, waiting: bool}
      */
-    private function contextOf(string $service, Request $request): array
+    private function contextOf(string $address, Request $request): array
     {
+        $scope = ServiceScope::fromKey($address);
+        $service = $scope->service;
         $snapshot = $this->snapshotOf($this->snapshots->viewAndRequestStale(), $service);
         if ($snapshot === null) {
             throw $this->createNotFoundException(sprintf('Service "%s" is not configured in Pulse. Add it to PULSE_SERVICES, for example PULSE_SERVICES=%s.', $service, implode(',', [...array_keys($this->settings->routes), $service])));
         }
 
-        $tenant = $request->query->getString('tenant');
+        $tenant = $scope->tenant ?? $request->query->getString('tenant');
         if ($tenant !== '' && ! in_array($tenant, $snapshot->tenants, true)) {
             throw $this->createNotFoundException($snapshot->tenants === []
                 ? sprintf('Service "%s" advertises no tenants, so there is no tenant "%s" to show. Open /services/%s without the tenant parameter.', $service, $tenant, $service)
@@ -132,7 +136,7 @@ final class ServiceHubController extends AbstractController
             'channels' => $this->depthsOf($focus ?? $snapshot),
             'perTenantChannels' => array_values(array_unique($perTenantChannels)),
             'tabs' => $this->overview->tabRoutes($snapshot, $tenant === '' ? null : $tenant),
-            'failureCount' => $focus?->deadLetterTotal(),
+            'failureCount' => $focus?->failureCount(),
             'waiting' => Snapshots::needsAutoRefresh([$snapshot, ...$tenantRows]),
         ];
     }

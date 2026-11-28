@@ -71,6 +71,21 @@ final class TenantViewsTest extends ReleasingWebTestCase
         self::assertGreaterThan(0, $hubOfTenantB->filter('[data-hub-setup] [data-setup-missing]')->count());
     }
 
+    public function test_the_overview_channels_and_configuration_of_a_tenant_open_under_the_service_at_tenant_address_as_the_other_pages_do(): void
+    {
+        $client = $this->pulseWithUnpreparedTenantB();
+        $this->refreshedView($client, '/');
+
+        foreach (['', '/channels', '/configuration'] as $page) {
+            $byAddress = $client->request('GET', '/services/orders@tenant_b' . $page);
+            self::assertResponseIsSuccessful();
+            $byParameter = $client->request('GET', '/services/orders' . $page . '?tenant=tenant_b');
+
+            self::assertSame($byParameter->filter('h1')->text(), $byAddress->filter('h1')->text());
+        }
+        self::assertGreaterThan(0, $client->request('GET', '/services/orders@tenant_b/configuration')->filter('[data-hub-setup] [data-setup-missing]')->count());
+    }
+
     public function test_a_snapshot_the_service_refused_for_one_tenant_shows_on_that_tenant_only(): void
     {
         $client = $this->pulseWithTenants();

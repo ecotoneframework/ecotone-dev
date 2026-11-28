@@ -91,6 +91,17 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertSame('/traces/trace/5d7501860754beda3f3d35857d1891d5', $detail->filter('a[data-view-trace]')->attr('href'));
     }
 
+    public function test_a_dead_letter_in_a_trace_offers_its_trace_right_under_the_failure(): void
+    {
+        $client = $this->pulseWithOneFailureInTrace('5d7501860754beda3f3d35857d1891d5', 'http://localhost:16686/trace/{traceId}');
+
+        $detail = $this->detailOfTheOnlyDeadLetter($client);
+
+        $shortcuts = $detail->filter('[data-verdict] + [data-trace-shortcuts] a');
+        self::assertSame(['View trace', 'View on flow graph', 'Open in tracing UI'], $shortcuts->each(static fn ($link): string => $link->text()));
+        self::assertSame('/traces/trace/5d7501860754beda3f3d35857d1891d5', $shortcuts->first()->attr('href'));
+    }
+
     #[DataProvider('low_64_bits_of_trace_ids')]
     public function test_the_tracing_ui_link_can_carry_the_low_64_bits_of_the_trace_id_as_a_decimal(string $traceId, string $low64): void
     {

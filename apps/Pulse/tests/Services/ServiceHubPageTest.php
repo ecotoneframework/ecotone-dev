@@ -31,6 +31,10 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         self::assertSame('/traces?service=orders', $crawler->filter('[data-hub-flow-types] a')->attr('href'));
         self::assertSame('slowest: order.place, 95% within 9 ms', $crawler->filter('[data-hub-flow-types] [data-tile-detail]')->text());
         self::assertSame('/flow?services%5B0%5D=orders', $crawler->filter('[data-hub-graph] a')->attr('href'));
+        self::assertSame('/services/orders/configuration', $crawler->filter('[data-hub-setup-tile] a')->attr('href'));
+        self::assertSame('over the database', $crawler->filter('[data-hub-broker]')->text());
+        self::assertSame('over the database', $this->freshView($client, '/services')->filter('tr[data-service="orders"] [data-broker]')->text());
+        self::assertStringContainsString('Packages & setup', $crawler->filter('[data-hub-setup-tile]')->text());
     }
 
     public function test_the_hub_has_breadcrumbs_back_to_the_services(): void
@@ -91,6 +95,49 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         self::assertStringContainsString("withServiceName('orders')", $crawler->filter('[data-snippet="lite"] [data-php]')->text());
         self::assertStringContainsString("pulseServiceName: 'ecotone_pulse'", $crawler->filter('[data-snippet="lite"] [data-php]')->text());
         self::assertStringContainsString('orders:' . $this->serviceChannels['orders'], $crawler->filter('[data-pulse-services]')->text());
+    }
+
+    public function test_a_service_that_answered_before_and_went_silent_names_the_likely_cause_and_folds_the_set_up_guide(): void
+    {
+        $client = $this->pulseWithServices();
+        $this->freshView($client, '/services/orders');
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/services');
+        $this->advanceTimeBy(11);
+
+        $crawler = $client->request('GET', '/services/orders');
+
+        self::assertSame('unreachable', $crawler->filter('[data-hub-status]')->attr('data-hub-status'));
+        self::assertStringContainsString('orders answered Pulse before', $crawler->filter('[data-diagnose-conclusion]')->text());
+        self::assertStringContainsString('ecotone:run ' . $this->serviceChannels['orders'], $crawler->filter('[data-diagnose-conclusion]')->text());
+        self::assertNull($crawler->filter('[data-setup-guide]')->attr('open'));
+        self::assertSame('symfony', $crawler->filter('[data-setup-guide] details[data-snippet][open]')->attr('data-snippet'));
+    }
+
+    public function test_every_view_of_a_service_that_went_silent_says_it_shows_the_last_answer(): void
+    {
+        $client = $this->pulseWithServices();
+        $this->freshView($client, '/services/orders');
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/services');
+        $this->advanceTimeBy(11);
+
+        foreach (['/services/orders/channels', '/services/orders/configuration', '/services/orders/projections', '/services/orders/gathering', '/dead-letters?service=orders', '/traces?service=orders'] as $view) {
+            $page = $client->request('GET', $view);
+
+            self::assertStringContainsString('orders is unreachable: this page shows its last answer from', $page->filter('[data-service-down]')->text(), $view);
+        }
+        self::assertCount(0, $client->request('GET', '/services/orders')->filter('[data-service-down]'));
+        self::assertStringContainsString('not answering', $client->request('GET', '/traces')->filter('[data-service-section="orders"] [data-service-not-answering]')->text());
+    }
+
+    public function test_refreshing_from_the_hub_of_a_service_returns_to_that_hub(): void
+    {
+        $client = $this->pulseWithServices();
+
+        $client->request('POST', '/refresh', ['return' => 'service', 'service' => 'orders']);
+
+        self::assertResponseRedirects('/services/orders');
     }
 
     public function test_the_hub_of_an_unreachable_service_skips_the_probes_that_do_not_fit_the_time_budget_and_still_renders(): void

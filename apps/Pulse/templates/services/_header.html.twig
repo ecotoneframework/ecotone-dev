@@ -21,6 +21,9 @@
 ] %}
 <nav aria-label="Views of {{ service.service }}" class="subnav" data-service-tabs>
     {% for tab in serviceTabs %}
-        <a href="{{ tabs[tab.key] }}" data-service-tab="{{ tab.key }}"{% if tab.key == current %} aria-current="page"{% endif %}>{{ tab.label }}{% if tab.key == 'failures' and failureCount %} <span class="badge" title="{{ failureCount }} failed {{ failureCount == 1 ? 'message' : 'messages' }} stored">{{ failureCount }}</span>{% endif %}</a>
+        <a href="{{ tabs[tab.key] }}" data-service-tab="{{ tab.key }}"{% if tab.key == current %} aria-current="page"{% endif %}>{{ tab.label }}{% if tab.key == 'failures' and failureCount %} <span class="badge" title="{{ failureCount }} {{ failureCount == 1 ? 'failure group' : 'failure groups' }} of failed messages">{{ failureCount }}<span class="visually-hidden"> {{ failureCount == 1 ? 'failure group' : 'failure groups' }}</span></span>{% endif %}</a>
     {% endfor %}
 </nav>
+{% if service.status.value in ['unreachable', 'channel_missing'] and current != 'overview' %}
+    <p class="notice drift" role="status" data-service-down>{{ service.service }} is {{ service.status.value == 'unreachable' ? 'unreachable' : 'missing its channel' }}: this page shows its last answer from {% if service.lastSeenAt %}{{ service.lastSeenAt|date('Y-m-d H:i:s', 'UTC') }} UTC{% else %}before it stopped answering{% endif %}. Counts may have changed since, and an action sent now waits until {{ service.service }} reads its channel again. <a href="{{ tabs.overview }}">Diagnose it on its overview</a>.</p>
+{% endif %}

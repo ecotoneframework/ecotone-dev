@@ -22,6 +22,7 @@
             {% set count = 0 %}
             {% for ids in selection %}{% set count = count + ids|length %}{% endfor %}
             <p>This deletes the {{ page.dead_letters(count) }} you selected in {{ services|join(', ') }}. Their messages are not handled again, and it cannot be undone.</p>
+            <ul class="mono" data-confirm-selection>{% for service, ids in selection %}{% for id in ids %}<li><a href="{{ path('dead_letter', {service: service, messageId: id}) }}">{{ service }} · {{ id }}</a></li>{% endfor %}{% endfor %}</ul>
             <input type="hidden" name="scope" value="ids">
             {% for service, ids in selection %}{% for id in ids %}<input type="hidden" name="selected[{{ service }}][]" value="{{ id }}">{% endfor %}{% endfor %}
             <button type="submit" class="danger">Delete {{ page.dead_letters(count) }}</button>

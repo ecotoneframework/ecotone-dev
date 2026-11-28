@@ -126,7 +126,7 @@ final readonly class Rebuild
         return match (true) {
             $this->state === 'failed' && $failed !== [] => sprintf('the latest %s waits for the replay of %s', $this->noun(), self::batchList($failed)),
             $this->state === 'failed' => sprintf('the latest %s waits for a failed batch to be replayed', $this->noun()),
-            $this->isClosedEarly() => sprintf('the latest %s was %s%s', $this->noun(), $this->shortStateLabel(), $notProjected === [] ? '' : sprintf(' with %s not projected', self::batchList($notProjected))),
+            $this->isClosedEarly() => sprintf('the latest %s was %s%s', $this->noun(), $this->shortStateLabel(), $notProjected === [] ? '' : sprintf(' with %s not projected, so their rows may be missing until a new %s projects them', self::batchList($notProjected), $this->noun())),
             default => null,
         };
     }
@@ -158,6 +158,11 @@ final readonly class Rebuild
             'released' => 'released by hand',
             default => $this->state,
         };
+    }
+
+    public function leftBatchesUnprojected(): bool
+    {
+        return $this->isClosedEarly() && array_diff($this->missingBatches, array_column($this->batchesWaitingToBeRecorded, 'batch')) !== [];
     }
 
     public function isClosedEarly(): bool

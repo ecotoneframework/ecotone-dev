@@ -9,7 +9,7 @@
     {% if refusals %}
         {% for refusal in refusals %}<p class="notice toast drift" role="alert" data-gathering-error>{{ refusal.scope }} refused the gathering action: {{ refusal.message }}</p>{% endfor %}
     {% elseif action in ['release', 'discard'] and actionStatus == 'requested' %}
-        <p class="notice toast" role="status" data-gathering-notice>{{ action == 'release' ? 'Release' : 'Discard' }} requested for group {{ groupId }}. {% if action == 'release' %}The handler runs when its consumer handles the release trigger.{% else %}The service closes the group without invoking its handler.{% endif %}</p>
+        <p class="notice toast" role="status" data-gathering-notice>{{ action == 'release' ? 'Release' : 'Discard' }} {% set actedEndpoint = null %}{% for scope in scopes %}{% for group in scope.snapshot.gathering.groups ?? [] %}{% if group.groupId == groupId %}{% set actedEndpoint = group.endpointId %}{% endif %}{% endfor %}{% endfor %}requested for group <code title="{{ groupId }}">{{ groupId|slice(0, 12) }}…</code>{% if actedEndpoint %} of <span data-gathering-notice-endpoint>{{ actedEndpoint }}</span>{% endif %}. {% if action == 'release' %}The handler runs when its consumer handles the release trigger, with only the parts that have arrived by then{% if actedEndpoint and (actedEndpoint ends with '.rebuild' or actedEndpoint ends with '.backfill') %}: batches of this run that are still missing are not projected{% endif %}.{% else %}The service closes the group without invoking its handler.{% endif %}</p>
     {% endif %}
     <p>A gathered group waits for its split parts; a collected batch waits until it reaches its size or maximum wait. Requesting release queues a trigger, and the handler runs when its consumer handles that trigger. Discard closes the group without running its handler.</p>
     {% for scope in scopes %}
@@ -21,41 +21,50 @@
             {% elseif scope.snapshot.gathering is not defined %}
                 <p>{{ scope.scope }} does not report gathering. Enable a gathered flow or a collected handler on a version of Ecotone that supports them, then refresh.</p>
             {% elseif groups is empty %}
-                <p data-no-gathering-groups>No gathered groups or collected batches reported.</p>
+                <p data-no-gathering-groups>{{ scope.scope }} has no gathered group or collected batch right now. A group opens when a <code>#[Splitter]</code> with a <code>gatherChannelName</code> splits a message, when a collected handler starts a batch, or when an asynchronous projection rebuild or backfill runs; closed groups stay listed until the retention cleanup removes them.</p>
             {% else %}
-                <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="Group and batch progress">
+                {% set openCount = groups|filter(group => group.state == 'open')|length %}
+                {% include '_verdict.html.twig' with {status: openCount > 0 ? 'info' : 'ok', sentence: (openCount == 0 ? 'No open group' : (openCount == 1 ? '1 open group waits for its parts or its release' : openCount ~ ' open groups wait for their parts or their release')) ~ ' · ' ~ (groups|length - openCount) ~ ' closed.'} only %}
+                <p class="muted" data-gathering-actions-note>Request release and Discard appear on open groups; a closed group has nothing left to act on.</p>
+                {% set openGroups = groups|filter(group => group.state == 'open') %}
+                {% set closedGroups = groups|filter(group => group.state != 'open')|sort((a, b) => (b.closedAt ?? 0) <=> (a.closedAt ?? 0)) %}
+                {% for part in [{rows: openGroups, closed: false}, {rows: closedGroups, closed: true}] %}{% if part.rows is not empty %}
+                {% if part.closed %}<details class="closed-groups" data-closed-groups data-disclosure="gathering.{{ scope.scope }}.closed"{% if openGroups is empty %} open{% endif %}><summary>Closed groups · {{ part.rows|length }}, newest first</summary>{% endif %}
+                <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="{{ part.closed ? 'Closed groups' : 'Open groups' }}">
                     <table>
-                        <thead><tr><th scope="col">Group id</th><th scope="col">Endpoint</th><th scope="col">Group key</th><th scope="col">State</th><th scope="col">Expected size</th><th scope="col">Recorded</th><th scope="col">Missing parts</th><th scope="col">Late parts</th><th scope="col">Opened at</th><th scope="col">Deadline</th><th scope="col">Closed at</th><th scope="col">Release reason</th><th scope="col">Operations</th></tr></thead>
+                        <thead><tr><th scope="col">Group</th><th scope="col">State</th><th scope="col">Parts</th><th scope="col">When</th></tr></thead>
                         <tbody>
-                        {% for group in groups %}
+                        {% for group in part.rows %}
                             <tr data-gathering-group="{{ group.groupId }}"{% if scope.tenant %} data-tenant="{{ scope.tenant }}"{% endif %}>
-                                <th scope="row"><code>{{ group.groupId }}</code></th>
-                                <td data-group-endpoint>{{ group.endpointId }}</td>
-                                <td data-group-key>{{ group.groupKey ?? '' }}</td>
-                                <td data-group-state>{{ group.state }}</td>
-                                <td data-group-expected-size>{{ group.expectedSize ?? 'No expected size' }}</td>
-                                <td data-group-recorded>{{ group.recorded }}</td>
-                                <td data-missing-parts>{{ group.missingPartNumbers|join(', ') ?: 'none' }}</td>
-                                <td data-late-parts>{{ group.latePartCount }}</td>
-                                <td data-group-opened>{{ (group.openedAt // 1000)|date('c', 'UTC') }}</td>
-                                <td data-group-deadline>{% if group.deadline is not null %}{{ (group.deadline // 1000)|date('c', 'UTC') }}{% else %}No deadline{% endif %}</td>
-                                <td data-group-closed>{% if group.closedAt is not null %}{{ (group.closedAt // 1000)|date('c', 'UTC') }}{% endif %}</td>
-                                <td data-group-release-reason>{{ group.releaseReason ?? '' }}</td>
+                                <th scope="row" class="group-cell">
+                                    <code title="{{ group.groupId }}">{{ group.groupId|length > 12 ? group.groupId|slice(0, 12) ~ '…' : group.groupId }}</code><br>
+                                    <span data-group-endpoint>{{ group.endpointId }}</span>{% if group.endpointId ends with ".rebuild" or group.endpointId ends with ".backfill" %} <span class="muted" data-group-endpoint-kind>· batches of a projection {{ group.endpointId ends with ".rebuild" ? "rebuild" : "backfill" }}, <a href="{{ path('service_projections', {service: scope.scope}) }}">see the projections</a></span>{% endif %}
+                                    {% if group.groupKey ?? false %}<br><span class="muted">key</span> <code class="group-key" data-group-key title="{{ group.groupKey }}">{{ group.groupKey }}</code>{% endif %}
+                                </th>
                                 <td>
+                                    <span class="pill {{ {open: 'wait', released: 'ok'}[group.state] ?? 'off' }}" data-group-state>{{ group.state }}</span>
+                                    {% set releaseRequested = group.state == 'open' and group.groupId in releasesRequested %}
+                                    {% if releaseRequested %}<br><span class="muted" data-release-requested>release requested, waiting for its consumer</span>{% endif %}
                                     {% if group.state == 'open' %}
+                                        {% if not releaseRequested %}
                                         <form method="post" action="{{ path('service_gathering_release', {service: scope.scope, groupId: group.groupId}) }}">
-                                            <button type="submit" name="confirm" value="1" data-release-group>Request release</button>
+                                            {% for released in releasesRequested %}<input type="hidden" name="released[]" value="{{ released }}">{% endfor %}<button type="submit" name="confirm" value="1" data-release-group>Request release</button>
                                         </form>
-                                        <form method="post" action="{{ path('service_gathering_discard', {service: scope.scope, groupId: group.groupId}) }}">
-                                            <button type="submit" name="confirm" value="1" data-discard-group>Discard</button>
+                                        {% endif %}
+                                        <form method="get" action="{{ path('service_gathering_confirm_discard', {service: scope.scope, groupId: group.groupId}) }}">
+                                            {% for released in releasesRequested %}<input type="hidden" name="released[]" value="{{ released }}">{% endfor %}<button type="submit" data-discard-group>Discard</button>
                                         </form>
-                                    {% else %}Closed{% endif %}
+                                    {% endif %}
                                 </td>
+                                <td><span data-group-recorded>{{ group.recorded }}</span> recorded of <span data-group-expected-size>{{ group.expectedSize ?? 'No expected size' }}</span><br>missing <span data-missing-parts>{{ group.missingPartNumbers|join(', ') ?: 'none' }}</span> · arrived after it closed <span data-late-parts>{{ group.latePartCount }}</span></td>
+                                <td class="group-times">opened <span data-group-opened>{{ (group.openedAt // 1000)|date('c', 'UTC') }}</span><br>deadline <span data-group-deadline>{% if group.deadline is not null %}{{ (group.deadline // 1000)|date('c', 'UTC') }}{% else %}none{% endif %}</span>{% if group.closedAt is not null %}<br>closed <span data-group-closed>{{ (group.closedAt // 1000)|date('c', 'UTC') }}</span>{% endif %}{% if group.state == 'discarded' and not (group.releaseReason ?? false) %}<br>reason <span data-group-discarded>discarded by hand, its handler did not run</span>{% endif %}{% if group.state == 'released' and group.missingPartNumbers is not empty %}<br><span class="muted" data-group-released-short>its handler ran with only the parts that had arrived</span>{% endif %}{% if group.releaseReason ?? false %}<br>reason <span data-group-release-reason title="{{ group.releaseReason }}">{{ {all_parts_accounted_for: 'every part arrived', manual_release: 'released by hand', timeout: 'deadline passed', max_wait_reached: 'maximum wait reached', max_size_reached: 'batch size reached'}[group.releaseReason] ?? group.releaseReason|replace({'_': ' '}) }}</span>{% endif %}</td>
                             </tr>
                         {% endfor %}
                         </tbody>
                     </table>
                 </div>
+                {% if part.closed %}</details>{% endif %}
+                {% endif %}{% endfor %}
             {% endif %}
         </section>
     {% endfor %}

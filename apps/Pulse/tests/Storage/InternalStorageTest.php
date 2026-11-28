@@ -40,6 +40,21 @@ final class InternalStorageTest extends KernelTestCase
         self::assertArrayNotHasKey('message_queue', $features);
     }
 
+    public function test_setup_says_what_it_created_and_that_running_it_again_changes_nothing(): void
+    {
+        $this->configurePulse(['PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite']);
+        $application = new Application(self::bootKernel());
+
+        $first = new CommandTester($application->find('pulse:setup'));
+        $first->execute([]);
+        $second = new CommandTester($application->find('pulse:setup'));
+        $second->execute([]);
+
+        self::assertStringContainsString('created 5 tables', $first->getDisplay());
+        self::assertStringContainsString('Next: run pulse:reply-channels', $first->getDisplay());
+        self::assertStringContainsString('already set up, nothing changed', $second->getDisplay());
+    }
+
     public function test_the_internal_database_waits_five_seconds_for_a_lock_and_keeps_a_write_ahead_log(): void
     {
         $this->configurePulse(['PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite']);

@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Health\Heartbeats;
 use App\Settings\PulseSettings;
+use App\Snapshot\RequestResult;
 use App\Snapshot\Snapshots;
 use DateTimeImmutable;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
@@ -45,7 +46,7 @@ final class RefreshSnapshotsCommand extends Command implements SignalableCommand
         $done = 0;
         $nextTickAt = DateTimeImmutable::createFromInterface($this->clock->now());
         do {
-            $this->tick($output);
+            $this->tick($output, $ticks);
             $done++;
             $nextTickAt = $nextTickAt->modify(sprintf('+%d seconds', $this->settings->refreshIntervalSeconds));
         } while (($ticks === 0 || $done < $ticks) && $this->waitUntil($nextTickAt));
@@ -53,10 +54,10 @@ final class RefreshSnapshotsCommand extends Command implements SignalableCommand
         return Command::SUCCESS;
     }
 
-    private function tick(OutputInterface $output): void
+    private function tick(OutputInterface $output, int $ticks): void
     {
         try {
-            $this->snapshots->refreshIdleServices();
+            $results = $this->snapshots->refreshIdleServices();
             $this->heartbeats->record(Heartbeats::REFRESH);
             $this->heartbeats->recordRunningConsumers((string) (getenv('PULSE_RUN_DIR') ?: '/tmp/pulse-run'));
         } catch (LockWaitTimeoutException $exception) {
@@ -68,7 +69,12 @@ final class RefreshSnapshotsCommand extends Command implements SignalableCommand
             return;
         }
 
-        $output->writeln('Pulse requested snapshots from the services that were not waiting for one.', OutputInterface::VERBOSITY_VERBOSE);
+        $output->writeln(sprintf(
+            'Pulse asked %d of %d services and tenants for a snapshot; the others are still waiting for an answer to an earlier request or answered recently.%s',
+            count(array_filter($results, static fn (RequestResult $result): bool => $result->sent)),
+            count($results),
+            $ticks === 0 ? sprintf(' It asks again every %d s and runs until stopped.', $this->settings->refreshIntervalSeconds) : sprintf(' In production it asks again every %d s and runs until stopped; --ticks=%d stops it after %d.', $this->settings->refreshIntervalSeconds, $ticks, $ticks),
+        ), OutputInterface::VERBOSITY_VERBOSE);
     }
 
     public function getSubscribedSignals(): array

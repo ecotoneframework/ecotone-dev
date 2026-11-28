@@ -48,10 +48,10 @@
                 <tbody>
                 {% for trace in traces %}
                     <tr data-trace data-trace-id="{{ trace.traceId }}"{% if trace.entrySpanId is defined %} data-entry-span-id="{{ trace.entrySpanId }}"{% endif %}>
-                        <td data-column="traceId"><a href="{{ path('trace_detail', {traceId: trace.traceId}) }}">{{ trace.traceId }}</a></td>
+                        <td data-column="traceId"><a href="{{ path('trace_detail', {traceId: trace.traceId, service: service, flowType: flowType}) }}">{{ trace.traceId }}</a></td>
                         <td data-column="startedAt">{{ trace.startedAt|date('Y-m-d H:i:s.v', 'UTC') }}</td>
                         <td data-column="duration">{{ trace.durationMs }} ms</td>
-                        <td data-column="status">{{ trace.status }}</td>
+                        <td data-column="status"><span class="pill {{ trace.status == 'error' ? 'bad' : 'ok' }}">{{ trace.status }}</span></td>
                     </tr>
                 {% else %}
                     <tr><td colspan="4" class="muted" data-no-traces>No trace of this flow type is stored in {{ service }}.</td></tr>

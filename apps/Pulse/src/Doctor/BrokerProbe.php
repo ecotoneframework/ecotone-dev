@@ -11,6 +11,7 @@ use AMQPQueueException;
 use App\Settings\Connection;
 use App\Settings\ServiceRoute;
 use App\Settings\Transport;
+use PhpAmqpLib\Connection\AMQPStreamConnection;
 use Psr\Container\ContainerInterface;
 use Redis;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -90,6 +91,42 @@ final readonly class BrokerProbe
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /**
+     * @return array{waiting: int, consumers: int}|null
+     */
+    public function destinationReaders(Connection $connection, ServiceRoute $route): ?array
+    {
+        if ($connection->transport !== Transport::Amqp) {
+            return null;
+        }
+        $parts = parse_url($connection->dsn) ?: [];
+        try {
+            $amqp = new AMQPStreamConnection(
+                $parts['host'] ?? 'localhost',
+                $parts['port'] ?? 5672,
+                urldecode($parts['user'] ?? 'guest'),
+                urldecode($parts['pass'] ?? 'guest'),
+                isset($parts['path']) && $parts['path'] !== '/' ? urldecode(ltrim($parts['path'], '/')) : '/',
+                connection_timeout: self::TIMEOUT_SECONDS,
+                read_write_timeout: self::TIMEOUT_SECONDS,
+            );
+        } catch (Throwable) {
+            return null;
+        }
+        try {
+            [, $waiting, $consumers] = $amqp->channel()->queue_declare($route->destination, passive: true);
+        } catch (Throwable) {
+            return null;
+        } finally {
+            try {
+                $amqp->close();
+            } catch (Throwable) {
+            }
+        }
+
+        return ['waiting' => $waiting, 'consumers' => $consumers];
     }
 
     private function amqpConnection(Connection $connection): AMQPConnection

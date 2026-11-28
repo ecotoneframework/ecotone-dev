@@ -51,6 +51,23 @@ final readonly class ProjectionList
         return [...$this->attention, ...$this->quiet];
     }
 
+    public function operationWaitingInGatheringOf(ProjectionStatus $projection): ?string
+    {
+        $gathering = $this->snapshot->snapshot['gathering'] ?? null;
+        foreach (is_array($gathering) ? $gathering['groups'] ?? [] : [] as $group) {
+            if (($group['state'] ?? null) !== 'open') {
+                continue;
+            }
+            foreach (['rebuild', 'backfill'] as $operation) {
+                if (($group['endpointId'] ?? null) === $projection->name . '.' . $operation) {
+                    return $operation;
+                }
+            }
+        }
+
+        return null;
+    }
+
     public function anchorOf(ProjectionStatus $projection): string
     {
         return self::anchorFor($this->snapshot, $projection->name);
@@ -196,9 +213,10 @@ final readonly class ProjectionList
         $needing = array_filter($attention, static fn (array $entry): bool => $entry[1]->status() !== Status::Info);
 
         return new Verdict($status, sprintf(
-            '%d of %d projections %s: %s.',
+            '%d of %d projections%s %s: %s.',
             count($attention),
             $total,
+            $prefixed ? sprintf(', counted once in each of %d tenants,', count($lists)) : '',
             $needing === [] ? 'are busy' : 'need attention',
             implode(', ', self::stateCounts(array_map(static fn (array $entry): ProjectionStatus => $entry[1], $attention))),
         ), false);

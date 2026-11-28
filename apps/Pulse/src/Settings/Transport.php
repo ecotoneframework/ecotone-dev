@@ -30,6 +30,17 @@ enum Transport: string
         ));
     }
 
+    public function brokerLabel(): string
+    {
+        return match ($this) {
+            self::Amqp => 'RabbitMQ',
+            self::Redis => 'Redis',
+            self::Sqs => 'Amazon SQS',
+            self::Kafka => 'Kafka',
+            self::Dbal => 'the database',
+        };
+    }
+
     /**
      * @return array<string>
      */

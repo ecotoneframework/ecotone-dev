@@ -14,7 +14,9 @@ use App\Snapshot\Snapshots;
 use App\Ui\DeadLetterDetail;
 use App\Ui\DeadLetterList;
 use App\Ui\ServiceOverview;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,7 +24,9 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class DeadLetterController extends AbstractController
 {
-    public function __construct(private readonly Snapshots $snapshots, private readonly ServiceOverview $overview)
+    private const RECENT_SECONDS = 900;
+
+    public function __construct(private readonly Snapshots $snapshots, private readonly ServiceOverview $overview, #[Autowire(service: 'pulse.clock')] private readonly ClockInterface $clock)
     {
     }
 
@@ -34,6 +38,11 @@ final class DeadLetterController extends AbstractController
 
         $notice = ($invalidDate = $filter->invalidDateField()) !== null ? DeadLetterNotice::invalidDate($invalidDate) : DeadLetterNotice::fromInput($request->query, array_map(static fn ($snapshot) => $snapshot->scope(), $snapshots));
 
+        $resolved = self::suggestionFor($filter->exceptionClass, self::knownExceptionsOf($snapshots));
+        if ($resolved !== null) {
+            return $this->redirectToRoute('dead_letters', array_merge($request->query->all(), ['exceptionClass' => $resolved]));
+        }
+
         $sharedStores = DeadLetterOverview::servicesSharingAStore($snapshots);
 
         return $this->render('dead_letters/list.html.twig', [
@@ -41,6 +50,8 @@ final class DeadLetterController extends AbstractController
             'refusals' => $notice?->code === DeadLetterNotice::ACTION_SENT ? Refusals::of($snapshots, 'ecotone.pulse.dead_letter.' . $notice->parameters['action'], $notice->services()) : [],
             'list' => DeadLetterList::of(DeadLetterOverview::of($snapshots, $filter), $filter, $sharedStores),
             'matchingCount' => DeadLetterOverview::matchingCount($snapshots, $filter),
+            'knownExceptions' => self::knownExceptionsOf($snapshots),
+            'recentSince' => $this->clock->now()->getTimestamp() - self::RECENT_SECONDS,
             'serviceNames' => array_map(static fn ($snapshot) => $snapshot->scope(), $snapshots),
             'notice' => $notice,
             'channels' => DeadLetterOverview::channelsByService($snapshots),
@@ -104,7 +115,7 @@ final class DeadLetterController extends AbstractController
             'service' => $service,
             'tenant' => $scope->tenant,
             'tabs' => $this->overview->tabRoutes($service, $scope->tenant),
-            'failureCount' => $focus?->deadLetterTotal(),
+            'failureCount' => $focus?->failureCount(),
         ];
     }
 
@@ -117,5 +128,38 @@ final class DeadLetterController extends AbstractController
         }
 
         return null;
+    }
+
+    /**
+     * @param list<ServiceSnapshot> $snapshots
+     * @return list<string>
+     */
+    private static function knownExceptionsOf(array $snapshots): array
+    {
+        $classes = [];
+        foreach ($snapshots as $snapshot) {
+            foreach ($snapshot->snapshot['deadLetters']['groups'] ?? [] as $group) {
+                if (is_array($group) && is_string($group['exceptionClass'] ?? null) && $group['exceptionClass'] !== '') {
+                    $classes[] = $group['exceptionClass'];
+                }
+            }
+        }
+        $classes = array_values(array_unique($classes));
+        sort($classes);
+
+        return $classes;
+    }
+
+    /**
+     * @param list<string> $knownExceptions
+     */
+    private static function suggestionFor(string $typed, array $knownExceptions): ?string
+    {
+        if ($typed === '' || in_array($typed, $knownExceptions, true)) {
+            return null;
+        }
+        $matches = array_values(array_filter($knownExceptions, static fn (string $class): bool => strcasecmp($class, $typed) === 0 || str_ends_with(strtolower($class), '\\' . strtolower(ltrim($typed, '\\')))));
+
+        return count($matches) === 1 ? $matches[0] : null;
     }
 }

@@ -14,7 +14,11 @@ use App\Snapshot\ChannelDepth;
 use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\ServiceStatus;
 use App\Snapshot\SnapshotRequester;
+use App\Ui\LicenceExpiry;
 use App\Ui\ProjectionList;
+use App\Ui\Status;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final readonly class ScopeProblems
@@ -23,6 +27,7 @@ final readonly class ScopeProblems
         private PulseSettings $settings,
         private RebuildTrackings $trackings,
         private UrlGeneratorInterface $urls,
+        #[Autowire(service: 'pulse.clock')] private ClockInterface $clock,
     ) {
     }
 
@@ -55,6 +60,7 @@ final readonly class ScopeProblems
 
         return [
             ...$this->versionDrift($scope, $newestVersion),
+            ...$this->licence($scope),
             ...$this->setup($scope),
             ...$this->channels($scope),
             ...$this->projections($scope, $rebuilds),
@@ -74,6 +80,20 @@ final readonly class ScopeProblems
         }
 
         return [new Problem(Severity::Warning, 'version-drift', sprintf('Runs Ecotone %s while another service runs %s', $version, $newestVersion), $this->urls->generate('services'))];
+    }
+
+    /**
+     * @return list<Problem>
+     */
+    private function licence(ServiceSnapshot $scope): array
+    {
+        $expiry = LicenceExpiry::of($scope->snapshot, $this->clock->now());
+
+        return match ($expiry?->status()) {
+            Status::Critical => [new Problem(severity: Severity::Critical, kind: 'licence-expiring', text: $expiry->sentence(), href: $this->hub($scope))],
+            Status::Warning => [new Problem(severity: Severity::Warning, kind: 'licence-expiring', text: $expiry->sentence(), href: $this->hub($scope))],
+            default => [],
+        };
     }
 
     /**

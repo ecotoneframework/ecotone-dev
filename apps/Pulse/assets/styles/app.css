@@ -211,6 +211,7 @@ section[data-group],.card.flush{overflow-x:auto}
 .sev-critical{--sev:var(--sev-critical);--sev-bg:var(--sev-critical-bg)}.sev-error{--sev:var(--sev-error);--sev-bg:var(--sev-error-bg)}.sev-warning{--sev:var(--sev-warning);--sev-bg:var(--sev-warning-bg)}.sev-info{--sev:var(--sev-info);--sev-bg:var(--sev-info-bg)}.sev-ok{--sev:var(--sev-ok);--sev-bg:var(--sev-ok-bg)}.sev-unknown{--sev:var(--sev-unknown);--sev-bg:var(--sev-unknown-bg)}
 .pill.status{color:var(--sev);background:var(--sev-bg)}
 .pill.status.sev-critical:before{border-radius:2px}
+.licence-expiry{color:var(--sev);font-weight:600}
 .pill.status.sev-warning:before{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);width:.6rem}
 .pill.status.sev-unknown{border-style:dashed}.pill.status.sev-unknown:before{background:none;border:2px solid currentColor;width:.4rem;height:.4rem}
 .status-reason{color:var(--muted);font-size:.88rem}

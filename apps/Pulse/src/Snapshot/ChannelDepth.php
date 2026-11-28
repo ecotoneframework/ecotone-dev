@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Snapshot;
 
 use App\Settings\QueueThresholds;
+use App\Settings\Transport;
 use App\Ui\Status;
 use DateTimeImmutable;
 
@@ -65,11 +66,16 @@ final readonly class ChannelDepth
         return $depths;
     }
 
-    private const TRANSPORT_LABELS = ['amqp' => 'RabbitMQ', 'redis' => 'Redis', 'kafka' => 'Kafka', 'sqs' => 'Amazon SQS', 'dbal' => 'the database'];
+    private const IN_MEMORY = 'in_memory';
 
     public function transportLabel(): string
     {
-        return $this->transport === null ? 'in memory' : (self::TRANSPORT_LABELS[$this->transport] ?? $this->transport);
+        return $this->transport === null ? 'not reported' : Transport::brokerLabelOf($this->transport);
+    }
+
+    public function transportIsReported(): bool
+    {
+        return $this->transport !== null;
     }
 
     /**
@@ -80,7 +86,7 @@ final readonly class ChannelDepth
     {
         $byTransport = [];
         foreach ($depths as $depth) {
-            if ($depth->transport !== null && $depth->probeError === null) {
+            if ($depth->transport !== null && $depth->transport !== self::IN_MEMORY && $depth->probeError === null) {
                 $byTransport[$depth->transport][] = $depth;
             }
         }

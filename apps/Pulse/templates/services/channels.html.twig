@@ -8,7 +8,7 @@
 
 {% macro notReported(reason) %}<span title="{{ reason }}">–</span>{% endmacro %}
 
-{% macro channelTable(channels, tenant, perTenantChannels, declaredConsumers = {}, unreportedByBroker = []) %}
+{% macro channelTable(channels, tenant, perTenantChannels, declaredConsumers = {}, unreportedByTransport = []) %}
     <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="Channels{% if tenant %} of {{ tenant }}{% endif %}">
         <table>
             <thead>
@@ -18,7 +18,7 @@
             {% for channel in channels %}
                 {% set unreported = 'The transport of ' ~ channel.name ~ ' does not report this number.' %}
                 <tr data-channel="{{ channel.name }}"{% if tenant %} data-tenant="{{ tenant }}"{% endif %}>
-                    <th scope="row">{{ channel.name }} <span class="pill muted-pill" data-channel-kind title="{{ channel.kind == 'async' ? 'An #[Asynchronous] handler consumes this channel' : 'A pollable channel no handler is bound to' }}">{{ channel.kind }}</span> <span class="pill muted-pill" data-channel-transport title="The broker that holds this channel">{{ channel.transportLabel }}</span></th>
+                    <th scope="row">{{ channel.name }} <span class="pill muted-pill" data-channel-kind title="{{ channel.kind == 'async' ? 'An #[Asynchronous] handler consumes this channel' : 'A pollable channel no handler is bound to' }}">{{ channel.kind }}</span> <span class="pill muted-pill" data-channel-transport title="{{ channel.transportIsReported ? 'The transport that holds this channel' : 'The service does not report which transport holds this channel' }}">{{ channel.transportLabel }}</span></th>
                     <td class="num">
                         <span class="pill {{ {ok: 'ok', warning: 'wait', critical: 'bad sq', unknown: 'off'}[channel.level] }}" data-level="{{ channel.level }}"><span data-ready{% if channel.ready is null %} title="{{ channel.depthReason(channel.name in perTenantChannels) }}"{% endif %}>{{ channel.ready is null ? 'not reported' : channel.ready|number_format }}</span><span class="visually-hidden"> {{ channel.level }}</span></span>
                         {% if channel.probeError %}<br><span class="drift" data-probe-error>{{ channel.probeError }}</span>{% endif %}
@@ -41,7 +41,7 @@
             {% endfor %}
             </tbody>
         </table>
-        {% if unreportedByBroker is not empty %}<div class="muted" data-broker-reports><p>What each broker reports; – marks a number it does not report:</p><ul>{% for sentence in unreportedByBroker %}<li>{{ sentence }}</li>{% endfor %}</ul></div>{% endif %}
+        {% if unreportedByTransport is not empty %}<div class="muted" data-broker-reports><p>What each broker reports; – marks a number it does not report:</p><ul>{% for sentence in unreportedByTransport %}<li>{{ sentence }}</li>{% endfor %}</ul></div>{% endif %}
     </div>
 {% endmacro %}
 

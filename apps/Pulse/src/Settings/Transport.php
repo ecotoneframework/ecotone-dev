@@ -32,12 +32,22 @@ enum Transport: string
 
     public function brokerLabel(): string
     {
-        return match ($this) {
-            self::Amqp => 'RabbitMQ',
-            self::Redis => 'Redis',
-            self::Sqs => 'Amazon SQS',
-            self::Kafka => 'Kafka',
-            self::Dbal => 'the database',
+        return self::brokerLabelOf($this->value);
+    }
+
+    public static function brokerLabelOf(string $transport): string
+    {
+        return match ($transport) {
+            self::Amqp->value => 'RabbitMQ',
+            'amqp_stream' => 'RabbitMQ Streams',
+            self::Redis->value => 'Redis',
+            self::Sqs->value => 'Amazon SQS',
+            self::Kafka->value => 'Kafka',
+            self::Dbal->value => 'the database',
+            'laravel_queue' => 'Laravel Queue',
+            'symfony_messenger' => 'Symfony Messenger',
+            'in_memory' => 'in memory',
+            default => $transport,
         };
     }
 

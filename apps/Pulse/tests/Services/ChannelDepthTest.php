@@ -56,7 +56,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         $client = $this->clientAnswering([
             ['name' => 'parcels', 'kind' => 'async', 'transport' => 'kafka', 'ready' => 4, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
             ['name' => 'invoices', 'kind' => 'async', 'transport' => 'amqp', 'ready' => 1, 'delayed' => null, 'inFlight' => null, 'consumers' => 2, 'probeError' => null],
-            ['name' => 'local', 'kind' => 'queue', 'transport' => null, 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+            ['name' => 'local', 'kind' => 'queue', 'transport' => 'in_memory', 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
         ]);
 
         $crawler = $client->request('GET', '/services/orders/channels');
@@ -65,6 +65,32 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         self::assertSame('RabbitMQ', $crawler->filter('tr[data-channel="invoices"] [data-channel-transport]')->text());
         self::assertSame('in memory', $crawler->filter('tr[data-channel="local"] [data-channel-transport]')->text());
         self::assertSame(["Kafka reports waiting (the consumer group's lag); not scheduled, being handled or running consumers.", 'RabbitMQ reports waiting and running consumers; not scheduled or being handled.'], $crawler->filter('[data-broker-reports] li')->each(static fn ($item): string => $item->text()));
+    }
+
+    public function test_a_channel_held_by_a_transport_without_a_depth_probe_is_named_after_it_and_one_whose_transport_the_service_does_not_name_says_not_reported(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->clientAnswering([
+            ['name' => 'audit', 'kind' => 'async', 'transport' => 'amqp_stream', 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+            ['name' => 'laravel', 'kind' => 'async', 'transport' => 'laravel_queue', 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+            ['name' => 'messenger', 'kind' => 'async', 'transport' => 'symfony_messenger', 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+            ['name' => 'custom', 'kind' => 'queue', 'transport' => null, 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+        ]);
+
+        $crawler = $client->request('GET', '/services/orders/channels');
+
+        $transports = [];
+        foreach (['audit', 'laravel', 'messenger', 'custom'] as $channel) {
+            $pill = $crawler->filter(sprintf('tr[data-channel="%s"] [data-channel-transport]', $channel));
+            $transports[$channel] = [$pill->text(), $pill->attr('title')];
+        }
+        self::assertSame([
+            'audit' => ['RabbitMQ Streams', 'The transport that holds this channel'],
+            'laravel' => ['Laravel Queue', 'The transport that holds this channel'],
+            'messenger' => ['Symfony Messenger', 'The transport that holds this channel'],
+            'custom' => ['not reported', 'The service does not report which transport holds this channel'],
+        ], $transports);
+        self::assertSame(['RabbitMQ Streams reports nothing; not waiting, scheduled, being handled or running consumers.', 'Laravel Queue reports nothing; not waiting, scheduled, being handled or running consumers.', 'Symfony Messenger reports nothing; not waiting, scheduled, being handled or running consumers.'], $crawler->filter('[data-broker-reports] li')->each(static fn ($item): string => $item->text()));
     }
 
     public function test_a_channel_that_could_not_be_measured_shows_why(): void

@@ -39,7 +39,7 @@ final readonly class ServiceRow
     {
         foreach ($this->lines as $line) {
             foreach ($line->cards as $card) {
-                if ($card->kind !== 'version-drift' && in_array(Status::of($card->severity), [Status::Critical, Status::Warning], true)) {
+                if ($card->kind !== 'version-drift' && in_array(Status::of($card->severity), [Status::Critical, Status::Error, Status::Warning], true)) {
                     return true;
                 }
             }
@@ -141,7 +141,7 @@ final readonly class ServiceRow
     public function projectionsStatus(): Status
     {
         return match (true) {
-            $this->projections['failed'] > 0 => Status::Critical,
+            $this->projections['failed'] > 0 => Status::Error,
             $this->projections['behind'] > 0 || $this->projections['stalled'] > 0 => Status::Warning,
             default => Status::Ok,
         };

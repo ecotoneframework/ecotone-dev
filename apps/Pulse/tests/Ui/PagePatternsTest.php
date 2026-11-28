@@ -136,13 +136,14 @@ final class PagePatternsTest extends KernelTestCase
     public function test_one_severity_vocabulary_names_every_status_and_its_meaning(): void
     {
         $titles = [];
-        foreach (['critical', 'warning', 'info', 'ok'] as $status) {
+        foreach (['critical', 'error', 'warning', 'info', 'ok'] as $status) {
             $pill = $this->rendered("{% include '_status.html.twig' with {status: status} %}", ['status' => $status])->filter('[data-status-pill]');
             $titles[$pill->attr('data-status-pill')] = $pill->attr('title');
         }
 
         self::assertSame([
             'critical' => 'Critical: needs action now',
+            'error' => 'Error: failed, handle it',
             'warning' => 'Warning: watch or plan',
             'info' => 'Info: running',
             'ok' => 'OK: nothing to do',

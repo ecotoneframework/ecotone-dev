@@ -231,7 +231,7 @@ final readonly class ServiceOverview
                 default => implode(' · ', array_map(static fn (string $state, int $count): string => $count . ' ' . $state, array_keys($parts), $parts)),
             },
             status: match (true) {
-                $counts['failed'] > 0 => Status::Critical,
+                $counts['failed'] > 0 => Status::Error,
                 $parts !== [] => Status::Warning,
                 default => Status::Ok,
             },

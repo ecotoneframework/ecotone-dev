@@ -54,20 +54,22 @@ final class HomeBoardTest extends ReleasingWebTestCase
         self::assertSame(['alpha', 'delta', 'charlie', 'bravo', 'echo'], $this->tileOrder($crawler));
     }
 
-    public function test_the_summary_strip_counts_critical_warning_and_healthy_tiles(): void
+    public function test_the_summary_strip_counts_critical_error_warning_and_healthy_tiles(): void
     {
         $client = $this->boardWith(['alpha' => null, 'bravo' => null, 'charlie' => null, 'delta' => null]);
         $this->boardState['alpha']->channels = [$this->channel('invoices', 20000)];
         $this->boardState['bravo']->deadLetters = ['total' => 1, 'groups' => [$this->failureGroup('A', 1)], 'recent' => []];
+        $this->boardState['charlie']->channels = [$this->channel('invoices', 2000)];
 
         $crawler = $this->observeBoard($client);
 
         self::assertSame('1', $crawler->filter('[data-summary="critical"] b')->text());
+        self::assertSame('1', $crawler->filter('[data-summary="error"] b')->text());
         self::assertSame('1', $crawler->filter('[data-summary="warning"] b')->text());
-        self::assertSame('2', $crawler->filter('[data-summary="healthy"] b')->text());
+        self::assertSame('1', $crawler->filter('[data-summary="healthy"] b')->text());
     }
 
-    public function test_the_summary_strip_explains_that_a_kept_failed_message_is_a_warning_and_what_makes_a_problem_critical(): void
+    public function test_the_summary_strip_explains_that_a_failed_message_is_an_error_and_an_unreachable_service_is_critical(): void
     {
         $client = $this->boardWith(['alpha' => null]);
         $this->boardState['alpha']->deadLetters = ['total' => 1, 'groups' => [$this->failureGroup('A', 1)], 'recent' => []];
@@ -76,8 +78,8 @@ final class HomeBoardTest extends ReleasingWebTestCase
 
         $severity = $crawler->filter('[data-verdict-meta] [data-concept="severity"]');
         self::assertCount(1, $severity);
-        self::assertStringContainsString('failed message', $severity->filter('[data-concept-what]')->text());
-        self::assertStringContainsString('Critical', $severity->filter('[data-concept-what]')->text());
+        self::assertStringContainsString('Error is a failed message', $severity->filter('[data-concept-what]')->text());
+        self::assertStringContainsString('Critical needs action now, because Pulse cannot reach a service', $severity->filter('[data-concept-what]')->text());
     }
 
     public function test_the_page_shows_at_most_three_problem_cards_worst_first_and_says_how_many_more(): void
@@ -121,7 +123,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('[data-verdict]');
         self::assertCount(1, $verdict);
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
         self::assertSame('1 of 2 services needs attention: bravo has 1 problem.', $verdict->filter('[data-verdict-sentence]')->text());
         $html = (string) $client->getResponse()->getContent();
         self::assertLessThan(strpos($html, 'data-home-problems'), strpos($html, 'data-verdict='));

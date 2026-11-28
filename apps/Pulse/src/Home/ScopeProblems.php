@@ -137,7 +137,7 @@ final readonly class ScopeProblems
         foreach (ProjectionOverview::of($scope, $this->settings->projectionStalledAfterSeconds, $rebuilds) as $projection) {
             $href = $this->projectionHref($scope, $projection->name);
             $problem = match ($projection->state) {
-                ProjectionState::Failed => new Problem(Severity::Critical, 'projection-failed', sprintf('%s failed: its channel has dead letters', $projection->name), $href, $projection->name),
+                ProjectionState::Failed => new Problem(Severity::Error, 'projection-failed', sprintf('%s failed: its channel has dead letters', $projection->name), $href, $projection->name),
                 ProjectionState::Stalled => new Problem(Severity::Warning, 'projection-stalled', sprintf('%s stalled %d min', $projection->name, intdiv((int) $projection->changedSecondsAgo, 60)), $href, $projection->name),
                 ProjectionState::CatchingUp => new Problem(Severity::Warning, 'projection-behind', sprintf('%s behind: %s', $projection->name, $projection->gap), $href, $projection->name),
                 ProjectionState::RebuildIncomplete => new Problem(Severity::Warning, 'projection-rebuild-incomplete', sprintf('%s: its latest rebuild ended before projecting every batch; rebuild it again', $projection->name), $href, $projection->name),
@@ -181,7 +181,7 @@ final readonly class ScopeProblems
     {
         $problems = [];
         if ($scope->deadLettersGrewBy > 0) {
-            $problems[] = new Problem(Severity::Critical, 'dead-letters-growing', sprintf('Dead letters growing: %d new since the last snapshot', $scope->deadLettersGrewBy), $this->urls->generate('dead_letters', ['service' => $scope->scope()]));
+            $problems[] = new Problem(Severity::Error, 'dead-letters-growing', sprintf('Dead letters growing: %d new since the last snapshot', $scope->deadLettersGrewBy), $this->urls->generate('dead_letters', ['service' => $scope->scope()]));
         }
         foreach ($scope->snapshot['deadLetters']['groups'] ?? [] as $group) {
             if (! is_array($group)) {
@@ -190,7 +190,7 @@ final readonly class ScopeProblems
             $count = (int) ($group['count'] ?? 0);
             $name = ($group['messageName'] ?? '') ?: '(unnamed)';
             $problems[] = new Problem(
-                Severity::Warning,
+                Severity::Error,
                 'dead-letters',
                 sprintf('%d %s in %s', $count, $count === 1 ? 'failure' : 'failures', $name),
                 $this->urls->generate('dead_letters', ['service' => $scope->scope(), 'failureId' => (string) ($group['failureId'] ?? '')]),

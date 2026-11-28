@@ -35,12 +35,13 @@ final readonly class ProblemBoard
 
     /**
      * @param list<Tile> $tiles
-     * @return array{critical: int, warning: int, healthy: int, waiting: int}
+     * @return array{critical: int, error: int, warning: int, healthy: int, waiting: int}
      */
     public static function summary(array $tiles): array
     {
         return [
             'critical' => count(array_filter($tiles, static fn (Tile $tile): bool => $tile->worst() === Severity::Critical)),
+            'error' => count(array_filter($tiles, static fn (Tile $tile): bool => $tile->worst() === Severity::Error)),
             'warning' => count(array_filter($tiles, static fn (Tile $tile): bool => $tile->worst() === Severity::Warning)),
             'healthy' => count(array_filter($tiles, static fn (Tile $tile): bool => $tile->isHealthy())),
             'waiting' => count(array_filter($tiles, static fn (Tile $tile): bool => $tile->isWaiting())),

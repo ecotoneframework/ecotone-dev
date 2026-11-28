@@ -29,6 +29,7 @@
         {% block meta %}
             <p class="verdict-meta" data-verdict-meta>
                 <span data-summary="critical"><b>{{ summary.critical }}</b> critical</span>
+                · <span data-summary="error"><b>{{ summary.error }}</b> error</span>
                 · <span data-summary="warning"><b>{{ summary.warning }}</b> warning</span> {% include '_concept.html.twig' with {term: 'severity'} only %}
                 · <span data-summary="healthy"><b>{{ summary.healthy }}</b> healthy</span>
                 {% if summary.waiting > 0 %}· <span data-summary="waiting"><b>{{ summary.waiting }}</b> waiting for a first answer</span>{% endif %}

@@ -52,7 +52,7 @@ final readonly class HomeOverview
             return new Verdict(Status::Info, 'No service is connected to Pulse yet.', false);
         }
         $status = Status::worstOf(...array_map(static fn (ServiceLine $line): Status => $line->status(), $lines));
-        $attention = array_values(array_filter($lines, static fn (ServiceLine $line): bool => in_array($line->tile->worst(), [Severity::Critical, Severity::Warning], true)));
+        $attention = array_values(array_filter($lines, static fn (ServiceLine $line): bool => in_array($line->tile->worst(), [Severity::Critical, Severity::Error, Severity::Warning], true)));
         [$one, $many] = $this->nounsOf($lines);
         if ($attention !== []) {
             $named = array_map(static fn (ServiceLine $line): string => sprintf('%s has %d %s', self::labelOf($line), count($line->cards), count($line->cards) === 1 ? 'problem' : 'problems'), array_slice($attention, 0, self::NAMED_IN_VERDICT));

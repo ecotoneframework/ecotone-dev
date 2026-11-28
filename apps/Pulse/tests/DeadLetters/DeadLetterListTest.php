@@ -216,7 +216,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('[data-verdict]');
         self::assertCount(1, $verdict);
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
         self::assertSame('4 failed messages in 3 failure groups: 3 in orders, 1 in invoices.', trim(preg_replace('/\s+/', ' ', $verdict->filter('[data-verdict-sentence]')->text())));
         self::assertSame('/dead-letters?service=orders', $verdict->filter('[data-verdict-sentence] a')->first()->attr('href'));
         $html = (string) $client->getResponse()->getContent();

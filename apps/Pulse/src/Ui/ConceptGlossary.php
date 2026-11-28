@@ -22,11 +22,11 @@ final class ConceptGlossary
             'todo' => 'If it stops answering, open the service and follow Diagnose: check that it runs ecotone:run on its request channel.',
         ],
         'severity' => [
-            'name' => 'Critical and warning',
-            'question' => 'What do critical and warning mean?',
-            'what' => 'Critical needs action now, because work is being lost or blocked: a service that does not answer, a channel that is not set up or not draining, failed messages growing since the last snapshot, a failed projection. Warning is something to look at and plan: a failed message that is kept and waits for you to replay it, a queue above its threshold, a projection behind.',
-            'why' => 'A kept failed message loses nothing while it waits, so it is a warning; it becomes critical when more keep arriving.',
-            'todo' => 'Handle the critical problems first, then open the warnings one by one.',
+            'name' => 'Critical, error and warning',
+            'question' => 'What do critical, error and warning mean?',
+            'what' => 'Critical needs action now, because Pulse cannot reach a service or work is blocked: a service that does not answer, a channel that is not set up, a queue above its critical threshold. Error is a failed message: one kept in dead letters until you replay or delete it, or a projection whose channel has one. Warning is something to look at and plan: a queue above its threshold or not draining, a projection behind.',
+            'why' => 'A failed message loses nothing while it is kept, so it is an error to handle, not an outage; a service Pulse cannot reach may be losing work, so it is critical.',
+            'todo' => 'Handle the critical problems first, then replay or delete the failed messages, then open the warnings one by one.',
         ],
         'snapshot' => [
             'name' => 'Snapshot',

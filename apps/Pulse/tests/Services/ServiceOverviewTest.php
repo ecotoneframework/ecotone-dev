@@ -24,7 +24,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('[data-verdict]');
         self::assertCount(1, $verdict);
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
         self::assertSame('orders is connected; 1 problem needs attention.', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertSame('connected', $verdict->filter('[data-hub-status]')->attr('data-hub-status'));
         self::assertStringContainsString('PHP 8.5.3', $verdict->filter('[data-hub-versions]')->text());

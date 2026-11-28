@@ -104,11 +104,11 @@ final readonly class BrokerProbe
         $parts = parse_url($connection->dsn) ?: [];
         try {
             $amqp = new AMQPStreamConnection(
-                $parts['host'] ?? 'localhost',
-                $parts['port'] ?? 5672,
-                urldecode($parts['user'] ?? 'guest'),
-                urldecode($parts['pass'] ?? 'guest'),
-                isset($parts['path']) && $parts['path'] !== '/' ? urldecode(ltrim($parts['path'], '/')) : '/',
+                host: $parts['host'] ?? 'localhost',
+                port: $parts['port'] ?? 5672,
+                user: urldecode($parts['user'] ?? 'guest'),
+                password: urldecode($parts['pass'] ?? 'guest'),
+                vhost: isset($parts['path']) && $parts['path'] !== '/' ? urldecode(ltrim($parts['path'], '/')) : '/',
                 connection_timeout: self::TIMEOUT_SECONDS,
                 read_write_timeout: self::TIMEOUT_SECONDS,
             );

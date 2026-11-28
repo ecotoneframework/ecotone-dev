@@ -118,7 +118,7 @@ final class TracesController extends AbstractController
         $view = $this->traces->load($traceId, $snapshots);
         $chosenService = $request->query->getString('service');
         $chosenFlowType = $request->query->getString('flowType');
-        $detail = TraceDetail::of($view, $snapshots, $chosenService === '' ? null : ServiceScope::fromKey($chosenService), $chosenFlowType === '' ? null : $chosenFlowType);
+        $detail = TraceDetail::of(view: $view, snapshots: $snapshots, chosenScope: $chosenService === '' ? null : ServiceScope::fromKey($chosenService), chosenFlowType: $chosenFlowType === '' ? null : $chosenFlowType);
 
         return $this->render('traces/detail.html.twig', ['traceId' => $traceId, 'trace' => $view->trace, 'flame' => FlameGraph::of($view->trace), 'detail' => $detail, 'states' => $view->states, 'waiting' => $view->waiting]);
     }

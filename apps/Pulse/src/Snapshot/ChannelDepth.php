@@ -46,20 +46,20 @@ final readonly class ChannelDepth
             }
             $ready = self::count($channel, 'ready');
             $depths[] = new self(
-                $channel['name'],
-                is_string($channel['kind'] ?? null) ? $channel['kind'] : 'queue',
-                $ready,
-                self::count($channel, 'delayed'),
-                self::count($channel, 'inFlight'),
-                self::count($channel, 'consumers'),
-                is_string($channel['probeError'] ?? null) ? $channel['probeError'] : null,
-                $thresholds->levelOf($snapshot->service, $channel['name'], $ready),
-                ($channel['perTenant'] ?? false) === true,
-                is_string($channel['consumerToRun'] ?? null) ? $channel['consumerToRun'] : null,
-                is_array($channel['handlers'] ?? null) ? array_values(array_filter($channel['handlers'], is_string(...))) : [],
-                is_bool($channel['setUp'] ?? null) ? $channel['setUp'] : null,
-                self::notDrainingSeconds($snapshot, $channel['name'], $ready, $stalledAfterSeconds),
-                is_string($channel['transport'] ?? null) ? $channel['transport'] : null,
+                name: $channel['name'],
+                kind: is_string($channel['kind'] ?? null) ? $channel['kind'] : 'queue',
+                ready: $ready,
+                delayed: self::count($channel, 'delayed'),
+                inFlight: self::count($channel, 'inFlight'),
+                consumers: self::count($channel, 'consumers'),
+                probeError: is_string($channel['probeError'] ?? null) ? $channel['probeError'] : null,
+                level: $thresholds->levelOf($snapshot->service, $channel['name'], $ready),
+                perTenant: ($channel['perTenant'] ?? false) === true,
+                consumerToRun: is_string($channel['consumerToRun'] ?? null) ? $channel['consumerToRun'] : null,
+                handlers: is_array($channel['handlers'] ?? null) ? array_values(array_filter($channel['handlers'], is_string(...))) : [],
+                setUp: is_bool($channel['setUp'] ?? null) ? $channel['setUp'] : null,
+                notDrainingSeconds: self::notDrainingSeconds($snapshot, $channel['name'], $ready, $stalledAfterSeconds),
+                transport: is_string($channel['transport'] ?? null) ? $channel['transport'] : null,
             );
         }
 

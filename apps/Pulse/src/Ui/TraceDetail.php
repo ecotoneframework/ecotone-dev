@@ -54,7 +54,7 @@ final readonly class TraceDetail
         $root = self::rootOf($rows, $view->states);
         $flowType = $root === null ? null : self::flowTypeOf(array_slice($rows, self::entryIndexOf($rows, $failure)), $root, $snapshots);
         if ($root !== null && $chosenScope !== null && $chosenFlowType !== null) {
-            $flowType = self::trackedFlowType($chosenFlowType, $chosenScope, $snapshots) ?? $flowType;
+            $flowType = self::trackedFlowType(flowType: $chosenFlowType, scope: $chosenScope, snapshots: $snapshots) ?? $flowType;
         }
 
         return new self(
@@ -301,7 +301,7 @@ final readonly class TraceDetail
         }
         $name = (string) $entry['name'];
 
-        return self::trackedFlowType($destination ?? (explode(' ', $name, 2)[1] ?? $name), $root, $snapshots);
+        return self::trackedFlowType(flowType: $destination ?? (explode(' ', $name, 2)[1] ?? $name), scope: $root, snapshots: $snapshots);
     }
 
     /**

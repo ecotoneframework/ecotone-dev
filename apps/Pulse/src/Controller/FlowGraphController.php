@@ -165,7 +165,7 @@ final class FlowGraphController extends AbstractController
             throw MalformedFlowParameter::focusWithoutServiceAndNode($requested);
         }
 
-        return $wholePath ? FlowFocus::of($flows, $service, $nodeId) : FlowFocus::neighbourhood($flows, $service, $nodeId, self::NEAREST_STEPS);
+        return $wholePath ? FlowFocus::of(flows: $flows, service: $service, nodeId: $nodeId) : FlowFocus::neighbourhood(flows: $flows, service: $service, nodeId: $nodeId, hops: self::NEAREST_STEPS);
     }
 
     /**

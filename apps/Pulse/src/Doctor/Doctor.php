@@ -123,9 +123,9 @@ final readonly class Doctor
             $readers = $this->probe->destinationReaders($connection, $route);
             if ($readers !== null && $readers['consumers'] === 0 && $readers['waiting'] > 0) {
                 return DoctorCheck::warning(
-                    $name,
-                    sprintf("%s '%s' exists, but no process consumes it: %d %s waiting in it", $kind, $route->destination, $readers['waiting'], $readers['waiting'] === 1 ? 'message is' : 'messages are'),
-                    sprintf('Start the consumer of the request channel in %s: ecotone:run %s.', $route->service, $route->channel),
+                    name: $name,
+                    message: sprintf("%s '%s' exists, but no process consumes it: %d %s waiting in it", $kind, $route->destination, $readers['waiting'], $readers['waiting'] === 1 ? 'message is' : 'messages are'),
+                    fix: sprintf('Start the consumer of the request channel in %s: ecotone:run %s.', $route->service, $route->channel),
                 );
             }
 

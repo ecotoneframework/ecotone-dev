@@ -17,8 +17,6 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Pulse\PulseConfiguration;
 use Ecotone\Test\LicenceTesting;
-use PhpAmqpLib\Connection\AMQPStreamConnection;
-use PhpAmqpLib\Message\AMQPMessage;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -29,20 +27,17 @@ final class DoctorTest extends ReleasingWebTestCase
 {
     use PulseServicesTrait;
 
-
     private string $queue;
 
     public function test_a_healthy_setup_passes_every_check(): void
     {
         $this->pulseOn(Brokers::amqpDsn());
         $this->serviceHavingCreatedItsQueue();
-        $consumer = $this->consumerReading($this->queue);
         $this->setUpInternalDatabase();
 
         [$status, $checks] = $this->diagnose();
-        $consumer->close();
 
-        self::assertSame(0, $status, json_encode($checks));
+        self::assertSame(0, $status);
         self::assertSame('ok', $checks['transport default']['status']);
         self::assertMatchesRegularExpression('/^reachable at ' . preg_quote(Brokers::amqpAddress(), '/') . ' in \d+ ms$/', $checks['transport default']['message']);
         self::assertSame('ok', $checks['login default']['status']);
@@ -54,18 +49,18 @@ final class DoctorTest extends ReleasingWebTestCase
         self::assertStringContainsString($this->pulseChannel, $checks['reply channels']['message']);
     }
 
-    public function test_a_service_queue_nobody_consumes_is_a_warning_naming_the_waiting_requests_and_the_consumer_to_start(): void
+    public function test_a_service_queue_nobody_consumes_is_a_warning_naming_the_waiting_request_and_the_consumer_to_start(): void
     {
         $this->pulseOn(Brokers::amqpDsn());
         $this->serviceHavingCreatedItsQueue();
-        $this->requestsWaitingIn($this->queue, 2);
         $this->setUpInternalDatabase();
+        $this->pulseAsksForASnapshot();
 
         [$status, $checks] = $this->diagnose();
 
-        self::assertSame(0, $status, json_encode($checks));
+        self::assertSame(0, $status);
         self::assertSame('warn', $checks['service orders']['status']);
-        self::assertSame(sprintf("queue '%s' exists, but no process consumes it: 2 messages are waiting in it", $this->queue), $checks['service orders']['message']);
+        self::assertSame(sprintf("queue '%s' exists, but no process consumes it: 1 message is waiting in it", $this->queue), $checks['service orders']['message']);
         self::assertSame(sprintf('Start the consumer of the request channel in orders: ecotone:run %s.', $this->queue), $checks['service orders']['fix']);
     }
 
@@ -77,7 +72,7 @@ final class DoctorTest extends ReleasingWebTestCase
 
         [$status, $checks] = $this->diagnose();
 
-        self::assertSame(0, $status, json_encode($checks));
+        self::assertSame(0, $status);
         self::assertSame('ok', $checks['service orders']['status']);
         self::assertSame(sprintf("queue '%s' exists", $this->queue), $checks['service orders']['message']);
     }
@@ -142,7 +137,7 @@ final class DoctorTest extends ReleasingWebTestCase
 
         [$status, $checks] = $this->diagnose();
 
-        self::assertSame(0, $status, json_encode($checks));
+        self::assertSame(0, $status);
         self::assertSame('ok', $checks['login default']['status']);
         self::assertSame('info', $checks['service orders']['status']);
         self::assertSame(sprintf("queue '%s' cannot be checked on a database transport, it is created by the first message", $this->serviceChannels['orders']), $checks['service orders']['message']);
@@ -184,24 +179,11 @@ final class DoctorTest extends ReleasingWebTestCase
         $orders->run($this->queue, ExecutionPollingMetadata::createWithTestingSetup());
     }
 
-    private function consumerReading(string $queue): AMQPStreamConnection
+    private function pulseAsksForASnapshot(): void
     {
-        [$host, $port] = explode(':', Brokers::amqpAddress());
-        $connection = new AMQPStreamConnection($host, (int) $port, 'guest', 'guest');
-        $connection->channel()->basic_consume($queue, no_ack: false);
-
-        return $connection;
-    }
-
-    private function requestsWaitingIn(string $queue, int $count): void
-    {
-        [$host, $port] = explode(':', Brokers::amqpAddress());
-        $connection = new AMQPStreamConnection($host, (int) $port, 'guest', 'guest');
-        $channel = $connection->channel();
-        for ($i = 0; $i < $count; $i++) {
-            $channel->basic_publish(new AMQPMessage('{}'), '', $queue);
-        }
-        $connection->close();
+        $command = new CommandTester((new Application(static::$kernel ?? self::bootKernel()))->find('pulse:refresh'));
+        $command->execute(['--ticks' => 1]);
+        $command->assertCommandIsSuccessful();
     }
 
     /**

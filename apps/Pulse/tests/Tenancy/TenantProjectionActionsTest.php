@@ -69,7 +69,7 @@ final class TenantProjectionActionsTest extends ReleasingWebTestCase
         $page = $client->request('GET', $redirect);
 
         self::assertSame('the run you just requested', $page->filter('tr[data-projection="tenant_orders"] [data-operation-just-requested]')->text());
-        self::assertStringStartsWith('started ', $page->filter('tr[data-projection="tenant_orders"] [data-rebuild-started]')->text());
+        self::assertSame('started 2026-10-20 12:00 UTC', $page->filter('tr[data-projection="tenant_orders"] [data-rebuild-started]')->text());
     }
 
     public function test_a_rebuild_in_the_other_tenant_leaves_the_first_tenant_without_one(): void

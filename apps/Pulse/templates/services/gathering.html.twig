@@ -43,16 +43,16 @@
                                 </th>
                                 <td>
                                     <span class="pill {{ {open: 'wait', released: 'ok'}[group.state] ?? 'off' }}" data-group-state>{{ group.state }}</span>
-                                    {% set releaseRequested = group.state == 'open' and group.groupId in releasesRequested %}
-                                    {% if releaseRequested %}<br><span class="muted" data-release-requested>release requested, waiting for its consumer</span>{% endif %}
+                                    {% set groupReleaseRequested = group.state == 'open' and group.groupId in releaseRequested %}
+                                    {% if groupReleaseRequested %}<br><span class="muted" data-release-requested>release requested, waiting for its consumer</span>{% endif %}
                                     {% if group.state == 'open' %}
-                                        {% if not releaseRequested %}
+                                        {% if not groupReleaseRequested %}
                                         <form method="post" action="{{ path('service_gathering_release', {service: scope.scope, groupId: group.groupId}) }}">
-                                            {% for released in releasesRequested %}<input type="hidden" name="released[]" value="{{ released }}">{% endfor %}<button type="submit" name="confirm" value="1" data-release-group>Request release</button>
+                                            {% for requestedGroupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ requestedGroupId }}">{% endfor %}<button type="submit" name="confirm" value="1" data-release-group>Request release</button>
                                         </form>
                                         {% endif %}
                                         <form method="get" action="{{ path('service_gathering_confirm_discard', {service: scope.scope, groupId: group.groupId}) }}">
-                                            {% for released in releasesRequested %}<input type="hidden" name="released[]" value="{{ released }}">{% endfor %}<button type="submit" data-discard-group>Discard</button>
+                                            {% for requestedGroupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ requestedGroupId }}">{% endfor %}<button type="submit" data-discard-group>Discard</button>
                                         </form>
                                     {% endif %}
                                 </td>

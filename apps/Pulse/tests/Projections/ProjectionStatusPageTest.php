@@ -225,16 +225,16 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
         self::assertSame('#projection-orders-broken', $crawler->filter('[data-verdict-action]')->attr('href'));
     }
 
-    public function test_a_failed_message_of_one_projection_marks_only_that_projection_failed_on_a_shared_channel(): void
+    public function test_a_failed_event_on_a_shared_channel_marks_every_projection_on_it_failed_because_the_dead_letter_does_not_name_the_projection(): void
     {
         $client = $this->pulseWithOrders();
         $this->orders->projections = [$this->projection('invoices', events: 0, asyncChannel: 'shared_channel'), $this->projection('tickets', events: 0, asyncChannel: 'shared_channel')];
-        $this->orders->deadLetterChannels = ['shared_channel@tickets'];
+        $this->orders->deadLetterChannels = ['shared_channel'];
 
         $crawler = $this->observe($client);
 
-        self::assertSame(['tickets'], $crawler->filter('[data-projections-attention] tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
-        self::assertSame(['invoices'], $crawler->filter('[data-projections-quiet] tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
+        self::assertSame(['invoices', 'tickets'], $crawler->filter('[data-projections-attention] tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
+        self::assertSame(['failed', 'failed'], [$this->statusOf($crawler, 'invoices'), $this->statusOf($crawler, 'tickets')]);
     }
 
     public function test_a_failed_rebuild_batch_of_one_projection_marks_only_that_projection_failed_on_a_shared_channel(): void
@@ -359,9 +359,8 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
                     'deadLetters' => [
                         'total' => count($this->deadLetterChannels),
                         'groups' => [],
-                        'recent' => array_map(static fn (string $channel): array => ['messageId' => 'm-' . $channel, 'messageName' => 'x', 'failedAt' => gmdate('c'), 'exceptionClass' => 'RuntimeException', 'exceptionMessage' => 'failed', 'stackTrace' => '#0', 'payload' => '{}', 'contentType' => 'application/json', 'channel' => preg_split('/[@#]/', $channel)[0], 'headers' => match (true) {
+                        'recent' => array_map(static fn (string $channel): array => ['messageId' => 'm-' . $channel, 'messageName' => 'x', 'failedAt' => gmdate('c'), 'exceptionClass' => 'RuntimeException', 'exceptionMessage' => 'failed', 'stackTrace' => '#0', 'payload' => '{}', 'contentType' => 'application/json', 'channel' => explode('#', $channel)[0], 'headers' => match (true) {
                             str_contains($channel, '#') => ['ecotone_gathering_channel_name' => 'ecotone.projection.rebuild.completion:' . explode('#', $channel)[1]],
-                            str_contains($channel, '@') => ['ecotone_projection_name' => explode('@', $channel)[1]],
                             default => [],
                         }], $this->deadLetterChannels),
                     ],

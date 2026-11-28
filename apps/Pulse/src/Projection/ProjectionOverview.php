@@ -10,7 +10,6 @@ use DateTimeImmutable;
 
 final class ProjectionOverview
 {
-    private const PROJECTION_NAME_HEADER = 'ecotone_projection_name';
     private const GATHERING_CHANNEL_HEADER = 'ecotone_gathering_channel_name';
 
     /**
@@ -166,9 +165,6 @@ final class ProjectionOverview
      */
     private static function projectionOf(array $headers): ?string
     {
-        if (is_string($headers[self::PROJECTION_NAME_HEADER] ?? null)) {
-            return $headers[self::PROJECTION_NAME_HEADER];
-        }
         $completion = $headers[self::GATHERING_CHANNEL_HEADER] ?? null;
         if (is_string($completion) && preg_match('/^ecotone\.projection\.(?:rebuild|backfill)\.completion:(.+)$/', $completion, $match) === 1) {
             return $match[1];

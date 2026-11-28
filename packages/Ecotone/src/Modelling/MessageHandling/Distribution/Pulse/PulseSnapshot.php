@@ -327,6 +327,7 @@ final class PulseSnapshot
             fn (array $channel): array => [
                 'name' => $channel['name'],
                 'kind' => $channel['kind'],
+                'transport' => $channel['probeGroup'] === null ? null : explode(':', $channel['probeGroup'], 2)[0],
                 'consumerToRun' => in_array($channel['name'], $consumers, true) ? $channel['name'] : null,
                 'handlers' => $handlersByChannel[$channel['name']] ?? [],
                 ...($depths[$channel['name']] ?? PulseChannelDepth::unmeasured())->toArray(),

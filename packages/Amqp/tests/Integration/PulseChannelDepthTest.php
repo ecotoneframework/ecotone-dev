@@ -6,6 +6,8 @@ namespace Test\Ecotone\Amqp\Integration;
 
 use Closure;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
+use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\InternalHandler;
@@ -68,6 +70,26 @@ final class PulseChannelDepthTest extends AmqpMessagingTestCase
         self::assertNull($orders['inFlight']);
         self::assertNull($orders['consumers']);
         self::assertNull($orders['probeError']);
+    }
+
+    public function test_the_channel_names_its_transport(): void
+    {
+        $this->bootstrap();
+
+        self::assertSame('amqp', $this->channelsByName($this->requestSnapshot())['orders']['transport']);
+    }
+
+    public function test_a_stream_channel_names_rabbitmq_streams_as_its_transport_and_reports_no_depth(): void
+    {
+        if (! $this->isAmqpLib()) {
+            self::markTestSkipped('RabbitMQ Streams channels run on the AMQP lib implementation only.');
+        }
+        $this->bootstrap([AmqpStreamChannelBuilder::create('audit_stream', 'first', AmqpLibConnection::class, 'pulse_stream_' . Uuid::v7()->toRfc4122())]);
+
+        $stream = $this->channelsByName($this->requestSnapshot())['audit_stream'];
+
+        self::assertSame('amqp_stream', $stream['transport']);
+        self::assertNull($stream['ready']);
     }
 
     public function test_a_consumer_attached_to_the_queue_is_counted_while_polling_consumers_stay_unknown(): void
@@ -136,7 +158,7 @@ final class PulseChannelDepthTest extends AmqpMessagingTestCase
         return getenv('AMQP_IMPLEMENTATION') === 'lib';
     }
 
-    private function bootstrap(): void
+    private function bootstrap(array $channels = []): void
     {
         $this->ordersQueue = 'pulse_orders_' . Uuid::v7()->toRfc4122();
         $this->requestQueue = 'pulse_request_' . Uuid::v7()->toRfc4122();
@@ -179,6 +201,7 @@ final class PulseChannelDepthTest extends AmqpMessagingTestCase
                 AmqpBackedMessageChannelBuilder::create('orders', queueName: $this->ordersQueue)->withAutoDeclare(true),
                 AmqpBackedMessageChannelBuilder::create('ghost', queueName: $this->ghostQueue)->withAutoDeclare(false),
                 AmqpBackedMessageChannelBuilder::create('down', 'unreachable_broker', $this->downQueue)->withAutoDeclare(false),
+                ...$channels,
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel'),
                 ServiceConfiguration::createWithDefaults()->withServiceName('order_service'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),

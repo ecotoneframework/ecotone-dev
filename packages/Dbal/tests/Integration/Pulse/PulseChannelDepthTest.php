@@ -67,14 +67,14 @@ final class PulseChannelDepthTest extends DbalMessagingTestCase
         self::assertSame(['ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null], $this->depthOf($channels['order_channel']));
     }
 
-    public function test_each_channel_names_the_transport_that_measures_it_and_an_in_memory_channel_names_none(): void
+    public function test_each_channel_names_its_transport_and_an_in_memory_queue_is_named_in_memory(): void
     {
         $this->bootstrap();
 
         $channels = $this->channelsByName($this->requestSnapshot());
 
         self::assertSame('dbal', $channels['orders']['transport']);
-        self::assertNull($channels['order_channel']['transport']);
+        self::assertSame('in_memory', $channels['order_channel']['transport']);
     }
 
     public function test_a_message_being_handled_is_reported_in_flight(): void

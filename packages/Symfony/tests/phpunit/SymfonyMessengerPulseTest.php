@@ -61,6 +61,15 @@ final class SymfonyMessengerPulseTest extends WebTestCase
         self::assertContains(['name' => 'Final failure strategy', 'value' => 'stop', 'scope' => 'consumer-level config', 'handler' => null], $consumers['amqp_async']);
     }
 
+    public function test_the_channel_names_its_transport_while_an_in_memory_queue_says_in_memory(): void
+    {
+        $snapshot = $this->snapshotWith([SymfonyMessengerMessageChannelBuilder::create('messenger_async')]);
+
+        $transports = array_column($snapshot['channels'], 'transport', 'name');
+        self::assertSame('symfony_messenger', $transports['messenger_async']);
+        self::assertSame('in_memory', $transports['order_channel']);
+    }
+
     /**
      * @param object[] $extensionObjects
      * @return array<string, mixed>

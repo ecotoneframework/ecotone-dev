@@ -51,6 +51,13 @@ final class PulseChannelDepthTest extends ConnectionTestCase
     private FlowTestSupport $orderService;
     private FlowTestSupport $pulseService;
 
+    public function test_the_channel_names_its_transport(): void
+    {
+        $this->bootstrap();
+
+        self::assertSame('kafka', $this->channelsByName($this->requestSnapshot())['kafka_orders']['transport']);
+    }
+
     public function test_a_kafka_channel_reports_the_messages_its_consumer_group_has_not_read_yet(): void
     {
         $this->bootstrap();

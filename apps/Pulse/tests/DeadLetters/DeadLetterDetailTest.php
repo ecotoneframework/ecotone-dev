@@ -171,7 +171,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
 
         $verdict = $detail->filter('[data-verdict]');
         self::assertCount(1, $verdict);
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
         $sentence = $verdict->filter('[data-verdict-sentence]')->text();
         self::assertStringContainsString('order.place', $sentence);
         self::assertStringContainsString('orders', $sentence);

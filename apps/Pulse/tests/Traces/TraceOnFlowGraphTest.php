@@ -230,9 +230,10 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         $crawler = $this->traceView($client, '/flow?trace=' . self::EXPLODED);
 
         $verdict = $crawler->filter('[data-trace-banner] [data-verdict]');
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
         self::assertMatchesRegularExpression('/^Trace 44444444… failed: \d+ nodes? failed and \d+ passed; the red nodes are where it failed\.$/', $verdict->filter('[data-verdict-sentence]')->text());
         $problem = $crawler->filter('[data-problem="trace-failed"]');
+        self::assertSame('error', $problem->attr('data-problem-severity'));
         self::assertStringContainsString('::explode failed in orders in this trace.', $problem->filter('[data-problem-text]')->text());
         $follow = (string) $problem->filter('[data-problem-action]')->attr('href');
         self::assertStringStartsWith('/flow?focus=orders', $follow);

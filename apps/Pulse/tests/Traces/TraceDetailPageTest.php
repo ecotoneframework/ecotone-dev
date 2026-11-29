@@ -267,7 +267,9 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('main > [data-verdict]');
         self::assertCount(1, $verdict);
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
+        self::assertSame('error', $crawler->filter('[data-summary="failed"]')->attr('data-tile-status'));
+        self::assertSame('error', $crawler->filter('#step-list > summary [data-status-pill]')->attr('data-status-pill'));
         self::assertStringStartsWith('Failed in orders at handler class@anonymous::explode after it was taken from orders_async', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertStringContainsString('RuntimeException', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertStringContainsString('Order 1 exploded', $verdict->filter('[data-failure-banner]')->text());

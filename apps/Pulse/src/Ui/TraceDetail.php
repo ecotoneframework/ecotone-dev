@@ -103,7 +103,7 @@ final readonly class TraceDetail
         if ($failure !== null) {
             $row = $failure['row'];
 
-            return [Status::Warning, null, sprintf(
+            return [Status::Error, null, sprintf(
                 'Failed in %s at %s%s, %s into the flow%s',
                 $row['service'],
                 $failure['handler'] === null ? 'step ' . $row['name'] : 'handler ' . $failure['handler'],

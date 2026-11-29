@@ -58,7 +58,7 @@ final readonly class DeadLetterDetail
 
         return new self(
             $entry,
-            Status::Warning,
+            Status::Error,
             sprintf(
                 'This %s failed in %s at %s and is kept until you replay or delete it: %s.',
                 $messageName === '' ? 'unnamed message' : self::shortName($messageName) . ' message',

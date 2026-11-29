@@ -66,9 +66,9 @@
         <div class="strip summary-tiles" data-summary-strip>
             {% include '_tile.html.twig' with {kind: 'total', summary: 'total', label: 'Total time', count: trace.durationLabel, noun: 'from the first step to the last', href: '#flame-graph'} only %}
             {% include '_tile.html.twig' with {kind: 'queue-wait', summary: 'queueWait', label: 'Waiting in queues', count: wait ? wait.label : 'none', noun: wait ? 'the longest wait' : 'no queue wait recorded', detail: wait and wait.channel ? 'on ' ~ wait.channel : null, href: wait ? '#span-' ~ wait.index : '#flame-graph', concept: 'queue-wait'} only %}
-            {% if own %}{% include '_tile.html.twig' with {kind: 'own-time', summary: 'ownTime', label: 'Handling', count: own.label, noun: (own.failed ? 'in the failing handler ' : 'most time in ') ~ own.name, detail: own.failed ? own.service ~ ', until it threw' : own.service ~ ', not counting the steps it started', status: own.failed ? 'warning' : null, href: '#span-' ~ own.index} only %}{% endif %}
+            {% if own %}{% include '_tile.html.twig' with {kind: 'own-time', summary: 'ownTime', label: 'Handling', count: own.label, noun: (own.failed ? 'in the failing handler ' : 'most time in ') ~ own.name, detail: own.failed ? own.service ~ ', until it threw' : own.service ~ ', not counting the steps it started', status: own.failed ? 'error' : null, href: '#span-' ~ own.index} only %}{% endif %}
             {% include '_tile.html.twig' with {kind: 'services', summary: 'services', label: 'Services in this trace', count: trace.services|length, noun: (trace.services|length == 1 ? 'service' : 'services') ~ ' ran a step · ' ~ trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps'), detail: detail.asked ? 'of ' ~ detail.asked ~ ' asked' : null, href: '#trace-answers'} only %}
-            {% include '_tile.html.twig' with {kind: 'failed', summary: 'failed', label: 'Failed', count: trace.failedCount, noun: trace.failedCount == 1 ? 'step failed' : 'steps failed', status: trace.failedCount ? 'warning' : 'ok', href: failedIndex is not null ? '#span-' ~ failedIndex : '#step-list'} only %}
+            {% include '_tile.html.twig' with {kind: 'failed', summary: 'failed', label: 'Failed', count: trace.failedCount, noun: trace.failedCount == 1 ? 'step failed' : 'steps failed', status: trace.failedCount ? 'error' : 'ok', href: failedIndex is not null ? '#span-' ~ failedIndex : '#step-list'} only %}
         </div>
     {% endif %}
 
@@ -196,7 +196,7 @@
             </div>
         </section>
 
-        {% embed '_section.html.twig' with {key: 'trace.step-list', id: 'step-list', hook: 'list-view', title: 'Step list', summary: trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ ' · ' ~ trace.failedCount ~ ' failed', status: trace.failedCount ? 'warning' : 'ok', open: false, trace: trace} only %}
+        {% embed '_section.html.twig' with {key: 'trace.step-list', id: 'step-list', hook: 'list-view', title: 'Step list', summary: trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ ' · ' ~ trace.failedCount ~ ' failed', status: trace.failedCount ? 'error' : 'ok', open: false, trace: trace} only %}
             {% block body %}
                 {% set total = max(1, trace.totalMicro) %}
                 <p class="step-list-tools"><label><input type="checkbox" data-more-columns> Show kind and start time (UTC)</label></p>

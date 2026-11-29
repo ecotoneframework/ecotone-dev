@@ -43,8 +43,8 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         self::assertSame('slowest: order.place, 95% within 9 ms', $crawler->filter('[data-hub-flow-types] [data-tile-detail]')->text());
         self::assertSame('/flow?services%5B0%5D=orders', $crawler->filter('[data-hub-graph] a')->attr('href'));
         self::assertSame('/services/orders/configuration', $crawler->filter('[data-hub-setup-tile] a')->attr('href'));
-        self::assertSame('over the database', $crawler->filter('[data-hub-broker]')->text());
-        self::assertSame('over the database', $this->freshView($client, '/services')->filter('tr[data-service="orders"] [data-broker]')->text());
+        self::assertSame('over the database', $crawler->filter('[data-hub-transport]')->text());
+        self::assertSame('over the database', $this->freshView($client, '/services')->filter('tr[data-service="orders"] [data-transport]')->text());
         self::assertStringContainsString('Packages & setup', $crawler->filter('[data-hub-setup-tile]')->text());
     }
 

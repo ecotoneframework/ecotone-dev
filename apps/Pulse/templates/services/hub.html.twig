@@ -24,7 +24,7 @@
                 <p class="verdict-meta" data-verdict-meta>
                     <span data-hub-status="{{ service.status.value }}">{{ service.status.value == 'channel_missing' ? 'Channel missing' : service.status.name }}</span>
                     · {% if service.hasSnapshot %}<span title="{{ service.lastSeenAt|date('Y-m-d H:i:s T') }}">last answer {{ service.ageSeconds }} s ago</span>{% else %}no answer yet{% endif %} {% include '_concept.html.twig' with {term: 'snapshot'} only %}
-                    {% set broker = pulse.brokerOf(service.service) %}{% if broker %}· <span data-hub-broker>{{ broker }}</span> {% endif %}
+                    {% set transport = pulse.transportOf(service.service) %}{% if transport %}· <span data-hub-transport>{{ transport }}</span> {% endif %}
                     {% if service.hasSnapshot %}· <span data-hub-versions>Ecotone {{ service.ecotoneVersion ?? 'unknown' }} · PHP {{ service.snapshot.overview.phpVersion|default('unknown') }} · {{ service.snapshot.overview.framework|default('unknown framework') }} · {% if not service.snapshot.overview.licence.testing|default(false) %}licence expires {% endif %}{% include '_licence.html.twig' with {snapshot: service.snapshot} only %}</span>{% endif %}
                 </p>
             {% endblock %}

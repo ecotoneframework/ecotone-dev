@@ -25,7 +25,7 @@
                     </td>
                     <td class="num" data-delayed>{{ channel.delayed is null ? _self.notReported(unreported) : channel.delayed|number_format }}</td>
                     <td class="num" data-in-flight>{{ channel.inFlight is null ? _self.notReported(unreported) : channel.inFlight|number_format }}</td>
-                    <td data-consumers>{% if channel.consumers is not null %}{{ channel.consumers|number_format }}{% elseif declaredConsumers[channel.name] is defined %}<span title="The broker of {{ channel.name }} does not report how many consumers read it; the service declares this consumer, start it with the command in the next column.">{{ declaredConsumers[channel.name] }} declared · running not reported</span>{% else %}{{ _self.notReported('The broker of ' ~ channel.name ~ ' does not report how many consumers read it.') }}{% endif %}</td>
+                    <td data-consumers>{% if channel.consumers is not null %}{{ channel.consumers|number_format }}{% elseif declaredConsumers[channel.name] is defined %}<span title="The transport of {{ channel.name }} does not report how many consumers read it; the service declares this consumer, start it with the command in the next column.">{{ declaredConsumers[channel.name] }} declared · running not reported</span>{% else %}{{ _self.notReported('The broker of ' ~ channel.name ~ ' does not report how many consumers read it.') }}{% endif %}</td>
                     <td>
                         {% if channel.setUp is same as(false) %}<span class="pill bad sq" data-channel-not-set-up>Not set up</span> {% endif %}
                         {% if channel.runCommand %}<code data-run-command>{{ channel.runCommand }}</code>{% else %}<span data-run-command>No polling consumer</span>{% endif %}
@@ -41,7 +41,7 @@
             {% endfor %}
             </tbody>
         </table>
-        {% if unreportedByTransport is not empty %}<div class="muted" data-broker-reports><p>What each broker reports; – marks a number it does not report:</p><ul>{% for sentence in unreportedByTransport %}<li>{{ sentence }}</li>{% endfor %}</ul></div>{% endif %}
+        {% if unreportedByTransport is not empty %}<div class="muted" data-transport-reports><p>What each transport reports; – marks a number it does not report:</p><ul>{% for sentence in unreportedByTransport %}<li>{{ sentence }}</li>{% endfor %}</ul></div>{% endif %}
     </div>
 {% endmacro %}
 

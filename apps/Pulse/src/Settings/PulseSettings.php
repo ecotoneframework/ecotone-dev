@@ -337,7 +337,7 @@ final readonly class PulseSettings
         return $routes;
     }
 
-    public function brokerOf(string $service): ?string
+    public function transportOf(string $service): ?string
     {
         $route = $this->routes[explode('@', $service, 2)[0]] ?? null;
         $connection = $route === null ? null : ($this->connections[$route->connection] ?? null);
@@ -345,6 +345,6 @@ final readonly class PulseSettings
             return null;
         }
 
-        return 'over ' . $connection->transport->brokerLabel() . ($connection->isDefault() ? '' : ' (connection ' . $connection->name . ')');
+        return 'over ' . $connection->transport->label() . ($connection->isDefault() ? '' : ' (connection ' . $connection->name . ')');
     }
 }

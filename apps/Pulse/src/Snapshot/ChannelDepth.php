@@ -70,7 +70,7 @@ final readonly class ChannelDepth
 
     public function transportLabel(): string
     {
-        return $this->transport === null ? 'not reported' : Transport::brokerLabelOf($this->transport);
+        return $this->transport === null ? 'not reported' : Transport::labelOf($this->transport);
     }
 
     public function transportIsReported(): bool

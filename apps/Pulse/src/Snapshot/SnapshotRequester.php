@@ -71,7 +71,7 @@ final readonly class SnapshotRequester
                     $connection->transport->destinationKind(),
                     $exception->destination,
                     $connection->name,
-                    $connection->transport->brokerLabel(),
+                    $connection->transport->label(),
                     $connection->transport === Transport::Kafka ? 'On Kafka a consumer does not create its topic: it exists once something produces to it or your topic tooling creates it.' : 'The service creates it when it starts consuming.',
                 );
             $this->store->update($scope, fn (ServiceRecord $record) => $record->channelMissing($exception->destination, $failure));

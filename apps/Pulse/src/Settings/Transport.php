@@ -30,12 +30,12 @@ enum Transport: string
         ));
     }
 
-    public function brokerLabel(): string
+    public function label(): string
     {
-        return self::brokerLabelOf($this->value);
+        return self::labelOf($this->value);
     }
 
-    public static function brokerLabelOf(string $transport): string
+    public static function labelOf(string $transport): string
     {
         return match ($transport) {
             self::Amqp->value => 'RabbitMQ',

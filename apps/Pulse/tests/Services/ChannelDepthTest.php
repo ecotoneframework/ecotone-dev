@@ -50,7 +50,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         self::assertSame('3', $crawler->filter('tr[data-channel="emails"] [data-delayed]')->text());
     }
 
-    public function test_each_channel_names_its_broker_and_the_page_says_which_numbers_each_broker_does_not_report(): void
+    public function test_each_channel_names_its_transport_and_the_page_says_which_numbers_each_transport_does_not_report(): void
     {
         $this->configurePulseWithServices('orders');
         $client = $this->clientAnswering([
@@ -64,7 +64,8 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         self::assertSame('Kafka', $crawler->filter('tr[data-channel="parcels"] [data-channel-transport]')->text());
         self::assertSame('RabbitMQ', $crawler->filter('tr[data-channel="invoices"] [data-channel-transport]')->text());
         self::assertSame('in memory', $crawler->filter('tr[data-channel="local"] [data-channel-transport]')->text());
-        self::assertSame(["Kafka reports waiting (the consumer group's lag); not scheduled, being handled or running consumers.", 'RabbitMQ reports waiting and running consumers; not scheduled or being handled.'], $crawler->filter('[data-broker-reports] li')->each(static fn ($item): string => $item->text()));
+        self::assertSame(["Kafka reports waiting (the consumer group's lag); not scheduled, being handled or running consumers.", 'RabbitMQ reports waiting and running consumers; not scheduled or being handled.'], $crawler->filter('[data-transport-reports] li')->each(static fn ($item): string => $item->text()));
+        self::assertSame('What each transport reports; – marks a number it does not report:', $crawler->filter('[data-transport-reports] p')->text());
     }
 
     public function test_a_channel_held_by_a_transport_without_a_depth_probe_is_named_after_it_and_one_whose_transport_the_service_does_not_name_says_not_reported(): void
@@ -90,7 +91,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
             'messenger' => ['Symfony Messenger', 'The transport that holds this channel'],
             'custom' => ['not reported', 'The service does not report which transport holds this channel'],
         ], $transports);
-        self::assertSame(['RabbitMQ Streams reports nothing; not waiting, scheduled, being handled or running consumers.', 'Laravel Queue reports nothing; not waiting, scheduled, being handled or running consumers.', 'Symfony Messenger reports nothing; not waiting, scheduled, being handled or running consumers.'], $crawler->filter('[data-broker-reports] li')->each(static fn ($item): string => $item->text()));
+        self::assertSame(['RabbitMQ Streams reports nothing; not waiting, scheduled, being handled or running consumers.', 'Laravel Queue reports nothing; not waiting, scheduled, being handled or running consumers.', 'Symfony Messenger reports nothing; not waiting, scheduled, being handled or running consumers.'], $crawler->filter('[data-transport-reports] li')->each(static fn ($item): string => $item->text()));
     }
 
     public function test_a_channel_that_could_not_be_measured_shows_why(): void

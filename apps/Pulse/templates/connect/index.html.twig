@@ -85,7 +85,7 @@
                 {% else %}
                     <p>Start {{ connectName }} with its consumer running, then <a href="{{ path('services') }}">open Services</a> once Pulse has restarted: Pulse asks every service and shows {{ connectName }} as Connected once it answers.</p>
                 {% endif %}
-                <p class="muted">Still not Connected after a few seconds? While a service does not answer, its Overview shows a Diagnose section with what Pulse checked, and <code>bin/console pulse:doctor</code> in the Pulse container runs the same checks.</p>
+                <p class="muted">Still not Connected after a few seconds? While a service does not answer, its Overview shows a Diagnose section with what Pulse checked, and <code>bin/console ecotone:pulse:doctor</code> in the Pulse container runs the same checks.</p>
             </li>
         </ol>
     {% endif %}

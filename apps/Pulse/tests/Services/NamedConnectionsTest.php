@@ -54,7 +54,7 @@ final class NamedConnectionsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseOnDatabaseAndBroker();
 
-        $command = new CommandTester((new Application($client->getKernel()))->find('pulse:reply-channels'));
+        $command = new CommandTester((new Application($client->getKernel()))->find('ecotone:pulse:reply-channels'));
         $command->execute([]);
 
         self::assertSame([$this->pulseChannel, $this->pulseChannel . '.legacy'], array_values(array_filter(explode("\n", $command->getDisplay()))));
@@ -64,7 +64,7 @@ final class NamedConnectionsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseOnDatabaseAndBroker();
 
-        $command = new CommandTester((new Application($client->getKernel()))->find('pulse:reply-channels'));
+        $command = new CommandTester((new Application($client->getKernel()))->find('ecotone:pulse:reply-channels'));
         $command->execute([], ['capture_stderr_separately' => true]);
 
         self::assertSame([$this->pulseChannel, $this->pulseChannel . '.legacy'], array_values(array_filter(explode("\n", $command->getDisplay()))));

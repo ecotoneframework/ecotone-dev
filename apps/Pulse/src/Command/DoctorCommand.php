@@ -12,7 +12,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[AsCommand(name: 'pulse:doctor', description: 'Checks the settings, every connection and every service channel, and says what to do about each failure')]
+#[AsCommand(name: 'ecotone:pulse:doctor', description: 'Checks the settings, every connection and every service channel, and says what to do about each failure')]
 final class DoctorCommand extends Command
 {
     public function __construct(private readonly Doctor $doctor)

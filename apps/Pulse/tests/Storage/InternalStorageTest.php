@@ -45,13 +45,13 @@ final class InternalStorageTest extends KernelTestCase
         $this->configurePulse(['PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite']);
         $application = new Application(self::bootKernel());
 
-        $first = new CommandTester($application->find('pulse:setup'));
+        $first = new CommandTester($application->find('ecotone:pulse:setup'));
         $first->execute([]);
-        $second = new CommandTester($application->find('pulse:setup'));
+        $second = new CommandTester($application->find('ecotone:pulse:setup'));
         $second->execute([]);
 
         self::assertStringContainsString('created 5 tables', $first->getDisplay());
-        self::assertStringContainsString('Next: run pulse:reply-channels', $first->getDisplay());
+        self::assertStringContainsString('Next: run ecotone:pulse:reply-channels', $first->getDisplay());
         self::assertStringContainsString('already set up, nothing changed', $second->getDisplay());
     }
 
@@ -60,7 +60,7 @@ final class InternalStorageTest extends KernelTestCase
         $this->configurePulse(['PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite']);
         $kernel = self::bootKernel();
 
-        $setup = new CommandTester((new Application($kernel))->find('pulse:setup'));
+        $setup = new CommandTester((new Application($kernel))->find('ecotone:pulse:setup'));
         $setup->execute([]);
 
         self::assertStringContainsString('journal_mode=wal', $setup->getDisplay());

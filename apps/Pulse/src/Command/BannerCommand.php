@@ -13,7 +13,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[AsCommand(name: 'pulse:banner', description: 'Prints the three lines the container logs at start: transport, services, UI port and health paths')]
+#[AsCommand(name: 'ecotone:pulse:banner', description: 'Prints the three lines the container logs at start: transport, services, UI port and health paths')]
 final class BannerCommand extends Command
 {
     public function __construct(private readonly PulseSettings $settings, private readonly Snapshots $snapshots)

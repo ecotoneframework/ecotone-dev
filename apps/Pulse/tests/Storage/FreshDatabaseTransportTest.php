@@ -31,7 +31,7 @@ final class FreshDatabaseTransportTest extends ReleasingWebTestCase
         $application = new Application($client->getKernel());
 
         self::assertSame([['deduplication', 'pulse_transport', 'Yes', 'No'], ['message_queue', 'pulse_transport', 'Yes', 'No']], $this->missingOnTransport($application));
-        (new CommandTester($application->find('pulse:setup')))->execute([]);
+        (new CommandTester($application->find('ecotone:pulse:setup')))->execute([]);
         (new CommandTester($application->find('ecotone:migration:database:setup')))->execute(['--initialize' => true]);
         self::assertSame([['deduplication', 'pulse_transport', 'Yes', 'Yes'], ['message_queue', 'pulse_transport', 'Yes', 'Yes']], $this->missingOnTransport($application));
 

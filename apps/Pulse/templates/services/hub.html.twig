@@ -47,7 +47,7 @@
                 {% elseif service.hasSnapshot %}
                     <p class="notice" data-diagnose-conclusion><b>{{ service.service }} answered Pulse before</b> ({{ service.ageSeconds }} s ago), so it is set up for Pulse and the checks below find nothing wrong with the broker. A service that stops answering most often has its consumer of the request channel stopped: start it with <code>ecotone:run {{ service.channel }}</code> in {{ service.service }} and look at its logs.</p>
                 {% endif %}
-                {% if diagnosis.skipped %}<p class="muted" data-checks-skipped>The broker checks did not fit the time budget and were skipped. Run <code>bin/console pulse:doctor</code> in the container for the full result, or raise <code>PULSE_DOCTOR_BUDGET_SECONDS</code> (default 8).</p>{% endif %}
+                {% if diagnosis.skipped %}<p class="muted" data-checks-skipped>The broker checks did not fit the time budget and were skipped. Run <code>bin/console ecotone:pulse:doctor</code> in the container for the full result, or raise <code>PULSE_DOCTOR_BUDGET_SECONDS</code> (default 8).</p>{% endif %}
                 <ul data-checks>
                     {% for check in diagnosis.checks %}
                         <li data-check="{{ check.name }}" data-check-status="{{ check.status }}"><b>{{ check.status|upper }}</b> {{ check.name }}: {{ check.message }}{% if check.fix %}<br><span class="muted">{{ check.fix }}</span>{% endif %}</li>

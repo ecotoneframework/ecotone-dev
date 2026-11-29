@@ -59,9 +59,9 @@ wait_until 45 service_connected ticketing || fail "ticketing is not Connected in
 wait_until 30 service_connected storefront || fail "storefront is not Connected in Pulse ($pulse/services)$(budget_note)"
 step "ticketing and storefront are Connected in Pulse"
 
-doctor_output="$("${compose[@]}" exec -T pulse php bin/console pulse:doctor --format json 2>&1)"
+doctor_output="$("${compose[@]}" exec -T pulse php bin/console ecotone:pulse:doctor --format json 2>&1)"
 licence_check="$(jq -r '.checks[] | select(.name == "licence") | .status' <<<"$doctor_output" 2>/dev/null)"
-[ "$licence_check" = "ok" ] || fail "a console process started in the pulse container with docker compose exec has no Ecotone licence: pulse:doctor printed $(cut -c1-600 <<<"$doctor_output")"
+[ "$licence_check" = "ok" ] || fail "a console process started in the pulse container with docker compose exec has no Ecotone licence: ecotone:pulse:doctor printed $(cut -c1-600 <<<"$doctor_output")"
 step "a console process started in the pulse container gets the licence"
 
 responses="$(mktemp -d)"

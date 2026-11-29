@@ -29,7 +29,7 @@ final class ReadinessTest extends ReleasingWebTestCase
         self::assertFalse($checks['reply consumer ' . $this->pulseChannel]['ok']);
         self::assertStringContainsString('has not reported yet. Check that "ecotone:run ' . $this->pulseChannel . '" is running', $checks['reply consumer ' . $this->pulseChannel]['message']);
         self::assertFalse($checks['periodic refresh']['ok']);
-        self::assertStringContainsString('pulse:refresh', $checks['periodic refresh']['message']);
+        self::assertStringContainsString('ecotone:pulse:refresh', $checks['periodic refresh']['message']);
     }
 
     public function test_pulse_is_ready_once_the_consumer_and_the_refresh_have_reported(): void
@@ -37,7 +37,7 @@ final class ReadinessTest extends ReleasingWebTestCase
         $client = $this->pulseClient();
 
         $this->consumerRunningAs(getmypid());
-        $this->consoleCommand($client, 'pulse:refresh', ['--ticks' => 1]);
+        $this->consoleCommand($client, 'ecotone:pulse:refresh', ['--ticks' => 1]);
         $client->request('GET', '/readyz');
 
         self::assertResponseIsSuccessful();
@@ -48,11 +48,11 @@ final class ReadinessTest extends ReleasingWebTestCase
     {
         $client = $this->pulseClient();
         $this->consumerRunningAs(getmypid());
-        $this->consoleCommand($client, 'pulse:refresh', ['--ticks' => 1]);
+        $this->consoleCommand($client, 'ecotone:pulse:refresh', ['--ticks' => 1]);
 
         $this->advanceTimeBy(70);
         $this->consumerRunningAs(PHP_INT_MAX);
-        $this->consoleCommand($client, 'pulse:refresh', ['--ticks' => 1]);
+        $this->consoleCommand($client, 'ecotone:pulse:refresh', ['--ticks' => 1]);
         $client->request('GET', '/readyz');
 
         self::assertResponseStatusCodeSame(503);

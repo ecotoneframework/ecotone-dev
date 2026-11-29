@@ -6,6 +6,7 @@ namespace App\Tests\Http;
 
 use App\Tests\Support\PulseServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 /**
@@ -27,6 +28,24 @@ final class ThemeTest extends ReleasingWebTestCase
             self::assertStringContainsString("localStorage.getItem('pulse-theme')", $head, $path);
             self::assertStringContainsString('documentElement.dataset.theme', $head, $path);
         }
+    }
+
+    public static function pages(): iterable
+    {
+        foreach (['/', '/dead-letters', '/flow', '/topology', '/traces', '/connect', '/catalogue'] as $path) {
+            yield $path => [$path];
+        }
+    }
+
+    #[DataProvider('pages')]
+    public function test_a_page_offers_a_toggle_that_hides_warning_boxes_before_it_paints(string $path): void
+    {
+        $crawler = $this->pulseClient()->request('GET', $path);
+
+        self::assertSame('true', $crawler->filter('.topbar button[data-warning-boxes-toggle]')->attr('aria-pressed'));
+        $head = implode("\n", $crawler->filter('head script')->each(static fn ($script): string => $script->text('', false)));
+        self::assertStringContainsString("localStorage.getItem('pulse-warning-boxes')", $head);
+        self::assertStringContainsString('documentElement.dataset.warningBoxes', $head);
     }
 
     private function pulseClient(): KernelBrowser

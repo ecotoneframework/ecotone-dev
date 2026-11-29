@@ -74,6 +74,37 @@ const explainConcepts = () => {
     });
 };
 
+const warningBoxes = () => {
+    const root = document.documentElement;
+    const boxes = '.notice, aside.hint';
+    document.querySelectorAll(boxes).forEach((box) => {
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'box-close';
+        close.dataset.closeBox = '';
+        close.setAttribute('aria-label', 'Close this box');
+        close.textContent = '×';
+        close.addEventListener('click', () => { box.hidden = true; });
+        box.prepend(close);
+    });
+    const toggle = document.querySelector('[data-warning-boxes-toggle]');
+    if (!toggle) {
+        return;
+    }
+    const label = () => { toggle.setAttribute('aria-pressed', root.dataset.warningBoxes === 'hidden' ? 'false' : 'true'); };
+    label();
+    toggle.addEventListener('click', () => {
+        const next = root.dataset.warningBoxes === 'hidden' ? 'shown' : 'hidden';
+        if (next === 'hidden') {
+            root.dataset.warningBoxes = 'hidden';
+        } else {
+            delete root.dataset.warningBoxes;
+        }
+        try { localStorage.setItem('pulse-warning-boxes', next); } catch (error) {}
+        label();
+    });
+};
+
 const showIntro = () => {
     const root = document.documentElement;
     const intro = document.querySelector('[data-intro]');
@@ -110,6 +141,7 @@ ready(() => {
     showIntro();
     rememberDisclosures();
     explainConcepts();
+    warningBoxes();
     const themeToggle = document.querySelector('[data-theme-toggle]');
     if (themeToggle) {
         const current = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');

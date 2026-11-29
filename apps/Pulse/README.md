@@ -484,4 +484,6 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary). It also audits the
   first-visit splash. `node intro.mjs http://localhost:8080` checks the splash itself:
   shown on the first visit of the day, gone on reload, shown again on the next day, skippable, reduced motion and unavailable storage respected.
-  CI runs neither accessibility script: run both against a local Pulse before changing a page or the splash.
+  `node warning-boxes.mjs http://localhost:8080` checks the warning boxes: each one closes, the top bar's **Warning boxes** toggle
+  hides them all from the first paint of every page and remembers the choice, and the toggle still works without web storage.
+  CI runs none of these browser scripts: run them against a local Pulse before changing a page, the splash or the boxes.

@@ -272,6 +272,9 @@ details.section>summary h3.section-title{font-size:1rem}
 [data-concepts=off] .concept-term{text-decoration:none}
 .concepts-toggle{display:none}.js .concepts-toggle{display:inline-block}
 .concepts-toggle[aria-pressed=false]{color:var(--muted)}
+.warning-boxes-toggle{display:none}.js .warning-boxes-toggle{display:inline-block}.warning-boxes-toggle[aria-pressed=false]{color:var(--muted)}
+:root[data-warning-boxes=hidden] .notice:not([role=alert]):not(.failure),:root[data-warning-boxes=hidden] aside.hint{display:none}
+.box-close{float:right;margin:-.3rem -.5rem .2rem .6rem;padding:.05rem .5rem;min-width:0;line-height:1.3;font-size:1.05rem;background:transparent;border-color:transparent;color:var(--muted)}.box-close:hover,.box-close:focus-visible{color:var(--fg);border-color:var(--line)}.hint .box-close{margin:.35rem .5rem 0 .6rem}
 
 .raw{margin:1.5rem 0 1rem}
 .raw-item{border:1px solid var(--line);border-radius:8px;margin:0 0 .5rem;background:color-mix(in srgb,var(--surface) 84%,transparent)}

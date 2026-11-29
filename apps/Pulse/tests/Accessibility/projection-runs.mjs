@@ -48,7 +48,7 @@ const visit = async (url) => {
     }
 };
 const projectionsPage = `${pulse}/services/ticketing/projections`;
-const gatheringPage = `${pulse}/services/ticketing/gathering`;
+const gatheringPage = `${pulse}/services/ticketing/message-groups`;
 const row = (projection) => page.locator(`tr[data-projection="${projection}"]`).first();
 const latestOperation = () => page.locator('[data-recent-rebuilds] tr[data-rebuild]').first();
 const text = async (locator) => (await locator.count()) === 0 ? '' : (await locator.first().textContent()).replace(/\s+/g, ' ').trim();
@@ -254,12 +254,12 @@ try {
         drainRequests();
         await page.waitForTimeout(1500);
     }
-    check('the Gathering tab lists the running rebuild as an open group under its endpoint id with its finished batches recorded', (await openRun().count()) === 1 && (await text(openRun().locator('[data-group-recorded]'))) === String(doneBeforeDiscard), await text(openRun()));
+    check('the Message groups tab lists the running rebuild as an open group under its endpoint id with its finished batches recorded', (await openRun().count()) === 1 && (await text(openRun().locator('[data-group-recorded]'))) === String(doneBeforeDiscard), await text(openRun()));
     await shotSpan('12-gathering-tab-with-the-run', page.locator('main h1'), page.locator('section[aria-label^="Gathered groups"]'), 2200);
     await openRun().locator('button[data-discard-group]').click();
     await page.waitForLoadState('load');
     drainRequests();
-    check('a rebuild discarded on the Gathering tab is shown as discarded with the batches it did not project', await observe(async () => (await rowState(ledger)) === 'discarded', 'discarded'), await rowText(ledger));
+    check('a rebuild discarded on the Message groups tab is shown as discarded with the batches it did not project', await observe(async () => (await rowState(ledger)) === 'discarded', 'discarded'), await rowText(ledger));
     check('the discarded rebuild keeps its finished batches and names the two it did not project', (await rowBatches(ledger)) === `${doneBeforeDiscard} of ${batches} batches` && (await latestProgress()).includes('not projected'), await latestProgress());
     check('the recent operations summary names the discarded run instead of saying all done', (await text(page.locator('[data-projection-operations] [data-summary-state]'))).includes('1 discarded'), await text(page.locator('[data-projection-operations] [data-summary-state]')));
     check('the up-to-date row says the latest rebuild was discarded with the batches it did not project', (await text(row(ledger).locator('[data-projection-reason]'))) === `Event positions are caught up; the latest rebuild was discarded with batches ${doneBeforeDiscard + 1}, ${batches} not projected, so their rows may be missing until a new rebuild projects them.`, await text(row(ledger).locator('[data-projection-reason]')));

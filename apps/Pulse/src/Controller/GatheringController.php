@@ -40,7 +40,7 @@ final class GatheringController extends AbstractController
     {
     }
 
-    #[Route('/services/{service}/gathering', name: 'service_gathering', methods: ['GET'], requirements: ['service' => '[^/]+'])]
+    #[Route('/services/{service}/message-groups', name: 'service_message_groups', methods: ['GET'], requirements: ['service' => '[^/]+'])]
     public function groups(string $service, Request $request): Response
     {
         $scope = ServiceScope::fromKey($service);
@@ -48,7 +48,7 @@ final class GatheringController extends AbstractController
         $rows = array_values(array_filter($this->snapshots->viewScopesAndRequestStale(), static fn (ServiceSnapshot $row): bool => $row->service === $scope->service && ($tenant === null || $row->tenant === $tenant)));
         $main = array_values(array_filter($this->snapshots->all(), static fn (ServiceSnapshot $row): bool => $row->service === $scope->service));
         if ($main === [] || $rows === []) {
-            throw $this->createNotFoundException('No gathering view exists for this service or tenant. Choose a configured service and one of its advertised tenants.');
+            throw $this->createNotFoundException('No message groups view exists for this service or tenant. Choose a configured service and one of its advertised tenants.');
         }
 
         $action = $request->query->getString('action');

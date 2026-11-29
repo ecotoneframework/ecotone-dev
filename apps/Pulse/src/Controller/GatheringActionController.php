@@ -38,13 +38,13 @@ final class GatheringActionController extends AbstractController
     {
     }
 
-    #[Route('/services/{service}/gathering/{groupId}/release', name: 'service_gathering_release', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
+    #[Route('/services/{service}/message-groups/{groupId}/release', name: 'service_message_groups_release', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
     public function release(string $service, string $groupId, Request $request): RedirectResponse
     {
         return $this->act(action: 'release', service: $service, groupId: $groupId, releaseRequested: $this->releaseRequestedOf($request));
     }
 
-    #[Route('/services/{service}/gathering/{groupId}/discard', name: 'service_gathering_confirm_discard', methods: ['GET'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
+    #[Route('/services/{service}/message-groups/{groupId}/discard', name: 'service_message_groups_confirm_discard', methods: ['GET'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
     public function confirmDiscard(string $service, string $groupId, Request $request): Response
     {
         $scope = ServiceScope::fromKey($service);
@@ -52,7 +52,7 @@ final class GatheringActionController extends AbstractController
         return $this->render('services/confirm_discard.html.twig', ['service' => $scope->service, 'tenant' => $scope->tenant, 'scopeKey' => $scope->key(), 'groupId' => $groupId, 'releaseRequested' => $this->releaseRequestedOf($request)]);
     }
 
-    #[Route('/services/{service}/gathering/{groupId}/discard', name: 'service_gathering_discard', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
+    #[Route('/services/{service}/message-groups/{groupId}/discard', name: 'service_message_groups_discard', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
     public function discard(string $service, string $groupId, Request $request): RedirectResponse
     {
         return $this->act(action: 'discard', service: $service, groupId: $groupId, releaseRequested: $this->releaseRequestedOf($request));
@@ -77,6 +77,6 @@ final class GatheringActionController extends AbstractController
         $result = $this->requester->send(scope: $scope, action: $action, groupId: $groupId);
         $this->awaiter->await([$result]);
 
-        return $this->redirectToRoute('service_gathering', ['service' => $scope->key(), 'action' => $action, 'status' => $result->failed ? 'send_failed' : 'requested', 'groupId' => $groupId, 'releaseRequested' => array_values(array_diff($releaseRequested, [$groupId]))]);
+        return $this->redirectToRoute('service_message_groups', ['service' => $scope->key(), 'action' => $action, 'status' => $result->failed ? 'send_failed' : 'requested', 'groupId' => $groupId, 'releaseRequested' => array_values(array_diff($releaseRequested, [$groupId]))]);
     }
 }

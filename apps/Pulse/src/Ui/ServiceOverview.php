@@ -167,7 +167,7 @@ final readonly class ServiceOverview
             'channels' => $this->urls->generate('service_channels', $own),
             'failures' => $this->urls->generate('dead_letters', ['service' => $scope]),
             'projections' => $this->urls->generate('service_projections', ['service' => $scope]),
-            'gathering' => $this->urls->generate('service_gathering', ['service' => $scope]),
+            'message-groups' => $this->urls->generate('service_message_groups', ['service' => $scope]),
             'traces' => $this->urls->generate('traces', ['service' => $scope]),
             'configuration' => $this->urls->generate('service_configuration', $own),
         ];

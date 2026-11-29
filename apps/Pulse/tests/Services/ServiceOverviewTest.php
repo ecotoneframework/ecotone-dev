@@ -141,8 +141,8 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         $channels = $client->request('GET', '/services/orders/channels');
 
         $tabs = $overview->filter('nav[data-service-tabs] a');
-        self::assertSame(['overview', 'channels', 'failures', 'projections', 'gathering', 'traces', 'configuration'], $tabs->each(static fn (Crawler $tab): string => (string) $tab->attr('data-service-tab')));
-        self::assertSame(['/services/orders', '/services/orders/channels', '/dead-letters?service=orders', '/services/orders/projections', '/services/orders/gathering', '/traces?service=orders', '/services/orders/configuration'], $tabs->each(static fn (Crawler $tab): string => (string) $tab->attr('href')));
+        self::assertSame(['overview', 'channels', 'failures', 'projections', 'message-groups', 'traces', 'configuration'], $tabs->each(static fn (Crawler $tab): string => (string) $tab->attr('data-service-tab')));
+        self::assertSame(['/services/orders', '/services/orders/channels', '/dead-letters?service=orders', '/services/orders/projections', '/services/orders/message-groups', '/traces?service=orders', '/services/orders/configuration'], $tabs->each(static fn (Crawler $tab): string => (string) $tab->attr('href')));
         self::assertSame('1', $overview->filter('[data-service-tab="failures"] .badge')->getNode(0)->firstChild->nodeValue);
         self::assertSame('1 failure group', trim($overview->filter('[data-service-tab="failures"] .badge')->text()));
         self::assertSame('page', $overview->filter('[data-service-tab="overview"]')->attr('aria-current'));

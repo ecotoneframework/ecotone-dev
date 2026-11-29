@@ -1,11 +1,11 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Gathering · {{ service.service }} · Ecotone Pulse{% endblock %}
+{% block title %}Message groups · {{ service.service }} · Ecotone Pulse{% endblock %}
 
 {% block head %}{% if waiting %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
 
 {% block body %}
-    {% include 'services/_header.html.twig' with {route: 'service_gathering', current: 'gathering', heading: 'Gathering', trail: [{label: 'Gathering'}]} %}
+    {% include 'services/_header.html.twig' with {route: 'service_message_groups', current: 'message-groups', heading: 'Message groups', trail: [{label: 'Message groups'}]} %}
     {% if refusals %}
         {% for refusal in refusals %}<p class="notice toast drift" role="alert" data-gathering-error>{{ refusal.scope }} refused the gathering action: {{ refusal.message }}</p>{% endfor %}
     {% elseif action in ['release', 'discard'] and actionStatus == 'requested' %}
@@ -47,11 +47,11 @@
                                     {% if groupReleaseRequested %}<br><span class="muted" data-release-requested>release requested, waiting for its consumer</span>{% endif %}
                                     {% if group.state == 'open' %}
                                         {% if not groupReleaseRequested %}
-                                        <form method="post" action="{{ path('service_gathering_release', {service: scope.scope, groupId: group.groupId}) }}">
+                                        <form method="post" action="{{ path('service_message_groups_release', {service: scope.scope, groupId: group.groupId}) }}">
                                             {% for requestedGroupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ requestedGroupId }}">{% endfor %}<button type="submit" name="confirm" value="1" data-release-group>Request release</button>
                                         </form>
                                         {% endif %}
-                                        <form method="get" action="{{ path('service_gathering_confirm_discard', {service: scope.scope, groupId: group.groupId}) }}">
+                                        <form method="get" action="{{ path('service_message_groups_confirm_discard', {service: scope.scope, groupId: group.groupId}) }}">
                                             {% for requestedGroupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ requestedGroupId }}">{% endfor %}<button type="submit" data-discard-group>Discard</button>
                                         </form>
                                     {% endif %}

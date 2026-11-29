@@ -98,9 +98,11 @@ final class GatheringPageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithGathering();
 
-        $crawler = $client->request('GET', '/services/orders/gathering');
+        $crawler = $client->request('GET', '/services/orders/message-groups');
 
         self::assertResponseIsSuccessful();
+        self::assertStringStartsWith('Message groups · orders', $crawler->filter('title')->text());
+        self::assertStringEndsWith('· Message groups', $crawler->filter('h1')->text());
         self::assertStringContainsString('Waiting for the first answer of orders', $crawler->text());
         self::assertStringNotContainsString('No gathered groups or collected batches reported.', $crawler->text());
     }
@@ -134,7 +136,7 @@ final class GatheringPageTest extends ReleasingWebTestCase
         self::assertSame('1, 2', $row->filter('[data-missing-parts]')->text());
         self::assertCount(1, $row->filter('button[data-release-group]'));
         self::assertCount(1, $row->filter('button[data-discard-group]'));
-        self::assertSame('page', $crawler->filter('[data-service-tab="gathering"]')->attr('aria-current'));
+        self::assertSame('page', $crawler->filter('[data-service-tab="message-groups"]')->attr('aria-current'));
         self::assertSame('1 open group waits for its parts or its release · 0 closed.', $crawler->filter('[data-verdict-sentence]')->text());
         self::assertSame(substr($groupId, 0, 12) . '…', $row->filter('th code')->text());
         self::assertSame($groupId, $row->filter('th code')->attr('title'));
@@ -402,7 +404,7 @@ final class GatheringPageTest extends ReleasingWebTestCase
         $this->runService($this->orders, 'orders');
         $this->runPulseWorker($client->getKernel());
 
-        return $client->request('GET', '/services/orders/gathering');
+        return $client->request('GET', '/services/orders/message-groups');
     }
 
     private function discard(KernelBrowser $client, Crawler $page, string $groupId): void

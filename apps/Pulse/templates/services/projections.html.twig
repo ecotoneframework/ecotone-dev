@@ -23,7 +23,7 @@
         <div class="muted" data-operation-requested><span class="pill wait">{{ requested.noun|capitalize }} requested</span>{% if requestedChannel %}, waiting for a consumer of {{ requestedChannel }}{% endif %}</div>
     {% elseif waitingOperation and not (rebuild and rebuild.state == 'running') %}
         {% set waitingChannel = waitingOperation == 'backfill' ? projection.backfillAsyncChannel ?? null : projection.rebuildAsyncChannel ?? null %}
-        <div class="muted" data-operation-requested><span class="pill wait">{{ waitingOperation|capitalize }} waiting</span>: its batches wait as an open group in Gathering{% if waitingChannel %}, for a consumer of {{ waitingChannel }}{% endif %}</div>
+        <div class="muted" data-operation-requested><span class="pill wait">{{ waitingOperation|capitalize }} waiting</span>: its batches wait as an open group in Message groups{% if waitingChannel %}, for a consumer of {{ waitingChannel }}{% endif %}</div>
     {% endif %}
     {% if rebuild %}
         <div data-rebuild-state="{{ rebuild.state }}" data-operation-kind="{{ rebuild.kind }}">
@@ -186,7 +186,7 @@
         {% else %}
             {% set requested = (focus ?? service).snapshot.projections|default([])|filter(reported => reported.name ?? null == notice.projection)|first %}
             {% set operationChannel = requested ? (notice.action == 'backfill' ? requested.backfillAsyncChannel ?? null : requested.rebuildAsyncChannel ?? null) : null %}
-            <p class="notice toast" role="status" data-notice>{{ notice.noun|capitalize }} of {{ notice.projection }} requested{% if tenant %} in tenant {{ tenant }}{% endif %}.{% if operationChannel %} It starts when a consumer of {{ operationChannel }} takes its first batch; until then the operation below still shows the previous run, and the batches wait as an open group in <a href="{{ tabs.gathering }}" data-notice-gathering>Gathering</a>.{% endif %} The service records it in its own database, so the progress below survives a restart of Pulse; it refreshes every few seconds while it runs.</p>
+            <p class="notice toast" role="status" data-notice>{{ notice.noun|capitalize }} of {{ notice.projection }} requested{% if tenant %} in tenant {{ tenant }}{% endif %}.{% if operationChannel %} It starts when a consumer of {{ operationChannel }} takes its first batch; until then the operation below still shows the previous run, and the batches wait as an open group in <a href="{{ tabs['message-groups'] }}" data-notice-gathering>Message groups</a>.{% endif %} The service records it in its own database, so the progress below survives a restart of Pulse; it refreshes every few seconds while it runs.</p>
         {% endif %}
     {% endif %}
 

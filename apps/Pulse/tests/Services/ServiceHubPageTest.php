@@ -134,7 +134,7 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         $client->request('GET', '/services');
         $this->advanceTimeBy(11);
 
-        $views = ['/services/orders/channels', '/services/orders/configuration', '/services/orders/projections', '/services/orders/gathering', '/dead-letters?service=orders', '/traces?service=orders'];
+        $views = ['/services/orders/channels', '/services/orders/configuration', '/services/orders/projections', '/services/orders/message-groups', '/dead-letters?service=orders', '/traces?service=orders'];
         $saysItShowsTheLastAnswer = [];
         foreach ($views as $view) {
             $saysItShowsTheLastAnswer[$view] = str_contains($client->request('GET', $view)->filter('[data-service-down]')->text(), 'orders is unreachable: this page shows its last answer from');

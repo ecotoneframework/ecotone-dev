@@ -70,7 +70,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         $this->orders->run('summaries');
         $batchId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.collect')[0]['groupId'];
         $crawler = $this->observe($client);
-        $client->submit($crawler->filter('[data-message-group="' . $batchId . '"]')->selectButton('Request release')->form());
+        $this->release(client: $client, page: $crawler, groupId: $batchId);
         self::assertSame([], $this->handler->batches);
         $this->runService($this->orders, 'orders');
         self::assertSame([], $this->handler->batches);
@@ -205,7 +205,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         [$released, $discarded] = array_column($this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary'), 'groupId');
         $crawler = $this->observe($client);
 
-        $client->submit($crawler->filter('[data-message-group="' . $released . '"]')->selectButton('Request release')->form());
+        $this->release(client: $client, page: $crawler, groupId: $released);
         $this->discard($client, $client->followRedirect(), $discarded);
         $crawler = $client->followRedirect();
 
@@ -221,7 +221,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         $groupId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary')[0]['groupId'];
         $crawler = $this->observe($client);
 
-        $client->submit($crawler->filter('[data-message-group="' . $groupId . '"]')->selectButton('Request release')->form());
+        $this->release(client: $client, page: $crawler, groupId: $groupId);
         self::assertResponseRedirects();
         $crawler = $client->followRedirect();
         self::assertStringContainsString('Release requested', $crawler->filter('[data-message-group-notice]')->text());
@@ -274,7 +274,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
     public function test_discard_asks_for_confirmation_saying_the_handler_will_not_run_before_closing_the_group(): void
     {
         $client = $this->pulseWithMessageGroups();
-        $this->orders->sendCommandWithRouting('split', [10, 20]);
+        $this->orders->sendCommandWithRouting('split', [10, 20], metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-000000000007']);
         $groupId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary')[0]['groupId'];
         $crawler = $this->observe($client);
 
@@ -282,12 +282,64 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('its handler does not run', $confirmation->filter('[data-confirm-discard]')->text());
-        self::assertStringContainsString($groupId, $confirmation->filter('[data-confirm-discard]')->text());
+        self::assertStringNotContainsString($groupId, $confirmation->filter('[data-confirm-discard]')->text());
+        self::assertSame('dashboard.summary', $confirmation->filter('[data-confirm-discard] [data-group-endpoint]')->text());
+        self::assertSame('c0ffee00-0000-4000-8000-000000000007', $confirmation->filter('[data-confirm-discard] [data-group-correlation-id]')->text());
+        self::assertSame('2026-10-20T12:00:00+00:00', $confirmation->filter('[data-confirm-discard] [data-group-opened]')->text());
         self::assertCount(1, $confirmation->filter('a[data-cancel-discard]'));
         self::assertCount(1, $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary'));
         $client->submit($confirmation->filter('[data-confirm-discard]')->selectButton('Discard the group')->form());
         self::assertResponseRedirects();
         self::assertStringContainsString('Discard requested', $client->followRedirect()->filter('[data-message-group-notice]')->text());
+    }
+
+    public function test_request_release_asks_for_confirmation_naming_the_group_by_its_handler_before_running_it(): void
+    {
+        $client = $this->pulseWithMessageGroups();
+        $this->orders->sendCommandWithRouting('split', [10, 20], metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-000000000008']);
+        $groupId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary')[0]['groupId'];
+        $crawler = $this->observe($client);
+
+        $confirmation = $client->submit($crawler->filter('[data-message-group="' . $groupId . '"]')->selectButton('Request release')->form());
+
+        self::assertResponseIsSuccessful();
+        $form = $confirmation->filter('[data-confirm-release]');
+        self::assertStringContainsString('its handler runs with only the parts that have arrived by then', $form->text());
+        self::assertStringNotContainsString($groupId, $form->text());
+        self::assertSame('dashboard.summary', $form->filter('[data-group-endpoint]')->text());
+        self::assertSame('c0ffee00-0000-4000-8000-000000000008', $form->filter('[data-group-correlation-id]')->text());
+        self::assertSame('2026-10-20T12:00:00+00:00', $form->filter('[data-group-opened]')->text());
+        self::assertCount(1, $confirmation->filter('a[data-cancel-release]'));
+        self::assertSame([], $this->handler->gathered);
+        $client->submit($form->selectButton('Release the group')->form());
+        self::assertResponseRedirects();
+        self::assertStringContainsString('Release requested', $client->followRedirect()->filter('[data-message-group-notice]')->text());
+    }
+
+    public function test_a_confirmation_names_a_collected_batch_by_its_key(): void
+    {
+        $client = $this->pulseWithMessageGroups();
+        $this->orders->sendCommandWithRouting('collect', ['tenant' => 'one']);
+        $this->orders->run('summaries');
+        $batch = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.collect')[0];
+        $crawler = $this->observe($client);
+
+        $confirmation = $client->submit($crawler->filter('[data-message-group="' . $batch['groupId'] . '"]')->selectButton('Discard')->form());
+
+        self::assertSame('dashboard.collect', $confirmation->filter('[data-confirm-discard] [data-group-endpoint]')->text());
+        self::assertSame((string) $batch['groupKey'], $confirmation->filter('[data-confirm-discard] [data-group-key]')->text());
+    }
+
+    public function test_a_confirmation_for_a_group_pulse_does_not_list_is_not_found_saying_where_to_look(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = static::createClient(['debug' => false]);
+        $this->setUpPulseDatabase($client->getKernel());
+
+        $page = $client->request('GET', '/services/orders/message-groups/unknown-group/release');
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('orders lists no message group with this id in its last answer: it may have been cleaned up since the page was opened. Open the Message groups of orders to see the groups it lists now.', $page->filter('[data-error-message]')->text());
     }
 
     public static function actions(): iterable
@@ -311,7 +363,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         if ($button === 'Discard') {
             $this->discard($client, $crawler, $groupId);
         } else {
-            $client->submit($crawler->filter('[data-message-group="' . $groupId . '"]')->selectButton($button)->form());
+            $this->release(client: $client, page: $crawler, groupId: $groupId);
         }
         self::assertResponseRedirects();
         $this->runService($this->orders, 'orders');
@@ -447,6 +499,12 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         $this->runPulseWorker($client->getKernel());
 
         return $client->request('GET', '/services/orders/message-groups');
+    }
+
+    private function release(KernelBrowser $client, Crawler $page, string $groupId): void
+    {
+        $confirmation = $client->submit($page->filter('[data-message-group="' . $groupId . '"]')->selectButton('Request release')->form());
+        $client->submit($confirmation->filter('[data-confirm-release]')->selectButton('Release the group')->form());
     }
 
     private function discard(KernelBrowser $client, Crawler $page, string $groupId): void

@@ -36,6 +36,11 @@ final readonly class ConnectSnippets
         return $entry;
     }
 
+    public function pulseServicesValueWith(string $service): string
+    {
+        return isset($this->settings->routes[$service]) ? $this->settings->servicesValue : $this->settings->servicesValue . ',' . $service;
+    }
+
     public static function isValidName(string $name): bool
     {
         return preg_match(self::NAME_PATTERN, $name) === 1;

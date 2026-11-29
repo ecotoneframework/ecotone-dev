@@ -130,6 +130,7 @@ final readonly class ProjectionList
         return match (true) {
             $this->rebuilds->refusal !== null => StatusView::of(Status::Unknown, 'the service refused to list its tracked operations'),
             $this->rebuilds->notAnswering => StatusView::of(Status::Unknown, 'the service did not answer the question for its tracked operations'),
+            $this->rebuilds->notAsked => StatusView::of(Status::Unknown, 'the service is not answering, so Pulse has not asked for its tracked operations'),
             $this->failedOperation() !== null => StatusView::of(Status::Warning),
             $this->rebuilds->anyRunning() => StatusView::of(Status::Info),
             default => StatusView::of(Status::Ok),
@@ -144,7 +145,7 @@ final readonly class ProjectionList
     public function operationsSummary(): string
     {
         $rebuilds = $this->rebuilds->rebuilds;
-        if ($this->rebuilds->refusal !== null || $this->rebuilds->notAnswering) {
+        if ($this->rebuilds->refusal !== null || $this->rebuilds->notAnswering || $this->rebuilds->notAsked) {
             return 'not available';
         }
         if ($rebuilds === []) {

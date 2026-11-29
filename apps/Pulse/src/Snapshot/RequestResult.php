@@ -11,6 +11,7 @@ final readonly class RequestResult
         public bool $failed,
         public ?string $tracingId,
         public ?string $destination,
+        public bool $awaited = true,
     ) {
     }
 
@@ -22,6 +23,11 @@ final readonly class RequestResult
     public static function sent(string $tracingId, string $destination): self
     {
         return new self(true, false, $tracingId, $destination);
+    }
+
+    public static function sentAgainAfterNoAnswer(string $tracingId, string $destination): self
+    {
+        return new self(sent: true, failed: false, tracingId: $tracingId, destination: $destination, awaited: false);
     }
 
     public static function failed(): self

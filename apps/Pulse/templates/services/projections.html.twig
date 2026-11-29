@@ -261,6 +261,8 @@
                     <p class="drift" data-rebuilds-refused>{{ serviceName }} refused the question for its tracked operations, so none are shown: {{ list.rebuilds.refusal }}</p>
                 {% elseif list.rebuilds.notAnswering %}
                     <p class="drift" data-rebuilds-unavailable>{{ serviceName }} did not answer the question for its tracked operations, so none are shown. Pulse asks again on the next visit.</p>
+                {% elseif list.rebuilds.notAsked %}
+                    <p class="drift" data-rebuilds-not-asked>{{ serviceName }} is not answering Pulse right now, so Pulse has not asked for its tracked operations and none are shown. It asks once {{ serviceName }} answers again.</p>
                 {% elseif list.rebuilds.rebuilds is empty %}
                     <p class="muted" data-no-rebuilds>No rebuild or backfill was started from Pulse, and no asynchronous one from the console, in the last {{ list.trackingDays }} days (<code>PULSE_TRACKING_DAYS</code>).</p>
                 {% else %}

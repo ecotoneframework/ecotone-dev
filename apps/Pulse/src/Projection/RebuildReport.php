@@ -16,6 +16,7 @@ final readonly class RebuildReport
         public bool $truncated,
         public ?int $cap,
         public ?string $refusal = null,
+        public bool $notAsked = false,
     ) {
     }
 
@@ -24,9 +25,9 @@ final readonly class RebuildReport
         return new self([], false, false, false, null);
     }
 
-    public static function unavailable(): self
+    public static function notAsked(): self
     {
-        return new self([], false, true, false, null);
+        return new self(rebuilds: [], waiting: false, notAnswering: false, truncated: false, cap: null, refusal: null, notAsked: true);
     }
 
     public function latestOf(string $projection): ?Rebuild

@@ -52,6 +52,18 @@ final class AwaitedRequestsTest extends ReleasingWebTestCase
         self::assertCount(1, $crawler->filter('meta[http-equiv="refresh"]'));
     }
 
+    public function test_a_page_waits_for_an_answer_no_longer_than_the_reply_timeout_after_which_the_service_counts_as_not_answering(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $this->awaitRepliesFor(30);
+        $client = $this->pulseClient();
+        $clock = $this->pinnedWaitClock();
+
+        $client->request('GET', '/services');
+
+        self::assertEquals(new DateTimeImmutable('2026-10-20 12:00:10'), $clock->now());
+    }
+
     public function test_the_wait_is_one_budget_for_every_service_not_one_per_service(): void
     {
         $this->configurePulseWithServices('orders', 'billing', 'shipping');

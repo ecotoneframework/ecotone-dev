@@ -39,8 +39,10 @@ final readonly class TraceQueries
         $now = $this->now();
         $queryId = bin2hex(random_bytes(8));
         $claimed = false;
-        $this->store->update($scope, $query->key(), function (QueryRecord $record) use ($now, $queryId, $query, &$claimed): QueryRecord {
+        $leftUnanswered = false;
+        $this->store->update($scope, $query->key(), function (QueryRecord $record) use ($now, $queryId, $query, &$claimed, &$leftUnanswered): QueryRecord {
             $claimed = $record->needsRequest($now, $query->freshnessSeconds);
+            $leftUnanswered = $record->hasOutstandingRequest();
 
             return $claimed ? $record->requested($queryId, $now) : $record;
         });
@@ -60,7 +62,9 @@ final readonly class TraceQueries
             return RequestResult::failed();
         }
 
-        return RequestResult::sent($tracingId, QueryResultReceiver::class);
+        return $leftUnanswered
+            ? RequestResult::sentAgainAfterNoAnswer($tracingId, QueryResultReceiver::class)
+            : RequestResult::sent($tracingId, QueryResultReceiver::class);
     }
 
     public function answerOf(ServiceScope $scope, TraceQuery $query): TraceAnswer

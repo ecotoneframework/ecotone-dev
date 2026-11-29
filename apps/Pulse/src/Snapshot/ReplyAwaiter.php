@@ -32,9 +32,9 @@ final readonly class ReplyAwaiter
             return;
         }
 
-        $deadline = $this->millisecondsNow() + $this->settings->awaitTimeoutSeconds * 1000;
+        $deadline = $this->millisecondsNow() + min($this->settings->awaitTimeoutSeconds, $this->settings->replyTimeoutSeconds) * 1000;
         foreach ($results as $result) {
-            if (! $result->sent) {
+            if (! $result->sent || ! $result->awaited) {
                 continue;
             }
             $remainingMilliseconds = max(0, $deadline - $this->millisecondsNow());

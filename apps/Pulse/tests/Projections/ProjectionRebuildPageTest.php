@@ -28,6 +28,71 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
 
     private object $orders;
 
+    public function test_the_tracked_operations_stay_listed_while_a_snapshot_request_is_in_flight(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $this->orders->trackings = [$this->tracking('totals', 'done', durationMs: 1200)];
+        $this->observe($client);
+        $this->advanceTimeBy(1);
+
+        $client->request('POST', '/refresh');
+        $page = $client->request('GET', '/services/orders/projections');
+
+        self::assertCount(0, $page->filter('[data-rebuilds-unavailable]'));
+        self::assertCount(1, $page->filter('[data-recent-rebuilds] tbody tr'));
+    }
+
+    public function test_the_tracked_operations_of_a_service_that_stopped_answering_are_those_of_its_last_answer(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $this->orders->trackings = [$this->tracking('totals', 'done', durationMs: 1200)];
+        $this->observe($client);
+        $this->advanceTimeBy(1);
+
+        $client->request('POST', '/refresh');
+        $this->advanceTimeBy(10);
+        $page = $client->request('GET', '/services/orders/projections');
+
+        self::assertCount(0, $page->filter('[data-rebuilds-unavailable]'));
+        self::assertCount(1, $page->filter('[data-recent-rebuilds] tbody tr'));
+    }
+
+    public function test_a_service_that_stopped_answering_before_pulse_asked_for_its_tracked_operations_is_said_not_to_have_been_asked(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $client->request('POST', '/refresh');
+        $this->runService($this->services['orders'], 'orders');
+        $this->runPulseWorker($client->getKernel());
+        $this->advanceTimeBy(1);
+
+        $client->request('POST', '/refresh');
+        $this->advanceTimeBy(10);
+        $page = $client->request('GET', '/services/orders/projections');
+
+        self::assertCount(0, $page->filter('[data-rebuilds-unavailable]'));
+        self::assertSame('orders is not answering Pulse right now, so Pulse has not asked for its tracked operations and none are shown. It asks once orders answers again.', $page->filter('[data-rebuilds-not-asked]')->text());
+    }
+
+    public function test_a_page_does_not_wait_again_for_tracked_operations_the_service_left_unanswered(): void
+    {
+        $client = $this->pulseWithOrders(['PULSE_AWAIT_TIMEOUT' => '5']);
+        $this->orders->projections = [$this->projection('totals')];
+        $this->observe($client);
+        $this->advanceTimeBy(3);
+        $clock = $this->pinnedWaitClock();
+
+        $client->request('GET', '/services/orders/projections');
+        $waitedOnce = $clock->now();
+        $this->advanceTimeBy(3);
+        $client->request('GET', '/services/orders/projections');
+
+        self::assertEquals(new DateTimeImmutable('2026-10-20 12:00:05'), $waitedOnce);
+        self::assertEquals(new DateTimeImmutable('2026-10-20 12:00:05'), $clock->now());
+    }
+
     public function test_a_rebuild_the_service_refused_shows_its_message_where_the_operator_acted_instead_of_the_requested_notice(): void
     {
         $client = $this->pulseWithOrders();

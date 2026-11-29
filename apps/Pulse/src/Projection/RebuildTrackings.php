@@ -26,13 +26,17 @@ final readonly class RebuildTrackings
 
     public function of(ServiceSnapshot $service): RebuildReport
     {
-        if ($service->status !== ServiceStatus::Connected) {
-            return RebuildReport::unavailable();
-        }
-
         $now = DateTimeImmutable::createFromInterface($this->clock->now());
         $query = TraceQuery::projectionOperations($now->modify('-' . $this->settings->trackingDays . ' days'), $this->settings->trackingDays);
-        [$answer] = $this->queries->askAll([ServiceScope::fromKey($service->scope())], $query);
+        $scope = ServiceScope::fromKey($service->scope());
+        if ($service->status !== ServiceStatus::Connected) {
+            $answer = $this->queries->answerOf($scope, $query);
+            if ($answer->result === null && $answer->state === TraceAnswerState::Answered) {
+                return RebuildReport::notAsked();
+            }
+        } else {
+            [$answer] = $this->queries->askAll([$scope], $query);
+        }
         $tracked = is_array($answer->result['trackings'] ?? null) ? $answer->result['trackings'] : [];
         $rebuilds = array_values(array_filter(array_map(static fn (mixed $tracking): ?Rebuild => is_array($tracking) ? Rebuild::fromTracking($tracking) : null, $tracked)));
 

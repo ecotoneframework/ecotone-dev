@@ -87,7 +87,7 @@ final class FlowGraphController extends AbstractController
 
         $nodes = $overview ? StitchedFlowGraph::overviewDetails($flows) : StitchedFlowGraph::nodeDetails($flows, $shown, $focus, $collapsed);
         $nodes = array_map(fn (array $node): array => [...$node, 'href' => match (true) {
-            $overview => $this->generateUrl('flow_graph', ['services' => [$node['service']]]),
+            $overview => $this->generateUrl('flow_graph', array_filter(['trace' => $traceId, 'fold' => $foldChannels ? 'channels' : '', 'collapse' => array_values(array_diff($available, [$node['service']]))])),
             isset($node['collapsed']) => $this->collapseUrl($request, $collapsed, $node['service']),
             isset($node['node']) => $this->focusUrl($node['service'], $node['node'], $carried),
             default => $this->generateUrl('dead_letters', ['service' => $node['service']]),

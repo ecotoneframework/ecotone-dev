@@ -75,7 +75,7 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithOrdersBillingAndShipping();
 
-        foreach (['/flow', '/topology', '/catalogue'] as $view) {
+        foreach (['/flow', '/service-map', '/catalogue'] as $view) {
             $client->request('GET', $view . '?service=ghost');
 
             self::assertResponseStatusCodeSame(404);
@@ -87,9 +87,9 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithOrdersBillingAndShipping();
 
-        $all = $client->request('GET', '/topology');
-        $orders = $client->request('GET', '/topology?service=orders');
-        $shipping = $client->request('GET', '/topology?service=shipping');
+        $all = $client->request('GET', '/service-map');
+        $orders = $client->request('GET', '/service-map?service=orders');
+        $shipping = $client->request('GET', '/service-map?service=shipping');
 
         self::assertCount(1, $all->filter('[data-command-route="orders>billing"]'));
         self::assertCount(1, $orders->filter('[data-command-route="orders>billing"]'));
@@ -97,7 +97,7 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
         $scoped = Diagram::fromPage($orders);
         self::assertSame(['billing'], array_map(fn (string $id) => $scoped->nodes[$id]['name'], $scoped->greyed()));
         self::assertSame([], Diagram::fromPage($all)->greyed());
-        self::assertSame('/topology', $orders->filter('[data-show-all-services]')->attr('href'));
+        self::assertSame('/service-map', $orders->filter('[data-show-all-services]')->attr('href'));
     }
 
     public function test_the_topology_of_one_service_lists_only_the_mismatches_that_concern_it(): void
@@ -106,9 +106,9 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersWithMismatches(), 'billing' => $this->serviceHandlingCommandX('billing'), 'shipping' => $this->serviceHandlingCommandX('shipping')]);
 
-        $everything = $client->request('GET', '/topology');
-        $shipping = $client->request('GET', '/topology?service=shipping');
-        $orders = $client->request('GET', '/topology?service=orders');
+        $everything = $client->request('GET', '/service-map');
+        $shipping = $client->request('GET', '/service-map?service=shipping');
+        $orders = $client->request('GET', '/service-map?service=orders');
 
         self::assertGreaterThan(0, $everything->filter('[data-mismatch]')->count());
         self::assertCount(0, $shipping->filter('[data-mismatch]'));

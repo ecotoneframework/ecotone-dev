@@ -19,7 +19,7 @@ final class BrandTest extends ReleasingWebTestCase
     {
         $client = $this->pulseClient();
 
-        foreach (['/', '/services', '/dead-letters', '/flow', '/topology', '/traces', '/connect', '/catalogue'] as $path) {
+        foreach (['/', '/services', '/dead-letters', '/flow', '/service-map', '/traces', '/connect', '/catalogue'] as $path) {
             $crawler = $client->request('GET', $path);
 
             $brand = $crawler->filter('header.topbar > a.brand');
@@ -57,7 +57,7 @@ final class BrandTest extends ReleasingWebTestCase
     {
         $client = $this->pulseClient();
 
-        foreach (['/', '/services', '/dead-letters', '/flow', '/topology', '/traces', '/connect', '/catalogue'] as $path) {
+        foreach (['/', '/services', '/dead-letters', '/flow', '/service-map', '/traces', '/connect', '/catalogue'] as $path) {
             $crawler = $client->request('GET', $path);
 
             self::assertSame('Demo Version', trim($crawler->filter('header.topbar [data-demo-version]')->text()), $path);

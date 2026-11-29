@@ -47,7 +47,7 @@ final class ConceptGlossary
             'name' => 'Command',
             'question' => 'What is a command?',
             'what' => 'A message that asks for something to be done, handled by exactly one #[CommandHandler].',
-            'why' => 'A command sent where no service handles it is lost work; Topology reports it as a mismatch.',
+            'why' => 'A command sent where no service handles it is lost work; the Service Map reports it as a mismatch.',
             'todo' => 'Find its handler in the Catalogue; follow it on the Flow graph.',
             'docs' => self::DOCS . '/modelling/command-handling',
         ],
@@ -270,7 +270,7 @@ final class ConceptGlossary
             'question' => 'What is the Distributed Bus?',
             'what' => 'How services send each other commands and events: handlers marked #[Distributed] receive them, DistributedBus sends them, and a DistributedServiceMap says which service gets what.',
             'why' => 'A route that points nowhere means a message is sent where nobody handles it.',
-            'todo' => 'Topology lists the routes and the mismatches.',
+            'todo' => 'The Service Map page lists the routes and the mismatches.',
             'docs' => self::DOCS . '/modelling/microservices-php/distributed-bus/distributed-bus-with-service-map/configuration#register-service-map-for-publishing',
         ],
         'asynchronous-arrow' => [

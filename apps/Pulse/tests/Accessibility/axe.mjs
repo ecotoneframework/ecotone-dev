@@ -21,7 +21,7 @@ const patternOf = (path) => path.split('/').map((segment, index) => (index > 1 ?
 
 const discover = async () => {
     const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
-    const queue = ['/', '/dead-letters', '/flow', '/topology', '/catalogue', '/traces'];
+    const queue = ['/', '/dead-letters', '/flow', '/service-map', '/catalogue', '/traces'];
     const seen = new Set();
     const perPattern = new Map();
     const pages = [];
@@ -52,7 +52,7 @@ const discover = async () => {
 
     await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
     const followed = await page.$$eval('[data-diagram] a[href*="focus="]', (links) => links.map((link) => link.getAttribute('href')).slice(0, 1));
-    const scoped = ['/services/orders', '/flow?service=orders', '/topology?service=orders', '/catalogue?service=orders', ...followed, '/flow?view=detail&fold=channels', '/flow?find=e', ...(process.env.PULSE_AXE_EXTRA ?? '').split(',').filter((path) => path !== '')];
+    const scoped = ['/services/orders', '/flow?service=orders', '/service-map?service=orders', '/catalogue?service=orders', ...followed, '/flow?view=detail&fold=channels', '/flow?find=e', ...(process.env.PULSE_AXE_EXTRA ?? '').split(',').filter((path) => path !== '')];
     for (const path of scoped) {
         if (!pages.includes(path)) {
             pages.push(path);

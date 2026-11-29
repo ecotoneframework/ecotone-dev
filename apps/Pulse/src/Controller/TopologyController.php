@@ -24,7 +24,7 @@ final class TopologyController extends AbstractController
     {
     }
 
-    #[Route('/topology', name: 'topology', methods: ['GET'])]
+    #[Route('/service-map', name: 'service_map', methods: ['GET'])]
     public function topology(Request $request): Response
     {
         $snapshots = $this->snapshots->viewAndRequestStale();

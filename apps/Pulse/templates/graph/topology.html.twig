@@ -1,15 +1,15 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Topology · Ecotone Pulse{% endblock %}
+{% block title %}Service Map · Ecotone Pulse{% endblock %}
 
 {% block importmap %}{{ importmap(['app', 'graph']) }}{% endblock %}
 
 {% block crumbs %}
-    {% include '_breadcrumbs.html.twig' with {service: scope.selected, trail: [{label: 'Topology'}]} only %}
+    {% include '_breadcrumbs.html.twig' with {service: scope.selected, trail: [{label: 'Service Map'}]} only %}
 {% endblock %}
 
 {% block body %}
-    <h1>Topology</h1>
+    <h1>Service Map</h1>
 
     {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, checked: summary.checked, incomplete: report.incompleteBecause} only %}
         {% block meta %}
@@ -39,7 +39,7 @@
 
     {% if summary.hasRoutes %}
         <p class="flow-reading" data-topology-reading>
-            Topology is the routing configuration: each service's {% include '_concept.html.twig' with {term: 'service-map', text: 'Service Map'} only %} tells the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} over which channel to send commands to another service, and to which channels to send the events it publishes.
+            The Service Map is the routing configuration of the Distributed Bus: each service's {% include '_concept.html.twig' with {term: 'service-map', text: 'Service Map'} only %} tells the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} over which channel to send commands to another service, and to which channels to send the events it publishes.
             Pulse knows which service is behind a channel from that service's {% include '_concept.html.twig' with {term: 'request-channel', text: 'request channel'} only %} in PULSE_SERVICES.
             The <a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Flow graph</a> instead draws the messages the handlers send.
         </p>

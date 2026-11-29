@@ -30,7 +30,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
 
     public function test_topology_diagram_draws_the_services_the_event_reaches(): void
     {
-        $diagram = $this->diagramWithFanOut('/topology');
+        $diagram = $this->diagramWithFanOut('/service-map');
 
         foreach (['billing', 'shipping', 'audit'] as $subscriber) {
             self::assertContains($subscriber, array_column($diagram->nodes, 'name'));
@@ -46,7 +46,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
             'shipping' => $this->serviceAnsweringWith('shipping', '{"schemaVersion":2,"serviceName":"shipping"}'),
         ];
         $this->pulseHavingHeardFrom($client, $services);
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         $diagram = Diagram::fromPage($crawler);
         self::assertSame(['orders', 'shipping'], array_column($diagram->nodes, 'name'));
@@ -90,7 +90,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
         };
         $this->pulseHavingHeardFrom($client, ['orders' => $this->publishingOrders($map), 'audit' => $this->subscriber('audit')]);
 
-        return $client->request('GET', '/topology')->filter('[data-mismatch]')->each(static fn ($mismatch) => $mismatch->attr('data-mismatch'));
+        return $client->request('GET', '/service-map')->filter('[data-mismatch]')->each(static fn ($mismatch) => $mismatch->attr('data-mismatch'));
     }
 
     private function publishingOrders(DistributedServiceMap $map): FlowTestSupport

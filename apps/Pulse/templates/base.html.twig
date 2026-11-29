@@ -36,7 +36,7 @@
 {% block sidebar %}
 {% set deadLetterFailures = dead_letter_failures() %}
 {% set navServices = nav_services() %}
-{% set navScoped = ['flow_graph', 'topology', 'catalogue'] %}
+{% set navScoped = ['flow_graph', 'service_map', 'catalogue'] %}
 {% set navScopedService = current in navScoped ? app.request.query.get('service') : null %}
 {% set navScope = navScopedService ? {service: navScopedService} : {} %}
 {% set navCurrentService = app.request.attributes.get('service') %}
@@ -51,7 +51,7 @@
     {title: 'Understand', sections: [
         {label: 'Catalogue', key: 'catalogue', href: path('catalogue', navScope), routes: ['catalogue', 'catalogue_node', 'search'], kinds: true},
         {label: 'Flow graph', key: 'flow', href: path('flow_graph', navScope), routes: ['flow_graph']},
-        {label: 'Topology', key: 'topology', href: path('topology', navScope), routes: ['topology']},
+        {label: 'Service Map', key: 'service-map', href: path('service_map', navScope), routes: ['service_map']},
     ]},
 ] %}
 <nav aria-label="Main" class="sidebar" data-main-nav>

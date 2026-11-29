@@ -20,7 +20,7 @@ final class ThemeTest extends ReleasingWebTestCase
     {
         $client = $this->pulseClient();
 
-        foreach (['/', '/dead-letters', '/flow', '/topology', '/traces', '/connect', '/catalogue'] as $path) {
+        foreach (['/', '/dead-letters', '/flow', '/service-map', '/traces', '/connect', '/catalogue'] as $path) {
             $crawler = $client->request('GET', $path);
 
             self::assertCount(1, $crawler->filter('button[data-theme-toggle]'), $path);
@@ -32,7 +32,7 @@ final class ThemeTest extends ReleasingWebTestCase
 
     public static function pages(): iterable
     {
-        foreach (['/', '/dead-letters', '/flow', '/topology', '/traces', '/connect', '/catalogue'] as $path) {
+        foreach (['/', '/dead-letters', '/flow', '/service-map', '/traces', '/connect', '/catalogue'] as $path) {
             yield $path => [$path];
         }
     }

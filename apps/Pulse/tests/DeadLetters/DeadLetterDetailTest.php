@@ -91,15 +91,21 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertSame('/traces/trace/5d7501860754beda3f3d35857d1891d5', $detail->filter('a[data-view-trace]')->attr('href'));
     }
 
-    public function test_a_dead_letter_in_a_trace_offers_its_trace_right_under_the_failure(): void
+    public function test_what_led_to_a_dead_letter_is_an_investigate_action_right_below_replay_and_delete(): void
     {
         $client = $this->pulseWithOneFailureInTrace('5d7501860754beda3f3d35857d1891d5', 'http://localhost:16686/trace/{traceId}');
 
         $detail = $this->detailOfTheOnlyDeadLetter($client);
 
-        $shortcuts = $detail->filter('[data-verdict] + [data-trace-shortcuts] a');
-        self::assertSame(['View trace', 'View on flow graph', 'Open in tracing UI'], $shortcuts->each(static fn ($link): string => $link->text()));
-        self::assertSame('/traces/trace/5d7501860754beda3f3d35857d1891d5', $shortcuts->first()->attr('href'));
+        $investigate = $detail->filter('[data-detail-action-groups] [data-investigate]');
+        self::assertSame('Investigate: what led to it', trim($investigate->filter('h3')->text()));
+        $actions = $investigate->filter('a.btn');
+        self::assertSame(['View trace', 'View on flow graph', 'Open in tracing UI'], $actions->each(static fn ($link): string => $link->text()));
+        self::assertSame('/traces/trace/5d7501860754beda3f3d35857d1891d5', $actions->first()->attr('href'));
+        self::assertSame('Resolve', trim($detail->filter('[data-detail-action-groups] [data-resolve] h3')->text()));
+        self::assertCount(0, $detail->filter('[data-trace-shortcuts]'));
+        $html = $detail->filter('main')->html();
+        self::assertLessThan(strpos($html, 'data-investigate'), strpos($html, 'data-detail-actions'));
     }
 
     #[DataProvider('low_64_bits_of_trace_ids')]
@@ -147,6 +153,16 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertCount(0, $detail->filter('a[data-external-trace]'));
     }
 
+    public function test_what_led_to_a_dead_letter_says_which_flows_flow_tracking_records_by_default(): void
+    {
+        $client = $this->pulseWithOneFailureInTrace('5d7501860754beda3f3d35857d1891d5', 'http://localhost:16686/trace/{traceId}');
+
+        $investigate = $this->detailOfTheOnlyDeadLetter($client)->filter('[data-investigate]')->text();
+
+        self::assertStringContainsString('started with a traceparent or tracingId header', $investigate);
+        self::assertStringContainsString('withEveryFlowTracked(true)', $investigate);
+    }
+
     public function test_the_detail_starts_with_a_verdict_naming_the_message_the_service_and_the_exception(): void
     {
         $client = $this->pulseWithOneFailure();
@@ -180,7 +196,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         $detail = $this->detailOfTheOnlyDeadLetter($client);
 
         $html = $detail->filter('main')->html();
-        $positions = array_map(static fn (string $hook): int|false => strpos($html, $hook), ['data-verdict=', 'data-detail-facts', 'data-detail-actions', 'data-before-failure', 'data-raw-data']);
+        $positions = array_map(static fn (string $hook): int|false => strpos($html, $hook), ['data-verdict=', 'data-detail-facts', 'data-detail-actions', 'data-investigate', 'data-raw-data']);
         self::assertNotContains(false, $positions);
         $sorted = $positions;
         sort($sorted);
@@ -246,7 +262,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
 
         $detail = $this->detailOfTheOnlyDeadLetter($client);
 
-        $related = $detail->filter('[data-before-failure]');
+        $related = $detail->filter('[data-investigate]');
         self::assertCount(1, $related->filter('a[data-view-trace]'));
         self::assertCount(1, $related->filter('a[data-view-graph]'));
         self::assertCount(1, $related->filter('a[data-external-trace]'));

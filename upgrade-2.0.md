@@ -3922,8 +3922,9 @@ to know when the projection had caught up: it polled its own read model, or gues
 in an external collector, after the fact.
 
 **Now:** registering `Ecotone\Api\Dbal\Tracing\FlowTrackingConfiguration::createWithDefaults()` from a
-`#[ServiceContext]` method tracks every flow a message starts: the handlers, routes, channels and projections it
-reaches, synchronously or asynchronously, across processes. What it tracks is kept in one table, `ecotone_tracing`,
+`#[ServiceContext]` method tracks every flow that arrives with a `traceparent` or a `tracingId` header: the handlers,
+routes, channels and projections it reaches, synchronously or asynchronously, across processes.
+`withEveryFlowTracked(true)` tracks every flow a message starts, with or without such a header. What it tracks is kept in one table, `ecotone_tracing`,
 created by `ecotone:migration:database:setup`; a flow test given no connection keeps it in memory.
 Two features are on by default and each can be turned off while the flows are still tracked:
 
@@ -3963,7 +3964,8 @@ the flow it runs in from `Ecotone\Api\Tracing\CurrentTrace::tracingId()`.
 
 A flow starts at a command, event or query bus call, a distributed bus send, an application or orchestrator gateway
 call, or a consumer receiving a message that carries no trace, such as one from an application without tracing or a
-scheduled poll. A flow is complete once the work that started it ended, every route it sent has an ended handler, and every message
+scheduled poll; a flow that starts without a `traceparent` or `tracingId` header is tracked only with
+`withEveryFlowTracked(true)`. A flow is complete once the work that started it ended, every route it sent has an ended handler, and every message
 it sent to a channel was consumed from that channel, so an asynchronous command, event or projection keeps the flow
 pending until its consumer processed that exact message. A destination counts messages by id, so a redelivery
 satisfies its own delivery only, and a message keeps the delivery it started as through dynamic channels, the
@@ -4005,9 +4007,13 @@ happens; `#[Asynchronous]` on it is refused at bootstrap, so work meant for the 
 trace and span id, so parts of one flow committing at the same moment never write the same row and never wait for
 each other, on PostgreSQL, MySQL and MariaDB alike.
 
-`withOnlyRequestedFlows(true)` tracks only flows sent with a `tracingId` or a `traceparent`, carrying that choice
-across channels in the W3C `tracestate` as `ecotone=carried` next to any other vendor's entry, so ordinary traffic
-costs nothing. `withRetention()` sets how long `ecotone:tracing:remove-expired-traces` keeps a flow, counted from its
+By default only flows sent with a `tracingId` or a `traceparent` are tracked, carrying that choice across channels in
+the W3C `tracestate` as `ecotone=carried` next to any other vendor's entry, so ordinary traffic costs nothing;
+`withEveryFlowTracked(true)` tracks every flow. The header is read where a flow starts: a bus, gateway or Distributed Bus
+call. A consumer continues a flow only when the message carries `ecotone=carried`. A message that arrives with just a
+`traceparent`, from a producer that does not track flows or from an OpenTelemetry-only service, starts no flow there,
+because Ecotone stamps a `traceparent` on the asynchronous messages of untracked flows too. To record those messages,
+send them with a `tracingId` from a service that tracks flows, or use `withEveryFlowTracked(true)` in the consumer. `withRetention()` sets how long `ecotone:tracing:remove-expired-traces` keeps a flow, counted from its
 first step, seven days by default, completed or not. Nothing runs the command for you: schedule it, from cron or the framework's scheduler, or the tables keep every
 flow. It removes expired flows in batches of 1000, each batch's spans in one short transaction, until
 none is left, so a large backlog never holds one long lock; `withRemovalBatchSize()` changes the size. A multi-tenant application tracks each flow in the database of its tenant, inside the tenant's transaction, so a

@@ -132,7 +132,7 @@ trait MultiTenantServicesTrait
                 ServiceConfiguration::createWithDefaults()->withServiceName($service)->withDefaultErrorChannel('dbal_dead_letter'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
                 DbalConfiguration::createWithDefaults()->withDeadLetter(true),
-                FlowTrackingConfiguration::createWithDefaults(),
+                FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

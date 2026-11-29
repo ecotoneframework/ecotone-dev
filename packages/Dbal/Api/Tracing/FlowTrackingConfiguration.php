@@ -16,7 +16,7 @@ final class FlowTrackingConfiguration
 {
     private function __construct(
         public readonly Duration $retention,
-        public readonly bool $onlyRequestedFlows,
+        public readonly bool $everyFlowTracked,
         public readonly bool $notifications,
         public readonly bool $tracingGateway,
         public readonly bool $inMemory,
@@ -34,9 +34,9 @@ final class FlowTrackingConfiguration
         return new self(...[...get_object_vars($this), 'retention' => $retention]);
     }
 
-    public function withOnlyRequestedFlows(bool $onlyRequestedFlows): self
+    public function withEveryFlowTracked(bool $everyFlowTracked): self
     {
-        return new self(...[...get_object_vars($this), 'onlyRequestedFlows' => $onlyRequestedFlows]);
+        return new self(...[...get_object_vars($this), 'everyFlowTracked' => $everyFlowTracked]);
     }
 
     public function withNotifications(bool $notifications): self

@@ -64,7 +64,8 @@ final class EcotoneConfiguration
     #[ServiceContext]
     public function flowTracking(): FlowTrackingConfiguration
     {
-        return FlowTrackingConfiguration::createWithDefaults();
+        return FlowTrackingConfiguration::createWithDefaults()
+            ->withEveryFlowTracked(true);
     }
 
     #[ServiceContext]

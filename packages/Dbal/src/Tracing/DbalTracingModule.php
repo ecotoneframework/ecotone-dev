@@ -191,7 +191,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
             new Definition(StoringSpanRecorder::class, [
                 new Reference(TraceStore::class),
                 $flowTracking->notifications && $this->flowStepCompletedSubscribers !== [],
-                $flowTracking->onlyRequestedFlows,
+                ! $flowTracking->everyFlowTracked,
             ])
         );
         $messagingConfiguration->registerServiceDefinition(
@@ -349,7 +349,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
                 name: 'Flow tracking',
                 enabled: $flowTracking !== null,
                 settings: $flowTracking === null ? [] : [
-                    'Tracked flows' => $flowTracking->onlyRequestedFlows ? 'only flows a caller asks to track' : 'every flow',
+                    'Tracked flows' => $flowTracking->everyFlowTracked ? 'every flow' : 'flows that arrive with a traceparent or tracingId header',
                     'Retention' => PulseFeature::durationOf($flowTracking->retention->inMilliseconds()),
                     'Storage' => $storage,
                     'Notifications' => PulseFeature::onOff($flowTracking->notifications),
@@ -357,8 +357,8 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
                 ],
                 handlers: [],
                 hint: $flowTracking === null
-                    ? 'Flows are not recorded, so the Traces page has nothing to show for this service and a trace of another service stops where it reaches this one.'
-                    : sprintf('%s this service handles is recorded step by step (%s) and kept for %s, so the Traces page shows each run with its timing, its failures and the services it crossed.', $flowTracking->onlyRequestedFlows ? 'Every flow a caller asks to track' : 'Every flow', $storage, PulseFeature::durationOf($flowTracking->retention->inMilliseconds())),
+                    ? 'Flows are not recorded, so the Traces page has nothing to show for this service and a trace of another service stops where it reaches this one. Ecotone has built-in tracing: register FlowTrackingConfiguration::createWithDefaults() to record, in the service\'s own database, every flow that arrives with a traceparent or tracingId header, and withEveryFlowTracked(true) to record every flow.'
+                    : sprintf('%s this service handles is recorded step by step (%s) and kept for %s, so the Traces page shows each run with its timing, its failures and the services it crossed.', $flowTracking->everyFlowTracked ? 'Every flow' : 'Every flow that starts with a traceparent or tracingId header (a consumer continues only flows a tracking service started)', $storage, PulseFeature::durationOf($flowTracking->retention->inMilliseconds())),
                 configuration: 'FlowTrackingConfiguration::createWithDefaults()',
             );
         }

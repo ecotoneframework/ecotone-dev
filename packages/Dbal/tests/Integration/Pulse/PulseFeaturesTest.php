@@ -344,13 +344,17 @@ final class PulseFeaturesTest extends DbalMessagingTestCase
     {
         $disabled = $this->dbalFeatures([])['Flow tracking'];
         $enabled = $this->dbalFeatures([FlowTrackingConfiguration::createWithDefaults()->withRetention(Duration::minutes(120))])['Flow tracking'];
+        $everyFlow = $this->dbalFeatures([FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)])['Flow tracking'];
 
         self::assertFalse($disabled['enabled']);
         self::assertSame('FlowTrackingConfiguration::createWithDefaults()', $disabled['configuration']);
         self::assertTrue($enabled['enabled']);
         self::assertSame('2 hours', $enabled['settings']['Retention']);
-        self::assertSame('every flow', $enabled['settings']['Tracked flows']);
+        self::assertSame('flows that arrive with a traceparent or tracingId header', $enabled['settings']['Tracked flows']);
+        self::assertSame('every flow', $everyFlow['settings']['Tracked flows']);
         self::assertStringContainsString('Traces page', $enabled['hint']);
+        self::assertStringContainsString('a consumer continues only flows a tracking service started', $enabled['hint']);
+        self::assertStringContainsString('Ecotone has built-in tracing', $disabled['hint']);
     }
 
     public function test_doctrine_orm_features_are_reported_under_the_dbal_package(): void

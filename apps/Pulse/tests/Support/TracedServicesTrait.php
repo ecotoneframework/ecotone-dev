@@ -227,7 +227,7 @@ trait TracedServicesTrait
                 ServiceConfiguration::createWithDefaults()->withServiceName($service)->withDefaultErrorChannel('dbal_dead_letter'),
                 DbalConfiguration::createWithDefaults()->withDeadLetter(true),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
-                ...($tracing ? [FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage($inMemory)] : []),
+                ...($tracing ? [FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage($inMemory)] : []),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

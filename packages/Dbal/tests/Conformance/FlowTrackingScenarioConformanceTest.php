@@ -41,7 +41,7 @@ final class FlowTrackingScenarioConformanceTest extends DbalMessagingTestCase
             classesToResolve: $scenario->classesToResolve,
             containerOrAvailableServices: [...$scenario->services, InMemorySpanRecorder::class => $recorder, DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [
-                FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage($implementation === 'in-memory'),
+                FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage($implementation === 'in-memory'),
                 TracingConfiguration::createWithDefaults()->withSpanRecorder(InMemorySpanRecorder::class),
                 ...$scenario->extensionObjects,
             ],

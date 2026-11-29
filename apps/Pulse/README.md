@@ -246,7 +246,9 @@ keys, endpoint ids and channel names of every node of every service; one match o
 ## Traces
 
 The **Traces** pages need flow tracking in the service (`FlowTrackingConfiguration::createWithDefaults()` returned from a
-`#[ServiceContext]`). A service without it is listed as "flow tracking not enabled" and is never asked for traces.
+`#[ServiceContext]`). A service without it is listed as "flow tracking not enabled" and is never asked for traces. By default
+flow tracking records the flows that arrive with a `traceparent` or `tracingId` header; `withEveryFlowTracked(true)` records
+every flow, as the demo services do.
 
 The **Projections** page (`/services/{name}/projections`, per tenant) starts two operations after a confirmation: **Rebuild**
 (reset and replay) and **Backfill** (catch up from where the projection stopped, `ecotone:projection:backfill`). It never

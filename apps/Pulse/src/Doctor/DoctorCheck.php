@@ -24,6 +24,11 @@ final readonly class DoctorCheck
         return new self($name, 'info', $message, null);
     }
 
+    public static function warning(string $name, string $message, string $fix): self
+    {
+        return new self($name, 'warn', $message, $fix);
+    }
+
     public static function fail(string $name, string $message, string $fix): self
     {
         return new self($name, 'fail', $message, $fix);

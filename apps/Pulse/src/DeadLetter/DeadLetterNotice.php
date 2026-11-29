@@ -8,6 +8,7 @@ use Symfony\Component\HttpFoundation\InputBag;
 
 final readonly class DeadLetterNotice
 {
+    public const REPLAYED_IDS_SHOWN = 10;
     public const ACTION_SENT = 'action_sent';
     public const SEND_FAILED = 'send_failed';
     public const NOTHING_SELECTED = 'nothing_selected';
@@ -39,10 +40,11 @@ final readonly class DeadLetterNotice
 
     /**
      * @param list<string> $services
+     * @param list<string> $replayedMessageIds
      */
-    public static function actionSent(string $action, array $services, ?int $affected, string $failure, string $replayTrace, string $replayNotTracedBy): self
+    public static function actionSent(string $action, array $services, ?int $affected, string $failure, string $targetChannel, array $replayedMessageIds, string $replayTrace, string $replayNotTracedBy): self
     {
-        return new self(self::ACTION_SENT, ['action' => $action, 'services' => implode(',', $services)] + ($affected === null ? [] : ['affected' => (string) $affected]) + ($failure === '' ? [] : ['failure' => $failure]) + ($replayTrace === '' ? [] : ['replayTrace' => $replayTrace]) + ($replayNotTracedBy === '' ? [] : ['replayNotTracedBy' => $replayNotTracedBy]));
+        return new self(self::ACTION_SENT, ['action' => $action, 'services' => implode(',', $services)] + ($affected === null ? [] : ['affected' => (string) $affected]) + ($failure === '' ? [] : ['failure' => $failure]) + ($targetChannel === '' ? [] : ['target' => $targetChannel]) + ($replayedMessageIds === [] ? [] : ['replayed' => implode(',', $replayedMessageIds)]) + ($replayTrace === '' ? [] : ['replayTrace' => $replayTrace]) + ($replayNotTracedBy === '' ? [] : ['replayNotTracedBy' => $replayNotTracedBy]));
     }
 
     /**
@@ -126,6 +128,8 @@ final readonly class DeadLetterNotice
                 services: $services,
                 affected: ctype_digit((string) $query->get('affected', '')) ? (int) $query->get('affected') : null,
                 failure: mb_substr((string) $query->get('failure', ''), 0, 300),
+                targetChannel: mb_substr((string) $query->get('target', ''), 0, 255),
+                replayedMessageIds: array_slice(array_values(array_filter(explode(',', (string) $query->get('replayed', '')), static fn (string $id): bool => $id !== '')), 0, self::REPLAYED_IDS_SHOWN),
                 replayTrace: $action === 'replay' && preg_match(self::TRACE_ID_PATTERN, (string) $query->get('replayTrace', '')) === 1 ? (string) $query->get('replayTrace') : '',
                 replayNotTracedBy: $action === 'replay' && in_array((string) $query->get('replayNotTracedBy', ''), $services, true) ? (string) $query->get('replayNotTracedBy') : '',
             ) : null,

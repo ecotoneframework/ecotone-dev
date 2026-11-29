@@ -182,7 +182,7 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
         self::assertSame(['Home', 'Services', 'orders', 'Projections'], $crawler->filter('[data-crumbs] li')->each(static fn (Crawler $crumb): string => trim($crumb->text())));
     }
 
-    public function test_up_to_date_projections_fold_behind_an_all_clear_verdict(): void
+    public function test_up_to_date_projections_are_listed_open_under_an_all_clear_verdict_when_none_needs_attention(): void
     {
         $client = $this->pulseWithOrders();
         $this->orders->projections = [$this->projection('invoices', events: 0), $this->projection('tickets', events: 0)];
@@ -192,7 +192,7 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
         self::assertSame('ok', $crawler->filter('[data-verdict]')->attr('data-verdict'));
         self::assertSame('All clear: 2 projections, all up to date.', $crawler->filter('[data-verdict-sentence]')->text());
         $quiet = $crawler->filter('[data-projections-quiet]');
-        self::assertNull($quiet->attr('open'));
+        self::assertSame('', $quiet->attr('open'));
         self::assertSame('2 projections · all up to date', $quiet->filter('[data-summary-state]')->text());
         self::assertSame(['invoices', 'tickets'], $quiet->filter('tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
         self::assertCount(0, $crawler->filter('[data-projections-attention]'));
@@ -219,9 +219,34 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
         self::assertSame(['broken', 'stuck', 'behind', 'waiting'], $attention->filter('tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
         self::assertSame('4 · 1 failed · 1 stalled · 1 catching up · 1 not initialized', $attention->filter('[data-summary-state]')->text());
         self::assertSame(['fine'], $crawler->filter('[data-projections-quiet] tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
+        self::assertNull($crawler->filter('[data-projections-quiet]')->attr('open'));
         self::assertSame('critical', $crawler->filter('[data-verdict]')->attr('data-verdict'));
         self::assertSame('4 of 5 projections need attention: 1 failed, 1 stalled, 1 catching up, 1 not initialized.', $crawler->filter('[data-verdict-sentence]')->text());
         self::assertSame('#projection-orders-broken', $crawler->filter('[data-verdict-action]')->attr('href'));
+    }
+
+    public function test_a_failed_event_on_a_shared_channel_marks_every_projection_on_it_failed_because_the_dead_letter_does_not_name_the_projection(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('invoices', events: 0, asyncChannel: 'shared_channel'), $this->projection('tickets', events: 0, asyncChannel: 'shared_channel')];
+        $this->orders->deadLetterChannels = ['shared_channel'];
+
+        $crawler = $this->observe($client);
+
+        self::assertSame(['invoices', 'tickets'], $crawler->filter('[data-projections-attention] tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
+        self::assertSame(['failed', 'failed'], [$this->statusOf($crawler, 'invoices'), $this->statusOf($crawler, 'tickets')]);
+    }
+
+    public function test_a_failed_rebuild_batch_of_one_projection_marks_only_that_projection_failed_on_a_shared_channel(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('invoices', events: 0, asyncChannel: 'shared_channel'), $this->projection('tickets', events: 0, asyncChannel: 'shared_channel')];
+        $this->orders->deadLetterChannels = ['shared_channel#tickets'];
+
+        $crawler = $this->observe($client);
+
+        self::assertSame(['tickets'], $crawler->filter('[data-projections-attention] tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
+        self::assertSame(['invoices'], $crawler->filter('[data-projections-quiet] tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
     }
 
     public function test_the_verdict_names_the_one_projection_that_needs_attention_and_why(): void
@@ -334,7 +359,10 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
                     'deadLetters' => [
                         'total' => count($this->deadLetterChannels),
                         'groups' => [],
-                        'recent' => array_map(static fn (string $channel): array => ['messageId' => 'm-' . $channel, 'messageName' => 'x', 'failedAt' => gmdate('c'), 'exceptionClass' => 'RuntimeException', 'exceptionMessage' => 'failed', 'stackTrace' => '#0', 'payload' => '{}', 'contentType' => 'application/json', 'channel' => $channel], $this->deadLetterChannels),
+                        'recent' => array_map(static fn (string $channel): array => ['messageId' => 'm-' . $channel, 'messageName' => 'x', 'failedAt' => gmdate('c'), 'exceptionClass' => 'RuntimeException', 'exceptionMessage' => 'failed', 'stackTrace' => '#0', 'payload' => '{}', 'contentType' => 'application/json', 'channel' => explode('#', $channel)[0], 'headers' => match (true) {
+                            str_contains($channel, '#') => ['ecotone_gathering_channel_name' => 'ecotone.projection.rebuild.completion:' . explode('#', $channel)[1]],
+                            default => [],
+                        }], $this->deadLetterChannels),
                     ],
                     'projections' => $this->projections,
                 ], JSON_THROW_ON_ERROR);

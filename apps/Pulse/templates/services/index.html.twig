@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% macro connection(row) %}
-    <span class="pill status sev-{{ row.connectionStatus.value }}" data-status="{{ row.service.status.value }}" title="{{ row.connectionStatus.label }}: {{ row.connectionStatus.meaning }}">{{ row.connectionLabel }}{% if row.service.retrying and row.service.status.value == 'unreachable' %} — retrying{% endif %}</span>
+    <span class="pill status sev-{{ row.connectionStatus.value }}" data-status="{{ row.service.status.value }}" title="{{ row.connectionStatus.label }}: {{ row.connectionStatus.meaning }}">{{ row.connectionLabel }}{% if row.service.retrying and row.service.status.value == 'unreachable' %} — retrying{% endif %}</span>{% set transport = pulse.transportOf(row.service.service) %}{% if transport %} <span class="muted" data-transport>{{ transport }}</span>{% endif %}
 {% endmacro %}
 
 {% block body %}

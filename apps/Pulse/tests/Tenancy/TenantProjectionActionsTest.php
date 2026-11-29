@@ -45,6 +45,33 @@ final class TenantProjectionActionsTest extends ReleasingWebTestCase
         self::assertCount(0, $page->filter('[data-projections-section="orders@tenant_b"] [data-recent-rebuilds]'));
     }
 
+    public function test_the_rebuild_of_one_tenant_names_it_on_the_button_and_says_the_other_tenants_are_not_touched(): void
+    {
+        $client = $this->pulseWithOrderPlaced();
+
+        $page = $this->refreshedView($client, '/services/orders@tenant_a/projections');
+
+        self::assertSame('Rebuild tenant_orders in tenant_a only', trim($page->filter('[data-rebuild-confirm="tenant_orders"] button[data-rebuild-submit]')->text()));
+        self::assertStringContainsString('tenant_b is not touched', $page->filter('[data-rebuild-confirm="tenant_orders"] [data-operation-tenant-scope]')->text());
+    }
+
+    public function test_a_rebuild_just_requested_in_one_tenant_is_marked_with_when_it_started(): void
+    {
+        $client = $this->pulseWithOrderPlaced();
+
+        $client->request('POST', '/services/orders/projections/tenant_orders/rebuild', ['confirm' => '1', 'tenant' => 'tenant_a']);
+        $this->deliver($client);
+        $redirect = (string) $client->getResponse()->headers->get('Location');
+        $this->advanceTimeBy(60);
+        $this->refreshedView($client, '/services/orders/projections');
+        $client->request('GET', $redirect);
+        $this->deliver($client);
+        $page = $client->request('GET', $redirect);
+
+        self::assertSame('the run you just requested', $page->filter('tr[data-projection="tenant_orders"] [data-operation-just-requested]')->text());
+        self::assertSame('started 2026-10-20 12:00 UTC', $page->filter('tr[data-projection="tenant_orders"] [data-rebuild-started]')->text());
+    }
+
     public function test_a_rebuild_in_the_other_tenant_leaves_the_first_tenant_without_one(): void
     {
         $client = $this->pulseWithOrderPlaced();
@@ -104,7 +131,7 @@ final class TenantProjectionActionsTest extends ReleasingWebTestCase
         $client->request('POST', '/services/orders/projections/tenant_kickoff_orders/backfill', ['confirm' => '1', 'tenant' => 'tenant_b']);
         $this->deliver($client);
 
-        self::assertSame('/services/orders@tenant_b/projections?backfill=requested&projection=tenant_kickoff_orders', $client->getResponse()->headers->get('Location'));
+        self::assertStringStartsWith('/services/orders@tenant_b/projections?backfill=requested&projection=tenant_kickoff_orders', (string) $client->getResponse()->headers->get('Location'));
         $page = $client->followRedirect();
         self::assertStringContainsString('Backfill of tenant_kickoff_orders requested in tenant tenant_b', $page->filter('[data-notice]')->text());
         self::assertCount(0, $page->filter('[data-projections-section="orders@tenant_a"]'));

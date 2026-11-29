@@ -38,7 +38,7 @@ final class DoctorCommand extends Command
 
         $output->writeln('Pulse doctor');
         foreach ($checks as $check) {
-            $output->writeln(sprintf('  [%s] %s: %s', ['ok' => ' ok ', 'info' => 'info', 'fail' => 'FAIL'][$check->status], $check->name, $check->message), OutputInterface::OUTPUT_RAW);
+            $output->writeln(sprintf('  [%s] %s: %s', ['ok' => ' ok ', 'info' => 'info', 'warn' => 'WARN', 'fail' => 'FAIL'][$check->status], $check->name, $check->message), OutputInterface::OUTPUT_RAW);
             if ($check->fix !== null) {
                 $output->writeln('         -> ' . $check->fix, OutputInterface::OUTPUT_RAW);
             }

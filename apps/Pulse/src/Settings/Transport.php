@@ -30,6 +30,27 @@ enum Transport: string
         ));
     }
 
+    public function label(): string
+    {
+        return self::labelOf($this->value);
+    }
+
+    public static function labelOf(string $transport): string
+    {
+        return match ($transport) {
+            self::Amqp->value => 'RabbitMQ',
+            'amqp_stream' => 'RabbitMQ Streams',
+            self::Redis->value => 'Redis',
+            self::Sqs->value => 'Amazon SQS',
+            self::Kafka->value => 'Kafka',
+            self::Dbal->value => 'the database',
+            'laravel_queue' => 'Laravel Queue',
+            'symfony_messenger' => 'Symfony Messenger',
+            'in_memory' => 'in memory',
+            default => $transport,
+        };
+    }
+
     /**
      * @return array<string>
      */

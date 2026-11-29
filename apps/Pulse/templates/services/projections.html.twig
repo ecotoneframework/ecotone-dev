@@ -16,10 +16,18 @@
 
 {% macro queuedRecords(projection) %}<span class="muted" data-rebuild-queued-records>Finished batches are counted once the batches queued on {{ projection.queuedBatchesChannel }} have run. Set batchCompletionChannelName on <code class="nowrap">{{ projection.runAttribute }}</code> to count each batch as it finishes.</span>{% endmacro %}
 
-{% macro operation(projection, serviceName) %}
+{% macro operation(projection, serviceName, requested = null, waitingOperation = null) %}
     {% set rebuild = projection.latestRebuild %}
+    {% if requested and requested.projection == projection.name and not (rebuild and rebuild.state == 'running') and not requested.isRecordedBy(rebuild) %}
+        {% set requestedChannel = requested.action == 'backfill' ? projection.backfillAsyncChannel ?? null : projection.rebuildAsyncChannel ?? null %}
+        <div class="muted" data-operation-requested><span class="pill wait">{{ requested.noun|capitalize }} requested</span>{% if requestedChannel %}, waiting for a consumer of {{ requestedChannel }}{% endif %}</div>
+    {% elseif waitingOperation and not (rebuild and rebuild.state == 'running') %}
+        {% set waitingChannel = waitingOperation == 'backfill' ? projection.backfillAsyncChannel ?? null : projection.rebuildAsyncChannel ?? null %}
+        <div class="muted" data-operation-requested><span class="pill wait">{{ waitingOperation|capitalize }} waiting</span>: its batches wait as an open group in Gathering{% if waitingChannel %}, for a consumer of {{ waitingChannel }}{% endif %}</div>
+    {% endif %}
     {% if rebuild %}
         <div data-rebuild-state="{{ rebuild.state }}" data-operation-kind="{{ rebuild.kind }}">
+            {% if requested and requested.projection == projection.name and requested.isRecordedBy(rebuild) %}<span class="chip" data-operation-just-requested>the run you just requested</span>{% endif %}
             {% if rebuild.state == 'running' and projection.nothingRecordedBehindQueuedBatches %}
                 <span class="pill wait" data-rebuild-state-label>{{ rebuild.stateLabel }}</span>
                 <span class="muted" data-rebuild-elapsed>running for {{ rebuild.elapsed ?? '0s' }}</span>
@@ -36,7 +44,7 @@
                 {% endif %}
             {% elseif rebuild.state == 'done' %}
                 <span class="pill ok" data-rebuild-state-label>{{ rebuild.stateLabel }}</span>
-                <span class="muted" data-rebuild-duration>in {{ rebuild.duration ?? 'an unreported time' }}</span>
+                {% if rebuild.duration %}<span class="muted" data-rebuild-duration>in {{ rebuild.duration }}</span> · {% endif %}{% if rebuild.startedAtShort %}<span class="muted" data-rebuild-started>started {{ rebuild.startedAtShort }}</span>{% endif %}
             {% elseif rebuild.state == 'failed' %}
                 <span class="pill bad sq" data-rebuild-state-label>{{ rebuild.stateLabel }}</span>
                 {% if rebuild.hasBatchCount %}<span class="muted" data-rebuild-batches>{{ rebuild.batchesDone }} of {{ rebuild.batchCount }} batches</span>{% endif %}
@@ -53,7 +61,7 @@
     {% endif %}
 {% endmacro %}
 
-{% macro table(list, projections, label, serviceName) %}
+{% macro table(list, projections, label, serviceName, requested = null) %}
     <div class="card flush" tabindex="0" role="region" aria-label="{{ label }}">
         <table>
             <thead>
@@ -75,7 +83,7 @@
                     <td class="num" data-gap>{{ projection.unavailable ? 'unknown' : projection.gap }}</td>
                     <td class="hide-narrow" data-last-change>{{ projection.changedAgo ?? 'no change seen yet' }}</td>
                     <td>
-                        {{ _self.operation(projection, serviceName) }}
+                        {{ _self.operation(projection, serviceName, requested, list.operationWaitingInGatheringOf(projection)) }}
                         {% set actions = projection.canBeBackfilled and projection.canBeRebuilt ? 'Backfill or rebuild' : (projection.canBeRebuilt ? 'Rebuild' : 'Details') %}
                         <a href="#{{ anchor }}" data-projection-actions aria-label="{{ actions }} {{ projection.name }}">{{ actions }} ›</a>
                     </td>
@@ -86,7 +94,7 @@
     </div>
 {% endmacro %}
 
-{% macro panel(list, projection, serviceName, level) %}
+{% macro panel(list, projection, serviceName, level, tenants = []) %}
     {% set anchor = list.anchorOf(projection) %}
     {% set tenant = list.snapshot.tenant %}
     <section class="projection-panel sev-{{ projection.status.value }}" id="{{ anchor }}" data-projection-panel="{{ projection.name }}" aria-labelledby="{{ anchor }}-title">
@@ -121,7 +129,8 @@
                 </p>
                 <form method="post" action="{{ path('service_projection_backfill', {service: serviceName, projection: projection.name}) }}">
                     <input type="hidden" name="confirm" value="1">{% if tenant %}<input type="hidden" name="tenant" value="{{ tenant }}">{% endif %}
-                    <button type="submit" data-backfill-submit>Backfill {{ projection.name }}{{ scope }}</button>
+                    {% if tenant %}<p class="muted" data-operation-tenant-scope>It runs in tenant {{ tenant }} only{% set others = tenants|filter(other => other != tenant) %}{% if others is not empty %}: {{ others|join(', ') }} {{ others|length == 1 ? 'is' : 'are' }} not touched{% endif %}.</p>{% endif %}
+                    <button type="submit" data-backfill-submit>Backfill {{ projection.name }}{{ scope }}{% if tenant %} in {{ tenant }} only{% endif %}</button>
                 </form>
             </details>
         {% endif %}
@@ -145,7 +154,8 @@
                 </p>
                 <form method="post" action="{{ path('service_projection_rebuild', {service: serviceName, projection: projection.name}) }}">
                     <input type="hidden" name="confirm" value="1">{% if tenant %}<input type="hidden" name="tenant" value="{{ tenant }}">{% endif %}
-                    <button type="submit" class="danger" data-rebuild-submit>Rebuild {{ projection.name }}{{ scope }}</button>
+                    {% if tenant %}<p class="muted" data-operation-tenant-scope>It runs in tenant {{ tenant }} only{% set others = tenants|filter(other => other != tenant) %}{% if others is not empty %}: {{ others|join(', ') }} {{ others|length == 1 ? 'is' : 'are' }} not touched{% endif %}.</p>{% endif %}
+                    <button type="submit" class="danger" data-rebuild-submit>Rebuild {{ projection.name }}{{ scope }}{% if tenant %} in {{ tenant }} only{% endif %}</button>
                 </form>
             </details>
         {% endif %}
@@ -174,7 +184,9 @@
             <p class="notice toast drift" role="alert" data-notice-error data-service-refusal="{{ refusal.scope }}">The {{ notice.noun }} of "{{ notice.projection }}" was refused by {{ refusal.scope }}: {{ refusal.message }}</p>
             {% endfor %}
         {% else %}
-            <p class="notice toast" role="status" data-notice>{{ notice.noun|capitalize }} of {{ notice.projection }} requested{% if tenant %} in tenant {{ tenant }}{% endif %}. The service records it in its own database, so the progress below survives a restart of Pulse; it refreshes every few seconds while it runs.</p>
+            {% set requested = (focus ?? service).snapshot.projections|default([])|filter(reported => reported.name ?? null == notice.projection)|first %}
+            {% set operationChannel = requested ? (notice.action == 'backfill' ? requested.backfillAsyncChannel ?? null : requested.rebuildAsyncChannel ?? null) : null %}
+            <p class="notice toast" role="status" data-notice>{{ notice.noun|capitalize }} of {{ notice.projection }} requested{% if tenant %} in tenant {{ tenant }}{% endif %}.{% if operationChannel %} It starts when a consumer of {{ operationChannel }} takes its first batch; until then the operation below still shows the previous run, and the batches wait as an open group in <a href="{{ tabs.gathering }}" data-notice-gathering>Gathering</a>.{% endif %} The service records it in its own database, so the progress below survives a restart of Pulse; it refreshes every few seconds while it runs.</p>
         {% endif %}
     {% endif %}
 
@@ -229,18 +241,18 @@
         {% if list.attention %}
             <section class="projections-attention sev-{{ list.attentionStatus.value }}" data-projections-attention>
                 <h{{ level }}>Not up to date <span class="summary-state" data-summary-state>{{ list.attentionSummary }}</span></h{{ level }}>
-                {{ _self.table(list, list.attention, 'Projections of ' ~ scope ~ ' that are not up to date', service.service) }}
+                {{ _self.table(list, list.attention, 'Projections of ' ~ scope ~ ' that are not up to date', service.service, notice and not notice.error ? notice : null) }}
             </section>
         {% endif %}
 
         {% if list.quiet %}
-            {% embed '_section.html.twig' with {key: 'projections.' ~ scope ~ '.quiet', hook: 'projections-quiet', title: 'Healthy', summary: list.quietSummary, status: 'ok', level: level, list: list, serviceName: service.service} only %}
-                {% block body %}{% import 'services/projections.html.twig' as page %}{{ page.table(list, list.quiet, 'Healthy projections of ' ~ list.snapshot.scope, serviceName) }}{% endblock %}
+            {% embed '_section.html.twig' with {key: 'projections.' ~ scope ~ '.quiet', hook: 'projections-quiet', title: 'Healthy', summary: list.quietSummary, status: 'ok', open: not list.attention, level: level, list: list, serviceName: service.service, requested: notice and not notice.error ? notice : null} only %}
+                {% block body %}{% import 'services/projections.html.twig' as page %}{{ page.table(list, list.quiet, 'Healthy projections of ' ~ list.snapshot.scope, serviceName, requested) }}{% endblock %}
             {% endembed %}
         {% endif %}
 
         {% for projection in list.projections %}
-            {{ _self.panel(list, projection, service.service, level) }}
+            {{ _self.panel(list, projection, service.service, level, service.tenants) }}
         {% endfor %}
 
         {% embed '_section.html.twig' with {key: 'projections.' ~ scope ~ '.operations', id: list.operationsAnchor, hook: 'projection-operations', title: 'Recent operations', summary: list.operationsSummary, status: list.operationsStatus, open: list.operationsOpen, level: level, list: list, serviceName: service.service} only %}

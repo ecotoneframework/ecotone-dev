@@ -120,6 +120,15 @@ final readonly class Doctor
             return DoctorCheck::info($name, sprintf("%s '%s' cannot be checked on a %s transport, it is created by the first message", $kind, $route->destination, $connection->transport === Transport::Dbal ? 'database' : 'Redis'));
         }
         if ($exists) {
+            $readers = $this->probe->destinationReaders($connection, $route);
+            if ($readers !== null && $readers['consumers'] === 0 && $readers['waiting'] > 0) {
+                return DoctorCheck::warning(
+                    name: $name,
+                    message: sprintf("%s '%s' exists, but no process consumes it: %d %s waiting in it", $kind, $route->destination, $readers['waiting'], $readers['waiting'] === 1 ? 'message is' : 'messages are'),
+                    fix: sprintf('Start the consumer of the request channel in %s: ecotone:run %s.', $route->service, $route->channel),
+                );
+            }
+
             return DoctorCheck::ok($name, sprintf("%s '%s' exists", $kind, $route->destination));
         }
 

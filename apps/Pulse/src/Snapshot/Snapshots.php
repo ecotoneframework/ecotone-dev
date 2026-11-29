@@ -48,14 +48,20 @@ final readonly class Snapshots
         $this->requestEveryScope(force: true);
     }
 
-    public function refreshIdleServices(): void
+    /**
+     * @return list<RequestResult>
+     */
+    public function refreshIdleServices(): array
     {
+        $results = [];
         foreach (array_keys($this->settings->serviceChannels) as $service) {
-            $this->requester->refresh(ServiceScope::ofService($service));
+            $results[] = $this->requester->refresh(ServiceScope::ofService($service));
         }
         foreach ($this->tenantScopes() as $scope) {
-            $this->requester->refresh($scope);
+            $results[] = $this->requester->refresh($scope);
         }
+
+        return $results;
     }
 
     /**

@@ -67,6 +67,11 @@ final class RedisBackedMessageChannelBuilder extends EnqueueMessageChannelBuilde
         return $this->getRedisOutboundChannelAdapter()->isBatchPublishingEnabled();
     }
 
+    public function transportType(): string
+    {
+        return 'redis';
+    }
+
     public function depthProbeGroup(): string
     {
         return 'redis:' . $this->connectionReferenceName;

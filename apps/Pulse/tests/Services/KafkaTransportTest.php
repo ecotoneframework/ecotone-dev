@@ -29,6 +29,7 @@ final class KafkaTransportTest extends ReleasingWebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame('channel_missing', $crawler->filter('[data-service="orders"] [data-status]')->attr('data-status'));
-        self::assertStringContainsString(sprintf("'%s' does not exist", $this->serviceChannels['orders']), $crawler->filter('[data-service="orders"] [data-request-error]')->text());
+        self::assertStringContainsString(sprintf("topic '%s' does not exist on connection default (Kafka)", $this->serviceChannels['orders']), $crawler->filter('[data-service="orders"] [data-request-error]')->text());
+        self::assertStringContainsString('On Kafka a consumer does not create its topic', $crawler->filter('[data-service="orders"] [data-request-error]')->text());
     }
 }

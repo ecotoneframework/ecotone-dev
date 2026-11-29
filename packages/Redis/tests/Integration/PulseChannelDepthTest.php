@@ -50,6 +50,13 @@ final class PulseChannelDepthTest extends ConnectionTestCase
     private FlowTestSupport $orderService;
     private FlowTestSupport $pulseService;
 
+    public function test_the_channel_names_its_transport(): void
+    {
+        $this->bootstrap();
+
+        self::assertSame('redis', $this->channelsByName($this->requestSnapshot())['pulse_depth_orders']['transport']);
+    }
+
     public function test_the_channel_reports_its_ready_and_delayed_messages(): void
     {
         $this->bootstrap();

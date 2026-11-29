@@ -14,13 +14,25 @@ final readonly class ProjectionActionNotice
     private const CODES = [self::REQUESTED, self::NOT_CONFIRMED, self::UNKNOWN_PROJECTION, self::SEND_FAILED];
     private const QUERY_KEYS = [Rebuild::REBUILD => 'rebuild', Rebuild::BACKFILL => 'backfill'];
 
-    private function __construct(public string $action, public string $code, public string $projection)
+    private const TRACING_ID_KEY = 'tracingId';
+
+    private function __construct(public string $action, public string $code, public string $projection, public ?string $tracingId)
     {
     }
 
     public static function of(string $action, string $code, string $projection): self
     {
-        return new self($action, $code, $projection);
+        return new self(action: $action, code: $code, projection: $projection, tracingId: null);
+    }
+
+    public static function requested(string $action, string $projection, string $tracingId): self
+    {
+        return new self(action: $action, code: self::REQUESTED, projection: $projection, tracingId: $tracingId);
+    }
+
+    public function isRecordedBy(?Rebuild $rebuild): bool
+    {
+        return $this->tracingId !== null && $rebuild !== null && $rebuild->tracingId === $this->tracingId;
     }
 
     /**
@@ -34,7 +46,9 @@ final readonly class ProjectionActionNotice
         }
         foreach (self::QUERY_KEYS as $action => $key) {
             if (is_string($query[$key] ?? null) && in_array($query[$key], self::CODES, true)) {
-                return new self($action, $query[$key], $projection);
+                $tracingId = $query[self::TRACING_ID_KEY] ?? null;
+
+                return new self(action: $action, code: $query[$key], projection: $projection, tracingId: is_string($tracingId) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $tracingId) === 1 ? $tracingId : null);
             }
         }
 
@@ -46,7 +60,7 @@ final readonly class ProjectionActionNotice
      */
     public function toQuery(): array
     {
-        return [self::QUERY_KEYS[$this->action] => $this->code, 'projection' => $this->projection];
+        return [self::QUERY_KEYS[$this->action] => $this->code, 'projection' => $this->projection, ...($this->tracingId === null ? [] : [self::TRACING_ID_KEY => $this->tracingId])];
     }
 
     public function isError(): bool

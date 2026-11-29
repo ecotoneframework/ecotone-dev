@@ -8,6 +8,7 @@ use App\Home\Problem;
 use App\Home\Tile;
 use App\Projection\ProjectionOverview;
 use App\Settings\PulseSettings;
+use App\Setup\SetupStatus;
 use App\Snapshot\ChannelDepth;
 use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\ServiceStatus;
@@ -94,6 +95,7 @@ final readonly class ServiceOverview
             $tiles[] = $this->deadLettersTile($service, $focus);
             $tiles[] = $this->projectionsTile($focus);
             $tiles[] = $this->tracesTile($focus);
+            $tiles[] = $this->setupTile($focus);
         }
 
         return $tiles;
@@ -236,6 +238,23 @@ final readonly class ServiceOverview
             detail: null,
             href: $this->urls->generate('service_projections', ['service' => $focus->scope()]),
             concept: 'projection',
+        );
+    }
+
+    private function setupTile(ServiceSnapshot $focus): SummaryTile
+    {
+        $setup = SetupStatus::of($focus);
+
+        return new SummaryTile(
+            kind: 'setup',
+            label: 'Packages & setup',
+            count: (string) count($setup->packages),
+            noun: count($setup->packages) === 1 ? 'Ecotone package' : 'Ecotone packages',
+            state: $setup->state(),
+            status: $setup->status(),
+            detail: $setup->sentence(),
+            href: $this->urls->generate('service_configuration', array_filter(['service' => $focus->service, 'tenant' => $focus->tenant])),
+            concept: null,
         );
     }
 

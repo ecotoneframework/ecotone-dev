@@ -89,6 +89,17 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
         self::assertStringContainsString('cannot contain a slash', $crawler->filter('[data-search-error]')->text());
     }
 
+    public function test_a_search_for_something_that_is_not_a_trace_id_says_what_a_trace_id_looks_like(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing', 'shipping');
+        $client = $this->pulseWebClient();
+
+        $crawler = $client->request('GET', '/traces', ['traceId' => 'not-a-trace']);
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('"not-a-trace" is not a trace id: a trace id is 32 hexadecimal characters', $crawler->filter('[data-search-error]')->text());
+    }
+
     public function test_flow_types_with_errors_recorded_come_first_then_the_slowest_and_queries_last(): void
     {
         $this->configurePulseWithServices('orders', 'billing', 'shipping');

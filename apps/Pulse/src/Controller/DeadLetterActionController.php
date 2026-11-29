@@ -15,6 +15,7 @@ use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\ServiceStatus;
 use App\Snapshot\Snapshots;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -86,9 +87,32 @@ final class DeadLetterActionController extends AbstractController
         }
         $this->awaiter->await($results);
 
-        return $this->back($filter, $failed === []
-            ? DeadLetterNotice::actionSent(action: $replay ? 'replay' : 'delete', services: array_keys($actions), affected: $this->affectedBy(array_keys($actions)), failure: $failureLabel, replayTrace: $replayTrace, replayNotTracedBy: $replayNotTracedBy)
+        return $this->back(self::filterAfterAction($filter, filterWasActedOn: $byFilter && $failed === []), $failed === []
+            ? DeadLetterNotice::actionSent(
+                action: $replay ? 'replay' : 'delete',
+                services: array_keys($actions),
+                affected: $this->affectedBy(array_keys($actions)),
+                failure: $failureLabel,
+                targetChannel: $replay ? self::targetChannelOf($request->request->all()['targetChannel'] ?? '') : '',
+                replayedMessageIds: $replay && ! $byFilter && ! $byFailure ? $this->replayedIdsShownIn($selected) : [],
+                replayTrace: $replayTrace,
+                replayNotTracedBy: $replayNotTracedBy,
+            )
             : DeadLetterNotice::sendFailed($failed));
+    }
+
+    private static function filterAfterAction(DeadLetterFilter $filter, bool $filterWasActedOn): DeadLetterFilter
+    {
+        return $filterWasActedOn ? DeadLetterFilter::fromInput(new InputBag(['service' => $filter->service])) : $filter;
+    }
+
+    /**
+     * @param array<mixed> $selected
+     * @return list<string>
+     */
+    private function replayedIdsShownIn(array $selected): array
+    {
+        return array_slice(array_merge(...array_values($this->selectedIds($selected))), 0, DeadLetterNotice::REPLAYED_IDS_SHOWN);
     }
 
     private function storesTraces(string $service): bool
@@ -289,5 +313,14 @@ final class DeadLetterActionController extends AbstractController
     private function back(DeadLetterFilter $filter, DeadLetterNotice $notice): RedirectResponse
     {
         return new RedirectResponse($this->generateUrl('dead_letters', $notice->toQuery() + $filter->toQuery()));
+    }
+
+    private static function targetChannelOf(mixed $targetChannel): string
+    {
+        if (is_array($targetChannel)) {
+            $targetChannel = implode(', ', array_unique(array_filter(array_map(static fn (mixed $channel): string => is_string($channel) ? trim($channel) : '', $targetChannel))));
+        }
+
+        return is_string($targetChannel) ? trim($targetChannel) : '';
     }
 }

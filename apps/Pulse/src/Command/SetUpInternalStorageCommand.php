@@ -33,11 +33,17 @@ final class SetUpInternalStorageCommand extends Command
 
         $connection = $this->database->connection();
         $journalMode = $connection->fetchOne('PRAGMA journal_mode=WAL');
+        $missingBefore = InternalTables::missingOn($connection);
         foreach (InternalTables::createStatements() as $statement) {
             $connection->executeStatement($statement);
         }
+        $created = count($missingBefore) - count(InternalTables::missingOn($connection));
         $busyTimeout = $connection->fetchOne('PRAGMA busy_timeout');
-        $output->writeln(sprintf('Pulse internal database ready at %s (journal_mode=%s, busy_timeout=%s)', $this->settings->internalDatabasePath, $journalMode, $busyTimeout));
+        $output->writeln($created === 0
+            ? sprintf('Pulse internal database at %s is already set up, nothing changed.', $this->settings->internalDatabasePath)
+            : sprintf('Pulse internal database at %s: created %d tables for the snapshots, queries and heartbeats Pulse keeps. Running pulse:setup again changes nothing.', $this->settings->internalDatabasePath, $created));
+        $output->writeln(sprintf('SQLite runs with journal_mode=%s and busy_timeout=%s ms, so the web server and the consumers can write at the same time.', $journalMode, $busyTimeout));
+        $output->writeln('Next: run pulse:reply-channels and start one ecotone:run consumer for each channel it prints.');
 
         return Command::SUCCESS;
     }

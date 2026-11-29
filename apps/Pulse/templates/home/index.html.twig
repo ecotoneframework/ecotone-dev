@@ -52,7 +52,8 @@
     {% endembed %}
 
     <section class="home-services" id="services" aria-labelledby="services-title">
-        <h2 id="services-title">Services · {{ lines|length }}</h2>
+        {% set serviceCount = lines|map(line => line.tile.scope.service)|reduce((names, name) => name in names ? names : names|merge([name]), [])|length %}
+        <h2 id="services-title">Services · {{ serviceCount }}{% if serviceCount != lines|length %} <span class="muted" data-tenant-tiles>({{ lines|length }} tiles, one per tenant)</span>{% endif %}</h2>
         {% if lines is empty %}
             {% include '_empty.html.twig' with {cause: 'not-enabled', hook: 'no-services', sentence: 'No service is configured, so Pulse has nobody to ask. Add one to PULSE_SERVICES, for example PULSE_SERVICES=orders:orders_channel.', action: {label: '+ Connect a service', href: path('connect')}} only %}
         {% endif %}
@@ -62,7 +63,7 @@
                 <section class="card service-tile sev-{{ line.status.value }}" data-tile="{{ scope.scope }}" data-tile-service="{{ scope.service }}"{% if scope.tenant %} data-tile-tenant="{{ scope.tenant }}"{% endif %} data-severity="{{ line.tile.worst ? line.tile.worst.value : 'none' }}" aria-labelledby="tile-{{ loop.index }}">
                     <h3 id="tile-{{ loop.index }}"><a href="{{ path('service_hub', {service: scope.service, tenant: scope.tenant}) }}" data-tile-link>{{ scope.service }}{% if scope.tenant %} <span class="muted">› {{ scope.tenant }}</span>{% endif %}</a></h3>
                     <p class="service-tile-state">
-                        <span data-status="{{ scope.status.value }}">{% include '_status.html.twig' with {status: line.connectionStatus, label: line.connectionLabel} only %}</span>
+                        <span data-status="{{ scope.status.value }}">{% include '_status.html.twig' with {status: line.connectionStatus, label: line.connectionLabel} only %}</span>{% set transport = pulse.transportOf(scope.service) %}{% if transport %} <span class="muted" data-transport>{{ transport }}</span>{% endif %}
                         {% if line.cards is empty and line.tile.waiting %}<span class="muted" data-waiting>Waiting for its first answer.</span>{% elseif line.cards is empty %}<span data-all-clear>All clear</span>{% endif %}
                     </p>
                     {% if line.facts %}

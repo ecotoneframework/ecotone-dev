@@ -98,7 +98,7 @@ final class AwaitedRequestsTest extends ReleasingWebTestCase
         self::assertCount(0, $after->filter('meta[http-equiv="refresh"]'));
     }
 
-    public function test_deleting_a_failure_says_how_many_dead_letters_were_deleted_once_the_service_answers(): void
+    public function test_deleting_a_failure_says_how_many_failed_messages_were_deleted_once_the_service_answers(): void
     {
         $this->configurePulseWithServices('orders');
         $this->awaitRepliesFor(30);
@@ -115,7 +115,7 @@ final class AwaitedRequestsTest extends ReleasingWebTestCase
         $notice = $client->followRedirect();
 
         self::assertSame('2', $notice->filter('[data-notice] [data-affected]')->text());
-        self::assertStringContainsString('deleted 2 dead letters', preg_replace('/\s+/', ' ', $notice->filter('[data-notice]')->text()));
+        self::assertStringContainsString('deleted 2 failed messages', preg_replace('/\s+/', ' ', $notice->filter('[data-notice]')->text()));
         self::assertStringContainsString('RuntimeException', $notice->filter('[data-notice]')->text());
     }
 

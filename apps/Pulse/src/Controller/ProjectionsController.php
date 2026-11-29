@@ -53,7 +53,7 @@ final class ProjectionsController extends AbstractController
             'service' => $main,
             'tenant' => $tenant,
             'tabs' => $this->overview->tabRoutes($main, $tenant),
-            'failureCount' => $focus?->deadLetterTotal(),
+            'failureCount' => $focus?->failureCount(),
             'lists' => $lists,
             'verdict' => ProjectionList::verdictOf($main->service, $lists),
             'verdictReason' => ProjectionList::verdictReasonOf($lists),

@@ -86,7 +86,7 @@ final class GatheringPageTest extends ReleasingWebTestCase
         $this->orders->run('summaries');
         $batchId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.collect')[0]['groupId'];
         $crawler = $this->observe($client);
-        $client->submit($crawler->filter('[data-gathering-group="' . $batchId . '"]')->selectButton('Discard')->form());
+        $this->discard($client, $crawler, $batchId);
         $this->runService($this->orders, 'orders');
         $this->orders->advanceTimeBy(new Duration(seconds: 10));
         $this->orders->run('summaries');
@@ -135,6 +135,9 @@ final class GatheringPageTest extends ReleasingWebTestCase
         self::assertCount(1, $row->filter('button[data-release-group]'));
         self::assertCount(1, $row->filter('button[data-discard-group]'));
         self::assertSame('page', $crawler->filter('[data-service-tab="gathering"]')->attr('aria-current'));
+        self::assertSame('1 open group waits for its parts or its release · 0 closed.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame(substr($groupId, 0, 12) . '…', $row->filter('th code')->text());
+        self::assertSame($groupId, $row->filter('th code')->attr('title'));
     }
 
     public function test_group_opened_between_two_seconds_shows_the_second_it_opened_in(): void
@@ -150,6 +153,23 @@ final class GatheringPageTest extends ReleasingWebTestCase
         self::assertSame('2026-10-20T12:00:00+00:00', $crawler->filter('[data-gathering-group="' . $groupId . '"] [data-group-opened]')->text());
     }
 
+    public function test_a_requested_release_stays_marked_after_discarding_another_group(): void
+    {
+        $client = $this->pulseWithGathering();
+        $this->orders->sendCommandWithRouting('split', [10, 20]);
+        $this->orders->sendCommandWithRouting('split', [30, 40]);
+        [$released, $discarded] = array_column($this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary'), 'groupId');
+        $crawler = $this->observe($client);
+
+        $client->submit($crawler->filter('[data-gathering-group="' . $released . '"]')->selectButton('Request release')->form());
+        $this->discard($client, $client->followRedirect(), $discarded);
+        $crawler = $client->followRedirect();
+
+        self::assertStringContainsString('Discard requested', $crawler->filter('[data-gathering-notice]')->text());
+        self::assertSame('release requested, waiting for its consumer', $crawler->filter('[data-gathering-group="' . $released . '"] [data-release-requested]')->text());
+        self::assertCount(0, $crawler->filter('[data-gathering-group="' . $released . '"] button[data-release-group]'));
+    }
+
     public function test_release_control_requests_release_before_handler_consumption(): void
     {
         $client = $this->pulseWithGathering();
@@ -161,6 +181,10 @@ final class GatheringPageTest extends ReleasingWebTestCase
         self::assertResponseRedirects();
         $crawler = $client->followRedirect();
         self::assertStringContainsString('Release requested', $crawler->filter('[data-gathering-notice]')->text());
+        self::assertStringContainsString('with only the parts that have arrived by then', $crawler->filter('[data-gathering-notice]')->text());
+        $requested = $crawler->filter('[data-gathering-group="' . $groupId . '"]');
+        self::assertSame('release requested, waiting for its consumer', $requested->filter('[data-release-requested]')->text());
+        self::assertCount(0, $requested->filter('button[data-release-group]'));
         self::assertSame([], $this->handler->gathered);
         $this->runService($this->orders, 'orders');
         $this->runPulseWorker($client->getKernel());
@@ -185,7 +209,7 @@ final class GatheringPageTest extends ReleasingWebTestCase
         $groupId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary')[0]['groupId'];
         $crawler = $this->observe($client);
 
-        $client->submit($crawler->filter('[data-gathering-group="' . $groupId . '"]')->selectButton('Discard')->form());
+        $this->discard($client, $crawler, $groupId);
         self::assertResponseRedirects();
         $crawler = $client->followRedirect();
         self::assertStringContainsString('Discard requested', $crawler->filter('[data-gathering-notice]')->text());
@@ -201,6 +225,25 @@ final class GatheringPageTest extends ReleasingWebTestCase
         self::assertSame('discarded', $row->filter('[data-group-state]')->text());
         self::assertSame('2', $row->filter('[data-late-parts]')->text());
         self::assertCount(0, $row->filter('button'));
+    }
+
+    public function test_discard_asks_for_confirmation_saying_the_handler_will_not_run_before_closing_the_group(): void
+    {
+        $client = $this->pulseWithGathering();
+        $this->orders->sendCommandWithRouting('split', [10, 20]);
+        $groupId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary')[0]['groupId'];
+        $crawler = $this->observe($client);
+
+        $confirmation = $client->submit($crawler->filter('[data-gathering-group="' . $groupId . '"]')->selectButton('Discard')->form());
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('its handler does not run', $confirmation->filter('[data-confirm-discard]')->text());
+        self::assertStringContainsString($groupId, $confirmation->filter('[data-confirm-discard]')->text());
+        self::assertCount(1, $confirmation->filter('a[data-cancel-discard]'));
+        self::assertCount(1, $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary'));
+        $client->submit($confirmation->filter('[data-confirm-discard]')->selectButton('Discard the group')->form());
+        self::assertResponseRedirects();
+        self::assertStringContainsString('Discard requested', $client->followRedirect()->filter('[data-gathering-notice]')->text());
     }
 
     public static function actions(): iterable
@@ -221,7 +264,11 @@ final class GatheringPageTest extends ReleasingWebTestCase
         $this->orders->advanceTimeBy(new Duration(days: 7));
         $groups->cleanupClosedGroups();
 
-        $client->submit($crawler->filter('[data-gathering-group="' . $groupId . '"]')->selectButton($button)->form());
+        if ($button === 'Discard') {
+            $this->discard($client, $crawler, $groupId);
+        } else {
+            $client->submit($crawler->filter('[data-gathering-group="' . $groupId . '"]')->selectButton($button)->form());
+        }
         self::assertResponseRedirects();
         $this->runService($this->orders, 'orders');
         $this->runPulseWorker($client->getKernel());
@@ -239,7 +286,7 @@ final class GatheringPageTest extends ReleasingWebTestCase
         $crawler = $this->observe($client);
         self::assertResponseIsSuccessful();
         self::assertCount(1, $crawler->filter('[data-no-gathering-groups]'));
-        self::assertSame('No gathered groups or collected batches reported.', $crawler->filter('[data-no-gathering-groups]')->text());
+        self::assertSame('orders has no gathered group or collected batch right now. A group opens when a #[Splitter] with a gatherChannelName splits a message, when a collected handler starts a batch, or when an asynchronous projection rebuild or backfill runs; closed groups stay listed until the retention cleanup removes them.', $crawler->filter('[data-no-gathering-groups]')->text());
         self::assertCount(1, $crawler->filter('section[aria-label="Gathered groups and collected batches"]'));
     }
 
@@ -270,7 +317,7 @@ final class GatheringPageTest extends ReleasingWebTestCase
         $this->orders->getGateway(GatheredGroups::class)->requestRelease($batchId);
         $this->orders->run('summaries');
         $crawler = $this->observe($client);
-        self::assertSame('manual_release', $crawler->filter('[data-gathering-group="' . $batchId . '"] [data-group-release-reason]')->text());
+        self::assertSame('released by hand', $crawler->filter('[data-gathering-group="' . $batchId . '"] [data-group-release-reason]')->text());
     }
 
     private function pulseWithGathering(bool $gathers = true): KernelBrowser
@@ -356,5 +403,11 @@ final class GatheringPageTest extends ReleasingWebTestCase
         $this->runPulseWorker($client->getKernel());
 
         return $client->request('GET', '/services/orders/gathering');
+    }
+
+    private function discard(KernelBrowser $client, Crawler $page, string $groupId): void
+    {
+        $confirmation = $client->submit($page->filter('[data-gathering-group="' . $groupId . '"]')->selectButton('Discard')->form());
+        $client->submit($confirmation->filter('[data-confirm-discard]')->selectButton('Discard the group')->form());
     }
 }

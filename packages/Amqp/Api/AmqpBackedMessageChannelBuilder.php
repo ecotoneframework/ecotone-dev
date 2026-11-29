@@ -71,6 +71,11 @@ class AmqpBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder imple
         return self::create($channelName, $this->amqpConnectionReferenceName)->withRequiredExistingDestination();
     }
 
+    public function transportType(): string
+    {
+        return 'amqp';
+    }
+
     public function depthProbeGroup(): string
     {
         return 'amqp:' . $this->amqpConnectionReferenceName;

@@ -55,6 +55,9 @@ if [ -z "${ECOTONE_LICENCE_KEY:-}" ]; then
         storefront) local_env=.env ;;
         *) local_env= ;;
     esac
+    if [ -n "${ECOTONE_LICENCE_KEY_FILE:-}" ]; then
+        printf '%s' "$ECOTONE_LICENCE_KEY" > "$ECOTONE_LICENCE_KEY_FILE"
+    fi
     if [ -n "$local_env" ]; then
         touch "$local_env"
         next_env="$(mktemp "$local_env.XXXXXX")"

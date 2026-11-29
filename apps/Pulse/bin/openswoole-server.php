@@ -11,6 +11,7 @@ declare(strict_types=1);
  *   PULSE_PUBLIC_DIR      directory of the compiled assets, default public/ of Pulse
  */
 
+use App\Http\OpenSwooleResponseBody;
 use App\Kernel;
 use App\Settings\PulseEnvironment;
 use App\Settings\Runtime;
@@ -58,8 +59,12 @@ $server->on('request', static function (Request $request, Response $response) us
 
     $symfonyResponse = $kernel->handle($symfonyRequest);
 
+    $body = OpenSwooleResponseBody::of($symfonyResponse);
     $response->status($symfonyResponse->getStatusCode());
     foreach ($symfonyResponse->headers->allPreserveCaseWithoutCookies() as $name => $values) {
+        if ($body->file !== null && strtolower((string) $name) === 'content-length') {
+            continue;
+        }
         $response->header((string) $name, implode(', ', $values));
     }
     foreach ($symfonyResponse->headers->getCookies() as $cookie) {
@@ -74,7 +79,11 @@ $server->on('request', static function (Request $request, Response $response) us
             (string) $cookie->getSameSite(),
         );
     }
-    $response->end((string) $symfonyResponse->getContent());
+    if ($body->file !== null) {
+        $response->sendfile($body->file);
+    } else {
+        $response->end($body->content);
+    }
 
     $kernel->terminate($symfonyRequest, $symfonyResponse);
 });

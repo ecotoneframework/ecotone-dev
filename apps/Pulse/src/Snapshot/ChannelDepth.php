@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Snapshot;
 
 use App\Settings\QueueThresholds;
+use App\Settings\Transport;
 use App\Ui\Status;
 use DateTimeImmutable;
 
@@ -24,6 +25,7 @@ final readonly class ChannelDepth
         public array $handlers = [],
         public ?bool $setUp = null,
         public ?int $notDrainingSeconds = null,
+        public ?string $transport = null,
     ) {
     }
 
@@ -44,23 +46,74 @@ final readonly class ChannelDepth
             }
             $ready = self::count($channel, 'ready');
             $depths[] = new self(
-                $channel['name'],
-                is_string($channel['kind'] ?? null) ? $channel['kind'] : 'queue',
-                $ready,
-                self::count($channel, 'delayed'),
-                self::count($channel, 'inFlight'),
-                self::count($channel, 'consumers'),
-                is_string($channel['probeError'] ?? null) ? $channel['probeError'] : null,
-                $thresholds->levelOf($snapshot->service, $channel['name'], $ready),
-                ($channel['perTenant'] ?? false) === true,
-                is_string($channel['consumerToRun'] ?? null) ? $channel['consumerToRun'] : null,
-                is_array($channel['handlers'] ?? null) ? array_values(array_filter($channel['handlers'], is_string(...))) : [],
-                is_bool($channel['setUp'] ?? null) ? $channel['setUp'] : null,
-                self::notDrainingSeconds($snapshot, $channel['name'], $ready, $stalledAfterSeconds),
+                name: $channel['name'],
+                kind: is_string($channel['kind'] ?? null) ? $channel['kind'] : 'queue',
+                ready: $ready,
+                delayed: self::count($channel, 'delayed'),
+                inFlight: self::count($channel, 'inFlight'),
+                consumers: self::count($channel, 'consumers'),
+                probeError: is_string($channel['probeError'] ?? null) ? $channel['probeError'] : null,
+                level: $thresholds->levelOf($snapshot->service, $channel['name'], $ready),
+                perTenant: ($channel['perTenant'] ?? false) === true,
+                consumerToRun: is_string($channel['consumerToRun'] ?? null) ? $channel['consumerToRun'] : null,
+                handlers: is_array($channel['handlers'] ?? null) ? array_values(array_filter($channel['handlers'], is_string(...))) : [],
+                setUp: is_bool($channel['setUp'] ?? null) ? $channel['setUp'] : null,
+                notDrainingSeconds: self::notDrainingSeconds($snapshot, $channel['name'], $ready, $stalledAfterSeconds),
+                transport: is_string($channel['transport'] ?? null) ? $channel['transport'] : null,
             );
         }
 
         return $depths;
+    }
+
+    private const IN_MEMORY = 'in_memory';
+
+    public function transportLabel(): string
+    {
+        return $this->transport === null ? 'not reported' : Transport::labelOf($this->transport);
+    }
+
+    public function transportIsReported(): bool
+    {
+        return $this->transport !== null;
+    }
+
+    /**
+     * @param list<self> $depths
+     * @return list<string>
+     */
+    public static function unreportedByTransport(array $depths): array
+    {
+        $byTransport = [];
+        foreach ($depths as $depth) {
+            if ($depth->transport !== null && $depth->transport !== self::IN_MEMORY && $depth->probeError === null) {
+                $byTransport[$depth->transport][] = $depth;
+            }
+        }
+        $sentences = [];
+        foreach ($byTransport as $channels) {
+            $reported = [];
+            $unreported = [];
+            $waiting = $channels[0]->transport === 'kafka' ? "waiting (the consumer group's lag)" : 'waiting';
+            foreach ([$waiting => 'ready', 'scheduled' => 'delayed', 'being handled' => 'inFlight', 'running consumers' => 'consumers'] as $label => $count) {
+                if (array_filter($channels, static fn (self $depth): bool => $depth->{$count} !== null) === []) {
+                    $unreported[] = $label;
+                } else {
+                    $reported[] = $label;
+                }
+            }
+            $sentences[] = sprintf('%s reports %s%s.', ucfirst($channels[0]->transportLabel()), $reported === [] ? 'nothing' : self::listed($reported, 'and'), $unreported === [] ? '' : '; not ' . self::listed($unreported, 'or'));
+        }
+
+        return $sentences;
+    }
+
+    /**
+     * @param non-empty-list<string> $items
+     */
+    private static function listed(array $items, string $conjunction): string
+    {
+        return count($items) === 1 ? $items[0] : implode(', ', array_slice($items, 0, -1)) . ' ' . $conjunction . ' ' . $items[count($items) - 1];
     }
 
     public function needsAttention(): bool

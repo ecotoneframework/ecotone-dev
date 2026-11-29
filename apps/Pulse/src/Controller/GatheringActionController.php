@@ -9,6 +9,8 @@ use App\Snapshot\ReplyAwaiter;
 use App\Snapshot\ServiceScope;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -37,23 +39,44 @@ final class GatheringActionController extends AbstractController
     }
 
     #[Route('/services/{service}/gathering/{groupId}/release', name: 'service_gathering_release', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
-    public function release(string $service, string $groupId): RedirectResponse
+    public function release(string $service, string $groupId, Request $request): RedirectResponse
     {
-        return $this->act(action: 'release', service: $service, groupId: $groupId);
+        return $this->act(action: 'release', service: $service, groupId: $groupId, releaseRequested: $this->releaseRequestedOf($request));
+    }
+
+    #[Route('/services/{service}/gathering/{groupId}/discard', name: 'service_gathering_confirm_discard', methods: ['GET'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
+    public function confirmDiscard(string $service, string $groupId, Request $request): Response
+    {
+        $scope = ServiceScope::fromKey($service);
+
+        return $this->render('services/confirm_discard.html.twig', ['service' => $scope->service, 'tenant' => $scope->tenant, 'scopeKey' => $scope->key(), 'groupId' => $groupId, 'releaseRequested' => $this->releaseRequestedOf($request)]);
     }
 
     #[Route('/services/{service}/gathering/{groupId}/discard', name: 'service_gathering_discard', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
-    public function discard(string $service, string $groupId): RedirectResponse
+    public function discard(string $service, string $groupId, Request $request): RedirectResponse
     {
-        return $this->act(action: 'discard', service: $service, groupId: $groupId);
+        return $this->act(action: 'discard', service: $service, groupId: $groupId, releaseRequested: $this->releaseRequestedOf($request));
     }
 
-    private function act(string $action, string $service, string $groupId): RedirectResponse
+    /**
+     * @return list<string>
+     */
+    private function releaseRequestedOf(Request $request): array
+    {
+        $releaseRequested = $request->isMethod('POST') ? $request->request->all()['releaseRequested'] ?? [] : $request->query->all()['releaseRequested'] ?? [];
+
+        return array_values(array_filter(array_map('strval', (array) $releaseRequested), static fn (string $groupId): bool => $groupId !== ''));
+    }
+
+    /**
+     * @param list<string> $releaseRequested
+     */
+    private function act(string $action, string $service, string $groupId, array $releaseRequested): RedirectResponse
     {
         $scope = ServiceScope::fromKey($service);
         $result = $this->requester->send(scope: $scope, action: $action, groupId: $groupId);
         $this->awaiter->await([$result]);
 
-        return $this->redirectToRoute('service_gathering', ['service' => $scope->key(), 'action' => $action, 'status' => $result->failed ? 'send_failed' : 'requested', 'groupId' => $groupId]);
+        return $this->redirectToRoute('service_gathering', ['service' => $scope->key(), 'action' => $action, 'status' => $result->failed ? 'send_failed' : 'requested', 'groupId' => $groupId, 'releaseRequested' => array_values(array_diff($releaseRequested, [$groupId]))]);
     }
 }

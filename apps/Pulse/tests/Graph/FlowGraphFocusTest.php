@@ -56,7 +56,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         self::assertStringContainsString('order.place', $refocused->filter('[data-focus] h2')->text());
     }
 
-    public function test_the_steps_are_listed_below_the_graph_closed_until_asked_for(): void
+    public function test_the_steps_are_listed_open_below_the_graph(): void
     {
         $client = $this->ordersAndBilling();
 
@@ -64,7 +64,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         $steps = $focused->filter('[data-diagram] ~ details[data-focus-steps]');
         self::assertCount(1, $steps);
-        self::assertNull($steps->attr('open'));
+        self::assertSame('', $steps->attr('open'));
         self::assertSame('Steps: 5 before, 4 after', $steps->filter('summary')->text());
         self::assertCount(0, $focused->filter('[data-focus] [data-focus-upstream]'));
     }
@@ -341,6 +341,71 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         parse_str((string) parse_url((string) $matching[0]['href'], PHP_URL_QUERY), $query);
 
         return substr((string) $query['focus'], strlen($service) + 1);
+    }
+
+    public function test_a_long_path_shows_the_nearest_steps_first_and_offers_the_whole_path(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $chain = new class () {
+            #[CommandHandler('chain.start', endpointId: 'chain.start.handler')]
+            public function start(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('chain.1', []);
+            }
+
+            #[EventHandler('chain.1', endpointId: 'chain.1.handler')]
+            public function one(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('chain.2', []);
+            }
+
+            #[EventHandler('chain.2', endpointId: 'chain.2.handler')]
+            public function two(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('chain.3', []);
+            }
+
+            #[EventHandler('chain.3', endpointId: 'chain.3.handler')]
+            public function three(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('chain.4', []);
+            }
+
+            #[EventHandler('chain.4', endpointId: 'chain.4.handler')]
+            public function four(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('chain.5', []);
+            }
+
+            #[EventHandler('chain.5', endpointId: 'chain.5.handler')]
+            public function five(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('chain.6', []);
+            }
+
+            #[EventHandler('chain.6', endpointId: 'chain.6.handler')]
+            public function six(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('chain.7', []);
+            }
+
+            #[EventHandler('chain.7', endpointId: 'chain.7.handler')]
+            public function seven(array $payload): void
+            {
+            }
+        };
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->distributedService('orders', $chain, DistributedServiceMap::initialize()), 'billing' => $this->billingCreatingInvoices()]);
+
+        $focused = $this->follow($client, $client->request('GET', '/flow?services[]=orders'), 'orders', '::start');
+
+        $nearest = count($focused->filter('[data-focus-downstream] li'));
+        $whole = $focused->filter('a[data-focus-whole-path]');
+        self::assertCount(1, $whole);
+        self::assertStringContainsString('Showing the steps up to 5 away', $focused->filter('[data-focus-depth]')->text());
+        $all = $client->request('GET', (string) $whole->attr('href'));
+        self::assertGreaterThan($nearest, count($all->filter('[data-focus-downstream] li')));
+        self::assertCount(1, $all->filter('a[data-focus-nearest-steps]'));
     }
 
     private function follow(KernelBrowser $client, Crawler $page, string $service, string $titleEnding): Crawler

@@ -1,0 +1,15 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Confirm discard · Ecotone Pulse{% endblock %}
+
+{% block body %}
+    {% include '_breadcrumbs.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Gathering', href: path('service_gathering', {service: scopeKey})}, {label: 'Confirm discard'}]} only %}
+    <h1>Discard a gathered group</h1>
+    <form method="post" action="{{ path('service_gathering_discard', {service: scopeKey, groupId: groupId}) }}" data-confirm-discard>
+        <p>This asks {{ scopeKey }} to close group <code>{{ groupId }}</code> without handling it: its handler does not run for the parts that arrived, and parts that arrive later are only counted. If the group holds the batches of a projection rebuild or backfill, that run ends without them. It cannot be undone.</p>
+        <input type="hidden" name="confirm" value="1">
+        {% for groupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ groupId }}">{% endfor %}
+        <button type="submit" class="danger">Discard the group</button>
+        <a class="btn" href="{{ path('service_gathering', {service: scopeKey, releaseRequested: releaseRequested}) }}" data-cancel-discard>Cancel</a>
+    </form>
+{% endblock %}

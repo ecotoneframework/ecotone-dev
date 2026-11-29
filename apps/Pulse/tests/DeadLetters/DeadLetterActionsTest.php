@@ -76,6 +76,18 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         self::assertSame(['order.cancel'], $this->remainingNames($client));
     }
 
+    public function test_after_an_action_on_a_filter_the_list_returns_to_every_failed_message_of_the_service(): void
+    {
+        $client = $this->pulseWithFailures();
+        $this->freshView($client, '/dead-letters');
+
+        $client->request('POST', '/dead-letters/actions', ['action' => 'replay', 'scope' => 'filter', 'service' => 'orders', 'messageName' => 'order.place']);
+
+        $location = (string) $client->getResponse()->headers->get('Location');
+        self::assertStringContainsString('service=orders', $location);
+        self::assertStringNotContainsString('messageName', $location);
+    }
+
     public function test_replaying_to_the_asynchronous_channel_of_the_handler_runs_the_handler_once_the_channel_is_consumed(): void
     {
         $client = $this->pulseWithFailures();
@@ -88,6 +100,50 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
 
         self::assertSame(['order.cancel:2'], $this->work->handled);
         self::assertSame(['order.place', 'order.place'], $this->remainingNames($client));
+    }
+
+    public function test_a_replayed_message_that_fails_again_is_marked_as_failed_again_after_a_replay(): void
+    {
+        $client = $this->pulseWithFailures();
+        $list = $this->freshView($client, '/dead-letters');
+
+        $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
+        $this->deliver($client);
+        $this->replayWorkOf($this->services['orders']);
+        $after = $this->freshView($client, '/dead-letters');
+
+        $row = $after->filter('[data-dead-letter][data-message-name="order.cancel"]');
+        self::assertSame('failed again after a replay', $row->filter('[data-replayed-before]')->text());
+        self::assertCount(0, $after->filter('[data-dead-letter][data-message-name="order.place"] [data-replayed-before]'));
+        self::assertSame('1 failed again after a replay', $after->filter('[data-group][data-message-name="order.cancel"] [data-group-failed-again]')->text());
+    }
+
+    public function test_after_a_replay_the_list_names_the_replayed_message_that_failed_again(): void
+    {
+        $client = $this->pulseWithFailures();
+        $list = $this->freshView($client, '/dead-letters');
+        $replayed = $this->selectionOf($list, 'orders', 'order.cancel');
+
+        $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $replayed]]);
+        $location = (string) $client->getResponse()->headers->get('Location');
+        $this->deliver($client);
+        $this->replayWorkOf($this->services['orders']);
+        $client->request('POST', '/refresh');
+        $this->deliver($client);
+        $after = $client->request('GET', $location);
+
+        self::assertStringContainsString('The replayed message ' . $replayed[0] . ' failed again', $after->filter('[data-replayed-failed-again]')->text());
+    }
+
+    public function test_the_sent_notice_names_the_channel_the_messages_were_replayed_to(): void
+    {
+        $client = $this->pulseWithFailures();
+        $list = $this->freshView($client, '/dead-letters');
+
+        $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')], 'targetChannel' => ['orders' => self::WORK_CHANNEL]]);
+        $sent = $client->followRedirect();
+
+        self::assertSame(self::WORK_CHANNEL, $sent->filter('[data-notice] [data-notice-target]')->text());
     }
 
     public function test_replaying_to_another_asynchronous_channel_runs_the_original_handler_once_that_channel_is_consumed(): void
@@ -280,6 +336,18 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
 
         self::assertSame([], $this->work->handled);
         self::assertSame(['order.cancel'], $this->remainingNames($client));
+    }
+
+    public function test_deleting_selected_messages_asks_for_confirmation_listing_each_selected_message(): void
+    {
+        $client = $this->pulseWithFailures();
+        $list = $this->freshView($client, '/dead-letters');
+        $selected = $this->selectionOf($list, 'orders', 'order.place');
+
+        $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'ids', 'selected' => ['orders' => $selected]]);
+
+        self::assertSame(array_map(static fn (string $id): string => 'orders · ' . $id, $selected), $confirmation->filter('[data-confirm-selection] li')->each(static fn ($item): string => $item->text()));
+        self::assertSame('/dead-letters/orders/' . $selected[0], $confirmation->filter('[data-confirm-selection] a')->first()->attr('href'));
     }
 
     public function test_deleting_everything_matching_a_filter_asks_for_confirmation_first(): void

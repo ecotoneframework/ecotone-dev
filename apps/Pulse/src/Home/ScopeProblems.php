@@ -140,6 +140,7 @@ final readonly class ScopeProblems
                 ProjectionState::Failed => new Problem(Severity::Critical, 'projection-failed', sprintf('%s failed: its channel has dead letters', $projection->name), $href, $projection->name),
                 ProjectionState::Stalled => new Problem(Severity::Warning, 'projection-stalled', sprintf('%s stalled %d min', $projection->name, intdiv((int) $projection->changedSecondsAgo, 60)), $href, $projection->name),
                 ProjectionState::CatchingUp => new Problem(Severity::Warning, 'projection-behind', sprintf('%s behind: %s', $projection->name, $projection->gap), $href, $projection->name),
+                ProjectionState::RebuildIncomplete => new Problem(Severity::Warning, 'projection-rebuild-incomplete', sprintf('%s: its latest rebuild ended before projecting every batch; rebuild it again', $projection->name), $href, $projection->name),
                 default => null,
             };
             if ($problem !== null) {

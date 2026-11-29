@@ -183,7 +183,7 @@ final readonly class DeadLetterList
         if ($matching !== []) {
             $messages = array_sum(array_map(static fn (array $section): int => (int) $section['shownMessages'], $matching));
             $groups = array_sum(array_map(static fn (array $section): int => count($section['shownGroups']), $matching));
-            $noun = $filter->narrowsEntries() ? ($messages === 1 ? 'listed dead letter' : 'listed dead letters') : ($messages === 1 ? 'failed message' : 'failed messages');
+            $noun = $filter->narrowsEntries() ? ($messages === 1 ? 'listed failed message' : 'listed failed messages') : ($messages === 1 ? 'failed message' : 'failed messages');
             $head = sprintf('%d %s in %d failure %s %s the filter', $messages, $noun, $groups, $groups === 1 ? 'group' : 'groups', $messages === 1 ? 'matches' : 'match');
 
             return self::perService($head, $matching, static fn (array $section): int => (int) $section['shownMessages']);
@@ -191,9 +191,9 @@ final readonly class DeadLetterList
 
         $stored = array_values(array_filter($sections, static fn (array $section): bool => $section['state'] === self::STATE_FILTERED_OUT));
         if ($stored === []) {
-            return [['text' => 'No dead letter matches the filter, and none is stored in the services shown.']];
+            return [['text' => 'No failed message matches the filter, and none is stored in the services shown.']];
         }
-        $parts = [['text' => 'No dead letter matches the filter, but ']];
+        $parts = [['text' => 'No failed message matches the filter, but ']];
         foreach ($stored as $index => $section) {
             if ($index > 0) {
                 $parts[] = ['text' => $index === count($stored) - 1 ? ' and ' : ', '];

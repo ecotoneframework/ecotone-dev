@@ -59,6 +59,15 @@ final class LaravelQueuePulseTest extends TestCase
         self::assertContains(['name' => 'Final failure strategy', 'value' => 'stop', 'scope' => 'consumer-level config', 'handler' => null], $consumers['notifications']);
     }
 
+    public function test_the_channel_names_its_transport_while_an_in_memory_queue_says_in_memory(): void
+    {
+        $snapshot = $this->snapshotWith([LaravelQueueMessageChannelBuilder::create('async', 'database')]);
+
+        $transports = array_column($snapshot['channels'], 'transport', 'name');
+        self::assertSame('laravel_queue', $transports['async']);
+        self::assertSame('in_memory', $transports['order_channel']);
+    }
+
     /**
      * @param object[] $extensionObjects
      * @return array<string, mixed>

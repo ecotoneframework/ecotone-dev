@@ -43,6 +43,8 @@ final class TracesController extends AbstractController
         $searchError = null;
         if ($traceId !== '' && str_contains($traceId, '/')) {
             $searchError = sprintf('"%s" cannot be a trace id: a trace id cannot contain a slash. Paste the trace id as the service logged it.', $traceId);
+        } elseif ($traceId !== '' && preg_match('/^[0-9a-f]{32}$/i', $traceId) !== 1) {
+            $searchError = sprintf('"%s" is not a trace id: a trace id is 32 hexadecimal characters, such as 4bf92f3577b34da6a3ce929d0e0e4736. Copy it from a failed message, a trace link or the traceparent header the service logged.', $traceId);
         } elseif ($traceId !== '') {
             return new RedirectResponse($this->generateUrl('trace_detail', ['traceId' => $traceId]));
         }
@@ -105,17 +107,20 @@ final class TracesController extends AbstractController
             'service' => $service,
             'tenant' => $scope->tenant,
             'tabs' => $this->overview->tabRoutes($service, $scope->tenant),
-            'failureCount' => $focus?->deadLetterTotal(),
+            'failureCount' => $focus?->failureCount(),
         ];
     }
 
     #[Route('/traces/trace/{traceId}', name: 'trace_detail', methods: ['GET'], requirements: ['traceId' => '[^/]+'])]
-    public function detail(string $traceId): Response
+    public function detail(string $traceId, Request $request): Response
     {
         $snapshots = $this->snapshots->viewScopesAndRequestStale();
         $view = $this->traces->load($traceId, $snapshots);
+        $chosenService = $request->query->getString('service');
+        $chosenFlowType = $request->query->getString('flowType');
+        $detail = TraceDetail::of(view: $view, snapshots: $snapshots, chosenScope: $chosenService === '' ? null : ServiceScope::fromKey($chosenService), chosenFlowType: $chosenFlowType === '' ? null : $chosenFlowType);
 
-        return $this->render('traces/detail.html.twig', ['traceId' => $traceId, 'trace' => $view->trace, 'flame' => FlameGraph::of($view->trace), 'detail' => TraceDetail::of($view, $snapshots), 'states' => $view->states, 'waiting' => $view->waiting]);
+        return $this->render('traces/detail.html.twig', ['traceId' => $traceId, 'trace' => $view->trace, 'flame' => FlameGraph::of($view->trace), 'detail' => $detail, 'states' => $view->states, 'waiting' => $view->waiting]);
     }
 
     #[Route('/traces/{service}/{flowType}', name: 'trace_list', methods: ['GET'], requirements: ['service' => '[^/]+', 'flowType' => '.+'])]

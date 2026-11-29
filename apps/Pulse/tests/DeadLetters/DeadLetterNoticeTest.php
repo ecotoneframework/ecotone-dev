@@ -46,7 +46,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/dead-letters?notice=action_sent&action=delete&services=orders');
 
-        self::assertStringContainsString('Action sent: delete to orders', $crawler->filter('[data-notice]')->text());
+        self::assertStringContainsString('Action sent to orders: delete', $crawler->filter('[data-notice]')->text());
     }
 
     public function test_a_replay_trace_in_the_query_string_that_is_not_a_trace_id_is_not_rendered_as_a_link(): void

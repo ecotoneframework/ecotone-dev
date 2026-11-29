@@ -4,8 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Services;
 
+use App\Tests\Support\Brokers;
 use App\Tests\Support\DeadLetterServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
+use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
+use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Api\Pulse\PulseConfiguration;
+use Ecotone\Test\LicenceTesting;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -31,6 +42,10 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         self::assertSame('/traces?service=orders', $crawler->filter('[data-hub-flow-types] a')->attr('href'));
         self::assertSame('slowest: order.place, 95% within 9 ms', $crawler->filter('[data-hub-flow-types] [data-tile-detail]')->text());
         self::assertSame('/flow?services%5B0%5D=orders', $crawler->filter('[data-hub-graph] a')->attr('href'));
+        self::assertSame('/services/orders/configuration', $crawler->filter('[data-hub-setup-tile] a')->attr('href'));
+        self::assertSame('over the database', $crawler->filter('[data-hub-transport]')->text());
+        self::assertSame('over the database', $this->freshView($client, '/services')->filter('tr[data-service="orders"] [data-transport]')->text());
+        self::assertStringContainsString('Packages & setup', $crawler->filter('[data-hub-setup-tile]')->text());
     }
 
     public function test_the_hub_has_breadcrumbs_back_to_the_services(): void
@@ -93,6 +108,69 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         self::assertStringContainsString('orders:' . $this->serviceChannels['orders'], $crawler->filter('[data-pulse-services]')->text());
     }
 
+    public function test_a_service_that_answered_before_and_went_silent_names_the_likely_cause_and_folds_the_set_up_guide(): void
+    {
+        $client = $this->pulseWithServices();
+        $this->freshView($client, '/services/orders');
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/services');
+        $this->advanceTimeBy(11);
+
+        $crawler = $client->request('GET', '/services/orders');
+
+        self::assertSame('unreachable', $crawler->filter('[data-hub-status]')->attr('data-hub-status'));
+        self::assertStringContainsString('orders answered Pulse before', $crawler->filter('[data-diagnose-conclusion]')->text());
+        self::assertStringContainsString('ecotone:run ' . $this->serviceChannels['orders'], $crawler->filter('[data-diagnose-conclusion]')->text());
+        self::assertNull($crawler->filter('[data-setup-guide]')->attr('open'));
+        self::assertSame('symfony', $crawler->filter('[data-setup-guide] details[data-snippet][open]')->attr('data-snippet'));
+    }
+
+    public function test_every_view_of_a_service_that_went_silent_says_it_shows_the_last_answer(): void
+    {
+        $client = $this->pulseWithServices();
+        $this->freshView($client, '/services/orders');
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/services');
+        $this->advanceTimeBy(11);
+
+        $views = ['/services/orders/channels', '/services/orders/configuration', '/services/orders/projections', '/services/orders/gathering', '/dead-letters?service=orders', '/traces?service=orders'];
+        $saysItShowsTheLastAnswer = [];
+        foreach ($views as $view) {
+            $saysItShowsTheLastAnswer[$view] = str_contains($client->request('GET', $view)->filter('[data-service-down]')->text(), 'orders is unreachable: this page shows its last answer from');
+        }
+        self::assertSame(array_fill_keys($views, true), $saysItShowsTheLastAnswer);
+        self::assertCount(0, $client->request('GET', '/services/orders')->filter('[data-service-down]'));
+        self::assertStringContainsString('not answering', $client->request('GET', '/traces')->filter('[data-service-section="orders"] [data-service-not-answering]')->text());
+    }
+
+    public function test_the_hub_of_a_service_whose_queue_holds_a_request_nobody_consumes_names_the_waiting_request_and_the_consumer_to_start(): void
+    {
+        $queue = 'orders_' . uniqid();
+        $this->pulseChannel = 'pulse_' . uniqid();
+        $this->configurePulse(['PULSE_CHANNEL' => $this->pulseChannel, 'PULSE_TRANSPORT_DSN' => Brokers::amqpDsn(), 'PULSE_SERVICES' => 'orders:' . $queue]);
+        $this->serviceHavingCreatedItsAmqpQueue($queue);
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->setUpPulseInternalStorage($client->getKernel());
+        $client->request('GET', '/services');
+        $this->advanceTimeBy(10);
+
+        $crawler = $client->request('GET', '/services/orders');
+
+        self::assertSame('unreachable', $crawler->filter('[data-hub-status]')->attr('data-hub-status'));
+        self::assertSame('warn', $crawler->filter('[data-check="service orders"]')->attr('data-check-status'));
+        self::assertSame(sprintf("Likely cause: queue '%s' exists, but no process consumes it: 1 message is waiting in it. Start the consumer of the request channel in orders: ecotone:run %s.", $queue, $queue), $crawler->filter('[data-diagnose-conclusion]')->text());
+    }
+
+    public function test_refreshing_from_the_hub_of_a_service_returns_to_that_hub(): void
+    {
+        $client = $this->pulseWithServices();
+
+        $client->request('POST', '/refresh', ['return' => 'service', 'service' => 'orders']);
+
+        self::assertResponseRedirects('/services/orders');
+    }
+
     public function test_the_hub_of_an_unreachable_service_skips_the_probes_that_do_not_fit_the_time_budget_and_still_renders(): void
     {
         $this->configurePulseWithServices('orders');
@@ -139,6 +217,23 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         $this->serviceWithoutDeadLetters('billing');
 
         return $client;
+    }
+
+    private function serviceHavingCreatedItsAmqpQueue(string $queue): void
+    {
+        $connection = new AmqpExtConnectionFactory(['dsn' => Brokers::amqpDsn()]);
+        EcotoneLite::bootstrapFlowTesting(
+            containerOrAvailableServices: [AmqpExtConnectionFactory::class => $connection, AmqpLibConnectionFactory::class => $connection],
+            extensionObjects: [
+                AmqpBackedMessageChannelBuilder::create($queue)->withReceiveTimeout(1),
+                AmqpBackedMessageChannelBuilder::create($this->pulseChannel),
+                DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: $this->pulseChannel),
+                ServiceConfiguration::createWithDefaults()->withServiceName('orders'),
+                PulseConfiguration::createWithDefaults('ecotone_pulse'),
+            ],
+            enabledModules: [ModulePackageList::AMQP_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        )->run($queue, ExecutionPollingMetadata::createWithTestingSetup());
     }
 
     private function ordersSnapshot(): string

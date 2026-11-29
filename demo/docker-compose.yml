@@ -180,6 +180,7 @@ services:
     command: ["pulse"]
     environment:
       ECOTONE_LICENCE_KEY:
+      ECOTONE_LICENCE_KEY_FILE: /tmp/demo-ecotone-licence-key
       COMPOSER_AUTH:
       DEMO_APP: pulse
       DEMO_RUNTIME: ${DEMO_RUNTIME:-php}

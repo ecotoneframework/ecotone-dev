@@ -70,12 +70,12 @@
     {% for service in list.services %}
         <section class="card flow-service sev-{{ service.sectionStatus.value }}" id="service-{{ service.service }}" data-service-section="{{ service.service }}" data-flow-state="{{ service.state }}">
             <div class="service-head">
-                <h2>{{ service.name }}{% if service.tenant %} <span class="chip" data-tenant="{{ service.tenant }}">tenant {{ service.tenant }}</span>{% endif %}</h2>
+                <h2>{{ service.name }}{% if service.tenant %} <span class="chip" data-tenant="{{ service.tenant }}">tenant {{ service.tenant }}</span>{% endif %}{% if service.status.status.value in ['unreachable', 'channel_missing'] %} <span class="pill wait" data-service-not-answering>not answering · showing its last answer</span>{% endif %}</h2>
                 <span class="summary-state" data-summary-state>{% if service.count > 0 %}<a href="{{ path('traces', {service: service.service}) }}">{{ service.count }} {{ service.count == 1 ? 'flow type' : 'flow types' }}</a> · {% endif %}{{ service.summary }}</span>
                 {% if service.sectionStatus.value != 'ok' %}{% include '_status.html.twig' with {status: service.sectionStatus, reason: service.sectionReason} only %}{% endif %}
             </div>
             {% if service.state == 'waiting' %}
-                {% include '_empty.html.twig' with {cause: 'waiting', hook: 'no-snapshot', hook_value: service.service, sentence: 'Waiting for ' ~ service.service ~ '’s first answer (' ~ service.status.status.name|lower ~ '). Its flow types appear once it answers Pulse.', action: {label: 'Diagnose ' ~ service.name, href: path('service_hub', {service: service.name})}} only %}
+                {% include '_empty.html.twig' with {cause: 'waiting', hook: 'no-snapshot', hook_value: service.service, sentence: 'Waiting for ' ~ service.service ~ '’s first answer (' ~ service.status.status.value|replace({'_': ' '}) ~ '). Its flow types appear once it answers Pulse.', action: {label: 'Diagnose ' ~ service.name, href: path('service_hub', {service: service.name})}} only %}
             {% elseif service.state == 'not-enabled' %}
                 {% include '_empty.html.twig' with {cause: 'not-enabled', hook: 'tracing-disabled', hook_value: service.service, sentence: service.service ~ ' does not record traces: flow tracking is not enabled in it. Return FlowTrackingConfiguration::createWithDefaults() from a #[ServiceContext] method of the service to record each flow.', snippet: flowTrackingSnippet} only %}
             {% elseif service.state == 'nothing-yet' %}

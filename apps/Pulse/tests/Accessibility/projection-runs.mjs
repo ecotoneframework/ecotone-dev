@@ -262,7 +262,7 @@ try {
     check('a rebuild discarded on the Gathering tab is shown as discarded with the batches it did not project', await observe(async () => (await rowState(ledger)) === 'discarded', 'discarded'), await rowText(ledger));
     check('the discarded rebuild keeps its finished batches and names the two it did not project', (await rowBatches(ledger)) === `${doneBeforeDiscard} of ${batches} batches` && (await latestProgress()).includes('not projected'), await latestProgress());
     check('the recent operations summary names the discarded run instead of saying all done', (await text(page.locator('[data-projection-operations] [data-summary-state]'))).includes('1 discarded'), await text(page.locator('[data-projection-operations] [data-summary-state]')));
-    check('the up-to-date row says the latest rebuild was discarded with the batches it did not project', (await text(row(ledger).locator('[data-projection-reason]'))) === `Event positions are caught up; the latest rebuild was discarded with batches ${doneBeforeDiscard + 1}, ${batches} not projected.`, await text(row(ledger).locator('[data-projection-reason]')));
+    check('the up-to-date row says the latest rebuild was discarded with the batches it did not project', (await text(row(ledger).locator('[data-projection-reason]'))) === `Event positions are caught up; the latest rebuild was discarded with batches ${doneBeforeDiscard + 1}, ${batches} not projected, so their rows may be missing until a new rebuild projects them.`, await text(row(ledger).locator('[data-projection-reason]')));
     await shotProjection('10-rebuild-discarded', ledger);
     drainBatches();
     drainBatchCompletions();

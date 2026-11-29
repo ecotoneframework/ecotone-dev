@@ -3,6 +3,7 @@ import dagre from '@dagrejs/dagre';
 const SVG = 'http://www.w3.org/2000/svg';
 const MIN_START_SCALE = 0.9;
 const MIN_FIT_SCALE = 0.6;
+const MIN_FOCUS_FIT_SCALE = 0.4;
 const HUB_KINDS = ['channel', 'distributedBus'];
 const HUB_ABOVE_ARROWS = 4;
 const HUBS_ABOVE_NODES = 40;
@@ -136,6 +137,28 @@ const layout = (diagram, onlyTrace = false) => {
     return size;
 };
 
+const collapsedNodeOf = (stage) => {
+    if (!/[?&]collapse/.test(window.location.search)) {
+        return null;
+    }
+    const note = [...stage.querySelectorAll('[data-diagram-node]:not([hidden]) [data-diagram-note]')].find((element) => element.textContent.trim().endsWith('collapsed'));
+
+    return note ? note.closest('[data-diagram-node]') : null;
+};
+
+const firstNodeOf = (stage) => {
+    let first = null;
+    stage.querySelectorAll('[data-diagram-node]:not([hidden])').forEach((node) => {
+        node.removeAttribute('data-first-node');
+        if (first === null || node.offsetLeft < first.offsetLeft || (node.offsetLeft === first.offsetLeft && node.offsetTop < first.offsetTop)) {
+            first = node;
+        }
+    });
+    first?.setAttribute('data-first-node', '');
+
+    return first;
+};
+
 const zoomable = (diagram, firstSize) => {
     const view = diagram.querySelector('[data-diagram-view]');
     const stage = diagram.querySelector('[data-diagram-stage]');
@@ -158,19 +181,32 @@ const zoomable = (diagram, firstSize) => {
     const reset = (next) => {
         size = next;
         const whole = Math.min(1, view.clientWidth / size.width);
-        scale = whole >= MIN_FIT_SCALE ? whole : MIN_START_SCALE;
+        const focusedGraph = stage.querySelector('[data-focused]:not([hidden])') !== null;
+        scale = whole >= (focusedGraph ? MIN_FOCUS_FIT_SCALE : MIN_FIT_SCALE) ? whole : MIN_START_SCALE;
         view.style.height = Math.min(Math.ceil(size.height * scale) + 8, Math.round(window.innerHeight * 0.72)) + 'px';
         x = scale * size.width < view.clientWidth ? (view.clientWidth - scale * size.width) / 2 : 0;
         y = 0;
-        const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])');
+        const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || collapsedNodeOf(stage) || firstNodeOf(stage);
         if (anchor && (scale * size.width > view.clientWidth || scale * size.height > view.clientHeight)) {
             centreOn(anchor);
+            if (anchor.hasAttribute('data-focused') || anchor.hasAttribute('data-first-node') || anchor.querySelector('[data-diagram-note]')?.textContent.trim().endsWith('collapsed')) {
+                x = view.clientWidth / 4 - (anchor.offsetLeft + anchor.offsetWidth / 2) * scale;
+            }
             x = Math.min(0, x);
             y = Math.min(0, y);
         }
         apply();
     };
     reset(size);
+    const focusCard = document.querySelector('[data-focus]');
+    const chosenView = /[?&](view|collapse|fold)/.test(window.location.search) && !/[?&]trace=/.test(window.location.search);
+    if (window.scrollY === 0 && !window.location.hash) {
+        if (focusCard && stage.querySelector('[data-focused]')) {
+            focusCard.scrollIntoView({block: 'start'});
+        } else if (chosenView && document.querySelector('.graph-view')) {
+            document.querySelector('.graph-view').scrollIntoView({block: 'start'});
+        }
+    }
 
     const toolbar = document.createElement('div');
     toolbar.className = 'graph-tools';
@@ -199,6 +235,14 @@ const zoomable = (diagram, firstSize) => {
         show(all > ONLY_TRACE_ABOVE_NODES);
     }
     diagram.before(toolbar);
+    const cropped = document.createElement('p');
+    cropped.className = 'muted graph-cropped';
+    cropped.dataset.graphCropped = '';
+    cropped.textContent = 'Part of the graph is outside the view: drag it to move around, or press Fit to see all of it at once.';
+    toolbar.after(cropped);
+    const showCropped = () => { cropped.hidden = !(scale * size.width > view.clientWidth + 1 || scale * size.height > view.clientHeight + 1); };
+    showCropped();
+    toolbar.addEventListener('click', () => setTimeout(showCropped, 0));
 
     view.tabIndex = 0;
     view.setAttribute('role', 'group');

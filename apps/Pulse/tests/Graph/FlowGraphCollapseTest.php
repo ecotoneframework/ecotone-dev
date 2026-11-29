@@ -46,6 +46,28 @@ final class FlowGraphCollapseTest extends ReleasingWebTestCase
         self::assertSame('/flow', $collapsedNode[0]['href']);
     }
 
+    public function test_the_line_above_the_detailed_graph_offers_to_collapse_each_service_without_opening_the_service_list(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        $line = $client->request('GET', '/flow')->filter('.graph-view');
+        self::assertStringContainsString('Collapse a service into one box: orders, billing', $line->text());
+        self::assertSame('/flow?collapse%5B0%5D=billing', $line->filter('[data-graph-collapse="billing"]')->attr('href'));
+
+        $collapsed = $client->request('GET', '/flow?collapse[]=billing')->filter('.graph-view');
+        self::assertSame('/flow', $collapsed->filter('[data-graph-expand="billing"]')->attr('href'));
+    }
+
+    public function test_the_graph_says_which_services_are_collapsed_and_how_to_expand_them(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        $state = $client->request('GET', '/flow?collapse[]=billing')->filter('[data-graph-state]');
+
+        self::assertStringContainsString('Showing: every service in detail · billing collapsed into one box', $state->text());
+        self::assertSame('/flow', $state->filter('a[data-graph-state-undo="billing"]')->attr('href'));
+    }
+
     public function test_collapsing_a_service_opens_the_detail_where_the_service_overview_would_open(): void
     {
         $others = ['svc01', 'svc02', 'svc03', 'svc04', 'svc05'];

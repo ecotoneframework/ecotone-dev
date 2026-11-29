@@ -10,6 +10,8 @@ use DateTimeImmutable;
 
 final class ProjectionOverview
 {
+    private const GATHERING_CHANNEL_HEADER = 'ecotone_gathering_channel_name';
+
     /**
      * @return list<ProjectionStatus>
      */
@@ -44,7 +46,7 @@ final class ProjectionOverview
 
     /**
      * @param array<string, mixed> $projection
-     * @param list<string> $deadLetterChannels
+     * @param list<array{channel: string, projection: ?string}> $deadLetterChannels
      */
     private static function statusOf(array $projection, ServiceSnapshot $service, int $stalledAfterSeconds, array $deadLetterChannels, RebuildReport $rebuilds): ProjectionStatus
     {
@@ -62,12 +64,13 @@ final class ProjectionOverview
         $state = match (true) {
             $rebuilds->isRunning($name) => $rebuilds->latestOf($name)->runningState(),
             $unavailable !== null => ProjectionState::Unknown,
-            $asyncChannel !== null && in_array($asyncChannel, $deadLetterChannels, true) => ProjectionState::Failed,
+            $asyncChannel !== null && self::failedOn($deadLetterChannels, $asyncChannel, $name) => ProjectionState::Failed,
             $notInitialized && $manualKickOff => ProjectionState::NotInitialized,
             $notInitialized => ProjectionState::WaitingForFirstEvent,
             $prepared => ProjectionState::Prepared,
             $behind && $unmovedSeconds >= $stalledAfterSeconds => ProjectionState::Stalled,
             $behind => ProjectionState::CatchingUp,
+            $rebuilds->latestOf($name)?->leftBatchesUnprojected() === true => ProjectionState::RebuildIncomplete,
             default => ProjectionState::UpToDate,
         };
 
@@ -138,7 +141,7 @@ final class ProjectionOverview
     }
 
     /**
-     * @return list<string>
+     * @return list<array{channel: string, projection: ?string}>
      */
     private static function deadLetterChannels(ServiceSnapshot $service): array
     {
@@ -147,6 +150,40 @@ final class ProjectionOverview
             return [];
         }
 
-        return array_values(array_unique(array_filter(array_map(static fn (mixed $entry): mixed => is_array($entry) ? ($entry['channel'] ?? null) : null, $recent), 'is_string')));
+        $failures = [];
+        foreach ($recent as $entry) {
+            if (is_array($entry) && is_string($entry['channel'] ?? null)) {
+                $failures[] = ['channel' => $entry['channel'], 'projection' => self::projectionOf(is_array($entry['headers'] ?? null) ? $entry['headers'] : [])];
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * @param array<mixed> $headers
+     */
+    private static function projectionOf(array $headers): ?string
+    {
+        $completion = $headers[self::GATHERING_CHANNEL_HEADER] ?? null;
+        if (is_string($completion) && preg_match('/^ecotone\.projection\.(?:rebuild|backfill)\.completion:(.+)$/', $completion, $match) === 1) {
+            return $match[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<array{channel: string, projection: ?string}> $deadLetterChannels
+     */
+    private static function failedOn(array $deadLetterChannels, string $asyncChannel, string $projection): bool
+    {
+        foreach ($deadLetterChannels as $failure) {
+            if ($failure['channel'] === $asyncChannel && ($failure['projection'] === null || $failure['projection'] === $projection)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

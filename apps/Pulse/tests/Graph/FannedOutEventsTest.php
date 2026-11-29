@@ -50,7 +50,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($crawler);
         self::assertSame(['orders', 'shipping'], array_column($diagram->nodes, 'name'));
-        self::assertSame([['from' => 't0', 'to' => 't1', 'arrow' => Diagram::DASHED, 'label' => 'events order.*', 'highlighted' => false]], $diagram->edges);
+        self::assertSame([['from' => 't0', 'to' => 't1', 'arrow' => Diagram::DASHED, 'label' => 'events matching order.*', 'highlighted' => false]], $diagram->edges);
     }
 
     public function test_an_event_mapping_excluding_the_publisher_draws_no_edge_and_is_reported_in_both_rules(): void

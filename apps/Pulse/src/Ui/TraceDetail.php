@@ -41,7 +41,7 @@ final readonly class TraceDetail
     /**
      * @param list<ServiceSnapshot> $snapshots
      */
-    public static function of(TraceView $view, array $snapshots): self
+    public static function of(TraceView $view, array $snapshots, ?ServiceScope $chosenScope = null, ?string $chosenFlowType = null): self
     {
         $trace = $view->trace;
         $rows = $trace->rows;
@@ -52,7 +52,10 @@ final readonly class TraceDetail
         $failure = self::failureOf($rows, $trace);
         [$status, $reason, $sentence] = self::verdictOf($trace, $failure, count($asked), $answered, $view->waiting);
         $root = self::rootOf($rows, $view->states);
-        $flowType = $root === null ? null : self::flowTypeOf($rows, $root, $snapshots);
+        $flowType = $root === null ? null : self::flowTypeOf(array_slice($rows, self::entryIndexOf($rows, $failure)), $root, $snapshots);
+        if ($root !== null && $chosenScope !== null && $chosenFlowType !== null) {
+            $flowType = self::trackedFlowType(flowType: $chosenFlowType, scope: $chosenScope, snapshots: $snapshots) ?? $flowType;
+        }
 
         return new self(
             $status,
@@ -254,6 +257,31 @@ final readonly class TraceDetail
 
     /**
      * @param list<array<string, mixed>> $rows
+     * @param array<string, mixed>|null $failure
+     */
+    private static function entryIndexOf(array $rows, ?array $failure): int
+    {
+        $entries = array_keys(array_filter($rows, static fn (array $row): bool => $row['depth'] === 0));
+        if (count($entries) < 2) {
+            return 0;
+        }
+        if ($failure !== null && is_int($failure['index'] ?? null)) {
+            $before = array_filter($entries, static fn (int $index): bool => $index <= $failure['index']);
+            if ($before !== []) {
+                return max($before);
+            }
+        }
+        foreach ($entries as $index) {
+            if (! str_starts_with((string) $rows[$index]['name'], 'send query')) {
+                return $index;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
      * @param list<ServiceSnapshot> $snapshots
      * @return array{0: string, 1: ServiceScope}|null
      */
@@ -272,9 +300,18 @@ final readonly class TraceDetail
             $destination = $sends === [] ? $destination : $sends[0][2];
         }
         $name = (string) $entry['name'];
-        $flowType = $destination ?? (explode(' ', $name, 2)[1] ?? $name);
+
+        return self::trackedFlowType(flowType: $destination ?? (explode(' ', $name, 2)[1] ?? $name), scope: $root, snapshots: $snapshots);
+    }
+
+    /**
+     * @param list<ServiceSnapshot> $snapshots
+     * @return array{0: string, 1: ServiceScope}|null
+     */
+    private static function trackedFlowType(string $flowType, ServiceScope $scope, array $snapshots): ?array
+    {
         foreach ($snapshots as $snapshot) {
-            if ($snapshot->service !== $root->service || ($root->tenant !== null && $snapshot->tenant !== $root->tenant)) {
+            if ($snapshot->service !== $scope->service || ($scope->tenant !== null && $snapshot->tenant !== $scope->tenant)) {
                 continue;
             }
             foreach ($snapshot->snapshot['tracing']['flowTypes'] ?? [] as $statistics) {

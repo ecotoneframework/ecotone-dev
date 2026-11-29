@@ -3,6 +3,9 @@
 namespace Test\Ecotone\Dbal\Integration;
 
 use DateTimeImmutable;
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -380,6 +383,39 @@ class DbalBackedMessageChannelTest extends DbalMessagingTestCase
                 $loggerExample->getInfo(),
                 fn ($logEntry) => ! is_string($logEntry) || ! str_starts_with($logEntry, 'Executing Message Handler')
             ))
+        );
+    }
+
+    public function test_messages_consumed_from_a_dbal_channel_by_a_consumer_started_from_the_console_each_keep_their_own_correlation_id(): void
+    {
+        $orders = new class () {
+            public array $handled = [];
+
+            #[Asynchronous('correlated_orders')]
+            #[CommandHandler('order.place', endpointId: 'order.placing')]
+            public function place(string $orderId, #[Headers] array $headers): void
+            {
+                $this->handled[$orderId] = ['correlationId' => $headers[MessageHeaders::MESSAGE_CORRELATION_ID], 'parentId' => $headers[MessageHeaders::PARENT_MESSAGE_ID] ?? null];
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$orders::class],
+            containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            extensionObjects: [DbalBackedMessageChannelBuilder::create('correlated_orders')],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
+        $ecotone->sendCommandWithRouting('order.place', '1', metadata: [MessageHeaders::MESSAGE_CORRELATION_ID => 'c0ffee00-0000-4000-8000-00000000000a']);
+        $ecotone->sendCommandWithRouting('order.place', '2', metadata: [MessageHeaders::MESSAGE_CORRELATION_ID => 'c0ffee00-0000-4000-8000-00000000000b']);
+
+        $ecotone->runConsoleCommand('ecotone:run', ['consumerName' => 'correlated_orders', 'finishWhenNoMessages' => true]);
+
+        ksort($orders->handled);
+        $this->assertSame(
+            [
+                '1' => ['correlationId' => 'c0ffee00-0000-4000-8000-00000000000a', 'parentId' => null],
+                '2' => ['correlationId' => 'c0ffee00-0000-4000-8000-00000000000b', 'parentId' => null],
+            ],
+            $orders->handled,
         );
     }
 }

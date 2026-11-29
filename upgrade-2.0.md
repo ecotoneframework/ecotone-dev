@@ -2924,6 +2924,19 @@ cleanup commands; narrow its pointcut to the commands it is for. A module comman
 command at all is registered with `ConsoleCommandConfiguration::withoutConsoleCommandInterception()`. Drop the
 fourth argument from `prepareConsoleCommandForReference()` calls.
 
+### A message handled by `ecotone:run` keeps its own correlation id and headers
+
+**Before:** `ecotone:run` kept its console command as the propagation context for as long as the consumer ran. Every
+message the consumer handled got the console command's correlation id in place of its own, the console command's id
+as its parent id, and the command's parameters and `--header` values as extra headers
+(`ecotone_console_one_time_command_consumerName` and the like). All messages handled by one consumer process
+therefore shared one correlation id, and so did everything they sent.
+
+**Now:** a consumed message starts its own propagation context, so it keeps the correlation id, parent id and headers
+it was sent with, and the messages its handler sends inherit those. A handler that read a `--header` value of
+`ecotone:run` from the headers of the consumed message no longer finds it there; send the value with the message, or
+read it from the application's configuration.
+
 ### A DBAL channel consumer waits through Ecotone's clock
 
 **Before:** a DBAL channel consumer polling an empty queue slept in real time between its polls, whatever clock the

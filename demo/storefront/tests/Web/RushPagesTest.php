@@ -169,12 +169,13 @@ final class RushPagesTest extends TestCase
     public function test_a_rush_on_a_concert_not_on_sale_is_refused_naming_its_status(): void
     {
         $this->schedule();
+        $jobsBeforeTheRush = DB::table('jobs')->count();
 
         $response = $this->postJson('/concerts/' . self::CONCERT_ID . '/rushes');
 
         $response->assertConflict();
         self::assertSame(sprintf('Concert %s is scheduled, not on sale, so a rush cannot send buyers to it: ticketing holds seats only while a concert is on sale. Open its sales in ticketing and start a new rush, or start the rush on a concert listed as on_sale on /concerts.', self::CONCERT_ID), $response->json('error'));
-        self::assertSame(0, DB::table('jobs')->count());
+        self::assertSame($jobsBeforeTheRush, DB::table('jobs')->count());
     }
 
     public function test_a_rush_on_a_concert_not_in_the_catalogue_is_not_found(): void

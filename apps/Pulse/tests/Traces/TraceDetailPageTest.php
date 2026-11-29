@@ -232,6 +232,8 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         $crawler = $this->traceView($client, 'ffffffffffffffffffffffffffffffff');
 
         self::assertCount(1, $crawler->filter('[data-no-spans]'));
+        self::assertStringContainsString('started without a traceparent or tracingId header', $crawler->filter('[data-no-spans]')->text());
+        self::assertStringContainsString('withEveryFlowTracked(true)', $crawler->filter('[data-no-spans]')->text());
     }
 
     public function test_a_service_that_does_not_answer_the_trace_query_is_shown_as_not_answering(): void

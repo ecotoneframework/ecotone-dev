@@ -11,6 +11,7 @@
                 {% endfor %}
             </ol>
         {% endif %}
+        {% if lastAnswer ?? false %}<p class="problem-evidence" data-problem-last-answer>{{ lastAnswer }}</p>{% endif %}
         {% if evidence ?? false %}<p class="problem-evidence" data-problem-evidence>{{ evidence }}</p>{% endif %}
         {% if fix ?? false %}<p class="problem-fix" data-problem-fix><b>What to change:</b> {{ fix }}</p>{% endif %}
         <p class="problem-actions">

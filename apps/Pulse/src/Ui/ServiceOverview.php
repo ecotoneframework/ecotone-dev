@@ -327,7 +327,7 @@ final readonly class ServiceOverview
             default => ['Open', $problem->href, null],
         };
 
-        return new ProblemCard($problem->severity, $problem->kind, [['text' => $problem->text]], [...$this->whereOf($scope), ...($problem->subject === null ? [] : [['label' => $problem->subject]])], null, $label, $href, $concept, null);
+        return new ProblemCard($problem->severity, $problem->kind, [['text' => $problem->text]], [...$this->whereOf($scope), ...($problem->subject === null ? [] : [['label' => $problem->subject]])], null, $label, $href, $concept, null, $this->lastAnswerOf($scope, $problem));
     }
 
     private function deadLetterCard(ServiceSnapshot $scope, Problem $problem): ProblemCard
@@ -371,7 +371,17 @@ final readonly class ServiceOverview
             actionHref: $only === null ? $problem->href : $this->urls->generate('dead_letter', ['service' => $scope->scope(), 'messageId' => $only]),
             concept: 'dead-letter',
             failureId: $problem->subject,
+            lastAnswer: $this->lastAnswerOf($scope, $problem),
         );
+    }
+
+    private function lastAnswerOf(ServiceSnapshot $scope, Problem $problem): ?string
+    {
+        if (! $problem->fromLastAnswer) {
+            return null;
+        }
+
+        return sprintf('From the last answer of %s%s; it is not answering now.', $scope->service, $scope->ageSeconds === null ? '' : sprintf(', %d s ago', $scope->ageSeconds));
     }
 
     /**

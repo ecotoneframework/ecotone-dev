@@ -25,10 +25,6 @@
         {% block meta %}<p class="verdict-exception" data-detail="exception"><code title="{{ entry.exceptionClass }}">{{ entry.exceptionClass ?: '(unknown exception)' }}</code>: {{ entry.exceptionMessage }}</p>{% endblock %}
     {% endembed %}
     {% if entry.headers['ecotone.dlq.message_replied'] ?? false %}<p class="notice" data-replayed-before>This message was replayed before and failed again: fix the cause first, or a new replay fails the same way.</p>{% endif %}
-    {% if entry.traceId is defined and entry.traceId %}
-        {% set externalTrace = pulse.traceUrl.of(entry.traceId) %}
-        <p class="trace-shortcuts" data-trace-shortcuts>What led to it: <a href="{{ path('trace_detail', {traceId: entry.traceId}) }}" data-trace-shortcut="trace">View trace</a> · <a href="{{ path('flow_graph', {trace: entry.traceId}) }}" data-trace-shortcut="graph">View on flow graph</a>{% if externalTrace %} · <a href="{{ externalTrace }}" target="_blank" rel="noopener" data-trace-shortcut="external">Open in tracing UI</a>{% endif %}</p>
-    {% endif %}
 
     <nav class="dl-siblings" aria-label="Failed messages with this failure" data-siblings>
         <a href="{{ listHref }}" data-back-to-list>‹ Back to the {{ detail.listQuery ? 'filtered ' : '' }}failed messages</a>
@@ -54,44 +50,46 @@
         </dl>
     </section>
 
-    <section class="dl-actions" aria-labelledby="dl-actions-title">
+    <section class="dl-actions" aria-labelledby="dl-actions-title" data-detail-action-groups>
         <h2 id="dl-actions-title">What you can do</h2>
-        <form method="post" action="{{ path('dead_letter_actions') }}" class="actions" data-detail-actions>
-            <input type="hidden" name="scope" value="ids">
-            <input type="hidden" name="service" value="{{ service }}">
-            <input type="hidden" name="selected[{{ service }}][]" value="{{ entry.messageId }}">
-            <button type="submit" name="action" value="replay" class="{{ (entry.headers['ecotone.dlq.message_replied'] ?? false) ? '' : 'pri' }}" data-await>{{ (entry.headers['ecotone.dlq.message_replied'] ?? false) ? 'Replay this message again' : 'Replay this message' }}</button>
-            <button type="submit" name="action" value="delete" class="danger">Delete 1 failed message</button>
-        </form>
-        <p class="muted" data-action-consequences>
-            {% include '_concept.html.twig' with {term: 'replay', text: 'Replay'} only %} sends it back to {% if entry.channel ?? false %}<code>{{ entry.channel }}</code>, the channel it was consumed from,{% else %}the channel it failed on{% endif %} to be handled again, and removes it from the failed messages. Fix the cause first, or it fails again.
-            {% include '_concept.html.twig' with {term: 'delete', text: 'Delete'} only %} removes it without handling it; that cannot be undone.
-        </p>
-        {% if similar > 0 %}
-            <form method="post" action="{{ path('dead_letter_actions') }}" class="actions" data-failure-actions>
-                <button type="submit" name="failure" value="{{ [service, entry.failureId]|json_encode }}" data-await>Replay all {{ failure.count ?? (similar + 1) }} with this failure</button>
-                <button type="submit" name="deleteFailure" value="{{ [service, entry.failureId]|json_encode }}" class="danger">Delete all {{ failure.count ?? (similar + 1) }} with this failure</button>
+        <section class="dl-action-group" data-resolve aria-labelledby="dl-resolve">
+            <h3 id="dl-resolve">Resolve</h3>
+            <form method="post" action="{{ path('dead_letter_actions') }}" class="actions" data-detail-actions>
+                <input type="hidden" name="scope" value="ids">
+                <input type="hidden" name="service" value="{{ service }}">
+                <input type="hidden" name="selected[{{ service }}][]" value="{{ entry.messageId }}">
+                <button type="submit" name="action" value="replay" class="{{ (entry.headers['ecotone.dlq.message_replied'] ?? false) ? '' : 'pri' }}" data-await>{{ (entry.headers['ecotone.dlq.message_replied'] ?? false) ? 'Replay this message again' : 'Replay this message' }}</button>
+                <button type="submit" name="action" value="delete" class="danger">Delete 1 failed message</button>
             </form>
-        {% endif %}
-    </section>
-
-    <section class="dl-related" aria-labelledby="dl-before" data-before-failure>
-        <h2 id="dl-before">What happened before it failed</h2>
-        {% if entry.traceId is defined and entry.traceId %}
-            <p>The {% include '_concept.html.twig' with {term: 'trace', text: 'trace'} only %} of this message records every message its flow sent and handled before the failure, across services, with timing. Start there to see what led to it.</p>
-            <p class="actions">
-                <a class="btn" data-view-trace href="{{ path('trace_detail', {traceId: entry.traceId}) }}">View trace</a>
-                <a class="btn" data-view-graph href="{{ path('flow_graph', {trace: entry.traceId}) }}">View on flow graph</a>
-                {% set externalTrace = pulse.traceUrl.of(entry.traceId) %}
-                {% if externalTrace %}<a class="btn" data-external-trace href="{{ externalTrace }}" target="_blank" rel="noopener">Open in tracing UI</a>{% endif %}
+            <p class="muted" data-action-consequences>
+                {% include '_concept.html.twig' with {term: 'replay', text: 'Replay'} only %} sends it back to {% if entry.channel ?? false %}<code>{{ entry.channel }}</code>, the channel it was consumed from,{% else %}the channel it failed on{% endif %} to be handled again, and removes it from the failed messages. Fix the cause first, or it fails again.
+                {% include '_concept.html.twig' with {term: 'delete', text: 'Delete'} only %} removes it without handling it; that cannot be undone.
             </p>
-        {% else %}
-            <p data-no-trace>This message carries no trace id, so Pulse holds no trace of what happened before it failed. Ecotone records traces when flow tracking (<code>FlowTrackingConfiguration</code>) is on in the service.</p>
-        {% endif %}
-        <p class="dl-related-links">
-            {% if similar > 0 %}<a data-similar href="{{ path('dead_letters', {service: service, failureId: entry.failureId}) }}">{{ similar }} more with this failure</a> · {% endif %}
-            <a href="{{ path('dead_letters', {service: service}) }}" data-other-failures>All failed messages in {{ service }}</a>
-        </p>
+            {% if similar > 0 %}
+                <form method="post" action="{{ path('dead_letter_actions') }}" class="actions" data-failure-actions>
+                    <button type="submit" name="failure" value="{{ [service, entry.failureId]|json_encode }}" data-await>Replay all {{ failure.count ?? (similar + 1) }} with this failure</button>
+                    <button type="submit" name="deleteFailure" value="{{ [service, entry.failureId]|json_encode }}" class="danger">Delete all {{ failure.count ?? (similar + 1) }} with this failure</button>
+                </form>
+            {% endif %}
+        </section>
+        <section class="dl-action-group" data-investigate aria-labelledby="dl-investigate">
+            <h3 id="dl-investigate">Investigate: what led to it</h3>
+            {% if entry.traceId is defined and entry.traceId %}
+                <p>The {% include '_concept.html.twig' with {term: 'trace', text: 'trace'} only %} of this message records every message its flow sent and handled before the failure, across services, with timing. Start there to see what led to it. Flow tracking records, by default, only the flows started with a traceparent or tracingId header; if the trace shows no step, the flow started without one, and <code>withEveryFlowTracked(true)</code> on the service's <code>FlowTrackingConfiguration</code> records every flow.</p>
+                <p class="actions">
+                    <a class="btn" data-view-trace href="{{ path('trace_detail', {traceId: entry.traceId}) }}">View trace</a>
+                    <a class="btn" data-view-graph href="{{ path('flow_graph', {trace: entry.traceId}) }}">View on flow graph</a>
+                    {% set externalTrace = pulse.traceUrl.of(entry.traceId) %}
+                    {% if externalTrace %}<a class="btn" data-external-trace href="{{ externalTrace }}" target="_blank" rel="noopener">Open in tracing UI</a>{% endif %}
+                </p>
+            {% else %}
+                <p data-no-trace>This message carries no trace id, so Pulse holds no trace of what happened before it failed. Ecotone records traces when flow tracking (<code>FlowTrackingConfiguration</code>) is on in the service: by default the flows started with a traceparent or tracingId header, and every flow with <code>withEveryFlowTracked(true)</code>.</p>
+            {% endif %}
+            <p class="dl-related-links actions">
+                {% if similar > 0 %}<a class="btn" data-similar href="{{ path('dead_letters', {service: service, failureId: entry.failureId}) }}">{{ similar }} more with this failure</a>{% endif %}
+                <a class="btn" href="{{ path('dead_letters', {service: service}) }}" data-other-failures>All failed messages in {{ service }}</a>
+            </p>
+        </section>
     </section>
 
     {% set stack = detail.stackTrace %}

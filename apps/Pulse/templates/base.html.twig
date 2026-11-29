@@ -6,6 +6,7 @@
     <title>{% block title %}Ecotone Pulse{% endblock %}</title>
     <script>try{var t=localStorage.getItem('pulse-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t}}catch(e){}</script>
     <script>try{if(localStorage.getItem('pulse-concepts')==='off'){document.documentElement.dataset.concepts='off'}}catch(e){}</script>
+    <script>try{if(localStorage.getItem('pulse-warning-boxes')==='hidden'){document.documentElement.dataset.warningBoxes='hidden'}}catch(e){}</script>
     <script>try{var r=document.documentElement,n=new Date(),d=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');r.dataset.introDay=d;localStorage.setItem('ecotone-pulse.probe','1');localStorage.removeItem('ecotone-pulse.probe');if(localStorage.getItem('ecotone-pulse.intro-seen-on')!==d){r.classList.add('intro-pending')}}catch(e){}</script>
     {% block head %}{% endblock %}
     {% block importmap %}{{ importmap('app') }}{% endblock %}
@@ -27,6 +28,7 @@
     <div class="topbar-tools">
         <a class="btn connect-link" href="{{ path('connect') }}" data-nav-connect{% if current == 'connect' %} aria-current="page"{% endif %}>+ Connect a service</a>
         <button type="button" class="concepts-toggle" data-concepts-toggle aria-pressed="true">Explain concepts</button>
+        <button type="button" class="warning-boxes-toggle" data-warning-boxes-toggle aria-pressed="true" title="Show or hide the warning and note boxes on every page">Warning boxes</button>
         <button type="button" class="theme-toggle" data-theme-toggle>Theme</button>
     </div>
 </header>
@@ -34,7 +36,7 @@
 {% block sidebar %}
 {% set deadLetterFailures = dead_letter_failures() %}
 {% set navServices = nav_services() %}
-{% set navScoped = ['flow_graph', 'topology', 'catalogue'] %}
+{% set navScoped = ['flow_graph', 'service_map', 'catalogue'] %}
 {% set navScopedService = current in navScoped ? app.request.query.get('service') : null %}
 {% set navScope = navScopedService ? {service: navScopedService} : {} %}
 {% set navCurrentService = app.request.attributes.get('service') %}
@@ -49,7 +51,7 @@
     {title: 'Understand', sections: [
         {label: 'Catalogue', key: 'catalogue', href: path('catalogue', navScope), routes: ['catalogue', 'catalogue_node', 'search'], kinds: true},
         {label: 'Flow graph', key: 'flow', href: path('flow_graph', navScope), routes: ['flow_graph']},
-        {label: 'Topology', key: 'topology', href: path('topology', navScope), routes: ['topology']},
+        {label: 'Service Map', key: 'service-map', href: path('service_map', navScope), routes: ['service_map']},
     ]},
 ] %}
 <nav aria-label="Main" class="sidebar" data-main-nav>

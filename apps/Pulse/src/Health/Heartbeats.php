@@ -70,7 +70,7 @@ final readonly class Heartbeats
             'periodic refresh',
             self::REFRESH,
             3 * $this->settings->refreshIntervalSeconds,
-            'Check that "pulse:refresh" is running in this container; snapshots go stale without it.'
+            'Check that "ecotone:pulse:refresh" is running in this container; snapshots go stale without it.'
         );
 
         return $checks;
@@ -92,7 +92,7 @@ final readonly class Heartbeats
         try {
             $beatAt = $this->database->connection()->fetchOne('SELECT beat_at FROM ' . InternalTables::HEARTBEAT . ' WHERE process = ?', [$process]);
         } catch (Throwable $exception) {
-            return new ReadinessCheck($name, false, sprintf('The heartbeat of %s cannot be read: %s. Run "bin/console pulse:setup" or check the internal database.', $name, $exception->getMessage()));
+            return new ReadinessCheck($name, false, sprintf('The heartbeat of %s cannot be read: %s. Run "bin/console ecotone:pulse:setup" or check the internal database.', $name, $exception->getMessage()));
         }
 
         if ($beatAt === false) {

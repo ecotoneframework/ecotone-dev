@@ -167,7 +167,7 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
         $hub = $crawler->filter('[data-hub-projections]');
         self::assertSame('4', $hub->filter('a.tile-link b')->text());
         self::assertSame('2 behind · 1 stalled · 1 failed', $hub->filter('[data-tile-state]')->text());
-        self::assertSame('critical', $hub->filter('[data-tile-kind]')->attr('data-tile-status'));
+        self::assertSame('error', $hub->filter('[data-tile-kind]')->attr('data-tile-status'));
         self::assertSame('/services/orders/projections', $hub->filter('a')->attr('href'));
     }
 

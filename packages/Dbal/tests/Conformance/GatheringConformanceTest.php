@@ -1409,7 +1409,7 @@ final class GatheringConformanceTest extends TestCase
 
         $groups = $ecotone->getGateway(GatheredGroups::class);
         $before = $groups->listOpenGroups('timeout.summary.handler');
-        $ecotone->sendCommandWithRouting('split', [10, 20]);
+        $ecotone->sendCommandWithRouting('split', [10, 20], metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-000000000003']);
         $opened = array_values(array_filter($groups->listOpenGroups('timeout.summary.handler'), static fn (array $group): bool => ! in_array($group['groupId'], array_column($before, 'groupId'), true)));
         $groupId = $opened[0]['groupId'];
         $ecotone->run('workers', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1));
@@ -1418,8 +1418,8 @@ final class GatheringConformanceTest extends TestCase
         $listing = $ecotone->getServiceFromContainer(ConfiguredMessagingSystem::class)->runConsoleCommand('ecotone:gathering:list', ['endpointId' => 'timeout.summary.handler']);
         $row = array_values(array_filter($listing->rows, static fn (array $row): bool => $row[0] === $groupId));
 
-        self::assertSame(['Group id', 'Endpoint id', 'Group key', 'State', 'Expected size', 'Recorded', 'Missing parts', 'Late parts', 'Opened at', 'Deadline', 'Closed at', 'Release reason'], $listing->columnHeaders);
-        self::assertSame([[$groupId, 'timeout.summary.handler', '', 'open', 2, 1, '2', 0, '2026-01-01T12:00:00+00:00', 'no deadline', '', '']], $row);
+        self::assertSame(['Group id', 'Endpoint id', 'Group key', 'Correlation id', 'State', 'Expected size', 'Recorded', 'Missing parts', 'Late parts', 'Opened at', 'Deadline', 'Closed at', 'Release reason'], $listing->columnHeaders);
+        self::assertSame([[$groupId, 'timeout.summary.handler', '', 'c0ffee00-0000-4000-8000-000000000003', 'open', 2, 1, '2', 0, '2026-01-01T12:00:00+00:00', 'no deadline', '', '']], $row);
     }
 
     #[DataProvider('implementations')]
@@ -1963,7 +1963,7 @@ final class GatheringConformanceTest extends TestCase
         );
         $groups = $ecotone->getGateway(GatheredGroups::class);
         $previous = array_column([...$groups->listOpenGroups('summary.handler'), ...$groups->listClosedGroups('summary.handler')], 'groupId');
-        $ecotone->sendCommandWithRouting('split', [10, 20]);
+        $ecotone->sendCommandWithRouting('split', [10, 20], metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-000000000001']);
         $ecotone->run('workers', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1));
         $ecotone->run('summaries');
         $group = array_values(array_filter($groups->listOpenGroups('summary.handler'), static fn (array $group): bool => ! in_array($group['groupId'], $previous, true)))[0];
@@ -1980,6 +1980,7 @@ final class GatheringConformanceTest extends TestCase
             'deadline' => null,
             'closedAt' => null,
             'releaseReason' => null,
+            'correlationId' => 'c0ffee00-0000-4000-8000-000000000001',
         ];
         self::assertSame($expected, $group);
 

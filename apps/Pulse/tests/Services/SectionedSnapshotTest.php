@@ -154,7 +154,7 @@ final class SectionedSnapshotTest extends ReleasingWebTestCase
 
     private function tickAnsweredBy(KernelBrowser $client, FlowTestSupport $service): void
     {
-        $command = new CommandTester((new Application($client->getKernel()))->find('pulse:refresh'));
+        $command = new CommandTester((new Application($client->getKernel()))->find('ecotone:pulse:refresh'));
         $command->execute(['--ticks' => 1]);
         $command->assertCommandIsSuccessful();
         $this->runService($service, 'orders');

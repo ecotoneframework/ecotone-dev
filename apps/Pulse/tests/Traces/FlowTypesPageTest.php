@@ -60,6 +60,34 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-flow-type]'));
     }
 
+    public function test_a_service_without_flow_tracking_is_told_that_ecotone_has_built_in_tracing_and_how_to_turn_it_on(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->tracedOrders(tracing: false)]);
+
+        $crawler = $client->request('GET', '/traces');
+
+        $notice = $crawler->filter('[data-tracing-disabled="orders"]');
+        self::assertStringContainsString('Ecotone has built-in tracing', $notice->text());
+        self::assertStringContainsString('traceparent or tracingId header', $notice->text());
+        self::assertStringContainsString('withEveryFlowTracked(true)', $notice->text());
+        self::assertStringContainsString('->withEveryFlowTracked(true)', $notice->filter('[data-empty-snippet] code')->text());
+    }
+
+    public function test_a_service_with_flow_tracking_but_no_flow_yet_is_told_which_flows_are_recorded_by_default(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->tracedOrders()]);
+
+        $crawler = $client->request('GET', '/traces');
+
+        $empty = $crawler->filter('[data-no-flow-types="orders"]');
+        self::assertStringContainsString('traceparent or tracingId header', $empty->text());
+        self::assertStringContainsString('withEveryFlowTracked(true)', $empty->text());
+    }
+
     public function test_the_same_flow_type_in_two_services_is_listed_once_per_service(): void
     {
         $this->configurePulseWithServices('orders', 'billing', 'shipping');

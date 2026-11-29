@@ -167,7 +167,7 @@ final readonly class ServiceOverview
             'channels' => $this->urls->generate('service_channels', $own),
             'failures' => $this->urls->generate('dead_letters', ['service' => $scope]),
             'projections' => $this->urls->generate('service_projections', ['service' => $scope]),
-            'gathering' => $this->urls->generate('service_gathering', ['service' => $scope]),
+            'message-groups' => $this->urls->generate('service_message_groups', ['service' => $scope]),
             'traces' => $this->urls->generate('traces', ['service' => $scope]),
             'configuration' => $this->urls->generate('service_configuration', $own),
         ];
@@ -231,7 +231,7 @@ final readonly class ServiceOverview
                 default => implode(' · ', array_map(static fn (string $state, int $count): string => $count . ' ' . $state, array_keys($parts), $parts)),
             },
             status: match (true) {
-                $counts['failed'] > 0 => Status::Critical,
+                $counts['failed'] > 0 => Status::Error,
                 $parts !== [] => Status::Warning,
                 default => Status::Ok,
             },
@@ -323,6 +323,7 @@ final readonly class ServiceOverview
             str_starts_with($problem->kind, 'projection-'), str_starts_with($problem->kind, 'rebuild-'), str_starts_with($problem->kind, 'backfill-') => ['Open the projections', $problem->href, 'projection'],
             in_array($problem->kind, ['table-missing', 'channel-not-set-up', 'setup-unknown', 'section-failed'], true) => ['Open the setup', $problem->href, null],
             $problem->kind === 'version-drift' => ['Compare the versions', $problem->href, null],
+            $problem->kind === 'licence-expiring' => ['Renew the licence', 'https://ecotone.tech/pricing', 'licence-key'],
             default => ['Open', $problem->href, null],
         };
 

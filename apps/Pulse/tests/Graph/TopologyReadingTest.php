@@ -35,11 +35,11 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        $all = $client->request('GET', '/topology');
-        $orders = $client->request('GET', '/topology?service=orders');
+        $all = $client->request('GET', '/service-map');
+        $orders = $client->request('GET', '/service-map?service=orders');
 
-        self::assertSame(['Home', 'Topology'], $all->filter('[data-crumbs] li')->each(static fn (Crawler $crumb): string => $crumb->text()));
-        self::assertSame(['Home', 'Services', 'orders', 'Topology'], $orders->filter('[data-crumbs] li')->each(static fn (Crawler $crumb): string => $crumb->text()));
+        self::assertSame(['Home', 'Service Map'], $all->filter('[data-crumbs] li')->each(static fn (Crawler $crumb): string => $crumb->text()));
+        self::assertSame(['Home', 'Services', 'orders', 'Service Map'], $orders->filter('[data-crumbs] li')->each(static fn (Crawler $crumb): string => $crumb->text()));
         self::assertSame('/services/orders', $orders->filter('[data-crumbs] li a')->eq(2)->attr('href'));
     }
 
@@ -73,7 +73,7 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersWithMismatches(), 'billing' => $this->serviceHandlingCommandX('billing')]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
         $html = (string) $crawler->filter('main')->html();
 
         self::assertSame('critical', $crawler->filter('main [data-verdict]')->attr('data-verdict'));
@@ -101,7 +101,7 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersWithMismatches(), 'billing' => $this->serviceHandlingCommandX('billing')]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertSame('/connect?service=shipping', $crawler->filter('[data-mismatch="unconfigured-command-target"] .pri')->attr('href'));
         self::assertSame('/flow?find=order.placed', $crawler->filter('[data-mismatch="unsubscribed-event"] .pri')->attr('href'));
@@ -115,7 +115,7 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling()]);
         $this->advanceTimeBy(20);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertSame('warning', $crawler->filter('main [data-verdict]')->attr('data-verdict'));
         self::assertSame('/services/billing', $crawler->filter('[data-mismatch="silent-command-target"] .pri')->attr('href'));
@@ -128,7 +128,7 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->serviceHandlingCommandX('orders'), 'billing' => $this->serviceHandlingCommandX('billing')]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertSame('ok', $crawler->filter('main [data-verdict]')->attr('data-verdict'));
         $empty = $crawler->filter('[data-empty="nothing-yet"]');
@@ -144,6 +144,6 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        return $client->request('GET', '/topology');
+        return $client->request('GET', '/service-map');
     }
 }

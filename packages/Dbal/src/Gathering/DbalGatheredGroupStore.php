@@ -14,6 +14,7 @@ use Ecotone\Api\Messaging\CollectedReleaseReason;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Messaging\GatheredReleaseReason;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\MissingTableFailure;
 use Ecotone\Enqueue\CachedConnectionFactory;
@@ -234,7 +235,7 @@ final class DbalGatheredGroupStore implements GatheredGroupStore
     {
         try {
             $rows = $this->connection()->fetchAllAssociative(
-                'SELECT group_id, endpoint_id, group_key, group_key_hash, size, arrived, state, late_part_count, opened_at, deadline, closed_at, release_reason FROM ' . self::GROUP_TABLE . ' WHERE endpoint_id = ? AND state ' . ($closed ? '<>' : '=') . " 'open' ORDER BY opened_at, group_id",
+                'SELECT group_id, endpoint_id, group_key, group_key_hash, size, arrived, state, late_part_count, opened_at, deadline, closed_at, release_reason, original_message FROM ' . self::GROUP_TABLE . ' WHERE endpoint_id = ? AND state ' . ($closed ? '<>' : '=') . " 'open' ORDER BY opened_at, group_id",
                 [$endpointId],
             );
 
@@ -256,11 +257,19 @@ final class DbalGatheredGroupStore implements GatheredGroupStore
                     'deadline' => $row['deadline'] === null ? null : (int) $row['deadline'],
                     'closedAt' => $row['closed_at'] === null ? null : (int) $row['closed_at'],
                     'releaseReason' => $row['release_reason'],
+                    'correlationId' => $this->correlationIdOf($row['original_message']),
                 ];
             }, $rows);
         } catch (Throwable $failure) {
             throw MissingTableFailure::explained($failure, $this->tableManager);
         }
+    }
+
+    private function correlationIdOf(string $encodedOriginal): ?string
+    {
+        $headers = $this->messages->decode($encodedOriginal)->getHeaders();
+
+        return $headers->containsKey(MessageHeaders::MESSAGE_CORRELATION_ID) ? (string) $headers->get(MessageHeaders::MESSAGE_CORRELATION_ID) : null;
     }
 
     private function recordArrival(Connection $connection, array $group, int $partNumber, Message $message, ?string $collectedBy, string $completionReason): ?array

@@ -75,7 +75,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         self::assertCount(0, $page->filter('[data-notice-error]'));
         self::assertStringContainsString('Rebuild of totals requested', $page->filter('[data-notice]')->text());
         self::assertStringContainsString('It starts when a consumer of rebuild_channel takes its first batch', $page->filter('[data-notice]')->text());
-        self::assertSame('/services/orders/gathering', $page->filter('[data-notice] a[data-notice-gathering]')->attr('href'));
+        self::assertSame('/services/orders/message-groups', $page->filter('[data-notice] a[data-notice-gathering]')->attr('href'));
     }
 
     public function test_a_requested_rebuild_shows_in_its_projection_row_until_the_service_records_it(): void
@@ -120,8 +120,8 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
 
         $page = $this->observe($client);
 
-        self::assertSame('Rebuild waiting: its batches wait as an open group in Gathering, for a consumer of rebuild_channel', $page->filter('tr[data-projection="totals"] [data-operation-requested]')->text());
-        self::assertSame('Rebuild waiting: its batches wait as an open group in Gathering, for a consumer of rebuild_channel', $page->filter('tr[data-projection="per_ticket"] [data-operation-requested]')->text());
+        self::assertSame('Rebuild waiting: its batches wait as an open group in Message groups, for a consumer of rebuild_channel', $page->filter('tr[data-projection="totals"] [data-operation-requested]')->text());
+        self::assertSame('Rebuild waiting: its batches wait as an open group in Message groups, for a consumer of rebuild_channel', $page->filter('tr[data-projection="per_ticket"] [data-operation-requested]')->text());
         self::assertCount(0, $page->filter('tr[data-projection="summary"] [data-operation-requested]'));
     }
 

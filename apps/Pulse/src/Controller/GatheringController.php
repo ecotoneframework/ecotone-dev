@@ -40,7 +40,7 @@ final class GatheringController extends AbstractController
     {
     }
 
-    #[Route('/services/{service}/gathering', name: 'service_gathering', methods: ['GET'], requirements: ['service' => '[^/]+'])]
+    #[Route('/services/{service}/message-groups', name: 'service_message_groups', methods: ['GET'], requirements: ['service' => '[^/]+'])]
     public function groups(string $service, Request $request): Response
     {
         $scope = ServiceScope::fromKey($service);
@@ -48,10 +48,11 @@ final class GatheringController extends AbstractController
         $rows = array_values(array_filter($this->snapshots->viewScopesAndRequestStale(), static fn (ServiceSnapshot $row): bool => $row->service === $scope->service && ($tenant === null || $row->tenant === $tenant)));
         $main = array_values(array_filter($this->snapshots->all(), static fn (ServiceSnapshot $row): bool => $row->service === $scope->service));
         if ($main === [] || $rows === []) {
-            throw $this->createNotFoundException('No gathering view exists for this service or tenant. Choose a configured service and one of its advertised tenants.');
+            throw $this->createNotFoundException('No message groups view exists for this service or tenant. Choose a configured service and one of its advertised tenants.');
         }
 
         $action = $request->query->getString('action');
+        $find = trim($request->query->getString('find'));
 
         return $this->render('services/gathering.html.twig', [
             'service' => $main[0],
@@ -65,7 +66,33 @@ final class GatheringController extends AbstractController
             'actionStatus' => $request->query->getString('status'),
             'groupId' => $request->query->getString('groupId'),
             'releaseRequested' => $this->releaseRequestedOf($request),
+            'find' => $find,
+            'groupsByScope' => array_combine(
+                array_map(static fn (ServiceSnapshot $row): string => $row->scope(), $rows),
+                array_map(static fn (ServiceSnapshot $row): array => self::groupsMatching($row->snapshot['gathering']['groups'] ?? [], $find), $rows),
+            ),
         ]);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $groups
+     * @return list<array<string, mixed>>
+     */
+    private static function groupsMatching(array $groups, string $find): array
+    {
+        if ($find === '') {
+            return $groups;
+        }
+
+        return array_values(array_filter($groups, static function (array $group) use ($find): bool {
+            foreach (['groupId', 'correlationId', 'groupKey', 'endpointId'] as $identifier) {
+                if (is_string($group[$identifier] ?? null) && stripos($group[$identifier], $find) !== false) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
     }
 
     /**

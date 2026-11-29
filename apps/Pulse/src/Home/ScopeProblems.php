@@ -14,7 +14,11 @@ use App\Snapshot\ChannelDepth;
 use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\ServiceStatus;
 use App\Snapshot\SnapshotRequester;
+use App\Ui\LicenceExpiry;
 use App\Ui\ProjectionList;
+use App\Ui\Status;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final readonly class ScopeProblems
@@ -23,6 +27,7 @@ final readonly class ScopeProblems
         private PulseSettings $settings,
         private RebuildTrackings $trackings,
         private UrlGeneratorInterface $urls,
+        #[Autowire(service: 'pulse.clock')] private ClockInterface $clock,
     ) {
     }
 
@@ -55,6 +60,7 @@ final readonly class ScopeProblems
 
         return [
             ...$this->versionDrift($scope, $newestVersion),
+            ...$this->licence($scope),
             ...$this->setup($scope),
             ...$this->channels($scope),
             ...$this->projections($scope, $rebuilds),
@@ -74,6 +80,20 @@ final readonly class ScopeProblems
         }
 
         return [new Problem(Severity::Warning, 'version-drift', sprintf('Runs Ecotone %s while another service runs %s', $version, $newestVersion), $this->urls->generate('services'))];
+    }
+
+    /**
+     * @return list<Problem>
+     */
+    private function licence(ServiceSnapshot $scope): array
+    {
+        $expiry = LicenceExpiry::of($scope->snapshot, $this->clock->now());
+
+        return match ($expiry?->status()) {
+            Status::Critical => [new Problem(severity: Severity::Critical, kind: 'licence-expiring', text: $expiry->sentence(), href: $this->hub($scope))],
+            Status::Warning => [new Problem(severity: Severity::Warning, kind: 'licence-expiring', text: $expiry->sentence(), href: $this->hub($scope))],
+            default => [],
+        };
     }
 
     /**
@@ -137,7 +157,7 @@ final readonly class ScopeProblems
         foreach (ProjectionOverview::of($scope, $this->settings->projectionStalledAfterSeconds, $rebuilds) as $projection) {
             $href = $this->projectionHref($scope, $projection->name);
             $problem = match ($projection->state) {
-                ProjectionState::Failed => new Problem(Severity::Critical, 'projection-failed', sprintf('%s failed: its channel has dead letters', $projection->name), $href, $projection->name),
+                ProjectionState::Failed => new Problem(Severity::Error, 'projection-failed', sprintf('%s failed: its channel has dead letters', $projection->name), $href, $projection->name),
                 ProjectionState::Stalled => new Problem(Severity::Warning, 'projection-stalled', sprintf('%s stalled %d min', $projection->name, intdiv((int) $projection->changedSecondsAgo, 60)), $href, $projection->name),
                 ProjectionState::CatchingUp => new Problem(Severity::Warning, 'projection-behind', sprintf('%s behind: %s', $projection->name, $projection->gap), $href, $projection->name),
                 ProjectionState::RebuildIncomplete => new Problem(Severity::Warning, 'projection-rebuild-incomplete', sprintf('%s: its latest rebuild ended before projecting every batch; rebuild it again', $projection->name), $href, $projection->name),
@@ -181,7 +201,7 @@ final readonly class ScopeProblems
     {
         $problems = [];
         if ($scope->deadLettersGrewBy > 0) {
-            $problems[] = new Problem(Severity::Critical, 'dead-letters-growing', sprintf('Dead letters growing: %d new since the last snapshot', $scope->deadLettersGrewBy), $this->urls->generate('dead_letters', ['service' => $scope->scope()]));
+            $problems[] = new Problem(Severity::Error, 'dead-letters-growing', sprintf('Dead letters growing: %d new since the last snapshot', $scope->deadLettersGrewBy), $this->urls->generate('dead_letters', ['service' => $scope->scope()]));
         }
         foreach ($scope->snapshot['deadLetters']['groups'] ?? [] as $group) {
             if (! is_array($group)) {
@@ -190,7 +210,7 @@ final readonly class ScopeProblems
             $count = (int) ($group['count'] ?? 0);
             $name = ($group['messageName'] ?? '') ?: '(unnamed)';
             $problems[] = new Problem(
-                Severity::Warning,
+                Severity::Error,
                 'dead-letters',
                 sprintf('%d %s in %s', $count, $count === 1 ? 'failure' : 'failures', $name),
                 $this->urls->generate('dead_letters', ['service' => $scope->scope(), 'failureId' => (string) ($group['failureId'] ?? '')]),

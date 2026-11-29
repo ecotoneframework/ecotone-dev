@@ -23,7 +23,7 @@ final class NavigationTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/services');
         $links = $crawler->filter('nav[data-main-nav] a[data-nav-section]')->each(static fn (Crawler $link) => [trim($link->text()), $link->attr('href')]);
 
-        self::assertSame(['Overview', 'Services', 'Failed messages', 'Traces', 'Catalogue', 'Flow graph', 'Topology'], array_column($links, 0));
+        self::assertSame(['Overview', 'Services', 'Failed messages', 'Traces', 'Catalogue', 'Flow graph', 'Service Map'], array_column($links, 0));
         foreach (array_column($links, 1) as $href) {
             $client->request('GET', $href);
             self::assertResponseIsSuccessful();
@@ -35,12 +35,12 @@ final class NavigationTest extends ReleasingWebTestCase
         $client = $this->pulseClient();
 
         $current = [];
-        foreach (['/' => 'overview', '/services' => 'services', '/dead-letters' => 'failures', '/traces' => 'traces', '/flow' => 'flow', '/topology' => 'topology', '/catalogue' => 'catalogue', '/search?q=nothing' => 'catalogue'] as $path => $section) {
+        foreach (['/' => 'overview', '/services' => 'services', '/dead-letters' => 'failures', '/traces' => 'traces', '/flow' => 'flow', '/service-map' => 'service-map', '/catalogue' => 'catalogue', '/search?q=nothing' => 'catalogue'] as $path => $section) {
             $marked = $client->request('GET', $path)->filter('nav[data-main-nav] a[data-nav-section][aria-current]');
             $current[$path] = $marked->count() === 1 ? $marked->attr('data-nav-section') : null;
         }
 
-        self::assertSame(['/' => 'overview', '/services' => 'services', '/dead-letters' => 'failures', '/traces' => 'traces', '/flow' => 'flow', '/topology' => 'topology', '/catalogue' => 'catalogue', '/search?q=nothing' => 'catalogue'], $current);
+        self::assertSame(['/' => 'overview', '/services' => 'services', '/dead-letters' => 'failures', '/traces' => 'traces', '/flow' => 'flow', '/service-map' => 'service-map', '/catalogue' => 'catalogue', '/search?q=nothing' => 'catalogue'], $current);
     }
 
     public function test_the_sidebar_lists_every_configured_service_with_a_link_to_its_page(): void
@@ -79,11 +79,11 @@ final class NavigationTest extends ReleasingWebTestCase
         $this->runService($orders, 'orders');
         $this->runPulseWorker($client->getKernel());
 
-        $page = $client->request('GET', '/topology?service=orders');
+        $page = $client->request('GET', '/service-map?service=orders');
 
         self::assertSame(
-            ['/catalogue?service=orders', '/flow?service=orders', '/topology?service=orders'],
-            array_map(static fn (string $section): string => $page->filter('nav[data-main-nav] a[data-nav-section="' . $section . '"]')->attr('href'), ['catalogue', 'flow', 'topology']),
+            ['/catalogue?service=orders', '/flow?service=orders', '/service-map?service=orders'],
+            array_map(static fn (string $section): string => $page->filter('nav[data-main-nav] a[data-nav-section="' . $section . '"]')->attr('href'), ['catalogue', 'flow', 'service-map']),
         );
         self::assertSame('/traces', $page->filter('nav[data-main-nav] a[data-nav-section="traces"]')->attr('href'));
     }
@@ -92,7 +92,7 @@ final class NavigationTest extends ReleasingWebTestCase
     {
         $client = $this->pulseClient();
 
-        foreach (['/', '/services', '/dead-letters', '/flow', '/topology', '/traces', '/catalogue'] as $path) {
+        foreach (['/', '/services', '/dead-letters', '/flow', '/service-map', '/traces', '/catalogue'] as $path) {
             $search = $client->request('GET', $path)->filter('header.topbar form[data-global-search]');
 
             self::assertSame('/search', $search->attr('action'));
@@ -104,7 +104,7 @@ final class NavigationTest extends ReleasingWebTestCase
     {
         $client = $this->pulseClient();
 
-        foreach (['/', '/services', '/dead-letters', '/flow', '/topology', '/traces', '/catalogue'] as $path) {
+        foreach (['/', '/services', '/dead-letters', '/flow', '/service-map', '/traces', '/catalogue'] as $path) {
             $connect = $client->request('GET', $path)->filter('header.topbar [data-nav-connect]');
 
             self::assertSame('+ Connect a service', $connect->text(), $path);

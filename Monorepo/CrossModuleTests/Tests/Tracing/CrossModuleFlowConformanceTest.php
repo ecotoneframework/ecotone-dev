@@ -53,7 +53,7 @@ final class CrossModuleFlowConformanceTest extends TestCase
                 DbalConnectionFactory::class => new DbalConnectionFactory(getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@127.0.0.1:5432/ecotone'),
             ],
             [
-                FlowTrackingConfiguration::createWithDefaults(),
+                FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true),
                 TracingConfiguration::createWithDefaults()->withSpanRecorder(InMemorySpanRecorder::class),
                 ...$scenario->extensionObjects,
             ],

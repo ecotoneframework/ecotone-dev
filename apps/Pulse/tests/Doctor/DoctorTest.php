@@ -119,7 +119,7 @@ final class DoctorTest extends ReleasingWebTestCase
     {
         $this->pulseOn('amqp://guest:guest@nohost:5672/%2f');
 
-        $command = new CommandTester((new Application(self::bootKernel()))->find('pulse:doctor'));
+        $command = new CommandTester((new Application(self::bootKernel()))->find('ecotone:pulse:doctor'));
         $status = $command->execute([]);
 
         self::assertSame(1, $status);
@@ -181,7 +181,7 @@ final class DoctorTest extends ReleasingWebTestCase
 
     private function pulseAsksForASnapshot(): void
     {
-        $command = new CommandTester((new Application(static::$kernel ?? self::bootKernel()))->find('pulse:refresh'));
+        $command = new CommandTester((new Application(static::$kernel ?? self::bootKernel()))->find('ecotone:pulse:refresh'));
         $command->execute(['--ticks' => 1]);
         $command->assertCommandIsSuccessful();
     }
@@ -192,7 +192,7 @@ final class DoctorTest extends ReleasingWebTestCase
     private function diagnose(): array
     {
         $kernel = static::$kernel ?? self::bootKernel();
-        $command = new CommandTester((new Application($kernel))->find('pulse:doctor'));
+        $command = new CommandTester((new Application($kernel))->find('ecotone:pulse:doctor'));
         $status = $command->execute(['--format' => 'json']);
 
         $checks = [];
@@ -207,7 +207,7 @@ final class DoctorTest extends ReleasingWebTestCase
     {
         $this->configurePulse(['PULSE_TRANSPORT_DSN' => Brokers::amqpDsn(), 'PULSE_SERVICES' => 'orders,billing#billing_queue', 'PULSE_CONNECTION_LEGACY_DSN' => Brokers::redisDsn(), 'PULSE_CONNECTION_LEGACY_REPLY_CHANNEL' => 'pulse_legacy']);
 
-        $command = new CommandTester((new Application(self::bootKernel()))->find('pulse:banner'));
+        $command = new CommandTester((new Application(self::bootKernel()))->find('ecotone:pulse:banner'));
         $command->execute([]);
 
         self::assertSame("Pulse: transport default=amqp, legacy=redis\nPulse: services orders (orders), billing (billing_queue)\nPulse: UI on port 8080, liveness /healthz, readiness /readyz\n", $command->getDisplay());

@@ -1100,7 +1100,7 @@ final class PulseTracesTest extends DbalMessagingTestCase
             containerOrAvailableServices: [$this->orders, ...$services, DbalConnectionFactory::class => $connectionFactory ?? $this->getConnectionFactory()],
             extensionObjects: [
                 ...$channels,
-                ...($flowTracking ? [FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage($implementation === 'in-memory')] : []),
+                ...($flowTracking ? [FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage($implementation === 'in-memory')] : []),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel')->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'ticket_channel')->withEventMapping(channelName: 'ticket_channel', subscriptionKeys: ['ticket.*'])->withEventMapping(channelName: 'audit_channel', subscriptionKeys: ['ticket.opened']),
                 ServiceConfiguration::createWithDefaults()->withServiceName('order_service')->withDefaultErrorChannel($deadLetter ? 'dbal_dead_letter' : 'errorChannel'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
@@ -1248,7 +1248,7 @@ final class PulseTracesTest extends DbalMessagingTestCase
             containerOrAvailableServices: [$tickets],
             extensionObjects: [
                 ...$this->channels,
-                FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage(true),
+                FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage(true),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel')->withCommandMapping(targetServiceName: 'audit_service', channelName: 'audit_channel'),
                 ServiceConfiguration::createWithDefaults()->withServiceName('ticket_service')->withDefaultErrorChannel($deadLetter ? 'dbal_dead_letter' : 'errorChannel'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
@@ -1280,7 +1280,7 @@ final class PulseTracesTest extends DbalMessagingTestCase
             containerOrAvailableServices: [$audits],
             extensionObjects: [
                 ...$this->channels,
-                FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage(true),
+                FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage(true),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel'),
                 ServiceConfiguration::createWithDefaults()->withServiceName('audit_service'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),

@@ -48,7 +48,7 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
 
         $crawler = $this->observeBoard($client, '/services');
 
-        self::assertSame('warning', $crawler->filter('[data-verdict]')->attr('data-verdict'));
+        self::assertSame('error', $crawler->filter('[data-verdict]')->attr('data-verdict'));
         self::assertSame('2 services, both connected; Ecotone versions match; orders needs attention.', $crawler->filter('[data-verdict-sentence]')->text());
     }
 
@@ -61,7 +61,7 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client, '/services');
 
         self::assertSame(['charlie', 'bravo', 'alpha'], $crawler->filter('table tbody tr[data-service]')->each(static fn (Crawler $row): string => $row->attr('data-service')));
-        self::assertSame(['critical', 'warning', 'ok'], $crawler->filter('table tbody tr[data-service]')->each(static fn (Crawler $row): string => $row->attr('data-row-status')));
+        self::assertSame(['critical', 'error', 'ok'], $crawler->filter('table tbody tr[data-service]')->each(static fn (Crawler $row): string => $row->attr('data-row-status')));
     }
 
     public function test_every_count_of_a_row_links_to_its_filtered_page(): void
@@ -124,7 +124,7 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
         self::assertSame('2 tenants · all connected', $this->squashed($tenants->filter('summary')));
         self::assertSame(['tenant_b', 'tenant_a'], $tenants->filter('[data-tenants] [data-tenant]')->each(static fn (Crawler $tenant): string => $tenant->attr('data-tenant')));
         self::assertSame('2 failed messages', $row->filter('a[data-failed-messages]')->text());
-        self::assertSame('warning', $row->attr('data-row-status'));
+        self::assertSame('error', $row->attr('data-row-status'));
     }
 
     public function test_the_page_offers_to_connect_another_service_and_leads_back_home(): void

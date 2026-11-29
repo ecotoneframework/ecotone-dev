@@ -80,6 +80,21 @@ final class GatheringPulseTest extends TestCase
     }
 
     #[DataProvider('implementations')]
+    public function test_pulse_snapshot_names_the_correlation_id_of_the_message_that_opened_a_group(bool $durable): void
+    {
+        $this->bootstrap($durable);
+        $groups = $this->service->getGateway(GatheredGroups::class);
+        $before = array_column([...$groups->listOpenGroups('pulse.summary.handler'), ...$groups->listClosedGroups('pulse.summary.handler')], 'groupId');
+        $this->service->sendCommandWithRouting('split', [10, 20], metadata: ['correlationId' => '5f0c2a1e-1d7b-4c43-9a43-2f5a8d0b6c11']);
+
+        $snapshot = $this->request('ecotone.pulse.snapshot', []);
+
+        $opened = array_values(array_filter($snapshot['gathering']['groups'], static fn (array $group): bool => ! in_array($group['groupId'], $before, true)));
+        self::assertCount(1, $opened);
+        self::assertSame('5f0c2a1e-1d7b-4c43-9a43-2f5a8d0b6c11', $opened[0]['correlationId']);
+    }
+
+    #[DataProvider('implementations')]
     public function test_pulse_release_reports_requested_until_handler_consumes_trigger(bool $durable): void
     {
         $this->bootstrap($durable);

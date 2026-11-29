@@ -357,7 +357,7 @@ final class FlowTrackingTest extends TestCase
         $users = $this->users();
         $ecotone = $this->bootstrap([$users, $subscriber]);
 
-        $ecotone->sendCommandWithRouting('user.register', '1');
+        $ecotone->sendCommandWithRouting('user.register', '1', metadata: [MessageHeaders::TRACEPARENT => SpanContext::newTrace()->toTraceparent()]);
 
         $this->assertContains('send command', $subscriber->spanNames);
         $this->assertContains('process class@anonymous::register', $subscriber->spanNames);
@@ -984,7 +984,7 @@ final class FlowTrackingTest extends TestCase
         $this->assertTrue($this->completion($ecotone)->isCompletedFor($tracingId));
     }
 
-    public function test_a_flow_a_consumer_starts_for_a_message_from_an_application_without_tracing_completes_once_that_consumer_ran(): void
+    public function test_with_every_flow_tracked_a_flow_a_consumer_starts_for_a_message_from_an_application_without_tracing_completes_once_that_consumer_ran(): void
     {
         $sharedChannel = SimpleMessageChannelBuilder::createQueueChannel('async_channel');
         $orders = new class () {
@@ -998,7 +998,7 @@ final class FlowTrackingTest extends TestCase
             }
         };
         $producer = EcotoneLite::bootstrapFlowTesting([], [$orders], [$sharedChannel]);
-        $consumer = $this->bootstrap([$orders], [$sharedChannel]);
+        $consumer = EcotoneLite::bootstrapFlowTesting(classesToResolve: [$orders::class], containerOrAvailableServices: [$orders], extensionObjects: [FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true), $sharedChannel], licenceKey: LicenceTesting::VALID_LICENCE);
 
         $producer->sendCommandWithRouting('order.place', '1');
         $consumer->run('async_channel', ExecutionPollingMetadata::createWithTestingSetup());
@@ -1071,13 +1071,13 @@ final class FlowTrackingTest extends TestCase
         $this->assertTrue($this->completion($ecotone)->isCompletedFor($trace->traceId));
     }
 
-    public function test_with_only_requested_flows_tracked_a_command_sent_without_one_stores_nothing(): void
+    public function test_by_default_a_command_sent_without_a_trace_header_stores_nothing(): void
     {
         $subscriber = $this->flowStepCompletedSubscriber();
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             [$this->users()::class, $this->asynchronousNotifier()::class],
             [$this->users(), $this->asynchronousNotifier(), $subscriber],
-            [FlowTrackingConfiguration::createWithDefaults()->withOnlyRequestedFlows(true), SimpleMessageChannelBuilder::createQueueChannel('async_channel')],
+            [FlowTrackingConfiguration::createWithDefaults(), SimpleMessageChannelBuilder::createQueueChannel('async_channel')],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -1087,13 +1087,13 @@ final class FlowTrackingTest extends TestCase
         $this->assertSame([], $subscriber->endedSpans);
     }
 
-    public function test_with_only_requested_flows_tracked_a_command_sent_with_one_is_stored_through_its_asynchronous_hop(): void
+    public function test_by_default_a_command_sent_with_a_traceparent_is_stored_through_its_asynchronous_hop(): void
     {
         $subscriber = $this->flowStepCompletedSubscriber();
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             [$this->users()::class, $this->asynchronousNotifier()::class],
             [$this->users(), $this->asynchronousNotifier(), $subscriber],
-            [FlowTrackingConfiguration::createWithDefaults()->withOnlyRequestedFlows(true), SimpleMessageChannelBuilder::createQueueChannel('async_channel')],
+            [FlowTrackingConfiguration::createWithDefaults(), SimpleMessageChannelBuilder::createQueueChannel('async_channel')],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
         $trace = SpanContext::newTrace();

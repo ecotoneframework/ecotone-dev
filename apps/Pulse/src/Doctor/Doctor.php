@@ -149,7 +149,7 @@ final readonly class Doctor
             $this->internalDatabase->connection()->fetchOne('SELECT COUNT(*) FROM ' . InternalTables::HEARTBEAT);
             $this->internalDatabase->inTransaction(static fn (): null => null);
         } catch (Throwable $exception) {
-            return DoctorCheck::fail('internal database', $exception->getMessage(), sprintf('Run "bin/console pulse:setup", and make %s writable by the user Pulse runs as.', dirname($this->settings->internalDatabasePath)));
+            return DoctorCheck::fail('internal database', $exception->getMessage(), sprintf('Run "bin/console ecotone:pulse:setup", and make %s writable by the user Pulse runs as.', dirname($this->settings->internalDatabasePath)));
         }
 
         return DoctorCheck::ok('internal database', 'writable at ' . $this->settings->internalDatabasePath);

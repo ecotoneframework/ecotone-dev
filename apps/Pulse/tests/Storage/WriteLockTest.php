@@ -26,7 +26,7 @@ final class WriteLockTest extends ReleasingWebTestCase
     {
         $this->configurePulseWithServices('orders');
         $kernel = self::bootKernel();
-        (new CommandTester((new Application($kernel))->find('pulse:setup')))->execute([]);
+        (new CommandTester((new Application($kernel))->find('ecotone:pulse:setup')))->execute([]);
         $database = self::getContainer()->get(InternalDatabase::class);
         $anotherProcess = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $_SERVER['PULSE_INTERNAL_DATABASE_PATH'], 'driverOptions' => [PDO::ATTR_TIMEOUT => 0]]);
 
@@ -48,7 +48,7 @@ final class WriteLockTest extends ReleasingWebTestCase
     public function test_a_transaction_refused_the_write_lock_twice_leaves_the_next_one_committed_and_the_lock_free(): void
     {
         $this->configurePulseWithServices('orders');
-        (new CommandTester((new Application(self::bootKernel()))->find('pulse:setup')))->execute([]);
+        (new CommandTester((new Application(self::bootKernel()))->find('ecotone:pulse:setup')))->execute([]);
         $database = new InternalDatabase(new InternalDatabaseConnectionFactory($_SERVER['PULSE_INTERNAL_DATABASE_PATH'], 0));
         $anotherProcess = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $_SERVER['PULSE_INTERNAL_DATABASE_PATH'], 'driverOptions' => [PDO::ATTR_TIMEOUT => 0]]);
 

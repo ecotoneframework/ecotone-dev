@@ -21,7 +21,7 @@ final class ConceptHintsTest extends ReleasingWebTestCase
         $client->disableReboot();
         $this->setUpPulseDatabase($client->getKernel());
 
-        foreach (['/', '/services', '/dead-letters', '/flow', '/topology', '/traces', '/connect', '/catalogue'] as $path) {
+        foreach (['/', '/services', '/dead-letters', '/flow', '/service-map', '/traces', '/connect', '/catalogue'] as $path) {
             $crawler = $client->request('GET', $path);
 
             $toggle = $crawler->filter('header.topbar button[data-concepts-toggle]');

@@ -42,6 +42,7 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         self::assertSame('/traces?service=orders', $crawler->filter('[data-hub-flow-types] a')->attr('href'));
         self::assertSame('slowest: order.place, 95% within 9 ms', $crawler->filter('[data-hub-flow-types] [data-tile-detail]')->text());
         self::assertSame('/flow?services%5B0%5D=orders', $crawler->filter('[data-hub-graph] a')->attr('href'));
+        self::assertCount(1, $crawler->filter('[data-hub-graph] a.btn'));
         self::assertSame('/services/orders/configuration', $crawler->filter('[data-hub-setup-tile] a')->attr('href'));
         self::assertSame('over the database', $crawler->filter('[data-hub-transport]')->text());
         self::assertSame('over the database', $this->freshView($client, '/services')->filter('tr[data-service="orders"] [data-transport]')->text());
@@ -133,7 +134,7 @@ final class ServiceHubPageTest extends ReleasingWebTestCase
         $client->request('GET', '/services');
         $this->advanceTimeBy(11);
 
-        $views = ['/services/orders/channels', '/services/orders/configuration', '/services/orders/projections', '/services/orders/gathering', '/dead-letters?service=orders', '/traces?service=orders'];
+        $views = ['/services/orders/channels', '/services/orders/configuration', '/services/orders/projections', '/services/orders/message-groups', '/dead-letters?service=orders', '/traces?service=orders'];
         $saysItShowsTheLastAnswer = [];
         foreach ($views as $view) {
             $saysItShowsTheLastAnswer[$view] = str_contains($client->request('GET', $view)->filter('[data-service-down]')->text(), 'orders is unreachable: this page shows its last answer from');

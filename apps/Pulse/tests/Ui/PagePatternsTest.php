@@ -136,13 +136,14 @@ final class PagePatternsTest extends KernelTestCase
     public function test_one_severity_vocabulary_names_every_status_and_its_meaning(): void
     {
         $titles = [];
-        foreach (['critical', 'warning', 'info', 'ok'] as $status) {
+        foreach (['critical', 'error', 'warning', 'info', 'ok'] as $status) {
             $pill = $this->rendered("{% include '_status.html.twig' with {status: status} %}", ['status' => $status])->filter('[data-status-pill]');
             $titles[$pill->attr('data-status-pill')] = $pill->attr('title');
         }
 
         self::assertSame([
             'critical' => 'Critical: needs action now',
+            'error' => 'Error: failed, handle it',
             'warning' => 'Warning: watch or plan',
             'info' => 'Info: running',
             'ok' => 'OK: nothing to do',
@@ -181,6 +182,7 @@ final class PagePatternsTest extends KernelTestCase
         self::assertSame('orders', $empty->attr('data-no-dead-letters'));
         self::assertSame('orders does not store dead letters.', $empty->filter('.empty-sentence')->text());
         self::assertSame('https://docs.ecotone.tech', $empty->filter('a')->attr('href'));
+        self::assertCount(1, $empty->filter('.empty-action a.btn'));
         self::assertSame('Show how to enable it', $empty->filter('[data-empty-snippet] summary')->text());
         self::assertSame('DbalConfiguration::createWithDefaults()->withDeadLetter(true)', $empty->filter('[data-empty-snippet] code')->text());
     }

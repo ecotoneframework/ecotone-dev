@@ -162,6 +162,16 @@ change its prices and cancel it (behind a confirmation). Each concert has a publ
 counts them. The seat map and the sales ledger are projections. No page needs JavaScript; the seat map reloads itself
 every three seconds.
 
+## Announce a new concert to every customer
+
+Scheduling a concert in ticketing sends its campaign: the storefront splits the announcement into one email per
+registered customer (`#[Splitter]` with a `gatherChannelName`), sends each on `storefront_async`, and once every email
+went out a `#[Gathered]` handler records how many recipients the campaign reached (`concert_campaign.summary`). The
+concerts `demo:seed` creates send none. While the emails wait for `storefront_async`, **Pulse → storefront → Message groups** lists the
+campaign as an open group of the `concert_campaign.finisher` endpoint with its parts recorded; paste the correlation id
+from any of its messages into **Find a group** to go straight to it. Stop the storefront worker to keep the group open
+long enough to look at it.
+
 ## Run a rush
 
 A concert you schedule and put on sale in ticketing has a **Simulate a rush** panel on its storefront page, below

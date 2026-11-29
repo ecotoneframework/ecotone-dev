@@ -11,7 +11,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[AsCommand(name: 'pulse:reply-channels', description: 'Prints, one per line, the reply channel Pulse consumes on every connection')]
+#[AsCommand(name: 'ecotone:pulse:reply-channels', description: 'Prints, one per line, the reply channel Pulse consumes on every connection')]
 final class ListReplyChannelsCommand extends Command
 {
     public function __construct(private readonly PulseSettings $settings)

@@ -20,7 +20,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-#[AsCommand(name: 'pulse:refresh', description: 'Requests a snapshot from every service every PULSE_REFRESH_INTERVAL seconds')]
+#[AsCommand(name: 'ecotone:pulse:refresh', description: 'Requests a snapshot from every service every PULSE_REFRESH_INTERVAL seconds')]
 final class RefreshSnapshotsCommand extends Command implements SignalableCommandInterface
 {
     private bool $stopped = false;

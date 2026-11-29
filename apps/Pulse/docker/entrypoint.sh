@@ -36,7 +36,7 @@ setup_tables() {
 prepare() {
     rm -rf var/cache/*
     php bin/console cache:warmup
-    php bin/console pulse:setup
+    php bin/console ecotone:pulse:setup
     setup_tables
 }
 
@@ -103,7 +103,7 @@ run_pulse() {
     if [ "$stopping" = 1 ]; then
         exit 0
     fi
-    php bin/console pulse:banner >&2
+    php bin/console ecotone:pulse:banner >&2
     if [ "$runtime" = swoole ]; then
         php bin/openswoole-server.php &
     else
@@ -128,10 +128,10 @@ run_pulse() {
         fi
         pids+=($!)
         index=$(( index + 1 ))
-    done < <(php bin/console pulse:reply-channels)
-    keep_running refresh php bin/console pulse:refresh &
+    done < <(php bin/console ecotone:pulse:reply-channels)
+    keep_running refresh php bin/console ecotone:pulse:refresh &
     pids+=($!)
-    php bin/console pulse:doctor >&2 || echo "Pulse: pulse:doctor found problems, see above. Pulse keeps running, because a service that is down is what it exists to show." >&2
+    php bin/console ecotone:pulse:doctor >&2 || echo "Pulse: ecotone:pulse:doctor found problems, see above. Pulse keeps running, because a service that is down is what it exists to show." >&2
     status=0
     wait -n "${pids[@]}" || status=$?
     kill -TERM "${pids[@]}" 2>/dev/null || true

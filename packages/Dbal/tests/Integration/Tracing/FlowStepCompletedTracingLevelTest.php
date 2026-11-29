@@ -42,7 +42,7 @@ final class FlowStepCompletedTracingLevelTest extends DbalMessagingTestCase
             $ecotone = $this->bootstrapFlowTesting(
                 [$users::class],
                 [$users, InMemorySpanRecorder::class => $recorder, DbalConnectionFactory::class => $this->getConnectionFactory()],
-                [FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage(true), TracingConfiguration::createWithDefaults()->withSpanRecorder(InMemorySpanRecorder::class)->withLevel($level)],
+                [FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage(true), TracingConfiguration::createWithDefaults()->withSpanRecorder(InMemorySpanRecorder::class)->withLevel($level)],
                 enabledModules: [ModulePackageList::DBAL_PACKAGE],
                 licenceKey: LicenceTesting::VALID_LICENCE,
             );

@@ -173,9 +173,9 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
         $this->refreshedView($client, '/services');
         $application = new Application($client->getKernel());
 
-        $doctor = new CommandTester($application->find('pulse:doctor'));
+        $doctor = new CommandTester($application->find('ecotone:pulse:doctor'));
         $doctor->execute([]);
-        $banner = new CommandTester($application->find('pulse:banner'));
+        $banner = new CommandTester($application->find('ecotone:pulse:banner'));
         $banner->execute([]);
 
         self::assertStringContainsString('orders advertises tenant_a, tenant_b', $doctor->getDisplay());

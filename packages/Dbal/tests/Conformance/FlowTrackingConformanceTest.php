@@ -330,7 +330,7 @@ final class FlowTrackingConformanceTest extends DbalMessagingTestCase
         self::assertTrue($this->completion($ecotone)->isCompletedFor($trace->traceId));
     }
 
-    public function test_a_consumer_alone_does_not_complete_a_trace_whose_producer_stored_nothing(): void
+    public function test_with_every_flow_tracked_a_consumer_alone_does_not_complete_a_trace_whose_producer_stored_nothing(): void
     {
         $producer = $this->bootstrapFlowTesting(
             classesToResolve: [$this->asynchronousNotifier()::class],
@@ -339,7 +339,14 @@ final class FlowTrackingConformanceTest extends DbalMessagingTestCase
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         )->setupDatabaseTables();
-        $consumer = $this->bootstrap('dbal', [$this->asynchronousNotifier()], [DbalBackedMessageChannelBuilder::create('async_channel')]);
+        $consumer = $this->bootstrapFlowTesting(
+            classesToResolve: [$this->asynchronousNotifier()::class],
+            containerOrAvailableServices: [$this->asynchronousNotifier(), DbalConnectionFactory::class => $this->getConnectionFactory()],
+            extensionObjects: [FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true), DbalBackedMessageChannelBuilder::create('async_channel')],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
+        )->setupDatabaseTables();
         $trace = SpanContext::newTrace();
 
         $producer->publishEventWithRouting('user.registered', '1', metadata: [MessageHeaders::TRACEPARENT => $trace->toTraceparent()]);

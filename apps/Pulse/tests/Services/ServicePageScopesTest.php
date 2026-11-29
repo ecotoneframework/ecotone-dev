@@ -34,7 +34,7 @@ final class ServicePageScopesTest extends ReleasingWebTestCase
 
         $crawler = $this->observeBoard($client, '/services/orders');
 
-        self::assertSame(['queue-critical', 'projection-behind', 'dead-letters'], $crawler->filter('[data-hub-problems] [data-problem]')->each(static fn (Crawler $problem): string => $problem->attr('data-problem')));
+        self::assertSame(['queue-critical', 'dead-letters', 'projection-behind'], $crawler->filter('[data-hub-problems] [data-problem]')->each(static fn (Crawler $problem): string => $problem->attr('data-problem')));
         self::assertSame('3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', $crawler->filter('[data-hub-problems] [data-failure="f-placed"] [data-problem-text]')->text());
         self::assertSame('/dead-letters?service=orders&failureId=f-placed', $crawler->filter('[data-hub-problems] [data-failure="f-placed"] [data-problem-action]')->attr('href'));
         self::assertSame('/dead-letters?service=orders', $crawler->filter('[data-hub-dead-letters] a.tile-link')->attr('href'));
@@ -86,7 +86,7 @@ final class ServicePageScopesTest extends ReleasingWebTestCase
         self::assertSame('/dead-letters?service=orders@tenant_a&failureId=f-placed', $crawler->filter('[data-failure="f-placed"] [data-problem-action]')->attr('href'));
         self::assertSame('/services/orders@tenant_a/projections', $crawler->filter('[data-hub-projections] a.tile-link')->attr('href'));
         self::assertSame('/services/orders/channels?tenant=tenant_a', $crawler->filter('[data-service-tab="channels"]')->attr('href'));
-        self::assertSame(['queue-critical', 'projection-behind', 'dead-letters'], $crawler->filter('[data-hub-problems] [data-problem]')->each(static fn (Crawler $problem): string => $problem->attr('data-problem')));
+        self::assertSame(['queue-critical', 'dead-letters', 'projection-behind'], $crawler->filter('[data-hub-problems] [data-problem]')->each(static fn (Crawler $problem): string => $problem->attr('data-problem')));
         self::assertSame(['Home', 'Services', 'orders', 'tenant_a'], $this->crumbs($crawler));
         self::assertSame('12,400', $client->request('GET', '/services/orders/channels?tenant=tenant_a')->filter('[data-hub-channels] tr[data-channel="invoices"] [data-ready]')->text());
     }

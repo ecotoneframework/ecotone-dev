@@ -232,6 +232,8 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         $crawler = $this->traceView($client, 'ffffffffffffffffffffffffffffffff');
 
         self::assertCount(1, $crawler->filter('[data-no-spans]'));
+        self::assertStringContainsString('started without a traceparent or tracingId header', $crawler->filter('[data-no-spans]')->text());
+        self::assertStringContainsString('withEveryFlowTracked(true)', $crawler->filter('[data-no-spans]')->text());
     }
 
     public function test_a_service_that_does_not_answer_the_trace_query_is_shown_as_not_answering(): void
@@ -446,6 +448,7 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertSame('_blank', $link->attr('target'));
         self::assertSame('noopener', $link->attr('rel'));
         self::assertCount(1, $crawler->filter('a[data-show-on-flow-graph]'));
+        self::assertCount(3, $crawler->filter('[data-trace-related] a.btn'));
     }
 
     public function test_without_pulse_trace_url_the_trace_offers_no_tracing_ui_link(): void

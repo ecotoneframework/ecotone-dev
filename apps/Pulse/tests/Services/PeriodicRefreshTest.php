@@ -212,7 +212,7 @@ final class PeriodicRefreshTest extends ReleasingWebTestCase
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseClient();
 
-        $command = new CommandTester((new Application($client->getKernel()))->find('pulse:refresh'));
+        $command = new CommandTester((new Application($client->getKernel()))->find('ecotone:pulse:refresh'));
         $command->execute(['--ticks' => 1], ['verbosity' => OutputInterface::VERBOSITY_VERBOSE]);
 
         self::assertStringContainsString('asked 2 of 2 services and tenants for a snapshot', $command->getDisplay());
@@ -222,7 +222,7 @@ final class PeriodicRefreshTest extends ReleasingWebTestCase
     private function refreshTick(KernelBrowser $client, int $ticks = 1): void
     {
         $application = new Application($client->getKernel());
-        $command = new CommandTester($application->find('pulse:refresh'));
+        $command = new CommandTester($application->find('ecotone:pulse:refresh'));
         $command->execute(['--ticks' => $ticks]);
         $command->assertCommandIsSuccessful();
     }

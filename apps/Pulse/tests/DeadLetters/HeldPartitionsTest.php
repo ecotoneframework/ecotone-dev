@@ -178,7 +178,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
                 $this->handled[] = $order['orderId'];
             }
         };
-        $orders = $this->serviceWithDeadLetters('orders', additionalHandlers: [$this->shipments], additionalExtensionObjects: $storingTraces ? [FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage(true)] : []);
+        $orders = $this->serviceWithDeadLetters('orders', additionalHandlers: [$this->shipments], additionalExtensionObjects: $storingTraces ? [FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage(true)] : []);
         $this->failOrderOf($orders, 'order.dispatch', 1, 'o-1');
         $this->failOrderOf($orders, 'order.dispatch', 3, 'o-1');
         $this->failOrderOf($orders, 'order.dispatch', 2, 'o-2');

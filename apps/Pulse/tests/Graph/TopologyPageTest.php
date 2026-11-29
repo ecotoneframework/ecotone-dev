@@ -21,7 +21,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertResponseIsSuccessful();
         $route = $crawler->filter('[data-command-route="orders>billing"]');
@@ -36,7 +36,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertTrue(Diagram::fromPage($crawler)->hasEdge('', 'orders', 'commands over channel ' . $this->serviceChannels['billing'], '', 'billing', Diagram::SOLID));
     }
@@ -47,7 +47,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertCount(0, $crawler->filter('[data-mismatch]'));
     }
@@ -58,7 +58,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersWithMismatches(), 'billing' => $this->serviceHandlingCommandX('billing')]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         $mismatches = $crawler->filter('[data-mismatch]')->each(fn ($mismatch) => $mismatch->attr('data-mismatch') . ': ' . $mismatch->filter('[data-problem-text]')->text() . ' | ' . $mismatch->filter('[data-problem-fix]')->text());
         self::assertContains('unconfigured-command-target: orders maps commands for shipping, which is not configured in Pulse. | What to change: Add shipping to PULSE_SERVICES, or remove the command mapping from the Service Map of orders.', $mismatches);
@@ -73,7 +73,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersMappingCommandsTo('a-b', 'a_b', 'end')]);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         $diagram = Diagram::fromPage($crawler);
         self::assertCount(4, $crawler->filter('[data-topology] [data-diagram-node]'));
@@ -93,7 +93,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling()]);
         $this->advanceTimeBy(20);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertStringContainsString('billing', $crawler->filter('[data-notice="incomplete"]')->text());
         self::assertCount(0, $crawler->filter('[data-mismatch="unpublished-subscription"]'));
@@ -107,10 +107,10 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
         $this->advanceTimeBy(70);
-        $client->request('GET', '/topology');
+        $client->request('GET', '/service-map');
         $this->advanceTimeBy(20);
 
-        $crawler = $client->request('GET', '/topology');
+        $crawler = $client->request('GET', '/service-map');
 
         self::assertSame('true', $crawler->filter('[data-command-route="orders>billing"]')->attr('data-stale'));
         self::assertSame('true', $crawler->filter('[data-event-subscription="orders"]')->attr('data-stale'));

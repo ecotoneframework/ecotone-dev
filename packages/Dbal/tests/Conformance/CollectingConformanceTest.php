@@ -667,15 +667,15 @@ final class CollectingConformanceTest extends TestCase
             }
         };
         $ecotone = $this->bootstrap($handler, $durable);
-        $ecotone->sendCommandWithRouting('collect', ['tenant' => 'one']);
+        $ecotone->sendCommandWithRouting('collect', ['tenant' => 'one'], metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-000000000004']);
         $ecotone->run('batches');
         $batch = $ecotone->getGateway(GatheredGroups::class)->listOpenGroups('collect.handler')[0];
         self::assertNull($batch['expectedSize']);
 
         $result = $ecotone->getServiceFromContainer(ConfiguredMessagingSystem::class)->runConsoleCommand('ecotone:gathering:list', ['endpointId' => 'collect.handler']);
-        self::assertSame(['Group id', 'Endpoint id', 'Group key', 'State', 'Expected size', 'Recorded', 'Missing parts', 'Late parts', 'Opened at', 'Deadline', 'Closed at', 'Release reason'], $result->columnHeaders);
+        self::assertSame(['Group id', 'Endpoint id', 'Group key', 'Correlation id', 'State', 'Expected size', 'Recorded', 'Missing parts', 'Late parts', 'Opened at', 'Deadline', 'Closed at', 'Release reason'], $result->columnHeaders);
         self::assertCount(1, $result->rows);
-        self::assertSame([$batch['groupId'], 'collect.handler', 'one', 'open', 'no expected size', 1, '', 0, '2026-01-01T12:00:00+00:00', '2026-01-01T12:00:10+00:00', '', ''], $result->rows[0]);
+        self::assertSame([$batch['groupId'], 'collect.handler', 'one', 'c0ffee00-0000-4000-8000-000000000004', 'open', 'no expected size', 1, '', 0, '2026-01-01T12:00:00+00:00', '2026-01-01T12:00:10+00:00', '', ''], $result->rows[0]);
     }
 
     #[DataProvider('implementations')]
@@ -1349,7 +1349,7 @@ final class CollectingConformanceTest extends TestCase
             }
         };
         $ecotone = $this->bootstrap($handler, $durable);
-        $ecotone->sendCommandWithRouting('collect', 'one');
+        $ecotone->sendCommandWithRouting('collect', 'one', metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-000000000002']);
         $ecotone->run('batches');
         $ecotone->advanceTimeBy(new Duration(seconds: 2));
         $ecotone->sendCommandWithRouting('collect', 'two');
@@ -1369,6 +1369,7 @@ final class CollectingConformanceTest extends TestCase
             'deadline' => 1767268810000,
             'closedAt' => null,
             'releaseReason' => null,
+            'correlationId' => 'c0ffee00-0000-4000-8000-000000000002',
         ];
         self::assertSame($expected, $batch);
         $groups->requestRelease($batch['groupId']);

@@ -51,7 +51,7 @@ final class HomeProblemsTest extends ReleasingWebTestCase
         self::assertSame([['text' => 'invoices: 1 200 ready (warning)', 'href' => '/services/orders/channels', 'severity' => 'warning', 'kind' => 'queue-warning']], $this->problemsOf($crawler, 'orders'));
     }
 
-    public function test_a_failed_projection_is_critical_and_links_to_the_projections_of_the_service(): void
+    public function test_a_failed_projection_is_an_error_and_links_to_the_projections_of_the_service(): void
     {
         $client = $this->boardWith(['orders' => null]);
         $this->boardState['orders']->projections = [$this->projectionReport('orders_projection', eventsBehind: 4, asyncChannel: 'projection_channel')];
@@ -60,7 +60,7 @@ final class HomeProblemsTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client);
 
         $failed = array_values(array_filter($this->problemsOf($crawler, 'orders'), static fn (array $problem): bool => $problem['kind'] === 'projection-failed'));
-        self::assertSame([['text' => 'orders_projection failed: its channel has dead letters', 'href' => '/services/orders/projections#projection-orders-orders_projection', 'severity' => 'critical', 'kind' => 'projection-failed']], $failed);
+        self::assertSame([['text' => 'orders_projection failed: its channel has dead letters', 'href' => '/services/orders/projections#projection-orders-orders_projection', 'severity' => 'error', 'kind' => 'projection-failed']], $failed);
     }
 
     public function test_a_projection_that_stopped_moving_is_a_warning_that_says_for_how_long(): void
@@ -85,7 +85,7 @@ final class HomeProblemsTest extends ReleasingWebTestCase
         self::assertSame([['text' => 'orders_projection behind: 12 events behind', 'href' => '/services/orders/projections#projection-orders-orders_projection', 'severity' => 'warning', 'kind' => 'projection-behind']], $this->problemsOf($crawler, 'orders'));
     }
 
-    public function test_dead_letter_failures_are_a_warning_per_failure_linking_to_that_failure(): void
+    public function test_dead_letter_failures_are_an_error_per_failure_linking_to_that_failure(): void
     {
         $client = $this->boardWith(['orders' => null]);
         $this->boardState['orders']->deadLetters = ['total' => 4, 'groups' => [$this->failureGroup('OrderPlaced', 3, 'f-placed'), $this->failureGroup('OrderCancelled', 1, 'f-cancelled')], 'recent' => []];
@@ -93,12 +93,12 @@ final class HomeProblemsTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client);
 
         self::assertSame([
-            ['text' => '3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', 'href' => '/dead-letters?service=orders&failureId=f-placed', 'severity' => 'warning', 'kind' => 'dead-letters'],
-            ['text' => '1 OrderCancelled message failed after its retries and is kept until you replay or delete it.', 'href' => '/dead-letters?service=orders&failureId=f-cancelled', 'severity' => 'warning', 'kind' => 'dead-letters'],
+            ['text' => '3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', 'href' => '/dead-letters?service=orders&failureId=f-placed', 'severity' => 'error', 'kind' => 'dead-letters'],
+            ['text' => '1 OrderCancelled message failed after its retries and is kept until you replay or delete it.', 'href' => '/dead-letters?service=orders&failureId=f-cancelled', 'severity' => 'error', 'kind' => 'dead-letters'],
         ], $this->problemsOf($crawler, 'orders'));
     }
 
-    public function test_dead_letters_that_grew_since_the_previous_snapshot_are_critical(): void
+    public function test_dead_letters_that_grew_since_the_previous_snapshot_are_an_error_not_critical(): void
     {
         $client = $this->boardWith(['orders' => null]);
         $this->boardState['orders']->deadLetters = ['total' => 2, 'groups' => [$this->failureGroup('OrderPlaced', 2)], 'recent' => []];
@@ -109,10 +109,10 @@ final class HomeProblemsTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/');
 
         $growing = array_values(array_filter($this->problemsOf($crawler, 'orders'), static fn (array $problem): bool => $problem['kind'] === 'dead-letters-growing'));
-        self::assertSame([['text' => 'Dead letters growing: 3 new since the last snapshot', 'href' => '/dead-letters?service=orders', 'severity' => 'critical', 'kind' => 'dead-letters-growing']], $growing);
+        self::assertSame([['text' => 'Dead letters growing: 3 new since the last snapshot', 'href' => '/dead-letters?service=orders', 'severity' => 'error', 'kind' => 'dead-letters-growing']], $growing);
     }
 
-    public function test_dead_letters_that_did_not_grow_are_not_critical(): void
+    public function test_dead_letters_that_did_not_grow_are_an_error_too(): void
     {
         $client = $this->boardWith(['orders' => null]);
         $this->boardState['orders']->deadLetters = ['total' => 2, 'groups' => [$this->failureGroup('OrderPlaced', 2)], 'recent' => []];
@@ -120,7 +120,7 @@ final class HomeProblemsTest extends ReleasingWebTestCase
 
         $crawler = $this->observeBoard($client);
 
-        self::assertSame(['warning'], array_column($this->problemsOf($crawler, 'orders'), 'severity'));
+        self::assertSame(['error'], array_column($this->problemsOf($crawler, 'orders'), 'severity'));
     }
 
     public function test_a_service_on_an_older_ecotone_version_than_another_is_a_warning(): void
@@ -195,8 +195,8 @@ final class HomeProblemsTest extends ReleasingWebTestCase
 
         self::assertSame([
             ['text' => 'invoices: 12 400 ready (critical)', 'href' => '/services/orders/channels?tenant=tenant_a', 'severity' => 'critical', 'kind' => 'queue-critical'],
+            ['text' => '3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', 'href' => '/dead-letters?service=orders@tenant_a&failureId=f-placed', 'severity' => 'error', 'kind' => 'dead-letters'],
             ['text' => 'totals behind: 2 events behind', 'href' => '/services/orders@tenant_a/projections#projection-orders@tenant_a-totals', 'severity' => 'warning', 'kind' => 'projection-behind'],
-            ['text' => '3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', 'href' => '/dead-letters?service=orders@tenant_a&failureId=f-placed', 'severity' => 'warning', 'kind' => 'dead-letters'],
         ], $this->problemsOf($crawler, 'orders@tenant_a'));
         self::assertSame([], $this->problemsOf($crawler, 'orders@tenant_b'));
     }

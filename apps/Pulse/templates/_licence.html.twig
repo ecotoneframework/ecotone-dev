@@ -1,2 +1,3 @@
 {% set licence = snapshot.overview.licence|default({}) %}
-{% if licence.testing|default(false) %}<span data-licence="testing">Testing licence</span>{% elseif licence.expiresAt|default(null) %}<span data-licence="expires">{{ licence.expiresAt|date('Y-m-d') }}</span>{% else %}<span data-licence="unknown">unknown</span>{% endif %}
+{% set expiry = licence_expiry(snapshot) %}
+{% if licence.testing|default(false) %}<span data-licence="testing">Testing licence</span>{% elseif licence.expiresAt|default(null) %}<span data-licence="expires" data-licence-status="{{ expiry ? expiry.status.value : 'ok' }}"{% if expiry and expiry.status.value != 'ok' %} class="licence-expiry sev-{{ expiry.status.value }}" title="{{ expiry.sentence }}"{% endif %}>{{ licence.expiresAt|date('Y-m-d') }}</span>{% else %}<span data-licence="unknown">unknown</span>{% endif %}

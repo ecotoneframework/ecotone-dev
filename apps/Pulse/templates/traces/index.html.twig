@@ -66,7 +66,7 @@
         {% endif %}
     {% endif %}
 
-    {% set flowTrackingSnippet = {label: 'Show how to enable flow tracking', code: "#[ServiceContext]\npublic function flowTracking(): FlowTrackingConfiguration\n{\n    return FlowTrackingConfiguration::createWithDefaults();\n}"} %}
+    {% set flowTrackingSnippet = {label: 'Show how to enable flow tracking', code: "#[ServiceContext]\npublic function flowTracking(): FlowTrackingConfiguration\n{\n    return FlowTrackingConfiguration::createWithDefaults();\n    // to record every flow, not only traced ones:\n    // return FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true);\n}"} %}
     {% for service in list.services %}
         <section class="card flow-service sev-{{ service.sectionStatus.value }}" id="service-{{ service.service }}" data-service-section="{{ service.service }}" data-flow-state="{{ service.state }}">
             <div class="service-head">
@@ -77,9 +77,9 @@
             {% if service.state == 'waiting' %}
                 {% include '_empty.html.twig' with {cause: 'waiting', hook: 'no-snapshot', hook_value: service.service, sentence: 'Waiting for ' ~ service.service ~ '’s first answer (' ~ service.status.status.value|replace({'_': ' '}) ~ '). Its flow types appear once it answers Pulse.', action: {label: 'Diagnose ' ~ service.name, href: path('service_hub', {service: service.name})}} only %}
             {% elseif service.state == 'not-enabled' %}
-                {% include '_empty.html.twig' with {cause: 'not-enabled', hook: 'tracing-disabled', hook_value: service.service, sentence: service.service ~ ' does not record traces: flow tracking is not enabled in it. Return FlowTrackingConfiguration::createWithDefaults() from a #[ServiceContext] method of the service to record each flow.', snippet: flowTrackingSnippet} only %}
+                {% include '_empty.html.twig' with {cause: 'not-enabled', hook: 'tracing-disabled', hook_value: service.service, sentence: service.service ~ ' does not record traces: flow tracking is not enabled in it. Ecotone has built-in tracing that records each flow step by step in the service’s own database, with no collector to run. Return FlowTrackingConfiguration::createWithDefaults() from a #[ServiceContext] method of the service: it records every flow that arrives with a traceparent or tracingId header, and withEveryFlowTracked(true) records every flow.', snippet: flowTrackingSnippet} only %}
             {% elseif service.state == 'nothing-yet' %}
-                {% include '_empty.html.twig' with {cause: 'nothing-yet', hook: 'no-flow-types', hook_value: service.service, sentence: 'Flow tracking is on in ' ~ service.service ~ ', but no flow has been tracked yet. A flow type appears after the first message is handled there.', action: {label: 'See which messages ' ~ service.name ~ ' handles', href: path('catalogue')}} only %}
+                {% include '_empty.html.twig' with {cause: 'nothing-yet', hook: 'no-flow-types', hook_value: service.service, sentence: 'Flow tracking is on in ' ~ service.service ~ ', but no flow has been tracked yet. By default it records the flows that arrive with a traceparent or tracingId header; withEveryFlowTracked(true) on its FlowTrackingConfiguration records every flow. A flow type appears after the first such message is handled there.', action: {label: 'See which messages ' ~ service.name ~ ' handles', href: path('catalogue')}} only %}
             {% else %}
                 {{ page.table(service.service, service.shown, 'Most urgent flow types of ' ~ service.service) }}
                 {% if service.more %}

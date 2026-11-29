@@ -123,7 +123,7 @@ final readonly class DeadLetterList
         $statuses = [];
         foreach ($sections as $section) {
             $statuses[] = match ($section['state']) {
-                self::STATE_FAILURES, self::STATE_FILTERED_OUT => $section['status']->deadLettersGrewBy > 0 ? Status::Critical : Status::Warning,
+                self::STATE_FAILURES, self::STATE_FILTERED_OUT => Status::Error,
                 self::STATE_WAITING => Status::Unknown,
                 default => Status::Ok,
             };

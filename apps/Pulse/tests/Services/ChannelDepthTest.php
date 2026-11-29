@@ -137,7 +137,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
             'PULSE_QUEUE_WARNING' => 'orders:invoices=500,*=1000',
             'PULSE_QUEUE_CRITICAL' => '8000',
         ]);
-        $command = new CommandTester((new Application(self::bootKernel()))->find('pulse:doctor'));
+        $command = new CommandTester((new Application(self::bootKernel()))->find('ecotone:pulse:doctor'));
         $command->execute(['--format' => 'json']);
 
         $checks = [];

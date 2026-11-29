@@ -9,6 +9,7 @@ use App\Home\Severity;
 enum Status: string
 {
     case Critical = 'critical';
+    case Error = 'error';
     case Warning = 'warning';
     case Info = 'info';
     case Ok = 'ok';
@@ -41,6 +42,7 @@ enum Status: string
     {
         return match ($this) {
             self::Critical => 'Critical',
+            self::Error => 'Error',
             self::Warning => 'Warning',
             self::Info => 'Info',
             self::Ok => 'OK',
@@ -52,6 +54,7 @@ enum Status: string
     {
         return match ($this) {
             self::Critical => 'needs action now',
+            self::Error => 'failed, handle it',
             self::Warning => 'watch or plan',
             self::Info => 'running',
             self::Ok => 'nothing to do',
@@ -62,7 +65,8 @@ enum Status: string
     public function weight(): int
     {
         return match ($this) {
-            self::Critical => 4,
+            self::Critical => 5,
+            self::Error => 4,
             self::Warning => 3,
             self::Unknown => 2,
             self::Info => 1,

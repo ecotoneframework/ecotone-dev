@@ -516,3 +516,5 @@ button.link{background:none;border:0;padding:0;color:var(--accent);font:inherit;
 .group-cell{font-weight:normal;min-width:18ch}
 .graph-view,[data-focus]{scroll-margin-top:72px}
 [data-confirm-selection]{padding-left:1.2em}
+.dl-slip h2{font-size:1.05rem;margin:0 0 .5rem}.dl-slip h2 .summary-state{font-weight:400}
+.slip-steps{list-style:none;padding:0;margin:0 0 .5rem;display:flex;flex-direction:column;gap:.3rem}

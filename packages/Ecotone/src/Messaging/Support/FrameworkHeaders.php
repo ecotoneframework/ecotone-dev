@@ -158,6 +158,7 @@ final class FrameworkHeaders
             MessageHeaders::CONTENT_ENCODING,
             MessageHeaders::TIMESTAMP,
             MessageHeaders::ROUTING_SLIP,
+            MessageHeaders::ORCHESTRATOR_SLIP_STEPS,
             MessageHeaders::REPLY_CHANNEL,
             MessageHeaders::ERROR_CHANNEL,
             MessageHeaders::SEQUENCE_NUMBER,

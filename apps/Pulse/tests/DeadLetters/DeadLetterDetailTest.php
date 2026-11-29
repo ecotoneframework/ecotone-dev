@@ -6,7 +6,12 @@ namespace App\Tests\DeadLetters;
 
 use App\Tests\Support\DeadLetterServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Orchestrator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -34,6 +39,71 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertStringContainsString('application/', $detail->filter('[data-detail="contentType"]')->text());
         self::assertSame('pulse_dead_letter_work', $detail->filter('[data-detail="channel"]')->text());
         self::assertCount(1, $detail->filter('main'));
+    }
+
+    public function test_a_failed_message_of_an_orchestrator_shows_its_routing_slip_with_the_steps_done_the_step_it_stopped_at_and_the_steps_still_to_run(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->setUpPulseDatabase($client->getKernel());
+        $issuance = new class () {
+            #[CommandHandler('tickets.issue', outputChannelName: 'ticket.issuance')]
+            public function issue(array $order): array
+            {
+                return $order;
+            }
+
+            #[Orchestrator(inputChannelName: 'ticket.issuance', endpointId: 'ticket_issuance')]
+            public function slipFor(array $order): array
+            {
+                return ['ticket.allocate', 'ticket.render', 'ticket.register', 'ticket.announce'];
+            }
+
+            #[InternalHandler('ticket.allocate')]
+            public function allocate(array $order): array
+            {
+                return $order;
+            }
+
+            #[Asynchronous('pulse_dead_letter_work')]
+            #[InternalHandler('ticket.render', endpointId: 'ticket.rendering')]
+            public function render(array $order): array
+            {
+                throw new RuntimeException('render failed');
+            }
+
+            #[InternalHandler('ticket.register')]
+            public function register(array $order): array
+            {
+                return $order;
+            }
+
+            #[InternalHandler('ticket.announce')]
+            public function announce(array $order): void
+            {
+            }
+        };
+        $this->failOrder(service: $this->serviceWithDeadLetters('orders', additionalHandlers: [$issuance]), routingKey: 'tickets.issue', orderId: 7);
+
+        $detail = $this->detailOfTheOnlyDeadLetter($client);
+
+        $slip = $detail->filter('[data-routing-slip]');
+        self::assertSame(
+            [['done', 'ticket.allocate'], ['stopped', 'ticket.render'], ['remaining', 'ticket.register'], ['remaining', 'ticket.announce']],
+            $slip->filter('[data-slip-step]')->each(static fn (Crawler $step): array => [$step->attr('data-slip-step'), $step->filter('code')->text()]),
+        );
+        self::assertSame('Step 2 of 4 · 1 done, stopped at ticket.render, 2 still to run', $slip->filter('[data-slip-summary]')->text());
+        self::assertStringContainsString('Replay runs ticket.render again and then the steps still to run; the steps done are not run again.', $slip->text());
+    }
+
+    public function test_a_failed_message_that_follows_no_routing_slip_shows_none(): void
+    {
+        $client = $this->pulseWithOneFailure();
+
+        $detail = $this->detailOfTheOnlyDeadLetter($client);
+
+        self::assertCount(0, $detail->filter('[data-routing-slip]'));
     }
 
     public function test_an_unknown_dead_letter_is_not_found(): void

@@ -50,6 +50,20 @@
         </dl>
     </section>
 
+    {% set slip = entry.routingSlip ?? null %}
+    {% if slip %}
+        {% set slipSteps = slip.done|length + 1 + slip.remaining|length %}
+        <section class="card dl-slip" aria-labelledby="dl-slip-title" data-routing-slip>
+            <h2 id="dl-slip-title">Routing slip <span class="summary-state" data-slip-summary>Step {{ slip.done|length + 1 }} of {{ slipSteps }} · {{ slip.done|length }} done, stopped at {{ slip.stoppedAt }}, {{ slip.remaining|length }} still to run</span></h2>
+            <ol class="slip-steps">
+                {% for step in slip.done %}<li data-slip-step="done"><span class="pill ok">done</span> <code>{{ step }}</code></li>{% endfor %}
+                <li data-slip-step="stopped"><span class="pill bad">stopped here</span> <code>{{ slip.stoppedAt }}</code></li>
+                {% for step in slip.remaining %}<li data-slip-step="remaining"><span class="pill off">still to run</span> <code>{{ step }}</code></li>{% endfor %}
+            </ol>
+            <p class="muted">An orchestrator gave this message the steps to go through, one channel after another. Replay runs {{ slip.stoppedAt }} again and then the steps still to run; the steps done are not run again.</p>
+        </section>
+    {% endif %}
+
     <section class="dl-actions" aria-labelledby="dl-actions-title" data-detail-action-groups>
         <h2 id="dl-actions-title">What you can do</h2>
         <section class="dl-action-group" data-resolve aria-labelledby="dl-resolve">

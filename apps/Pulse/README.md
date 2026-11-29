@@ -462,6 +462,9 @@ accounted and missing part numbers, the deadline, state and retained late-arriva
 so Pulse says **Release requested** and shows the group state from the service snapshots; discard closes it without invoking
 that handler. Closed groups have no action controls. If the service refuses an action, for example because
 retention cleanup removed a group after the page loaded, the page shows the service's explanation.
+**Find a group** (`?find=`) keeps the groups whose correlation id, group id, group key or endpoint id contains what you
+type, ignoring case. The correlation id is the one of the message that opened the group, so the correlation id from a log
+line or a failed message leads to the group its flow is waiting on.
 
 ## Development
 

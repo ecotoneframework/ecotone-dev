@@ -4337,6 +4337,8 @@ Run the gathered handler's consumer to process empty splits and release requests
 Groups are listed by the gathered handler's `endpointId`, which must be explicit and stable:
 `GatheredGroups::listOpenGroups(endpointId)` / `listClosedGroups(endpointId)` and
 `ecotone:gathering:list <endpointId> [--closed]`, the same listing as collected batches.
+Each listed group carries the `correlationId` of the message that opened it, so a group can be found from a log line
+or a failed message of its flow.
 `GatheredGroups::requestRelease(groupId)` queues a manual release and returns no value; the group stays open
 until its gathered handler's consumer processes the trigger. Console and Pulse show `release requested`.
 A release or discard asked by Pulse is answered with the `gathering` section, marked `partial: true`.

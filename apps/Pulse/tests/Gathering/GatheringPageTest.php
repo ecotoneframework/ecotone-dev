@@ -119,6 +119,48 @@ final class GatheringPageTest extends ReleasingWebTestCase
         self::assertStringNotContainsString('No gathered groups or collected batches reported.', $crawler->text());
     }
 
+    public function test_a_group_is_found_by_the_correlation_id_of_the_message_that_opened_it(): void
+    {
+        $client = $this->pulseWithGathering();
+        $this->orders->sendCommandWithRouting('split', [10, 20], metadata: ['correlationId' => '7d4e5a50-2b1f-4a0e-9f63-0c1d2e3f4a5b']);
+        $this->orders->sendCommandWithRouting('split', [30, 40], metadata: ['correlationId' => '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d']);
+        $wanted = array_values(array_filter($this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary'), static fn (array $group): bool => $group['correlationId'] === '7d4e5a50-2b1f-4a0e-9f63-0c1d2e3f4a5b'))[0]['groupId'];
+        $this->observe($client);
+
+        $crawler = $client->request('GET', '/services/orders/message-groups?find=7d4e5a50-2b1f-4a0e-9f63-0c1d2e3f4a5b');
+
+        self::assertSame([$wanted], $crawler->filter('[data-gathering-group]')->each(static fn (Crawler $row): string => (string) $row->attr('data-gathering-group')));
+        self::assertSame('7d4e5a50-2b1f-4a0e-9f63-0c1d2e3f4a5b', $crawler->filter('[data-gathering-group] [data-group-correlation-id]')->text());
+        self::assertSame('7d4e5a50-2b1f-4a0e-9f63-0c1d2e3f4a5b', $crawler->filter('form[data-group-find] input[name="find"]')->attr('value'));
+    }
+
+    public function test_a_group_is_found_by_part_of_its_group_id(): void
+    {
+        $client = $this->pulseWithGathering();
+        $this->orders->sendCommandWithRouting('split', [10, 20]);
+        $this->orders->sendCommandWithRouting('split', [30, 40]);
+        $groupId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary')[0]['groupId'];
+        $this->observe($client);
+
+        $crawler = $client->request('GET', '/services/orders/message-groups?find=' . strtoupper(substr($groupId, 0, 16)));
+
+        self::assertSame([$groupId], $crawler->filter('[data-gathering-group]')->each(static fn (Crawler $row): string => (string) $row->attr('data-gathering-group')));
+    }
+
+    public function test_a_lookup_that_matches_no_group_says_what_it_searched(): void
+    {
+        $client = $this->pulseWithGathering();
+        $this->orders->sendCommandWithRouting('split', [10, 20]);
+        $this->observe($client);
+
+        $crawler = $client->request('GET', '/services/orders/message-groups?find=no-such-correlation-id');
+
+        self::assertCount(0, $crawler->filter('[data-gathering-group]'));
+        self::assertStringContainsString('No message group of orders matches "no-such-correlation-id"', $crawler->filter('[data-group-find-none]')->text());
+        self::assertStringContainsString('correlation id', $crawler->filter('[data-group-find-none]')->text());
+        self::assertSame('/services/orders/message-groups', $crawler->filter('[data-group-find-none] a')->attr('href'));
+    }
+
     public function test_page_shows_open_group_progress_and_operations(): void
     {
         $client = $this->pulseWithGathering();

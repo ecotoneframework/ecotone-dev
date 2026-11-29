@@ -14,7 +14,7 @@ use Ecotone\Messaging\Channel\ChannelConsumedOneMessageAtATime;
 use Ecotone\Messaging\Channel\FinalFailureStrategyChannelBuilder;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
-use Ecotone\Messaging\Channel\TransportNamedMessageChannelBuilder;
+use Ecotone\Messaging\Channel\TransportTypedMessageChannelBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Config;
 /**
  * licence Apache-2.0
  */
-final class LaravelQueueMessageChannelBuilder implements MessageChannelWithSerializationBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportNamedMessageChannelBuilder
+final class LaravelQueueMessageChannelBuilder implements MessageChannelWithSerializationBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportTypedMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
     {
@@ -67,7 +67,7 @@ final class LaravelQueueMessageChannelBuilder implements MessageChannelWithSeria
         return $this->queueName;
     }
 
-    public function transport(): string
+    public function transportType(): string
     {
         return 'laravel_queue';
     }

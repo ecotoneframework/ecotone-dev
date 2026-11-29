@@ -71,7 +71,7 @@ class DbalBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder imple
         return self::create($channelName, $this->connectionReferenceName);
     }
 
-    public function transport(): string
+    public function transportType(): string
     {
         return 'dbal';
     }

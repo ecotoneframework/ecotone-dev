@@ -11,7 +11,7 @@ use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
  *
  * @internal
  */
-interface TransportNamedMessageChannelBuilder extends MessageChannelBuilder
+interface TransportTypedMessageChannelBuilder extends MessageChannelBuilder
 {
-    public function transport(): string;
+    public function transportType(): string;
 }

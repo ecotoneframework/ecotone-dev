@@ -8,7 +8,7 @@ use Ecotone\Amqp\AmqpOutboundChannelAdapterBuilder;
 use Ecotone\Amqp\AmqpStreamInboundChannelAdapterBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Enqueue\EnqueueMessageChannelBuilder;
-use Ecotone\Messaging\Channel\TransportNamedMessageChannelBuilder;
+use Ecotone\Messaging\Channel\TransportTypedMessageChannelBuilder;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -16,7 +16,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
  *
  * Use requires an Ecotone Enterprise licence (see LICENSE-ENTERPRISE; trial: https://ecotone.tech/pricing).
  */
-class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements TransportNamedMessageChannelBuilder
+class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements TransportTypedMessageChannelBuilder
 {
     private string $channelName;
     public readonly string $messageGroupId;
@@ -87,7 +87,7 @@ class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements T
         return $this->channelName;
     }
 
-    public function transport(): string
+    public function transportType(): string
     {
         return 'amqp_stream';
     }

@@ -10,7 +10,7 @@ use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Channel\ChannelConsumedOneMessageAtATime;
 use Ecotone\Messaging\Channel\FinalFailureStrategyChannelBuilder;
-use Ecotone\Messaging\Channel\TransportNamedMessageChannelBuilder;
+use Ecotone\Messaging\Channel\TransportTypedMessageChannelBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
@@ -26,7 +26,7 @@ use Ecotone\SymfonyBundle\Messenger\SymfonyMessengerMessageChannel;
 /**
  * licence Apache-2.0
  */
-final class SymfonyMessengerMessageChannelBuilder implements MessageChannelBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportNamedMessageChannelBuilder
+final class SymfonyMessengerMessageChannelBuilder implements MessageChannelBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportTypedMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
     {
@@ -61,7 +61,7 @@ final class SymfonyMessengerMessageChannelBuilder implements MessageChannelBuild
         return $this->transportName;
     }
 
-    public function transport(): string
+    public function transportType(): string
     {
         return 'symfony_messenger';
     }

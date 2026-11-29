@@ -11,7 +11,7 @@ use Ecotone\Messaging\Config\Container\Definition;
  *
  * @internal
  */
-interface DepthProbedMessageChannelBuilder extends TransportNamedMessageChannelBuilder
+interface DepthProbedMessageChannelBuilder extends TransportTypedMessageChannelBuilder
 {
     public function depthProbeGroup(): string;
 

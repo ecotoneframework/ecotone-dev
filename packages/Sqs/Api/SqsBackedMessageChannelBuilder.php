@@ -73,7 +73,7 @@ final class SqsBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder 
         return $this->getSqsOutboundChannelAdapter()->isBatchPublishingEnabled();
     }
 
-    public function transport(): string
+    public function transportType(): string
     {
         return 'sqs';
     }

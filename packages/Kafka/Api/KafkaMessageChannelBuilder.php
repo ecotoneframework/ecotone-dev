@@ -170,7 +170,7 @@ final class KafkaMessageChannelBuilder implements MessageChannelWithSerializatio
         return $this;
     }
 
-    public function transport(): string
+    public function transportType(): string
     {
         return 'kafka';
     }

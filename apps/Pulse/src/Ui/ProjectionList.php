@@ -51,7 +51,7 @@ final readonly class ProjectionList
         return [...$this->attention, ...$this->quiet];
     }
 
-    public function operationWaitingInGatheringOf(ProjectionStatus $projection): ?string
+    public function operationWaitingInMessageGroupOf(ProjectionStatus $projection): ?string
     {
         $gathering = $this->snapshot->snapshot['gathering'] ?? null;
         foreach (is_array($gathering) ? $gathering['groups'] ?? [] : [] as $group) {

@@ -64,7 +64,7 @@ final class NavigationTest extends ReleasingWebTestCase
         self::assertSame('event', $kinds->filter('[aria-current="page"]')->attr('data-nav-kind'));
     }
 
-    public function test_the_sidebar_keeps_the_service_scope_between_catalogue_flow_graph_and_topology(): void
+    public function test_the_sidebar_keeps_the_service_scope_between_catalogue_flow_graph_and_service_map(): void
     {
         $client = $this->pulseClient();
         [$orders] = $this->countingService('orders', json_encode([

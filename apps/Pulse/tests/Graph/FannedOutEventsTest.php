@@ -28,7 +28,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
         }
     }
 
-    public function test_topology_diagram_draws_the_services_the_event_reaches(): void
+    public function test_the_service_map_diagram_draws_the_services_the_event_reaches(): void
     {
         $diagram = $this->diagramWithFanOut('/service-map');
 
@@ -37,7 +37,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
         }
     }
 
-    public function test_topology_draws_the_event_edge_to_a_subscriber_that_sent_no_flow_graph(): void
+    public function test_the_service_map_draws_the_event_edge_to_a_subscriber_that_sent_no_flow_graph(): void
     {
         $this->configurePulseWithServices('orders', 'shipping');
         $client = $this->pulseWebClient();

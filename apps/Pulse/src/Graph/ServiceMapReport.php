@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Graph;
 
-final readonly class TopologyReport
+final readonly class ServiceMapReport
 {
     /**
      * @param list<array{from: string, to: string, channel: string, stale: bool}> $commandRoutes

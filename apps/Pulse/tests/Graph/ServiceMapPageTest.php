@@ -11,11 +11,11 @@ use App\Tests\Support\ReleasingWebTestCase;
 /**
  * @internal
  */
-final class TopologyPageTest extends ReleasingWebTestCase
+final class ServiceMapPageTest extends ReleasingWebTestCase
 {
     use DistributedServicesTrait;
 
-    public function test_topology_shows_which_service_sends_commands_to_which_over_which_channel(): void
+    public function test_the_service_map_shows_which_service_sends_commands_to_which_over_which_channel(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
@@ -41,7 +41,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         self::assertTrue(Diagram::fromPage($crawler)->hasEdge('', 'orders', 'commands over channel ' . $this->serviceChannels['billing'], '', 'billing', Diagram::SOLID));
     }
 
-    public function test_a_consistent_topology_has_no_mismatches(): void
+    public function test_a_consistent_service_map_has_no_mismatches(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
@@ -52,7 +52,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-mismatch]'));
     }
 
-    public function test_topology_lists_every_kind_of_mismatch(): void
+    public function test_the_service_map_lists_every_kind_of_mismatch(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
@@ -67,7 +67,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         self::assertContains('unpublished-subscription: orders subscribes to refund.*, but no service publishes an event matching it. | What to change: Publish it with DistributedBus::publishEvent(), or remove refund.* from withEventMapping().', $mismatches);
     }
 
-    public function test_topology_diagram_keeps_services_with_similar_or_reserved_names_apart(): void
+    public function test_the_service_map_diagram_keeps_services_with_similar_or_reserved_names_apart(): void
     {
         $this->configurePulseWithServices('orders', 'a-b', 'a_b', 'end');
         $client = $this->pulseWebClient();
@@ -76,7 +76,7 @@ final class TopologyPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/service-map');
 
         $diagram = Diagram::fromPage($crawler);
-        self::assertCount(4, $crawler->filter('[data-topology] [data-diagram-node]'));
+        self::assertCount(4, $crawler->filter('[data-service-map] [data-diagram-node]'));
         self::assertCount(4, $diagram->nodes);
         self::assertEqualsCanonicalizing(['orders', 'a-b', 'a_b', 'end'], array_column($diagram->nodes, 'name'));
         self::assertSame(array_keys($diagram->nodes), preg_grep('/^t\d+$/', array_keys($diagram->nodes)));

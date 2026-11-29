@@ -13,7 +13,7 @@
 
     {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, checked: summary.checked, incomplete: report.incompleteBecause} only %}
         {% block meta %}
-            {% if checked %}<p class="verdict-meta" data-topology-checked>Each kind of {% include '_concept.html.twig' with {term: 'mismatch', text: 'mismatch'} only %} was checked: every command sent over the Distributed Bus has a route to a service that answers Pulse, every published event has a subscriber, and every subscription has a publisher.</p>{% endif %}
+            {% if checked %}<p class="verdict-meta" data-service-map-checked>Each kind of {% include '_concept.html.twig' with {term: 'mismatch', text: 'mismatch'} only %} was checked: every command sent over the Distributed Bus has a route to a service that answers Pulse, every published event has a subscriber, and every subscription has a publisher.</p>{% endif %}
             {% if incomplete %}<p class="verdict-meta" data-notice="incomplete">Incomplete: {{ incomplete|join(', ') }} not answering, so published events and subscriptions cannot be compared yet.</p>{% endif %}
         {% endblock %}
     {% endembed %}
@@ -21,13 +21,13 @@
     {% include 'graph/_notices.html.twig' with {notices: notices} only %}
 
     {% if problems %}
-        <div class="topology-mismatches" data-topology-mismatches>
+        <div class="service-map-mismatches" data-service-map-mismatches>
             {% for problem in problems|slice(0, 3) %}
                 <div data-mismatch="{{ problem.kind }}">{% include '_problem.html.twig' with problem only %}</div>
             {% endfor %}
             {% if problems|length > 3 %}
                 {% set more = problems|length - 3 %}
-                <details class="flow-more-findings" data-topology-more-mismatches data-disclosure="topology.more-mismatches">
+                <details class="flow-more-findings" data-service-map-more-mismatches data-disclosure="service-map.more-mismatches">
                     <summary>{{ more }} more {{ more == 1 ? 'mismatch' : 'mismatches' }}</summary>
                     {% for problem in problems|slice(3) %}
                         <div data-mismatch="{{ problem.kind }}">{% include '_problem.html.twig' with problem only %}</div>
@@ -38,7 +38,7 @@
     {% endif %}
 
     {% if summary.hasRoutes %}
-        <p class="flow-reading" data-topology-reading>
+        <p class="flow-reading" data-service-map-reading>
             The Service Map is the routing configuration of the Distributed Bus: each service's {% include '_concept.html.twig' with {term: 'service-map', text: 'Service Map'} only %} tells the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} over which channel to send commands to another service, and to which channels to send the events it publishes.
             Pulse knows which service is behind a channel from that service's {% include '_concept.html.twig' with {term: 'request-channel', text: 'request channel'} only %} in PULSE_SERVICES.
             The <a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Flow graph</a> instead draws the messages the handlers send.
@@ -59,12 +59,12 @@
         {% endif %}
     {% else %}
         {% if report.hasConnections %}
-            {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'topology', label: 'Service map'} only %}
-            <p class="muted" data-topology-legend>A solid arrow is a command route, a dashed arrow an event subscription; each is labelled with the channel the commands go over, or the routing keys the events must match.</p>
+            {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'service-map', label: 'Service map'} only %}
+            <p class="muted" data-service-map-legend>A solid arrow is a command route, a dashed arrow an event subscription; each is labelled with the channel the commands go over, or the routing keys the events must match.</p>
         {% endif %}
 
         {% set staleCommands = summary.commandRoutes|filter(route => route.stale)|length > 0 %}
-        {% embed '_section.html.twig' with {key: 'topology.command-routes', title: 'Command routes', summary: summary.commandSection.summary, status: summary.commandSection.status, concept: staleCommands ? 'stale' : null, routes: summary.commandRoutes} only %}
+        {% embed '_section.html.twig' with {key: 'service-map.command-routes', title: 'Command routes', summary: summary.commandSection.summary, status: summary.commandSection.status, concept: staleCommands ? 'stale' : null, routes: summary.commandRoutes} only %}
             {% block body %}
                 <ul>
                     {% for route in routes %}
@@ -77,7 +77,7 @@
         {% endembed %}
 
         {% set staleEvents = summary.eventRoutes|filter(route => route.stale)|length > 0 %}
-        {% embed '_section.html.twig' with {key: 'topology.event-routes', title: 'Event subscriptions', summary: summary.eventSection.summary, status: summary.eventSection.status, concept: staleEvents ? 'stale' : null, routes: summary.eventRoutes} only %}
+        {% embed '_section.html.twig' with {key: 'service-map.event-routes', title: 'Event subscriptions', summary: summary.eventSection.summary, status: summary.eventSection.status, concept: staleEvents ? 'stale' : null, routes: summary.eventRoutes} only %}
             {% block body %}
                 <ul>
                     {% for route in routes %}

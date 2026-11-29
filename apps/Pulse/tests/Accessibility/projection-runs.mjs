@@ -48,7 +48,7 @@ const visit = async (url) => {
     }
 };
 const projectionsPage = `${pulse}/services/ticketing/projections`;
-const gatheringPage = `${pulse}/services/ticketing/message-groups`;
+const messageGroupsPage = `${pulse}/services/ticketing/message-groups`;
 const row = (projection) => page.locator(`tr[data-projection="${projection}"]`).first();
 const latestOperation = () => page.locator('[data-recent-rebuilds] tr[data-rebuild]').first();
 const text = async (locator) => (await locator.count()) === 0 ? '' : (await locator.first().textContent()).replace(/\s+/g, ' ').trim();
@@ -245,9 +245,9 @@ try {
     runBatches(doneBeforeDiscard);
     drainBatchCompletions();
     await observe(async () => (await rowBatches(ledger)) === `${doneBeforeDiscard} of ${batches} batches`, 'the batches of the rebuild to discard');
-    const openRun = () => page.locator('tr[data-gathering-group]').filter({has: page.locator('[data-group-endpoint]', {hasText: `${ledger}.rebuild`})}).filter({has: page.locator('[data-group-state]', {hasText: 'open'})});
+    const openRun = () => page.locator('tr[data-message-group]').filter({has: page.locator('[data-group-endpoint]', {hasText: `${ledger}.rebuild`})}).filter({has: page.locator('[data-group-state]', {hasText: 'open'})});
     for (let attempt = 0; attempt < 30; attempt++) {
-        await visit(gatheringPage);
+        await visit(messageGroupsPage);
         if ((await openRun().count()) === 1 && (await text(openRun().locator('[data-group-recorded]'))) === String(doneBeforeDiscard)) {
             break;
         }

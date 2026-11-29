@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Ui;
 
 use App\Graph\Mismatch;
-use App\Graph\TopologyReport;
+use App\Graph\ServiceMapReport;
 
-final readonly class TopologySummary
+final readonly class ServiceMapSummary
 {
     private const SEVERITY_BY_KIND = [
         'unmapped-command-target' => Status::Critical,
@@ -42,7 +42,7 @@ final readonly class TopologySummary
     /**
      * @param list<array{kind: string, message: string}> $notices
      */
-    public static function of(TopologyReport $report, bool $anyServiceAnswered, array $notices): self
+    public static function of(ServiceMapReport $report, bool $anyServiceAnswered, array $notices): self
     {
         $problems = array_map(static fn (Mismatch $mismatch): array => [
             'kind' => $mismatch->kind,

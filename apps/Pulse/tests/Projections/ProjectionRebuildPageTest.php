@@ -140,7 +140,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         self::assertCount(0, $page->filter('[data-notice-error]'));
         self::assertStringContainsString('Rebuild of totals requested', $page->filter('[data-notice]')->text());
         self::assertStringContainsString('It starts when a consumer of rebuild_channel takes its first batch', $page->filter('[data-notice]')->text());
-        self::assertSame('/services/orders/message-groups', $page->filter('[data-notice] a[data-notice-gathering]')->attr('href'));
+        self::assertSame('/services/orders/message-groups', $page->filter('[data-notice] a[data-notice-message-group]')->attr('href'));
     }
 
     public function test_a_requested_rebuild_shows_in_its_projection_row_until_the_service_records_it(): void
@@ -173,11 +173,11 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         self::assertSame('done', $page->filter('tr[data-projection="totals"] [data-rebuild-state]')->attr('data-rebuild-state'));
     }
 
-    public function test_every_rebuild_whose_batches_wait_in_an_open_gathering_group_shows_in_its_row(): void
+    public function test_every_rebuild_whose_batches_wait_in_an_open_message_group_shows_in_its_row(): void
     {
         $client = $this->pulseWithOrders();
         $this->orders->projections = [$this->projection('totals'), $this->projection('per_ticket'), $this->projection('summary')];
-        $this->orders->gatheringGroups = [
+        $this->orders->messageGroups = [
             ['groupId' => 'one', 'endpointId' => 'totals.rebuild', 'state' => 'open'],
             ['groupId' => 'two', 'endpointId' => 'per_ticket.rebuild', 'state' => 'open'],
             ['groupId' => 'three', 'endpointId' => 'summary.rebuild', 'state' => 'released'],
@@ -846,7 +846,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
             public array $trackings = [];
             public array $rebuildRequests = [];
             public array $actionRequests = [];
-            public array $gatheringGroups = [];
+            public array $messageGroups = [];
             public ?string $trackingsSince = null;
             public ?string $trackingsRefusal = null;
 
@@ -899,7 +899,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
                     'channels' => [],
                     'deadLetters' => ['total' => 0, 'groups' => [], 'recent' => []],
                     'projections' => $this->projections,
-                    ...($this->gatheringGroups === [] ? [] : ['gathering' => ['groups' => $this->gatheringGroups]]),
+                    ...($this->messageGroups === [] ? [] : ['gathering' => ['groups' => $this->messageGroups]]),
                 ], JSON_THROW_ON_ERROR);
             }
         };

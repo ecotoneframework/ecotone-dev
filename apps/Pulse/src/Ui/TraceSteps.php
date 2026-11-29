@@ -19,7 +19,21 @@ final readonly class TraceSteps
         public int $totalMicro,
         public string $duration,
         public ?string $longestWait,
+        public int $stepsInTrace,
     ) {
+    }
+
+    public function accounting(bool $numberedOnTheGraph): string
+    {
+        $listed = count($this->steps);
+        $trace = sprintf('Trace: %d steps = %d listed here + %d send and receive steps that went well, left out.', $this->stepsInTrace, $listed, $this->stepsInTrace - $listed);
+        if (! $numberedOnTheGraph) {
+            return $trace;
+        }
+        $onNodes = array_filter(array_column($this->steps, 'step'));
+        $numbered = count(array_unique($onNodes));
+
+        return sprintf('%s Graph: %d numbered nodes = %d listed − %d on a node already numbered − %d with no node on the graph.', $trace, $numbered, $listed, count($onNodes) - $numbered, $listed - count($onNodes));
     }
 
     public static function of(CrossServiceTrace $trace, TraceHighlight $highlight, Diagram $diagram): self
@@ -50,6 +64,12 @@ final readonly class TraceSteps
         }
         $longestWait = $trace->rows === [] ? 0 : max(array_column($trace->rows, 'waitMicro'));
 
-        return new self($steps, $trace->totalMicro, $trace->durationLabel, $longestWait > 0 ? TraceHighlight::milliseconds($longestWait) : null);
+        return new self(
+            steps: $steps,
+            totalMicro: $trace->totalMicro,
+            duration: $trace->durationLabel,
+            longestWait: $longestWait > 0 ? TraceHighlight::milliseconds($longestWait) : null,
+            stepsInTrace: count($trace->rows),
+        );
     }
 }

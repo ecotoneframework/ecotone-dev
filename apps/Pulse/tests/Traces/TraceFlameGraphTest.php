@@ -42,6 +42,37 @@ final class TraceFlameGraphTest extends ReleasingWebTestCase
         self::assertMatchesRegularExpression('/^\d+(\.\d+)? (ms|s)$/', $crawler->filter('[data-flame-tick]')->last()->text());
     }
 
+    public function test_a_name_that_does_not_fit_its_bar_is_written_beside_the_bar_on_the_same_lane(): void
+    {
+        $client = $this->pulseWithAllServices();
+
+        $crawler = $this->traceView($client, self::INVOICED);
+
+        $beside = $crawler->filter('[data-flame-span][data-label-beside]');
+        self::assertGreaterThan(0, $beside->count());
+        $beside->each(static function (Crawler $bar) use ($crawler): void {
+            $label = $crawler->filter('[data-flame-label][data-for="' . $bar->attr('data-index') . '"]');
+            self::assertCount(1, $label);
+            self::assertSame($bar->attr('data-name'), $label->text());
+            self::assertSame($bar->attr('data-lane'), $label->attr('data-lane'));
+            self::assertContains($label->attr('data-side'), ['after', 'before']);
+        });
+        self::assertSame($beside->count(), $crawler->filter('[data-flame-label]')->count());
+    }
+
+    public function test_a_name_that_fits_its_bar_stays_inside_it(): void
+    {
+        $client = $this->pulseWithAllServices();
+
+        $crawler = $this->traceView($client, self::PENDING);
+
+        $widths = $crawler->filter('[data-flame-span]')->each(fn (Crawler $bar): float => $this->percentOf($bar, 'width'));
+        $widest = $crawler->filter('[data-flame-span]')->eq((int) array_search(max($widths), $widths, true));
+        self::assertGreaterThan(50, max($widths));
+        self::assertNull($widest->attr('data-label-beside'));
+        self::assertCount(0, $crawler->filter('[data-flame-label][data-for="' . $widest->attr('data-index') . '"]'));
+    }
+
     public function test_a_step_is_drawn_on_a_lane_below_its_parent_even_when_the_parent_is_in_another_service(): void
     {
         $client = $this->pulseWithAllServices();

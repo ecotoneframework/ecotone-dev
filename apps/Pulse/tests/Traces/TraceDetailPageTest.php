@@ -422,7 +422,9 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         $list = $crawler->filter('details[data-list-view]');
         self::assertCount(1, $list);
         self::assertNull($list->attr('open'));
-        self::assertMatchesRegularExpression('/\d+ steps · 1 failed/', $list->filter('summary')->text());
+        $steps = $list->filter('table.waterfall tr[data-span]')->count();
+        $sendAndReceive = $list->filter('table.waterfall tr[data-span][data-boilerplate]')->count();
+        self::assertSame(sprintf('%d steps · %d of them send and receive steps that went well · 1 failed', $steps, $sendAndReceive), $list->filter('summary [data-summary-state]')->text());
         self::assertCount(1, $list->filter('table.waterfall'));
         self::assertCount(0, $crawler->filter('details details'));
     }

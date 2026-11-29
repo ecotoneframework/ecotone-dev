@@ -139,7 +139,8 @@
                                     {% set row = bar.row %}
                                     {% set label = row.service ~ ': ' ~ row.name ~ ', ' ~ row.offsetLabel ~ ', ' ~ row.durationLabel ~ ', ' ~ row.status %}
                                     {% if row.waitMicro > 0 %}<span class="flame-wait" data-flame-wait data-for="{{ bar.index }}" data-lane="{{ bar.lane }}" data-offset="{{ row.offsetMicro - row.waitMicro }}" data-duration="{{ row.waitMicro }}" title="queue wait {{ row.queueWaitLabel }}" style="--lane: {{ bar.lane }}; left: {{ bar.waitLeft }}%; width: {{ bar.waitWidth }}%"></span>{% endif %}
-                                    <a class="flame-bar svc-{{ row.serviceIndex % 8 }}{{ row.failed or row.failedWithin ? ' failed' : (row.pending ? ' pending' : '') }}" href="#span-{{ bar.index }}" data-flame-span data-index="{{ bar.index }}" data-lane="{{ bar.lane }}" data-service="{{ row.service }}" data-name="{{ row.name }}" data-service-colour="svc-{{ row.serviceIndex % 8 }}" data-offset="{{ row.offsetMicro }}" data-duration="{{ row.durationMicro }}"{% if row.hop %} data-hop{% endif %}{% if row.failed %} data-failed{% endif %}{% if row.failedWithin %} data-failed-within{% endif %}{% if row.pending %} data-pending{% endif %} title="{{ label }}" aria-label="{{ label }}" style="--lane: {{ bar.lane }}; left: {{ bar.left }}%; width: {{ bar.width }}%"><span>{{ row.name }}</span></a>
+                                    <a class="flame-bar svc-{{ row.serviceIndex % 8 }}{{ row.failed or row.failedWithin ? ' failed' : (row.pending ? ' pending' : '') }}" href="#span-{{ bar.index }}" data-flame-span data-index="{{ bar.index }}" data-lane="{{ bar.lane }}" data-service="{{ row.service }}" data-name="{{ row.name }}" data-service-colour="svc-{{ row.serviceIndex % 8 }}" data-offset="{{ row.offsetMicro }}" data-duration="{{ row.durationMicro }}"{% if row.hop %} data-hop{% endif %}{% if row.failed %} data-failed{% endif %}{% if row.failedWithin %} data-failed-within{% endif %}{% if row.pending %} data-pending{% endif %}{% if bar.labelSide %} data-label-beside{% endif %} title="{{ label }}" aria-label="{{ label }}" style="--lane: {{ bar.lane }}; left: {{ bar.left }}%; width: {{ bar.width }}%"><span>{{ row.name }}</span></a>
+                                    {% if bar.labelSide %}<span class="flame-label" data-flame-label data-for="{{ bar.index }}" data-lane="{{ bar.lane }}" data-side="{{ bar.labelSide }}" aria-hidden="true" style="--lane: {{ bar.lane }}; {{ bar.labelSide == 'after' ? 'left' : 'right' }}: {{ bar.labelAt }}%">{{ row.name }}</span>{% endif %}
                                 {% endfor %}
                             </div>
                         </div>
@@ -196,7 +197,7 @@
             </div>
         </section>
 
-        {% embed '_section.html.twig' with {key: 'trace.step-list', id: 'step-list', hook: 'list-view', title: 'Step list', summary: trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ ' · ' ~ trace.failedCount ~ ' failed', status: trace.failedCount ? 'error' : 'ok', open: false, trace: trace} only %}
+        {% embed '_section.html.twig' with {key: 'trace.step-list', id: 'step-list', hook: 'list-view', title: 'Step list', summary: trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ ' · ' ~ (trace.rows|filter(row => row.boilerplate)|length) ~ ' of them send and receive steps that went well · ' ~ trace.failedCount ~ ' failed', status: trace.failedCount ? 'error' : 'ok', open: false, trace: trace} only %}
             {% block body %}
                 {% set total = max(1, trace.totalMicro) %}
                 <p class="step-list-tools"><label><input type="checkbox" data-more-columns> Show kind and start time (UTC)</label></p>

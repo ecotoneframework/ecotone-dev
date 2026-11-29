@@ -230,16 +230,44 @@ final class OnDemandFlowTrackingTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
-    public function test_by_default_a_consumer_does_not_start_a_flow_for_a_traceparent_its_producer_did_not_track(string $implementation): void
+    public function test_by_default_a_consumer_starts_a_flow_for_a_traceparent_that_arrives_from_outside_ecotone_tracing(string $implementation): void
     {
         $channel = SimpleMessageChannelBuilder::createQueueChannel('async_channel');
         $producer = EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: [$this->asynchronousOrders()], extensionObjects: [$channel]);
         [$consumer, $steps] = $this->bootstrapConsumer(implementation: $implementation, flowTracking: FlowTrackingConfiguration::createWithDefaults(), channel: $channel);
+        $trace = SpanContext::newTrace();
 
-        $producer->sendCommandWithRouting('order.place', '1', metadata: [MessageHeaders::TRACEPARENT => SpanContext::newTrace()->toTraceparent()]);
+        $producer->sendCommandWithRouting('order.place', '1', metadata: [MessageHeaders::TRACEPARENT => $trace->toTraceparent()]);
+        $consumer->run('async_channel', ExecutionPollingMetadata::createWithTestingSetup());
+
+        self::assertContains('receive async_channel', $steps->names);
+        self::assertTrue($this->tracingGateway($consumer)->isCompletedFor($trace->traceId, 'order.placing'));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_by_default_a_consumer_does_not_start_a_flow_for_a_message_its_tracking_producer_was_not_asked_to_trace(string $implementation): void
+    {
+        $channel = SimpleMessageChannelBuilder::createQueueChannel('async_channel');
+        [$producer] = $this->bootstrapConsumer(implementation: $implementation, flowTracking: FlowTrackingConfiguration::createWithDefaults(), channel: $channel);
+        [$consumer, $steps] = $this->bootstrapConsumer(implementation: $implementation, flowTracking: FlowTrackingConfiguration::createWithDefaults(), channel: $channel);
+
+        $producer->sendCommandWithRouting('order.place', '1');
         $consumer->run('async_channel', ExecutionPollingMetadata::createWithTestingSetup());
 
         self::assertSame([], $steps->names);
+    }
+
+    #[DataProvider('implementations')]
+    public function test_with_every_flow_tracked_a_consumer_starts_a_flow_for_a_message_its_tracking_producer_was_not_asked_to_trace(string $implementation): void
+    {
+        $channel = SimpleMessageChannelBuilder::createQueueChannel('async_channel');
+        [$producer] = $this->bootstrapConsumer(implementation: $implementation, flowTracking: FlowTrackingConfiguration::createWithDefaults(), channel: $channel);
+        [$consumer, $steps] = $this->bootstrapConsumer(implementation: $implementation, flowTracking: FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true), channel: $channel);
+
+        $producer->sendCommandWithRouting('order.place', '1');
+        $consumer->run('async_channel', ExecutionPollingMetadata::createWithTestingSetup());
+
+        self::assertContains('receive async_channel', $steps->names);
     }
 
     #[DataProvider('implementations')]

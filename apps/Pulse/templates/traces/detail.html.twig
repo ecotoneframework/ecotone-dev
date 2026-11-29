@@ -57,7 +57,7 @@
 
     {% if trace.isEmpty %}
         {% if not waiting %}
-            {% include '_empty.html.twig' with {cause: 'nothing-yet', hook: 'no-spans', sentence: 'No service stored a step of this trace id. It may be older than the retention of the services, mistyped, from a service that does not track flows, or from a flow started without a traceparent or tracingId header, which flow tracking records only with withEveryFlowTracked(true).', action: {label: 'Search another trace id', href: path('traces')}} only %}
+            {% include '_empty.html.twig' with {cause: 'nothing-yet', hook: 'no-spans', sentence: 'No service stored a step of this trace id. It may be older than the retention of the services, mistyped, from a service that does not track flows, or from a flow started without a traceparent or tracingId header, which flow tracking records only with withEveryFlowTracked(true): a consumer does not start a flow for a message another Ecotone service sent without being asked to trace.', action: {label: 'Search another trace id', href: path('traces')}} only %}
         {% endif %}
     {% else %}
         {% set wait = detail.longestWait %}

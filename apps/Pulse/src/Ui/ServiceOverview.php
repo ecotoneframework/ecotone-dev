@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ui;
 
 use App\Home\Problem;
+use App\Home\Severity;
 use App\Home\Tile;
 use App\Projection\ProjectionOverview;
 use App\Settings\PulseSettings;
@@ -327,7 +328,18 @@ final readonly class ServiceOverview
             default => ['Open', $problem->href, null],
         };
 
-        return new ProblemCard($problem->severity, $problem->kind, [['text' => $problem->text]], [...$this->whereOf($scope), ...($problem->subject === null ? [] : [['label' => $problem->subject]])], null, $label, $href, $concept, null, $this->lastAnswerOf($scope, $problem));
+        return new ProblemCard(
+            severity: $problem->severity,
+            kind: $problem->kind,
+            text: [['text' => $problem->text]],
+            where: [...$this->whereOf($scope), ...($problem->subject === null ? [] : [['label' => $problem->subject]])],
+            evidence: null,
+            actionLabel: $label,
+            actionHref: $href,
+            concept: $concept,
+            failureId: null,
+            lastAnswer: $this->lastAnswerOf($scope, $problem),
+        );
     }
 
     private function deadLetterCard(ServiceSnapshot $scope, Problem $problem): ProblemCard
@@ -372,6 +384,38 @@ final readonly class ServiceOverview
             concept: 'dead-letter',
             failureId: $problem->subject,
             lastAnswer: $this->lastAnswerOf($scope, $problem),
+        );
+    }
+
+    /**
+     * @param list<ProblemCard> $cards
+     * @return list<ProblemCard>
+     */
+    public function withChannelFoundAgain(array $cards, ServiceSnapshot $service): array
+    {
+        $found = array_map(static fn (ProblemCard $card): ProblemCard => $card->kind !== 'channel-missing' ? $card : new ProblemCard(
+            severity: Severity::Warning,
+            kind: $card->kind,
+            text: [['text' => sprintf('Request channel "%s" was missing when Pulse last asked; it exists again', $service->channel)]],
+            where: $card->where,
+            evidence: 'The checks under Diagnose find the channel on the broker now. The status changes once the service answers the next request.',
+            actionLabel: $card->actionLabel,
+            actionHref: $card->actionHref,
+            concept: $card->concept,
+            failureId: null,
+            lastAnswer: null,
+        ), $cards);
+        usort($found, static fn (ProblemCard $first, ProblemCard $second): int => $second->severity->weight() <=> $first->severity->weight());
+
+        return $found;
+    }
+
+    public function channelFoundAgainVerdict(ServiceSnapshot $service): Verdict
+    {
+        return new Verdict(
+            status: Status::Warning,
+            sentence: sprintf('The request channel %s of %s was missing when Pulse last asked and exists again; Pulse asks %s again within %d s.', $service->channel, $service->service, $service->service, $this->settings->refreshIntervalSeconds),
+            allClear: false,
         );
     }
 

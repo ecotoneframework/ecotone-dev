@@ -46,17 +46,25 @@ final class ServiceHubController extends AbstractController
         $tiles = $this->board->tiles($focus === null ? $context['tenantRows'] : [$focus], $this->snapshots->scopes());
         $cards = $this->overview->problemCards($tiles);
         $summaryTiles = $this->overview->tiles($snapshot, $focus, $context['channels'], $context['perTenantChannels']);
+        $diagnosis = $failing ? $this->checksOf($snapshot->service) : ['checks' => [], 'skipped' => false];
+        $channelFoundAgain = $snapshot->status === ServiceStatus::ChannelMissing && $diagnosis['checks'] !== [] && array_filter($diagnosis['checks'], static fn (DoctorCheck $check): bool => in_array($check->status, ['warn', 'fail'], true)) === [];
+        if ($channelFoundAgain) {
+            $cards = $this->overview->withChannelFoundAgain($cards, $snapshot);
+        }
 
         return $this->render('services/hub.html.twig', [
             ...$context,
-            'verdict' => $this->overview->verdict($snapshot, $focus, $cards, $summaryTiles, $context['channels'], $context['tenantRows']),
+            'verdict' => $channelFoundAgain
+                ? $this->overview->channelFoundAgainVerdict($snapshot)
+                : $this->overview->verdict($snapshot, $focus, $cards, $summaryTiles, $context['channels'], $context['tenantRows']),
+            'channelFoundAgain' => $channelFoundAgain,
             'problems' => $cards,
             'problemsShown' => ServiceOverview::PROBLEMS_SHOWN,
             'summaryTiles' => $summaryTiles,
             'channelsSummary' => $this->overview->channelsSummary($context['channels']),
             'channelsStatus' => ChannelDepth::statusOf($context['channels'])->value,
             'failing' => $failing,
-            'diagnosis' => $failing ? $this->checksOf($snapshot->service) : ['checks' => [], 'skipped' => false],
+            'diagnosis' => $diagnosis,
             'snippets' => $failing ? $this->snippets->for($snapshot->service) : [],
             'servicesEntry' => $this->snippets->pulseServicesEntry($snapshot->service),
         ]);

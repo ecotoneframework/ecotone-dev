@@ -18,19 +18,18 @@
     {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [], route: 'service_hub', tabs: tabs, current: 'overview', failureCount: failureCount} only %}
 
     <div data-hub-health data-hub-problems>
-        {% embed '_verdict.html.twig' with {status: verdict.status, sentence: verdict.sentence, allClear: verdict.allClear, service: service} only %}
+        {% embed '_verdict.html.twig' with {status: verdict.status, sentence: verdict.sentence, allClear: verdict.allClear, service: service, channelFoundAgain: channelFoundAgain} only %}
             {% block sentence %}{% if allClear %}<span data-all-clear>All clear</span>{{ sentence|slice(9) }}{% else %}{{ sentence }}{% endif %}{% endblock %}
             {% block meta %}
                 <p class="verdict-meta" data-verdict-meta>
-                    <span data-hub-status="{{ service.status.value }}">{{ service.status.value == 'channel_missing' ? 'Channel missing' : service.status.name }}</span>
+                    <span data-hub-status="{{ service.status.value }}">{{ service.status.value == 'channel_missing' ? (channelFoundAgain ? 'Channel was missing' : 'Channel missing') : service.status.name }}</span>
                     · {% if service.hasSnapshot %}<span title="{{ service.lastSeenAt|date('Y-m-d H:i:s T') }}">last answer {{ service.ageSeconds }} s ago</span>{% else %}no answer yet{% endif %} {% include '_concept.html.twig' with {term: 'snapshot'} only %}
                     {% set transport = pulse.transportOf(service.service) %}{% if transport %}· <span data-hub-transport>{{ transport }}</span> {% endif %}
                     {% if service.hasSnapshot %}· <span data-hub-versions>Ecotone {{ service.ecotoneVersion ?? 'unknown' }} · PHP {{ service.snapshot.overview.phpVersion|default('unknown') }} · {{ service.snapshot.overview.framework|default('unknown framework') }} · {% if not service.snapshot.overview.licence.testing|default(false) %}licence expires {% endif %}{% include '_licence.html.twig' with {snapshot: service.snapshot} only %}</span>{% endif %}
                 </p>
             {% endblock %}
         {% endembed %}
-        {% set channelBackNow = failing and service.status.value == 'channel_missing' and diagnosis.checks is not empty and diagnosis.checks|filter(check => check.status in ['warn', 'fail']) is empty %}
-        {% if service.requestFailure and not channelBackNow %}<p class="drift" data-request-error>{{ service.requestFailure }}</p>{% endif %}
+        {% if service.requestFailure and not channelFoundAgain %}<p class="drift" data-request-error>{{ service.requestFailure }}</p>{% endif %}
         {% set refusing = focus ?? service %}
         {% if refusing.refusalOf('ecotone.pulse.snapshot') %}<p class="drift" role="alert" data-snapshot-refusal>{{ refusing.scope }} refused the snapshot request: {{ refusing.refusalOf('ecotone.pulse.snapshot') }}</p>{% endif %}
         {% if service.replyError %}<p class="drift" data-reply-error>Reply rejected: {{ service.replyError }}</p>{% endif %}

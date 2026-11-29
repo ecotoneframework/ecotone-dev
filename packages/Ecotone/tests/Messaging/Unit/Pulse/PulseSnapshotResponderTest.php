@@ -160,7 +160,7 @@ final class PulseSnapshotResponderTest extends TestCase
         $pulse = $this->pulseReplies();
         $pulseService = $this->pulseService($pulse, $channels);
 
-        $snapshot = $this->snapshotAnsweredTo('{}', $pulseService, $orderService, $pulse);
+        $snapshot = $this->snapshotAnsweredTo(request: '{}', pulseService: $pulseService, orderService: $orderService, pulse: $pulse);
 
         self::assertSame(['order_channel' => 'in_memory', 'orders_a' => 'in_memory', 'orders_b' => 'in_memory', 'orders_dynamic' => null], array_column($snapshot['channels'], 'transport', 'name'));
     }

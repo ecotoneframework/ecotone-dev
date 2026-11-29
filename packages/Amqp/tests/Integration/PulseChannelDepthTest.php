@@ -84,7 +84,7 @@ final class PulseChannelDepthTest extends AmqpMessagingTestCase
         if (! $this->isAmqpLib()) {
             self::markTestSkipped('RabbitMQ Streams channels run on the AMQP lib implementation only.');
         }
-        $this->bootstrap([AmqpStreamChannelBuilder::create('audit_stream', 'first', AmqpLibConnection::class, 'pulse_stream_' . Uuid::v7()->toRfc4122())]);
+        $this->bootstrap([AmqpStreamChannelBuilder::create(channelName: 'audit_stream', startPosition: 'first', amqpConnectionReferenceName: AmqpLibConnection::class, queueName: 'pulse_stream_' . Uuid::v7()->toRfc4122())]);
 
         $stream = $this->channelsByName($this->requestSnapshot())['audit_stream'];
 

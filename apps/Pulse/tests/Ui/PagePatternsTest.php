@@ -182,6 +182,7 @@ final class PagePatternsTest extends KernelTestCase
         self::assertSame('orders', $empty->attr('data-no-dead-letters'));
         self::assertSame('orders does not store dead letters.', $empty->filter('.empty-sentence')->text());
         self::assertSame('https://docs.ecotone.tech', $empty->filter('a')->attr('href'));
+        self::assertCount(1, $empty->filter('.empty-action a.btn'));
         self::assertSame('Show how to enable it', $empty->filter('[data-empty-snippet] summary')->text());
         self::assertSame('DbalConfiguration::createWithDefaults()->withDeadLetter(true)', $empty->filter('[data-empty-snippet] code')->text());
     }

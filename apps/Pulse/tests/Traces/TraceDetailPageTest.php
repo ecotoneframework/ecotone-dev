@@ -448,6 +448,7 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertSame('_blank', $link->attr('target'));
         self::assertSame('noopener', $link->attr('rel'));
         self::assertCount(1, $crawler->filter('a[data-show-on-flow-graph]'));
+        self::assertCount(3, $crawler->filter('[data-trace-related] a.btn'));
     }
 
     public function test_without_pulse_trace_url_the_trace_offers_no_tracing_ui_link(): void

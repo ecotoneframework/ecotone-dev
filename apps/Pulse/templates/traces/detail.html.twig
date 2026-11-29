@@ -73,9 +73,9 @@
     {% endif %}
 
     <p class="trace-related" data-trace-related>
-        <a href="{{ path('flow_graph', {trace: traceId}) }}" data-show-on-flow-graph>Show on flow graph</a>
-        {% if externalTrace %} · <a data-external-trace href="{{ externalTrace }}" target="_blank" rel="noopener">Open in tracing UI</a>{% endif %}
-        {% if root and detail.flowType %} · <a data-flow-type-traces href="{{ path('trace_list', {service: root.key, flowType: detail.flowType}) }}">Other traces of {{ detail.flowType }} in {{ root.service }}</a>{% endif %}
+        <a class="btn btn-sm" href="{{ path('flow_graph', {trace: traceId}) }}" data-show-on-flow-graph>Show on flow graph</a>
+        {% if externalTrace %}<a class="btn btn-sm" data-external-trace href="{{ externalTrace }}" target="_blank" rel="noopener">Open in tracing UI</a>{% endif %}
+        {% if root and detail.flowType %}<a class="btn btn-sm" data-flow-type-traces href="{{ path('trace_list', {service: root.key, flowType: detail.flowType}) }}">Other traces of {{ detail.flowType }} in {{ root.service }}</a>{% endif %}
     </p>
 
     {% if trace.pendingChannels %}

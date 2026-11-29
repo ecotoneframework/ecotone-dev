@@ -97,6 +97,7 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
         }
         self::assertSame('/dead-letters?service=billing', $crawler->filter('[data-service-link="billing"] a[data-dead-letters]')->attr('href'));
         self::assertSame('/traces?service=billing', $crawler->filter('[data-service-link="billing"] a[data-traces]')->attr('href'));
+        self::assertCount(3, $crawler->filter('[data-service-link="billing"] a.btn'));
     }
 
     public function test_the_legend_explains_the_colours_and_arrows(): void

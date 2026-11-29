@@ -99,7 +99,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
 
         $investigate = $detail->filter('[data-detail-action-groups] [data-investigate]');
         self::assertSame('Investigate: what led to it', trim($investigate->filter('h3')->text()));
-        $actions = $investigate->filter('a.btn');
+        $actions = $investigate->filter('a.btn[data-view-trace], a.btn[data-view-graph], a.btn[data-external-trace]');
         self::assertSame(['View trace', 'View on flow graph', 'Open in tracing UI'], $actions->each(static fn ($link): string => $link->text()));
         self::assertSame('/traces/trace/5d7501860754beda3f3d35857d1891d5', $actions->first()->attr('href'));
         self::assertSame('Resolve', trim($detail->filter('[data-detail-action-groups] [data-resolve] h3')->text()));
@@ -266,6 +266,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertCount(1, $related->filter('a[data-view-trace]'));
         self::assertCount(1, $related->filter('a[data-view-graph]'));
         self::assertCount(1, $related->filter('a[data-external-trace]'));
+        self::assertCount(1, $related->filter('a.btn[data-other-failures]'));
         self::assertStringContainsString('trace', $related->filter('p')->first()->text());
     }
 

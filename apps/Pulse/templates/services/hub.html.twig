@@ -124,6 +124,6 @@
             {% endif %}
         </div>
 
-        <p data-hub-graph><a href="{{ path('flow_graph', {services: [service.service]}) }}">See {{ service.service }} on the flow graph</a></p>
+        <p data-hub-graph><a class="btn" href="{{ path('flow_graph', {services: [service.service]}) }}">See {{ service.service }} on the flow graph</a></p>
     {% endif %}
 {% endblock %}

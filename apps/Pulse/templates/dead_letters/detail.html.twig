@@ -85,9 +85,9 @@
             {% else %}
                 <p data-no-trace>This message carries no trace id, so Pulse holds no trace of what happened before it failed. Ecotone records traces when flow tracking (<code>FlowTrackingConfiguration</code>) is on in the service: by default the flows started with a traceparent or tracingId header, and every flow with <code>withEveryFlowTracked(true)</code>.</p>
             {% endif %}
-            <p class="dl-related-links">
-                {% if similar > 0 %}<a data-similar href="{{ path('dead_letters', {service: service, failureId: entry.failureId}) }}">{{ similar }} more with this failure</a> · {% endif %}
-                <a href="{{ path('dead_letters', {service: service}) }}" data-other-failures>All failed messages in {{ service }}</a>
+            <p class="dl-related-links actions">
+                {% if similar > 0 %}<a class="btn" data-similar href="{{ path('dead_letters', {service: service, failureId: entry.failureId}) }}">{{ similar }} more with this failure</a>{% endif %}
+                <a class="btn" href="{{ path('dead_letters', {service: service}) }}" data-other-failures>All failed messages in {{ service }}</a>
             </p>
         </section>
     </section>

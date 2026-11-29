@@ -5,7 +5,7 @@
 # with its volumes when it ends; set SMOKE_KEEP_STACK=1 to leave it running. Every wait is bounded, and all of them
 # together end within SMOKE_BUDGET_SECONDS (780 by default), so a hang fails with its cause and the container logs
 # before the 15-minute job of .github/workflows/demo.yml times out. The rush runs with RUSH_DEADLINE_SECONDS=120 unless
-# it is set.
+# it is set. DEMO_RUNTIME=swoole runs the applications and Pulse on OpenSwoole instead of FrankenPHP.
 set -u
 export RUSH_DEADLINE_SECONDS="${RUSH_DEADLINE_SECONDS:-120}"
 
@@ -63,6 +63,24 @@ doctor_output="$("${compose[@]}" exec -T pulse php bin/console pulse:doctor --fo
 licence_check="$(jq -r '.checks[] | select(.name == "licence") | .status' <<<"$doctor_output" 2>/dev/null)"
 [ "$licence_check" = "ok" ] || fail "a console process started in the pulse container with docker compose exec has no Ecotone licence: pulse:doctor printed $(cut -c1-600 <<<"$doctor_output")"
 step "a console process started in the pulse container gets the licence"
+
+responses="$(mktemp -d)"
+pulse_answers_whole() {
+    local length
+    curl -s -D "$responses/headers" -o "$responses/body" "$pulse$1" || fail "Pulse did not answer $1 on the ${DEMO_RUNTIME:-php} runtime"
+    grep -q '^HTTP/[0-9.]* 200' "$responses/headers" || fail "Pulse answered $1 with $(head -1 "$responses/headers") on the ${DEMO_RUNTIME:-php} runtime"
+    [ -s "$responses/body" ] || fail "Pulse sent $1 with an empty body on the ${DEMO_RUNTIME:-php} runtime"
+    length="$(grep -i '^content-length:' "$responses/headers" | tr -dc '0-9')"
+    if [ -n "$length" ] && [ "$length" != "$(wc -c < "$responses/body")" ]; then
+        fail "Pulse sent $1 with Content-Length $length but $(wc -c < "$responses/body") bytes on the ${DEMO_RUNTIME:-php} runtime"
+    fi
+}
+pulse_answers_whole /services
+pulse_asset="$(grep -oE '/assets/[^"]+\.(css|js)' "$responses/body" | head -1)"
+[ -n "$pulse_asset" ] || fail "Pulse's /services links no /assets file"
+pulse_answers_whole "$pulse_asset"
+rm -rf "$responses"
+step "Pulse sends /services and $pulse_asset whole on the ${DEMO_RUNTIME:-php} runtime"
 
 concert_id=
 concert_on_sale_in_storefront() {

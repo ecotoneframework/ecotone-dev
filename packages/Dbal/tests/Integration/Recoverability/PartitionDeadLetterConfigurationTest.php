@@ -771,7 +771,11 @@ final class PartitionDeadLetterConfigurationTest extends DbalMessagingTestCase
                 $this->projected[] = "{$event->orderId} {$event->change}";
             }
         };
-        $ecotone = $this->bootstrap([$projection::class, $orderChanges::class], [$projection, $orderChanges]);
+        $ecotone = $this->bootstrap(
+            classesToResolve: [$projection::class, $orderChanges::class],
+            services: [$projection, $orderChanges],
+            initialTime: new DateTimeImmutable('2026-11-25 10:00:00 UTC'),
+        );
         $change = static function (string $orderId, string $change) use ($ecotone, $orderChanges): void {
             $orderChanges->changesByOrder[$orderId][] = Event::create(new PartitionedOrderChanged($orderId, $change));
             $ecotone->publishEvent(new PartitionedOrderChanged($orderId, $change), metadata: ['orderId' => $orderId]);
@@ -780,6 +784,7 @@ final class PartitionDeadLetterConfigurationTest extends DbalMessagingTestCase
         $this->consume($ecotone, 'partitionConfiguration.projections');
 
         $projection->refusesLostOrders = false;
+        $ecotone->advanceTimeBy(Duration::seconds(1));
         $change('1', 'found');
         $change('2', 'placed');
         $this->consume($ecotone, 'partitionConfiguration.projections');
@@ -1099,10 +1104,13 @@ final class PartitionDeadLetterConfigurationTest extends DbalMessagingTestCase
      */
     private function held(FlowTestSupport $ecotone): array
     {
-        return array_values(array_filter(
+        $held = array_values(array_filter(
             $ecotone->getGateway(DeadLetterGateway::class)->list(100, 0),
             static fn (ErrorContext $errorContext): bool => $errorContext->partitionKey !== null,
         ));
+        usort($held, static fn (ErrorContext $one, ErrorContext $other): int => $one->partitionPosition <=> $other->partitionPosition);
+
+        return $held;
     }
 
     private function consume(FlowTestSupport $ecotone, string $channel): void

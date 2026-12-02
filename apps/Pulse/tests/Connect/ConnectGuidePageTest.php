@@ -129,6 +129,17 @@ final class ConnectGuidePageTest extends ReleasingWebTestCase
         self::assertStringContainsString('restart Pulse', $crawler->filter('[data-step="pulse-services"]')->text());
     }
 
+    public function test_the_value_to_copy_is_the_whole_pulse_services_with_the_new_service_added_to_the_configured_ones(): void
+    {
+        $client = $this->pulseWith('orders');
+
+        $crawler = $client->request('GET', '/connect?service=shipping');
+
+        $step = $crawler->filter('[data-step="pulse-services"]');
+        self::assertSame('PULSE_SERVICES=orders:' . $this->serviceChannels['orders'] . ',shipping', $step->filter('[data-pulse-services]')->text());
+        self::assertStringContainsString('Set PULSE_SERVICES of Pulse to this value: it is the configured one with shipping added.', $step->text());
+    }
+
     public function test_a_connected_service_is_told_nothing_is_left_to_do(): void
     {
         $client = $this->boardWith(['orders' => null]);

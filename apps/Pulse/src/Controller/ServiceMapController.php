@@ -6,17 +6,17 @@ namespace App\Controller;
 
 use App\Graph\Mismatch;
 use App\Graph\ServiceFlows;
+use App\Graph\ServiceMapReport;
 use App\Graph\ServiceScopeFilter;
-use App\Graph\TopologyReport;
 use App\Settings\PulseSettings;
 use App\Snapshot\Snapshots;
-use App\Ui\TopologySummary;
+use App\Ui\ServiceMapSummary;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-final class TopologyController extends AbstractController
+final class ServiceMapController extends AbstractController
 {
     private const EVENT_MAPPING_DOCS = 'https://docs.ecotone.tech/modelling/microservices-php/distributed-bus/distributed-bus-with-service-map/configuration#register-service-map-for-publishing';
 
@@ -25,14 +25,14 @@ final class TopologyController extends AbstractController
     }
 
     #[Route('/service-map', name: 'service_map', methods: ['GET'])]
-    public function topology(Request $request): Response
+    public function serviceMap(Request $request): Response
     {
         $snapshots = $this->snapshots->viewAndRequestStale();
         $serviceFlows = ServiceFlows::of($snapshots);
         $scope = ServiceScopeFilter::of($serviceFlows->flows, $request->query->getString('service'));
-        $report = TopologyReport::of($serviceFlows, array_keys($this->settings->serviceChannels), $this->settings->serviceName);
+        $report = ServiceMapReport::of($serviceFlows, array_keys($this->settings->serviceChannels), $this->settings->serviceName);
         $report = $scope->isNarrowed() ? $report->narrowedTo($scope) : $report;
-        $summary = TopologySummary::of($report, $serviceFlows->flows !== [], $serviceFlows->notices);
+        $summary = ServiceMapSummary::of($report, $serviceFlows->flows !== [], $serviceFlows->notices);
         $problems = array_map(fn (array $problem): array => [
             'kind' => $problem['kind'],
             'status' => $problem['status'],
@@ -44,7 +44,7 @@ final class TopologyController extends AbstractController
             'action' => $this->actionFor($problem['mismatch']),
         ], $summary->problems);
 
-        return $this->render('graph/topology.html.twig', [
+        return $this->render('graph/service_map.html.twig', [
             'scope' => $scope,
             'report' => $report,
             'summary' => $summary,

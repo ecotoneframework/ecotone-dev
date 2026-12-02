@@ -22,6 +22,7 @@ final readonly class ProblemCard
         public string $actionHref,
         public ?string $concept,
         public ?string $failureId,
+        public ?string $lastAnswer,
     ) {
     }
 }

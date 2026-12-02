@@ -130,7 +130,15 @@ final readonly class FlowGraphSummary
         $counts = $highlight->countsByState();
         $passed = $counts[TraceHighlight::PASSED];
         if ($highlight->status === 'failed') {
-            return [Status::Warning, null, sprintf('%s failed: %s failed and %d passed; the red nodes are where it failed.', $trace, self::counted($counts[TraceHighlight::FAILED], 'node', 'nodes'), $passed)];
+            $pending = $counts[TraceHighlight::PENDING];
+
+            return [Status::Error, null, sprintf(
+                '%s failed: %s failed%s and %d passed; the red nodes are where it failed.',
+                $trace,
+                self::counted($counts[TraceHighlight::FAILED], 'node', 'nodes'),
+                $pending === 0 ? '' : sprintf(', %s to be processed', $pending === 1 ? '1 node waits' : $pending . ' nodes wait'),
+                $passed,
+            )];
         }
         if ($highlight->status === 'pending') {
             return [Status::Info, null, sprintf('%s is still running: %s wait to be processed (amber) and %d passed.', $trace, self::counted($counts[TraceHighlight::PENDING], 'node', 'nodes'), $passed)];
@@ -157,7 +165,7 @@ final readonly class FlowGraphSummary
             $labels = array_map(static fn (FlowNode $node): string => ShortLabel::of($node->label), $nodes);
             $findings[] = [
                 'kind' => 'trace-failed',
-                'status' => Status::Warning,
+                'status' => Status::Error,
                 'text' => count($nodes) === 1
                     ? sprintf('%s failed in %s in this trace.', $labels[0], $flow->name)
                     : sprintf('%d steps failed in %s in this trace: %s.', count($nodes), $flow->name, implode(', ', $labels)),

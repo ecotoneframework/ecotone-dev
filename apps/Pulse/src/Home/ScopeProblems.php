@@ -37,8 +37,8 @@ final readonly class ScopeProblems
     public function of(ServiceSnapshot $scope, ?string $newestVersion): array
     {
         $problems = match ($scope->status) {
-            ServiceStatus::Unreachable => [new Problem(Severity::Critical, 'unreachable', 'Not answering the snapshot request' . ($scope->requestFailure === null ? '' : ': ' . $scope->requestFailure), $this->hub($scope))],
-            ServiceStatus::ChannelMissing => [new Problem(Severity::Critical, 'channel-missing', sprintf('Request channel "%s" does not exist on the broker', $scope->channel), $this->hub($scope))],
+            ServiceStatus::Unreachable => [new Problem(Severity::Critical, 'unreachable', 'Not answering the snapshot request' . ($scope->requestFailure === null ? '' : ': ' . $scope->requestFailure), $this->hub($scope)), ...$this->fromLastAnswer($scope, $newestVersion)],
+            ServiceStatus::ChannelMissing => [new Problem(Severity::Critical, 'channel-missing', sprintf('Request channel "%s" does not exist on the broker', $scope->channel), $this->hub($scope)), ...$this->fromLastAnswer($scope, $newestVersion)],
             ServiceStatus::Waiting => [],
             ServiceStatus::Connected => $scope->hasSnapshot() ? $this->measured($scope, $newestVersion) : [],
         };
@@ -49,6 +49,14 @@ final readonly class ScopeProblems
         usort($problems, static fn (Problem $first, Problem $second): int => $second->severity->weight() <=> $first->severity->weight());
 
         return $problems;
+    }
+
+    /**
+     * @return list<Problem>
+     */
+    private function fromLastAnswer(ServiceSnapshot $scope, ?string $newestVersion): array
+    {
+        return $scope->hasSnapshot() ? array_map(static fn (Problem $problem): Problem => $problem->fromLastAnswer(), $this->measured($scope, $newestVersion)) : [];
     }
 
     /**

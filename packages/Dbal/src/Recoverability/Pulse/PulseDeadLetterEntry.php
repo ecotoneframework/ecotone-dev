@@ -121,7 +121,7 @@ final class PulseDeadLetterEntry
     }
 
     /**
-     * @return array{messageId: string, failureId: string, messageName: string, failedAt: string, exceptionClass: string, exceptionFile: string, exceptionLine: int, exceptionMessage: string, stackTrace: string, payload: string, contentType: string|null, channel: string|null, traceId: string|null, headers: array<string, string>}
+     * @return array{messageId: string, failureId: string, messageName: string, failedAt: string, exceptionClass: string, exceptionFile: string, exceptionLine: int, exceptionMessage: string, stackTrace: string, payload: string, contentType: string|null, channel: string|null, traceId: string|null, headers: array<string, string>, routingSlip: array{done: list<string>, stoppedAt: string, remaining: list<string>}|null}
      */
     public function toArray(): array
     {
@@ -140,7 +140,23 @@ final class PulseDeadLetterEntry
             'channel' => $this->header(MessageHeaders::POLLED_CHANNEL_NAME) ?? $this->header(MessageHeaders::INBOUND_REQUEST_CHANNEL),
             'traceId' => $this->traceId(),
             'headers' => $this->headersWithoutStackTrace(),
+            'routingSlip' => $this->routingSlip(),
         ];
+    }
+
+    /**
+     * @return array{done: list<string>, stoppedAt: string, remaining: list<string>}|null
+     */
+    private function routingSlip(): ?array
+    {
+        $steps = array_values(array_filter(explode(',', $this->header(MessageHeaders::ORCHESTRATOR_SLIP_STEPS) ?? '')));
+        $stillToRun = count(array_filter(explode(',', $this->header(MessageHeaders::ROUTING_SLIP) ?? '')));
+        if ($steps === [] || $stillToRun === 0 || $stillToRun > count($steps)) {
+            return null;
+        }
+        $stoppedAt = count($steps) - $stillToRun;
+
+        return ['done' => array_slice($steps, 0, $stoppedAt), 'stoppedAt' => $steps[$stoppedAt], 'remaining' => array_slice($steps, $stoppedAt + 1)];
     }
 
     /**

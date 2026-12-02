@@ -51,9 +51,50 @@ ready(() => {
         element.style.width = Math.max(minimum, Number(element.dataset.duration) / span * 100) + '%';
     };
 
+    const measure = document.createElement('canvas').getContext('2d');
+    const labelWidth = (bar) => {
+        const style = getComputedStyle(bar);
+        measure.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+        return measure.measureText(bar.dataset.name).width + 18;
+    };
+
+    const placeLabels = () => {
+        lanes.querySelectorAll('[data-flame-label]').forEach((label) => label.remove());
+        const frame = lanes.getBoundingClientRect();
+        const taken = [...bars, ...waits].filter((element) => !element.hidden).map((element) => {
+            const box = element.getBoundingClientRect();
+            return {lane: element.dataset.lane, from: box.left - frame.left, to: box.right - frame.left, owner: element.dataset.for ?? element.dataset.index};
+        });
+        bars.filter((bar) => !bar.hidden).forEach((bar) => {
+            const own = taken.filter((box) => box.owner === bar.dataset.index);
+            const from = Math.min(...own.map((box) => box.from));
+            const to = Math.max(...own.map((box) => box.to));
+            const needed = labelWidth(bar);
+            const others = taken.filter((box) => box.lane === bar.dataset.lane && box.owner !== bar.dataset.index);
+            const freeAfter = Math.min(frame.width, ...others.filter((box) => box.from >= to - 1).map((box) => box.from)) - to;
+            const freeBefore = from - Math.max(0, ...others.filter((box) => box.to <= from + 1).map((box) => box.to));
+            const side = bar.getBoundingClientRect().width >= needed ? null : (freeAfter >= needed ? 'after' : (freeBefore >= needed ? 'before' : null));
+            bar.toggleAttribute('data-label-beside', side !== null);
+            if (side === null) {
+                return;
+            }
+            taken.push({lane: bar.dataset.lane, from: side === 'after' ? to : from - needed, to: side === 'after' ? to + needed : from, owner: 'label'});
+            const label = Object.assign(document.createElement('span'), {className: 'flame-label', textContent: bar.dataset.name});
+            label.dataset.flameLabel = '';
+            label.dataset.for = bar.dataset.index;
+            label.dataset.lane = bar.dataset.lane;
+            label.dataset.side = side;
+            label.setAttribute('aria-hidden', 'true');
+            label.style.setProperty('--lane', bar.dataset.lane);
+            label.style[side === 'after' ? 'left' : 'right'] = (side === 'after' ? to : frame.width - from) + 'px';
+            lanes.append(label);
+        });
+    };
+
     const draw = () => {
         bars.forEach((bar) => place(bar, 0.5));
         waits.forEach((wait) => place(wait, 0));
+        placeLabels();
         const span = view[1] - view[0];
         const step = niceStep(span);
         axis.replaceChildren();
@@ -220,4 +261,5 @@ ready(() => {
     });
     openFromHash();
     draw();
+    window.addEventListener('resize', placeLabels);
 });

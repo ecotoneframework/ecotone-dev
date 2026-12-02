@@ -83,7 +83,7 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
         }
     }
 
-    public function test_the_topology_of_one_service_lists_only_the_routes_that_touch_it(): void
+    public function test_the_service_map_of_one_service_lists_only_the_routes_that_touch_it(): void
     {
         $client = $this->pulseWithOrdersBillingAndShipping();
 
@@ -100,7 +100,7 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
         self::assertSame('/service-map', $orders->filter('[data-show-all-services]')->attr('href'));
     }
 
-    public function test_the_topology_of_one_service_lists_only_the_mismatches_that_concern_it(): void
+    public function test_the_service_map_of_one_service_lists_only_the_mismatches_that_concern_it(): void
     {
         $this->configurePulseWithServices('orders', 'billing', 'shipping');
         $client = $this->pulseWebClient();

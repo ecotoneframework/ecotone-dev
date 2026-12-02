@@ -2924,6 +2924,19 @@ cleanup commands; narrow its pointcut to the commands it is for. A module comman
 command at all is registered with `ConsoleCommandConfiguration::withoutConsoleCommandInterception()`. Drop the
 fourth argument from `prepareConsoleCommandForReference()` calls.
 
+### A message handled by `ecotone:run` keeps its own correlation id and headers
+
+**Before:** `ecotone:run` kept its console command as the propagation context for as long as the consumer ran. Every
+message the consumer handled got the console command's correlation id in place of its own, the console command's id
+as its parent id, and the command's parameters and `--header` values as extra headers
+(`ecotone_console_one_time_command_consumerName` and the like). All messages handled by one consumer process
+therefore shared one correlation id, and so did everything they sent.
+
+**Now:** a consumed message starts its own propagation context, so it keeps the correlation id, parent id and headers
+it was sent with, and the messages its handler sends inherit those. A handler that read a `--header` value of
+`ecotone:run` from the headers of the consumed message no longer finds it there; send the value with the message, or
+read it from the application's configuration.
+
 ### A DBAL channel consumer waits through Ecotone's clock
 
 **Before:** a DBAL channel consumer polling an empty queue slept in real time between its polls, whatever clock the
@@ -3998,7 +4011,7 @@ itself, and a failure of that write is logged, never thrown, because the message
 stays pending, so a retry or a replay that succeeds can still complete it. An instant retry that succeeds records no
 failed step. Notifications are published from memory once the transaction committed, at
 most once: a subscriber that throws does not fail the work that committed, is logged, and is not called again. Each
-notification is delivered in a trace of its own, marked `ecotone=untracked` in the W3C `tracestate`, so whatever a
+notification is delivered in a trace of its own, marked `ecotone=excluded` in the W3C `tracestate`, so whatever a
 subscriber sends, synchronously or through an asynchronous channel, is neither stored nor notified and can never reopen
 the flow it was told about; OpenTelemetry still exports it, as its own trace. A subscriber runs synchronously, as that delivery
 happens; `#[Asynchronous]` on it is refused at bootstrap, so work meant for the background is a command it sends to an
@@ -4010,10 +4023,13 @@ each other, on PostgreSQL, MySQL and MariaDB alike.
 By default only flows sent with a `tracingId` or a `traceparent` are tracked, carrying that choice across channels in
 the W3C `tracestate` as `ecotone=carried` next to any other vendor's entry, so ordinary traffic costs nothing;
 `withEveryFlowTracked(true)` tracks every flow. The header is read where a flow starts: a bus, gateway or Distributed Bus
-call. A consumer continues a flow only when the message carries `ecotone=carried`. A message that arrives with just a
-`traceparent`, from a producer that does not track flows or from an OpenTelemetry-only service, starts no flow there,
-because Ecotone stamps a `traceparent` on the asynchronous messages of untracked flows too. To record those messages,
-send them with a `tracingId` from a service that tracks flows, or use `withEveryFlowTracked(true)` in the consumer. `withRetention()` sets how long `ecotone:tracing:remove-expired-traces` keeps a flow, counted from its
+call. Ecotone stamps a `traceparent` on the outgoing messages of flows nobody asked to track too, and marks them
+`ecotone=untracked`, so a consumer tells its own untracked traffic from a request to trace. A consumer continues a
+flow when the message carries `ecotone=carried`, and starts one when the message carries a `traceparent` with no
+`ecotone=` entry in its `tracestate`: that message comes from outside Ecotone's tracing, from an OpenTelemetry-only
+service or an application without tracing, and its `traceparent` is a request to trace. A message marked
+`ecotone=untracked` starts no flow in a consumer; to record it, send the flow with a `tracingId` or a `traceparent` from
+the service that starts it, or use `withEveryFlowTracked(true)` in the consumer. `withRetention()` sets how long `ecotone:tracing:remove-expired-traces` keeps a flow, counted from its
 first step, seven days by default, completed or not. Nothing runs the command for you: schedule it, from cron or the framework's scheduler, or the tables keep every
 flow. It removes expired flows in batches of 1000, each batch's spans in one short transaction, until
 none is left, so a large backlog never holds one long lock; `withRemovalBatchSize()` changes the size. A multi-tenant application tracks each flow in the database of its tenant, inside the tenant's transaction, so a

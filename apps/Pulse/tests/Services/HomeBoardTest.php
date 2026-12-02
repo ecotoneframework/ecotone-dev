@@ -6,6 +6,7 @@ namespace App\Tests\Services;
 
 use App\Tests\Support\ProblemBoardServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 
 /**
@@ -130,6 +131,36 @@ final class HomeBoardTest extends ReleasingWebTestCase
         self::assertLessThan(strpos($html, 'data-tile='), strpos($html, 'data-verdict='));
     }
 
+    public function test_a_service_that_stopped_answering_keeps_the_problems_of_its_last_answer_in_the_verdict_and_on_its_tile(): void
+    {
+        $client = $this->boardWith(['alpha' => null, 'bravo' => null]);
+        $this->boardState['bravo']->deadLetters = ['total' => 12, 'groups' => [$this->failureGroup('A', 12)], 'recent' => []];
+        $this->observeBoard($client);
+
+        $crawler = $this->boardAfterBravoStoppedAnswering($client);
+
+        self::assertSame('critical', $crawler->filter('[data-verdict]')->attr('data-verdict'));
+        self::assertSame('1 of 2 services needs attention: bravo is not answering and had 1 problem in its last answer.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame(['unreachable', 'dead-letters'], array_column($this->problemsOf($crawler, 'bravo'), 'kind'));
+        self::assertSame('2 problems · 1 critical, 1 error', $crawler->filter('[data-tile="bravo"] [data-summary-state]')->text());
+        self::assertSame('12 failed messages · in 1 failure group', $crawler->filter('[data-tile="bravo"] [data-tile-fact="dead-letters"]')->text());
+    }
+
+    public function test_the_problems_of_a_service_that_stopped_answering_are_marked_as_from_its_last_answer(): void
+    {
+        $client = $this->boardWith(['alpha' => null, 'bravo' => null]);
+        $this->boardState['bravo']->deadLetters = ['total' => 12, 'groups' => [$this->failureGroup('A', 12)], 'recent' => []];
+        $this->observeBoard($client);
+
+        $crawler = $this->boardAfterBravoStoppedAnswering($client);
+
+        $card = $crawler->filter('[data-home-problems] [data-problem="dead-letters"]');
+        self::assertSame('From the last answer of bravo, 30 s ago; it is not answering now.', $card->filter('[data-problem-last-answer]')->text());
+        self::assertCount(0, $crawler->filter('[data-home-problems] [data-problem="unreachable"] [data-problem-last-answer]'));
+        self::assertSame('from the last answer', $crawler->filter('[data-tile="bravo"] [data-problem="dead-letters"] [data-problem-last-answer]')->text());
+        self::assertCount(0, $crawler->filter('[data-tile="bravo"] [data-problem="unreachable"] [data-problem-last-answer]'));
+    }
+
     public function test_an_all_clear_verdict_names_what_it_checked_across_every_service(): void
     {
         $client = $this->boardWith(['alpha' => null, 'bravo' => null]);
@@ -208,5 +239,16 @@ final class HomeBoardTest extends ReleasingWebTestCase
     private function tileOrder(Crawler $crawler): array
     {
         return $crawler->filter('[data-tile]')->each(static fn (Crawler $tile): string => $tile->attr('data-tile'));
+    }
+
+    private function boardAfterBravoStoppedAnswering(KernelBrowser $client): Crawler
+    {
+        $this->advanceTimeBy(20);
+        $client->request('POST', '/refresh');
+        $this->runService($this->boardServices['alpha'], 'alpha');
+        $this->runPulseWorker($client->getKernel());
+        $this->advanceTimeBy(10);
+
+        return $client->request('GET', '/');
     }
 }

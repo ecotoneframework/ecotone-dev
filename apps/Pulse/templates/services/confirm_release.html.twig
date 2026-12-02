@@ -1,0 +1,15 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Confirm release · Ecotone Pulse{% endblock %}
+
+{% block body %}
+    {% include '_breadcrumbs.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Message groups', href: path('service_message_groups', {service: scopeKey})}, {label: 'Confirm release'}]} only %}
+    <h1>Release a message group</h1>
+    <form method="post" action="{{ path('service_message_groups_release', {service: scopeKey, groupId: groupId}) }}" data-confirm-release>
+        <p>This asks {{ scopeKey }} to release {% include 'services/_confirmed_group.html.twig' with {group: group} only %}, before it is complete: its handler runs with only the parts that have arrived by then ({{ group.recorded }} recorded of {{ group.expectedSize ?? 'no expected size' }} now), once a consumer takes the request, and parts that arrive later are only counted. It cannot be undone.</p>
+        <input type="hidden" name="confirm" value="1">
+        {% for requestedGroupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ requestedGroupId }}">{% endfor %}
+        <button type="submit" class="pri">Release the group</button>
+        <a class="btn" href="{{ path('service_message_groups', {service: scopeKey, releaseRequested: releaseRequested}) }}" data-cancel-release>Cancel</a>
+    </form>
+{% endblock %}

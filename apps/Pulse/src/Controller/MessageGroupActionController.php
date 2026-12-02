@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Gathering\GatheringActionRequester;
+use App\MessageGroups\MessageGroupActionRequester;
 use App\Snapshot\ReplyAwaiter;
 use App\Snapshot\ServiceScope;
+use App\Snapshot\Snapshots;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,10 +33,16 @@ use Symfony\Component\Routing\Attribute\Route;
  * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
  *
  */
-final class GatheringActionController extends AbstractController
+final class MessageGroupActionController extends AbstractController
 {
-    public function __construct(private readonly GatheringActionRequester $requester, private readonly ReplyAwaiter $awaiter)
+    public function __construct(private readonly MessageGroupActionRequester $requester, private readonly ReplyAwaiter $awaiter, private readonly Snapshots $snapshots)
     {
+    }
+
+    #[Route('/services/{service}/message-groups/{groupId}/release', name: 'service_message_groups_confirm_release', methods: ['GET'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
+    public function confirmRelease(string $service, string $groupId, Request $request): Response
+    {
+        return $this->confirm(template: 'services/confirm_release.html.twig', service: $service, groupId: $groupId, request: $request);
     }
 
     #[Route('/services/{service}/message-groups/{groupId}/release', name: 'service_message_groups_release', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
@@ -47,9 +54,33 @@ final class GatheringActionController extends AbstractController
     #[Route('/services/{service}/message-groups/{groupId}/discard', name: 'service_message_groups_confirm_discard', methods: ['GET'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]
     public function confirmDiscard(string $service, string $groupId, Request $request): Response
     {
+        return $this->confirm(template: 'services/confirm_discard.html.twig', service: $service, groupId: $groupId, request: $request);
+    }
+
+    private function confirm(string $template, string $service, string $groupId, Request $request): Response
+    {
         $scope = ServiceScope::fromKey($service);
 
-        return $this->render('services/confirm_discard.html.twig', ['service' => $scope->service, 'tenant' => $scope->tenant, 'scopeKey' => $scope->key(), 'groupId' => $groupId, 'releaseRequested' => $this->releaseRequestedOf($request)]);
+        return $this->render($template, ['service' => $scope->service, 'tenant' => $scope->tenant, 'scopeKey' => $scope->key(), 'groupId' => $groupId, 'group' => $this->groupOf($scope, $groupId), 'releaseRequested' => $this->releaseRequestedOf($request)]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function groupOf(ServiceScope $scope, string $groupId): array
+    {
+        foreach ($this->snapshots->scopes() as $snapshot) {
+            if ($snapshot->scope() !== $scope->key()) {
+                continue;
+            }
+            foreach ($snapshot->snapshot['gathering']['groups'] ?? [] as $group) {
+                if (is_array($group) && ($group['groupId'] ?? null) === $groupId) {
+                    return $group;
+                }
+            }
+        }
+
+        throw $this->createNotFoundException(sprintf('%s lists no message group with this id in its last answer: it may have been cleaned up since the page was opened. Open the Message groups of %s to see the groups it lists now.', $scope->key(), $scope->key()));
     }
 
     #[Route('/services/{service}/message-groups/{groupId}/discard', name: 'service_message_groups_discard', methods: ['POST'], requirements: ['service' => '[^/]+', 'groupId' => '[^/]+'])]

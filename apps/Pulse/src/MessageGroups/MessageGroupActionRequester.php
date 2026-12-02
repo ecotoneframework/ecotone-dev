@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Gathering;
+namespace App\MessageGroups;
 
 use App\Settings\PulseSettings;
 use App\Snapshot\ReplyAwaiter;
@@ -39,7 +39,7 @@ use Throwable;
  * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
  *
  */
-final readonly class GatheringActionRequester
+final readonly class MessageGroupActionRequester
 {
     public const ROUTING_KEYS = ['release' => 'ecotone.pulse.gathering.release', 'discard' => 'ecotone.pulse.gathering.discard'];
 
@@ -63,8 +63,8 @@ final readonly class GatheringActionRequester
         try {
             $this->distributedBus->sendMessage(targetServiceName: $service, routingKey: self::ROUTING_KEYS[$action], payload: json_encode(['groupId' => $groupId], JSON_THROW_ON_ERROR), sourceMediaType: MediaType::APPLICATION_JSON, metadata: [MessageHeaders::TRACING_ID => $tracingId, ...$this->tenantMetadata->of($scope)], replyRoutingKey: SnapshotReceiver::ROUTING_KEY);
         } catch (Throwable $exception) {
-            $this->logger->error('Pulse could not send the gathering {action} to service "{service}": {message}', ['action' => $action, 'service' => $service, 'message' => $exception->getMessage(), 'exception' => $exception]);
-            $failure = sprintf('%s: the gathering %s could not be sent. The full error is in the Pulse web log.', substr(strrchr('\\' . $exception::class, '\\'), 1), $action);
+            $this->logger->error('Pulse could not send the message group {action} to service "{service}": {message}', ['action' => $action, 'service' => $service, 'message' => $exception->getMessage(), 'exception' => $exception]);
+            $failure = sprintf('%s: the message group %s could not be sent. The full error is in the Pulse web log.', substr(strrchr('\\' . $exception::class, '\\'), 1), $action);
             $this->store->update($scope, fn ($record) => $record->requestFailed($failure));
 
             return RequestResult::failed();

@@ -71,11 +71,11 @@
                 {% if guide.focusConfigured %}
                     <p>{{ service }} is already in PULSE_SERVICES, so there is nothing to add:</p>
                 {% else %}
-                    <p>Add the entry to Pulse's PULSE_SERVICES, after a comma when it already lists services, then restart Pulse: it reads PULSE_SERVICES when it starts.</p>
+                    <p>Set PULSE_SERVICES of Pulse to this value: it is the configured one with {{ service }} added. Then restart Pulse: it reads PULSE_SERVICES when it starts.</p>
                 {% endif %}
                 <div class="snippet-code">
-                    <pre class="mono" id="connect-pulse-services" data-pulse-services>PULSE_SERVICES={{ servicesEntry }}</pre>
-                    <button type="button" class="copy" data-copy="#connect-pulse-services" hidden>Copy the entry</button>
+                    <pre class="mono" id="connect-pulse-services" data-pulse-services>PULSE_SERVICES={{ servicesValue }}</pre>
+                    <button type="button" class="copy" data-copy="#connect-pulse-services" hidden>Copy the value</button>
                 </div>
             </li>
             <li class="connect-step" data-step="verify">

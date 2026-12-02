@@ -7,6 +7,9 @@ namespace App\Trace;
 final readonly class FlameGraph
 {
     public const MINIMUM_WIDTH_PERCENT = 0.5;
+    private const CANVAS_REM = 34;
+    private const LABEL_CHARACTER_REM = 0.45;
+    private const LABEL_PADDING_REM = 0.7;
     private const TARGET_TICKS = 5;
 
     /**
@@ -56,12 +59,65 @@ final readonly class FlameGraph
         }
 
         return new self(
-            $bars,
+            self::withLabelsBeside($bars),
             $occupied === [] ? 0 : max(array_keys($occupied)) + 1,
             $skipped,
             self::ticks($total),
             array_map(fn (string $service, int $position): array => ['service' => $service, 'serviceIndex' => $position % 8], $trace->services, array_keys($trace->services)),
         );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $bars
+     * @return list<array<string, mixed>>
+     */
+    private static function withLabelsBeside(array $bars): array
+    {
+        $labels = [];
+        foreach ($bars as $position => $bar) {
+            $needed = (mb_strlen((string) $bar['row']['name']) * self::LABEL_CHARACTER_REM + self::LABEL_PADDING_REM) / self::CANVAS_REM * 100;
+            $start = $bar['waitWidth'] > 0 ? $bar['waitLeft'] : $bar['left'];
+            $end = $bar['left'] + $bar['width'];
+            $freeAfter = 100 - $end;
+            $freeBefore = $start;
+            foreach ($bars as $other) {
+                if ($other === $bar || $other['lane'] !== $bar['lane']) {
+                    continue;
+                }
+                $otherStart = $other['waitWidth'] > 0 ? $other['waitLeft'] : $other['left'];
+                $otherEnd = $other['left'] + $other['width'];
+                if ($otherStart >= $end) {
+                    $freeAfter = min($freeAfter, $otherStart - $end);
+                }
+                if ($otherEnd <= $start) {
+                    $freeBefore = min($freeBefore, $start - $otherEnd);
+                }
+            }
+            foreach ($labels[$bar['lane']] ?? [] as [$labelStart, $labelEnd]) {
+                if ($labelStart >= $end) {
+                    $freeAfter = min($freeAfter, $labelStart - $end);
+                }
+                if ($labelEnd <= $start) {
+                    $freeBefore = min($freeBefore, $start - $labelEnd);
+                }
+                if ($labelStart < $end && $labelEnd > $start) {
+                    $freeAfter = $freeBefore = 0;
+                }
+            }
+            $side = match (true) {
+                $bar['width'] >= $needed => null,
+                $freeAfter >= $needed => 'after',
+                $freeBefore >= $needed => 'before',
+                default => null,
+            };
+            if ($side !== null) {
+                $labels[$bar['lane']][] = $side === 'after' ? [$end, $end + $needed] : [$start - $needed, $start];
+            }
+            $bars[$position]['labelSide'] = $side;
+            $bars[$position]['labelAt'] = round($side === 'before' ? 100 - $start : $end, 3);
+        }
+
+        return $bars;
     }
 
     /**

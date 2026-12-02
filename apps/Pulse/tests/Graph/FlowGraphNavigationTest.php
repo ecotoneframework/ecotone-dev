@@ -34,19 +34,36 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
         self::assertNotEmpty(preg_grep('/^\d+ events?$/', $thick));
     }
 
-    public function test_an_overview_node_drills_down_to_that_service_alone(): void
+    public function test_an_overview_node_expands_that_service_and_keeps_every_other_service_one_box(): void
     {
         $client = $this->fifteenServices();
 
         $crawler = $client->request('GET', '/flow');
 
-        $hrefs = array_column(Diagram::fromPage($crawler)->nodes, 'href');
-        self::assertContains('/flow?services%5B0%5D=orders', $hrefs);
-        $drilled = $client->request('GET', '/flow?services[]=orders');
-        $diagram = Diagram::fromPage($drilled);
-        self::assertCount(0, $drilled->filter('[data-flow-overview]'));
-        self::assertSame(['orders'], array_values(array_unique(array_column($diagram->nodes, 'service'))));
-        self::assertLessThanOrEqual(static::getContainer()->getParameter('pulse.graph_default_node_limit'), count($diagram->nodes));
+        $boxes = array_column(Diagram::fromPage($crawler)->nodes, 'href', 'name');
+        $others = array_values(array_diff(array_keys($boxes), ['orders']));
+        self::assertSame('/flow?' . http_build_query(['collapse' => $others]), $boxes['orders']);
+        self::assertStringContainsString('Click a service to expand it; the other services stay one box each', $crawler->filter('main')->text());
+        $expanded = $client->request('GET', $boxes['orders']);
+        $diagram = Diagram::fromPage($expanded);
+        self::assertCount(0, $expanded->filter('[data-flow-overview]'));
+        self::assertGreaterThan(1, $diagram->nodesOf('orders'));
+        self::assertSame(array_fill_keys($others, 1), array_combine($others, array_map(static fn (string $service): int => $diagram->nodesOf($service), $others)));
+    }
+
+    public function test_a_service_box_beside_an_expanded_service_expands_it_too(): void
+    {
+        $client = $this->fifteenServices();
+        $boxes = array_column(Diagram::fromPage($client->request('GET', '/flow'))->nodes, 'href', 'name');
+        $others = array_values(array_diff(array_keys($boxes), ['orders']));
+        $expanded = Diagram::fromPage($client->request('GET', $boxes['orders']));
+
+        $href = array_values(array_filter($expanded->nodes, static fn (array $node): bool => ($node['service'] ?? null) === 'billing'))[0]['href'];
+        $both = Diagram::fromPage($client->request('GET', $href));
+
+        self::assertSame('/flow?' . http_build_query(['collapse' => array_values(array_diff($others, ['billing']))]), $href);
+        self::assertGreaterThan(1, $both->nodesOf('orders'));
+        self::assertGreaterThan(1, $both->nodesOf('billing'));
     }
 
     public function test_the_overview_can_be_asked_for_with_fewer_services_and_the_detail_with_more(): void

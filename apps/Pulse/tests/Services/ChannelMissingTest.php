@@ -69,6 +69,26 @@ final class ChannelMissingTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-service="orders"] [data-request-error]'));
     }
 
+    public function test_the_page_of_a_service_whose_channel_exists_again_says_so_instead_of_calling_it_missing(): void
+    {
+        $client = $this->pulseOnAmqp();
+        $client->request('GET', '/services');
+        $this->runPulseWorker($client->getKernel());
+        $orders = $this->amqpService('orders');
+        $orders->run($this->serviceChannels['orders'], ExecutionPollingMetadata::createWithTestingSetup());
+
+        $crawler = $client->request('GET', '/services/orders');
+
+        $channel = $this->serviceChannels['orders'];
+        self::assertSame('warning', $crawler->filter('main [data-verdict]')->first()->attr('data-verdict'));
+        self::assertSame(sprintf('The request channel %s of orders was missing when Pulse last asked and exists again; Pulse asks orders again within 20 s.', $channel), $crawler->filter('main [data-verdict-sentence]')->first()->text());
+        self::assertSame('Channel was missing', $crawler->filter('[data-hub-status]')->text());
+        $problem = $crawler->filter('[data-hub-problems] [data-problem="channel-missing"]');
+        self::assertSame('warning', $problem->attr('data-problem-severity'));
+        self::assertSame(sprintf('Request channel "%s" was missing when Pulse last asked; it exists again', $channel), $problem->filter('[data-problem-text]')->text());
+        self::assertCount(1, $crawler->filter('[data-hub-refresh] button'));
+    }
+
     public function test_a_missing_channel_is_asked_again_only_once_the_snapshot_freshness_window_has_passed(): void
     {
         $client = $this->pulseOnAmqp();

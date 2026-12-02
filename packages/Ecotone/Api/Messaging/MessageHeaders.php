@@ -39,6 +39,7 @@ final class MessageHeaders
      * List of channels comma separated, where to is next endpoint
      */
     public const ROUTING_SLIP = 'routingSlip';
+    public const ORCHESTRATOR_SLIP_STEPS = 'ecotone_orchestrator_slip_steps';
     public const REPLY_CHANNEL = 'ecotone_messaging_reply_channel';
     public const ERROR_CHANNEL = 'errorChannel';
     public const SEQUENCE_NUMBER = 'sequenceNumber';

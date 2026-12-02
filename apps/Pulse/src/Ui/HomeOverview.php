@@ -55,7 +55,7 @@ final readonly class HomeOverview
         $attention = array_values(array_filter($lines, static fn (ServiceLine $line): bool => in_array($line->tile->worst(), [Severity::Critical, Severity::Error, Severity::Warning], true)));
         [$one, $many] = $this->nounsOf($lines);
         if ($attention !== []) {
-            $named = array_map(static fn (ServiceLine $line): string => sprintf('%s has %d %s', self::labelOf($line), count($line->cards), count($line->cards) === 1 ? 'problem' : 'problems'), array_slice($attention, 0, self::NAMED_IN_VERDICT));
+            $named = array_map(static fn (ServiceLine $line): string => self::attentionOf($line), array_slice($attention, 0, self::NAMED_IN_VERDICT));
             $rest = count($attention) - count($named);
 
             return new Verdict(
@@ -122,6 +122,16 @@ final readonly class HomeOverview
         }
 
         return ['service', 'services'];
+    }
+
+    private static function attentionOf(ServiceLine $line): string
+    {
+        $fromLastAnswer = count(array_filter($line->cards, static fn (ProblemCard $card): bool => $card->lastAnswer !== null));
+        if ($fromLastAnswer === 0) {
+            return sprintf('%s has %d %s', self::labelOf($line), count($line->cards), count($line->cards) === 1 ? 'problem' : 'problems');
+        }
+
+        return sprintf('%s is not answering and had %d %s in its last answer', self::labelOf($line), $fromLastAnswer, $fromLastAnswer === 1 ? 'problem' : 'problems');
     }
 
     private static function labelOf(ServiceLine $line): string

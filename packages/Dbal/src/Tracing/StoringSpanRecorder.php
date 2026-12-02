@@ -288,7 +288,7 @@ final class StoringSpanRecorder implements SpanRecorder
 
     private function isStored(Span $span): bool
     {
-        if ($span->attributes[SpanAttribute::TRACE_UNTRACKED] ?? false) {
+        if ($span->attributes[SpanAttribute::TRACE_EXCLUDED] ?? false) {
             return false;
         }
 

@@ -28,6 +28,71 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
 
     private object $orders;
 
+    public function test_the_tracked_operations_stay_listed_while_a_snapshot_request_is_in_flight(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $this->orders->trackings = [$this->tracking('totals', 'done', durationMs: 1200)];
+        $this->observe($client);
+        $this->advanceTimeBy(1);
+
+        $client->request('POST', '/refresh');
+        $page = $client->request('GET', '/services/orders/projections');
+
+        self::assertCount(0, $page->filter('[data-rebuilds-unavailable]'));
+        self::assertCount(1, $page->filter('[data-recent-rebuilds] tbody tr'));
+    }
+
+    public function test_the_tracked_operations_of_a_service_that_stopped_answering_are_those_of_its_last_answer(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $this->orders->trackings = [$this->tracking('totals', 'done', durationMs: 1200)];
+        $this->observe($client);
+        $this->advanceTimeBy(1);
+
+        $client->request('POST', '/refresh');
+        $this->advanceTimeBy(10);
+        $page = $client->request('GET', '/services/orders/projections');
+
+        self::assertCount(0, $page->filter('[data-rebuilds-unavailable]'));
+        self::assertCount(1, $page->filter('[data-recent-rebuilds] tbody tr'));
+    }
+
+    public function test_a_service_that_stopped_answering_before_pulse_asked_for_its_tracked_operations_is_said_not_to_have_been_asked(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('totals')];
+        $client->request('POST', '/refresh');
+        $this->runService($this->services['orders'], 'orders');
+        $this->runPulseWorker($client->getKernel());
+        $this->advanceTimeBy(1);
+
+        $client->request('POST', '/refresh');
+        $this->advanceTimeBy(10);
+        $page = $client->request('GET', '/services/orders/projections');
+
+        self::assertCount(0, $page->filter('[data-rebuilds-unavailable]'));
+        self::assertSame('orders is not answering Pulse right now, so Pulse has not asked for its tracked operations and none are shown. It asks once orders answers again.', $page->filter('[data-rebuilds-not-asked]')->text());
+    }
+
+    public function test_a_page_does_not_wait_again_for_tracked_operations_the_service_left_unanswered(): void
+    {
+        $client = $this->pulseWithOrders(['PULSE_AWAIT_TIMEOUT' => '5']);
+        $this->orders->projections = [$this->projection('totals')];
+        $this->observe($client);
+        $this->advanceTimeBy(3);
+        $clock = $this->pinnedWaitClock();
+
+        $client->request('GET', '/services/orders/projections');
+        $waitedOnce = $clock->now();
+        $this->advanceTimeBy(3);
+        $client->request('GET', '/services/orders/projections');
+
+        self::assertEquals(new DateTimeImmutable('2026-10-20 12:00:05'), $waitedOnce);
+        self::assertEquals(new DateTimeImmutable('2026-10-20 12:00:05'), $clock->now());
+    }
+
     public function test_a_rebuild_the_service_refused_shows_its_message_where_the_operator_acted_instead_of_the_requested_notice(): void
     {
         $client = $this->pulseWithOrders();
@@ -75,7 +140,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         self::assertCount(0, $page->filter('[data-notice-error]'));
         self::assertStringContainsString('Rebuild of totals requested', $page->filter('[data-notice]')->text());
         self::assertStringContainsString('It starts when a consumer of rebuild_channel takes its first batch', $page->filter('[data-notice]')->text());
-        self::assertSame('/services/orders/message-groups', $page->filter('[data-notice] a[data-notice-gathering]')->attr('href'));
+        self::assertSame('/services/orders/message-groups', $page->filter('[data-notice] a[data-notice-message-group]')->attr('href'));
     }
 
     public function test_a_requested_rebuild_shows_in_its_projection_row_until_the_service_records_it(): void
@@ -108,11 +173,11 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         self::assertSame('done', $page->filter('tr[data-projection="totals"] [data-rebuild-state]')->attr('data-rebuild-state'));
     }
 
-    public function test_every_rebuild_whose_batches_wait_in_an_open_gathering_group_shows_in_its_row(): void
+    public function test_every_rebuild_whose_batches_wait_in_an_open_message_group_shows_in_its_row(): void
     {
         $client = $this->pulseWithOrders();
         $this->orders->projections = [$this->projection('totals'), $this->projection('per_ticket'), $this->projection('summary')];
-        $this->orders->gatheringGroups = [
+        $this->orders->messageGroups = [
             ['groupId' => 'one', 'endpointId' => 'totals.rebuild', 'state' => 'open'],
             ['groupId' => 'two', 'endpointId' => 'per_ticket.rebuild', 'state' => 'open'],
             ['groupId' => 'three', 'endpointId' => 'summary.rebuild', 'state' => 'released'],
@@ -781,7 +846,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
             public array $trackings = [];
             public array $rebuildRequests = [];
             public array $actionRequests = [];
-            public array $gatheringGroups = [];
+            public array $messageGroups = [];
             public ?string $trackingsSince = null;
             public ?string $trackingsRefusal = null;
 
@@ -834,7 +899,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
                     'channels' => [],
                     'deadLetters' => ['total' => 0, 'groups' => [], 'recent' => []],
                     'projections' => $this->projections,
-                    ...($this->gatheringGroups === [] ? [] : ['gathering' => ['groups' => $this->gatheringGroups]]),
+                    ...($this->messageGroups === [] ? [] : ['gathering' => ['groups' => $this->messageGroups]]),
                 ], JSON_THROW_ON_ERROR);
             }
         };

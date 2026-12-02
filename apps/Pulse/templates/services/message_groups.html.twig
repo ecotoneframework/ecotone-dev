@@ -7,9 +7,9 @@
 {% block body %}
     {% include 'services/_header.html.twig' with {route: 'service_message_groups', current: 'message-groups', heading: 'Message groups', trail: [{label: 'Message groups'}]} %}
     {% if refusals %}
-        {% for refusal in refusals %}<p class="notice toast drift" role="alert" data-gathering-error>{{ refusal.scope }} refused the gathering action: {{ refusal.message }}</p>{% endfor %}
+        {% for refusal in refusals %}<p class="notice toast drift" role="alert" data-message-group-error>{{ refusal.scope }} refused the message group action: {{ refusal.message }}</p>{% endfor %}
     {% elseif action in ['release', 'discard'] and actionStatus == 'requested' %}
-        <p class="notice toast" role="status" data-gathering-notice>{{ action == 'release' ? 'Release' : 'Discard' }} {% set actedEndpoint = null %}{% for scope in scopes %}{% for group in scope.snapshot.gathering.groups ?? [] %}{% if group.groupId == groupId %}{% set actedEndpoint = group.endpointId %}{% endif %}{% endfor %}{% endfor %}requested for group <code title="{{ groupId }}">{{ groupId|slice(0, 12) }}…</code>{% if actedEndpoint %} of <span data-gathering-notice-endpoint>{{ actedEndpoint }}</span>{% endif %}. {% if action == 'release' %}The handler runs when its consumer handles the release trigger, with only the parts that have arrived by then{% if actedEndpoint and (actedEndpoint ends with '.rebuild' or actedEndpoint ends with '.backfill') %}: batches of this run that are still missing are not projected{% endif %}.{% else %}The service closes the group without invoking its handler.{% endif %}</p>
+        <p class="notice toast" role="status" data-message-group-notice>{{ action == 'release' ? 'Release' : 'Discard' }} {% set actedEndpoint = null %}{% for scope in scopes %}{% for group in scope.snapshot.gathering.groups ?? [] %}{% if group.groupId == groupId %}{% set actedEndpoint = group.endpointId %}{% endif %}{% endfor %}{% endfor %}requested for group <code title="{{ groupId }}">{{ groupId|slice(0, 12) }}…</code>{% if actedEndpoint %} of <span data-message-group-notice-endpoint>{{ actedEndpoint }}</span>{% endif %}. {% if action == 'release' %}The handler runs when its consumer handles the release trigger, with only the parts that have arrived by then{% if actedEndpoint and (actedEndpoint ends with '.rebuild' or actedEndpoint ends with '.backfill') %}: batches of this run that are still missing are not projected{% endif %}.{% else %}The service closes the group without invoking its handler.{% endif %}</p>
     {% endif %}
     <form method="get" action="{{ app.request.pathInfo }}" class="filters" role="search" data-group-find>
         <label for="group-find">Find a group <input id="group-find" type="search" name="find" value="{{ find }}" placeholder="correlation id, group id, group key or endpoint id"></label>
@@ -23,25 +23,25 @@
             {% if not scope.hasSnapshot %}
                 {% include '_empty.html.twig' with {cause: 'waiting', hook: 'no-snapshot', sentence: 'Waiting for the first answer of ' ~ scope.scope ~ '; this page refreshes until it arrives.', action: {href: tabs.overview, label: 'Open the overview of ' ~ service.service}} only %}
             {% elseif scope.snapshot.gathering is not defined %}
-                <p>{{ scope.scope }} does not report gathering. Enable a gathered flow or a collected handler on a version of Ecotone that supports them, then refresh.</p>
+                <p>{{ scope.scope }} does not report message groups. Enable a gathered flow or a collected handler on a version of Ecotone that supports them, then refresh.</p>
             {% elseif groups is empty and find != '' %}
                 <p class="empty" data-group-find-none>No message group of {{ scope.scope }} matches "{{ find }}". Pulse looks for it in the correlation id of the message that opened each group, and in its group id, group key and endpoint id. <a class="btn btn-sm" href="{{ path('service_message_groups', {service: scope.scope}) }}">Show every group</a></p>
             {% elseif groups is empty %}
-                <p data-no-gathering-groups>{{ scope.scope }} has no gathered group or collected batch right now. A group opens when a <code>#[Splitter]</code> with a <code>gatherChannelName</code> splits a message, when a collected handler starts a batch, or when an asynchronous projection rebuild or backfill runs; closed groups stay listed until the retention cleanup removes them.</p>
+                <p data-no-message-groups>{{ scope.scope }} has no gathered group or collected batch right now. A group opens when a <code>#[Splitter]</code> with a <code>gatherChannelName</code> splits a message, when a collected handler starts a batch, or when an asynchronous projection rebuild or backfill runs; closed groups stay listed until the retention cleanup removes them.</p>
             {% else %}
                 {% set openCount = groups|filter(group => group.state == 'open')|length %}
                 {% include '_verdict.html.twig' with {status: openCount > 0 ? 'info' : 'ok', sentence: (openCount == 0 ? 'No open group' : (openCount == 1 ? '1 open group waits for its parts or its release' : openCount ~ ' open groups wait for their parts or their release')) ~ ' · ' ~ (groups|length - openCount) ~ ' closed.'} only %}
-                <p class="muted" data-gathering-actions-note>Request release and Discard appear on open groups; a closed group has nothing left to act on.</p>
+                <p class="muted" data-message-group-actions-note>Request release and Discard appear on open groups; a closed group has nothing left to act on.</p>
                 {% set openGroups = groups|filter(group => group.state == 'open') %}
                 {% set closedGroups = groups|filter(group => group.state != 'open')|sort((a, b) => (b.closedAt ?? 0) <=> (a.closedAt ?? 0)) %}
                 {% for part in [{rows: openGroups, closed: false}, {rows: closedGroups, closed: true}] %}{% if part.rows is not empty %}
-                {% if part.closed %}<details class="closed-groups" data-closed-groups data-disclosure="gathering.{{ scope.scope }}.closed"{% if openGroups is empty %} open{% endif %}><summary>Closed groups · {{ part.rows|length }}, newest first</summary>{% endif %}
+                {% if part.closed %}<details class="closed-groups" data-closed-groups data-disclosure="message-groups.{{ scope.scope }}.closed"{% if openGroups is empty %} open{% endif %}><summary>Closed groups · {{ part.rows|length }}, newest first</summary>{% endif %}
                 <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="{{ part.closed ? 'Closed groups' : 'Open groups' }}">
                     <table>
                         <thead><tr><th scope="col">Group</th><th scope="col">State</th><th scope="col">Parts</th><th scope="col">When</th></tr></thead>
                         <tbody>
                         {% for group in part.rows %}
-                            <tr data-gathering-group="{{ group.groupId }}"{% if scope.tenant %} data-tenant="{{ scope.tenant }}"{% endif %}>
+                            <tr data-message-group="{{ group.groupId }}"{% if scope.tenant %} data-tenant="{{ scope.tenant }}"{% endif %}>
                                 <th scope="row" class="group-cell">
                                     <code title="{{ group.groupId }}">{{ group.groupId|length > 12 ? group.groupId|slice(0, 12) ~ '…' : group.groupId }}</code><br>
                                     <span data-group-endpoint>{{ group.endpointId }}</span>{% if group.endpointId ends with ".rebuild" or group.endpointId ends with ".backfill" %} <span class="muted" data-group-endpoint-kind>· batches of a projection {{ group.endpointId ends with ".rebuild" ? "rebuild" : "backfill" }}, <a href="{{ path('service_projections', {service: scope.scope}) }}">see the projections</a></span>{% endif %}
@@ -54,8 +54,8 @@
                                     {% if groupReleaseRequested %}<br><span class="muted" data-release-requested>release requested, waiting for its consumer</span>{% endif %}
                                     {% if group.state == 'open' %}
                                         {% if not groupReleaseRequested %}
-                                        <form method="post" action="{{ path('service_message_groups_release', {service: scope.scope, groupId: group.groupId}) }}">
-                                            {% for requestedGroupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ requestedGroupId }}">{% endfor %}<button type="submit" name="confirm" value="1" data-release-group>Request release</button>
+                                        <form method="get" action="{{ path('service_message_groups_confirm_release', {service: scope.scope, groupId: group.groupId}) }}">
+                                            {% for requestedGroupId in releaseRequested %}<input type="hidden" name="releaseRequested[]" value="{{ requestedGroupId }}">{% endfor %}<button type="submit" data-release-group>Request release</button>
                                         </form>
                                         {% endif %}
                                         <form method="get" action="{{ path('service_message_groups_confirm_discard', {service: scope.scope, groupId: group.groupId}) }}">

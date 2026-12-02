@@ -10,7 +10,7 @@
 
 {% macro problemCard(card) %}
     {% if card.failureId %}<div data-failure="{{ card.failureId }}">{% endif %}
-    {% embed '_problem.html.twig' with {status: card.severity, kind: card.kind, where: card.where, evidence: card.evidence, action: {label: card.actionLabel, href: card.actionHref}, concept: card.concept, parts: card.text} only %}
+    {% embed '_problem.html.twig' with {status: card.severity, kind: card.kind, where: card.where, evidence: card.evidence, action: {label: card.actionLabel, href: card.actionHref}, concept: card.concept, parts: card.text, lastAnswer: card.lastAnswer} only %}
         {% block text %}{% for part in parts %}{% if part.title is defined %}<span title="{{ part.title }}">{{ part.text }}</span>{% else %}{{ part.text }}{% endif %}{% endfor %}{% endblock %}
     {% endembed %}
     {% if card.failureId %}</div>{% endif %}
@@ -79,7 +79,7 @@
                             <summary><span data-summary-state>{{ line.problemsSummary }}</span></summary>
                             <ul data-problems>
                                 {% for card in line.cards %}
-                                    <li data-problem="{{ card.kind }}" data-problem-severity="{{ card.severity.value }}">{% include '_status.html.twig' with {status: card.severity} only %} <a href="{{ card.actionHref }}">{{ _self.problemText(card.text) }}</a></li>
+                                    <li data-problem="{{ card.kind }}" data-problem-severity="{{ card.severity.value }}">{% include '_status.html.twig' with {status: card.severity} only %} <a href="{{ card.actionHref }}">{{ _self.problemText(card.text) }}</a>{% if card.lastAnswer %} <span class="muted" data-problem-last-answer>from the last answer</span>{% endif %}</li>
                                 {% endfor %}
                             </ul>
                         </details>

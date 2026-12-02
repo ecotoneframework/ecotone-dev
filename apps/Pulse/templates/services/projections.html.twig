@@ -83,7 +83,7 @@
                     <td class="num" data-gap>{{ projection.unavailable ? 'unknown' : projection.gap }}</td>
                     <td class="hide-narrow" data-last-change>{{ projection.changedAgo ?? 'no change seen yet' }}</td>
                     <td>
-                        {{ _self.operation(projection, serviceName, requested, list.operationWaitingInGatheringOf(projection)) }}
+                        {{ _self.operation(projection, serviceName, requested, list.operationWaitingInMessageGroupOf(projection)) }}
                         {% set actions = projection.canBeBackfilled and projection.canBeRebuilt ? 'Backfill or rebuild' : (projection.canBeRebuilt ? 'Rebuild' : 'Details') %}
                         <a href="#{{ anchor }}" data-projection-actions aria-label="{{ actions }} {{ projection.name }}">{{ actions }} ›</a>
                     </td>
@@ -186,7 +186,7 @@
         {% else %}
             {% set requested = (focus ?? service).snapshot.projections|default([])|filter(reported => reported.name ?? null == notice.projection)|first %}
             {% set operationChannel = requested ? (notice.action == 'backfill' ? requested.backfillAsyncChannel ?? null : requested.rebuildAsyncChannel ?? null) : null %}
-            <p class="notice toast" role="status" data-notice>{{ notice.noun|capitalize }} of {{ notice.projection }} requested{% if tenant %} in tenant {{ tenant }}{% endif %}.{% if operationChannel %} It starts when a consumer of {{ operationChannel }} takes its first batch; until then the operation below still shows the previous run, and the batches wait as an open group in <a href="{{ tabs['message-groups'] }}" data-notice-gathering>Message groups</a>.{% endif %} The service records it in its own database, so the progress below survives a restart of Pulse; it refreshes every few seconds while it runs.</p>
+            <p class="notice toast" role="status" data-notice>{{ notice.noun|capitalize }} of {{ notice.projection }} requested{% if tenant %} in tenant {{ tenant }}{% endif %}.{% if operationChannel %} It starts when a consumer of {{ operationChannel }} takes its first batch; until then the operation below still shows the previous run, and the batches wait as an open group in <a href="{{ tabs['message-groups'] }}" data-notice-message-group>Message groups</a>.{% endif %} The service records it in its own database, so the progress below survives a restart of Pulse; it refreshes every few seconds while it runs.</p>
         {% endif %}
     {% endif %}
 
@@ -261,6 +261,8 @@
                     <p class="drift" data-rebuilds-refused>{{ serviceName }} refused the question for its tracked operations, so none are shown: {{ list.rebuilds.refusal }}</p>
                 {% elseif list.rebuilds.notAnswering %}
                     <p class="drift" data-rebuilds-unavailable>{{ serviceName }} did not answer the question for its tracked operations, so none are shown. Pulse asks again on the next visit.</p>
+                {% elseif list.rebuilds.notAsked %}
+                    <p class="drift" data-rebuilds-not-asked>{{ serviceName }} is not answering Pulse right now, so Pulse has not asked for its tracked operations and none are shown. It asks once {{ serviceName }} answers again.</p>
                 {% elseif list.rebuilds.rebuilds is empty %}
                     <p class="muted" data-no-rebuilds>No rebuild or backfill was started from Pulse, and no asynchronous one from the console, in the last {{ list.trackingDays }} days (<code>PULSE_TRACKING_DAYS</code>).</p>
                 {% else %}

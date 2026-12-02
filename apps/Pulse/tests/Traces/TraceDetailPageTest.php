@@ -267,7 +267,9 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('main > [data-verdict]');
         self::assertCount(1, $verdict);
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
+        self::assertSame('error', $crawler->filter('[data-summary="failed"]')->attr('data-tile-status'));
+        self::assertSame('error', $crawler->filter('#step-list > summary [data-status-pill]')->attr('data-status-pill'));
         self::assertStringStartsWith('Failed in orders at handler class@anonymous::explode after it was taken from orders_async', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertStringContainsString('RuntimeException', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertStringContainsString('Order 1 exploded', $verdict->filter('[data-failure-banner]')->text());
@@ -420,7 +422,9 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         $list = $crawler->filter('details[data-list-view]');
         self::assertCount(1, $list);
         self::assertNull($list->attr('open'));
-        self::assertMatchesRegularExpression('/\d+ steps · 1 failed/', $list->filter('summary')->text());
+        $steps = $list->filter('table.waterfall tr[data-span]')->count();
+        $sendAndReceive = $list->filter('table.waterfall tr[data-span][data-boilerplate]')->count();
+        self::assertSame(sprintf('%d steps · %d of them send and receive steps that went well · 1 failed', $steps, $sendAndReceive), $list->filter('summary [data-summary-state]')->text());
         self::assertCount(1, $list->filter('table.waterfall'));
         self::assertCount(0, $crawler->filter('details details'));
     }

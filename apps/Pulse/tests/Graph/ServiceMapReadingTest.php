@@ -11,20 +11,20 @@ use Symfony\Component\DomCrawler\Crawler;
 /**
  * @internal
  */
-final class TopologyReadingTest extends ReleasingWebTestCase
+final class ServiceMapReadingTest extends ReleasingWebTestCase
 {
     use DistributedServicesTrait;
 
-    public function test_a_consistent_topology_opens_with_a_verdict_that_names_what_was_checked(): void
+    public function test_a_consistent_service_map_opens_with_a_verdict_that_names_what_was_checked(): void
     {
-        $crawler = $this->topologyOfOrdersAndBilling();
+        $crawler = $this->serviceMapOfOrdersAndBilling();
         $html = (string) $crawler->filter('main')->html();
 
         $verdict = $crawler->filter('main [data-verdict]');
         self::assertCount(1, $verdict);
         self::assertSame('ok', $verdict->attr('data-verdict'));
         self::assertSame('No mismatches in 1 command route and 2 event routes.', $verdict->filter('[data-verdict-sentence]')->text());
-        self::assertStringContainsString('every command sent over the Distributed Bus has a route to a service that answers Pulse', $verdict->filter('[data-topology-checked]')->text());
+        self::assertStringContainsString('every command sent over the Distributed Bus has a route to a service that answers Pulse', $verdict->filter('[data-service-map-checked]')->text());
         self::assertLessThan(strpos($html, 'data-diagram'), strpos($html, 'data-verdict='));
         self::assertLessThan(strpos($html, 'data-section='), strpos($html, 'data-diagram'));
     }
@@ -45,13 +45,13 @@ final class TopologyReadingTest extends ReleasingWebTestCase
 
     public function test_healthy_routes_are_collapsed_behind_a_count_and_a_state(): void
     {
-        $crawler = $this->topologyOfOrdersAndBilling();
+        $crawler = $this->serviceMapOfOrdersAndBilling();
 
-        $commands = $crawler->filter('details[data-section="topology.command-routes"]');
+        $commands = $crawler->filter('details[data-section="service-map.command-routes"]');
         self::assertNull($commands->attr('open'));
         self::assertSame('Command routes', $commands->filter('summary h2')->text());
         self::assertSame('1 · all up to date', $commands->filter('summary [data-summary-state]')->text());
-        $events = $crawler->filter('details[data-section="topology.event-routes"]');
+        $events = $crawler->filter('details[data-section="service-map.event-routes"]');
         self::assertNull($events->attr('open'));
         self::assertSame('2 · invoice.* · all up to date', $events->filter('summary [data-summary-state]')->text());
         self::assertSame("orders' Service Map sends the events it publishes matching invoice.* to orders over channel {$this->serviceChannels['orders']}.", $crawler->filter('[data-event-subscription="orders"]')->text());
@@ -59,12 +59,12 @@ final class TopologyReadingTest extends ReleasingWebTestCase
 
     public function test_the_page_explains_the_distributed_bus_the_service_map_the_request_channel_and_a_mismatch(): void
     {
-        $crawler = $this->topologyOfOrdersAndBilling();
+        $crawler = $this->serviceMapOfOrdersAndBilling();
 
         foreach (['distributed-bus', 'service-map', 'request-channel', 'mismatch'] as $term) {
             self::assertGreaterThan(0, $crawler->filter("main [data-concept=\"{$term}\"]")->count(), $term);
         }
-        self::assertStringContainsString('Flow graph', $crawler->filter('[data-topology-reading]')->text());
+        self::assertStringContainsString('Flow graph', $crawler->filter('[data-service-map-reading]')->text());
     }
 
     public function test_mismatches_come_first_as_problem_cards_saying_where_why_and_what_to_change(): void
@@ -79,9 +79,9 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         self::assertSame('critical', $crawler->filter('main [data-verdict]')->attr('data-verdict'));
         self::assertSame('4 mismatches between what the services send and where their Service Maps route it.', $crawler->filter('[data-verdict-sentence]')->text());
         self::assertLessThan(strpos($html, 'data-diagram'), strpos($html, 'data-mismatch='));
-        self::assertCount(3, $crawler->filter('[data-topology-mismatches] > [data-mismatch]'));
-        self::assertCount(1, $crawler->filter('details[data-topology-more-mismatches] [data-mismatch]'));
-        self::assertSame('1 more mismatch', $crawler->filter('details[data-topology-more-mismatches] > summary')->text());
+        self::assertCount(3, $crawler->filter('[data-service-map-mismatches] > [data-mismatch]'));
+        self::assertCount(1, $crawler->filter('details[data-service-map-more-mismatches] [data-mismatch]'));
+        self::assertSame('1 more mismatch', $crawler->filter('details[data-service-map-more-mismatches] > summary')->text());
         $first = $crawler->filter('[data-mismatch]')->first();
         self::assertSame('unmapped-command-target', $first->attr('data-mismatch'));
         self::assertSame('critical', $first->filter('[data-problem]')->attr('data-problem-severity'));
@@ -138,7 +138,7 @@ final class TopologyReadingTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('details[data-section]'));
     }
 
-    private function topologyOfOrdersAndBilling(): Crawler
+    private function serviceMapOfOrdersAndBilling(): Crawler
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();

@@ -1992,6 +1992,57 @@ final class GatheringConformanceTest extends TestCase
     }
 
     #[DataProvider('implementations')]
+    public function test_each_group_opened_by_one_consumer_process_carries_the_correlation_id_of_the_message_that_opened_it(bool $durable): void
+    {
+        $handler = new class () {
+            #[Asynchronous('splits')]
+            #[CommandHandler('split', endpointId: 'split.handler', outputChannelName: 'parts')]
+            #[Splitter(gatherChannelName: 'summary')]
+            public function split(array $parts): array
+            {
+                return $parts;
+            }
+
+            #[Asynchronous('workers')]
+            #[InternalHandler('parts', endpointId: 'parts.handler')]
+            public function work(int $part): int
+            {
+                return $part;
+            }
+
+            #[Gathered]
+            #[Asynchronous('summaries')]
+            #[InternalHandler('summary', endpointId: 'summary.handler')]
+            public function summarize(GatheredParts $parts): void
+            {
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: $durable ? [$handler, DbalConnectionFactory::class => new DbalConnectionFactory(getenv('DATABASE_DSN'))] : [$handler],
+            extensionObjects: [
+                SimpleMessageChannelBuilder::createQueueChannel('splits'),
+                SimpleMessageChannelBuilder::createQueueChannel('workers'),
+                SimpleMessageChannelBuilder::createQueueChannel('summaries'),
+            ],
+            enabledModules: $durable ? [ModulePackageList::DBAL_PACKAGE] : [],
+            licenceKey: self::ENTERPRISE_LICENCE,
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00 UTC'),
+        );
+        $groups = $ecotone->getGateway(GatheredGroups::class);
+        $earlier = array_column($groups->listOpenGroups('summary.handler'), 'groupId');
+        $ecotone->sendCommandWithRouting('split', [10], metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-00000000000a']);
+        $ecotone->sendCommandWithRouting('split', [20], metadata: ['correlationId' => 'c0ffee00-0000-4000-8000-00000000000b']);
+
+        $ecotone->runConsoleCommand('ecotone:run', ['consumerName' => 'splits', 'finishWhenNoMessages' => true]);
+
+        $opened = array_values(array_filter($groups->listOpenGroups('summary.handler'), static fn (array $group): bool => ! in_array($group['groupId'], $earlier, true)));
+        $correlationIds = array_column($opened, 'correlationId');
+        sort($correlationIds);
+        self::assertSame(['c0ffee00-0000-4000-8000-00000000000a', 'c0ffee00-0000-4000-8000-00000000000b'], $correlationIds);
+    }
+
+    #[DataProvider('implementations')]
     public function test_split_opens_a_group_until_all_parts_are_accounted_for(bool $durable): void
     {
         $handler = new class () {

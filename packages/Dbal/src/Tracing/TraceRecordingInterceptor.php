@@ -165,7 +165,7 @@ final class TraceRecordingInterceptor implements FlowTrackingScope
         $span = $this->tracer->startRootSpan('send ' . $channel, SpanKind::Producer, [
             SpanAttribute::MESSAGING_OPERATION_TYPE => SpanAttribute::OPERATION_SEND,
             SpanAttribute::MESSAGING_DESTINATION_NAME => $channel,
-            SpanAttribute::TRACE_UNTRACKED => true,
+            SpanAttribute::TRACE_EXCLUDED => true,
         ]);
         try {
             $this->messagingEntrypoint->send($notification, $channel);

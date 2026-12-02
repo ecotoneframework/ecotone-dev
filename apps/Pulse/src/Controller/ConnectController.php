@@ -33,7 +33,7 @@ final class ConnectController extends AbstractController
                 'invalid' => $service,
                 'known' => $known,
                 'snippets' => [],
-                'servicesEntry' => '',
+                'servicesValue' => '',
                 'guide' => ConnectGuide::of(null, [], [ConnectGuide::DEFAULT_FRAMEWORK], $framework),
             ], new Response(status: Response::HTTP_BAD_REQUEST));
         }
@@ -45,7 +45,7 @@ final class ConnectController extends AbstractController
             'service' => $service,
             'known' => $known,
             'snippets' => $snippets,
-            'servicesEntry' => $this->snippets->pulseServicesEntry($service),
+            'servicesValue' => $this->snippets->pulseServicesValueWith($service),
             'requestChannel' => $this->snippets->requestChannel($service),
             'replyChannel' => $this->snippets->replyChannel($service),
             'pulseServiceName' => $this->settings->serviceName,

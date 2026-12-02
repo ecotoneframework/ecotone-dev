@@ -144,6 +144,58 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         self::assertSame('/traces/trace/' . self::INVOICED, $page->filter('[data-trace-drawer] a[data-trace-drawer-full]')->attr('href'));
     }
 
+    public function test_the_list_under_the_graph_accounts_for_the_steps_of_the_trace_page_and_for_the_numbers_on_the_nodes(): void
+    {
+        $client = $this->pulseWithAllServices();
+
+        $tracePage = $this->traceView($client, '/traces/trace/' . self::INVOICED);
+        $page = $this->traceView($client, '/flow?trace=' . self::INVOICED);
+
+        $inTrace = $tracePage->filter('table.waterfall tr[data-span]')->count();
+        $sendAndReceive = $tracePage->filter('table.waterfall tr[data-span][data-boilerplate]')->count();
+        $listed = $page->filter('[data-trace-drawer] tbody tr')->count();
+        $onNodes = $page->filter('[data-trace-drawer] tr[data-trace-step]')->each(static fn (Crawler $row): string => (string) $row->attr('data-trace-step'));
+        $numbered = count(array_unique($onNodes));
+        self::assertGreaterThan(0, $sendAndReceive);
+        self::assertSame($inTrace - $sendAndReceive, $listed);
+        self::assertSame(
+            sprintf(
+                'Trace: %d steps = %d listed here + %d send and receive steps that went well, left out. Graph: %d numbered nodes = %d listed − %d on a node already numbered − %d with no node on the graph.',
+                $inTrace,
+                $listed,
+                $sendAndReceive,
+                $numbered,
+                $listed,
+                count($onNodes) - $numbered,
+                $listed - count($onNodes),
+            ),
+            $page->filter('[data-trace-step-count]')->text(),
+        );
+    }
+
+    public function test_a_failed_trace_with_a_step_still_waiting_counts_the_waiting_node_in_its_verdict(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $orders = $this->tracedOrders();
+        $this->tracedBilling();
+        $this->tracedShipping();
+        $both = '99999999999999999999999999999999';
+        $orders->sendCommandWithRouting('order.explode', ['orderId' => 2], metadata: $this->inTrace($both));
+        $this->consume('orders', 'orders_async');
+        $orders->sendCommandWithRouting('order.place', ['orderId' => 2], metadata: $this->inTrace($both));
+        $this->pulseHavingHeardFrom($client, $this->tracedServices);
+
+        $page = $this->traceView($client, '/flow?trace=' . $both);
+
+        $graph = Diagram::fromPage($page);
+        $states = array_count_values(array_filter(array_column($graph->nodes, 'state')));
+        self::assertSame(
+            sprintf('Trace 99999999… failed: 1 node failed, %s to be processed and %d passed; the red nodes are where it failed.', $states['tracePending'] === 1 ? '1 node waits' : $states['tracePending'] . ' nodes wait', $states['tracePassed']),
+            $page->filter('[data-trace-banner] [data-verdict-sentence]')->text(),
+        );
+    }
+
     public function test_the_failed_step_of_a_trace_is_marked_failed_in_the_list_under_the_graph(): void
     {
         $client = $this->pulseWithAllServices();
@@ -230,9 +282,10 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         $crawler = $this->traceView($client, '/flow?trace=' . self::EXPLODED);
 
         $verdict = $crawler->filter('[data-trace-banner] [data-verdict]');
-        self::assertSame('warning', $verdict->attr('data-verdict'));
+        self::assertSame('error', $verdict->attr('data-verdict'));
         self::assertMatchesRegularExpression('/^Trace 44444444… failed: \d+ nodes? failed and \d+ passed; the red nodes are where it failed\.$/', $verdict->filter('[data-verdict-sentence]')->text());
         $problem = $crawler->filter('[data-problem="trace-failed"]');
+        self::assertSame('error', $problem->attr('data-problem-severity'));
         self::assertStringContainsString('::explode failed in orders in this trace.', $problem->filter('[data-problem-text]')->text());
         $follow = (string) $problem->filter('[data-problem-action]')->attr('href');
         self::assertStringStartsWith('/flow?focus=orders', $follow);

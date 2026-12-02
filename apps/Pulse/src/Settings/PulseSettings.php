@@ -35,6 +35,7 @@ final readonly class PulseSettings
         public string $internalDatabasePath,
         public QueueThresholds $queueThresholds,
         public TraceUrl $traceUrl,
+        public string $servicesValue,
     ) {
     }
 
@@ -97,7 +98,26 @@ final readonly class PulseSettings
         $routes = self::routes($read('PULSE_SERVICES'), $serviceName, $channel, $connections);
         $serviceChannels = array_map(static fn (ServiceRoute $route) => $route->channel, $routes);
 
-        return new self($version, $licenceKey === LicenceTesting::VALID_LICENCE, $serviceName, $channel, $connections, $routes, $serviceChannels, $replyTimeout, $awaitTimeout, $refreshInterval, $doctorBudget, $projectionStalledAfter, $channelStalledAfter, $trackingDays, $internalDatabasePath, QueueThresholds::fromEnvironment($read('PULSE_QUEUE_WARNING'), $read('PULSE_QUEUE_CRITICAL')), TraceUrl::fromEnvironment($read('PULSE_TRACE_URL')));
+        return new self(
+            version: $version,
+            runsOnTestingLicence: $licenceKey === LicenceTesting::VALID_LICENCE,
+            serviceName: $serviceName,
+            channel: $channel,
+            connections: $connections,
+            routes: $routes,
+            serviceChannels: $serviceChannels,
+            replyTimeoutSeconds: $replyTimeout,
+            awaitTimeoutSeconds: $awaitTimeout,
+            refreshIntervalSeconds: $refreshInterval,
+            doctorBudgetSeconds: $doctorBudget,
+            projectionStalledAfterSeconds: $projectionStalledAfter,
+            channelStalledAfterSeconds: $channelStalledAfter,
+            trackingDays: $trackingDays,
+            internalDatabasePath: $internalDatabasePath,
+            queueThresholds: QueueThresholds::fromEnvironment($read('PULSE_QUEUE_WARNING'), $read('PULSE_QUEUE_CRITICAL')),
+            traceUrl: TraceUrl::fromEnvironment($read('PULSE_TRACE_URL')),
+            servicesValue: trim((string) $read('PULSE_SERVICES')),
+        );
     }
 
     public function transportConnectionReference(): string

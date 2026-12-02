@@ -3,6 +3,17 @@
 All notable changes to Ecotone will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.13] - 2026-12-02
+
+## What's Changed
+* feat(dbal): messages of a partition key follow the failed one into the dead letter, and are replayed in order by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/787
+* feat(pulse): flows a first-time user could not follow say where they are and what happened by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/794
+* feat(pulse)!: Pulse pages, severities and commands say what they mean, and flow tracking runs on request by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/795
+* feat(pulse)!: Pulse stops contradicting itself, and a consumed message keeps its own correlation id by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/796
+
+
+**Full Changelog**: https://github.com/ecotoneframework/ecotone-dev/compare/2.0.0-beta.11...2.0.0-beta.13
+
 ## [2.0.0-beta.11] - 2026-11-27
 
 ## What's Changed

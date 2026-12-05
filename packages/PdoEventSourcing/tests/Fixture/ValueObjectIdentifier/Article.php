@@ -8,7 +8,7 @@ use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
-use Ramsey\Uuid\UuidInterface;
+use Symfony\Component\Uid\Uuid;
 
 #[EventSourcingAggregate]
 /**
@@ -19,7 +19,7 @@ class Article
     use WithAggregateVersioning;
 
     #[Identifier]
-    private UuidInterface $articleId;
+    private Uuid $articleId;
     private string $content;
 
     #[CommandHandler]

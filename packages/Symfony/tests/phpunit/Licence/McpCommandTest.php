@@ -83,7 +83,7 @@ final class McpCommandTest extends TestCase
         $workingDirectory = sys_get_temp_dir() . '/ecotone-mcp-symfony-' . bin2hex(random_bytes(6));
         mkdir($workingDirectory);
         file_put_contents($workingDirectory . '/serve.php', '<?php
-            require ' . var_export(array_key_first(ClassLoader::getRegisteredLoaders()) . '/autoload.php', true) . ';
+            require ' . var_export(array_key_first(array_filter(ClassLoader::getRegisteredLoaders(), fn (ClassLoader $loader): bool => $loader->findFile(Application::class) !== false)) . '/autoload.php', true) . ';
             $application = new Symfony\Bundle\FrameworkBundle\Console\Application(new Symfony\App\Licence\Configuration\Kernel("prod", false));
             $application->setAutoExit(false);
             $application->run(new Symfony\Component\Console\Input\ArgvInput(["console", "ecotone:mcp"]));

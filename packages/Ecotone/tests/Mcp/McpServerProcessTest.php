@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Mcp;
 
 use Composer\Autoload\ClassLoader;
+use Ecotone\Api\Lite\EcotoneLite;
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -112,7 +113,7 @@ final class McpServerProcessTest extends TestCase
         file_put_contents($this->applicationDirectory . '/composer.json', json_encode(['name' => $composerName], JSON_THROW_ON_ERROR));
         $this->writeHandler(className: 'OrderConfirmation', methodName: 'confirmOrder');
         mkdir($this->applicationDirectory . '/vendor');
-        file_put_contents($this->applicationDirectory . '/vendor/autoload.php', '<?php return require ' . var_export(array_key_first(ClassLoader::getRegisteredLoaders()) . '/autoload.php', true) . ';');
+        file_put_contents($this->applicationDirectory . '/vendor/autoload.php', '<?php return require ' . var_export(array_key_first(array_filter(ClassLoader::getRegisteredLoaders(), fn (ClassLoader $loader): bool => $loader->findFile(EcotoneLite::class) !== false)) . '/autoload.php', true) . ';');
         file_put_contents($this->applicationDirectory . '/serve.php', <<<'PHP'
             <?php
             use Ecotone\Api\ExtensionObject\ServiceConfiguration;

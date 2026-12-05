@@ -3,7 +3,7 @@
 namespace Test\Ecotone\EventSourcing\Fixture\ValueObjectIdentifier;
 
 use Ecotone\Api\Attribute\Converter;
-use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * licence Apache-2.0

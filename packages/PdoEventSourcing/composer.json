@@ -52,8 +52,7 @@
         }
     },
     "require": {
-        "ecotone/dbal": "~2.0.0-beta.13",
-        "ramsey/uuid": "^4.0"
+        "ecotone/dbal": "~2.0.0-beta.13"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5|^11.0|^12.0",

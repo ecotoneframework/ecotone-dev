@@ -29,7 +29,7 @@ use Ecotone\EventSourcing\Dbal\Tag\TaggedEventSchemaFactory;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\LicenceTesting;
-use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Uuid;
 use RuntimeException;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
@@ -163,7 +163,7 @@ final class MultiTenantTagBackfillConsoleCommandTest extends EventSourcingMessag
         $connection->executeStatement(
             'INSERT INTO ' . self::STREAM . ' (event_id, event_name, payload, metadata, created_at) VALUES (?, ?, ?, ?, ?)',
             [
-                Uuid::uuid4()->toString(),
+                Uuid::v7()->toRfc4122(),
                 CouponIssuedForMultiTenantBackfillTest::class,
                 json_encode(['code' => $code, 'limit' => $limit], JSON_THROW_ON_ERROR),
                 '{}',

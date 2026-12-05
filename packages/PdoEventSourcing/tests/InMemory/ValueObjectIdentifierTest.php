@@ -8,7 +8,7 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use PHPUnit\Framework\TestCase;
-use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Uuid;
 use Test\Ecotone\EventSourcing\Fixture\ValueObjectIdentifier\ArticleEventConverter;
 use Test\Ecotone\EventSourcing\Fixture\ValueObjectIdentifier\PublishArticle;
 
@@ -31,7 +31,7 @@ final class ValueObjectIdentifierTest extends TestCase
             environment: 'prod',
         );
 
-        $articleId = Uuid::fromString('fc6023e7-1d48-4f59-abc9-72a087787d3e');
+        $articleId = Uuid::v7();
         $content = 'Good Book';
 
         $ecotone->sendCommand(new PublishArticle($articleId, $content));

@@ -2,14 +2,14 @@
 
 namespace Test\Ecotone\EventSourcing\Fixture\ValueObjectIdentifier;
 
-use Ramsey\Uuid\UuidInterface;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * licence Apache-2.0
  */
 class ArticleWasPublished
 {
-    public function __construct(public UuidInterface $articleId, public string $content)
+    public function __construct(public Uuid $articleId, public string $content)
     {
     }
 }

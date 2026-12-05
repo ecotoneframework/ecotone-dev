@@ -23,7 +23,7 @@ use Ecotone\EventSourcing\Dbal\Tag\TaggedEventSchemaFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Ecotone\Test\LicenceTesting;
-use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Uuid;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
 /**
@@ -135,7 +135,7 @@ final class TagTransactionRequirementTest extends EventSourcingMessagingTestCase
         $this->getConnection()->executeStatement(
             'INSERT INTO ' . self::STREAM . ' (event_id, event_name, payload, metadata, created_at) VALUES (?, ?, ?, ?, ?)',
             [
-                Uuid::uuid4()->toString(),
+                Uuid::v7()->toRfc4122(),
                 CouponIssuedForTagTransactionTest::class,
                 json_encode(['code' => $code], JSON_THROW_ON_ERROR),
                 '{}',

@@ -48,6 +48,7 @@ trait DbalConsumerHelperTrait
             ->andWhere('delivery_id IS NULL')
             ->addOrderBy('priority', 'asc')
             ->addOrderBy('published_at', 'asc')
+            ->addOrderBy('id', 'asc')
             ->setParameter('queues', $queues, ArrayParameterType::STRING)
             ->setParameter('delayedUntil', $now->unixTime()->inSeconds(), DbalType::INTEGER)
             ->setMaxResults(1);

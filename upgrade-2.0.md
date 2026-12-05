@@ -353,6 +353,8 @@ subsection below.
 
 **How to adapt:**
 
+- `composer require ramsey/uuid` if your application uses it. It came in through `prooph/common`, and
+  `ecotone/pdo-event-sourcing` no longer installs it: the event store generates its ids with `symfony/uid`.
 - Delete `withSingleStreamPersistenceStrategy()`, `withPartitionStreamPersistenceStrategy()`,
   `withStreamPerAggregatePersistenceStrategy()`, `withSimpleStreamPersistenceStrategy()`, `withPersistenceStrategyFor()`
   and `withCustomPersistenceStrategy()`. They are gone; the single-table layout is the only one.

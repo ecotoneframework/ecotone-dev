@@ -52,7 +52,7 @@ use function is_int;
 use function json_decode;
 use function json_encode;
 
-use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Uuid;
 use Throwable;
 
 /**
@@ -548,7 +548,7 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
 
         $eventId = array_key_exists(MessageHeaders::MESSAGE_ID, $metadata)
             ? (string) $metadata[MessageHeaders::MESSAGE_ID]
-            : Uuid::uuid4()->toString();
+            : Uuid::v7()->toRfc4122();
         $createdAt = new DateTimeImmutable('@' . $metadata[MessageHeaders::TIMESTAMP], new DateTimeZone('UTC'));
 
         return [

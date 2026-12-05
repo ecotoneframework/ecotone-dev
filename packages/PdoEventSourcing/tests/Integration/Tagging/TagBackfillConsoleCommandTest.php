@@ -23,7 +23,7 @@ use Ecotone\EventSourcing\Dbal\Tag\TaggedEventSchemaFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Ecotone\Test\LicenceTesting;
-use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Uuid;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
 /**
@@ -222,7 +222,7 @@ final class TagBackfillConsoleCommandTest extends EventSourcingMessagingTestCase
     {
         $this->getConnection()->executeStatement(
             'INSERT INTO ' . self::STREAM . ' (event_id, event_name, payload, metadata, created_at) VALUES (?, ?, ?, ?, ?)',
-            [Uuid::uuid4()->toString(), CouponIssuedForBackfillTest::class, '{"code": null, "limit": null}', '{}', (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u')]
+            [Uuid::v7()->toRfc4122(), CouponIssuedForBackfillTest::class, '{"code": null, "limit": null}', '{}', (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u')]
         );
     }
 
@@ -232,7 +232,7 @@ final class TagBackfillConsoleCommandTest extends EventSourcingMessagingTestCase
         $connection->executeStatement(
             'INSERT INTO ' . self::STREAM . ' (event_id, event_name, payload, metadata, created_at) VALUES (?, ?, ?, ?, ?)',
             [
-                Uuid::uuid4()->toString(),
+                Uuid::v7()->toRfc4122(),
                 CouponIssuedForBackfillTest::class,
                 json_encode(['code' => $code, 'limit' => $limit], JSON_THROW_ON_ERROR),
                 '{}',
@@ -248,7 +248,7 @@ final class TagBackfillConsoleCommandTest extends EventSourcingMessagingTestCase
         $this->getConnection()->executeStatement(
             'INSERT INTO ' . self::STREAM . ' (event_id, event_name, payload, metadata, created_at) VALUES (?, ?, ?, ?, ?)',
             [
-                Uuid::uuid4()->toString(),
+                Uuid::v7()->toRfc4122(),
                 TenantCouponIssuedForBackfillTest::class,
                 json_encode(['code' => $code, 'tenant' => $tenant], JSON_THROW_ON_ERROR),
                 '{}',

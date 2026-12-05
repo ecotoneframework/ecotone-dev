@@ -6,6 +6,7 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
+use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -15,12 +16,18 @@ use Ecotone\Dbal\Configuration\CustomDeadLetterGateway;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
+use Ecotone\Dbal\Mcp\McpDeadLettersOfTenant;
+use Ecotone\Dbal\Mcp\McpDeadLettersTool;
+use Ecotone\Dbal\Mcp\McpMultiTenantDeadLettersTool;
 use Ecotone\Dbal\Recoverability\Partition\PartitionDeadLetterRegistration;
 use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLetterActions;
 use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLetters;
 use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLettersNotConfigured;
 use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLetterStatus;
 use Ecotone\Enqueue\CachedConnectionFactory;
+use Ecotone\Mcp\McpFlowGraph;
+use Ecotone\Mcp\McpFlowTool;
+use Ecotone\Mcp\McpToolRegistration;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -35,6 +42,7 @@ use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Gateway\GatewayProxyBuilder;
 use Ecotone\Messaging\Handler\Gateway\ParameterToMessageConverter\GatewayHeaderBuilder;
+use Ecotone\Messaging\Handler\Gateway\ParameterToMessageConverter\GatewayPayloadBuilder;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\AllHeadersBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\HeaderBuilder;
@@ -136,6 +144,44 @@ final class DbalDeadLetterModule implements AnnotationModule
             );
         }
 
+        if ($messagingConfiguration->isRunningForEnterpriseLicence()) {
+            $deadLetterStore = Reference::to(DbalDeadLetterBuilder::storeReferenceFor(DeadLetterGateway::class));
+            $tenancy = self::tenancyOf(extensionObjects: $extensionObjects, connectionReference: $connectionFactoryReference);
+            $messagingConfiguration->registerServiceDefinition(McpDeadLettersTool::class, new Definition(McpDeadLettersTool::class, [
+                $deadLetterStore,
+                new Definition(PulseDeadLetters::class, [$deadLetterStore]),
+                Reference::to(McpFlowGraph::class),
+                Reference::to(McpFlowTool::class),
+                $serviceConfiguration->serviceName,
+            ]));
+            if ($tenancy === null) {
+                $messagingConfiguration->registerServiceDefinition(McpDeadLettersTool::TOOL_REFERENCE, Reference::to(McpDeadLettersTool::class));
+            } else {
+                $messagingConfiguration->registerServiceDefinition(McpDeadLettersTool::TOOL_REFERENCE, new Definition(McpMultiTenantDeadLettersTool::class, [
+                    Reference::to(McpDeadLettersTool::class),
+                    Reference::to(McpDeadLettersOfTenant::class),
+                    $serviceConfiguration->serviceName,
+                    array_map('strval', array_keys($tenancy->tenantToConnectionMapping)),
+                ]));
+                $messagingConfiguration
+                    ->registerMessageHandler(
+                        MessageProcessorActivatorBuilder::createForMethod(McpDeadLettersTool::class, $interfaceToCallRegistry->getFor(McpDeadLettersTool::class, 'answer'))
+                            ->withInputChannelName(McpMultiTenantDeadLettersTool::TENANT_CHANNEL)
+                    )
+                    ->registerGatewayBuilder(
+                        GatewayProxyBuilder::create(
+                            referenceName: McpDeadLettersOfTenant::class,
+                            interfaceName: McpDeadLettersOfTenant::class,
+                            methodName: 'answer',
+                            requestChannelName: McpMultiTenantDeadLettersTool::TENANT_CHANNEL,
+                        )
+                            ->withParameterConverters([
+                                GatewayPayloadBuilder::create('arguments'),
+                                GatewayHeaderBuilder::create('tenant', $tenancy->tenantHeaderName),
+                            ])
+                    );
+            }
+        }
         $this->registerGateway(referenceName: DeadLetterGateway::class, connectionFactoryReference: $connectionFactoryReference, storeChannelName: DbalDeadLetterBuilder::STORE_CHANNEL, isInMemory: $dbalConfiguration->deadLetterInMemory, configuration: $messagingConfiguration, holdsPartitions: $holdsPartitions);
         foreach ($customDeadLetterGateways as $customDeadLetterGateway) {
             $referenceName = $customDeadLetterGateway->getGatewayReferenceName();
@@ -160,6 +206,9 @@ final class DbalDeadLetterModule implements AnnotationModule
             array_values(array_unique($connectionReferences)),
         );
         $extensions = [...$extensions, ...DbalDeadLetterPulseFeatures::reportedFor($serviceExtensions, $dbalConfiguration)];
+        if ($dbalConfiguration->deadLetterEnabled) {
+            $extensions[] = new McpToolRegistration(McpDeadLettersTool::TOOL_REFERENCE);
+        }
         if (ExtensionObjectResolver::resolve(PulseConfiguration::class, $serviceExtensions) !== []) {
             $extensions[] = new PulseSnapshotSectionRegistration(sectionName: 'deadLetter', serviceReference: PulseDeadLetterStatus::class, tenantScoped: false);
             if ($dbalConfiguration->deadLetterEnabled) {
@@ -168,6 +217,20 @@ final class DbalDeadLetterModule implements AnnotationModule
         }
 
         return $extensions;
+    }
+
+    /**
+     * @param object[] $extensionObjects
+     */
+    private static function tenancyOf(array $extensionObjects, string $connectionReference): ?MultiTenantConfiguration
+    {
+        foreach (ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects) as $multiTenantConfiguration) {
+            if ($multiTenantConfiguration->getReferenceName() === $connectionReference) {
+                return $multiTenantConfiguration;
+            }
+        }
+
+        return null;
     }
 
     private function registerPulseActions(Configuration $configuration, InterfaceToCallRegistry $interfaceToCallRegistry, bool $isDeadLetterEnabled, string $serviceName): void

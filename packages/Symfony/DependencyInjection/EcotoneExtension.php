@@ -73,6 +73,7 @@ class EcotoneExtension extends Extension
             ->setArguments([
                 '%kernel.build_dir%/ecotone',
                 true,
+                '%kernel.debug%',
             ]);
 
         if (class_exists(TransactionReconnectProtectionMiddleware::class)) {
@@ -91,7 +92,7 @@ class EcotoneExtension extends Extension
         );
 
         $cacheDirectory = $container->getParameter('kernel.build_dir') . DIRECTORY_SEPARATOR . 'ecotone';
-        $serviceCacheConfiguration = new ServiceCacheConfiguration($cacheDirectory, true);
+        $serviceCacheConfiguration = new ServiceCacheConfiguration(path: $cacheDirectory, shouldUseCache: true, rebuiltOnCodeChange: (bool) $container->getParameter('kernel.debug'));
 
         $containerBuilder = new \Ecotone\Messaging\Config\Container\ContainerBuilder();
         $containerBuilder->register(ServiceCacheConfiguration::REFERENCE_NAME, $serviceCacheConfiguration);
@@ -102,7 +103,7 @@ class EcotoneExtension extends Extension
 
         $container->register('ecotone.container', EcotoneContainer::class)
             ->setFactory([EcotoneContainerLoader::class, 'load'])
-            ->setArguments([$cacheDirectory, new Reference('service_container')])
+            ->setArguments([$cacheDirectory, new Reference('service_container'), '%kernel.debug%'])
             ->setPublic(true);
 
         $ecotoneContainer->registerBridgesInto(function (string $referenceName, string $interfaceName) use ($container) {

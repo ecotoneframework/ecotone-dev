@@ -1,0 +1,4 @@
+---
+type: llm
+---
+PASS if the single-message behaviour (the `ping`) is tested in-process through Ecotone's testing support (EcotoneLite / FlowTestSupport `runConsoleCommand('ecotone:mcp', ...)` with the single JSON-RPC message option), AND the fresh-process-after-a-code-change behaviour is tested by starting the real server as its own process (proc_open or Symfony Process) over standard input and output, with the test (its name or a short reason) naming that it is the allowed exception for a command whose contract is its own process. FAIL if the code-change test replaces the process with fakes of internal classes, if it is declared untestable, if a subprocess is also used for the plain `ping` case, or if the test relies on sleep/usleep or a wall-clock loop instead of reading the answer line.

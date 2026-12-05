@@ -18,7 +18,7 @@ use Enqueue\Redis\RedisContext;
 use Enqueue\Redis\RedisDestination;
 use Enqueue\Redis\RedisMessage;
 use Interop\Queue\Context;
-use Ramsey\Uuid\Uuid;
+use Symfony\Component\Uid\Uuid;
 use RuntimeException;
 
 /**
@@ -103,7 +103,7 @@ final class RedisOutboundChannelAdapter extends EnqueueOutboundChannelAdapter
 
             /** @var RedisMessage $messageToSend */
             $messageToSend = $context->createMessage($outboundMessage->getPayload(), $headers, []);
-            $messageToSend->setMessageId(Uuid::uuid4()->toString());
+            $messageToSend->setMessageId(Uuid::v7()->toRfc4122());
             $messageToSend->setHeader('attempts', 0);
 
             if ($outboundMessage->getTimeToLive()) {

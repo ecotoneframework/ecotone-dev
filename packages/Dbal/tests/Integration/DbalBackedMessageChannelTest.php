@@ -401,7 +401,10 @@ class DbalBackedMessageChannelTest extends DbalMessagingTestCase
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$orders::class],
             containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [DbalBackedMessageChannelBuilder::create('correlated_orders')],
+            extensionObjects: [
+                DbalBackedMessageChannelBuilder::create('correlated_orders'),
+                PollingMetadata::create('correlated_orders'),
+            ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
         );
         $ecotone->sendCommandWithRouting('order.place', '1', metadata: [MessageHeaders::MESSAGE_CORRELATION_ID => 'c0ffee00-0000-4000-8000-00000000000a']);

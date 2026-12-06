@@ -6,14 +6,18 @@ namespace App\Graph;
 
 final readonly class ServiceMapReport
 {
+    public const NEVER_CONNECTED = 'never-connected';
+    public const STALE = 'stale';
+
     /**
      * @param list<array{from: string, to: string, channel: string, stale: bool}> $commandRoutes
      * @param list<array{service: string, channel: string, keys: list<string>, stale: bool, include: list<string>, exclude: list<string>}> $eventSubscriptions
      * @param array<string, string> $serviceByChannel
      * @param list<Mismatch> $mismatches
      * @param list<string> $incompleteBecause
+     * @param array<string, string> $connections
      */
-    private function __construct(public array $commandRoutes, public array $eventSubscriptions, public array $mismatches, public array $incompleteBecause, private array $serviceByChannel, private ?ServiceScopeFilter $scope = null)
+    private function __construct(public array $commandRoutes, public array $eventSubscriptions, public array $mismatches, public array $incompleteBecause, public array $connections, private array $serviceByChannel, private ?ServiceScopeFilter $scope = null)
     {
     }
 
@@ -26,7 +30,15 @@ final readonly class ServiceMapReport
         $routes = [];
         $subscriptions = [];
         $mismatches = [];
-        $answering = array_map(fn (ServiceFlow $flow) => $flow->name, array_filter($flows, fn (ServiceFlow $flow) => ! $flow->isStale()));
+        $connections = [];
+        foreach ($serviceFlows->notAnswering as $service) {
+            $connections[$service] = self::NEVER_CONNECTED;
+        }
+        foreach ($flows as $flow) {
+            if ($flow->isStale()) {
+                $connections[$flow->name] = self::STALE;
+            }
+        }
         $publishedKeys = [];
         foreach ($flows as $flow) {
             foreach ($flow->publishedEvents() as $event) {
@@ -41,7 +53,7 @@ final readonly class ServiceMapReport
                     continue;
                 }
                 $routes[] = ['from' => $flow->name, 'to' => $target, 'channel' => $channel, 'stale' => $flow->isStale()];
-                if (! in_array($target, $configuredServices, true)) {
+                if (! $flow->isStale() && ! in_array($target, $configuredServices, true)) {
                     $mismatches[] = new Mismatch(
                         'unconfigured-command-target',
                         "{$flow->name} maps commands for {$target}, which is not configured in Pulse.",
@@ -50,19 +62,10 @@ final readonly class ServiceMapReport
                         [$flow->name, $target],
                         [$flow->name, $target],
                     );
-                } elseif (! in_array($target, $answering, true)) {
-                    $mismatches[] = new Mismatch(
-                        'silent-command-target',
-                        "{$flow->name} maps commands for {$target}, which is configured in Pulse but did not answer.",
-                        "If {$target} is not consuming channel {$channel}, the commands {$flow->name} sends there wait and no handler runs them.",
-                        "Check that {$target} runs with PulseConfiguration and consumes its channel.",
-                        [$flow->name, $target],
-                        [$flow->name, $target],
-                    );
                 }
             }
             foreach ($flow->targetServicesSentTo() as $target) {
-                if ($target !== $pulseServiceName && ! array_key_exists($target, $mapped)) {
+                if (! $flow->isStale() && $target !== $pulseServiceName && ! array_key_exists($target, $mapped)) {
                     $mismatches[] = new Mismatch(
                         'unmapped-command-target',
                         "{$flow->name} sends commands to {$target}, but its Service Map has no command mapping for {$target}.",
@@ -112,7 +115,7 @@ final readonly class ServiceMapReport
             }
         }
 
-        return new self($routes, $subscriptions, $mismatches, $serviceFlows->notAnswering, $serviceFlows->serviceByChannel);
+        return new self($routes, $subscriptions, $mismatches, $serviceFlows->notAnswering, $connections, $serviceFlows->serviceByChannel);
     }
 
     public function narrowedTo(ServiceScopeFilter $scope): self
@@ -122,6 +125,7 @@ final readonly class ServiceMapReport
             array_values(array_filter($this->eventSubscriptions, fn (array $subscription): bool => $scope->involves($subscription['service'], $this->serviceByChannel[$subscription['channel']] ?? ''))),
             array_values(array_filter($this->mismatches, static fn (Mismatch $mismatch): bool => $scope->involves(...$mismatch->services))),
             $this->incompleteBecause,
+            array_filter($this->connections, static fn (string $service): bool => $scope->involves($service), ARRAY_FILTER_USE_KEY),
             $this->serviceByChannel,
             $scope,
         );
@@ -147,14 +151,10 @@ final readonly class ServiceMapReport
         $ids = [];
         $nodes = [];
         $edges = [];
-        $stale = [];
-        foreach ($this->commandRoutes as $route) {
-            $stale[$route['from']] = $route['stale'];
-        }
-        $nodeOf = function (string $service) use (&$ids, &$nodes, $stale): string {
+        $nodeOf = function (string $service) use (&$ids, &$nodes): string {
             if (! isset($ids[$service])) {
                 $ids[$service] = 't' . count($ids);
-                $nodes[] = new DiagramNode(id: $ids[$service], group: null, kind: 'service', label: $service, note: ($stale[$service] ?? false) ? 'stale' : null, greyed: $this->scope?->isGreyed($service) === true);
+                $nodes[] = new DiagramNode(id: $ids[$service], group: null, kind: 'service', label: $service, greyed: $this->scope?->isGreyed($service) === true, connection: $this->connections[$service] ?? null);
             }
 
             return $ids[$service];

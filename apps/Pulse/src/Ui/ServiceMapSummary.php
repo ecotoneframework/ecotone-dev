@@ -11,7 +11,6 @@ final readonly class ServiceMapSummary
 {
     private const SEVERITY_BY_KIND = [
         'unmapped-command-target' => Status::Critical,
-        'silent-command-target' => Status::Warning,
         'unconfigured-command-target' => Status::Warning,
         'unsubscribed-event' => Status::Warning,
         'unpublished-subscription' => Status::Warning,
@@ -29,7 +28,6 @@ final readonly class ServiceMapSummary
         public Status $status,
         public ?string $reason,
         public string $sentence,
-        public bool $checked,
         public bool $hasRoutes,
         public array $problems,
         public array $commandRoutes,
@@ -39,10 +37,7 @@ final readonly class ServiceMapSummary
     ) {
     }
 
-    /**
-     * @param list<array{kind: string, message: string}> $notices
-     */
-    public static function of(ServiceMapReport $report, bool $anyServiceAnswered, array $notices): self
+    public static function of(ServiceMapReport $report, bool $anyServiceAnswered): self
     {
         $problems = array_map(static fn (Mismatch $mismatch): array => [
             'kind' => $mismatch->kind,
@@ -71,7 +66,7 @@ final readonly class ServiceMapSummary
             ...array_map(static fn (array $route): string => $route['service'], array_filter($eventRoutes, static fn (array $route): bool => $route['stale'])),
         ]));
         $routes = sprintf('%s and %s', self::counted(count($commandRoutes), 'command route', 'command routes'), self::counted(count($eventRoutes), 'event route', 'event routes'));
-        $status = Status::worstOf(...array_map(static fn (array $problem): Status => $problem['status'], $problems), ...($notices === [] ? [] : [Status::Warning]));
+        $status = Status::worstOf(...array_map(static fn (array $problem): Status => $problem['status'], $problems));
         $reason = null;
 
         if (! $anyServiceAnswered) {
@@ -100,17 +95,16 @@ final readonly class ServiceMapSummary
             $status,
             $reason,
             $sentence,
-            $anyServiceAnswered && $hasRoutes && ! $report->isIncomplete(),
             $hasRoutes,
             $problems,
             $commandRoutes,
             $eventRoutes,
             [
-                'status' => $staleCommands > 0 ? Status::Warning : Status::Ok,
+                'status' => $staleCommands > 0 ? Status::Info : Status::Ok,
                 'summary' => count($commandRoutes) . ' · ' . ($commandRoutes === [] ? 'none mapped' : self::freshness($staleCommands)),
             ],
             [
-                'status' => $staleEvents > 0 ? Status::Warning : Status::Ok,
+                'status' => $staleEvents > 0 ? Status::Info : Status::Ok,
                 'summary' => count($eventRoutes) . ' · ' . ($eventRoutes === [] ? 'none mapped' : self::briefly($keys) . ' · ' . self::freshness($staleEvents)),
             ],
         );

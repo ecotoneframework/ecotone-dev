@@ -107,7 +107,7 @@ final class TenantViewsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithTenants();
         $this->failOrderOfTenant($this->services['orders'], 'tenant_a', 1);
-        $list = $this->refreshedView($client, '/dead-letters');
+        $list = $this->refreshedView($client, '/dead-letters?view=groups');
         $messageId = $list->filter('[data-dead-letter]')->first()->filter('input[type="checkbox"]')->attr('value');
 
         $client->request('POST', '/dead-letters/actions', ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders@tenant_a' => [$messageId]]]);

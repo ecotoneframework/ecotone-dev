@@ -20,7 +20,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithSharedException();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $failure = $list->filter('[data-group][data-message-name="order.ship"]');
         self::assertCount(1, $failure);
@@ -37,7 +37,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithSharedException();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(2, $list->filter('[data-group]'));
         self::assertNotSame(
@@ -50,7 +50,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     public function test_replaying_all_of_a_failure_leaves_the_same_exception_of_another_message_name_untouched(): void
     {
         $client = $this->pulseWithSharedException();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $client->submit($list->filter('[data-group][data-message-name="order.ship"] [data-group-replay] button')->form());
@@ -64,7 +64,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     public function test_replaying_all_of_a_failure_names_the_failure_while_the_service_has_not_answered_yet(): void
     {
         $client = $this->pulseWithSharedException();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $client->submit($list->filter('[data-group][data-message-name="order.ship"] [data-group-replay] button')->form());
@@ -80,7 +80,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     public function test_deleting_all_of_a_failure_asks_for_confirmation_then_deletes_only_that_failure(): void
     {
         $client = $this->pulseWithSharedException();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $confirmation = $client->submit($list->filter('[data-group][data-message-name="order.ship"] [data-group-delete]')->form());
         $this->deliver($client);
@@ -101,7 +101,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     public function test_only_this_failure_narrows_the_list_to_that_failure(): void
     {
         $client = $this->pulseWithSharedException();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $narrowed = $client->click($list->filter('[data-group][data-message-name="order.reserve"] [data-only-failure]')->link());
 
@@ -113,18 +113,18 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     public function test_the_failure_filter_works_next_to_the_message_name_and_exception_class_filters(): void
     {
         $client = $this->pulseWithSharedException();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $shipFailure = $list->filter('[data-group][data-message-name="order.ship"]')->attr('data-failure');
 
-        self::assertCount(2, $client->request('GET', '/dead-letters', ['exceptionClass' => 'RuntimeException'])->filter('[data-group]'));
-        self::assertCount(1, $client->request('GET', '/dead-letters', ['messageName' => 'order.reserve'])->filter('[data-group]'));
-        self::assertCount(0, $client->request('GET', '/dead-letters', ['failureId' => $shipFailure, 'messageName' => 'order.reserve'])->filter('[data-group]'));
+        self::assertCount(2, $client->request('GET', '/dead-letters?view=groups', ['exceptionClass' => 'RuntimeException'])->filter('[data-group]'));
+        self::assertCount(1, $client->request('GET', '/dead-letters?view=groups', ['messageName' => 'order.reserve'])->filter('[data-group]'));
+        self::assertCount(0, $client->request('GET', '/dead-letters?view=groups', ['failureId' => $shipFailure, 'messageName' => 'order.reserve'])->filter('[data-group]'));
     }
 
     public function test_the_detail_shows_the_failure_and_replays_every_dead_letter_with_it(): void
     {
         $client = $this->pulseWithSharedException();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $detail = $client->click($list->filter('[data-dead-letter][data-message-name="order.ship"] a')->link());
         $this->work->failing = false;
 
@@ -144,7 +144,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
     public function test_the_navigation_the_services_table_and_the_hub_count_failures(): void
     {
         $client = $this->pulseWithSharedException();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $services = $client->request('GET', '/services');
         self::assertSame('2', $services->filter('[data-summary="dead-letters"] b')->text());
@@ -190,7 +190,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
      */
     private function remainingNames(KernelBrowser $client): array
     {
-        $names = $client->request('GET', '/dead-letters')->filter('[data-dead-letter]')->each(static fn (Crawler $row) => $row->attr('data-message-name'));
+        $names = $client->request('GET', '/dead-letters?view=groups')->filter('[data-dead-letter]')->each(static fn (Crawler $row) => $row->attr('data-message-name'));
         sort($names);
 
         return $names;

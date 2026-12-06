@@ -199,7 +199,7 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithAllServices();
 
-        $list = $client->request('GET', '/dead-letters');
+        $list = $client->request('GET', '/dead-letters?view=groups');
 
         $links = $list->filter('[data-dead-letter][data-service="orders"] a[data-view-trace]');
         self::assertCount(1, $links);
@@ -217,7 +217,7 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         $this->consume('orders', 'orders_async');
         $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
 
-        $list = $client->request('GET', '/dead-letters');
+        $list = $client->request('GET', '/dead-letters?view=groups');
 
         self::assertCount(1, $list->filter('[data-dead-letter][data-service="orders"]'));
         self::assertCount(0, $list->filter('a[data-view-trace]'));

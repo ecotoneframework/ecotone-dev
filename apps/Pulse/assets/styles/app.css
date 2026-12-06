@@ -525,3 +525,5 @@ button.link{background:none;border:0;padding:0;color:var(--accent);font:inherit;
 [data-confirm-selection]{padding-left:1.2em}
 .dl-slip h2{font-size:1.05rem;margin:0 0 .5rem}.dl-slip h2 .summary-state{font-weight:400}
 .slip-steps{list-style:none;padding:0;margin:0 0 .5rem;display:flex;flex-direction:column;gap:.3rem}
+.view-switch{margin:0 0 1rem}
+.dl-simple{width:100%}.dl-simple td{vertical-align:top}.dl-row-actions form{display:flex;gap:.4rem;justify-content:flex-end;margin:0}

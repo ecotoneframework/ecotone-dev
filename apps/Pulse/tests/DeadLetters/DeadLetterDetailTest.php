@@ -26,7 +26,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithOneFailure();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $detail = $client->click($list->filter('[data-dead-letter] a')->link());
 
         self::assertResponseIsSuccessful();
@@ -109,7 +109,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
     public function test_an_unknown_dead_letter_is_not_found(): void
     {
         $client = $this->pulseWithOneFailure();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('GET', '/dead-letters/orders/unknown-id');
 
@@ -126,7 +126,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         $this->services['orders']->sendCommandWithRouting('order.place', ['orderId' => 1, 'note' => str_repeat('x', 6000)]);
         $this->replayWorkOf($this->services['orders']);
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $detail = $client->click($list->filter('[data-dead-letter] a')->link());
 
         self::assertCount(1, $detail->filter('[data-detail="payload"] [data-truncated]'));
@@ -136,7 +136,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithOneFailure();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $detail = $client->click($list->filter('[data-dead-letter] a')->link());
 
         $crumbs = $detail->filter('nav[aria-label="Breadcrumb"] li');
@@ -290,7 +290,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
     public function test_previous_and_next_walk_the_dead_letters_of_the_same_failure_newest_first(): void
     {
         $client = $this->pulseWithTwoFailuresOfTheSameKind();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $newest = $client->click($list->filter('[data-group-open]')->link());
         self::assertSame('1 of 2 with this failure', trim($newest->filter('[data-sibling-position]')->text()));
@@ -308,7 +308,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
     public function test_the_way_back_returns_to_the_list_with_the_filters_it_was_opened_from(): void
     {
         $client = $this->pulseWithTwoFailuresOfTheSameKind();
-        $list = $this->freshView($client, '/dead-letters?service=orders&messageName=order.place');
+        $list = $this->freshView($client, '/dead-letters?view=groups&service=orders&messageName=order.place');
 
         $detail = $client->click($list->filter('[data-dead-letter] a')->link());
         self::assertSame('/dead-letters?service=orders&messageName=order.place', $detail->filter('a[data-back-to-list]')->attr('href'));
@@ -448,7 +448,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
             'topology' => ['serviceMaps' => []],
             'deadLetters' => ['total' => 1, 'groups' => [['failureId' => 'aaaaaaaaaaaa', 'messageName' => 'order.place', 'exceptionClass' => 'RuntimeException', 'exceptionFile' => $entry['exceptionFile'], 'exceptionLine' => $entry['exceptionLine'], 'exceptionMessage' => 'boom', 'count' => 1, 'firstFailedAt' => $entry['failedAt'], 'lastFailedAt' => $entry['failedAt']]], 'recent' => [$entry]],
         ], JSON_THROW_ON_ERROR));
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         return $client;
     }
@@ -482,7 +482,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
 
     private function detailOfTheOnlyDeadLetter(KernelBrowser $client): Crawler
     {
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         return $client->click($list->filter('[data-dead-letter] a')->link());
     }

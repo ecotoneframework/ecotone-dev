@@ -120,10 +120,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         }
 
         foreach ($consumption->consumed() as [$endpointId, $channelName]) {
-            $this->kafkaAdmin->commitHandledMessages(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember);
-            if ($consumption->sharesTheProcessWithOtherCoroutines) {
-                $this->kafkaAdmin->closeConsumer(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember);
-            }
+            $this->kafkaAdmin->closeConsumer(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember);
         }
     }
 

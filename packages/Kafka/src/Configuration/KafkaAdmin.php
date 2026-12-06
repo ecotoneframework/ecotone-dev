@@ -161,11 +161,6 @@ final class KafkaAdmin
         return $batchCommitCoordinator;
     }
 
-    public function commitHandledMessages(string $endpointId, string $channelName, string $groupMember): void
-    {
-        ($this->batchCommitCoordinators[$this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember)] ?? null)?->forceCommitAll();
-    }
-
     /**
      * @return array{consumer: KafkaConsumer, topics: string[]}
      */

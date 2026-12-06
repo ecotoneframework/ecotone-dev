@@ -129,7 +129,7 @@ final class KafkaAdmin
                 $conf->set(self::PREFETCH_CONFIGURATION, (string) max(self::LEAST_PREFETCH_OF_A_CONSUMER_IN_KILOBYTES, intdiv(self::PREFETCH_OF_THE_PROCESS_IN_KILOBYTES, $consumersInTheProcess)));
             }
             $this->setLoggerCallbacks($conf, $endpointId);
-            $this->setRebalanceCallback($conf, $consumerKey);
+            $this->setRebalanceCallback(conf: $conf, consumerKey: $consumerKey, endpointId: $endpointId);
             $consumer = new KafkaConsumer($conf);
 
             $topics = $this->getMappedTopicNames($this->resolveExpressions($kafkaConsumerConfig->getTopics()));
@@ -222,20 +222,30 @@ final class KafkaAdmin
         return $endpointId . "\0" . $channelName . "\0" . $groupMember;
     }
 
-    private function setRebalanceCallback(\RdKafka\Conf $conf, string $consumerKey): void
+    private function setRebalanceCallback(\RdKafka\Conf $conf, string $consumerKey, string $endpointId): void
     {
         $isCooperative = str_contains($conf->dump()['partition.assignment.strategy'] ?? '', 'cooperative');
+        if ($isCooperative && ! method_exists(KafkaConsumer::class, 'incrementalAssign')) {
+            throw ConfigurationException::create("Kafka consumer `{$endpointId}` sets partition.assignment.strategy to cooperative-sticky, but the loaded rdkafka extension cannot hand over partitions one by one: RdKafka\\KafkaConsumer::incrementalAssign() is missing, which needs php-rdkafka 6 built against librdkafka 1.6 or newer. Install php-rdkafka 6 with librdkafka 1.6 or newer, or remove partition.assignment.strategy from KafkaConsumerConfiguration::setConfiguration() to use the default assignment.");
+        }
         $conf->setRebalanceCb(
             function (KafkaConsumer $consumer, int $error, ?array $partitions = null) use ($consumerKey, $isCooperative): void {
                 $partitions ??= [];
                 if ($error === RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS) {
-                    $isCooperative ? $consumer->incrementalAssign($partitions) : $consumer->assign($partitions);
+                    if ($isCooperative) {
+                        assert(method_exists($consumer, 'incrementalAssign'));
+                        $consumer->incrementalAssign($partitions);
+
+                        return;
+                    }
+                    $consumer->assign($partitions);
 
                     return;
                 }
 
                 $this->commitHandledMessagesOfRevokedPartitions(consumerKey: $consumerKey, consumer: $consumer, partitions: $partitions);
                 if ($error === RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS && $isCooperative) {
+                    assert(method_exists($consumer, 'incrementalUnassign'));
                     $consumer->incrementalUnassign($partitions);
 
                     return;

@@ -86,6 +86,11 @@ final class KafkaConsumerConfiguration implements DefinedObject
         return $this;
     }
 
+    public function isConfigured(string $key): bool
+    {
+        return array_key_exists($key, $this->configuration);
+    }
+
     public function getConfig(): Conf
     {
         $conf = new Conf();

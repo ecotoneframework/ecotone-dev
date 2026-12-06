@@ -29,6 +29,7 @@ use Ecotone\Messaging\Channel\DynamicChannel\StreamsReceivedByDynamicChannel;
 use Ecotone\Messaging\Channel\EventDrivenChannelInterceptorAdapter;
 use Ecotone\Messaging\Channel\OutboxForwardingChannel;
 use Ecotone\Messaging\Channel\PollableChannelInterceptorAdapter;
+use Ecotone\Messaging\Channel\StreamPartitionedBetweenConsumers;
 use Ecotone\Messaging\Channel\WrongHandlerAmountException;
 use Ecotone\Messaging\Config\Annotation\AnnotationModuleRetrievingService;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\AsynchronousModule;
@@ -1236,6 +1237,7 @@ final class MessagingSystemConfiguration implements Configuration
                         $messageHandlerBuilder,
                         match (true) {
                             $inputChannelBuilder instanceof DynamicMessageChannelBuilder => StreamsReceivedByDynamicChannel::of($inputChannelBuilder, $this->channelBuilders),
+                            $inputChannelBuilder instanceof StreamPartitionedBetweenConsumers => [],
                             $inputChannelBuilder->isStreamingChannel() => [$inputChannelBuilder->getMessageChannelName()],
                             default => [],
                         },

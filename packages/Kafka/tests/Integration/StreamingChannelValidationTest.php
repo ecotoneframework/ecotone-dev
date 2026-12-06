@@ -8,11 +8,9 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
-use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
-use Ecotone\Api\Kafka\KafkaConsumer;
 use Ecotone\Api\Kafka\KafkaMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -119,41 +117,14 @@ final class StreamingChannelValidationTest extends TestCase
         $this->assertNotNull($ecotoneLite);
     }
 
-    public function test_kafka_channel_consumer_with_coroutines_in_its_polling_metadata_is_refused_when_the_application_boots(): void
-    {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(
-            'Consumer `consumer1` is set to consume on 2 coroutines, but it reads the stream `channel1` (a Kafka topic, a RabbitMQ stream or an in-memory streaming channel, directly or through a dynamic channel; a dynamic channel with a custom receiving strategy counts as reading every stream channel of the application), where the position of the last handled message is what gets committed. '
-            . 'A coroutine finishing a later message would commit past an earlier message another coroutine is still handling, so that message is never handled when the process stops, and the messages are handled out of order. '
-        );
-
-        $handler = new class () {
-            #[InternalHandler(inputChannelName: 'channel1', endpointId: 'consumer1')]
-            public function handle(string $payload): void
-            {
-            }
-        };
-
-        EcotoneLite::bootstrapFlowTesting(
-            [],
-            [
-                $handler,
-                KafkaBrokerConfiguration::class => KafkaBrokerConfiguration::createWithDefaults(),
-            ],
-            extensionObjects: [
-                KafkaMessageChannelBuilder::create(channelName: 'channel1', topicName: 'topic1-' . Uuid::v7()->toRfc4122(), messageGroupId: 'group-' . Uuid::v7()->toRfc4122()),
-                PollingMetadata::create('consumer1')->withCoroutines(2),
-            ],
-            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        );
-    }
-
     public function test_dynamic_channel_over_kafka_channels_with_coroutines_in_its_polling_metadata_is_refused_when_the_application_boots(): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage(
-            'Consumer `async` is set to consume on 2 coroutines, but it reads the streams `async_tenant_a`, `async_tenant_b` (a Kafka topic, a RabbitMQ stream or an in-memory streaming channel, directly or through a dynamic channel; a dynamic channel with a custom receiving strategy counts as reading every stream channel of the application), where the position of the last handled message is what gets committed. '
+            'Consumer `async` is set to consume on 2 coroutines, but it reads the streams `async_tenant_a`, `async_tenant_b` (a RabbitMQ stream or an in-memory streaming channel read directly or through a dynamic channel, or a Kafka topic read through a dynamic channel; a dynamic channel with a custom receiving strategy counts as reading every stream channel of the application), where the position of the last handled message is what gets committed. '
+            . 'A coroutine finishing a later message would commit past an earlier message another coroutine is still handling, so that message is never handled when the process stops, and the messages are handled out of order. A dynamic channel takes turns between the channels it reads, so a coroutine waiting for partitions of one Kafka topic stops reading the others. '
+            . 'Leave out the `coroutines` option of ecotone:run, ExecutionPollingMetadata::withCoroutines() and PollingMetadata::withCoroutines() for this consumer. '
+            . 'To handle more of its messages at once: a Kafka topic is consumed on coroutines by the consumer of its own channel or #[KafkaConsumer], where each coroutine is given its own partitions;'
         );
 
         $handler = new class () {
@@ -175,61 +146,6 @@ final class StreamingChannelValidationTest extends TestCase
                 KafkaMessageChannelBuilder::create(channelName: 'async_tenant_a', topicName: 'topic-a-' . Uuid::v7()->toRfc4122(), messageGroupId: 'group-a-' . Uuid::v7()->toRfc4122()),
                 KafkaMessageChannelBuilder::create(channelName: 'async_tenant_b', topicName: 'topic-b-' . Uuid::v7()->toRfc4122(), messageGroupId: 'group-b-' . Uuid::v7()->toRfc4122()),
                 PollingMetadata::create('async')->withCoroutines(2),
-            ],
-            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        );
-    }
-
-    public function test_kafka_consumer_is_refused_to_consume_on_coroutines_passed_when_running_it(): void
-    {
-        $handler = new class () {
-            #[KafkaConsumer('orders_consumer', 'orders')]
-            public function handle(string $payload): void
-            {
-            }
-        };
-        $ecotone = EcotoneLite::bootstrapFlowTesting(
-            [],
-            [
-                $handler,
-                KafkaBrokerConfiguration::class => KafkaBrokerConfiguration::createWithDefaults(),
-            ],
-            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        );
-
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(
-            'Consumer `orders_consumer` is set to consume on 2 coroutines, but it reads the stream `orders` (a Kafka topic, a RabbitMQ stream or an in-memory streaming channel, directly or through a dynamic channel; a dynamic channel with a custom receiving strategy counts as reading every stream channel of the application), where the position of the last handled message is what gets committed. '
-        );
-
-        $ecotone->run('orders_consumer', ExecutionPollingMetadata::createWithTestingSetup()->withCoroutines(2));
-    }
-
-    public function test_kafka_consumer_with_coroutines_in_its_polling_metadata_is_refused_when_the_application_boots(): void
-    {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(
-            'Consumer `orders_consumer` is set to consume on 2 coroutines, but it reads the stream `orders` (a Kafka topic, a RabbitMQ stream or an in-memory streaming channel, directly or through a dynamic channel; a dynamic channel with a custom receiving strategy counts as reading every stream channel of the application), where the position of the last handled message is what gets committed. '
-            . 'A coroutine finishing a later message would commit past an earlier message another coroutine is still handling, so that message is never handled when the process stops, and the messages are handled out of order. '
-        );
-
-        $handler = new class () {
-            #[KafkaConsumer('orders_consumer', 'orders')]
-            public function handle(string $payload): void
-            {
-            }
-        };
-
-        EcotoneLite::bootstrapFlowTesting(
-            [],
-            [
-                $handler,
-                KafkaBrokerConfiguration::class => KafkaBrokerConfiguration::createWithDefaults(),
-            ],
-            extensionObjects: [
-                PollingMetadata::create('orders_consumer')->withCoroutines(2),
             ],
             enabledModules: [ModulePackageList::KAFKA_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

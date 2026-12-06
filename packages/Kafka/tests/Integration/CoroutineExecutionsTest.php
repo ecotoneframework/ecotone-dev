@@ -55,6 +55,8 @@ use Test\Ecotone\Kafka\KafkaTopicWithPartitions;
 #[RequiresMethod(Coroutine::class, 'create')]
 final class CoroutineExecutionsTest extends TestCase
 {
+    private const REBALANCING_QUICKLY = ['heartbeat.interval.ms' => '300'];
+
     public function test_coroutines_publishing_to_a_topic_at_once_publish_every_message_once_with_its_own_headers(): void
     {
         $ecotone = $this->bootstrapOrders();
@@ -124,7 +126,7 @@ final class CoroutineExecutionsTest extends TestCase
     {
         $ecotone = $this->bootstrapShipments(
             KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4),
-            configurations: [KafkaConsumerConfiguration::createWithDefaults('shipments')->setConfiguration('partition.assignment.strategy', 'cooperative-sticky')],
+            consumerSettings: ['partition.assignment.strategy' => 'cooperative-sticky'],
         );
         $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 5);
 
@@ -194,9 +196,13 @@ final class CoroutineExecutionsTest extends TestCase
     /**
      * @param array<PollingMetadata|KafkaConsumerConfiguration> $configurations
      */
-    private function bootstrapShipments(string $topicName, array $configurations = [], ?string $failingOnceFor = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, int $commitIntervalInMessages = 10): FlowTestSupport
+    private function bootstrapShipments(string $topicName, array $configurations = [], ?string $failingOnceFor = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, int $commitIntervalInMessages = 10, array $consumerSettings = []): FlowTestSupport
     {
         $shipments = $this->shipments($failingOnceFor);
+        $consumerConfiguration = KafkaConsumerConfiguration::createWithDefaults('shipments');
+        foreach ([...self::REBALANCING_QUICKLY, ...$consumerSettings] as $setting => $value) {
+            $consumerConfiguration = $consumerConfiguration->setConfiguration($setting, $value);
+        }
 
         return EcotoneLite::bootstrapFlowTesting(
             [$shipments::class],
@@ -206,6 +212,7 @@ final class CoroutineExecutionsTest extends TestCase
                     ->withCommitInterval($commitIntervalInMessages)
                     ->withFinalFailureStrategy($finalFailureStrategy)
                     ->withReceiveTimeout(3000),
+                $consumerConfiguration,
                 ...$configurations,
             ],
             enabledModules: [ModulePackageList::KAFKA_PACKAGE],
@@ -251,6 +258,7 @@ final class CoroutineExecutionsTest extends TestCase
             extensionObjects: [
                 KafkaPublisherConfiguration::createWithDefaults($topicName)->withHeaderMapper('*'),
                 TopicConfiguration::createWithReferenceName('coroutine_shipments_topic', $topicName),
+                KafkaConsumerConfiguration::createWithDefaults('parcel_shipping')->setConfiguration('heartbeat.interval.ms', self::REBALANCING_QUICKLY['heartbeat.interval.ms']),
                 ...$pollingMetadata,
             ],
             enabledModules: [ModulePackageList::KAFKA_PACKAGE],

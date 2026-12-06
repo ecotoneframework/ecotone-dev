@@ -84,6 +84,13 @@ final class KafkaAdmin
     ) {
     }
 
+    public function __destruct()
+    {
+        $this->closeAllConsumers();
+        $this->initializedProducers = [];
+        $this->deliveryTrackers = [];
+    }
+
     public function getRdKafkaConfiguration(string $channelName): KafkaConsumerConfiguration
     {
         if (! array_key_exists($channelName, $this->rdKafkaConsumerConfigurations)) {
@@ -202,9 +209,9 @@ final class KafkaAdmin
         }
 
         try {
-            $this->initializedConsumers[$consumerKey]->close();
+            ($this->batchCommitCoordinators[$consumerKey] ?? null)?->forceCommitAll();
         } catch (Exception $exception) {
-            $this->loggingGateway->info('Failed to close consumer: ' . $exception->getMessage(), ['exception' => $exception]);
+            $this->loggingGateway->info('Failed to commit before closing consumer: ' . $exception->getMessage(), ['exception' => $exception]);
         } finally {
             unset($this->initializedConsumers[$consumerKey], $this->batchCommitCoordinators[$consumerKey]);
         }

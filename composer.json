@@ -203,7 +203,7 @@
         "moneyphp/money": "^4.1.0",
         "timacdonald/log-fake": "^2.0",
         "symfony/monolog-bundle": "^3.10",
-        "kwn/php-rdkafka-stubs": "^2.2|^3.0",
+        "kwn/php-rdkafka-stubs": "^3.0",
         "symfony/var-exporter": "^6.4|^7.0|^8.0",
         "enqueue/dsn": "^0.10.27",
         "yoast/phpunit-polyfills": "^4.0.0",

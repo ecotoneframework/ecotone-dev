@@ -207,12 +207,25 @@ final class KafkaAdmin
         }
 
         try {
-            ($this->batchCommitCoordinators[$consumerKey] ?? null)?->forceCommitAll();
+            $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
+            if ($batchCommitCoordinator !== null) {
+                $this->commitHandledMessagesBeforeLeaving($this->initializedConsumers[$consumerKey], $batchCommitCoordinator);
+            }
             $this->leaveTheGroup($this->initializedConsumers[$consumerKey]);
         } catch (Exception $exception) {
             $this->loggingGateway->info('Failed to close consumer: ' . $exception->getMessage(), ['exception' => $exception]);
         } finally {
             unset($this->initializedConsumers[$consumerKey], $this->batchCommitCoordinators[$consumerKey]);
+        }
+    }
+
+    private function commitHandledMessagesBeforeLeaving(KafkaConsumer $consumer, BatchCommitCoordinator $batchCommitCoordinator): void
+    {
+        $batchCommitCoordinator->forceCommitAll();
+        $deadline = hrtime(true) + self::LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS * 1_000_000;
+        while ($batchCommitCoordinator->hasUncommittedMessages() && hrtime(true) < $deadline) {
+            $consumer->consume(self::SERVING_THE_REVOKE_POLL_IN_MILLISECONDS);
+            $batchCommitCoordinator->forceCommitAll();
         }
     }
 

@@ -70,11 +70,14 @@ class BatchCommitCoordinator
 
     public function forceCommitAll(): void
     {
-        try {
-            $this->commit($this->messagesHandledInBatch);
-        } finally {
+        if ($this->commit($this->messagesHandledInBatch)) {
             $this->reset();
         }
+    }
+
+    public function hasUncommittedMessages(): bool
+    {
+        return $this->messagesHandledInBatch !== [];
     }
 
     /**
@@ -102,7 +105,7 @@ class BatchCommitCoordinator
     /**
      * @param array<string, array<int, int>> $handledOffsets
      */
-    private function commit(array $handledOffsets): void
+    private function commit(array $handledOffsets): bool
     {
         $topicPartitions = [];
         foreach ($handledOffsets as $topic => $partitions) {
@@ -113,7 +116,7 @@ class BatchCommitCoordinator
         }
 
         if (count($topicPartitions) === 0) {
-            return;
+            return true;
         }
 
         try {
@@ -121,11 +124,15 @@ class BatchCommitCoordinator
             $this->loggingGateway->info('Message batch committed', [
                 'topic_partitions' => $topicPartitions,
             ]);
+
+            return true;
         } catch (\RdKafka\Exception $exception) {
-            $this->loggingGateway->error('Failed to commit message batch: ' . $exception->getMessage(), [
+            $this->loggingGateway->error('Failed to commit message batch, it is committed with the next commit or when its partitions are taken: ' . $exception->getMessage(), [
                 'exception' => $exception,
                 'topic_partitions' => $topicPartitions,
             ]);
+
+            return false;
         }
     }
 

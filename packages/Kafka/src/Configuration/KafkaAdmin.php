@@ -18,6 +18,7 @@ use RdKafka\Producer;
 use RdKafka\ProducerTopic;
 use RdKafka\TopicConf;
 use RdKafka\TopicPartition;
+use WeakReference;
 
 /**
  * licence Enterprise
@@ -240,8 +241,9 @@ final class KafkaAdmin
         if ($isCooperative && ! method_exists(KafkaConsumer::class, 'incrementalAssign')) {
             return;
         }
+        $kafkaAdmin = WeakReference::create($this);
         $conf->setRebalanceCb(
-            function (KafkaConsumer $consumer, int $error, ?array $partitions = null) use ($consumerKey, $isCooperative): void {
+            static function (KafkaConsumer $consumer, int $error, ?array $partitions = null) use ($kafkaAdmin, $consumerKey, $isCooperative): void {
                 $partitions ??= [];
                 if ($error === RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS) {
                     if ($isCooperative) {
@@ -255,7 +257,7 @@ final class KafkaAdmin
                     return;
                 }
 
-                $this->commitHandledMessagesOfRevokedPartitions(consumerKey: $consumerKey, consumer: $consumer, partitions: $partitions);
+                $kafkaAdmin->get()?->commitHandledMessagesOfRevokedPartitions(consumerKey: $consumerKey, consumer: $consumer, partitions: $partitions);
                 if ($error === RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS && $isCooperative) {
                     assert(method_exists($consumer, 'incrementalUnassign'));
                     $consumer->incrementalUnassign($partitions);
@@ -289,7 +291,7 @@ final class KafkaAdmin
             $this->setLoggerCallbacks($conf, $referenceName);
             $deliveryTracker = $this->getDeliveryTracker($referenceName);
             $conf->setDrMsgCb(
-                function ($producer, $kafkaMessage) use ($deliveryTracker): void {
+                static function ($producer, $kafkaMessage) use ($deliveryTracker): void {
                     $deliveryTracker->recordDeliveryReport($kafkaMessage);
                 }
             );
@@ -356,14 +358,15 @@ final class KafkaAdmin
 
     private function setLoggerCallbacks(\RdKafka\Conf $conf, string $endpointId): void
     {
+        $loggingGateway = $this->loggingGateway;
         $conf->setLogCb(
-            function ($producerOrConsumer, int $level, string $facility, string $message) use ($endpointId): void {
-                $this->loggingGateway->info("Kafka log in {$endpointId}: {$message}");
+            static function ($producerOrConsumer, int $level, string $facility, string $message) use ($loggingGateway, $endpointId): void {
+                $loggingGateway->info("Kafka log in {$endpointId}: {$message}");
             }
         );
         $conf->setErrorCb(
-            function ($producerOrConsumer, int $err, string $reason) use ($endpointId): void {
-                $this->loggingGateway->error("Kafka error in {$endpointId}: {$reason}", ['error' => $err]);
+            static function ($producerOrConsumer, int $err, string $reason) use ($loggingGateway, $endpointId): void {
+                $loggingGateway->error("Kafka error in {$endpointId}: {$reason}", ['error' => $err]);
             }
         );
     }

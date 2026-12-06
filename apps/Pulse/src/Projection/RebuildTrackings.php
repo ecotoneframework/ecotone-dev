@@ -26,6 +26,16 @@ final readonly class RebuildTrackings
 
     public function of(ServiceSnapshot $service): RebuildReport
     {
+        return $this->report($service, wait: true);
+    }
+
+    public function lastKnownOf(ServiceSnapshot $service): RebuildReport
+    {
+        return $this->report($service, wait: false);
+    }
+
+    private function report(ServiceSnapshot $service, bool $wait): RebuildReport
+    {
         $now = DateTimeImmutable::createFromInterface($this->clock->now());
         $query = TraceQuery::projectionOperations($now->modify('-' . $this->settings->trackingDays . ' days'), $this->settings->trackingDays);
         $scope = ServiceScope::fromKey($service->scope());
@@ -34,8 +44,11 @@ final readonly class RebuildTrackings
             if ($answer->result === null && $answer->state === TraceAnswerState::Answered) {
                 return RebuildReport::notAsked();
             }
-        } else {
+        } elseif ($wait) {
             [$answer] = $this->queries->askAll([$scope], $query);
+        } else {
+            $this->queries->ask($scope, $query);
+            $answer = $this->queries->answerOf($scope, $query);
         }
         $tracked = is_array($answer->result['trackings'] ?? null) ? $answer->result['trackings'] : [];
         $rebuilds = array_values(array_filter(array_map(static fn (mixed $tracking): ?Rebuild => is_array($tracking) ? Rebuild::fromTracking($tracking) : null, $tracked)));

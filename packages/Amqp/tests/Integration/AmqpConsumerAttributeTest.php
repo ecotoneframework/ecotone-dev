@@ -8,6 +8,7 @@ use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\RabbitConsumer;
 use Ecotone\Api\Attribute\MediaTypeConverter;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -274,17 +275,34 @@ final class AmqpConsumerAttributeTest extends AmqpMessagingTestCase
 
     public function test_rabbit_consumer_handles_the_messages_waiting_in_its_queue_one_after_another_without_pausing_between_them(): void
     {
-        $endpointId = 'amqp_consumer_attribute';
-        $queueName = 'test_queue';
+        $consumer = new class () {
+            /** @var string[] */
+            private array $payloads = [];
+
+            #[RabbitConsumer('consumer', 'test_queue')]
+            public function collect(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+
+            /**
+             * @return string[]
+             */
+            #[QueryHandler('consumer.payloads')]
+            public function payloads(): array
+            {
+                return $this->payloads;
+            }
+        };
         $ecotoneLite = $this->bootstrapFlowTesting(
-            [AmqpConsumerAttributeExample::class],
+            [$consumer::class],
             [
-                new AmqpConsumerAttributeExample(),
+                $consumer::class => $consumer,
                 ...$this->getConnectionFactoryReferences(),
             ],
             extensionObjects: [
-                AmqpQueue::createWith($queueName),
-                AmqpMessagePublisherConfiguration::create()->withAutoDeclareQueueOnSend(true)->withDefaultRoutingKey($queueName),
+                AmqpQueue::createWith('test_queue'),
+                AmqpMessagePublisherConfiguration::create()->withAutoDeclareQueueOnSend(true)->withDefaultRoutingKey('test_queue'),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -295,9 +313,9 @@ final class AmqpConsumerAttributeTest extends AmqpMessagingTestCase
             $ecotoneLite->getGateway(MessagePublisher::class)->send($payload);
         }
 
-        $ecotoneLite->run($endpointId, ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 10, executionTimeLimitInMilliseconds: 5000));
+        $ecotoneLite->run('consumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 10, executionTimeLimitInMilliseconds: 5000));
 
-        $this->assertEquals($payloads, $ecotoneLite->sendQueryWithRouting('consumer.getAttributeMessagePayloads'));
+        $this->assertEquals($payloads, $ecotoneLite->sendQueryWithRouting('consumer.payloads'));
     }
 
     public function test_consuming_with_converter(): void

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Ecotone\Kafka\Configuration;
 
+use Closure;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer as KafkaConsumerAttribute;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
+use Ecotone\Kafka\Inbound\BatchCommitCoordinator;
 use Ecotone\Kafka\Outbound\KafkaDeliveryTracker;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -16,6 +18,8 @@ use RdKafka\KafkaConsumer;
 use RdKafka\Producer;
 use RdKafka\ProducerTopic;
 use RdKafka\TopicConf;
+use RdKafka\TopicPartition;
+use WeakReference;
 
 /**
  * licence Enterprise
@@ -37,6 +41,13 @@ use RdKafka\TopicConf;
  */
 final class KafkaAdmin
 {
+    public const PROCESS_GROUP_MEMBER = '';
+    private const LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS = 5000;
+    private const SERVING_THE_REVOKE_POLL_IN_MILLISECONDS = 10;
+    private const PREFETCH_CONFIGURATION = 'queued.max.messages.kbytes';
+    private const PREFETCH_OF_THE_PROCESS_IN_KILOBYTES = 65536;
+    private const LEAST_PREFETCH_OF_A_CONSUMER_IN_KILOBYTES = 1024;
+
     /**
      * @var Producer[]
      */
@@ -46,6 +57,11 @@ final class KafkaAdmin
      * @var KafkaConsumer[]
      */
     private array $initializedConsumers = [];
+
+    /**
+     * @var BatchCommitCoordinator[]
+     */
+    private array $batchCommitCoordinators = [];
 
     /**
      * @var KafkaDeliveryTracker[]
@@ -72,6 +88,13 @@ final class KafkaAdmin
     ) {
     }
 
+    public function __destruct()
+    {
+        $this->closeAllConsumers();
+        $this->initializedProducers = [];
+        $this->deliveryTrackers = [];
+    }
+
     public function getRdKafkaConfiguration(string $channelName): KafkaConsumerConfiguration
     {
         if (! array_key_exists($channelName, $this->rdKafkaConsumerConfigurations)) {
@@ -95,9 +118,9 @@ final class KafkaAdmin
         return $this->publisherConfigurations[$referenceName] ?? throw ConfigurationException::create("Publisher configuration for {$referenceName} not found");
     }
 
-    public function getConsumer(string $endpointId, string $channelName): KafkaConsumer
+    public function getConsumer(string $endpointId, string $channelName, string $groupMember = self::PROCESS_GROUP_MEMBER, int $consumersInTheProcess = 1): KafkaConsumer
     {
-        $consumerKey = $this->consumerKey($endpointId, $channelName);
+        $consumerKey = $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember);
         if (! array_key_exists($consumerKey, $this->initializedConsumers)) {
             $configuration = $this->getRdKafkaConfiguration($channelName);
             $kafkaBrokerConfiguration = $this->kafkaBrokerConfigurations[$configuration->getBrokerConfigurationReference()];
@@ -106,7 +129,11 @@ final class KafkaAdmin
 
             $conf->set('group.id', $kafkaConsumerConfig->groupId);
             $conf->set('metadata.broker.list', implode(',', $kafkaBrokerConfiguration->bootstrapServers));
+            if ($consumersInTheProcess > 1 && ! $configuration->isConfigured(self::PREFETCH_CONFIGURATION)) {
+                $conf->set(self::PREFETCH_CONFIGURATION, (string) max(self::LEAST_PREFETCH_OF_A_CONSUMER_IN_KILOBYTES, intdiv(self::PREFETCH_OF_THE_PROCESS_IN_KILOBYTES, $consumersInTheProcess)));
+            }
             $this->setLoggerCallbacks($conf, $endpointId);
+            $this->setRebalanceCallback($conf, $consumerKey);
             $consumer = new KafkaConsumer($conf);
 
             $topics = $this->getMappedTopicNames($this->resolveExpressions($kafkaConsumerConfig->getTopics()));
@@ -116,6 +143,23 @@ final class KafkaAdmin
         }
 
         return $this->initializedConsumers[$consumerKey];
+    }
+
+    public function getBatchCommitCoordinator(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember, int $commitIntervalInMessages): BatchCommitCoordinator
+    {
+        $consumerKey = $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember);
+        $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
+        if ($batchCommitCoordinator === null || $batchCommitCoordinator->consumer !== $consumer) {
+            $batchCommitCoordinator = new BatchCommitCoordinator(
+                commitInterval: $commitIntervalInMessages,
+                consumer: $consumer,
+                loggingGateway: $this->loggingGateway,
+                endpointId: $endpointId,
+            );
+            $this->batchCommitCoordinators[$consumerKey] = $batchCommitCoordinator;
+        }
+
+        return $batchCommitCoordinator;
     }
 
     /**
@@ -140,33 +184,122 @@ final class KafkaAdmin
     public function closeAllConsumers(): void
     {
         foreach (array_keys($this->initializedConsumers) as $consumerKey) {
-            $this->closeConsumerByKey($consumerKey);
+            $this->closeConsumerByKey(consumerKey: $consumerKey, servingTheGroup: self::pollingTheConsumer(...));
         }
     }
 
-    public function closeConsumer(string $endpointId, string $channelName): void
+    /**
+     * @param Closure(KafkaConsumer): void $servingTheGroup
+     */
+    public function closeConsumer(string $endpointId, string $channelName, string $groupMember, Closure $servingTheGroup): void
     {
-        $this->closeConsumerByKey($this->consumerKey($endpointId, $channelName));
+        $this->closeConsumerByKey(consumerKey: $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember), servingTheGroup: $servingTheGroup);
     }
 
-    private function closeConsumerByKey(string $consumerKey): void
+    public function closeGivenConsumer(KafkaConsumer $consumer): void
+    {
+        $consumerKey = array_search($consumer, $this->initializedConsumers, strict: true);
+        if ($consumerKey !== false) {
+            $this->closeConsumerByKey(consumerKey: $consumerKey, servingTheGroup: self::pollingTheConsumer(...));
+        }
+    }
+
+    /**
+     * @param Closure(KafkaConsumer): void $servingTheGroup
+     */
+    private function closeConsumerByKey(string $consumerKey, Closure $servingTheGroup): void
     {
         if (! array_key_exists($consumerKey, $this->initializedConsumers)) {
             return;
         }
 
         try {
-            $this->initializedConsumers[$consumerKey]->close();
+            $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
+            if ($batchCommitCoordinator !== null) {
+                $this->commitHandledMessagesBeforeLeaving(consumer: $this->initializedConsumers[$consumerKey], batchCommitCoordinator: $batchCommitCoordinator, servingTheGroup: $servingTheGroup);
+            }
+            $this->leaveTheGroup(consumer: $this->initializedConsumers[$consumerKey], servingTheGroup: $servingTheGroup);
         } catch (Exception $exception) {
             $this->loggingGateway->info('Failed to close consumer: ' . $exception->getMessage(), ['exception' => $exception]);
         } finally {
-            unset($this->initializedConsumers[$consumerKey]);
+            unset($this->initializedConsumers[$consumerKey], $this->batchCommitCoordinators[$consumerKey]);
         }
     }
 
-    private function consumerKey(string $endpointId, string $channelName): string
+    private function commitHandledMessagesBeforeLeaving(KafkaConsumer $consumer, BatchCommitCoordinator $batchCommitCoordinator, Closure $servingTheGroup): void
     {
-        return $endpointId . "\0" . $channelName;
+        $batchCommitCoordinator->forceCommitAll();
+        $deadline = hrtime(true) + self::LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS * 1_000_000;
+        while ($batchCommitCoordinator->hasUncommittedMessages() && hrtime(true) < $deadline) {
+            $servingTheGroup($consumer);
+            $batchCommitCoordinator->forceCommitAll();
+        }
+    }
+
+    private function leaveTheGroup(KafkaConsumer $consumer, Closure $servingTheGroup): void
+    {
+        $consumer->unsubscribe();
+        $deadline = hrtime(true) + self::LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS * 1_000_000;
+        while ($consumer->getAssignment() !== [] && hrtime(true) < $deadline) {
+            $servingTheGroup($consumer);
+        }
+    }
+
+    private static function pollingTheConsumer(KafkaConsumer $consumer): void
+    {
+        $consumer->consume(self::SERVING_THE_REVOKE_POLL_IN_MILLISECONDS);
+    }
+
+    private function consumerKey(string $endpointId, string $channelName, string $groupMember): string
+    {
+        return $endpointId . "\0" . $channelName . "\0" . $groupMember;
+    }
+
+    private function setRebalanceCallback(\RdKafka\Conf $conf, string $consumerKey): void
+    {
+        $isCooperative = str_contains($conf->dump()['partition.assignment.strategy'] ?? '', 'cooperative');
+        if ($isCooperative && ! method_exists(KafkaConsumer::class, 'incrementalAssign')) {
+            return;
+        }
+        $kafkaAdmin = WeakReference::create($this);
+        $conf->setRebalanceCb(
+            static function (KafkaConsumer $consumer, int $error, ?array $partitions = null) use ($kafkaAdmin, $consumerKey, $isCooperative): void {
+                $partitions ??= [];
+                if ($error === RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS) {
+                    if ($isCooperative) {
+                        assert(method_exists($consumer, 'incrementalAssign'));
+                        $consumer->incrementalAssign($partitions);
+
+                        return;
+                    }
+                    $consumer->assign($partitions);
+
+                    return;
+                }
+
+                $kafkaAdmin->get()?->commitHandledMessagesOfRevokedPartitions(consumerKey: $consumerKey, consumer: $consumer, partitions: $partitions);
+                if ($error === RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS && $isCooperative) {
+                    assert(method_exists($consumer, 'incrementalUnassign'));
+                    $consumer->incrementalUnassign($partitions);
+
+                    return;
+                }
+                $consumer->assign(null);
+            }
+        );
+    }
+
+    /**
+     * @param TopicPartition[] $partitions
+     */
+    private function commitHandledMessagesOfRevokedPartitions(string $consumerKey, KafkaConsumer $consumer, array $partitions): void
+    {
+        $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
+        if ($batchCommitCoordinator === null || $batchCommitCoordinator->consumer !== $consumer) {
+            return;
+        }
+
+        $batchCommitCoordinator->commitRevokedPartitions($partitions);
     }
 
     public function getProducer(string $referenceName): Producer
@@ -178,7 +311,7 @@ final class KafkaAdmin
             $this->setLoggerCallbacks($conf, $referenceName);
             $deliveryTracker = $this->getDeliveryTracker($referenceName);
             $conf->setDrMsgCb(
-                function ($producer, $kafkaMessage) use ($deliveryTracker): void {
+                static function ($producer, $kafkaMessage) use ($deliveryTracker): void {
                     $deliveryTracker->recordDeliveryReport($kafkaMessage);
                 }
             );
@@ -245,14 +378,15 @@ final class KafkaAdmin
 
     private function setLoggerCallbacks(\RdKafka\Conf $conf, string $endpointId): void
     {
+        $loggingGateway = $this->loggingGateway;
         $conf->setLogCb(
-            function ($producerOrConsumer, int $level, string $facility, string $message) use ($endpointId): void {
-                $this->loggingGateway->info("Kafka log in {$endpointId}: {$message}");
+            static function ($producerOrConsumer, int $level, string $facility, string $message) use ($loggingGateway, $endpointId): void {
+                $loggingGateway->info("Kafka log in {$endpointId}: {$message}");
             }
         );
         $conf->setErrorCb(
-            function ($producerOrConsumer, int $err, string $reason) use ($endpointId): void {
-                $this->loggingGateway->error("Kafka error in {$endpointId}: {$reason}", ['error' => $err]);
+            static function ($producerOrConsumer, int $err, string $reason) use ($loggingGateway, $endpointId): void {
+                $loggingGateway->error("Kafka error in {$endpointId}: {$reason}", ['error' => $err]);
             }
         );
     }

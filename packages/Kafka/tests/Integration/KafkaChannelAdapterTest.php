@@ -91,6 +91,19 @@ final class KafkaChannelAdapterTest extends TestCase
         self::assertCount(1, $messages);
     }
 
+    public function test_kafka_consumer_handles_the_messages_waiting_in_its_topic_one_after_another_without_pausing_between_them(): void
+    {
+        $ecotoneLite = $this->bootstrapFlowTesting();
+        $kafkaPublisher = $ecotoneLite->getGateway(MessagePublisher::class);
+        for ($message = 1; $message <= 30; $message++) {
+            $kafkaPublisher->sendWithMetadata("exampleData-{$message}", 'application/text');
+        }
+
+        $ecotoneLite->run('exampleConsumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 30, executionTimeLimitInMilliseconds: 15000));
+
+        $this->assertCount(30, $ecotoneLite->sendQueryWithRouting('getMessages'));
+    }
+
     #[DataProvider('providePartitionKeySet')]
     public function test_sending_with_partition_keys(array $metadata, string $expectedKey)
     {
@@ -163,6 +176,51 @@ final class KafkaChannelAdapterTest extends TestCase
         $kafkaPublisher = $ecotoneLite->getGateway(MessagePublisher::class);
 
         $kafkaPublisher->sendWithMetadata('exampleData', 'application/text', ['key' => 'value']);
+    }
+
+    public function test_a_consumer_whose_run_has_ended_leaves_its_group_so_the_next_application_consuming_for_the_group_gets_the_partitions(): void
+    {
+        $topicName = Uuid::v7()->toRfc4122();
+        $firstApplication = $this->bootstrapApplicationConsumingFrom($topicName);
+        $firstApplication->getGateway(MessagePublisher::class)->sendWithMetadata('handled-by-the-first-application', 'application/text');
+        $firstApplication->run('exampleConsumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 30000));
+
+        $secondApplication = $this->bootstrapApplicationConsumingFrom($topicName);
+        $secondApplication->getGateway(MessagePublisher::class)->sendWithMetadata('handled-by-the-second-application', 'application/text');
+        $secondApplication->run('exampleConsumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 30000));
+
+        $this->assertSame(['handled-by-the-first-application'], $firstApplication->sendQueryWithRouting('getPayloads'));
+        $this->assertSame(['handled-by-the-second-application'], $secondApplication->sendQueryWithRouting('getPayloads'));
+    }
+
+    private function bootstrapApplicationConsumingFrom(string $topicName): FlowTestSupport
+    {
+        $consumer = new class () {
+            private array $payloads = [];
+
+            #[KafkaConsumer('exampleConsumer', 'exampleTopic')]
+            public function handle(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+
+            #[QueryHandler('getPayloads')]
+            public function getPayloads(): array
+            {
+                return $this->payloads;
+            }
+        };
+
+        return EcotoneLite::bootstrapFlowTesting(
+            [$consumer::class],
+            [KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection(), $consumer],
+            extensionObjects: [
+                KafkaPublisherConfiguration::createWithDefaults($topicName),
+                TopicConfiguration::createWithReferenceName('exampleTopic', $topicName),
+            ],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
     }
 
     public function bootstrapFlowTesting(): FlowTestSupport

@@ -8,10 +8,15 @@ use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Messaging\MessagePoller;
+use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Api\Scheduling\SleepInterface;
 use Ecotone\Kafka\Configuration\KafkaAdmin;
 use Ecotone\Messaging\Conversion\ConversionService;
+use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\MessagingException;
+use RdKafka\KafkaConsumer;
+use RdKafka\Message as KafkaMessage;
 
 /**
  * licence Enterprise
@@ -34,7 +39,8 @@ use Ecotone\Messaging\MessagingException;
 final class KafkaInboundChannelAdapter implements MessagePoller
 {
     public const MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING = 10000;
-    private ?BatchCommitCoordinator $batchCommitCoordinator = null;
+    private const PAUSE_BETWEEN_POLLS_ON_COROUTINES_IN_MILLISECONDS = 5;
+    private const SERVING_THE_GROUP_POLL_IN_MILLISECONDS = 10;
 
     public function __construct(
         protected KafkaAdmin                 $kafkaAdmin,
@@ -44,6 +50,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         private LoggingGateway $loggingGateway,
         private int $commitIntervalInMessages,
         public readonly string $channelName,
+        private SleepInterface $sleep,
     ) {
     }
 
@@ -51,16 +58,10 @@ final class KafkaInboundChannelAdapter implements MessagePoller
     {
         $endpointId = $pollingMetadata->getEndpointId();
         $channelName = $pollingMetadata->polledChannelName ?? $this->channelName;
-        $consumer = $this->kafkaAdmin->getConsumer($endpointId, $channelName);
-
-        if ($this->batchCommitCoordinator === null || $this->batchCommitCoordinator->consumer !== $consumer) {
-            $this->batchCommitCoordinator = new BatchCommitCoordinator(
-                $this->commitIntervalInMessages,
-                $consumer,
-                $this->loggingGateway,
-                $endpointId,
-            );
-        }
+        $consumption = ExecutionScope::stateOf($this, static fn (): KafkaConsumptionOfExecution => KafkaConsumptionOfExecution::onCoroutines($pollingMetadata->coroutines));
+        $consumption->consumes(endpointId: $endpointId, channelName: $channelName);
+        $consumer = $this->kafkaAdmin->getConsumer(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, consumersInTheProcess: $consumption->coroutines);
+        $batchCommitCoordinator = $this->kafkaAdmin->getBatchCommitCoordinator(consumer: $consumer, endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, commitIntervalInMessages: $this->commitIntervalInMessages);
 
         $timeoutInMilliseconds = $pollingMetadata->executionTimeLimitInMilliseconds > 0
             ? min($pollingMetadata->executionTimeLimitInMilliseconds, $this->receiveTimeoutInMilliseconds)
@@ -68,7 +69,9 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         if ($timeoutInMilliseconds <= self::MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING && $consumer->getAssignment() === []) {
             $timeoutInMilliseconds = self::MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING;
         }
-        $message = $consumer->consume($timeoutInMilliseconds);
+        $message = $consumption->sharesTheProcessWithOtherCoroutines
+            ? $this->consumeLettingOtherCoroutinesRun(consumer: $consumer, timeoutInMilliseconds: $timeoutInMilliseconds)
+            : $consumer->consume($timeoutInMilliseconds);
 
         // RD_KAFKA_RESP_ERR__ALL_BROKERS_DOWN, RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS, RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS
         if (in_array($message->err, [RD_KAFKA_RESP_ERR__TIMED_OUT, RD_KAFKA_RESP_ERR__PARTITION_EOF,  RD_KAFKA_RESP_ERR__TRANSPORT])) {
@@ -83,7 +86,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
                 $consumer,
                 $message,
                 $this->conversionService,
-                $this->batchCommitCoordinator
+                $batchCommitCoordinator
             )
                 ->setHeader(MessageHeaders::INBOUND_REQUEST_CHANNEL, $channelName)
                 ->build();
@@ -112,12 +115,36 @@ final class KafkaInboundChannelAdapter implements MessagePoller
 
     public function onConsumerStop(): void
     {
-        // Commit all pending messages before stopping
-        if ($this->batchCommitCoordinator !== null) {
-            $endpointId = $this->batchCommitCoordinator->getEndpointId();
-            $this->batchCommitCoordinator->forceCommitAll();
-            $this->batchCommitCoordinator = null;
-            //            $this->kafkaAdmin->closeConsumer($endpointId);
+        $consumption = ExecutionScope::existingStateOf($this, KafkaConsumptionOfExecution::class);
+        if ($consumption === null) {
+            return;
+        }
+
+        foreach ($consumption->consumed() as [$endpointId, $channelName]) {
+            $this->kafkaAdmin->closeConsumer(
+                endpointId: $endpointId,
+                channelName: $channelName,
+                groupMember: $consumption->groupMember,
+                servingTheGroup: $consumption->sharesTheProcessWithOtherCoroutines
+                    ? function (KafkaConsumer $consumer): void {
+                        $this->consumeLettingOtherCoroutinesRun(consumer: $consumer, timeoutInMilliseconds: self::SERVING_THE_GROUP_POLL_IN_MILLISECONDS);
+                    }
+                : static function (KafkaConsumer $consumer): void {
+                    $consumer->consume(self::SERVING_THE_GROUP_POLL_IN_MILLISECONDS);
+                },
+            );
+        }
+    }
+
+    private function consumeLettingOtherCoroutinesRun(KafkaConsumer $consumer, int $timeoutInMilliseconds): KafkaMessage
+    {
+        $deadline = hrtime(true) + $timeoutInMilliseconds * 1_000_000;
+        while (true) {
+            $message = $consumer->consume(0);
+            if ($message->err !== RD_KAFKA_RESP_ERR__TIMED_OUT || hrtime(true) >= $deadline) {
+                return $message;
+            }
+            $this->sleep->sleep(Duration::milliseconds(self::PAUSE_BETWEEN_POLLS_ON_COROUTINES_IN_MILLISECONDS));
         }
     }
 }

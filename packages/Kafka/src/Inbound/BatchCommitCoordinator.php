@@ -7,6 +7,7 @@ namespace Ecotone\Kafka\Inbound;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use RdKafka\KafkaConsumer;
 use RdKafka\Message as KafkaMessage;
+use RdKafka\TopicPartition;
 
 /**
  * Coordinates batch commits for Kafka offset tracking
@@ -34,7 +35,7 @@ use RdKafka\Message as KafkaMessage;
 class BatchCommitCoordinator
 {
     /**
-     * @var array<string, array<string, int>> key is topic name, value is the number of messages handled in the batch
+     * @var array<string, array<int, int>>
      */
     private array $messagesHandledInBatch = [];
     private int $messagesHandledTotal = 0;
@@ -70,34 +71,61 @@ class BatchCommitCoordinator
     public function forceCommitAll(): void
     {
         try {
-            $topicPartitions = [];
-            foreach ($this->messagesHandledInBatch as $topic => $partitions) {
-                foreach ($partitions as $partition => $offset) {
-                    $topicPartitions[] = new \RdKafka\TopicPartition(
-                        $topic,
-                        $partition,
-                        $offset + 1, // pointer to next message to consume
-                    );
-                }
-            }
-
-            if (count($topicPartitions) === 0) {
-                return;
-            }
-
-            try {
-                $this->consumer->commit($topicPartitions);
-                $this->loggingGateway->info('Message batch committed', [
-                    'topic_partitions' => $topicPartitions,
-                ]);
-            } catch (\RdKafka\Exception $exception) {
-                $this->loggingGateway->error('Failed to commit message batch: ' . $exception->getMessage(), [
-                    'exception' => $exception,
-                    'topic_partitions' => $topicPartitions,
-                ]);
-            }
+            $this->commit($this->messagesHandledInBatch);
         } finally {
             $this->reset();
+        }
+    }
+
+    /**
+     * @param TopicPartition[] $revokedPartitions
+     */
+    public function commitRevokedPartitions(array $revokedPartitions): void
+    {
+        $handledInRevokedPartitions = [];
+        foreach ($revokedPartitions as $revokedPartition) {
+            $topic = $revokedPartition->getTopic();
+            $partition = $revokedPartition->getPartition();
+            if (isset($this->messagesHandledInBatch[$topic][$partition])) {
+                $handledInRevokedPartitions[$topic][$partition] = $this->messagesHandledInBatch[$topic][$partition];
+                unset($this->messagesHandledInBatch[$topic][$partition]);
+            }
+        }
+        $this->messagesHandledInBatch = array_filter($this->messagesHandledInBatch);
+        if ($this->messagesHandledInBatch === []) {
+            $this->reset();
+        }
+
+        $this->commit($handledInRevokedPartitions);
+    }
+
+    /**
+     * @param array<string, array<int, int>> $handledOffsets
+     */
+    private function commit(array $handledOffsets): void
+    {
+        $topicPartitions = [];
+        foreach ($handledOffsets as $topic => $partitions) {
+            foreach ($partitions as $partition => $offset) {
+                $nextOffsetToConsume = $offset + 1;
+                $topicPartitions[] = new TopicPartition(topic: $topic, partition: $partition, offset: $nextOffsetToConsume);
+            }
+        }
+
+        if (count($topicPartitions) === 0) {
+            return;
+        }
+
+        try {
+            $this->consumer->commit($topicPartitions);
+            $this->loggingGateway->info('Message batch committed', [
+                'topic_partitions' => $topicPartitions,
+            ]);
+        } catch (\RdKafka\Exception $exception) {
+            $this->loggingGateway->error('Failed to commit message batch: ' . $exception->getMessage(), [
+                'exception' => $exception,
+                'topic_partitions' => $topicPartitions,
+            ]);
         }
     }
 

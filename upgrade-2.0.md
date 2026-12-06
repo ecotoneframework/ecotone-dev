@@ -2968,6 +2968,20 @@ limit, as every other channel does, so an idle run stops at its execution time l
 **How to adapt:** nothing. A run that relied on the floor to give a rebalance time after a consumer joined later keeps
 its execution time limit at or above ten seconds.
 
+### A Kafka consumer commits what it handled of the partitions taken from it in a rebalance
+
+**Before:** a Kafka consumer with `commitIntervalInMessages` above 1 (`#[KafkaConsumer(commitIntervalInMessages: 10)]`,
+`KafkaMessageChannelBuilder::withCommitInterval(10)`) kept the offsets of the messages it handled since its last commit
+when a rebalance took a partition from it, for example when another process of the consumer started. The partition's
+next owner started from the last commit and handled those messages again, and the old owner's later commit could set
+the partition's position back.
+
+**Now:** the consumer commits the handled messages of the partitions taken from it before giving them up, and leaves
+them out of its later commits, so the next owner starts after the last handled message. This works with the default
+assignment and with `partition.assignment.strategy` set to `cooperative-sticky`.
+
+**How to adapt:** nothing. A message is still handled again when a consumer stops without committing (a crash).
+
 ### A `#[KafkaConsumer]` endpoint polls continuously
 
 **Before:** a `#[KafkaConsumer]` endpoint polled at the default fixed rate of `PollingMetadata` (one second), so it
@@ -3144,9 +3158,21 @@ the consumer ends, Swoole leaves them on, as each does after its own `run()`). T
 `--executionTimeLimit`, `--memoryLimit`) are those of every coroutine, so `--handledMessageLimit=100 --coroutines=8`
 handles up to 800 messages. A failed message goes to the error channel as usual; when one coroutine's consumer stops
 with an exception, the others stop and the consumer throws it. A `#[Scheduled]` endpoint is refused on coroutines,
-and so is a consumer of a Kafka topic or a RabbitMQ stream, where a message finished out of turn would commit its
-position past one still being handled; both are refused when the application boots if the coroutines come from
-`PollingMetadata`. A pool smaller than the coroutines of a consumer leaves the extra coroutines failing with
+and so is a consumer of a RabbitMQ stream, where a message finished out of turn would commit its position past one
+still being handled, and a dynamic channel reading a Kafka topic, which takes turns between its channels so a
+coroutine waiting for partitions of one topic stops reading the others; all are refused when the application boots
+if the coroutines come from `PollingMetadata`.
+
+The consumer of a Kafka channel and a `#[KafkaConsumer]` run on coroutines: every coroutine joins the consumer group
+as a member of its own, so Kafka gives each coroutine its own partitions, and a partition's messages are still
+handled one after another, in order, and committed by the one coroutine holding it. More coroutines than the topic's
+partitions (across all processes of the consumer) leave the extra ones idle. A coroutine leaves the group when its
+consumer stops, and the messages it handled are committed then. Each coroutine keeps its own connections and
+prefetched messages: when `queued.max.messages.kbytes` is not set, a consumer run on coroutines splits librdkafka's
+default of 64 MB between them (at least 1 MB each); set it with `KafkaConsumerConfiguration::setConfiguration()` to
+choose another size. `partition.assignment.strategy` set to `cooperative-sticky` hands over only the
+partitions that move when a coroutine joins or leaves, instead of stopping every member; all members of a group need
+the same strategy, so switch it with every process of the consumer stopped. A pool smaller than the coroutines of a consumer leaves the extra coroutines failing with
 `ConnectionPoolExhausted` after the configured `connection_pool_wait_seconds` (five seconds by default), so set
 `connection_pool_size` to at least the coroutines.
 

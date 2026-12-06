@@ -40,6 +40,8 @@ use RdKafka\TopicPartition;
 final class KafkaAdmin
 {
     public const PROCESS_GROUP_MEMBER = '';
+    private const LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS = 5000;
+    private const SERVING_THE_REVOKE_POLL_IN_MILLISECONDS = 10;
     private const PREFETCH_CONFIGURATION = 'queued.max.messages.kbytes';
     private const PREFETCH_OF_THE_PROCESS_IN_KILOBYTES = 65536;
     private const LEAST_PREFETCH_OF_A_CONSUMER_IN_KILOBYTES = 1024;
@@ -129,7 +131,7 @@ final class KafkaAdmin
                 $conf->set(self::PREFETCH_CONFIGURATION, (string) max(self::LEAST_PREFETCH_OF_A_CONSUMER_IN_KILOBYTES, intdiv(self::PREFETCH_OF_THE_PROCESS_IN_KILOBYTES, $consumersInTheProcess)));
             }
             $this->setLoggerCallbacks($conf, $endpointId);
-            $this->setRebalanceCallback(conf: $conf, consumerKey: $consumerKey, endpointId: $endpointId);
+            $this->setRebalanceCallback($conf, $consumerKey);
             $consumer = new KafkaConsumer($conf);
 
             $topics = $this->getMappedTopicNames($this->resolveExpressions($kafkaConsumerConfig->getTopics()));
@@ -210,10 +212,20 @@ final class KafkaAdmin
 
         try {
             ($this->batchCommitCoordinators[$consumerKey] ?? null)?->forceCommitAll();
+            $this->leaveTheGroup($this->initializedConsumers[$consumerKey]);
         } catch (Exception $exception) {
-            $this->loggingGateway->info('Failed to commit before closing consumer: ' . $exception->getMessage(), ['exception' => $exception]);
+            $this->loggingGateway->info('Failed to close consumer: ' . $exception->getMessage(), ['exception' => $exception]);
         } finally {
             unset($this->initializedConsumers[$consumerKey], $this->batchCommitCoordinators[$consumerKey]);
+        }
+    }
+
+    private function leaveTheGroup(KafkaConsumer $consumer): void
+    {
+        $consumer->unsubscribe();
+        $deadline = hrtime(true) + self::LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS * 1_000_000;
+        while ($consumer->getAssignment() !== [] && hrtime(true) < $deadline) {
+            $consumer->consume(self::SERVING_THE_REVOKE_POLL_IN_MILLISECONDS);
         }
     }
 
@@ -222,11 +234,11 @@ final class KafkaAdmin
         return $endpointId . "\0" . $channelName . "\0" . $groupMember;
     }
 
-    private function setRebalanceCallback(\RdKafka\Conf $conf, string $consumerKey, string $endpointId): void
+    private function setRebalanceCallback(\RdKafka\Conf $conf, string $consumerKey): void
     {
         $isCooperative = str_contains($conf->dump()['partition.assignment.strategy'] ?? '', 'cooperative');
         if ($isCooperative && ! method_exists(KafkaConsumer::class, 'incrementalAssign')) {
-            throw ConfigurationException::create("Kafka consumer `{$endpointId}` sets partition.assignment.strategy to cooperative-sticky, but the loaded rdkafka extension cannot hand over partitions one by one: RdKafka\\KafkaConsumer::incrementalAssign() is missing, which needs php-rdkafka 6 built against librdkafka 1.6 or newer. Install php-rdkafka 6 with librdkafka 1.6 or newer, or remove partition.assignment.strategy from KafkaConsumerConfiguration::setConfiguration() to use the default assignment.");
+            return;
         }
         $conf->setRebalanceCb(
             function (KafkaConsumer $consumer, int $error, ?array $partitions = null) use ($consumerKey, $isCooperative): void {

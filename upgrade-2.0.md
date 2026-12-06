@@ -2978,7 +2978,9 @@ the partition's position back.
 
 **Now:** the consumer commits the handled messages of the partitions taken from it before giving them up, and leaves
 them out of its later commits, so the next owner starts after the last handled message. This works with the default
-assignment and with `partition.assignment.strategy` set to `cooperative-sticky`.
+assignment and with `partition.assignment.strategy` set to `cooperative-sticky`; with `cooperative-sticky` it needs
+php-rdkafka 6 built against librdkafka 1.6 or newer (`RdKafka\KafkaConsumer::incrementalAssign()`), and on an older
+build the consumer hands over partitions as before, without this commit.
 
 **How to adapt:** nothing. A message is still handled again when a consumer stops without committing (a crash).
 

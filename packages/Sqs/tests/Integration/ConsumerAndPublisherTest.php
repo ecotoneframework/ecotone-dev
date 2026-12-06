@@ -50,4 +50,31 @@ final class ConsumerAndPublisherTest extends ConnectionTestCase
         $ecotoneLite->run($endpointId, ExecutionPollingMetadata::createWithDefaults()->withHandledMessageLimit(1)->withExecutionTimeLimitInMilliseconds(1));
         $this->assertEquals([$payload], $ecotoneLite->getQueryBus()->sendWithRouting('consumer.getMessagePayloads'));
     }
+
+    public function test_message_consumer_handles_the_messages_waiting_in_its_queue_one_after_another_without_pausing_between_them(): void
+    {
+        $endpointId = 'sqs_consumer';
+        $queueName = Uuid::v7()->toRfc4122();
+        $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
+            [],
+            [
+                new SqsConsumerExample(),
+                SqsConnectionFactory::class => $this->getConnectionFactory(),
+            ],
+            extensionObjects: [
+                SqsMessageConsumerConfiguration::create($endpointId, $queueName),
+                SqsMessagePublisherConfiguration::create(queueName:$queueName),
+            ],
+            enabledModules: [ModulePackageList::SQS_PACKAGE],
+        );
+
+        $payloads = array_map(static fn (int $number): string => "message-{$number}", range(1, 10));
+        foreach ($payloads as $payload) {
+            $ecotoneLite->getMessagePublisher()->send($payload);
+        }
+
+        $ecotoneLite->run($endpointId, ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 10, executionTimeLimitInMilliseconds: 5000));
+
+        $this->assertEqualsCanonicalizing($payloads, $ecotoneLite->getQueryBus()->sendWithRouting('consumer.getMessagePayloads'));
+    }
 }

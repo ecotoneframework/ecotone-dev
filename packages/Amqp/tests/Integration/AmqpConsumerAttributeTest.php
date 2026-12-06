@@ -272,6 +272,34 @@ final class AmqpConsumerAttributeTest extends AmqpMessagingTestCase
         $this->assertEquals([$payload1, $payload2], $ecotoneLite->sendQueryWithRouting('consumer.getAttributeMessagePayloads'));
     }
 
+    public function test_rabbit_consumer_handles_the_messages_waiting_in_its_queue_one_after_another_without_pausing_between_them(): void
+    {
+        $endpointId = 'amqp_consumer_attribute';
+        $queueName = 'test_queue';
+        $ecotoneLite = $this->bootstrapFlowTesting(
+            [AmqpConsumerAttributeExample::class],
+            [
+                new AmqpConsumerAttributeExample(),
+                ...$this->getConnectionFactoryReferences(),
+            ],
+            extensionObjects: [
+                AmqpQueue::createWith($queueName),
+                AmqpMessagePublisherConfiguration::create()->withAutoDeclareQueueOnSend(true)->withDefaultRoutingKey($queueName),
+            ],
+            enabledModules: [ModulePackageList::AMQP_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $payloads = array_map(static fn (int $number): string => "message-{$number}", range(1, 10));
+        foreach ($payloads as $payload) {
+            $ecotoneLite->getGateway(MessagePublisher::class)->send($payload);
+        }
+
+        $ecotoneLite->run($endpointId, ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 10, executionTimeLimitInMilliseconds: 5000));
+
+        $this->assertEquals($payloads, $ecotoneLite->sendQueryWithRouting('consumer.getAttributeMessagePayloads'));
+    }
+
     public function test_consuming_with_converter(): void
     {
         $endpointId = 'amqp_consumer_attribute';

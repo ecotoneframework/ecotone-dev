@@ -24,6 +24,7 @@ use Ecotone\Kafka\Configuration\KafkaConsumerConfiguration;
 use Ecotone\Kafka\Configuration\TopicConfiguration;
 use Ecotone\Test\CoroutineTesting;
 use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -134,6 +135,24 @@ final class CoroutineExecutionsTest extends TestCase
         $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
 
         $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
+    }
+
+    #[DataProvider('partitionAssignmentStrategies')]
+    public function test_consumer_on_coroutines_whose_members_stop_together_holding_uncommitted_messages_commits_them_so_the_next_run_handles_none_twice(array $consumerSettings): void
+    {
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4), commitIntervalInMessages: 1000, consumerSettings: $consumerSettings);
+        $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 5);
+
+        $ecotone->run('shipments', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 20, executionTimeLimitInMilliseconds: 30000)->withCoroutines(4));
+        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
+
+        $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
+    }
+
+    public static function partitionAssignmentStrategies(): iterable
+    {
+        yield 'default assignment' => [[]];
+        yield 'cooperative-sticky' => [['partition.assignment.strategy' => 'cooperative-sticky']];
     }
 
     public function test_consumer_on_coroutines_whose_message_fails_with_the_release_strategy_handles_it_again_and_no_message_of_the_partitions_moved_in_the_rebalance_twice(): void

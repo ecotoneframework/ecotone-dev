@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Kafka\Configuration;
 
+use Closure;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer as KafkaConsumerAttribute;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
@@ -183,24 +184,30 @@ final class KafkaAdmin
     public function closeAllConsumers(): void
     {
         foreach (array_keys($this->initializedConsumers) as $consumerKey) {
-            $this->closeConsumerByKey($consumerKey);
+            $this->closeConsumerByKey(consumerKey: $consumerKey, servingTheGroup: self::pollingTheConsumer(...));
         }
     }
 
-    public function closeConsumer(string $endpointId, string $channelName, string $groupMember = self::PROCESS_GROUP_MEMBER): void
+    /**
+     * @param Closure(KafkaConsumer): void $servingTheGroup polls the consumer once, so it takes part in the rebalance of its group
+     */
+    public function closeConsumer(string $endpointId, string $channelName, string $groupMember, Closure $servingTheGroup): void
     {
-        $this->closeConsumerByKey($this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember));
+        $this->closeConsumerByKey(consumerKey: $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember), servingTheGroup: $servingTheGroup);
     }
 
     public function closeGivenConsumer(KafkaConsumer $consumer): void
     {
         $consumerKey = array_search($consumer, $this->initializedConsumers, strict: true);
         if ($consumerKey !== false) {
-            $this->closeConsumerByKey($consumerKey);
+            $this->closeConsumerByKey(consumerKey: $consumerKey, servingTheGroup: self::pollingTheConsumer(...));
         }
     }
 
-    private function closeConsumerByKey(string $consumerKey): void
+    /**
+     * @param Closure(KafkaConsumer): void $servingTheGroup
+     */
+    private function closeConsumerByKey(string $consumerKey, Closure $servingTheGroup): void
     {
         if (! array_key_exists($consumerKey, $this->initializedConsumers)) {
             return;
@@ -209,9 +216,9 @@ final class KafkaAdmin
         try {
             $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
             if ($batchCommitCoordinator !== null) {
-                $this->commitHandledMessagesBeforeLeaving($this->initializedConsumers[$consumerKey], $batchCommitCoordinator);
+                $this->commitHandledMessagesBeforeLeaving(consumer: $this->initializedConsumers[$consumerKey], batchCommitCoordinator: $batchCommitCoordinator, servingTheGroup: $servingTheGroup);
             }
-            $this->leaveTheGroup($this->initializedConsumers[$consumerKey]);
+            $this->leaveTheGroup(consumer: $this->initializedConsumers[$consumerKey], servingTheGroup: $servingTheGroup);
         } catch (Exception $exception) {
             $this->loggingGateway->info('Failed to close consumer: ' . $exception->getMessage(), ['exception' => $exception]);
         } finally {
@@ -219,23 +226,28 @@ final class KafkaAdmin
         }
     }
 
-    private function commitHandledMessagesBeforeLeaving(KafkaConsumer $consumer, BatchCommitCoordinator $batchCommitCoordinator): void
+    private function commitHandledMessagesBeforeLeaving(KafkaConsumer $consumer, BatchCommitCoordinator $batchCommitCoordinator, Closure $servingTheGroup): void
     {
         $batchCommitCoordinator->forceCommitAll();
         $deadline = hrtime(true) + self::LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS * 1_000_000;
         while ($batchCommitCoordinator->hasUncommittedMessages() && hrtime(true) < $deadline) {
-            $consumer->consume(self::SERVING_THE_REVOKE_POLL_IN_MILLISECONDS);
+            $servingTheGroup($consumer);
             $batchCommitCoordinator->forceCommitAll();
         }
     }
 
-    private function leaveTheGroup(KafkaConsumer $consumer): void
+    private function leaveTheGroup(KafkaConsumer $consumer, Closure $servingTheGroup): void
     {
         $consumer->unsubscribe();
         $deadline = hrtime(true) + self::LEAVING_THE_GROUP_TIMEOUT_IN_MILLISECONDS * 1_000_000;
         while ($consumer->getAssignment() !== [] && hrtime(true) < $deadline) {
-            $consumer->consume(self::SERVING_THE_REVOKE_POLL_IN_MILLISECONDS);
+            $servingTheGroup($consumer);
         }
+    }
+
+    private static function pollingTheConsumer(KafkaConsumer $consumer): void
+    {
+        $consumer->consume(self::SERVING_THE_REVOKE_POLL_IN_MILLISECONDS);
     }
 
     private function consumerKey(string $endpointId, string $channelName, string $groupMember): string

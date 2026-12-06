@@ -40,6 +40,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
 {
     public const MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING = 10000;
     private const PAUSE_BETWEEN_POLLS_ON_COROUTINES_IN_MILLISECONDS = 5;
+    private const SERVING_THE_GROUP_POLL_IN_MILLISECONDS = 10;
 
     public function __construct(
         protected KafkaAdmin                 $kafkaAdmin,
@@ -120,7 +121,18 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         }
 
         foreach ($consumption->consumed() as [$endpointId, $channelName]) {
-            $this->kafkaAdmin->closeConsumer(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember);
+            $this->kafkaAdmin->closeConsumer(
+                endpointId: $endpointId,
+                channelName: $channelName,
+                groupMember: $consumption->groupMember,
+                servingTheGroup: $consumption->sharesTheProcessWithOtherCoroutines
+                    ? function (KafkaConsumer $consumer): void {
+                        $this->consumeLettingOtherCoroutinesRun(consumer: $consumer, timeoutInMilliseconds: self::SERVING_THE_GROUP_POLL_IN_MILLISECONDS);
+                    }
+                : static function (KafkaConsumer $consumer): void {
+                    $consumer->consume(self::SERVING_THE_GROUP_POLL_IN_MILLISECONDS);
+                },
+            );
         }
     }
 

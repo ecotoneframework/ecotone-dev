@@ -230,6 +230,21 @@ final class McpServerTest extends TestCase
         self::assertStringContainsString('cancel(array $command): void', $overview);
     }
 
+    public function test_flow_of_a_message_lists_its_fields_with_nullable_types(): void
+    {
+        $handler = new class () {
+            #[CommandHandler]
+            public function place(McpPlaceOrder $command): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap([$handler]);
+
+        $flow = $this->callTool($ecotone, 'ecotone_flow', ['of' => McpPlaceOrder::class]);
+
+        self::assertStringContainsString('fields: orderId: string, discount: ?int', $flow);
+    }
+
     /**
      * @param list<object> $handlers
      * @param list<object> $extensionObjects
@@ -283,6 +298,13 @@ final class McpTicketAggregate
 
     #[CommandHandler('ticket.cancel')]
     public function cancel(array $command): void
+    {
+    }
+}
+
+final class McpPlaceOrder
+{
+    public function __construct(public string $orderId, public ?int $discount)
     {
     }
 }

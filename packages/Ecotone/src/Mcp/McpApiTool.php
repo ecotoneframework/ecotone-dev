@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace Ecotone\Mcp;
 
-use Attribute;
 use Composer\InstalledVersions;
+use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Type;
 use FilesystemIterator;
 use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionClass;
 use ReflectionMethod;
-use ReflectionParameter;
 use SplFileInfo;
 
 /**
@@ -70,9 +70,10 @@ final class McpApiTool implements McpTool
         if ($classes === []) {
             return "No Ecotone API class or attribute named `{$name}`. Pass the short class name, as used in #[...] or in a use statement, for example Asynchronous, Deduplicated, CommandBus.";
         }
+        $classMetadata = InterfaceToCallRegistry::createEmpty();
         $sections = [];
         foreach ($classes as $class) {
-            $sections[] = self::describe($class);
+            $sections[] = self::describe(class: $class, classMetadata: $classMetadata);
         }
 
         return implode("\n\n", $sections);
@@ -81,27 +82,29 @@ final class McpApiTool implements McpTool
     /**
      * @param class-string $class
      */
-    private static function describe(string $class): string
+    private static function describe(string $class, InterfaceToCallRegistry $classMetadata): string
     {
-        $reflection = new ReflectionClass($class);
-        $shortName = $reflection->getShortName();
-        $isAttribute = $reflection->getAttributes(Attribute::class) !== [];
-        $lines = [$class . ($isAttribute ? ' (attribute)' : ($reflection->isInterface() ? ' (interface)' : ' (class)'))];
+        $shortName = substr($class, (int) strrpos($class, '\\') + 1);
+        $isAttribute = $classMetadata->getClassDefinitionFor(Type::object($class))->isAnnotation();
+        $lines = [$class . ($isAttribute ? ' (attribute)' : (interface_exists($class) ? ' (interface)' : ' (class)'))];
         if (isset(McpFlowGraph::ATTRIBUTE_SEMANTICS[$shortName])) {
             $lines[] = "#[{$shortName}] means: " . McpFlowGraph::ATTRIBUTE_SEMANTICS[$shortName];
         }
-        if ($reflection->hasMethod('getExpression') || array_filter($reflection->getConstructor()?->getParameters() ?? [], fn (ReflectionParameter $parameter): bool => $parameter->getName() === 'expression') !== []) {
+        $publicMethods = $classMetadata->getClassDefinitionFor(Type::object($class))->getPublicMethodNames();
+        $constructor = in_array('__construct', $publicMethods, true) ? $classMetadata->getFor($class, '__construct') : null;
+        if (in_array('getExpression', $publicMethods, true) || in_array('expression', [...($constructor?->getInterfaceParametersNames() ?? [])], true)) {
             $lines[] = McpFlowGraph::hasExpressionLanguage() ? 'String expressions are evaluated with the variables `payload` and `headers` (symfony/expression-language is installed).' : McpFlowGraph::EXPRESSION_LANGUAGE_MISSING;
         }
-        $constructor = $reflection->getConstructor();
-        if ($constructor !== null && $constructor->isPublic()) {
-            $lines[] = ($isAttribute ? "#[{$shortName}(" : "new {$shortName}(") . self::parametersOf($constructor) . ($isAttribute ? ')]' : ')');
+        if ($constructor !== null) {
+            $lines[] = ($isAttribute ? "#[{$shortName}" : "new {$shortName}") . McpFlowGraph::parametersOf(method: $constructor, withDefaults: true) . ($isAttribute ? ']' : '');
         }
-        foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-            if ($isAttribute || $method->isConstructor() || $method->getDeclaringClass()->getName() !== $class) {
-                continue;
+        if (! $isAttribute) {
+            foreach ($classMetadata->getForAllPublicMethodOf($class) as $method) {
+                if ((new ReflectionMethod($class, $method->getMethodName()))->getDeclaringClass()->getName() !== $class) {
+                    continue;
+                }
+                $lines[] = '  ' . ($method->isStaticallyCalled() ? 'static ' : '') . $method->getMethodName() . McpFlowGraph::parametersOf(method: $method, withDefaults: true) . McpFlowGraph::returnTypeOf($method);
             }
-            $lines[] = '  ' . ($method->isStatic() ? 'static ' : '') . $method->getName() . '(' . self::parametersOf($method) . ')' . ($method->hasReturnType() ? ': ' . self::shortType((string) $method->getReturnType()) : '');
         }
         $usages = self::usagesInApplication($shortName, $isAttribute);
         $lines[] = $usages === [] ? 'Not used in this application yet.' : 'Used in this application:';
@@ -109,18 +112,6 @@ final class McpApiTool implements McpTool
         $lines[] = 'Docs: ' . self::DOCS;
 
         return implode("\n", $lines);
-    }
-
-    private static function parametersOf(ReflectionMethod $method): string
-    {
-        return implode(', ', array_map(function (ReflectionParameter $parameter): string {
-            $text = ($parameter->hasType() ? self::shortType((string) $parameter->getType()) . ' ' : '') . ($parameter->isVariadic() ? '...' : '') . '$' . $parameter->getName();
-            if ($parameter->isDefaultValueAvailable()) {
-                $text .= ' = ' . str_replace("\n", '', var_export($parameter->getDefaultValue(), true));
-            }
-
-            return $text;
-        }, $method->getParameters()));
     }
 
     /**
@@ -214,10 +205,5 @@ final class McpApiTool implements McpTool
         $coreApi = dirname((string) (new ReflectionClass(\Ecotone\Api\Attribute\Asynchronous::class))->getFileName(), 2);
 
         return glob(dirname($coreApi, 2) . '/*/Api', GLOB_ONLYDIR) ?: [];
-    }
-
-    private static function shortType(string $type): string
-    {
-        return preg_replace('/(?:\w+\\\\)+(\w+)/', '$1', $type) ?? $type;
     }
 }

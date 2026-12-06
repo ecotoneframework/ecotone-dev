@@ -10,10 +10,13 @@ use Ecotone\Api\Messaging\Flow\FlowNode;
 use Ecotone\Api\Messaging\Flow\FlowNodeKind;
 use Ecotone\Api\Messaging\Flow\MessageFlowGraph;
 use Ecotone\Messaging\Config\Flow\MessageFlowGraphBuilder;
+use Ecotone\Messaging\Handler\InterfaceParameter;
+use Ecotone\Messaging\Handler\InterfaceToCall;
+use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Type;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
-use ReflectionParameter;
 use Throwable;
 
 /**
@@ -69,6 +72,7 @@ final class McpFlowGraph
     ];
 
     private MessageFlowGraph $graph;
+    private InterfaceToCallRegistry $classMetadata;
 
     /**
      * @param array<string, array{returnsValue: bool, parameters: list<array{0: string, 1: string}>, returnType: ?string}> $handlerSignatures
@@ -76,6 +80,7 @@ final class McpFlowGraph
     public function __construct(MessageFlowGraphBuilder $builder, private array $handlerSignatures)
     {
         $this->graph = $builder->build();
+        $this->classMetadata = InterfaceToCallRegistry::createEmpty();
     }
 
     public function graph(): MessageFlowGraph
@@ -181,7 +186,7 @@ final class McpFlowGraph
             return null;
         }
         $text = self::linesOf(file: $file, start: 1, end: count($lines), maxLines: self::MAX_WHOLE_FILE_LINES, withAttributesAbove: false);
-        $notes = [...self::semanticsOf($reflection), ...self::collaboratorsOf($reflection)];
+        $notes = [...$this->semanticsOf(class: $class, method: $method), ...$this->collaboratorsOf(class: $class, method: $method)];
 
         return [self::relative($file), $text . ($notes === [] ? '' : "\n" . implode("\n", $notes))];
     }
@@ -208,12 +213,12 @@ final class McpFlowGraph
                 foreach (self::helpersCalledBy($reflection) as $helper) {
                     $source .= "\n" . self::linesOf(file: $file, start: $helper->getStartLine(), end: $helper->getEndLine(), maxLines: self::MAX_HELPER_LINES, withAttributesAbove: false);
                 }
-                $collaborators = [...self::semanticsOf($reflection), ...self::collaboratorsOf($reflection)];
+                $collaborators = [...$this->semanticsOf(class: $class, method: $method), ...$this->collaboratorsOf(class: $class, method: $method)];
 
                 return $source . ($collaborators === [] ? '' : "\n" . implode("\n", $collaborators));
             }
             if (in_array($node->kind, [FlowNodeKind::COMMAND, FlowNodeKind::EVENT, FlowNodeKind::QUERY], true)) {
-                return self::fieldsOf(new ReflectionClass($class));
+                return $this->fieldsOf($class);
             }
         } catch (Throwable) {
             return null;
@@ -311,12 +316,17 @@ final class McpFlowGraph
     /**
      * @return list<string>
      */
-    private static function semanticsOf(ReflectionMethod $handler): array
+    private function semanticsOf(string $class, string $method): array
     {
-        $attributes = array_map(fn ($attribute): string => $attribute->getName(), $handler->getAttributes());
-        foreach ($handler->getParameters() as $parameter) {
-            foreach ($parameter->getAttributes() as $attribute) {
-                $attributes[] = $attribute->getName();
+        try {
+            $handler = $this->classMetadata->getFor($class, $method);
+        } catch (Throwable) {
+            return [];
+        }
+        $attributes = array_map(fn (object $attribute): string => $attribute::class, $handler->getMethodAnnotations());
+        foreach ($handler->getInterfaceParameters() as $parameter) {
+            foreach ($parameter->getAnnotations() as $attribute) {
+                $attributes[] = $attribute::class;
             }
         }
         $lines = [];
@@ -369,47 +379,85 @@ final class McpFlowGraph
     /**
      * @return list<string>
      */
-    private static function collaboratorsOf(ReflectionMethod $handler): array
+    private function collaboratorsOf(string $class, string $method): array
     {
-        $classes = [];
-        $parameters = $handler->getParameters();
-        foreach (array_slice($parameters, 1) as $parameter) {
-            $classes[] = $parameter->getType();
-        }
-        $constructor = $handler->getDeclaringClass()->getConstructor();
-        foreach ($constructor?->getParameters() ?? [] as $parameter) {
-            $classes[] = $parameter->getType();
+        try {
+            $parameters = array_slice([...$this->classMetadata->getFor($class, $method)->getInterfaceParameters()], 1);
+            if (method_exists($class, '__construct')) {
+                array_push($parameters, ...$this->classMetadata->getFor($class, '__construct')->getInterfaceParameters());
+            }
+        } catch (Throwable) {
+            return [];
         }
         $lines = [];
         $seen = [];
-        foreach ($classes as $type) {
-            if (! $type instanceof ReflectionNamedType || $type->isBuiltin() || isset($seen[$type->getName()]) || ! class_exists($type->getName()) && ! interface_exists($type->getName())) {
+        foreach ($parameters as $parameter) {
+            $type = $parameter->getTypeHint();
+            if (isset($seen[$type]) || ! $parameter->isClassOrInterface()) {
                 continue;
             }
-            $seen[$type->getName()] = true;
-            $collaborator = new ReflectionClass($type->getName());
+            $seen[$type] = true;
+            $collaborator = new ReflectionClass($type);
             $file = $collaborator->getFileName();
             if ($file === false || str_contains($file, '/vendor/') || str_contains($file, '/packages/')) {
                 continue;
-            }
-            $methods = [];
-            foreach ($collaborator->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-                if ($method->isConstructor() || $method->getDeclaringClass()->getName() !== $collaborator->getName()) {
-                    continue;
-                }
-                $methods[] = $method->getName() . '(' . implode(', ', array_map(fn (ReflectionParameter $parameter): string => ($parameter->hasType() ? self::shortType((string) $parameter->getType()) . ' ' : '') . '$' . $parameter->getName(), $method->getParameters())) . ')' . ($method->hasReturnType() ? ': ' . self::shortType((string) $method->getReturnType()) : '');
             }
             if ($collaborator->getEndLine() - $collaborator->getStartLine() <= self::MAX_COLLABORATOR_SOURCE_LINES) {
                 $lines[] = '      uses ' . $collaborator->getShortName() . ' (' . self::relative($file) . '):';
                 foreach (explode("\n", self::linesOf(file: $file, start: $collaborator->getStartLine(), end: $collaborator->getEndLine(), maxLines: self::MAX_COLLABORATOR_SOURCE_LINES + 1, withAttributesAbove: true) ?? '') as $sourceLine) {
                     $lines[] = '        ' . $sourceLine;
                 }
-            } elseif ($methods !== []) {
+                continue;
+            }
+            $methods = [];
+            try {
+                foreach ($this->classMetadata->getForAllPublicMethodOf($type) as $collaboratorMethod) {
+                    if ($collaborator->getMethod($collaboratorMethod->getMethodName())->getDeclaringClass()->getName() === $collaborator->getName()) {
+                        $methods[] = $collaboratorMethod->getMethodName() . self::parametersOf(method: $collaboratorMethod, withDefaults: false) . self::returnTypeOf($collaboratorMethod);
+                    }
+                }
+            } catch (Throwable) {
+                continue;
+            }
+            if ($methods !== []) {
                 $lines[] = '      uses ' . $collaborator->getShortName() . ' (' . self::relative($file) . '): ' . implode('; ', $methods);
             }
         }
 
         return $lines;
+    }
+
+    public static function parametersOf(InterfaceToCall $method, bool $withDefaults): string
+    {
+        return '(' . implode(', ', array_map(function (InterfaceParameter $parameter) use ($withDefaults): string {
+            $text = self::typeText($parameter->getTypeDescriptor()) . ' $' . $parameter->getName();
+            if ($withDefaults && $parameter->hasDefaultValue()) {
+                $text .= ' = ' . str_replace("\n", '', var_export($parameter->getDefaultValue(), true));
+            }
+
+            return $text;
+        }, [...$method->getInterfaceParameters()])) . ')';
+    }
+
+    public static function returnTypeOf(InterfaceToCall $method): string
+    {
+        $returnType = $method->getReturnType();
+        if ($returnType === null) {
+            return '';
+        }
+        $text = self::typeText($returnType);
+
+        return ': ' . ($method->canItReturnNull() && ! str_starts_with($text, '?') && ! in_array($text, ['mixed', 'null', 'void'], true) && ! str_contains($text, 'null') ? '?' : '') . $text;
+    }
+
+    private static function typeText(Type $type): string
+    {
+        $parts = explode('|', self::shortType($type->toString()));
+        if (count($parts) === 2 && in_array('null', $parts, true)) {
+            return '?' . implode('', array_diff($parts, ['null']));
+        }
+
+        return implode('|', $parts);
     }
 
     private static function shortType(string $type): string
@@ -485,14 +533,15 @@ final class McpFlowGraph
         return $lines === [] ? null : implode("\n", $lines);
     }
 
-    private static function fieldsOf(ReflectionClass $class): ?string
+    private function fieldsOf(string $class): ?string
     {
         $fields = [];
-        foreach ($class->getProperties() as $property) {
+        foreach ($this->classMetadata->getClassDefinitionFor(Type::object($class))->getProperties() as $property) {
             if ($property->isStatic()) {
                 continue;
             }
-            $fields[] = $property->getName() . ($property->hasType() ? ': ' . self::shortType((string) $property->getType()) : '');
+            $type = self::typeText($property->getType());
+            $fields[] = $property->getName() . ': ' . ($property->isNullable() && ! str_starts_with($type, '?') && $type !== 'mixed' ? '?' : '') . $type;
         }
 
         return $fields === [] ? null : 'fields: ' . implode(', ', $fields);

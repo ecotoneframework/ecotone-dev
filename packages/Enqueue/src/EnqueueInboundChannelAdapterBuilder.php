@@ -54,6 +54,11 @@ abstract class EnqueueInboundChannelAdapterBuilder extends InterceptedChannelAda
             : NullEntrypointGateway::create();
     }
 
+    protected function withContinuesPolling(): bool
+    {
+        return true;
+    }
+
     protected function compileGateway(MessagingContainerBuilder $builder): Definition|Reference|DefinedObject
     {
         if ($this->isNullableGateway()) {

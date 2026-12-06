@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Graph\CatalogueEntities;
 use App\Graph\MessageCatalogue;
 use App\Graph\ServiceFlows;
 use App\Graph\ServiceScopeFilter;
@@ -30,10 +31,10 @@ final class CatalogueController extends AbstractController
         $known = array_sum(array_map(static fn (array $group): int => count($group['entries']), MessageCatalogue::groups($serviceFlows->flows, '', $scope)));
         $summary = CatalogueSummary::of(
             MessageCatalogue::groups($serviceFlows->flows, $query, $scope),
+            CatalogueEntities::of($serviceFlows->flows, $query, $scope),
             $known,
             $snapshots,
             $serviceFlows->flows !== [],
-            $serviceFlows->notices,
             $query,
             $request->query->getString('kind'),
             $scope->selected,

@@ -2982,7 +2982,14 @@ assignment and with `partition.assignment.strategy` set to `cooperative-sticky`;
 php-rdkafka 6 built against librdkafka 1.6 or newer (`RdKafka\KafkaConsumer::incrementalAssign()`), and on an older
 build the consumer hands over partitions as before, without this commit.
 
-**How to adapt:** nothing. A message is still handled again when a consumer stops without committing (a crash).
+To take part in the rebalance, every consumer of the group serves it while it polls. A consumer that is still held
+in memory but no longer polled therefore holds up the rebalance of its group until librdkafka removes it
+(`max.poll.interval.ms`, 300 seconds by default).
+
+**How to adapt:** nothing for a process that runs one consumer with `ecotone:run`. A test suite that boots several
+Ecotone applications in one process lets go of the previous application (unsets the property or variable that holds
+it) before running another consumer of the same group: a dropped application releases its consumers. A message is
+still handled again when a consumer stops without committing (a crash).
 
 ### A `#[KafkaConsumer]` endpoint polls continuously
 

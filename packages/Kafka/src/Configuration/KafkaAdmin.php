@@ -189,7 +189,7 @@ final class KafkaAdmin
     }
 
     /**
-     * @param Closure(KafkaConsumer): void $servingTheGroup polls the consumer once, so it takes part in the rebalance of its group
+     * @param Closure(KafkaConsumer): void $servingTheGroup
      */
     public function closeConsumer(string $endpointId, string $channelName, string $groupMember, Closure $servingTheGroup): void
     {

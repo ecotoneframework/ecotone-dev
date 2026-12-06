@@ -201,6 +201,11 @@ final class KafkaInboundChannelAdapterBuilder extends InterceptedChannelAdapterB
         return $this;
     }
 
+    protected function withContinuesPolling(): bool
+    {
+        return true;
+    }
+
     public function __toString()
     {
         return 'Inbound Adapter with id ' . $this->endpointId;

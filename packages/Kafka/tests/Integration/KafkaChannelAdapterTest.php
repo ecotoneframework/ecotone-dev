@@ -91,6 +91,19 @@ final class KafkaChannelAdapterTest extends TestCase
         self::assertCount(1, $messages);
     }
 
+    public function test_kafka_consumer_handles_the_messages_waiting_in_its_topic_one_after_another_without_pausing_between_them(): void
+    {
+        $ecotoneLite = $this->bootstrapFlowTesting();
+        $kafkaPublisher = $ecotoneLite->getGateway(MessagePublisher::class);
+        for ($message = 1; $message <= 30; $message++) {
+            $kafkaPublisher->sendWithMetadata("exampleData-{$message}", 'application/text');
+        }
+
+        $ecotoneLite->run('exampleConsumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 30, executionTimeLimitInMilliseconds: 15000));
+
+        $this->assertCount(30, $ecotoneLite->sendQueryWithRouting('getMessages'));
+    }
+
     #[DataProvider('providePartitionKeySet')]
     public function test_sending_with_partition_keys(array $metadata, string $expectedKey)
     {

@@ -119,6 +119,15 @@ final class McpServerTest extends TestCase
         self::assertStringContainsString('String expressions are evaluated with the variables `payload` and `headers`', $explanation);
     }
 
+    public function test_api_of_a_class_shows_a_variadic_parameter_with_its_dots(): void
+    {
+        $ecotone = $this->bootstrap([]);
+
+        $explanation = $this->callTool($ecotone, 'ecotone_api', ['name' => 'EventCriteria']);
+
+        self::assertStringContainsString('ofTypes(string ...$eventTypes)', $explanation);
+    }
+
     public function test_answers_a_line_that_is_not_json_with_a_parse_error(): void
     {
         $ecotone = $this->bootstrap([]);

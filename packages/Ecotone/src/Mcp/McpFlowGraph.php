@@ -17,6 +17,7 @@ use Ecotone\Messaging\Handler\Type;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionParameter;
 use Throwable;
 
 /**
@@ -429,8 +430,10 @@ final class McpFlowGraph
 
     public static function parametersOf(InterfaceToCall $method, bool $withDefaults): string
     {
-        return '(' . implode(', ', array_map(function (InterfaceParameter $parameter) use ($withDefaults): string {
-            $text = self::typeText($parameter->getTypeDescriptor()) . ' $' . $parameter->getName();
+        $variadic = array_map(fn (ReflectionParameter $parameter): string => $parameter->getName(), array_filter((new ReflectionMethod((string) $method->getInterfaceName(), (string) $method->getMethodName()))->getParameters(), fn (ReflectionParameter $parameter): bool => $parameter->isVariadic()));
+
+        return '(' . implode(', ', array_map(function (InterfaceParameter $parameter) use ($withDefaults, $variadic): string {
+            $text = self::typeText($parameter->getTypeDescriptor()) . ' ' . (in_array($parameter->getName(), $variadic, true) ? '...' : '') . '$' . $parameter->getName();
             if ($withDefaults && $parameter->hasDefaultValue()) {
                 $text .= ' = ' . str_replace("\n", '', var_export($parameter->getDefaultValue(), true));
             }

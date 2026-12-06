@@ -2963,7 +2963,9 @@ run with `ExecutionPollingMetadata::createWithTestingSetup()` on an idle topic e
 
 **Now:** the ten-second floor applies only while the consumer has no partition assignment yet, which is the time the
 group needs to balance. Once assigned, a poll waits the configured receive timeout bounded by the execution time
-limit, as every other channel does, so an idle run stops at its execution time limit.
+limit, as every other channel does, so an idle run stops at its execution time limit. A consumer leaves its group
+when its run ends (see the rebalance entry below), so every run starts unassigned: the floor applies again until the
+group assigns its partitions, and a run on an idle topic lasts at least ten seconds.
 
 **How to adapt:** nothing. A run that relied on the floor to give a rebalance time after a consumer joined later keeps
 its execution time limit at or above ten seconds.
@@ -2983,10 +2985,15 @@ php-rdkafka 6 built against librdkafka 1.6 or newer (`RdKafka\KafkaConsumer::inc
 build the consumer hands over partitions as before, without this commit.
 
 To take part in the rebalance, every consumer of the group serves it while it polls, so a consumer now leaves its
-group when its run ends, and the next run joins the group again: a consumer that stayed in the group without polling
-would hold up the rebalance of the whole group.
+group when its run ends: a consumer that stayed in the group without polling would hold up the rebalance of the whole
+group. Before, it stayed joined between runs of the same application. Every run now joins the group again and waits
+for its assignment, which takes the broker's `group.initial.rebalance.delay.ms` (3 seconds by default) and keeps a
+run on an idle topic going for at least ten seconds, also with a shorter execution time limit.
 
-**How to adapt:** nothing. A message is still handled again when a consumer stops without committing (a crash).
+**How to adapt:** nothing for `ecotone:run`, which runs once per process. A test that runs the same Kafka consumer
+several times on an idle topic takes at least ten seconds per run; give each run a `handledMessageLimit` so it stops
+once the expected messages are handled. A message is still handled again when a consumer stops without committing
+(a crash).
 
 ### A `#[KafkaConsumer]` endpoint polls continuously
 

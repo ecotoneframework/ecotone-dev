@@ -2963,10 +2963,50 @@ run with `ExecutionPollingMetadata::createWithTestingSetup()` on an idle topic e
 
 **Now:** the ten-second floor applies only while the consumer has no partition assignment yet, which is the time the
 group needs to balance. Once assigned, a poll waits the configured receive timeout bounded by the execution time
-limit, as every other channel does, so an idle run stops at its execution time limit.
+limit, as every other channel does, so an idle run stops at its execution time limit. A consumer leaves its group
+when its run ends (see the rebalance entry below), so every run starts unassigned: the floor applies again until the
+group assigns its partitions, and a run on an idle topic lasts at least ten seconds.
 
 **How to adapt:** nothing. A run that relied on the floor to give a rebalance time after a consumer joined later keeps
 its execution time limit at or above ten seconds.
+
+### A Kafka consumer commits what it handled of the partitions taken from it in a rebalance
+
+**Before:** a Kafka consumer with `commitIntervalInMessages` above 1 (`#[KafkaConsumer(commitIntervalInMessages: 10)]`,
+`KafkaMessageChannelBuilder::withCommitInterval(10)`) kept the offsets of the messages it handled since its last commit
+when a rebalance took a partition from it, for example when another process of the consumer started. The partition's
+next owner started from the last commit and handled those messages again, and the old owner's later commit could set
+the partition's position back.
+
+**Now:** the consumer commits the handled messages of the partitions taken from it before giving them up, and leaves
+them out of its later commits, so the next owner starts after the last handled message. This works with the default
+assignment and with `partition.assignment.strategy` set to `cooperative-sticky`; with `cooperative-sticky` it needs
+php-rdkafka 6 built against librdkafka 1.6 or newer (`RdKafka\KafkaConsumer::incrementalAssign()`), and on an older
+build the consumer hands over partitions as before, without this commit.
+
+To take part in the rebalance, every consumer of the group serves it while it polls, so a consumer now leaves its
+group when its run ends: a consumer that stayed in the group without polling would hold up the rebalance of the whole
+group. Before, it stayed joined between runs of the same application. Every run now joins the group again and waits
+for its assignment, which takes the broker's `group.initial.rebalance.delay.ms` (3 seconds by default) and keeps a
+run on an idle topic going for at least ten seconds, also with a shorter execution time limit.
+
+**How to adapt:** nothing for `ecotone:run`, which runs once per process. A test that runs the same Kafka consumer
+several times on an idle topic takes at least ten seconds per run; give each run a `handledMessageLimit` so it stops
+once the expected messages are handled. A message is still handled again when a consumer stops without committing
+(a crash).
+
+### A `#[KafkaConsumer]` endpoint polls continuously
+
+**Before:** a `#[KafkaConsumer]` endpoint polled at the default fixed rate of `PollingMetadata` (one second), so it
+handled at most one message per second, also with many messages waiting in its topic.
+
+**Now:** it polls again as soon as a message is handled, like the consumer of a Kafka channel, and a poll waits up to
+the receive timeout for the next message. A fixed rate set for the endpoint with
+`PollingMetadata::create('<endpoint id>')->withFixedRateInMilliseconds()` is not used any more, as for every consumer
+of a channel; a cron set with `withCron()` and a fixed rate expression set with `withFixedRateExpression()` still are.
+
+**How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
+down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
 
 ### A RabbitMQ, Redis or SQS message consumer polls continuously
 
@@ -3146,9 +3186,21 @@ the consumer ends, Swoole leaves them on, as each does after its own `run()`). T
 `--executionTimeLimit`, `--memoryLimit`) are those of every coroutine, so `--handledMessageLimit=100 --coroutines=8`
 handles up to 800 messages. A failed message goes to the error channel as usual; when one coroutine's consumer stops
 with an exception, the others stop and the consumer throws it. A `#[Scheduled]` endpoint is refused on coroutines,
-and so is a consumer of a Kafka topic or a RabbitMQ stream, where a message finished out of turn would commit its
-position past one still being handled; both are refused when the application boots if the coroutines come from
-`PollingMetadata`. A pool smaller than the coroutines of a consumer leaves the extra coroutines failing with
+and so is a consumer of a RabbitMQ stream, where a message finished out of turn would commit its position past one
+still being handled, and a dynamic channel reading a Kafka topic, which takes turns between its channels so a
+coroutine waiting for partitions of one topic stops reading the others; all are refused when the application boots
+if the coroutines come from `PollingMetadata`.
+
+The consumer of a Kafka channel and a `#[KafkaConsumer]` run on coroutines: every coroutine joins the consumer group
+as a member of its own, so Kafka gives each coroutine its own partitions, and a partition's messages are still
+handled one after another, in order, and committed by the one coroutine holding it. More coroutines than the topic's
+partitions (across all processes of the consumer) leave the extra ones idle. A coroutine leaves the group when its
+consumer stops, and the messages it handled are committed then. Each coroutine keeps its own connections and
+prefetched messages: when `queued.max.messages.kbytes` is not set, a consumer run on coroutines splits librdkafka's
+default of 64 MB between them (at least 1 MB each); set it with `KafkaConsumerConfiguration::setConfiguration()` to
+choose another size. `partition.assignment.strategy` set to `cooperative-sticky` hands over only the
+partitions that move when a coroutine joins or leaves, instead of stopping every member; all members of a group need
+the same strategy, so switch it with every process of the consumer stopped. A pool smaller than the coroutines of a consumer leaves the extra coroutines failing with
 `ConnectionPoolExhausted` after the configured `connection_pool_wait_seconds` (five seconds by default), so set
 `connection_pool_size` to at least the coroutines.
 

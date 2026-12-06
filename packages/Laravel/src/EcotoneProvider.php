@@ -178,7 +178,7 @@ class EcotoneProvider extends ServiceProvider
         $externalContainer = new LaravelPsrContainerAdapter($this->app);
 
         if ($useProductionCache && $cacheDirectory) {
-            $serviceCacheConfiguration = new ServiceCacheConfiguration($cacheDirectory, true);
+            $serviceCacheConfiguration = new ServiceCacheConfiguration(path: $cacheDirectory, shouldUseCache: true, rebuiltOnCodeChange: false);
             $container = EcotoneSymfonyContainerFactory::loadCachedWithDefaults($serviceCacheConfiguration, new LaravelConfigurationVariableService(), $externalContainer);
             if ($container) {
                 return [$serviceCacheConfiguration, $container];

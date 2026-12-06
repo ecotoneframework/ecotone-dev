@@ -50,10 +50,14 @@ beside the live one — one test per path.
 `EcotoneLite`, `run()`, `FlowTestSupport`, the pinned clock, and several applications booted in one process for a
 cross-service flow. Never `pcntl_fork`, `proc_open`/`Process`, a socket or pipe handshake, or a
 `microtime()`/`time()`/`usleep()` loop; when the support falls short, add it to the framework in its own commit.
-Real concurrency (processes racing a database constraint or lock) is the one exception, named in the test.
+Two exceptions, each named in the test: real concurrency (processes racing a database constraint or lock), and a
+command whose contract is its own process (the `ecotone:mcp` server read over standard input and output, which
+answers from a fresh process after a code change).
 - **Expected:** a test needing a consumer or a second service boots it with `EcotoneLite` and drives it with
   `run()` (waiting with `whenWaiting()` on the pinned clock); no fork, process, socket or wall-clock loop appears.
-- **Verified by:** `eval:cross-service-test`
+  A test of the `ecotone:mcp` server's fresh process starts the real server as its own process and names the
+  exception; its single-message answers are tested in-process through `runConsoleCommand`.
+- **Verified by:** `eval:cross-service-test`, `eval:mcp-server-process-test`
 
 ### 11. Test shape: snake_case, no comments, inline anonymous fixtures
 Method names describe the behaviour in `snake_case`; no comments, no assertion messages, and no docblock but the

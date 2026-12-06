@@ -49,7 +49,7 @@ final class RelocatedContainerCacheTest extends TestCase
         $this->buildEcotoneContainerIn($buildCacheDirectory);
         $this->relocateCacheFrom($buildCacheDirectory, $runtimeCacheDirectory);
 
-        $container = EcotoneContainerLoader::load($runtimeCacheDirectory, InMemoryPSRContainer::createEmpty());
+        $container = EcotoneContainerLoader::load(cacheDirectory: $runtimeCacheDirectory, applicationContainer: InMemoryPSRContainer::createEmpty(), rebuiltOnCodeChange: false);
 
         $proxyFile = $container
             ->get(ProxyFactory::class)
@@ -61,7 +61,7 @@ final class RelocatedContainerCacheTest extends TestCase
 
     private function buildEcotoneContainerIn(string $cacheDirectory): void
     {
-        $serviceCacheConfiguration = new ServiceCacheConfiguration($cacheDirectory, true);
+        $serviceCacheConfiguration = new ServiceCacheConfiguration(path: $cacheDirectory, shouldUseCache: true, rebuiltOnCodeChange: false);
 
         $containerBuilder = new ContainerBuilder();
         $containerBuilder->register(ServiceCacheConfiguration::REFERENCE_NAME, $serviceCacheConfiguration);

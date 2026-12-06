@@ -152,7 +152,7 @@ final class MessagingSystemInitializer implements Initializer
 
         if ($useProductionCache && $cacheDirectory) {
             $ecotoneContainer = EcotoneSymfonyContainerFactory::loadCachedWithDefaults(
-                new ServiceCacheConfiguration($cacheDirectory, true),
+                new ServiceCacheConfiguration(path: $cacheDirectory, shouldUseCache: true, rebuiltOnCodeChange: false),
                 new TempestConfigurationVariableService($container),
                 $externalContainer,
             );

@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class ConsoleCommandTransactionTest extends TestCase
 {
-    public function test_batched_cleanup_commands_run_as_console_commands_without_a_transaction(): void
+    public function test_batched_cleanup_commands_and_the_mcp_server_run_as_console_commands_without_a_transaction(): void
     {
         $recorder = new class () {
             public DbalConnectionFactory $connectionFactory;
@@ -52,7 +52,8 @@ final class ConsoleCommandTransactionTest extends TestCase
         $ecotone->runConsoleCommand('app:import-orders');
         $ecotone->runConsoleCommand('ecotone:deduplication:remove-expired-messages');
         $ecotone->runConsoleCommand('ecotone:tracing:remove-expired-traces');
+        $ecotone->runConsoleCommand('ecotone:mcp', ['singleJsonRpcMessage' => '{"jsonrpc":"2.0","id":1,"method":"ping"}']);
 
-        self::assertSame(['app:import-orders' => true, 'ecotone:deduplication:remove-expired-messages' => false, 'ecotone:tracing:remove-expired-traces' => false], $recorder->transactionActive);
+        self::assertSame(['app:import-orders' => true, 'ecotone:deduplication:remove-expired-messages' => false, 'ecotone:tracing:remove-expired-traces' => false, 'ecotone:mcp' => false], $recorder->transactionActive);
     }
 }

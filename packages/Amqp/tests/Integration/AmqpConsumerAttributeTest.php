@@ -8,6 +8,7 @@ use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\RabbitConsumer;
 use Ecotone\Api\Attribute\MediaTypeConverter;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -270,6 +271,51 @@ final class AmqpConsumerAttributeTest extends AmqpMessagingTestCase
         // Consume second message
         $ecotoneLite->run($endpointId, ExecutionPollingMetadata::createWithDefaults()->withHandledMessageLimit(1)->withExecutionTimeLimitInMilliseconds(1));
         $this->assertEquals([$payload1, $payload2], $ecotoneLite->sendQueryWithRouting('consumer.getAttributeMessagePayloads'));
+    }
+
+    public function test_rabbit_consumer_handles_the_messages_waiting_in_its_queue_one_after_another_without_pausing_between_them(): void
+    {
+        $consumer = new class () {
+            /** @var string[] */
+            private array $payloads = [];
+
+            #[RabbitConsumer('consumer', 'test_queue')]
+            public function collect(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+
+            /**
+             * @return string[]
+             */
+            #[QueryHandler('consumer.payloads')]
+            public function payloads(): array
+            {
+                return $this->payloads;
+            }
+        };
+        $ecotoneLite = $this->bootstrapFlowTesting(
+            [$consumer::class],
+            [
+                $consumer::class => $consumer,
+                ...$this->getConnectionFactoryReferences(),
+            ],
+            extensionObjects: [
+                AmqpQueue::createWith('test_queue'),
+                AmqpMessagePublisherConfiguration::create()->withAutoDeclareQueueOnSend(true)->withDefaultRoutingKey('test_queue'),
+            ],
+            enabledModules: [ModulePackageList::AMQP_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $payloads = array_map(static fn (int $number): string => "message-{$number}", range(1, 10));
+        foreach ($payloads as $payload) {
+            $ecotoneLite->getGateway(MessagePublisher::class)->send($payload);
+        }
+
+        $ecotoneLite->run('consumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 10, executionTimeLimitInMilliseconds: 5000));
+
+        $this->assertEquals($payloads, $ecotoneLite->sendQueryWithRouting('consumer.payloads'));
     }
 
     public function test_consuming_with_converter(): void

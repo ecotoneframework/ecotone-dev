@@ -3008,6 +3008,21 @@ of a channel; a cron set with `withCron()` and a fixed rate expression set with 
 **How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
 down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
 
+### A RabbitMQ, Redis or SQS message consumer polls continuously
+
+**Before:** an endpoint consuming a queue directly (`#[RabbitConsumer]`, or a `#[MessageConsumer]` set up with
+`AmqpMessageConsumerConfiguration`, `RedisMessageConsumerConfiguration` or `SqsMessageConsumerConfiguration`) polled
+at the default fixed rate of `PollingMetadata` (one second), so it handled at most one message per second, also with
+many messages waiting in its queue.
+
+**Now:** it polls again as soon as a message is handled, like the consumer of a channel, and a poll waits up to the
+receive timeout for the next message. A fixed rate set for the endpoint with
+`PollingMetadata::create('<endpoint id>')->withFixedRateInMilliseconds()` is not used any more, as for every consumer
+of a channel; a cron set with `withCron()` and a fixed rate expression set with `withFixedRateExpression()` still are.
+
+**How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
+down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
+
 ### Symfony and Laravel `defaultConnectionExceptionRetry` is applied as configured
 
 **Before:** both integrations passed `maxAttempts` as the back-off multiplier and `multiplier` as a maximum delay in

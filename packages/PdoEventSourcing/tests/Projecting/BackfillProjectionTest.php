@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Projecting;
 
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\QueryHandler;
@@ -128,7 +129,9 @@ final class BackfillProjectionTest extends ProjectingTestCase
             [$projection::class],
             [$projection],
             [SimpleMessageChannelBuilder::createQueueChannel('backfill_channel')],
-            TestConfiguration::createWithDefaults()->withSpyOnChannel('backfill_channel')
+            TestConfiguration::createWithDefaults()
+                ->withSpyOnChannel('backfill_channel')
+                ->withTimeAt(new DateTimeImmutable('2026-03-01 12:00:00'))
         );
 
         $this->createPartitions($ecotone, 5);

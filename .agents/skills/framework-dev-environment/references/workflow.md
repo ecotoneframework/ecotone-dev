@@ -68,8 +68,9 @@ docker compose exec -T app composer tests:parallel
 docker compose exec -T app php bin/run-tests-in-parallel.php --processes=6
 ```
 
-A failure seen only in the parallel run is confirmed with the test alone
-(`vendor/bin/phpunit --no-coverage --filter ...`) before it is treated as a defect of the change.
+A test that fails beside the other processes is run again alone by the script, because a test that waits a fixed
+time for a broker or a consumer can fail only because the machine was busy. The run fails when the test fails alone
+as well; a test that passed alone is listed at the end.
 
 ```bash
 # A package's full CI — each package has its own vendor/, so install it first

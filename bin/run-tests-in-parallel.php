@@ -128,7 +128,7 @@ if ($processesFailingWithoutAFailedTest !== [] || $testsFailingAloneToo !== []) 
         echo "  {$process} failed without naming a failed test: read its output above\n";
     }
     foreach ($testsFailingAloneToo as $file => $methods) {
-        echo '  fails alone as well: ' . implode(', ', $methods) . " in {$file}\n";
+        echo '  fails alone as well, one of: ' . implode(', ', $methods) . " in {$file}\n";
     }
     exit(1);
 }

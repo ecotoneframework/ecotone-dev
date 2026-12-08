@@ -76,27 +76,29 @@ abstract class AmqpMessagingTestCase extends TestCase
 
     public function queueCleanUp(): void
     {
-        $this->deleteQueue(new AmqpQueue(ChannelConfiguration::QUEUE_NAME));
-        $this->deleteQueue(new AmqpQueue(Fixture\FailureTransaction\ChannelConfiguration::QUEUE_NAME));
-        $this->deleteQueue(new AmqpQueue(Fixture\SuccessTransaction\ChannelConfiguration::QUEUE_NAME));
-        $this->deleteQueue(new AmqpQueue(MessagingConfiguration::SHOPPING_QUEUE));
-        $this->deleteQueue(new AmqpQueue(Fixture\Order\ChannelConfiguration::QUEUE_NAME));
-        $this->deleteQueue(new AmqpQueue(ErrorConfigurationContext::INPUT_CHANNEL));
-        $this->deleteQueue(new AmqpQueue(Fixture\DeadLetter\ErrorConfigurationContext::INPUT_CHANNEL));
-        $this->deleteQueue(new AmqpQueue(Fixture\DeadLetter\ErrorConfigurationContext::DEAD_LETTER_CHANNEL));
-        $this->deleteQueue(new AmqpQueue('ticket_service'));
-        $this->deleteQueue(new AmqpQueue('ecotone_1_delay'));
-        $this->deleteQueue(new AmqpQueue('async'));
-        $this->deleteQueue(new AmqpQueue('notification_channel'));
-        $this->deleteQueue(new AmqpQueue('test_queue'));
-    }
-
-    private function deleteQueue(AmqpQueue $queue): void
-    {
-        try {
-            self::getRabbitConnectionFactory()->createContext()->deleteQueue($queue);
-        } catch (AMQPQueueException) {
+        $context = self::getRabbitConnectionFactory()->createContext();
+        foreach ([
+            ChannelConfiguration::QUEUE_NAME,
+            Fixture\FailureTransaction\ChannelConfiguration::QUEUE_NAME,
+            Fixture\SuccessTransaction\ChannelConfiguration::QUEUE_NAME,
+            MessagingConfiguration::SHOPPING_QUEUE,
+            Fixture\Order\ChannelConfiguration::QUEUE_NAME,
+            ErrorConfigurationContext::INPUT_CHANNEL,
+            Fixture\DeadLetter\ErrorConfigurationContext::INPUT_CHANNEL,
+            Fixture\DeadLetter\ErrorConfigurationContext::DEAD_LETTER_CHANNEL,
+            'ticket_service',
+            'ecotone_1_delay',
+            'async',
+            'notification_channel',
+            'test_queue',
+        ] as $queueName) {
+            try {
+                $context->deleteQueue(new AmqpQueue($queueName));
+            } catch (AMQPQueueException) {
+                $context = self::getRabbitConnectionFactory()->createContext();
+            }
         }
+        $context->close();
     }
 
     /**

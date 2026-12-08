@@ -3,6 +3,7 @@
 namespace Ecotone\Api\Dbal\ExtensionObject;
 
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Dbal\Database\EnqueueTableManager;
@@ -18,9 +19,14 @@ use Ecotone\Messaging\Config\Container\Reference;
 /**
  * licence Apache-2.0
  */
-class DbalBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder
+class DbalBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder, TimeToLiveMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
+    {
+        return true;
+    }
+
+    public function supportsTimeToLive(): bool
     {
         return true;
     }

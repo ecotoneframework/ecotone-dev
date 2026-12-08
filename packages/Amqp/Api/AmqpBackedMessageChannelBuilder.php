@@ -6,6 +6,7 @@ use Ecotone\Amqp\AmqpInboundChannelAdapterBuilder;
 use Ecotone\Amqp\AmqpOutboundChannelAdapterBuilder;
 use Ecotone\Amqp\Pulse\AmqpChannelDepthProbe;
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Enqueue\EnqueueMessageChannelBuilder;
 use Ecotone\Messaging\Channel\DepthProbedMessageChannelBuilder;
@@ -16,9 +17,14 @@ use Ecotone\Messaging\Config\Container\Reference;
 /**
  * licence Apache-2.0
  */
-class AmqpBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder
+class AmqpBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder, TimeToLiveMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
+    {
+        return true;
+    }
+
+    public function supportsTimeToLive(): bool
     {
         return true;
     }

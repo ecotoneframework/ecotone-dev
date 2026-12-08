@@ -29,7 +29,7 @@ final readonly class RebuildTrackings
         return $this->report($service, wait: true);
     }
 
-    public function lastKnownOf(ServiceSnapshot $service): RebuildReport
+    public function askAndReadLastKnownOf(ServiceSnapshot $service): RebuildReport
     {
         return $this->report($service, wait: false);
     }

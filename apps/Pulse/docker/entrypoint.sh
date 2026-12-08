@@ -66,7 +66,7 @@ start_internal_database() {
     postgres -D "$data" \
         -c listen_addresses=127.0.0.1 -c port=5433 -c unix_socket_directories="$data" \
         -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
-        -c shared_buffers="${PULSE_INTERNAL_DATABASE_SHARED_BUFFERS:-64MB}" -c max_connections=200 \
+        -c shared_buffers=64MB -c max_connections=200 \
         -c log_min_messages=warning -c log_checkpoints=off &
     internal_database_pid=$!
     deadline=$(( $(date +%s) + 30 ))

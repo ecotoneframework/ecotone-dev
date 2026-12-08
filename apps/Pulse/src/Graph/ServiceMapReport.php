@@ -6,7 +6,7 @@ namespace App\Graph;
 
 final readonly class ServiceMapReport
 {
-    public const NEVER_CONNECTED = 'never-connected';
+    public const NOT_ANSWERING = 'not-answering';
     public const STALE = 'stale';
 
     /**
@@ -32,7 +32,7 @@ final readonly class ServiceMapReport
         $mismatches = [];
         $connections = [];
         foreach ($serviceFlows->notAnswering as $service) {
-            $connections[$service] = self::NEVER_CONNECTED;
+            $connections[$service] = self::NOT_ANSWERING;
         }
         foreach ($flows as $flow) {
             if ($flow->isStale()) {
@@ -115,19 +115,19 @@ final readonly class ServiceMapReport
             }
         }
 
-        return new self($routes, $subscriptions, $mismatches, $serviceFlows->notAnswering, $connections, $serviceFlows->serviceByChannel);
+        return new self(commandRoutes: $routes, eventSubscriptions: $subscriptions, mismatches: $mismatches, incompleteBecause: $serviceFlows->notAnswering, connections: $connections, serviceByChannel: $serviceFlows->serviceByChannel);
     }
 
     public function narrowedTo(ServiceScopeFilter $scope): self
     {
         return new self(
-            array_values(array_filter($this->commandRoutes, static fn (array $route): bool => $scope->involves($route['from'], $route['to']))),
-            array_values(array_filter($this->eventSubscriptions, fn (array $subscription): bool => $scope->involves($subscription['service'], $this->serviceByChannel[$subscription['channel']] ?? ''))),
-            array_values(array_filter($this->mismatches, static fn (Mismatch $mismatch): bool => $scope->involves(...$mismatch->services))),
-            $this->incompleteBecause,
-            array_filter($this->connections, static fn (string $service): bool => $scope->involves($service), ARRAY_FILTER_USE_KEY),
-            $this->serviceByChannel,
-            $scope,
+            commandRoutes: array_values(array_filter($this->commandRoutes, static fn (array $route): bool => $scope->involves($route['from'], $route['to']))),
+            eventSubscriptions: array_values(array_filter($this->eventSubscriptions, fn (array $subscription): bool => $scope->involves($subscription['service'], $this->serviceByChannel[$subscription['channel']] ?? ''))),
+            mismatches: array_values(array_filter($this->mismatches, static fn (Mismatch $mismatch): bool => $scope->involves(...$mismatch->services))),
+            incompleteBecause: $this->incompleteBecause,
+            connections: array_filter($this->connections, static fn (string $service): bool => $scope->involves($service), ARRAY_FILTER_USE_KEY),
+            serviceByChannel: $this->serviceByChannel,
+            scope: $scope,
         );
     }
 

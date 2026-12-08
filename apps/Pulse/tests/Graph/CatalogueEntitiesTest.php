@@ -67,6 +67,22 @@ final class CatalogueEntitiesTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-catalogue-entity="aggregate"]'));
     }
 
+    public function test_services_with_messages_only_offer_no_aggregates_and_no_projections(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
+
+        $catalogue = $client->request('GET', '/catalogue');
+        $aggregates = $client->request('GET', '/catalogue?kind=aggregate');
+
+        self::assertCount(0, $catalogue->filter('[data-catalogue-kind-filter="aggregate"]'));
+        self::assertCount(0, $catalogue->filter('[data-catalogue-kind-filter="projection"]'));
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $aggregates->filter('[data-catalogue-entity]'));
+        self::assertStringContainsString('Aggregates · 0', $aggregates->filter('[data-catalogue-kind-filter="aggregate"]')->text());
+    }
+
     private function catalogueOf(string $uri): Crawler
     {
         $this->configurePulseWithServices('orders');

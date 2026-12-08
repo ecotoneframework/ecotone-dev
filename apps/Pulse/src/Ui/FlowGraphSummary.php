@@ -48,14 +48,14 @@ final readonly class FlowGraphSummary
         ];
         $status = Status::worstOf(...array_map(static fn (array $finding): Status => $finding['status'], $findings));
         if ($highlight === null && $shown === []) {
-            return new self(Status::Unknown, 'no service shown here has answered Pulse with its flow graph', $graphSentence, $graphSentence, []);
+            return new self(status: Status::Unknown, reason: 'no service shown here has answered Pulse with its flow graph', sentence: $graphSentence, graphSentence: $graphSentence, findings: []);
         }
         if ($highlight === null) {
-            return new self($status, null, $graphSentence, $graphSentence, $findings);
+            return new self(status: $status, reason: null, sentence: $graphSentence, graphSentence: $graphSentence, findings: $findings);
         }
         [$traceStatus, $reason, $sentence] = self::traceVerdictOf($highlight, $traceEmpty, $waiting);
 
-        return new self($traceStatus, $reason, $sentence, $graphSentence, $findings);
+        return new self(status: $traceStatus, reason: $reason, sentence: $sentence, graphSentence: $graphSentence, findings: $findings);
     }
 
     /**

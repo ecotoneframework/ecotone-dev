@@ -101,7 +101,7 @@ final class ServiceMapPageTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-mismatch="silent-command-target"]'));
     }
 
-    public function test_a_service_that_never_answered_is_shown_on_the_map_as_never_connected_instead_of_a_mismatch(): void
+    public function test_a_service_that_never_answered_is_shown_on_the_map_as_not_answering_instead_of_a_mismatch(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
@@ -111,10 +111,10 @@ final class ServiceMapPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/service-map');
 
         self::assertCount(0, $crawler->filter('[data-mismatch]'));
-        self::assertSame('never-connected', $crawler->filter('[data-service-map] [data-diagram-node]:contains("billing")')->attr('data-connection'));
+        self::assertSame('not-answering', $crawler->filter('[data-service-map] [data-diagram-node]:contains("billing")')->attr('data-connection'));
         self::assertSame('/services/billing', $crawler->filter('[data-service-map] [data-diagram-node]:contains("billing")')->attr('href'));
         self::assertNull($crawler->filter('[data-service-map] [data-diagram-node]:contains("orders")')->attr('data-connection'));
-        self::assertSame('never-connected', $crawler->filter('[data-service-connection="billing"]')->attr('data-connection'));
+        self::assertSame('not-answering', $crawler->filter('[data-service-connection="billing"]')->attr('data-connection'));
     }
 
     public function test_mismatches_of_a_service_whose_answer_is_stale_are_not_reported(): void

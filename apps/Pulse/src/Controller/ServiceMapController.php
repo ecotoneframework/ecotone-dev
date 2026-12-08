@@ -61,7 +61,7 @@ final class ServiceMapController extends AbstractController
         foreach ($diagram->nodes as $node) {
             if (isset($this->settings->serviceChannels[$node->label])) {
                 $links[$node->id] = ['href' => $this->generateUrl('service_hub', ['service' => $node->label]), 'title' => match ($node->connection) {
-                    ServiceMapReport::NEVER_CONNECTED => sprintf('%s has not answered Pulse yet, so its routes cannot be checked. Open it to diagnose.', $node->label),
+                    ServiceMapReport::NOT_ANSWERING => sprintf('%s has not answered Pulse yet, so its routes cannot be checked. Open it to diagnose.', $node->label),
                     ServiceMapReport::STALE => sprintf('%s stopped answering; its routes are from its last answer. Open it to diagnose.', $node->label),
                     default => 'Open ' . $node->label,
                 }];

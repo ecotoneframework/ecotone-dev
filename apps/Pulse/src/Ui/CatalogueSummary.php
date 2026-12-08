@@ -166,7 +166,7 @@ final readonly class CatalogueSummary
             [
                 ['kind' => '', 'label' => 'All', 'count' => $total, 'current' => $kind === ''],
                 ...array_map(static fn (string $name): array => ['kind' => $name, 'label' => ucfirst(self::NOUNS[$name][1]), 'count' => $counts[$name], 'current' => $kind === $name], self::KINDS),
-                ...array_map(static fn (string $name): array => ['kind' => $name, 'label' => self::ENTITY_NOUNS[$name], 'count' => $entityCounts[$name], 'current' => $kind === $name], self::ENTITY_KINDS),
+                ...array_map(static fn (string $name): array => ['kind' => $name, 'label' => self::ENTITY_NOUNS[$name], 'count' => $entityCounts[$name], 'current' => $kind === $name], array_values(array_filter(self::ENTITY_KINDS, static fn (string $name): bool => $entityCounts[$name] > 0 || $kind === $name))),
             ],
             array_values(array_map(static fn (array $service): array => ['service' => $service['service'], 'counts' => self::countsText($service['counts'])], $byService)),
             $services,

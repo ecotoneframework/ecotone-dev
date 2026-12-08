@@ -4303,6 +4303,28 @@ The table is created by the migration setup feature `pulse_tracking` only, in th
 
 **How to adapt:** create the table with `ecotone:migration:database:setup --initialize` (or `--feature=pulse_tracking`), or `$messagingSystem->getServiceFromContainer(\Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManager::class)->initialize('pulse_tracking')`, or generate the SQL for your own migrations with `getCreateSqlStatementsForFeatures(['pulse_tracking'])`. Expect one more span, `process partition batch <projection>`, in the trace of a backfill or a rebuild, and for an asynchronous one the gathering tables (`--feature=gathering`) and a `send`/`receive` pair per batch for its completion. Pulse reads rebuilds back from the service for the last `PULSE_TRACKING_DAYS` days (default 7), so a restart of Pulse loses nothing.
 
+### The Ecotone Pulse image keeps its state in PostgreSQL and runs coroutines on Swoole (Enterprise)
+
+**Before:** the Pulse image kept its state (snapshots, answers, heartbeats) in a SQLite file at
+`PULSE_INTERNAL_DATABASE_PATH`, and `PULSE_RUNTIME=swoole` ran on the OpenSwoole extension.
+
+**Now:** the image starts its own PostgreSQL inside the container and keeps the state there, in memory (`/dev/shm`),
+for the life of the container. `PULSE_RUNTIME=swoole` runs on the Swoole extension, which the image ships.
+`PULSE_INTERNAL_DATABASE_PATH` is no longer read.
+
+**How to adapt:**
+
+- Remove `PULSE_INTERNAL_DATABASE_PATH` and any volume mounted for the SQLite file. Nothing is migrated: the state is
+  a cache, and Pulse asks the services again after a start.
+- Give the container shared memory for the database: `shm_size: 512m` in Compose (`--shm-size=512m` with
+  `docker run`). With less than 256 MB free in `/dev/shm` Pulse keeps the database on the container's disk and says
+  so at start.
+- To keep the state across restarts, set `PULSE_INTERNAL_DATABASE_DSN` (or
+  `PULSE_INTERNAL_DATABASE_DSN_FILE`) to a PostgreSQL database of your own, `pgsql://user:secret@host:5432/pulse`.
+  Only PostgreSQL is accepted.
+- An image built from your own Dockerfile with OpenSwoole is refused at start with `PULSE_RUNTIME=swoole`: use the
+  published image, or build Swoole with `--enable-swoole-pgsql` as `apps/Pulse/Dockerfile` does.
+
 ### The dead letter table gains three columns for held partition keys (Enterprise, `ecotone/dbal`)
 
 **Before:** `ecotone_error_messages` had four columns: `message_id`, `failed_at`, `payload` and `headers`.

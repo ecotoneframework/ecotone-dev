@@ -418,7 +418,7 @@ a.dn:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--k) 40%,transparent)}
 .dn-tracePassed{border-color:var(--ok);background:var(--ok-bg)}
 .dn-tracePending{border-color:var(--wait);border-style:dashed;border-left-style:solid;background:var(--wait-bg)}
 .service-connections{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-direction:column;gap:.4rem}.service-connections li{padding:.4rem .75rem;border:1px solid var(--line);border-left:4px solid var(--k);border-radius:var(--r)}
-.dn-conn-never-connected{--k:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
+.dn-conn-not-answering{--k:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
 .dn-conn-stale{--k:var(--wait);border-color:var(--wait);border-style:dashed;border-left-style:solid;background:var(--wait-bg)}
 .dn-traceFailed{border-color:var(--bad);background:var(--bad-bg);box-shadow:0 0 14px color-mix(in srgb,var(--bad) 45%,transparent)}
 .dn-step{position:absolute;top:-.65rem;right:-.5rem;min-width:1.3rem;height:1.3rem;padding:0 .3rem;border-radius:999px;font-size:.72rem;font-weight:700;line-height:1.3rem;text-align:center;background:var(--ok);color:var(--on-accent)}

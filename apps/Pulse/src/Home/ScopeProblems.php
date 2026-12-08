@@ -64,7 +64,7 @@ final readonly class ScopeProblems
      */
     private function measured(ServiceSnapshot $scope, ?string $newestVersion): array
     {
-        $rebuilds = $this->hasProjections($scope) ? $this->trackings->lastKnownOf($scope) : RebuildReport::none();
+        $rebuilds = $this->hasProjections($scope) ? $this->trackings->askAndReadLastKnownOf($scope) : RebuildReport::none();
 
         return [
             ...$this->versionDrift($scope, $newestVersion),

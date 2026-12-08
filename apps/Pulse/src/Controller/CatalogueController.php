@@ -30,14 +30,14 @@ final class CatalogueController extends AbstractController
         $scope = ServiceScopeFilter::of($serviceFlows->flows, $request->query->getString('service'));
         $known = array_sum(array_map(static fn (array $group): int => count($group['entries']), MessageCatalogue::groups($serviceFlows->flows, '', $scope)));
         $summary = CatalogueSummary::of(
-            MessageCatalogue::groups($serviceFlows->flows, $query, $scope),
-            CatalogueEntities::of($serviceFlows->flows, $query, $scope),
-            $known,
-            $snapshots,
-            $serviceFlows->flows !== [],
-            $query,
-            $request->query->getString('kind'),
-            $scope->selected,
+            groups: MessageCatalogue::groups($serviceFlows->flows, $query, $scope),
+            entities: CatalogueEntities::of(flows: $serviceFlows->flows, query: $query, scope: $scope),
+            known: $known,
+            snapshots: $snapshots,
+            anyServiceAnswered: $serviceFlows->flows !== [],
+            query: $query,
+            kind: $request->query->getString('kind'),
+            selected: $scope->selected,
         );
 
         return $this->render('graph/catalogue.html.twig', [

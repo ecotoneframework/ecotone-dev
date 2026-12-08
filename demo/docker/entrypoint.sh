@@ -25,11 +25,14 @@ runtime="${DEMO_RUNTIME:-php}"
 case "$runtime" in
     php) ;;
     swoole)
-        export PHP_INI_SCAN_DIR="$PHP_INI_DIR/conf.d:$PHP_INI_DIR/swoole"
-        export PULSE_RUNTIME=swoole
+        if [ "$DEMO_APP" = pulse ]; then
+            export PULSE_RUNTIME=swoole
+        else
+            export PHP_INI_SCAN_DIR="$PHP_INI_DIR/conf.d:$PHP_INI_DIR/openswoole"
+        fi
         ;;
     *)
-        echo "DEMO_RUNTIME is \"$runtime\", but the demo runs on \"php\" (FrankenPHP, the default) or \"swoole\" (OpenSwoole). Set DEMO_RUNTIME to one of them." >&2
+        echo "DEMO_RUNTIME is \"$runtime\", but the demo runs on \"php\" (FrankenPHP, the default) or \"swoole\" (OpenSwoole for the applications, Swoole for Pulse). Set DEMO_RUNTIME to one of them." >&2
         exit 1
         ;;
 esac
@@ -81,6 +84,8 @@ install_importmap() {
 }
 
 if [ "$DEMO_APP" = pulse ]; then
+    # Pulse's state lives as long as the container: its database on the demo's PostgreSQL starts empty each time.
+    php -r '$admin = new PDO("pgsql:host=postgres;port=5432;dbname=postgres", "ecotone", "secret"); $admin->exec("DROP DATABASE IF EXISTS pulse WITH (FORCE)"); $admin->exec("CREATE DATABASE pulse");'
     install_importmap
     export DEMO_PUBLIC_DIR="$PWD/public"
     export PULSE_PUBLIC_DIR="$PWD/public"
@@ -139,7 +144,9 @@ case "$role" in
         if [ "$runtime" = swoole ]; then
             echo "Demo: storefront is served by Laravel Octane on OpenSwoole on ${DEMO_SWOOLE_WORKERS:-4} workers."
             rm -f storage/logs/octane-server-state.json
-            exec php artisan octane:start --server=swoole --host=0.0.0.0 --port="${DEMO_HTTP_PORT:-8080}" --workers="${DEMO_SWOOLE_WORKERS:-4}" --max-requests=0
+            # Octane starts one task worker per CPU core unless told otherwise: 24 idle copies of the application on a
+            # 24 core machine. The demo uses none of them.
+            exec php artisan octane:start --server=swoole --host=0.0.0.0 --port="${DEMO_HTTP_PORT:-8080}" --workers="${DEMO_SWOOLE_WORKERS:-4}" --task-workers=2 --max-requests=0
         fi
         exec frankenphp run --config /etc/caddy/Caddyfile
         ;;

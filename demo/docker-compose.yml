@@ -12,14 +12,15 @@
 #   DEMO_TICKETING_PORT            host port of the Symfony ticketing service, default 8001
 #   DEMO_PULSE_PORT                host port of Ecotone Pulse, default 8080
 #   DEMO_JAEGER_PORT               host port of the Jaeger UI, default 16686
+#   DEMO_JAEGER_MAX_TRACES         traces Jaeger keeps in memory before it drops the oldest, default 20000
 #   DEMO_DATABASE_PORT             host port of the database browser (pgweb, read-only), default 8081
 #   DEMO_RABBITMQ_MANAGEMENT_PORT  host port of the RabbitMQ management UI, default 15672
 #   TICKETING_HOLD_SECONDS         how long ticketing holds a seat before it expires, default 120
 #   TICKETING_RENDER_FAILS_FOR_SEAT  a seat code, like C-7, whose ticket render fails on ticketing-worker; empty by default
 #   TICKETING_SALES_LEDGER_RESET_FAILS_FOR_CONCERT  a concert id whose rebuild batch of the sales ledger fails on ticketing-worker; empty by default
 #   RUSH_DEADLINE_SECONDS          how long a rush runs before its buyers still picking give up, default 600
-#   DEMO_RUNTIME                   php (default) serves the applications and Pulse with FrankenPHP; swoole serves them with OpenSwoole
-#   DEMO_SWOOLE_WORKERS            OpenSwoole worker processes of each web container when DEMO_RUNTIME=swoole, default 4
+#   DEMO_RUNTIME                   php (default) serves the applications and Pulse with FrankenPHP; swoole serves them with OpenSwoole and Pulse with Swoole
+#   DEMO_SWOOLE_WORKERS            OpenSwoole (Swoole for Pulse) worker processes of each web container when DEMO_RUNTIME=swoole, default 4
 #   PULSE_CONSUMER_COROUTINES      coroutines each of Pulse's reply consumers runs when DEMO_RUNTIME=swoole, default 6
 #
 # The repository root is mounted at /repo: the applications run from demo/ticketing, demo/storefront and apps/Pulse,
@@ -119,6 +120,7 @@ x-worker-healthcheck: &worker-healthcheck
 
 services:
   postgres:
+    mem_limit: 1g
     image: postgres:16
     logging: *logging
     environment:
@@ -135,6 +137,7 @@ services:
       retries: 30
 
   rabbitmq:
+    mem_limit: 2g
     image: rabbitmq:4-management
     logging: *logging
     hostname: rabbitmq
@@ -143,18 +146,27 @@ services:
     ports:
       - "${DEMO_RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     healthcheck:
+      # rabbitmq-diagnostics starts an Erlang VM, about a CPU-second each time: it is asked every 2 s only until the
+      # broker is up, and twice a minute after that.
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
 
   jaeger:
     image: jaegertracing/all-in-one:1.76.0
     logging: *logging
     tmpfs:
       - /tmp
+    # Jaeger keeps traces in memory and, by default, without a limit: a demo left running took 22 GB in five days.
+    # It keeps the latest DEMO_JAEGER_MAX_TRACES traces, and the container is stopped at 1 GB whatever happens.
+    mem_limit: 1g
+    restart: unless-stopped
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: ${DEMO_JAEGER_MAX_TRACES:-20000}
     ports:
       - "${DEMO_JAEGER_PORT:-16686}:16686"
     healthcheck:
@@ -164,6 +176,7 @@ services:
       retries: 30
 
   database-browser:
+    mem_limit: 256m
     image: sosedoff/pgweb:0.16.2
     logging: *logging
     command: ["pgweb", "--bind=0.0.0.0", "--listen=8081", "--readonly", "--skip-open", "--open-retry=20", "--url=postgres://ecotone:secret@postgres:5432/ticketing?sslmode=disable"]
@@ -175,6 +188,7 @@ services:
         condition: service_healthy
 
   pulse:
+    mem_limit: 1g
     <<: *app
     working_dir: /repo/apps/Pulse
     command: ["pulse"]
@@ -188,6 +202,7 @@ services:
       PULSE_CONSUMER_COROUTINES: ${PULSE_CONSUMER_COROUTINES:-6}
       APP_ENV: dev
       PULSE_TRANSPORT_DSN: amqp://guest:guest@rabbitmq:5672
+      PULSE_INTERNAL_DATABASE_DSN: pgsql://ecotone:secret@postgres:5432/pulse
       PULSE_SERVICES: ticketing,storefront
       PULSE_VERSION: dev
       PULSE_REFRESH_INTERVAL: "10"
@@ -203,6 +218,7 @@ services:
       retries: 6
 
   ticketing:
+    mem_limit: 2g
     <<: *app
     working_dir: /repo/demo/ticketing
     command: ["web"]
@@ -212,6 +228,7 @@ services:
     healthcheck: *web-healthcheck
 
   ticketing-worker:
+    mem_limit: 2g
     <<: *app
     working_dir: /repo/demo/ticketing
     command: ["worker", "ticketing", "ticketing_async", "ticketing_batch_completions"]
@@ -228,6 +245,7 @@ services:
         condition: service_healthy
 
   storefront:
+    mem_limit: 2g
     <<: *app
     working_dir: /repo/demo/storefront
     command: ["web"]
@@ -237,6 +255,7 @@ services:
     healthcheck: *web-healthcheck
 
   storefront-worker:
+    mem_limit: 2g
     <<: *app
     working_dir: /repo/demo/storefront
     command: ["worker", "storefront", "storefront_async"]

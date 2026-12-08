@@ -493,6 +493,13 @@ package pinned to `2.0.x-dev` in a generated `composer.pinned.json`. An edit und
 web containers on the next request, without a rebuild. The workers are long-running `ecotone:run` processes: restart
 them to load the edit (`docker compose -f demo/docker-compose.yml restart ticketing-worker storefront-worker`).
 
+The applications run in debug mode. Ticketing switches off one part of it, Doctrine's query log
+(`doctrine.dbal.profiling` in `config/packages/doctrine.yaml`): it keeps every query a process ever ran, which a
+consumer polling for an hour cannot afford, and nothing in the demo reads it.
+
+Every container has a memory limit (`mem_limit` in `demo/docker-compose.yml`), and Jaeger keeps the latest
+`DEMO_JAEGER_MAX_TRACES` traces (20000): a demo left running for days stays within them.
+
 When a container starts and finds its application's `composer.json` newer than `vendor/autoload.php`, it updates the
 application's dependencies, so recreate the containers after editing it (`docker compose -f demo/docker-compose.yml up
 -d --force-recreate storefront storefront-worker`). A change to a package's `composer.json` under `packages/` needs a

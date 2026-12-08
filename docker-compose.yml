@@ -272,6 +272,8 @@ services:
   redis:
     mem_limit: 512m
     image: redis:7-alpine
+    # composer tests:parallel gives each of its processes a Redis database of its own
+    command: redis-server --databases 64
     ports:
       - '${REDIS_PORT:-0}:6379'
     healthcheck:

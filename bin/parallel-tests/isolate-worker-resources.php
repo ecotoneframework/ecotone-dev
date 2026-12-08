@@ -91,15 +91,21 @@ return static function (int $worker): void {
 
     $redis = getenv('REDIS_DSN');
     if ($redis !== false && $redis !== '') {
-        if ($worker > 15) {
-            $refuse('REDIS_DSN', 'Redis has 16 databases, so at most 15 workers can have their own. Run with at most 15 processes.');
+        $server = parse_url($redis);
+        try {
+            $connection = new Redis();
+            $connection->connect($server['host'], $server['port'] ?? 6379);
+            $connection->select($worker);
+            $connection->close();
+        } catch (RedisException $exception) {
+            $refuse('REDIS_DSN', "Redis has no database {$worker} ({$exception->getMessage()}). The compose file starts Redis with 64 databases: recreate the container with docker compose up -d redis, or run with fewer processes.");
         }
         $environment('REDIS_DSN', $redis . (str_contains($redis, '?') ? '&' : '?') . 'database=' . $worker);
     }
 
     $sqs = getenv('SQS_DSN');
     if ($sqs !== false && $sqs !== '') {
-        $regions = ['us-east-2', 'us-west-1', 'us-west-2', 'eu-west-1', 'eu-west-2', 'eu-west-3', 'eu-central-1', 'eu-north-1', 'ap-south-1', 'ap-southeast-1', 'ap-southeast-2', 'ap-northeast-1', 'ap-northeast-2', 'sa-east-1', 'ca-central-1'];
+        $regions = ['us-east-2', 'us-west-1', 'us-west-2', 'eu-west-1', 'eu-west-2', 'eu-west-3', 'eu-central-1', 'eu-north-1', 'ap-south-1', 'ap-southeast-1', 'ap-southeast-2', 'ap-northeast-1', 'ap-northeast-2', 'sa-east-1', 'ca-central-1', 'ap-east-1', 'me-south-1', 'af-south-1', 'eu-south-1', 'ap-northeast-3', 'ap-southeast-3', 'eu-central-2', 'me-central-1'];
         if (! isset($regions[$worker - 1])) {
             $refuse('SQS_DSN', 'there are ' . count($regions) . ' regions to give to workers. Run with at most ' . count($regions) . ' processes.');
         }

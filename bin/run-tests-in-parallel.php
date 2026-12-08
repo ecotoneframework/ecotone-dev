@@ -18,7 +18,7 @@ declare(strict_types=1);
  */
 
 const SUITES_BOOTING_AN_APPLICATION_FROM_A_FIXED_DIRECTORY = ['Laravel tests', 'Tempest tests', 'Symfony tests', 'Monorepo tests'];
-const PROCESSES_THE_SERVICES_HAVE_ROOM_FOR = 15;
+const PROCESSES_THE_SERVICES_HAVE_ROOM_FOR = 23;
 
 $root = dirname(__DIR__);
 chdir($root);
@@ -42,7 +42,7 @@ $mostWorkers = PROCESSES_THE_SERVICES_HAVE_ROOM_FOR - count($applicationSuites);
 $cores = (int) shell_exec('nproc 2>/dev/null') ?: 4;
 $workers = $processes ?? max(2, min($mostWorkers, intdiv($cores, 2)));
 if ($workers < 1 || $workers > $mostWorkers) {
-    fwrite(STDERR, "--processes must be between 1 and {$mostWorkers}: Redis has 16 databases and " . count($applicationSuites) . " of them go to the suites that keep one process each.\n");
+    fwrite(STDERR, "--processes must be between 1 and {$mostWorkers}: there are " . PROCESSES_THE_SERVICES_HAVE_ROOM_FOR . ' SQS regions to give out, and ' . count($applicationSuites) . " of them go to the suites that keep one process each.\n");
     exit(2);
 }
 

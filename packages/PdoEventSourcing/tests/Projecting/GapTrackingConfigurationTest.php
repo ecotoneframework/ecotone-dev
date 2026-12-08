@@ -4,23 +4,30 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Projecting;
 
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Converter;
+use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\EventSourcingAggregate;
+use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
+use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\LicenceTesting;
-use InvalidArgumentException;
-use Test\Ecotone\EventSourcing\Projecting\Fixture\DbalTicketProjection;
-use Test\Ecotone\EventSourcing\Projecting\Fixture\Ticket\CreateTicketCommand;
-use Test\Ecotone\EventSourcing\Projecting\Fixture\Ticket\Ticket;
-use Test\Ecotone\EventSourcing\Projecting\Fixture\Ticket\TicketEventConverter;
 
 /**
  * licence Apache-2.0
@@ -28,6 +35,8 @@ use Test\Ecotone\EventSourcing\Projecting\Fixture\Ticket\TicketEventConverter;
  */
 final class GapTrackingConfigurationTest extends ProjectingTestCase
 {
+    public const PROJECTION = 'tickets_for_gap_tracking_test';
+
     private ?Connection $lateWriterConnection = null;
 
     protected function tearDown(): void
@@ -39,80 +48,131 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
         parent::tearDown();
     }
 
-    public function test_an_event_committed_into_a_gap_further_behind_than_the_configured_max_offset_is_not_projected(): void
+    public function test_an_event_committed_into_a_gap_further_behind_than_the_configured_positions_is_not_projected(): void
     {
         $this->skipIfWritersAreSerialised();
-        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxOffset: 1, timeout: Duration::seconds(60)));
-        $lateWriter = $this->bootstrapLateWriter();
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-before-gap'));
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 1, timeout: Duration::seconds(60)));
+        $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
 
-        $this->lateWriterConnection->beginTransaction();
-        $lateWriter->sendCommand(new CreateTicketCommand('ticket-committed-late'));
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-after-gap-1'));
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-after-gap-2'));
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-after-gap-3'));
         $this->lateWriterConnection->commit();
-        $ecotone->triggerProjection(DbalTicketProjection::NAME);
+        $ecotone->triggerProjection(self::PROJECTION);
 
-        self::assertNull($ecotone->sendQueryWithRouting('getTicketStatus', 'ticket-committed-late'));
-        self::assertSame(4, $ecotone->sendQueryWithRouting('getTicketsCount'));
+        self::assertFalse($ecotone->sendQueryWithRouting('isTicketProjected', 'ticket-committed-late'));
+        self::assertSame(4, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
     }
 
-    public function test_an_event_committed_into_a_gap_within_the_configured_max_offset_is_projected(): void
+    public function test_an_event_committed_into_a_gap_within_the_configured_positions_is_projected(): void
     {
         $this->skipIfWritersAreSerialised();
-        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxOffset: 10, timeout: Duration::seconds(60)));
-        $lateWriter = $this->bootstrapLateWriter();
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-before-gap'));
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, timeout: Duration::seconds(60)));
+        $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
 
-        $this->lateWriterConnection->beginTransaction();
-        $lateWriter->sendCommand(new CreateTicketCommand('ticket-committed-late'));
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-after-gap-1'));
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-after-gap-2'));
-        $ecotone->sendCommand(new CreateTicketCommand('ticket-after-gap-3'));
         $this->lateWriterConnection->commit();
-        $ecotone->triggerProjection(DbalTicketProjection::NAME);
+        $ecotone->triggerProjection(self::PROJECTION);
 
-        self::assertSame('created', $ecotone->sendQueryWithRouting('getTicketStatus', 'ticket-committed-late'));
-        self::assertSame(5, $ecotone->sendQueryWithRouting('getTicketsCount'));
+        self::assertTrue($ecotone->sendQueryWithRouting('isTicketProjected', 'ticket-committed-late'));
+        self::assertSame(5, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
     }
 
-    public function test_gap_tracking_with_a_max_offset_below_one_is_refused(): void
+    public function test_an_event_committed_into_a_gap_after_the_configured_timeout_is_not_projected(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('EventSourcingConfiguration::withGapTracking(maxOffset: 0) cannot track any gap: maxOffset is how many positions behind the newest projected event a gap is still waited for. Pass a maxOffset of 1 or more (the default is 5000).');
+        $this->skipIfWritersAreSerialised();
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, timeout: Duration::seconds(60)));
+        $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
+        $ecotone->triggerProjection(self::PROJECTION);
 
-        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxOffset: 0, timeout: Duration::seconds(60));
+        $ecotone->advanceTimeBy(Duration::seconds(120));
+        $ecotone->triggerProjection(self::PROJECTION);
+        $this->lateWriterConnection->commit();
+        $ecotone->triggerProjection(self::PROJECTION);
+
+        self::assertFalse($ecotone->sendQueryWithRouting('isTicketProjected', 'ticket-committed-late'));
+        self::assertSame(4, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
+    }
+
+    public function test_an_event_committed_into_a_gap_before_the_configured_timeout_is_projected(): void
+    {
+        $this->skipIfWritersAreSerialised();
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, timeout: Duration::seconds(60)));
+        $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
+        $ecotone->triggerProjection(self::PROJECTION);
+
+        $ecotone->advanceTimeBy(Duration::seconds(30));
+        $ecotone->triggerProjection(self::PROJECTION);
+        $this->lateWriterConnection->commit();
+        $ecotone->triggerProjection(self::PROJECTION);
+
+        self::assertTrue($ecotone->sendQueryWithRouting('isTicketProjected', 'ticket-committed-late'));
+        self::assertSame(5, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
+    }
+
+    public function test_gap_tracking_with_less_than_one_position_behind_is_refused(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('EventSourcingConfiguration::withGapTracking(maxPositionsBehind: 0) cannot track any gap: a gap is waited for only while it is at most that many positions behind the newest projected event. Pass 1 or more (the default is 5000).');
+
+        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 0, timeout: Duration::seconds(60));
     }
 
     public function test_gap_tracking_with_a_timeout_that_is_not_positive_is_refused(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('EventSourcingConfiguration::withGapTracking(timeout: 0 seconds) cannot track any gap: timeout is how long a gap is waited for before it is given up. Pass a positive timeout (the default is 60 seconds).');
 
-        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxOffset: 5000, timeout: Duration::seconds(0));
+        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 5000, timeout: Duration::seconds(0));
+    }
+
+    private function leaveAGapOpenWithThreeTicketsAfterIt(FlowTestSupport $ecotone): void
+    {
+        $lateWriter = $this->bootstrapLateWriter();
+        $ecotone->sendCommand(new CreateTicketForGapTrackingTest('ticket-before-gap'));
+
+        $this->lateWriterConnection->beginTransaction();
+        $lateWriter->sendCommand(new CreateTicketForGapTrackingTest('ticket-committed-late'));
+        $ecotone->sendCommand(new CreateTicketForGapTrackingTest('ticket-after-gap-1'));
+        $ecotone->sendCommand(new CreateTicketForGapTrackingTest('ticket-after-gap-2'));
+        $ecotone->sendCommand(new CreateTicketForGapTrackingTest('ticket-after-gap-3'));
     }
 
     private function bootstrapWithProjection(EventSourcingConfiguration $eventSourcingConfiguration): FlowTestSupport
     {
-        $connectionFactory = self::getConnectionFactory();
-        $projection = new #[Projection(DbalTicketProjection::NAME)] class ($connectionFactory->establishConnection()) extends DbalTicketProjection {
+        $projection = new #[Projection(GapTrackingConfigurationTest::PROJECTION), FromStream(TicketForGapTrackingTest::STREAM, TicketForGapTrackingTest::class)] class () {
+            private array $projectedTickets = [];
+
+            #[EventHandler]
+            public function whenTicketCreated(TicketCreatedForGapTrackingTest $event): void
+            {
+                $this->projectedTickets[] = $event->ticketId;
+            }
+
+            #[QueryHandler('isTicketProjected')]
+            public function isTicketProjected(string $ticketId): bool
+            {
+                return in_array($ticketId, $this->projectedTickets, true);
+            }
+
+            #[QueryHandler('getProjectedTicketsCount')]
+            public function getProjectedTicketsCount(): int
+            {
+                return count($this->projectedTickets);
+            }
         };
+        $converter = $this->ticketEventConverter();
         $ecotone = $this->bootstrapFlowTesting(
-            classesToResolve: [$projection::class],
-            containerOrAvailableServices: [$projection, new TicketEventConverter(), $connectionFactory],
+            classesToResolve: [$projection::class, $converter::class, TicketForGapTrackingTest::class],
+            containerOrAvailableServices: [$projection, $converter, self::getConnectionFactory()],
             extensionObjects: [DbalConfiguration::createForTesting(), $eventSourcingConfiguration],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00'),
             licenceKey: LicenceTesting::VALID_LICENCE,
-            namespaces: ['Test\Ecotone\EventSourcing\Projecting\Fixture\Ticket'],
         );
         $eventStore = $ecotone->getGateway(EventStore::class);
-        if ($eventStore->hasStream(Ticket::STREAM_NAME)) {
-            $eventStore->delete(Ticket::STREAM_NAME);
+        if ($eventStore->hasStream(TicketForGapTrackingTest::STREAM)) {
+            $eventStore->delete(TicketForGapTrackingTest::STREAM);
         }
         $ecotone->setupDatabaseTables();
-        $ecotone->deleteProjection(DbalTicketProjection::NAME)->initializeProjection(DbalTicketProjection::NAME);
+        $ecotone->deleteProjection(self::PROJECTION)->initializeProjection(self::PROJECTION);
 
         return $ecotone;
     }
@@ -121,15 +181,34 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
     {
         $lateWriterConnectionFactory = new DbalConnectionFactory(getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@127.0.0.1:5432/ecotone');
         $this->lateWriterConnection = $lateWriterConnectionFactory->establishConnection();
+        $converter = $this->ticketEventConverter();
 
         return EcotoneLite::bootstrapFlowTesting(
-            containerOrAvailableServices: [new TicketEventConverter(), DbalConnectionFactory::class => $lateWriterConnectionFactory],
+            classesToResolve: [$converter::class, TicketForGapTrackingTest::class],
+            containerOrAvailableServices: [$converter, DbalConnectionFactory::class => $lateWriterConnectionFactory],
             extensionObjects: [DbalConfiguration::createForTesting()],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00'),
             licenceKey: LicenceTesting::VALID_LICENCE,
-            namespaces: ['Test\Ecotone\EventSourcing\Projecting\Fixture\Ticket'],
         );
+    }
+
+    private function ticketEventConverter(): object
+    {
+        return new class () {
+            #[Converter]
+            public function from(TicketCreatedForGapTrackingTest $event): array
+            {
+                return ['ticketId' => $event->ticketId];
+            }
+
+            #[Converter]
+            public function to(array $event): TicketCreatedForGapTrackingTest
+            {
+                return new TicketCreatedForGapTrackingTest($event['ticketId']);
+            }
+        };
     }
 
     private function skipIfWritersAreSerialised(): void
@@ -137,5 +216,43 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
         if (self::getConnectionFactory()->establishConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
             self::markTestSkipped('SQLite admits one writer at a time, so no append can commit while another is still open and no event can be committed into a gap.');
         }
+    }
+}
+
+final readonly class CreateTicketForGapTrackingTest
+{
+    public function __construct(public string $ticketId)
+    {
+    }
+}
+
+final readonly class TicketCreatedForGapTrackingTest
+{
+    public function __construct(public string $ticketId)
+    {
+    }
+}
+
+#[EventSourcingAggregate]
+#[Stream(self::STREAM)]
+final class TicketForGapTrackingTest
+{
+    use WithAggregateVersioning;
+
+    public const STREAM = 'tickets_for_gap_tracking_test';
+
+    #[Identifier]
+    public string $ticketId;
+
+    #[CommandHandler]
+    public static function create(CreateTicketForGapTrackingTest $command): array
+    {
+        return [new TicketCreatedForGapTrackingTest($command->ticketId)];
+    }
+
+    #[Apply]
+    public function applyTicketCreated(TicketCreatedForGapTrackingTest $event): void
+    {
+        $this->ticketId = $event->ticketId;
     }
 }

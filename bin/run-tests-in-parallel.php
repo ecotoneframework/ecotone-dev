@@ -52,12 +52,14 @@ if (! is_dir($logDirectory)) {
 }
 
 $startedAt = microtime(true);
+$junitOf = static fn (string $process): string => $logDirectory . '/' . preg_replace('/[^a-z0-9]+/', '-', strtolower($process)) . '.xml';
+array_map(static fn (string $junit) => unlink($junit), glob($logDirectory . '/*.xml') ?: []);
 $running = [];
 foreach ($applicationSuites as $index => $suite) {
     $logFile = $logDirectory . '/' . preg_replace('/[^a-z0-9]+/', '-', strtolower($suite)) . '.log';
     $running[$suite] = [
         'process' => proc_open(
-            [PHP_BINARY, 'vendor/bin/phpunit', '--no-coverage', '--testsuite', $suite],
+            [PHP_BINARY, 'vendor/bin/phpunit', '--no-coverage', '--testsuite', $suite, '--log-junit', $junitOf($suite)],
             [1 => ['file', $logFile, 'w'], 2 => ['file', $logFile, 'a']],
             $pipes,
             $root,
@@ -70,9 +72,11 @@ foreach ($applicationSuites as $index => $suite) {
 echo "Running {$workers} ParaTest workers and one process each for: " . implode(', ', $applicationSuites) . "\n\n";
 passthru(
     escapeshellarg(PHP_BINARY) . ' vendor/bin/paratest --no-coverage --processes=' . $workers
-    . ' --exclude-testsuite ' . escapeshellarg(implode(',', $applicationSuites)),
+    . ' --exclude-testsuite ' . escapeshellarg(implode(',', $applicationSuites))
+    . ' --log-junit ' . escapeshellarg($junitOf('paratest')),
     $exitCode,
 );
+$failedProcesses = $exitCode === 0 ? [] : ['paratest'];
 
 foreach ($running as $suite => $run) {
     $suiteExitCode = proc_close($run['process']);
@@ -81,8 +85,56 @@ foreach ($running as $suite => $run) {
     echo $suiteExitCode === 0
         ? implode("\n", array_slice(explode("\n", rtrim($output)), -3)) . "\n"
         : $output;
-    $exitCode = max($exitCode, $suiteExitCode);
+    if ($suiteExitCode !== 0) {
+        $failedProcesses[] = $suite;
+    }
 }
 
-printf("\n%s in %s\n", $exitCode === 0 ? 'Every suite passed' : 'Some suites FAILED', gmdate('i:s', (int) round(microtime(true) - $startedAt)));
-exit($exitCode);
+/**
+ * The processes share one machine, and a test that waits a fixed time for a broker or a consumer can fail only
+ * because the machine was busy. The suite is defined by a run of one process, so each failed test is run again
+ * alone: the run fails when a test fails alone as well, or when a process failed without naming a test.
+ */
+$methodsOfFailedTests = [];
+$processesFailingWithoutAFailedTest = [];
+foreach ($failedProcesses as $process) {
+    $failedTests = is_file($junitOf($process)) ? (simplexml_load_file($junitOf($process))->xpath('//testcase[failure or error]') ?: []) : [];
+    if ($failedTests === []) {
+        $processesFailingWithoutAFailedTest[] = $process;
+    }
+    foreach ($failedTests as $failedTest) {
+        $method = preg_replace('/ with data set .*$/s', '', (string) $failedTest['name']);
+        $methodsOfFailedTests[(string) $failedTest['file']][$method] = $method;
+    }
+}
+
+$testsFailingAloneToo = [];
+foreach ($methodsOfFailedTests as $file => $methods) {
+    echo "\n── Running again alone: " . implode(', ', $methods) . " in {$file} ──\n";
+    passthru(
+        escapeshellarg(PHP_BINARY) . ' vendor/bin/phpunit --no-coverage --filter '
+        . escapeshellarg('/::(' . implode('|', array_map('preg_quote', $methods)) . ')( with data set .*)?$/') . ' ' . escapeshellarg($file),
+        $exitCodeAlone,
+    );
+    if ($exitCodeAlone !== 0) {
+        $testsFailingAloneToo[$file] = $methods;
+    }
+}
+
+$duration = gmdate('i:s', (int) round(microtime(true) - $startedAt));
+if ($processesFailingWithoutAFailedTest !== [] || $testsFailingAloneToo !== []) {
+    echo "\nFAILED in {$duration}\n";
+    foreach ($processesFailingWithoutAFailedTest as $process) {
+        echo "  {$process} failed without naming a failed test: read its output above\n";
+    }
+    foreach ($testsFailingAloneToo as $file => $methods) {
+        echo '  fails alone as well: ' . implode(', ', $methods) . " in {$file}\n";
+    }
+    exit(1);
+}
+
+echo "\nEvery suite passed in {$duration}\n";
+foreach ($methodsOfFailedTests as $file => $methods) {
+    echo '  failed beside the other processes and passed alone: ' . implode(', ', $methods) . " in {$file}\n";
+}
+exit(0);

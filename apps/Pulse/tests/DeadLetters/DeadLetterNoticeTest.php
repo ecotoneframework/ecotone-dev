@@ -20,7 +20,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?actionError=Your+session+expired,+call+support&notice=made_up&actionSent=hello');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&actionError=Your+session+expired,+call+support&notice=made_up&actionSent=hello');
 
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('[data-notice], [data-notice-error]'));
@@ -33,7 +33,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?notice=action_sent&action=delete&services=ghost');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&notice=action_sent&action=delete&services=ghost');
 
         self::assertCount(0, $crawler->filter('[data-notice]'));
     }
@@ -44,7 +44,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?notice=action_sent&action=delete&services=orders');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&notice=action_sent&action=delete&services=orders');
 
         self::assertStringContainsString('Action sent to orders: delete', $crawler->filter('[data-notice]')->text());
     }
@@ -55,7 +55,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?notice=action_sent&action=replay&services=orders&replayTrace=..%2F..%2Fsettings');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&notice=action_sent&action=replay&services=orders&replayTrace=..%2F..%2Fsettings');
 
         self::assertCount(1, $crawler->filter('[data-notice]'));
         self::assertCount(0, $crawler->filter('a[data-replay-trace]'));
@@ -67,7 +67,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?notice=action_sent&action=delete&services=orders&replayTrace=5d7501860754beda3f3d35857d1891d5');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&notice=action_sent&action=delete&services=orders&replayTrace=5d7501860754beda3f3d35857d1891d5');
 
         self::assertCount(1, $crawler->filter('[data-notice]'));
         self::assertCount(0, $crawler->filter('a[data-replay-trace]'));
@@ -80,7 +80,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?notice=action_sent&action=replay&services=orders&replayNotTracedBy=billing');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&notice=action_sent&action=replay&services=orders&replayNotTracedBy=billing');
 
         self::assertCount(1, $crawler->filter('[data-notice]'));
         self::assertCount(0, $crawler->filter('[data-replay-not-traced]'));
@@ -92,7 +92,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?notice=action_sent&action=delete&services=orders&replayNotTracedBy=orders');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&notice=action_sent&action=delete&services=orders&replayNotTracedBy=orders');
 
         self::assertCount(1, $crawler->filter('[data-notice]'));
         self::assertCount(0, $crawler->filter('[data-replay-not-traced]'));
@@ -104,7 +104,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters');
+        $crawler = $client->request('GET', '/dead-letters?view=groups');
 
         self::assertStringContainsString('Failed from (UTC)', $crawler->filter('[data-filter-form]')->text());
         self::assertSame('1', $crawler->filter('[data-filter-form] input[name="failedFrom"]')->attr('step'));
@@ -127,7 +127,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
             'topology' => ['serviceMaps' => []],
             'deadLetters' => ['total' => 1, 'groups' => [], 'recent' => [$entry]],
         ], JSON_THROW_ON_ERROR));
-        $client->request('GET', '/dead-letters');
+        $client->request('GET', '/dead-letters?view=groups');
         $this->runAllServices();
         $this->runPulseWorker($client->getKernel());
 
@@ -142,7 +142,7 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
         $client = static::createClient();
         $this->setUpPulseInternalStorage($client->getKernel());
 
-        $crawler = $client->request('GET', '/dead-letters?failedFrom=garbage');
+        $crawler = $client->request('GET', '/dead-letters?view=groups&failedFrom=garbage');
 
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Failed from', $crawler->filter('[data-notice-error]')->text());

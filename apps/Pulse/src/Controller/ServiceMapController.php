@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Graph\Diagram;
 use App\Graph\Mismatch;
 use App\Graph\ServiceFlows;
 use App\Graph\ServiceMapReport;
@@ -32,7 +33,7 @@ final class ServiceMapController extends AbstractController
         $scope = ServiceScopeFilter::of($serviceFlows->flows, $request->query->getString('service'));
         $report = ServiceMapReport::of($serviceFlows, array_keys($this->settings->serviceChannels), $this->settings->serviceName);
         $report = $scope->isNarrowed() ? $report->narrowedTo($scope) : $report;
-        $summary = ServiceMapSummary::of($report, $serviceFlows->flows !== [], $serviceFlows->notices);
+        $summary = ServiceMapSummary::of($report, $serviceFlows->flows !== []);
         $problems = array_map(fn (array $problem): array => [
             'kind' => $problem['kind'],
             'status' => $problem['status'],
@@ -50,8 +51,24 @@ final class ServiceMapController extends AbstractController
             'summary' => $summary,
             'problems' => $problems,
             'notices' => $serviceFlows->notices,
-            'diagram' => $report->toDiagram(),
+            'diagram' => $this->linkedToServices($report->toDiagram()),
         ]);
+    }
+
+    private function linkedToServices(Diagram $diagram): Diagram
+    {
+        $links = [];
+        foreach ($diagram->nodes as $node) {
+            if (isset($this->settings->serviceChannels[$node->label])) {
+                $links[$node->id] = ['href' => $this->generateUrl('service_hub', ['service' => $node->label]), 'title' => match ($node->connection) {
+                    ServiceMapReport::NOT_ANSWERING => sprintf('%s has not answered Pulse yet, so its routes cannot be checked. Open it to diagnose.', $node->label),
+                    ServiceMapReport::STALE => sprintf('%s stopped answering; its routes are from its last answer. Open it to diagnose.', $node->label),
+                    default => 'Open ' . $node->label,
+                }];
+            }
+        }
+
+        return $diagram->linked($links);
     }
 
     /**
@@ -63,7 +80,6 @@ final class ServiceMapController extends AbstractController
 
         return match ($mismatch->kind) {
             'unconfigured-command-target' => ['label' => "Connect {$subject} to Pulse", 'href' => $this->generateUrl('connect', ['service' => $subject])],
-            'silent-command-target' => ['label' => "Diagnose {$subject}", 'href' => $this->generateUrl('service_hub', ['service' => $subject])],
             'unsubscribed-event' => ['label' => "Find {$subject} on the flow graph", 'href' => $this->generateUrl('flow_graph', ['find' => $subject])],
             'unpublished-subscription' => ['label' => 'How withEventMapping() works', 'href' => self::EVENT_MAPPING_DOCS],
             default => ['label' => "Open the sends of {$from} on the flow graph", 'href' => $this->generateUrl('flow_graph', ['service' => $from])],

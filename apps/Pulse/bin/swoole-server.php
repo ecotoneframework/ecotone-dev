@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Pulse on OpenSwoole, started by docker/entrypoint.sh when PULSE_RUNTIME=swoole.
+ * Pulse on Swoole, started by docker/entrypoint.sh when PULSE_RUNTIME=swoole.
  * Every worker boots Pulse once and keeps it between requests; a worker handles one request at a time.
  *
  *   PULSE_HTTP_PORT       port to listen on, default 8080
@@ -11,14 +11,13 @@ declare(strict_types=1);
  *   PULSE_PUBLIC_DIR      directory of the compiled assets, default public/ of Pulse
  */
 
-use App\Http\OpenSwooleResponseBody;
+use App\Http\SwooleResponseBody;
 use App\Kernel;
 use App\Settings\PulseEnvironment;
 use App\Settings\Runtime;
-use OpenSwoole\Constant;
-use OpenSwoole\Http\Request;
-use OpenSwoole\Http\Response;
-use OpenSwoole\Http\Server;
+use Swoole\Http\Request;
+use Swoole\Http\Response;
+use Swoole\Http\Server;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
@@ -33,7 +32,7 @@ $server->set([
     'enable_static_handler' => true,
     'document_root' => getenv('PULSE_PUBLIC_DIR') ?: dirname(__DIR__) . '/public',
     'http_compression' => true,
-    'log_level' => Constant::LOG_WARNING,
+    'log_level' => SWOOLE_LOG_WARNING,
 ]);
 
 $kernel = null;
@@ -59,7 +58,7 @@ $server->on('request', static function (Request $request, Response $response) us
 
     $symfonyResponse = $kernel->handle($symfonyRequest);
 
-    $body = OpenSwooleResponseBody::of($symfonyResponse);
+    $body = SwooleResponseBody::of($symfonyResponse);
     $response->status($symfonyResponse->getStatusCode());
     foreach ($symfonyResponse->headers->allPreserveCaseWithoutCookies() as $name => $values) {
         if ($body->file !== null && strtolower((string) $name) === 'content-length') {

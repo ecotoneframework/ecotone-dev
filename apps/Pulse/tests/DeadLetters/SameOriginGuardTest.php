@@ -150,6 +150,6 @@ final class SameOriginGuardTest extends ReleasingWebTestCase
     {
         $this->deliver($client);
 
-        return (int) $client->request('GET', '/dead-letters')->filter('[data-service-total="orders"]')->text();
+        return (int) $client->request('GET', '/dead-letters?view=groups')->filter('[data-service-total="orders"]')->text();
     }
 }

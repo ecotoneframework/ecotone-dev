@@ -102,7 +102,7 @@ final class TenantSectionsTest extends ReleasingWebTestCase
         $client = $this->pulseWithMultiTenantOrders();
         $this->orders->failures = ['tenant_a' => 2, 'tenant_b' => 1];
 
-        $crawler = $this->observe($client, '/dead-letters');
+        $crawler = $this->observe($client, '/dead-letters?view=groups');
 
         self::assertSame('2', $crawler->filter('[data-service-section="orders@tenant_a"] [data-service-total]')->text());
         self::assertSame('1', $crawler->filter('[data-service-section="orders@tenant_b"] [data-service-total]')->text());

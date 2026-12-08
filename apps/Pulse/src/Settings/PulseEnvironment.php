@@ -20,7 +20,7 @@ final class PulseEnvironment
         'PULSE_PROJECTION_STALLED_AFTER',
         'PULSE_CHANNEL_STALLED_AFTER',
         'PULSE_TRACKING_DAYS',
-        'PULSE_INTERNAL_DATABASE_PATH',
+        'PULSE_INTERNAL_DATABASE_DSN',
         'PULSE_QUEUE_WARNING',
         'PULSE_QUEUE_CRITICAL',
         'PULSE_TRACE_URL',
@@ -30,7 +30,7 @@ final class PulseEnvironment
     ];
 
     private const CONNECTION_VARIABLE = '/^PULSE_CONNECTION_[A-Z0-9]+(?:_[A-Z0-9]+)*_(?:DSN|REPLY_CHANNEL)(?:_FILE)?$/';
-    private const SECRET_VARIABLES = ['ECOTONE_LICENCE_KEY', 'PULSE_TRANSPORT_DSN', 'APP_SECRET'];
+    private const SECRET_VARIABLES = ['ECOTONE_LICENCE_KEY', 'PULSE_TRANSPORT_DSN', 'PULSE_INTERNAL_DATABASE_DSN', 'APP_SECRET'];
     private const DEFAULT_LICENCE_SECRET_FILE = '/run/secrets/ecotone_licence_key';
 
     /**

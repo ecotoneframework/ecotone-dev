@@ -5,9 +5,13 @@ doctrine:
       tenant_a_connection:
         url: '%env(resolve:DATABASE_DSN)%'
         charset: UTF8
+        profiling: false
+        profiling_collect_backtrace: false
       tenant_b_connection:
         url: '%env(resolve:SECONDARY_DATABASE_DSN)%'
         charset: UTF8
+        profiling: false
+        profiling_collect_backtrace: false
   orm:
     auto_generate_proxy_classes: "%kernel.debug%"
     entity_managers:

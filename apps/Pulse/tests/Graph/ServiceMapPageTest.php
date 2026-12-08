@@ -98,7 +98,39 @@ final class ServiceMapPageTest extends ReleasingWebTestCase
         self::assertStringContainsString('billing', $crawler->filter('[data-notice="incomplete"]')->text());
         self::assertCount(0, $crawler->filter('[data-mismatch="unpublished-subscription"]'));
         self::assertCount(0, $crawler->filter('[data-mismatch="unsubscribed-event"]'));
-        self::assertCount(1, $crawler->filter('[data-mismatch="silent-command-target"]'));
+        self::assertCount(0, $crawler->filter('[data-mismatch="silent-command-target"]'));
+    }
+
+    public function test_a_service_that_never_answered_is_shown_on_the_map_as_not_answering_instead_of_a_mismatch(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling()]);
+        $this->advanceTimeBy(20);
+
+        $crawler = $client->request('GET', '/service-map');
+
+        self::assertCount(0, $crawler->filter('[data-mismatch]'));
+        self::assertSame('not-answering', $crawler->filter('[data-service-map] [data-diagram-node]:contains("billing")')->attr('data-connection'));
+        self::assertSame('/services/billing', $crawler->filter('[data-service-map] [data-diagram-node]:contains("billing")')->attr('href'));
+        self::assertNull($crawler->filter('[data-service-map] [data-diagram-node]:contains("orders")')->attr('data-connection'));
+        self::assertSame('not-answering', $crawler->filter('[data-service-connection="billing"]')->attr('data-connection'));
+    }
+
+    public function test_mismatches_of_a_service_whose_answer_is_stale_are_not_reported(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersWithMismatches(), 'billing' => $this->serviceHandlingCommandX('billing')]);
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/service-map');
+        $this->advanceTimeBy(20);
+
+        $crawler = $client->request('GET', '/service-map');
+
+        self::assertCount(0, $crawler->filter('[data-mismatch]'));
+        self::assertSame('stale', $crawler->filter('[data-service-map] [data-diagram-node]:contains("orders")')->attr('data-connection'));
+        self::assertSame('stale', $crawler->filter('[data-service-connection="orders"]')->attr('data-connection'));
     }
 
     public function test_data_from_a_service_that_stopped_answering_is_marked_stale(): void
@@ -115,6 +147,6 @@ final class ServiceMapPageTest extends ReleasingWebTestCase
         self::assertSame('true', $crawler->filter('[data-command-route="orders>billing"]')->attr('data-stale'));
         self::assertSame('true', $crawler->filter('[data-event-subscription="orders"]')->attr('data-stale'));
         self::assertCount(2, $crawler->filter('[data-notice="stale"]'));
-        self::assertCount(1, $crawler->filter('[data-mismatch="silent-command-target"]'));
+        self::assertCount(0, $crawler->filter('[data-mismatch="silent-command-target"]'));
     }
 }

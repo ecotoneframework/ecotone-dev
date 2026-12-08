@@ -16,7 +16,7 @@
             {% if serviceCounts|length > 1 or (serviceCounts|length == 1 and not narrowed) %}
                 <p class="verdict-meta" data-catalogue-service-totals>{% for service in serviceCounts %}{% if not loop.first %} · {% endif %}<a href="{{ path('catalogue', {service: service.service}) }}">{{ service.service }}</a>: {{ service.counts }}{% endfor %}</p>
             {% endif %}
-            <p class="verdict-meta" data-verdict-meta>Listed from each service's last answer: the messages its handlers declare{% if inferred > 0 %}, and {{ inferred }} inferred from handler source code{% endif %}.</p>
+            {% if inferred > 0 %}<p class="verdict-meta" data-verdict-meta>{{ inferred }} inferred from handler source code.</p>{% endif %}
         {% endblock %}
     {% endembed %}
 
@@ -102,7 +102,43 @@
                 </div>
             {% endfor %}
         </section>
-    {% else %}
+    {% endfor %}
+
+    {% for list in summary.entities %}
+        <section class="catalogue-entities" data-catalogue-entities="{{ list.kind }}" aria-labelledby="catalogue-{{ list.kind }}-heading">
+            <h2 id="catalogue-{{ list.kind }}-heading">{{ list.title }} <span class="summary-state">{{ list.entities|length }}</span></h2>
+            <table>
+                <thead>
+                {% if list.kind == 'aggregate' %}
+                    <tr><th scope="col">Aggregate</th><th scope="col">Commands it handles</th><th scope="col">Events it records</th><th scope="col">Queries it answers</th><th scope="col">Go to</th></tr>
+                {% else %}
+                    <tr><th scope="col">Projection</th><th scope="col">Events it projects</th><th scope="col">Reads from</th><th scope="col">Go to</th></tr>
+                {% endif %}
+                </thead>
+                <tbody>
+                {% for entity in list.entities %}
+                    <tr data-catalogue-entity="{{ entity.kind }}" data-service="{{ entity.service }}" data-name="{{ entity.name }}"{% if entity.greyed %} data-greyed class="greyed"{% endif %}>
+                        <th scope="row"><a href="{{ path('catalogue_node', {service: entity.service, id: entity.nodeId}) }}" data-entity-page>{{ entity.name }}</a> <span class="muted">{{ entity.service }}{% if entity.eventSourced %} · event sourced{% endif %}</span></th>
+                        {% if entity.kind == 'aggregate' %}
+                            <td data-entity-commands>{{ entity.commands ? entity.commands|join(', ') : '—' }}</td>
+                            <td data-entity-events>{{ entity.events ? entity.events|join(', ') : '—' }}</td>
+                            <td data-entity-queries>{{ entity.queries ? entity.queries|join(', ') : '—' }}</td>
+                        {% else %}
+                            <td data-entity-events>{{ entity.events ? entity.events|join(', ') : '—' }}</td>
+                            <td data-entity-streams>{{ entity.streams ? entity.streams|join(', ') : '—' }}</td>
+                        {% endif %}
+                        <td class="catalogue-links">
+                            <a href="{{ path('flow_graph', {focus: entity.service ~ ':' ~ entity.nodeId}) }}" data-entity-flow>Flow graph</a>
+                            {% if entity.kind == 'projection' %}<a href="{{ path('service_projections', {service: entity.service}) }}" data-entity-status-page>Status</a>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    {% endfor %}
+
+    {% if summary.services is empty and summary.entities is empty %}
         {% if summary.status.value == 'unknown' %}
             {% include '_empty.html.twig' with {cause: 'waiting', sentence: 'No service has answered Pulse yet, so there are no messages to list. They appear here after the first answer.', action: {label: 'See which services Pulse is waiting for', href: path('services')}} only %}
         {% elseif query != '' or summary.kind %}
@@ -110,5 +146,5 @@
         {% else %}
             {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'Nothing matches: no service here declares a command, event or query handler yet. Messages appear when a service registers handlers with #[CommandHandler], #[EventHandler] or #[QueryHandler].', action: {label: 'Open the flow graph', href: path('flow_graph')}} only %}
         {% endif %}
-    {% endfor %}
+    {% endif %}
 {% endblock %}

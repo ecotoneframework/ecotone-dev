@@ -7,7 +7,7 @@ namespace App\Http;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
-final readonly class OpenSwooleResponseBody
+final readonly class SwooleResponseBody
 {
     private function __construct(
         public ?string $file,

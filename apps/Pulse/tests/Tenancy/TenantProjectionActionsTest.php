@@ -223,13 +223,8 @@ final class TenantProjectionActionsTest extends ReleasingWebTestCase
 
     private function resetPulseState(KernelBrowser $client): void
     {
-        $path = $_SERVER['PULSE_INTERNAL_DATABASE_PATH'];
         $client->getKernel()->shutdown();
-        foreach ([$path, $path . '-wal', $path . '-shm'] as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
-        }
+        $this->emptyInternalDatabase();
         $client->getKernel()->boot();
         $this->setUpPulseDatabase($client->getKernel());
     }

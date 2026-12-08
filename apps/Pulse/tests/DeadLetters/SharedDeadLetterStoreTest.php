@@ -80,6 +80,6 @@ final class SharedDeadLetterStoreTest extends ReleasingWebTestCase
         $this->runAllServices();
         $this->runPulseWorker($client->getKernel());
 
-        return $client->request('GET', '/dead-letters');
+        return $client->request('GET', '/dead-letters?view=groups');
     }
 }

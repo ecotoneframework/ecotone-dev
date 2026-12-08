@@ -32,14 +32,24 @@ final class PagePatternsTest extends KernelTestCase
         self::assertSame('/dead-letters?service=storefront', $verdict->filter('a.pri[data-verdict-action]')->attr('href'));
     }
 
-    public function test_a_verdict_without_problems_has_no_action(): void
+    public function test_a_verdict_without_problems_is_a_quiet_line_without_a_status_box(): void
     {
         $page = $this->rendered("{% include '_verdict.html.twig' with {status: 'ok', sentence: 'All clear: 2 channels draining, no failed messages.'} %}");
 
         self::assertSame('ok', $page->filter('[data-verdict]')->attr('data-verdict'));
-        self::assertSame('OK', $page->filter('[data-status-pill]')->text());
+        self::assertSame('All clear: 2 channels draining, no failed messages.', $page->filter('[data-verdict] [data-verdict-sentence]')->text());
+        self::assertCount(0, $page->filter('[data-status-pill]'));
+        self::assertCount(0, $page->filter('.verdict'));
         self::assertCount(0, $page->filter('[data-verdict-action]'));
         self::assertCount(0, $page->filter('[data-verdict-meta]'));
+    }
+
+    public function test_an_ok_verdict_keeps_the_action_the_page_offers(): void
+    {
+        $page = $this->rendered("{% include '_verdict.html.twig' with {status: 'ok', sentence: 'orders is connected.', action: {label: 'Open orders', href: '/services/orders'}} %}");
+
+        self::assertCount(0, $page->filter('[data-status-pill]'));
+        self::assertSame('/services/orders', $page->filter('[data-verdict] a[data-verdict-action]')->attr('href'));
     }
 
     public function test_a_problem_card_says_what_happened_where_and_offers_exactly_one_primary_action(): void

@@ -100,7 +100,7 @@ final class AwaitedRequestsTest extends ReleasingWebTestCase
         $this->failOrder($orders, 'order.place', 2);
         $this->respondWhileWaiting($client->getKernel(), ['orders' => $orders]);
 
-        $list = $client->request('GET', '/dead-letters');
+        $list = $client->request('GET', '/dead-letters?view=groups');
         self::assertCount(2, $list->filter('[data-dead-letter]'));
         $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'ids', 'selected' => ['orders' => $list->filter('[data-dead-letter] input[name="selected[orders][]"]')->each(static fn (Crawler $box) => $box->attr('value'))]]);
         $client->submit($confirmation->filter('[data-confirm-delete] button')->form());
@@ -121,7 +121,7 @@ final class AwaitedRequestsTest extends ReleasingWebTestCase
         $this->failOrder($orders, 'order.cancel', 3);
         $this->respondWhileWaiting($client->getKernel(), ['orders' => $orders]);
 
-        $list = $client->request('GET', '/dead-letters');
+        $list = $client->request('GET', '/dead-letters?view=groups');
         $confirmation = $client->submit($list->filter('[data-group][data-message-name="order.place"] [data-group-delete]')->form());
         $client->submit($confirmation->filter('[data-confirm-delete] button')->form());
         $notice = $client->followRedirect();

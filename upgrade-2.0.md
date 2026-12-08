@@ -4509,8 +4509,10 @@ attributes; read the public `overrideValueFromMetadata` property.
 ### `#[Delayed]` and `#[TimeToLive]` are refused on a channel that cannot honour them
 
 **Before:** nothing checked at bootstrap whether a handler's channel can delay or expire messages. `#[Delayed]` on a
-channel that does not delay messages (Kafka, an SQS FIFO queue, an in-memory queue created with `delayable: false`),
-a fixed delay above SQS's 15 minutes, and `#[TimeToLive]` on an SQS, Kafka, Laravel Queue or Symfony Messenger channel
+channel that does not delay messages (Kafka, an SQS FIFO queue, a RabbitMQ stream channel, an in-memory queue created with `delayable: false`, an
+in-memory streaming channel from `SimpleMessageChannelBuilder::createStreamingChannel()`, a custom channel passed to
+`SimpleMessageChannelBuilder::create()` that is not delayable),
+a fixed delay above SQS's 15 minutes, and `#[TimeToLive]` on an SQS, Kafka, RabbitMQ stream, Laravel Queue or Symfony Messenger channel
 were either ignored or failed when the message was sent.
 
 **Now:** each is a `ConfigurationException` at bootstrap naming the handler, its endpoint and the channel. A delay or
@@ -4530,18 +4532,20 @@ the same message delivered twice was handled twice.
 as handled after the handler succeeds, instead of in the handler's transaction. `#[WithoutDeduplication]`
 (`Ecotone\Api\Attribute\WithoutDeduplication`), on the handler method or its class, is what switches deduplication off
 for an asynchronous handler. A handler with both `#[Deduplicated]` and `#[WithoutDeduplication]` is refused at
-bootstrap.
+bootstrap, and so is `#[WithoutDeduplication]` on a handler that is not `#[Asynchronous]`, on a class with no
+asynchronous handler, and on a method that handles no message.
 
 **How to adapt:** add `#[WithoutDeduplication]` beside `#[WithoutDatabaseTransaction]` on an asynchronous handler that
 must handle a message every time it is delivered. Without it, such a handler starts writing to
 `ecotone_deduplication`, so the table has to exist (`ecotone:migration:database:setup --initialize`, §8).
 
-### A converter declared for the exact type wins over one declared for a type it implements
+### A converter declared for a more specific type wins over one declared for a type it implements
 
 **Before:** with two `#[Converter]` methods able to convert a value - one declared for the class, one for an interface
 or parent of it - the one registered first was used, so the result depended on the order classes were discovered in.
 
-**Now:** the converter whose parameter is exactly the type being converted is used. Registration order decides only
+**Now:** a `#[Converter]` method declared for a class is tried before one declared for an interface or parent of that
+class, whatever order they were discovered in. Registration order decides only
 between converters that are equally specific.
 
 **How to adapt:** nothing, unless the application relied on the more general converter being picked; such an
@@ -4554,7 +4558,11 @@ application removes the specific one.
 | `ecotone:deadletter:replayAll` | `ecotone:deadletter:replay-all` |
 | `ecotone:gathering:cleanup` | `ecotone:gathering:remove-expired-groups` |
 
-**How to adapt:** rename them in deployment scripts and schedulers. `DeadLetterGateway::replayAll()` is unchanged.
+The gateway method behind the gathering command is renamed with it: `GatheredGroups::cleanupClosedGroups()` is now
+`GatheredGroups::removeExpiredGroups()`.
+
+**How to adapt:** rename the commands in deployment scripts and schedulers, and the `GatheredGroups` call where an
+application makes it. `DeadLetterGateway::replayAll()` is unchanged.
 
 ### More types an application names moved into `Api`
 
@@ -4563,20 +4571,27 @@ application removes the specific one.
 `Ecotone\Api\ExtensionObject`; `AmqpConfiguration`, `AmqpMessageConsumerConfiguration` and `AmqpTransaction` to
 `Ecotone\Api\Amqp`; `KafkaConsumerConfiguration` to `Ecotone\Api\Kafka`; `RedisMessageConsumerConfiguration` to
 `Ecotone\Api\Redis`; `SqsMessageConsumerConfiguration` to `Ecotone\Api\Sqs`; `OTelTracer` to
-`Ecotone\Api\OpenTelemetry`. Every row is in `upgrade/namespace-map-2.0.csv`.
+`Ecotone\Api\OpenTelemetry`; `MultiTenantConnectionFactory` to `Ecotone\Api\Dbal`. Every row is in `upgrade/namespace-map-2.0.csv`.
 
 `PollableChannelConfiguration::create()` and `GlobalPollableChannelConfiguration::create()` take the
 `RetryTemplateBuilder` itself: **Before** `PollableChannelConfiguration::create('orders', RetryTemplateBuilder::fixedBackOff(100)->build())`,
 **Now** `PollableChannelConfiguration::create('orders', RetryTemplateBuilder::fixedBackOff(100))`.
 
+`AmqpConfiguration`, `PollableChannelConfiguration` and `GlobalPollableChannelConfiguration` expose their settings as
+readonly properties in place of getters (`$configuration->transactionOnCommandBus`, `->channelName`, `->retryTemplate`,
+`->collectorEnabled`, `->errorChannelName`, `->defaultConnectionReferenceNames`). `#[AmqpTransaction]` takes its
+connection reference names as a constructor argument: `#[AmqpTransaction(['other_connection'])]`.
+`MessageBuilder::build()` is declared to return `Ecotone\Api\Messaging\Message`.
+
 `#[NotUniqueHandler]` is removed; nothing read it. **How to adapt:** replace the imports from the map, drop
-`->build()` from the two `create()` calls, and delete `#[NotUniqueHandler]`.
+`->build()` from the two `create()` calls, read the properties where an application called the getters, and delete
+`#[NotUniqueHandler]`.
 
 ### Gap tracking of global-stream projections is configurable
 
 A projection reading a global stream waits for a missing position (an append still in its transaction) until the
 position is 5000 behind the newest projected event or 60 seconds old. Both limits were fixed; they are now set with
-`EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxOffset: 5000, timeout: Duration::seconds(60))`.
+`EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 5000, timeout: Duration::seconds(60))`.
 **How to adapt:** nothing; the defaults are the former fixed values.
 
 ### A stream declared on a handler method gets its table from the database setup
@@ -4827,8 +4842,9 @@ rename test-support methods without aliases; the renamed methods are listed in e
   | `DeadLetterGateway::replyAll()` | `DeadLetterGateway::replayAll()` |
   | `DbalDeadLetterBuilder::createReply()` / `createReplyAll()` | `createReplay()` / `createReplayAll()` |
 
-  The internal dead-letter channels are renamed with them (`ecotone.dbal.deadletter.replay`, `…replayAll`); console
-  command names are unchanged. **How to adapt:** rename the calls, e.g.
+  The internal dead-letter channels are renamed with them (`ecotone.dbal.deadletter.replay`, `…replayAll`); the
+  `ecotone:deadletter:replayAll` console command is renamed to `ecotone:deadletter:replay-all` (see "Console commands
+  renamed"). **How to adapt:** rename the calls, e.g.
   `sed -i 's/WithRoutingKey(/WithRouting(/g; s/->reply(/->replay(/g; s/->replyAll(/->replayAll(/g'`.
 - **A dead letter replayed to a target channel keeps its routing slip and goes through an asynchronous channel.** **Before:**
   `DeadLetterGateway::replay($messageId, $targetChannel)`, `replayAll()` and `ecotone:deadletter:replay` removed the routing

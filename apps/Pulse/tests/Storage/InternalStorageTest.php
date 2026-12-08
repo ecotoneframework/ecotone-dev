@@ -18,7 +18,7 @@ final class InternalStorageTest extends KernelTestCase
 
     public function test_flow_tracking_is_stored_in_the_internal_database_while_the_queue_stays_in_the_transport_database(): void
     {
-        $this->configurePulse(['PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite']);
+        $this->configurePulse();
 
         $features = $this->featuresByConnection();
 
@@ -29,10 +29,7 @@ final class InternalStorageTest extends KernelTestCase
 
     public function test_a_broker_transport_leaves_every_table_in_the_internal_database(): void
     {
-        $this->configurePulse([
-            'PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite',
-            'PULSE_TRANSPORT_DSN' => 'amqp://guest:guest@rabbitmq:5672',
-        ]);
+        $this->configurePulse(['PULSE_TRANSPORT_DSN' => 'amqp://guest:guest@rabbitmq:5672']);
 
         $features = $this->featuresByConnection();
 
@@ -42,7 +39,7 @@ final class InternalStorageTest extends KernelTestCase
 
     public function test_setup_says_what_it_created_and_that_running_it_again_changes_nothing(): void
     {
-        $this->configurePulse(['PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite']);
+        $this->configurePulse();
         $application = new Application(self::bootKernel());
 
         $first = new CommandTester($application->find('ecotone:pulse:setup'));
@@ -55,16 +52,15 @@ final class InternalStorageTest extends KernelTestCase
         self::assertStringContainsString('already set up, nothing changed', $second->getDisplay());
     }
 
-    public function test_the_internal_database_waits_five_seconds_for_a_lock_and_keeps_a_write_ahead_log(): void
+    public function test_a_statement_waits_at_most_five_seconds_for_a_lock_held_by_another_process(): void
     {
-        $this->configurePulse(['PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . uniqid() . '.sqlite']);
+        $this->configurePulse();
         $kernel = self::bootKernel();
 
         $setup = new CommandTester((new Application($kernel))->find('ecotone:pulse:setup'));
         $setup->execute([]);
 
-        self::assertStringContainsString('journal_mode=wal', $setup->getDisplay());
-        self::assertStringContainsString('busy_timeout=5000', $setup->getDisplay());
+        self::assertStringContainsString('lock_timeout=5s', $setup->getDisplay());
     }
 
     /**

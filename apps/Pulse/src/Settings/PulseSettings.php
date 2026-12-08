@@ -9,8 +9,8 @@ use Ecotone\Test\LicenceTesting;
 
 final readonly class PulseSettings
 {
+    public const EMBEDDED_INTERNAL_DATABASE_DSN = 'pgsql://pulse@127.0.0.1:5433/pulse';
     public const TRANSPORT_CONNECTION_REFERENCE = 'pulse_transport';
-    public const INTERNAL_DATABASE_BUSY_TIMEOUT_SECONDS = 5;
 
     /**
      * @param array<string, Connection> $connections
@@ -32,7 +32,7 @@ final readonly class PulseSettings
         public int $projectionStalledAfterSeconds,
         public int $channelStalledAfterSeconds,
         public int $trackingDays,
-        public string $internalDatabasePath,
+        public string $internalDatabaseDsn,
         public QueueThresholds $queueThresholds,
         public TraceUrl $traceUrl,
         public string $servicesValue,
@@ -89,9 +89,9 @@ final readonly class PulseSettings
         $channelStalledAfter = self::seconds($read('PULSE_CHANNEL_STALLED_AFTER', '300'), 'PULSE_CHANNEL_STALLED_AFTER', 1);
         $trackingDays = self::trackingDays($read('PULSE_TRACKING_DAYS', '7'));
 
-        $internalDatabasePath = $read('PULSE_INTERNAL_DATABASE_PATH', 'var/internal/pulse.sqlite');
-        if (! str_starts_with($internalDatabasePath, '/')) {
-            $internalDatabasePath = $projectDir . '/' . $internalDatabasePath;
+        $internalDatabaseDsn = $read('PULSE_INTERNAL_DATABASE_DSN', self::EMBEDDED_INTERNAL_DATABASE_DSN);
+        if (preg_match('#^(pgsql|postgres|postgresql)://#i', $internalDatabaseDsn) !== 1) {
+            throw new PulseConfigurationException(sprintf('PULSE_INTERNAL_DATABASE_DSN starts with "%s", which is not a PostgreSQL database. Pulse keeps its own state in PostgreSQL only: unset it to use the PostgreSQL the Pulse image runs in memory, or set it to pgsql://user:secret@host:5432/database.', preg_match('#^[^:]*:(//)?#', $internalDatabaseDsn, $scheme) === 1 ? $scheme[0] : $internalDatabaseDsn));
         }
 
         $connections = self::connections($environment, $dsn, $channel);
@@ -113,7 +113,7 @@ final readonly class PulseSettings
             projectionStalledAfterSeconds: $projectionStalledAfter,
             channelStalledAfterSeconds: $channelStalledAfter,
             trackingDays: $trackingDays,
-            internalDatabasePath: $internalDatabasePath,
+            internalDatabaseDsn: $internalDatabaseDsn,
             queueThresholds: QueueThresholds::fromEnvironment($read('PULSE_QUEUE_WARNING'), $read('PULSE_QUEUE_CRITICAL')),
             traceUrl: TraceUrl::fromEnvironment($read('PULSE_TRACE_URL')),
             servicesValue: trim((string) $read('PULSE_SERVICES')),

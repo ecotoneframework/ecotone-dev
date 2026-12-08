@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Services;
 
+use App\Tests\Support\OpenedConnections;
 use App\Tests\Support\PulseServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
-use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -181,11 +181,12 @@ final class PeriodicRefreshTest extends ReleasingWebTestCase
     {
         $this->configurePulseWithServices('orders');
         $client = $this->pulseClient();
-        $anotherProcess = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $_SERVER['PULSE_INTERNAL_DATABASE_PATH']]);
+        $anotherProcess = OpenedConnections::factory($_SERVER['PULSE_INTERNAL_DATABASE_DSN'])->createContext()->getDbalConnection();
 
-        $anotherProcess->executeStatement('BEGIN IMMEDIATE');
+        $anotherProcess->beginTransaction();
+        $anotherProcess->executeStatement('LOCK TABLE pulse_heartbeat, pulse_service_record IN ACCESS EXCLUSIVE MODE');
         $this->refreshTick($client);
-        $anotherProcess->executeStatement('ROLLBACK');
+        $anotherProcess->rollBack();
         $anotherProcess->close();
         $this->refreshTick($client);
 

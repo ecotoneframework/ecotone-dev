@@ -28,7 +28,7 @@ final class ConcurrentWritersTest extends ReleasingWebTestCase
      */
     private array $processes = [];
 
-    public function test_three_concurrent_processes_writing_the_internal_database_never_fail_with_database_is_locked(): void
+    public function test_three_concurrent_processes_writing_the_internal_database_never_fail(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = static::createClient();

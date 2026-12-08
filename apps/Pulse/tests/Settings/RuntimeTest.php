@@ -27,7 +27,7 @@ final class RuntimeTest extends KernelTestCase
     public function test_an_unknown_runtime_is_refused_naming_both_runtimes(): void
     {
         $this->expectException(PulseConfigurationException::class);
-        $this->expectExceptionMessage('PULSE_RUNTIME "roadrunner" is not a runtime Pulse runs on. Set it to "php", the default, which serves Pulse with FrankenPHP and consumes each reply channel in its own process, or to "swoole", which serves Pulse with OpenSwoole and consumes each reply channel on PULSE_CONSUMER_COROUTINES coroutines.');
+        $this->expectExceptionMessage('PULSE_RUNTIME "roadrunner" is not a runtime Pulse runs on. Set it to "php", the default, which serves Pulse with FrankenPHP and consumes each reply channel in its own process, or to "swoole", which serves Pulse with Swoole and consumes each reply channel on PULSE_CONSUMER_COROUTINES coroutines.');
 
         Runtime::fromEnvironment(['PULSE_RUNTIME' => 'roadrunner']);
     }
@@ -53,19 +53,18 @@ final class RuntimeTest extends KernelTestCase
         $this->configurePulse(['PULSE_HTTP_WORKERS' => 'many']);
 
         $this->expectException(PulseConfigurationException::class);
-        $this->expectExceptionMessage('PULSE_HTTP_WORKERS "many" is not a number of OpenSwoole worker processes serving HTTP.');
+        $this->expectExceptionMessage('PULSE_HTTP_WORKERS "many" is not a number of Swoole worker processes serving HTTP.');
 
         self::bootKernel();
     }
 
-    public function test_a_postgresql_transport_is_refused_on_swoole_when_pulse_boots(): void
+    public function test_a_postgresql_transport_is_accepted_on_swoole_whose_coroutines_wait_on_postgresql_queries(): void
     {
         $this->configurePulse(['PULSE_RUNTIME' => 'swoole']);
 
-        $this->expectException(PulseConfigurationException::class);
-        $this->expectExceptionMessage('PULSE_RUNTIME is "swoole" and PULSE_TRANSPORT_DSN is a PostgreSQL database, but an OpenSwoole coroutine cannot wait on a PostgreSQL query: it would stop every coroutine consuming replies. Use a MySQL or MariaDB database or a broker for that connection, or set PULSE_RUNTIME to "php".');
-
         self::bootKernel();
+
+        self::assertTrue(self::$booted);
     }
 
     public function test_the_broker_is_read_with_the_extension_on_php(): void

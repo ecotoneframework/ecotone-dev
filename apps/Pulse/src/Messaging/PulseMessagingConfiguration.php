@@ -49,7 +49,7 @@ final class PulseMessagingConfiguration
     public function flowTracking(): FlowTrackingConfiguration
     {
         return FlowTrackingConfiguration::createWithDefaults()
-            ->withRetention(Duration::minutes(60))
+            ->withRetention(Duration::minutes(15))
             ->withTracingGateway(true);
     }
 

@@ -147,12 +147,12 @@ final readonly class Doctor
     {
         try {
             $this->internalDatabase->connection()->fetchOne('SELECT COUNT(*) FROM ' . InternalTables::HEARTBEAT);
-            $this->internalDatabase->inTransaction(static fn (): null => null);
+            $database = (string) $this->internalDatabase->inTransaction(static fn ($connection): mixed => $connection->fetchOne('SELECT current_database()'));
         } catch (Throwable $exception) {
-            return DoctorCheck::fail('internal database', $exception->getMessage(), sprintf('Run "bin/console ecotone:pulse:setup", and make %s writable by the user Pulse runs as.', dirname($this->settings->internalDatabasePath)));
+            return DoctorCheck::fail('internal database', $exception->getMessage(), 'Run "bin/console ecotone:pulse:setup". In the Pulse image the database runs inside the container: check the container log for why it stopped; for a database of your own in PULSE_INTERNAL_DATABASE_DSN, check that it is reachable and that its user may create tables.');
         }
 
-        return DoctorCheck::ok('internal database', 'writable at ' . $this->settings->internalDatabasePath);
+        return DoctorCheck::ok('internal database', sprintf('PostgreSQL database "%s" is writable', $database));
     }
 
     private function tenants(): DoctorCheck

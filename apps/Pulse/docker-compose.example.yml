@@ -7,8 +7,8 @@
 #
 # Your own services need your Ecotone Enterprise licence key (trial: https://ecotone.tech/pricing).
 # Without ECOTONE_LICENCE_KEY the amqp profile's containers stop at start with a message that names it; `down` and `ps` work without it.
-# Pulse keeps its own state in an SQLite database inside the container, without a volume:
-# it is created when the container starts and is gone when the container is replaced.
+# Pulse keeps its own state in a PostgreSQL it runs inside the container, in memory (/dev/shm, hence shm_size), without a
+# volume: it starts empty with the container and is gone when the container stops; Pulse collects it again from the services.
 
 x-pulse-build: &pulse-build
   context: ../..
@@ -36,6 +36,7 @@ services:
       PULSE_TRANSPORT_DSN: amqp://guest:guest@rabbitmq:5672
       PULSE_SERVICES: orders,billing
       # PULSE_TRACE_URL: http://localhost:16686/trace/{traceId}
+    shm_size: 512m
     ports:
       - "8080:8080"
     restart: unless-stopped

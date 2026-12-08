@@ -26,7 +26,7 @@ final readonly class SnapshotStore
      */
     public function update(ServiceScope $scope, Closure $change): ServiceRecord
     {
-        return $this->database->inTransaction(function (Connection $connection) use ($scope, $change): ServiceRecord {
+        return $this->database->inTransactionHolding(self::lockOf($scope), function (Connection $connection) use ($scope, $change): ServiceRecord {
             $record = $change($this->readFrom($connection, $scope));
             $this->write($connection, $scope, $record);
 
@@ -57,7 +57,7 @@ final readonly class SnapshotStore
      */
     public function receive(ServiceScope $scope, array $reply, DateTimeImmutable $at): void
     {
-        $this->database->inTransaction(function (Connection $connection) use ($scope, $reply, $at): void {
+        $this->database->inTransactionHolding(self::lockOf($scope), function (Connection $connection) use ($scope, $reply, $at): void {
             $deadLetters = array_key_exists('deadLetters', $reply) ? $this->contentOf($connection, $scope, 'deadLetters') : null;
             $record = $this->readFrom($connection, $scope)->received(reply: $reply, deadLetterTotalBefore: is_array($deadLetters) && is_int($deadLetters['total'] ?? null) ? $deadLetters['total'] : null, at: $at);
             $this->storeSections($connection, $scope, $reply);
@@ -110,6 +110,11 @@ final readonly class SnapshotStore
             'INSERT INTO ' . InternalTables::SERVICE_RECORD . ' (service, tenant, record) VALUES (?, ?, ?) ON CONFLICT(service, tenant) DO UPDATE SET record = excluded.record',
             [$scope->service, $scope->tenantColumn(), json_encode($record->toArray(), JSON_THROW_ON_ERROR)]
         );
+    }
+
+    private static function lockOf(ServiceScope $scope): string
+    {
+        return 'service:' . $scope->service . ':' . $scope->tenantColumn();
     }
 
     private function readFrom(Connection $connection, ServiceScope $scope): ServiceRecord

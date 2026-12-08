@@ -56,8 +56,20 @@ every `setup-php` step sets `coverage: none`, and the test workflows fail when t
 
 ## Running tests
 
-One package at a time, inside the container, **never in parallel**: the packages share the compose services and a
-parallel run produces false failures.
+One run at a time, inside the container: the packages share the compose services and two runs started side by
+side produce false failures.
+
+```bash
+# The whole root suite in minutes: ParaTest workers plus one process for each suite that boots a framework
+# application from a fixed directory. Each process gets its own databases, RabbitMQ virtual host, Redis database,
+# SQS region and temporary directory, so this is the one way to run suites at once.
+docker compose exec -T app composer tests:parallel
+# Fewer or more workers than the default (half the cores, at most 11)
+docker compose exec -T app php bin/run-tests-in-parallel.php --processes=6
+```
+
+A failure seen only in the parallel run is confirmed with the test alone
+(`vendor/bin/phpunit --no-coverage --filter ...`) before it is treated as a defect of the change.
 
 ```bash
 # A package's full CI — each package has its own vendor/, so install it first

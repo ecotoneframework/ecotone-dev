@@ -18,10 +18,13 @@ description: >-
 ## Rules
 
 ### 21. Tests run inside the container, one package at a time
-The packages share the compose services, so a parallel run (including two runs of the same suite) produces false
-failures. Start with `docker compose up -d` and `docker compose exec app composer install`.
-- **Expected:** the agent runs `docker compose exec app ...` for tests, one package suite at a time, never two
-  suites concurrently and never phpunit on the host.
+The packages share the compose services, so two runs started side by side (including two runs of the same suite)
+produce false failures. Start with `docker compose up -d` and `docker compose exec app composer install`. The one
+way to run suites at once is `docker compose exec -T app composer tests:parallel`: it runs the whole root suite
+and gives each of its processes its own databases, RabbitMQ virtual host, Redis database, SQS region and temporary
+directory.
+- **Expected:** the agent runs `docker compose exec app ...` for tests, one run at a time, never two runs
+  concurrently and never phpunit on the host; for the whole suite in parallel it uses `composer tests:parallel`.
 - **Verified by:** `eval:run-tests`
 
 ### E1. A single test runs with `--no-coverage`

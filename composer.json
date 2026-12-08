@@ -208,7 +208,8 @@
         "enqueue/dsn": "^0.10.27",
         "yoast/phpunit-polyfills": "^4.0.0",
         "tempest/framework": "^3.11",
-        "laravel/octane": "^2.25"
+        "laravel/octane": "^2.25",
+        "brianium/paratest": "^7.4"
     },
     "suggest": {
         "ext-simplexml": "Required if application/xml is used as serialization media type"
@@ -250,6 +251,10 @@
         "tests:phpunit": [
             "(cd packages/DataProtection && tests/before-tests.sh)",
             "vendor/bin/phpunit --no-coverage"
+        ],
+        "tests:parallel": [
+            "(cd packages/DataProtection && tests/before-tests.sh)",
+            "php bin/run-tests-in-parallel.php"
         ],
         "tests:ci": [
             "@tests:suite-parity",

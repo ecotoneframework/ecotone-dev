@@ -3,8 +3,7 @@
 # a page and one of its /assets files come back whole, and /readyz is ready.
 #   usage: SMOKE_NETWORK=host apps/Pulse/docker/smoke.sh <name> <dsn> [<image>]
 # SMOKE_NETWORK is the Docker network that reaches the broker (host in CI, the compose network locally).
-# SMOKE_RUNTIME=swoole runs Pulse with PULSE_RUNTIME=swoole, on the image with the openswoole extension added
-# (SMOKE_OPENSWOOLE_VERSION, 26.2.0 by default: the version the demo and the development images build).
+# SMOKE_RUNTIME=swoole runs Pulse with PULSE_RUNTIME=swoole, on the Swoole the image is built with.
 set -u
 
 name="$1"
@@ -22,10 +21,6 @@ if [ "$network" != "host" ]; then
 fi
 
 runtime="${SMOKE_RUNTIME:-php}"
-if [ "$runtime" = swoole ]; then
-    printf 'FROM %s\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends libbrotli-dev && install-php-extensions openswoole-%s\nUSER www-data\n' "$image" "${SMOKE_OPENSWOOLE_VERSION:-26.2.0}" | docker build -q -t "$image-openswoole" - > /dev/null || { echo "SMOKE FAILED ($name): the openswoole extension could not be added to $image" >&2; exit 1; }
-    image="$image-openswoole"
-fi
 
 licence="$(docker run --rm --entrypoint php "$image" -r 'require "vendor/autoload.php"; echo Ecotone\Test\LicenceTesting::VALID_LICENCE;')"
 

@@ -1,7 +1,7 @@
 # Ecotone Pulse
 
 Ecotone Pulse is a dashboard for Ecotone services. Pulse asks every service for one snapshot over the
-Distributed Bus, the service replies, and Pulse keeps the reply for 60 seconds in its own internal SQLite database.
+Distributed Bus, the service replies, and Pulse keeps the reply for 60 seconds in its own internal PostgreSQL database.
 
 Pulse is an **Ecotone Enterprise** application. It does not start without `ECOTONE_LICENCE_KEY`.
 
@@ -54,7 +54,7 @@ channel) and the same snippet.
                 │                                            broker
  Pulse (consumer, same container) ◀── Pulse channel ──────────┘
                 │
-                └──▶ internal SQLite (snapshots, query cache, flow tracking)
+                └──▶ internal PostgreSQL (snapshots, query cache, flow tracking)
 ```
 
 One container runs everything: the web server ([FrankenPHP](https://frankenphp.dev)), the reply consumer
@@ -63,18 +63,25 @@ One container runs everything: the web server ([FrankenPHP](https://frankenphp.d
 ### Internal storage
 
 Pulse keeps its own state (the latest sections of every service's snapshot, the request bookkeeping of every service, the cache of trace queries
-and its flow tracking spans) in an **SQLite database inside the container**, at `/app/var/internal/pulse.sqlite`. It is
-created when the container starts (`ecotone:pulse:setup` creates the file and Pulse's tables, `ecotone:migration:database:setup --initialize`
-creates the Ecotone tables, existing tables are skipped), it is **not a volume**, and it lives and dies with the container:
-a restart of the same container keeps it, replacing the container (a redeploy) starts it empty, and the next page view
-asks the services again. Do not mount a volume on `/app/var/internal`.
+and its flow tracking spans) in a **PostgreSQL 15 the container runs itself**, in memory. The entrypoint creates it on
+every start in `/dev/shm` (or in `PULSE_INTERNAL_DATABASE_DIR`), listening only on `127.0.0.1:5433`, with `fsync`,
+`synchronous_commit` and `full_page_writes` off, then `ecotone:pulse:setup` creates Pulse's tables and
+`ecotone:migration:database:setup --initialize` the Ecotone ones. It is **not a volume** and lives only as long as the
+container runs: a restart or a redeploy starts it empty, and the next page view asks the services again. Docker gives a
+container 64 MB of `/dev/shm`; with less than 256 MB free the entrypoint keeps the data on the container's disk instead and
+says so, so give Pulse `shm_size: 512m` (Compose) or `--shm-size=512m` (`docker run`), as `docker-compose.example.yml` does.
 
-The database runs in WAL mode and waits up to 5 seconds for a lock held by another of the three processes; Pulse's own writes are
-Doctrine transactions that take the write lock first, so they wait instead of failing with "database is locked".
+The web server, the reply consumers and the refresh write at the same time. A change to one service's snapshot or to
+one query takes a transaction-scoped advisory lock on that service or query only, so writes to different services never
+wait for each other, and a statement waits at most 5 seconds (`lock_timeout`) for a lock another process holds.
+
+To keep the state in a PostgreSQL of your own instead, set `PULSE_INTERNAL_DATABASE_DSN` (or `PULSE_INTERNAL_DATABASE_DSN_FILE`)
+to it, for example `pgsql://pulse:secret@database:5432/pulse`; the entrypoint then starts no database. Pulse refuses any
+other kind of database there.
 
 The internal database is the default DBAL connection of Pulse. When `PULSE_TRANSPORT_DSN` is a database (`pgsql://`,
 `mysql://`, `sqlite://`), the Distributed Bus channels use a separate connection, so the queue and deduplication tables
-are created on that database and never in the internal one. Flow tracking in Pulse keeps its spans for 1 hour.
+are created on that database and never in the internal one. Flow tracking in Pulse keeps its own spans for 15 minutes.
 
 ### What travels in a snapshot
 
@@ -111,7 +118,7 @@ refreshes itself until the reply is in, and after `PULSE_REPLY_TIMEOUT` it is Un
 trace whether or not the service tracks its own flows.
 
 * A page view sends a snapshot request to every service whose snapshot is older than 60 seconds. The check and the
-  bookkeeping of the request run in one SQLite transaction before the request is sent, so concurrent page views send one
+  bookkeeping of the request run in one transaction holding a lock on that service before the request is sent, so concurrent page views send one
   request per service. A request that timed out is sent again by the next view; within 60 seconds of a Connected snapshot
   no new request is sent. While waiting for a reply, the page keeps showing the service's previous snapshot.
 * A request Pulse sent that the service refuses or fails (an unknown projection, an unadvertised tenant, a missing table) is never retried as a message or written to the service's dead letters: the service answers it with a failure reply, and Pulse shows the service's message as an error notice on the page where the action was taken (projections, dead letters, traces), or on the home board and the service page when a snapshot request failed; the last good snapshot stays. A refused request is answered after the endpoint's instant retries: an asynchronous endpoint tries the message again a few times before the failure reply is sent, and a refusal fails the same way each time, so the answer only arrives later.
@@ -121,7 +128,7 @@ trace whether or not the service tracks its own flows.
   The refresh is a plain console loop rather than an Ecotone `#[Scheduled]` endpoint, because `ecotone:run` consumes one endpoint per process; its tick (`ecotone:pulse:refresh --ticks=1`) runs in tests on the pinned clock. Ticks are scheduled on a deadline, so the cadence is `PULSE_REFRESH_INTERVAL` seconds, not the interval plus the tick's own run time.
 * The container entrypoint is a **bash** script (`#!/bin/bash`; the image is Debian based and ships bash) that supervises the three processes with `wait -n`. The reply consumer stops at `PULSE_WORKER_TIME_LIMIT_MS` (default one hour) or `PULSE_WORKER_MEMORY_LIMIT` megabytes (default 256); the supervisor starts it again in the same container, and so it does the refresh loop, so the internal database is not lost at a limit. A process that exits cleanly within `PULSE_RESTART_MIN_UPTIME_SECONDS` (default 10) of starting is restarted after 1, 2, 4 ... up to 30 seconds, and after `PULSE_RESTART_MAX_RAPID` (default 5) such exits in a row the container stops with a log line naming the process. The container also exits when the web server stops or the consumer or the refresh exits with an error (non-zero), with that exit code, so run it with `restart: unless-stopped` or `always`. SIGTERM (`docker stop`) stops all three and exits 0.
 * `GET /healthz` answers `ok` without asking any service: the web server is up. The image `HEALTHCHECK` calls it every 5 seconds (30 second start period), so the container is `healthy` a few seconds after it starts. A consumer or refresh that dies takes the container down through the supervisor.
-* `GET /readyz` answers `200 {"status":"ready"}` or `503 {"status":"not_ready", "checks":[...]}` with one line per failing check and what to do about it: the internal SQLite database is writable, every reply consumer reported within the last `max(3 x PULSE_REFRESH_INTERVAL, 15)` seconds, and the refresh reported within `3 x PULSE_REFRESH_INTERVAL`. `ecotone:pulse:refresh` records its own heartbeat at every tick and, in the same tick, one for each reply consumer the supervisor started that is still running and not stopped (it reads the process ids the supervisor wrote), both in the internal database; no extra process is started for it. Neither probe depends on the services being Connected. Use `/healthz` for liveness and `/readyz` for readiness (Kubernetes: `livenessProbe` and `readinessProbe`; `Deployment` with `replicas: 1`, `strategy: Recreate`, no volume).
+* `GET /readyz` answers `200 {"status":"ready"}` or `503 {"status":"not_ready", "checks":[...]}` with one line per failing check and what to do about it: the internal database is writable, every reply consumer reported within the last `max(3 x PULSE_REFRESH_INTERVAL, 15)` seconds, and the refresh reported within `3 x PULSE_REFRESH_INTERVAL`. `ecotone:pulse:refresh` records its own heartbeat at every tick and, in the same tick, one for each reply consumer the supervisor started that is still running and not stopped (it reads the process ids the supervisor wrote), both in the internal database; no extra process is started for it. Neither probe depends on the services being Connected. Use `/healthz` for liveness and `/readyz` for readiness (Kubernetes: `livenessProbe` and `readinessProbe`; `Deployment` with `replicas: 1`, `strategy: Recreate`, no volume).
 
 Every service has a page, `/services/{name}`, with breadcrumbs: its health and last seen time, versions, dead letters, flow types
 (linked to their traces) and a link to its slice of the flow graph.
@@ -326,8 +333,10 @@ docker run -p 8080:8080 \
 | `PULSE_TRACE_URL` | | The trace page of your tracing UI. When set, a dead letter that carries a trace id gets an "Open in tracing UI" link next to "View trace", on its page and in the dead letters list. `{traceId}` is replaced by the 32-hex trace id, `{traceIdLow64}` by the decimal of its low 64 bits (the id Datadog shows for a trace sent over OpenTelemetry). Jaeger: `http://localhost:16686/trace/{traceId}`, Zipkin: `http://localhost:9411/zipkin/traces/{traceId}`, Grafana Tempo: your Grafana Explore URL with `{traceId}` as the query, Datadog: `https://app.datadoghq.com/apm/trace/{traceIdLow64}`. Pulse refuses to start when it is not an `http://` or `https://` URL or contains neither placeholder |
 | `PULSE_HTTP_PORT` | `8080` | |
 | `TRUSTED_PROXIES`, `TRUSTED_HOSTS` | | Behind a reverse proxy, see above |
-| `PULSE_RUNTIME` | `php` | `php` serves Pulse with FrankenPHP and consumes each reply channel in its own process. `swoole` serves it with OpenSwoole and consumes each reply channel on coroutines; it needs the `openswoole` extension, which the published image does not ship, see *Run it*, and is refused with a PostgreSQL transport or connection, which a coroutine cannot wait on |
-| `PULSE_HTTP_WORKERS` | `4` | With `PULSE_RUNTIME=swoole`: OpenSwoole worker processes serving HTTP, each handling one request at a time |
+| `PULSE_RUNTIME` | `php` | `php` serves Pulse with FrankenPHP and consumes each reply channel in its own process. `swoole` serves it with Swoole and consumes each reply channel on coroutines; the image ships Swoole built with `--enable-swoole-pgsql`, so a coroutine waits on a PostgreSQL query (the internal database, a PostgreSQL transport or connection) without stopping the others, see *Run it* |
+| `PULSE_HTTP_WORKERS` | `4` | With `PULSE_RUNTIME=swoole`: Swoole worker processes serving HTTP, each handling one request at a time |
+| `PULSE_INTERNAL_DATABASE_DSN` | unset | Unset, Pulse keeps its state in the PostgreSQL the container runs in memory. Set it to a PostgreSQL database of your own (`pgsql://...`) to keep it there instead, see *Internal storage* |
+| `PULSE_INTERNAL_DATABASE_DIR` | `/dev/shm/pulse-postgres` | Where the container's own PostgreSQL keeps its data; emptied at every start |
 | `PULSE_CONSUMER_COROUTINES` | `6` | With `PULSE_RUNTIME=swoole`: coroutines consuming each reply channel in one process, each with its own broker and database connection |
 | `APP_SECRET` (or `APP_SECRET_FILE`) | generated | Pulse signs nothing with it. When unset the entrypoint generates one for the lifetime of the container and logs one line saying so |
 
@@ -448,8 +457,8 @@ docker run --env-file pulse.env -p 8080:8080 ecotone-pulse
 * HTTP is served on port `8080` (`PULSE_HTTP_PORT`).
 * With a missing or invalid setting the container exits at start with the refusal message.
 * The web server is [FrankenPHP](https://frankenphp.dev) (Caddy and PHP in one process): no php-fpm and nginx pair to keep in step, and HTTP/2 and compression included. Pulse needs no worker mode, so it is plain `php_server`.
-* With `PULSE_RUNTIME=swoole` the web server is OpenSwoole (`bin/openswoole-server.php`) and each reply channel is consumed by `bin/console ecotone:run <channel> --coroutines=<PULSE_CONSUMER_COROUTINES>`, so one process handles several replies while each waits for the broker. RabbitMQ is then read with `php-amqplib`, whose socket a coroutine can wait on, instead of the `amqp` extension. Each coroutine has its own connection to the internal SQLite database, and the coroutines of one process take turns opening a write transaction (`App\Storage\WriterTurnBetweenCoroutines`), because SQLite makes a second writer wait inside the database call, which would stop the first one too. The image needs the `openswoole` extension for this (`apt-get install libbrotli-dev && install-php-extensions openswoole-26.2.0`, as the demo's image does: OpenSwoole does not compile without the Brotli headers); the demo's image has it, and the entrypoint refuses to start without it.
-* Run it behind your own authentication and with `restart: unless-stopped`. The internal database is gone when the container is replaced; that is intended.
+* With `PULSE_RUNTIME=swoole` the web server is Swoole (`bin/swoole-server.php`) and each reply channel is consumed by `bin/console ecotone:run <channel> --coroutines=<PULSE_CONSUMER_COROUTINES>`, so one process handles several replies while each waits for the broker or the database. RabbitMQ is then read with `php-amqplib`, whose socket a coroutine can wait on, instead of the `amqp` extension. Each coroutine has its own connection to the internal PostgreSQL, which a coroutine waits on because the image builds Swoole 6.2 with `--enable-swoole-pgsql` and Ecotone enables `SWOOLE_HOOK_ALL`. The extension is loaded only with this runtime (the entrypoint adds `$PHP_INI_DIR/swoole` to `PHP_INI_SCAN_DIR`), and the entrypoint refuses to start on a PHP without it. OpenSwoole cannot wait on a PostgreSQL query, so it is not supported.
+* Run it behind your own authentication and with `restart: unless-stopped`. The internal database is gone when the container stops; that is intended.
 * The published image `ecotoneframework/ecotone-pulse:<release>` is built after each Ecotone release has been split and Packagist serves it (`.github/workflows/pulse-publish.yml`), tagged with the release version (`2.0.0-beta.6`); a stable release also moves `<major>.<minor>` and `latest`. It runs the released Ecotone packages from Packagist (`--build-arg PULSE_DEPENDENCIES=released --build-arg ECOTONE_VERSION=<tag>`), which verify licences against the release public key, and `apps/Pulse/docker/verify-production-licence.sh` refuses to publish an image that does not carry that key or accepts Ecotone's testing licence. An image built from this repository without those arguments runs the packages here, as the tests do.
 
 ## Message groups

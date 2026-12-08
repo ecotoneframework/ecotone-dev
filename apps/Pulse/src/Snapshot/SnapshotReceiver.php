@@ -13,6 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class SnapshotReceiver
 {
+    public const ENDPOINT_ID = 'pulse.snapshot_received';
     public const ROUTING_KEY = 'ecotone.pulse.snapshot_received';
     public const SUPPORTED_SCHEMA_VERSION = 2;
 
@@ -24,7 +25,7 @@ final readonly class SnapshotReceiver
     ) {
     }
 
-    #[InternalHandler(self::ROUTING_KEY)]
+    #[InternalHandler(self::ROUTING_KEY, endpointId: self::ENDPOINT_ID)]
     public function receive(string $snapshot): void
     {
         $decoded = json_decode($snapshot, true);

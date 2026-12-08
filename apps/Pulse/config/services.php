@@ -34,7 +34,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set('logger', Logger::class)->args([LogLevel::WARNING, 'php://stderr']);
 
     $services->alias('pulse.clock', 'clock');
-    $services->set(DbalConnectionFactory::class, InternalDatabaseConnectionFactory::class)->args([$settings->internalDatabasePath, PulseSettings::INTERNAL_DATABASE_BUSY_TIMEOUT_SECONDS]);
+    $services->set(DbalConnectionFactory::class, InternalDatabaseConnectionFactory::class)->args([$settings->internalDatabaseDsn]);
 
     foreach ($settings->connections as $connection) {
         $dsn = '%env(' . $connection->environmentVariable . ')%';

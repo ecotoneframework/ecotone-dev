@@ -80,8 +80,22 @@ final readonly class DeadLetterList
             default => self::STATE_QUIET,
         };
 
+        $latest = [];
+        foreach ($groups as $group) {
+            foreach ($group['entries'] as $entry) {
+                $latest[] = $entry + [
+                    'shortClass' => $group['shortClass'],
+                    'exceptionClass' => $group['exceptionClass'] ?? '',
+                    'failureMessage' => is_string($entry['exceptionMessage'] ?? null) ? $entry['exceptionMessage'] : (string) ($group['exceptionMessage'] ?? ''),
+                    'failureId' => $group['failureId'] ?? '',
+                ];
+            }
+        }
+        usort($latest, static fn (array $left, array $right): int => (string) ($right['failedAt'] ?? '') <=> (string) ($left['failedAt'] ?? ''));
+
         return $service + [
             'state' => $state,
+            'latestEntries' => $latest,
             'shownGroups' => $groups,
             'shownMessages' => array_sum(array_map(static fn (array $group): int => $filter->narrowsEntries() ? count($group['entries']) : (int) $group['count'], $groups)),
             'latestFailure' => array_reduce($groups, static fn (string $latest, array $group): string => max($latest, (string) $group['lastFailedAt']), ''),

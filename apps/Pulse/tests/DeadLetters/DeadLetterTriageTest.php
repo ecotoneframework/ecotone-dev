@@ -26,7 +26,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertSame('2 failure groups', $list->filter('nav [data-nav-dead-letters]')->text());
         self::assertSame('2 failure groups', $client->request('GET', '/services')->filter('nav [data-nav-dead-letters]')->text());
@@ -40,7 +40,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
         $this->setUpPulseDatabase($client->getKernel());
         $this->serviceWithDeadLetters('orders');
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(0, $crawler->filter('nav [data-nav-dead-letters]'));
     }
@@ -49,7 +49,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $group = $list->filter('[data-group][data-service="orders"][data-message-name="order.place"]');
         self::assertCount(1, $group);
@@ -60,7 +60,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_replaying_all_of_a_group_replays_only_that_exception_and_message_name(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $client->submit($list->filter('[data-group][data-message-name="order.place"] [data-group-replay] button')->form());
         $this->deliver($client);
@@ -71,10 +71,10 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_the_list_can_be_searched_by_message_id(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $messageId = $list->filter('[data-dead-letter][data-message-name="order.cancel"]')->attr('data-message-id');
 
-        $found = $client->request('GET', '/dead-letters', ['search' => substr($messageId, 4, 12)]);
+        $found = $client->request('GET', '/dead-letters?view=groups', ['search' => substr($messageId, 4, 12)]);
 
         self::assertCount(1, $found->filter('[data-dead-letter]'));
         self::assertSame($messageId, $found->filter('[data-dead-letter]')->attr('data-message-id'));
@@ -83,9 +83,9 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_the_list_can_be_searched_by_payload(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
-        $found = $client->request('GET', '/dead-letters', ['search' => 'i:2;']);
+        $found = $client->request('GET', '/dead-letters?view=groups', ['search' => 'i:2;']);
 
         self::assertCount(1, $found->filter('[data-dead-letter]'));
         self::assertSame('order.cancel', $found->filter('[data-dead-letter]')->attr('data-message-name'));
@@ -94,7 +94,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_a_filter_action_is_refused_while_a_search_narrows_the_list(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('POST', '/dead-letters/actions', ['action' => 'replay', 'scope' => 'filter', 'service' => 'orders', 'exceptionClass' => 'RuntimeException', 'search' => 'i:1;']);
         $this->deliver($client);
@@ -108,7 +108,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $controls = $crawler->filter('[data-filter-form] input:not([type="hidden"]), [data-filter-form] select');
         self::assertGreaterThanOrEqual(6, $controls->count());
@@ -120,7 +120,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_a_sent_action_ends_with_a_toast_naming_the_result(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('POST', '/dead-letters/actions', ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
         $crawler = $client->followRedirect();
@@ -133,7 +133,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(1, $list->filter('[data-selection-bar] button[value="replay"]'));
         self::assertCount(1, $list->filter('[data-selection-bar] button[value="delete"]'));
@@ -144,7 +144,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_the_detail_replays_and_deletes_that_one_dead_letter(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $detail = $client->click($list->filter('[data-dead-letter][data-message-name="order.cancel"] a')->link());
 
         self::assertCount(1, $detail->filter('[data-detail-actions] button[value="replay"]'));
@@ -158,7 +158,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_the_detail_links_to_dead_letters_with_the_same_failure_and_offers_copying(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $detail = $client->click($list->filter('[data-dead-letter][data-message-name="order.place"] a')->link());
 
         self::assertSame('1 more with this failure', trim($detail->filter('[data-similar]')->text()));
@@ -176,7 +176,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
         $orders = $this->serviceWithDeadLetters('orders');
         $orders->sendCommandWithRouting('order.cancel', '{"orderId":2}', 'application/json');
         $orders->run(self::WORK_CHANNEL, ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $detail = $client->click($list->filter('[data-dead-letter] a')->link());
 
@@ -187,7 +187,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithUnnamedFailures();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertSame('Replay 2 messages', trim($list->filter('[data-group][data-message-name="order.place"] [data-group-replay] button')->text()));
         self::assertSame('Replay 2 messages', trim($list->filter('[data-group][data-message-name=""] [data-group-replay] button')->text()));
@@ -196,7 +196,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_replaying_an_unnamed_group_replays_those_messages_and_never_the_named_ones_of_the_same_exception(): void
     {
         $client = $this->pulseWithUnnamedFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $client->submit($list->filter('[data-group][data-message-name=""] [data-group-replay] button')->form());
         $this->deliver($client);
@@ -208,7 +208,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithUnnamedFailures();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(0, $list->filter('[data-group][data-message-name=""] a[href*="exceptionClass"]'));
         self::assertCount(1, $list->filter('[data-group][data-message-name=""] a[data-only-failure][href*="failureId="]'));
@@ -217,7 +217,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_replaying_a_group_honours_the_replay_channel_chosen_for_the_service(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $form = $list->filter('[data-group][data-message-name="order.place"] [data-group-replay] button')->form();
@@ -236,10 +236,10 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_the_count_of_a_group_is_what_the_action_replays_even_when_the_list_is_narrowed(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $messageId = $list->filter('[data-dead-letter][data-message-name="order.place"]')->attr('data-message-id');
 
-        $narrowed = $client->request('GET', '/dead-letters', ['search' => $messageId]);
+        $narrowed = $client->request('GET', '/dead-letters?view=groups', ['search' => $messageId]);
 
         self::assertSame('Replay 2 messages', trim($narrowed->filter('[data-group][data-message-name="order.place"] [data-group-replay] button')->text()));
         self::assertStringContainsString('1 of 2 listed', $narrowed->filter('[data-group][data-message-name="order.place"]')->text());
@@ -251,7 +251,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
     public function test_deleting_the_selection_from_the_bar_asks_for_confirmation_and_deletes_nothing_yet(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $before = $this->remainingNames($client);
         $form = $list->filter('[data-selection-bar] button[value="delete"]')->form();
         $form['selected']['orders'][0]->tick();
@@ -326,7 +326,7 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
      */
     private function remainingNames(KernelBrowser $client): array
     {
-        $names = $client->request('GET', '/dead-letters')->filter('[data-dead-letter]')->each(static fn (Crawler $row) => $row->attr('data-message-name'));
+        $names = $client->request('GET', '/dead-letters?view=groups')->filter('[data-dead-letter]')->each(static fn (Crawler $row) => $row->attr('data-message-name'));
         sort($names);
 
         return $names;

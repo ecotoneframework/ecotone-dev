@@ -13,6 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class QueryResultReceiver
 {
+    public const ENDPOINT_ID = 'pulse.query_result_received';
     public const ROUTING_KEY = 'ecotone.pulse.query_result_received';
 
     public function __construct(
@@ -22,7 +23,7 @@ final readonly class QueryResultReceiver
     ) {
     }
 
-    #[InternalHandler(self::ROUTING_KEY)]
+    #[InternalHandler(self::ROUTING_KEY, endpointId: self::ENDPOINT_ID)]
     public function receive(string $result): void
     {
         $decoded = json_decode($result, true);

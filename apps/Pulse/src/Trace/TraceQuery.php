@@ -15,7 +15,7 @@ final readonly class TraceQuery
     public const TRACKINGS_ROUTING_KEY = 'ecotone.pulse.trackings.list';
     public const FLOW_VERSIONS_ROUTING_KEY = 'ecotone.pulse.flow_versions.list';
     public const FLOW_VERSION_ROUTING_KEY = 'ecotone.pulse.flow_versions.version';
-    public const TRACKINGS_FRESHNESS_SECONDS = 2;
+    public const TRACKINGS_FRESHNESS_SECONDS = 10;
     public const PER_PAGE = 25;
 
     /**

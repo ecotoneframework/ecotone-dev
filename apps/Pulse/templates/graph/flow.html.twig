@@ -31,12 +31,7 @@
             {% endembed %}
         </div>
     {% else %}
-        {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, checked: summary.checked} only %}
-            {% block meta %}
-                <p class="verdict-meta" data-verdict-meta>Built from each service's last answer: handlers and channels declared by attributes, Distributed Bus routes, and sends inferred from handler source code.</p>
-                {% if checked %}<p class="verdict-meta" data-flow-checked>Nothing to look at: every command and query sent has a handler, and every message received over the Distributed Bus has a sender in the graph.</p>{% endif %}
-            {% endblock %}
-        {% endembed %}
+        {% include '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence} only %}
     {% endif %}
 
     {% include 'graph/_notices.html.twig' with {notices: notices} only %}

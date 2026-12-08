@@ -94,7 +94,7 @@ final class FlowGraphController extends AbstractController
         }], $nodes);
 
         $described = array_values(array_intersect($shown, [$scope->selected]));
-        $summary = FlowGraphSummary::of($flows, $described === [] ? $shown : $described, $highlight, $traceView !== null && $traceView->trace->isEmpty(), $traceView?->waiting ?? false, $serviceFlows->notices);
+        $summary = FlowGraphSummary::of($flows, $described === [] ? $shown : $described, $highlight, $traceView !== null && $traceView->trace->isEmpty(), $traceView?->waiting ?? false);
         $findings = array_map(fn (array $finding): array => [
             'kind' => $finding['kind'],
             'status' => $finding['status'],

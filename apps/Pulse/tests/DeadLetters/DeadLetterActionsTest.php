@@ -21,7 +21,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_replaying_selected_dead_letters_runs_their_handlers_again_and_removes_them_from_the_next_snapshot(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.place')]]);
@@ -29,7 +29,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         $this->replayWorkOf($this->services['orders']);
 
         self::assertEqualsCanonicalizing(['order.place:1', 'order.place:3'], $this->work->handled);
-        $after = $client->request('GET', '/dead-letters');
+        $after = $client->request('GET', '/dead-letters?view=groups');
         self::assertCount(1, $after->filter('[data-dead-letter]'));
         self::assertSame('order.cancel', $after->filter('[data-dead-letter]')->attr('data-message-name'));
     }
@@ -37,7 +37,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_replay_the_service_refused_shows_its_message_on_the_dead_letters_page_instead_of_the_sent_notice(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.place')]]);
         $this->serviceRefuses('orders', 'ecotone.pulse.dead_letter.replay', 'Service orders was asked by Pulse to act on its dead letters, but none is configured there.');
@@ -52,7 +52,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_delete_the_service_refused_names_the_delete_and_leaves_the_replay_of_another_refusal_out(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'delete', 'confirm' => '1', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.place')]]);
         $this->serviceRefuses('orders', 'ecotone.pulse.dead_letter.delete', 'delete refused');
@@ -65,7 +65,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_replaying_everything_matching_a_filter_replays_only_the_matching_messages(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $this->post($client, ['action' => 'replay', 'scope' => 'filter', 'service' => 'orders', 'messageName' => 'order.place']);
@@ -79,7 +79,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_after_an_action_on_a_filter_the_list_returns_to_every_failed_message_of_the_service(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('POST', '/dead-letters/actions', ['action' => 'replay', 'scope' => 'filter', 'service' => 'orders', 'messageName' => 'order.place']);
 
@@ -91,7 +91,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_replaying_to_the_asynchronous_channel_of_the_handler_runs_the_handler_once_the_channel_is_consumed(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')], 'targetChannel' => ['orders' => self::WORK_CHANNEL]]);
@@ -105,12 +105,12 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_replayed_message_that_fails_again_is_marked_as_failed_again_after_a_replay(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
         $this->deliver($client);
         $this->replayWorkOf($this->services['orders']);
-        $after = $this->freshView($client, '/dead-letters');
+        $after = $this->freshView($client, '/dead-letters?view=groups');
 
         $row = $after->filter('[data-dead-letter][data-message-name="order.cancel"]');
         self::assertSame('failed again after a replay', $row->filter('[data-replayed-before]')->text());
@@ -121,7 +121,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_after_a_replay_the_list_names_the_replayed_message_that_failed_again(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $replayed = $this->selectionOf($list, 'orders', 'order.cancel');
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $replayed]]);
@@ -138,7 +138,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_the_sent_notice_names_the_channel_the_messages_were_replayed_to(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')], 'targetChannel' => ['orders' => self::WORK_CHANNEL]]);
         $sent = $client->followRedirect();
@@ -149,7 +149,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_replaying_to_another_asynchronous_channel_runs_the_original_handler_once_that_channel_is_consumed(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')], 'targetChannel' => ['orders' => self::OTHER_CHANNEL]]);
@@ -165,7 +165,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_replaying_everything_matching_a_filter_of_one_service_to_a_chosen_channel_sends_the_messages_there(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $this->post($client, ['action' => 'replay', 'scope' => 'filter', 'service' => 'orders', 'messageName' => 'order.cancel', 'targetChannel' => self::OTHER_CHANNEL]);
@@ -179,7 +179,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_replaying_to_a_channel_the_service_does_not_register_is_refused(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->advanceTimeBy(1);
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')], 'targetChannel' => ['orders' => 'not_a_channel']]);
@@ -190,13 +190,13 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         self::assertStringContainsString('orders', $refused->filter('[data-notice-error]')->text());
         self::assertCount(0, $refused->filter('[data-notice]'));
         self::assertSame([], $this->work->handled);
-        self::assertCount(3, $client->request('GET', '/dead-letters')->filter('[data-dead-letter]'));
+        self::assertCount(3, $client->request('GET', '/dead-letters?view=groups')->filter('[data-dead-letter]'));
     }
 
     public function test_a_filter_replay_to_a_channel_the_chosen_service_does_not_register_is_refused(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'replay', 'scope' => 'filter', 'service' => 'orders', 'messageName' => 'order.cancel', 'targetChannel' => 'not_a_channel']);
         $refused = $client->followRedirect();
@@ -207,7 +207,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_filter_replay_across_services_cannot_name_a_target_channel(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'replay', 'scope' => 'filter', 'messageName' => 'order.cancel', 'targetChannel' => self::OTHER_CHANNEL]);
         $refused = $client->followRedirect();
@@ -221,7 +221,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $select = $list->filter('select[name="targetChannel[orders]"]');
         self::assertCount(1, $select);
@@ -239,7 +239,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_replay_target_posted_as_a_single_value_with_a_selection_is_refused_with_a_notice(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')], 'targetChannel' => self::OTHER_CHANNEL]);
         $refused = $client->followRedirect();
@@ -251,9 +251,9 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_the_filter_replay_offers_the_channels_only_once_a_single_service_is_chosen(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
-        $list = $client->request('GET', '/dead-letters?service=orders');
+        $list = $client->request('GET', '/dead-letters?view=groups&service=orders');
 
         $options = $list->filter('[data-filter-action-form] select[name="targetChannel"] option')->each(static fn (Crawler $option) => $option->attr('value'));
         self::assertContains(self::OTHER_CHANNEL, $options);
@@ -262,22 +262,22 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_replay_requests_one_more_snapshot_five_seconds_later_even_within_sixty_seconds_of_the_last_one(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
         $this->deliver($client);
 
         $this->advanceTimeBy(4);
-        $client->request('GET', '/dead-letters');
+        $client->request('GET', '/dead-letters?view=groups');
         $this->deliver($client);
         self::assertSame('4 s', $this->ageOnServicesPage($client, 'orders'));
 
         $this->advanceTimeBy(1);
-        $client->request('GET', '/dead-letters');
+        $client->request('GET', '/dead-letters?view=groups');
         $this->deliver($client);
         self::assertSame('0 s', $this->ageOnServicesPage($client, 'orders'));
 
         $this->advanceTimeBy(6);
-        $client->request('GET', '/dead-letters');
+        $client->request('GET', '/dead-letters?view=groups');
         $this->deliver($client);
         self::assertSame('6 s', $this->ageOnServicesPage($client, 'orders'));
     }
@@ -285,38 +285,38 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_the_page_keeps_refreshing_until_the_follow_up_snapshot_is_answered(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->post($client, ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
         $this->deliver($client);
 
-        self::assertCount(1, $client->request('GET', '/dead-letters')->filter('meta[http-equiv="refresh"]'));
+        self::assertCount(1, $client->request('GET', '/dead-letters?view=groups')->filter('meta[http-equiv="refresh"]'));
 
         $this->advanceTimeBy(5);
-        $client->request('GET', '/dead-letters');
+        $client->request('GET', '/dead-letters?view=groups');
         $this->deliver($client);
 
-        self::assertCount(0, $client->request('GET', '/dead-letters')->filter('meta[http-equiv="refresh"]'));
+        self::assertCount(0, $client->request('GET', '/dead-letters?view=groups')->filter('meta[http-equiv="refresh"]'));
     }
 
     public function test_a_delete_requests_no_follow_up_snapshot(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->post($client, ['action' => 'delete', 'scope' => 'ids', 'confirm' => '1', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
         $this->deliver($client);
 
         $this->advanceTimeBy(5);
-        $client->request('GET', '/dead-letters');
+        $client->request('GET', '/dead-letters?view=groups');
         $this->deliver($client);
 
         self::assertSame('5 s', $this->ageOnServicesPage($client, 'orders'));
-        self::assertCount(0, $client->request('GET', '/dead-letters')->filter('meta[http-equiv="refresh"]'));
+        self::assertCount(0, $client->request('GET', '/dead-letters?view=groups')->filter('meta[http-equiv="refresh"]'));
     }
 
     public function test_the_sent_notice_says_a_refusing_service_shows_as_unreachable(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'delete', 'scope' => 'ids', 'confirm' => '1', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
         $sent = $client->followRedirect();
@@ -327,7 +327,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_deleting_selected_dead_letters_removes_them_without_running_their_handlers(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->work->failing = false;
 
         $this->post($client, ['action' => 'delete', 'scope' => 'ids', 'confirm' => '1', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.place')]]);
@@ -341,7 +341,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_deleting_selected_messages_asks_for_confirmation_listing_each_selected_message(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $selected = $this->selectionOf($list, 'orders', 'order.place');
 
         $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'ids', 'selected' => ['orders' => $selected]]);
@@ -353,13 +353,13 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_deleting_everything_matching_a_filter_asks_for_confirmation_first(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'filter', 'service' => 'orders', 'exceptionClass' => 'RuntimeException']);
         $this->deliver($client);
 
         self::assertCount(1, $confirmation->filter('[data-confirm-delete]'));
-        self::assertCount(3, $client->request('GET', '/dead-letters')->filter('[data-dead-letter]'));
+        self::assertCount(3, $client->request('GET', '/dead-letters?view=groups')->filter('[data-dead-letter]'));
 
         $client->submit($confirmation->filter('[data-confirm-delete] button')->form());
         $this->deliver($client);
@@ -370,7 +370,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_deleting_selected_dead_letters_asks_for_confirmation_first(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.place')]]);
         $this->deliver($client);
@@ -388,7 +388,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_cancelling_the_confirmation_of_selected_dead_letters_deletes_nothing(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.place')]]);
         $client->click($confirmation->filter('[data-confirm-delete] a')->link());
@@ -400,7 +400,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_the_delete_confirmation_of_a_selection_names_the_count_on_its_button_and_shows_where_it_is(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'ids', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.place')]]);
 
@@ -411,7 +411,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_the_delete_confirmation_of_a_filter_shows_the_filter_as_readable_chips_and_counts_what_it_deletes(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $confirmation = $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'filter', 'service' => 'orders', 'exceptionClass' => 'RuntimeException']);
 
@@ -423,7 +423,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_sent_action_shows_a_notice_and_the_service_as_waiting_until_its_snapshot_arrives(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->advanceTimeBy(1);
 
         $this->post($client, ['action' => 'delete', 'scope' => 'ids', 'confirm' => '1', 'selected' => ['orders' => $this->selectionOf($list, 'orders', 'order.cancel')]]);
@@ -432,13 +432,13 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         self::assertStringContainsString('Action sent', $waiting->filter('[data-notice]')->text());
         self::assertStringContainsString('waiting', $waiting->filter('[data-service-section="orders"]')->text());
         $this->deliver($client);
-        self::assertStringContainsString('connected', $client->request('GET', '/dead-letters')->filter('[data-service-section="orders"]')->text());
+        self::assertStringContainsString('connected', $client->request('GET', '/dead-letters?view=groups')->filter('[data-service-section="orders"]')->text());
     }
 
     public function test_actions_are_not_offered_for_a_service_without_dead_letter_and_are_refused_for_it(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->advanceTimeBy(1);
 
         self::assertCount(0, $list->filter('[data-service-section="billing"] form'));
@@ -454,14 +454,14 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
     public function test_a_filter_action_without_any_condition_is_refused_instead_of_matching_everything(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $this->post($client, ['action' => 'delete', 'scope' => 'filter', 'service' => 'orders', 'confirm' => '1']);
         $refused = $client->followRedirect();
         $this->deliver($client);
 
         self::assertStringContainsString('at least one filter condition', $refused->filter('[data-notice-error]')->text());
-        self::assertCount(3, $client->request('GET', '/dead-letters')->filter('[data-dead-letter]'));
+        self::assertCount(3, $client->request('GET', '/dead-letters?view=groups')->filter('[data-dead-letter]'));
     }
 
     private function pulseWithFailures(): KernelBrowser
@@ -519,7 +519,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
 
     private function remainingNames(KernelBrowser $client): array
     {
-        $names = $client->request('GET', '/dead-letters')->filter('[data-dead-letter]')->each(static fn (Crawler $row) => $row->attr('data-message-name'));
+        $names = $client->request('GET', '/dead-letters?view=groups')->filter('[data-dead-letter]')->each(static fn (Crawler $row) => $row->attr('data-message-name'));
         sort($names);
 
         return $names;

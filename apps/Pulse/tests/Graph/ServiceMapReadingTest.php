@@ -15,7 +15,7 @@ final class ServiceMapReadingTest extends ReleasingWebTestCase
 {
     use DistributedServicesTrait;
 
-    public function test_a_consistent_service_map_opens_with_a_verdict_that_names_what_was_checked(): void
+    public function test_a_consistent_service_map_opens_with_a_quiet_verdict(): void
     {
         $crawler = $this->serviceMapOfOrdersAndBilling();
         $html = (string) $crawler->filter('main')->html();
@@ -24,7 +24,6 @@ final class ServiceMapReadingTest extends ReleasingWebTestCase
         self::assertCount(1, $verdict);
         self::assertSame('ok', $verdict->attr('data-verdict'));
         self::assertSame('No mismatches in 1 command route and 2 event routes.', $verdict->filter('[data-verdict-sentence]')->text());
-        self::assertStringContainsString('every command sent over the Distributed Bus has a route to a service that answers Pulse', $verdict->filter('[data-service-map-checked]')->text());
         self::assertLessThan(strpos($html, 'data-diagram'), strpos($html, 'data-verdict='));
         self::assertLessThan(strpos($html, 'data-section='), strpos($html, 'data-diagram'));
     }
@@ -57,11 +56,11 @@ final class ServiceMapReadingTest extends ReleasingWebTestCase
         self::assertSame("orders' Service Map sends the events it publishes matching invoice.* to orders over channel {$this->serviceChannels['orders']}.", $crawler->filter('[data-event-subscription="orders"]')->text());
     }
 
-    public function test_the_page_explains_the_distributed_bus_the_service_map_the_request_channel_and_a_mismatch(): void
+    public function test_the_page_explains_the_distributed_bus_the_service_map_and_the_request_channel(): void
     {
         $crawler = $this->serviceMapOfOrdersAndBilling();
 
-        foreach (['distributed-bus', 'service-map', 'request-channel', 'mismatch'] as $term) {
+        foreach (['distributed-bus', 'service-map', 'request-channel'] as $term) {
             self::assertGreaterThan(0, $crawler->filter("main [data-concept=\"{$term}\"]")->count(), $term);
         }
         self::assertStringContainsString('Flow graph', $crawler->filter('[data-service-map-reading]')->text());
@@ -108,7 +107,7 @@ final class ServiceMapReadingTest extends ReleasingWebTestCase
         self::assertStringStartsWith('https://docs.ecotone.tech/', (string) $crawler->filter('[data-mismatch="unpublished-subscription"] .pri')->attr('href'));
     }
 
-    public function test_a_command_route_to_a_service_that_stopped_answering_points_at_diagnosing_it(): void
+    public function test_a_command_route_to_a_service_that_never_answered_points_at_diagnosing_it_without_a_warning(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
@@ -117,8 +116,8 @@ final class ServiceMapReadingTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/service-map');
 
-        self::assertSame('warning', $crawler->filter('main [data-verdict]')->attr('data-verdict'));
-        self::assertSame('/services/billing', $crawler->filter('[data-mismatch="silent-command-target"] .pri')->attr('href'));
+        self::assertNotSame('warning', $crawler->filter('main [data-verdict]')->attr('data-verdict'));
+        self::assertSame('/services/billing', $crawler->filter('[data-service-connection="billing"] a')->attr('href'));
         self::assertCount(1, $crawler->filter('main [data-verdict] [data-notice="incomplete"]'));
     }
 

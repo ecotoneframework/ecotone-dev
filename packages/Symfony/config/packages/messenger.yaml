@@ -4,6 +4,8 @@ doctrine:
       default:
         schema_filter: '~^(?!messenger_messages)~'
         url: "%env(DATABASE_DSN)%"
+        profiling: false
+        profiling_collect_backtrace: false
 
 framework:
   messenger:

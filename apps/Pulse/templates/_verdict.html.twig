@@ -1,9 +1,10 @@
 {% set view = status_view(status, reason ?? null) %}
-<div class="verdict sev-{{ view.status.value }}" data-verdict="{{ view.status.value }}">
-    {% include '_status.html.twig' with {status: view, label: label ?? null, inline_reason: false} only %}
+{% set quiet = view.status.value == 'ok' %}
+<div class="{{ quiet ? 'verdict-quiet' : 'verdict sev-' ~ view.status.value }}" data-verdict="{{ view.status.value }}">
+    {% if not quiet %}{% include '_status.html.twig' with {status: view, label: label ?? null, inline_reason: false} only %}{% endif %}
     <div class="verdict-text">
         <p class="verdict-sentence" data-verdict-sentence>{% block sentence %}{{ sentence }}{% endblock %}</p>
-        {% if view.reason %}<p class="status-reason" data-status-reason>{{ view.reason }}</p>{% endif %}
+        {% if not quiet and view.reason %}<p class="status-reason" data-status-reason>{{ view.reason }}</p>{% endif %}
         {% block meta %}{% if meta ?? false %}<p class="verdict-meta" data-verdict-meta>{% if meta is iterable %}{% for fact in meta %}{% if not loop.first %} · {% endif %}{{ fact }}{% endfor %}{% else %}{{ meta }}{% endif %}</p>{% endif %}{% endblock %}
     </div>
     {% block action %}{% if action ?? false %}<a class="btn pri verdict-action" data-verdict-action href="{{ action.href }}">{{ action.label }}</a>{% endif %}{% endblock %}

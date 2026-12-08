@@ -29,7 +29,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithHeldPartitionKeys();
 
-        $held = $this->freshView($client, '/dead-letters')->filter('[data-held-partition][data-service="orders"]');
+        $held = $this->freshView($client, '/dead-letters?view=groups')->filter('[data-held-partition][data-service="orders"]');
 
         self::assertSame(['o-1', 'o-2'], $held->each(static fn (Crawler $row) => $row->attr('data-partition-key')));
         self::assertSame('2 waiting', $held->eq(0)->filter('[data-held-messages]')->text());
@@ -40,7 +40,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithHeldPartitionKeys();
 
-        $summary = $this->freshView($client, '/dead-letters')->filter('[data-held-partitions] summary')->text();
+        $summary = $this->freshView($client, '/dead-letters?view=groups')->filter('[data-held-partitions] summary')->text();
 
         self::assertStringContainsString('Order is kept within one partition key', $summary);
         self::assertStringContainsString('other failed messages are replayed in no particular order', $summary);
@@ -50,7 +50,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithHeldPartitionKeys();
 
-        $places = $this->freshView($client, '/dead-letters')->filter('[data-dead-letter] [data-entry-partition]')->each(static fn (Crawler $cell) => $cell->text());
+        $places = $this->freshView($client, '/dead-letters?view=groups')->filter('[data-dead-letter] [data-entry-partition]')->each(static fn (Crawler $cell) => $cell->text());
         sort($places);
 
         self::assertSame(['o-1 · 1 of 2, replayed first', 'o-1 · 2 of 2, follows the first', 'o-2 · 1 of 1, replayed first'], $places);
@@ -60,7 +60,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithHeldPartitionKeys();
 
-        $notes = $this->freshView($client, '/dead-letters')->filter('[data-group-held-note]')->each(static fn (Crawler $note) => $note->text());
+        $notes = $this->freshView($client, '/dead-letters?view=groups')->filter('[data-group-held-note]')->each(static fn (Crawler $note) => $note->text());
 
         self::assertSame([
             'All 2 listed messages belong to a held partition key: a replay starts each key with its oldest message, and the rest follow in order.',
@@ -71,7 +71,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     public function test_replaying_a_held_partition_key_handles_its_messages_in_the_order_they_failed(): void
     {
         $client = $this->pulseWithHeldPartitionKeys();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->shipments->failing = false;
 
         $client->request('POST', '/dead-letters/actions', ['scope' => 'ids', 'replayPartition' => $list->filter('[data-held-partition][data-partition-key="o-1"] [data-held-replay]')->attr('value')]);
@@ -79,13 +79,13 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
         $this->replayWorkOf($this->services['orders']);
 
         self::assertSame([1, 3], $this->shipments->handled);
-        self::assertSame(['o-2'], $this->freshView($client, '/dead-letters')->filter('[data-held-partition]')->each(static fn (Crawler $row) => $row->attr('data-partition-key')));
+        self::assertSame(['o-2'], $this->freshView($client, '/dead-letters?view=groups')->filter('[data-held-partition]')->each(static fn (Crawler $row) => $row->attr('data-partition-key')));
     }
 
     public function test_the_notice_of_a_replayed_partition_key_links_to_the_trace_its_messages_are_handled_in(): void
     {
         $client = $this->pulseWithHeldPartitionKeys(storingTraces: true);
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $this->shipments->failing = false;
 
         $client->request('POST', '/dead-letters/actions', ['scope' => 'ids', 'replayPartition' => $list->filter('[data-held-partition][data-partition-key="o-1"] [data-held-replay]')->attr('value')]);
@@ -103,7 +103,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     public function test_the_notice_of_a_replayed_partition_key_that_fails_again_links_to_the_trace_showing_the_failure(): void
     {
         $client = $this->pulseWithHeldPartitionKeys(storingTraces: true);
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('POST', '/dead-letters/actions', ['scope' => 'ids', 'replayPartition' => $list->filter('[data-held-partition][data-partition-key="o-1"] [data-held-replay]')->attr('value')]);
         $traceOfTheReplay = $client->followRedirect()->filter('[data-notice] a[data-replay-trace]')->attr('href');
@@ -111,13 +111,13 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
         $this->replayWorkOf($this->services['orders']);
 
         self::assertSame(['receive pulse_dead_letter_work|failed', 'process class@anonymous::dispatch|failed'], $this->stepsOfTrace($client, $traceOfTheReplay));
-        self::assertSame('2 waiting', $this->freshView($client, '/dead-letters')->filter('[data-held-partition][data-partition-key="o-1"] [data-held-messages]')->text());
+        self::assertSame('2 waiting', $this->freshView($client, '/dead-letters?view=groups')->filter('[data-held-partition][data-partition-key="o-1"] [data-held-messages]')->text());
     }
 
     public function test_the_notice_with_the_trace_of_a_replayed_partition_key_stays_on_the_page(): void
     {
         $client = $this->pulseWithHeldPartitionKeys(storingTraces: true);
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('POST', '/dead-letters/actions', ['scope' => 'ids', 'replayPartition' => $list->filter('[data-held-partition][data-partition-key="o-1"] [data-held-replay]')->attr('value')]);
 
@@ -127,7 +127,7 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     public function test_the_notice_of_a_replayed_partition_key_has_no_trace_link_when_the_service_stores_no_traces(): void
     {
         $client = $this->pulseWithHeldPartitionKeys();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('POST', '/dead-letters/actions', ['scope' => 'ids', 'replayPartition' => $list->filter('[data-held-partition][data-partition-key="o-1"] [data-held-replay]')->attr('value')]);
         $notice = $client->followRedirect();
@@ -140,14 +140,14 @@ final class HeldPartitionsTest extends ReleasingWebTestCase
     public function test_deleting_a_held_partition_key_asks_to_confirm_and_then_removes_its_failed_messages(): void
     {
         $client = $this->pulseWithHeldPartitionKeys();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $confirm = $client->request('POST', '/dead-letters/actions', ['scope' => 'ids', 'deletePartition' => $list->filter('[data-held-partition][data-partition-key="o-1"] [data-held-delete]')->attr('value')]);
         self::assertStringContainsString('This deletes the 2 failed messages you selected in orders.', $confirm->filter('[data-confirm-delete]')->text());
         $client->submit($confirm->filter('[data-confirm-delete]')->form());
         $this->deliver($client);
 
-        $after = $this->freshView($client, '/dead-letters');
+        $after = $this->freshView($client, '/dead-letters?view=groups');
         self::assertSame(['o-2'], $after->filter('[data-held-partition]')->each(static fn (Crawler $row) => $row->attr('data-partition-key')));
         self::assertCount(1, $after->filter('[data-dead-letter]'));
     }

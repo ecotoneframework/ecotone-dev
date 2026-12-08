@@ -46,6 +46,7 @@ final class DeadLetterController extends AbstractController
         $sharedStores = DeadLetterOverview::servicesSharingAStore($snapshots);
 
         return $this->render('dead_letters/list.html.twig', [
+            'grouped' => $request->query->getString('view') === 'groups' || $filter->hasStoredConditions() || $filter->hasSearch(),
             'filter' => $filter,
             'refusals' => $notice?->code === DeadLetterNotice::ACTION_SENT ? Refusals::of($snapshots, 'ecotone.pulse.dead_letter.' . $notice->parameters['action'], $notice->services()) : [],
             'list' => DeadLetterList::of(DeadLetterOverview::of($snapshots, $filter), $filter, $sharedStores),

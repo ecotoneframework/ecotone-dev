@@ -10,6 +10,8 @@ use RuntimeException;
 
 trait PulseEnvironmentTrait
 {
+    private const INTERNAL_DATABASE = 'pulse_internal';
+
     /**
      * @param array<string, string|null> $overrides
      */
@@ -25,7 +27,7 @@ trait PulseEnvironmentTrait
             'PULSE_SERVICES' => 'orders:orders_channel,billing:billing_channel',
             'PULSE_REPLY_TIMEOUT' => '10',
             'PULSE_AWAIT_TIMEOUT' => '0',
-            'PULSE_INTERNAL_DATABASE_PATH' => sys_get_temp_dir() . '/pulse-internal-' . getmypid() . '.sqlite',
+            'PULSE_INTERNAL_DATABASE_DSN' => self::internalDatabaseDsn(),
             ...$overrides,
         ];
 
@@ -65,10 +67,25 @@ trait PulseEnvironmentTrait
         $connection = OpenedConnections::factory($dsn)->createContext()->getDbalConnection();
         $connection->executeStatement('DROP SCHEMA public CASCADE');
         $connection->executeStatement('CREATE SCHEMA public');
-        OpenedConnections::closeAll();
-
-        foreach (glob(sys_get_temp_dir() . '/pulse-internal-' . getmypid() . '.sqlite*') ?: [] as $file) {
-            unlink($file);
+        if ($connection->fetchOne('SELECT 1 FROM pg_database WHERE datname = ?', [self::INTERNAL_DATABASE]) === false) {
+            $connection->executeStatement('CREATE DATABASE ' . self::INTERNAL_DATABASE);
         }
+        OpenedConnections::closeAll();
+        $this->emptyInternalDatabase();
+    }
+
+    private function emptyInternalDatabase(): void
+    {
+        $connection = OpenedConnections::factory(self::internalDatabaseDsn())->createContext()->getDbalConnection();
+        $connection->executeStatement('DROP SCHEMA public CASCADE');
+        $connection->executeStatement('CREATE SCHEMA public');
+        OpenedConnections::closeAll();
+    }
+
+    private static function internalDatabaseDsn(): string
+    {
+        $dsn = getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@database:5432/ecotone?serverVersion=16';
+
+        return (string) preg_replace('#^([^:]+://[^/]+)/[^/?]*#', '$1/' . self::INTERNAL_DATABASE, $dsn);
     }
 }

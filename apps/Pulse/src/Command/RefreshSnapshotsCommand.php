@@ -8,8 +8,9 @@ use App\Health\Heartbeats;
 use App\Settings\PulseSettings;
 use App\Snapshot\RequestResult;
 use App\Snapshot\Snapshots;
+use App\Storage\InternalDatabaseDriver;
 use DateTimeImmutable;
-use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Doctrine\DBAL\Exception\DriverException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -60,10 +61,13 @@ final class RefreshSnapshotsCommand extends Command implements SignalableCommand
             $results = $this->snapshots->refreshIdleServices();
             $this->heartbeats->record(Heartbeats::REFRESH);
             $this->heartbeats->recordRunningConsumers((string) (getenv('PULSE_RUN_DIR') ?: '/tmp/pulse-run'));
-        } catch (LockWaitTimeoutException $exception) {
+        } catch (DriverException $exception) {
+            if (! InternalDatabaseDriver::isLockTimeout($exception)) {
+                throw $exception;
+            }
             $this->logger->warning(
-                'Pulse skipped a refresh tick: another process held the write lock of the internal database at {path} for more than {seconds} seconds. Pulse refreshes again on the next tick. If this repeats, a process in this container is stopped or stuck inside a write to that database: check the reply consumers first, /readyz names one that stopped reporting.',
-                ['path' => $this->settings->internalDatabasePath, 'seconds' => PulseSettings::INTERNAL_DATABASE_BUSY_TIMEOUT_SECONDS, 'exception' => $exception]
+                'Pulse skipped a refresh tick: another process held a lock in the internal database for more than {timeout}. Pulse refreshes again on the next tick. If this repeats, a Pulse process is stopped or stuck inside a write to that database: check the reply consumers first, /readyz names one that stopped reporting.',
+                ['timeout' => InternalDatabaseDriver::LOCK_TIMEOUT, 'exception' => $exception]
             );
 
             return;

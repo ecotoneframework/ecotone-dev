@@ -28,16 +28,14 @@ final readonly class FlowGraphSummary
         public string $sentence,
         public string $graphSentence,
         public array $findings,
-        public bool $checked,
     ) {
     }
 
     /**
      * @param list<ServiceFlow> $flows
      * @param list<string> $describedServices
-     * @param list<array{kind: string, message: string}> $notices
      */
-    public static function of(array $flows, array $describedServices, ?TraceHighlight $highlight, bool $traceEmpty, bool $waiting, array $notices): self
+    public static function of(array $flows, array $describedServices, ?TraceHighlight $highlight, bool $traceEmpty, bool $waiting): self
     {
         $shown = array_values(array_filter($flows, static fn (ServiceFlow $flow): bool => in_array($flow->name, $describedServices, true)));
         $links = DistributedLinks::between($flows);
@@ -48,16 +46,16 @@ final readonly class FlowGraphSummary
             ...self::unknownSendersOf($shown, $links),
             ...self::runtimeRoutingKeysOf($shown),
         ];
-        $status = Status::worstOf(...array_map(static fn (array $finding): Status => $finding['status'], $findings), ...($notices === [] ? [] : [Status::Warning]));
+        $status = Status::worstOf(...array_map(static fn (array $finding): Status => $finding['status'], $findings));
         if ($highlight === null && $shown === []) {
-            return new self(Status::Unknown, 'no service shown here has answered Pulse with its flow graph', $graphSentence, $graphSentence, [], false);
+            return new self(status: Status::Unknown, reason: 'no service shown here has answered Pulse with its flow graph', sentence: $graphSentence, graphSentence: $graphSentence, findings: []);
         }
         if ($highlight === null) {
-            return new self($status, null, $graphSentence, $graphSentence, $findings, $findings === [] && $notices === []);
+            return new self(status: $status, reason: null, sentence: $graphSentence, graphSentence: $graphSentence, findings: $findings);
         }
         [$traceStatus, $reason, $sentence] = self::traceVerdictOf($highlight, $traceEmpty, $waiting);
 
-        return new self($traceStatus, $reason, $sentence, $graphSentence, $findings, false);
+        return new self(status: $traceStatus, reason: $reason, sentence: $sentence, graphSentence: $graphSentence, findings: $findings);
     }
 
     /**

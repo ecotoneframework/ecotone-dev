@@ -79,9 +79,12 @@ final class ApplicationConnectionLifetimeTest extends ConnectionTestCase
     private function openConnections(): int
     {
         $dsn = parse_url(getenv('REDIS_DSN') ?: 'redis://localhost:6379');
+        parse_str($dsn['query'] ?? '', $options);
+        $database = (int) ($options['database'] ?? 0);
         $redis = new Redis();
         $redis->connect($dsn['host'], $dsn['port'] ?? 6379);
-        $clients = count($redis->client('list')) - 1;
+        $redis->select($database);
+        $clients = count(array_filter($redis->client('list'), fn (array $client): bool => (int) $client['db'] === $database)) - 1;
         $redis->close();
 
         return $clients;

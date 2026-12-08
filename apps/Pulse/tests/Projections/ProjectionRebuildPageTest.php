@@ -81,12 +81,12 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         $client = $this->pulseWithOrders(['PULSE_AWAIT_TIMEOUT' => '5']);
         $this->orders->projections = [$this->projection('totals')];
         $this->observe($client);
-        $this->advanceTimeBy(3);
+        $this->advanceTimeBy(11);
         $clock = $this->pinnedWaitClock();
 
         $client->request('GET', '/services/orders/projections');
         $waitedOnce = $clock->now();
-        $this->advanceTimeBy(3);
+        $this->advanceTimeBy(11);
         $client->request('GET', '/services/orders/projections');
 
         self::assertEquals(new DateTimeImmutable('2026-10-20 12:00:05'), $waitedOnce);
@@ -801,13 +801,8 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
 
     private function resetPulseState(KernelBrowser $client): void
     {
-        $path = $_SERVER['PULSE_INTERNAL_DATABASE_PATH'];
         $client->getKernel()->shutdown();
-        foreach ([$path, $path . '-wal', $path . '-shm'] as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
-        }
+        $this->emptyInternalDatabase();
         $client->getKernel()->boot();
         $this->setUpPulseDatabase($client->getKernel());
     }

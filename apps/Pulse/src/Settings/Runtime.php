@@ -17,7 +17,7 @@ enum Runtime: string
         $value = $environment['PULSE_RUNTIME'] ?? null;
         $value = is_string($value) && trim($value) !== '' ? trim($value) : self::Php->value;
 
-        return self::tryFrom($value) ?? throw new PulseConfigurationException(sprintf('PULSE_RUNTIME "%s" is not a runtime Pulse runs on. Set it to "php", the default, which serves Pulse with FrankenPHP and consumes each reply channel in its own process, or to "swoole", which serves Pulse with OpenSwoole and consumes each reply channel on PULSE_CONSUMER_COROUTINES coroutines.', $value));
+        return self::tryFrom($value) ?? throw new PulseConfigurationException(sprintf('PULSE_RUNTIME "%s" is not a runtime Pulse runs on. Set it to "php", the default, which serves Pulse with FrankenPHP and consumes each reply channel in its own process, or to "swoole", which serves Pulse with Swoole and consumes each reply channel on PULSE_CONSUMER_COROUTINES coroutines.', $value));
     }
 
     /**
@@ -27,15 +27,6 @@ enum Runtime: string
     {
         self::consumerCoroutines($environment);
         self::httpWorkers($environment);
-        if (self::fromEnvironment($environment) !== self::Swoole) {
-            return;
-        }
-
-        foreach ($settings->connections as $connection) {
-            if (preg_match('/^(pgsql|postgres)/i', $connection->dsn) === 1) {
-                throw new PulseConfigurationException(sprintf('PULSE_RUNTIME is "swoole" and %s is a PostgreSQL database, but an OpenSwoole coroutine cannot wait on a PostgreSQL query: it would stop every coroutine consuming replies. Use a MySQL or MariaDB database or a broker for that connection, or set PULSE_RUNTIME to "php".', $connection->environmentVariable));
-            }
-        }
     }
 
     /**
@@ -51,7 +42,7 @@ enum Runtime: string
      */
     public static function httpWorkers(array $environment): int
     {
-        return self::wholeNumberFromOne($environment, 'PULSE_HTTP_WORKERS', 4, 'OpenSwoole worker processes serving HTTP');
+        return self::wholeNumberFromOne($environment, 'PULSE_HTTP_WORKERS', 4, 'Swoole worker processes serving HTTP');
     }
 
     /**

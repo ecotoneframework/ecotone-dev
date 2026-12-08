@@ -11,14 +11,24 @@
 {% block body %}
     <h1>Service Map</h1>
 
-    {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, checked: summary.checked, incomplete: report.incompleteBecause} only %}
+    {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, incomplete: report.incompleteBecause} only %}
         {% block meta %}
-            {% if checked %}<p class="verdict-meta" data-service-map-checked>Each kind of {% include '_concept.html.twig' with {term: 'mismatch', text: 'mismatch'} only %} was checked: every command sent over the Distributed Bus has a route to a service that answers Pulse, every published event has a subscriber, and every subscription has a publisher.</p>{% endif %}
             {% if incomplete %}<p class="verdict-meta" data-notice="incomplete">Incomplete: {{ incomplete|join(', ') }} not answering, so published events and subscriptions cannot be compared yet.</p>{% endif %}
         {% endblock %}
     {% endembed %}
 
     {% include 'graph/_notices.html.twig' with {notices: notices} only %}
+
+    {% if report.connections %}
+        <ul class="service-connections" data-service-connections>
+            {% for service, connection in report.connections %}
+                <li class="dn-conn-{{ connection }}" data-service-connection="{{ service }}" data-connection="{{ connection }}">
+                    <b>{{ service }}</b> {{ connection == 'stale' ? 'stopped answering: its routes are from its last answer and are not checked' : 'has not answered Pulse yet: its routes cannot be checked' }}
+                    · <a href="{{ path('service_hub', {service: service}) }}">Diagnose {{ service }}</a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
 
     {% if problems %}
         <div class="service-map-mismatches" data-service-map-mismatches>

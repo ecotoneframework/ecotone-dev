@@ -81,7 +81,7 @@ final readonly class Heartbeats
         try {
             $this->record('readiness');
         } catch (Throwable $exception) {
-            return new ReadinessCheck('internal database', false, sprintf('The internal SQLite database at %s is not writable: %s. Make the directory writable by the user Pulse runs as.', $this->settings->internalDatabasePath, $exception->getMessage()));
+            return new ReadinessCheck('internal database', false, sprintf('The internal PostgreSQL database of PULSE_INTERNAL_DATABASE_DSN is not writable: %s. In the Pulse image it runs inside the container: check the container log for why it stopped; for a database of your own, check that it is reachable and that ecotone:pulse:setup created its tables.', $exception->getMessage()));
         }
 
         return new ReadinessCheck('internal database', true, 'writable');

@@ -6,18 +6,22 @@ namespace App\Ui;
 
 use App\DeadLetter\DeadLetterFilter;
 use App\DeadLetter\DeadLetterOverview;
+use App\Graph\CatalogueEntities;
 use App\Snapshot\ServiceSnapshot;
 use App\Trace\FlowTypeOverview;
 
 final readonly class CatalogueSummary
 {
     public const KINDS = ['command', 'event', 'query'];
+    public const ENTITY_KINDS = [CatalogueEntities::AGGREGATE, CatalogueEntities::PROJECTION];
+    private const ENTITY_NOUNS = [CatalogueEntities::AGGREGATE => 'Aggregates', CatalogueEntities::PROJECTION => 'Projections'];
     private const NOUNS = ['command' => ['command', 'commands'], 'event' => ['event', 'events'], 'query' => ['query', 'queries']];
 
     /**
      * @param list<array{service: string, greyed: bool, counts: string, groups: list<array<string, mixed>>}> $services
      * @param list<array{kind: string, label: string, count: int, current: bool}> $kinds
      * @param list<array{service: string, counts: string}> $serviceCounts
+     * @param list<array{kind: string, title: string, entities: list<array<string, mixed>>}> $entities
      */
     private function __construct(
         public Status $status,
@@ -28,18 +32,30 @@ final readonly class CatalogueSummary
         public array $kinds,
         public array $serviceCounts,
         public array $services,
+        public array $entities,
     ) {
     }
 
     /**
      * @param list<array{service: string, kind: string, aggregate: ?string, greyed: bool, entries: list<array<string, mixed>>}> $groups
      * @param list<ServiceSnapshot> $snapshots
-     * @param list<array{kind: string, message: string}> $notices
+     * @param list<array{service: string, kind: string, name: string, nodeId: string, greyed: bool, eventSourced: bool, commands: list<string>, events: list<string>, queries: list<string>, streams: list<string>}> $entities
      */
-    public static function of(array $groups, int $known, array $snapshots, bool $anyServiceAnswered, array $notices, string $query, string $kind, string $selected = ''): self
+    public static function of(array $groups, array $entities, int $known, array $snapshots, bool $anyServiceAnswered, string $query, string $kind, string $selected = ''): self
     {
         usort($groups, static fn (array $a, array $b): int => $a['greyed'] <=> $b['greyed']);
-        $kind = in_array($kind, self::KINDS, true) ? $kind : '';
+        $kind = in_array($kind, [...self::KINDS, ...self::ENTITY_KINDS], true) ? $kind : '';
+        $entityCounts = array_fill_keys(self::ENTITY_KINDS, 0);
+        foreach ($entities as $entity) {
+            $entityCounts[$entity['kind']]++;
+        }
+        $shownEntities = [];
+        foreach (self::ENTITY_KINDS as $entityKind) {
+            $ofKind = array_values(array_filter($entities, static fn (array $entity): bool => $entity['kind'] === $entityKind));
+            if ($ofKind !== [] && ($kind === '' || $kind === $entityKind)) {
+                $shownEntities[] = ['kind' => $entityKind, 'title' => self::ENTITY_NOUNS[$entityKind], 'entities' => $ofKind];
+            }
+        }
         $query = trim($query);
         $flowTypes = self::flowTypesByService($snapshots);
         $deadLetters = self::deadLettersByService($snapshots);
@@ -106,7 +122,7 @@ final readonly class CatalogueSummary
             'counts' => self::countsText($service['counts']),
             'groups' => $service['groups'],
         ], array_filter($byService, static fn (array $service): bool => $service['groups'] !== [])));
-        $status = $notices === [] ? Status::Ok : Status::Warning;
+        $status = Status::Ok;
         $reason = null;
         if (! $anyServiceAnswered) {
             $status = Status::Unknown;
@@ -150,9 +166,11 @@ final readonly class CatalogueSummary
             [
                 ['kind' => '', 'label' => 'All', 'count' => $total, 'current' => $kind === ''],
                 ...array_map(static fn (string $name): array => ['kind' => $name, 'label' => ucfirst(self::NOUNS[$name][1]), 'count' => $counts[$name], 'current' => $kind === $name], self::KINDS),
+                ...array_map(static fn (string $name): array => ['kind' => $name, 'label' => self::ENTITY_NOUNS[$name], 'count' => $entityCounts[$name], 'current' => $kind === $name], array_values(array_filter(self::ENTITY_KINDS, static fn (string $name): bool => $entityCounts[$name] > 0 || $kind === $name))),
             ],
             array_values(array_map(static fn (array $service): array => ['service' => $service['service'], 'counts' => self::countsText($service['counts'])], $byService)),
             $services,
+            $shownEntities,
         );
     }
 

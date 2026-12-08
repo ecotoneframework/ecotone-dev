@@ -1,5 +1,7 @@
+# Every service has a memory limit, so one that grows without bound is stopped instead of taking the whole machine.
 services:
   app:
+    mem_limit: 6g
     image: ecotone/php:8.5.3-dev
     build:
       context: .docker/php
@@ -48,6 +50,7 @@ services:
       redis:
         condition: service_healthy
   app8_2:
+    mem_limit: 6g
     image: ecotone/php:8.2.31-dev
     build:
       context: .docker/php
@@ -95,6 +98,7 @@ services:
       redis:
         condition: service_healthy
   openswoole:
+    mem_limit: 6g
     image: ecotone/php:8.5.3-openswoole-dev
     init: true
     build:
@@ -140,6 +144,7 @@ services:
       kafka:
         condition: service_healthy
   swoole:
+    mem_limit: 6g
     image: ecotone/php:8.5.3-swoole-dev
     init: true
     build:
@@ -185,6 +190,7 @@ services:
       kafka:
         condition: service_healthy
   database:
+    mem_limit: 1g
     image: simplycodedsoftware/postgres:16.1
     command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
     environment:
@@ -198,6 +204,7 @@ services:
       timeout: 3s
       retries: 30
   database-mysql:
+    mem_limit: 1g
     image: mysql:8.0
     command: --innodb-flush-log-at-trx-commit=0 --sync-binlog=0
     environment:
@@ -213,6 +220,7 @@ services:
       timeout: 3s
       retries: 30
   database-mariadb:
+    mem_limit: 1g
     image: mariadb:11.4
     command: --innodb-flush-log-at-trx-commit=0 --sync-binlog=0
     environment:
@@ -228,6 +236,7 @@ services:
       timeout: 3s
       retries: 30
   rabbitmq:
+    mem_limit: 2g
     build: ./.docker/rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: guest
@@ -236,11 +245,16 @@ services:
       - '${RABBITMQ_PORT:-0}:5672'
       - '${RABBITMQ_MGMT_PORT:-0}:15672'
     healthcheck:
+      # rabbitmq-diagnostics starts an Erlang VM, about a CPU-second each time: it is asked every 2 s only until the
+      # broker is up, and twice a minute after that.
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 2s
-      timeout: 5s
-      retries: 30
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
   localstack:
+    mem_limit: 1g
     image: localstack/localstack:3.8
     environment:
       LOCALSTACK_HOST: 'localstack'
@@ -256,6 +270,7 @@ services:
       timeout: 5s
       retries: 30
   redis:
+    mem_limit: 512m
     image: redis:7-alpine
     ports:
       - '${REDIS_PORT:-0}:6379'
@@ -265,6 +280,7 @@ services:
       timeout: 3s
       retries: 20
   collector:
+    mem_limit: 512m
     image: otel/opentelemetry-collector-contrib:0.73.0
     networks:
       - default
@@ -276,20 +292,26 @@ services:
 #      - "4317:4317"        # OTLP gRPC receiver
 #      - "4318:4318" # OTLP/HTTP receiver
   zipkin:
+    mem_limit: 768m
     image: openzipkin/zipkin-slim
     networks:
       - default
     ports:
       - '${ZIPKIN_PORT:-0}:9411'
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    # Pinned to the version whose MEMORY_MAX_TRACES is known to apply: Jaeger keeps traces in memory and, by default,
+    # without a limit, so a container left running grows until the machine runs out of memory.
+    image: jaegertracing/all-in-one:1.76.0
+    mem_limit: 512m
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "10000"
     networks:
       - default
     ports:
       - '${JAEGER_PORT:-0}:16686'
   kafka:
+    mem_limit: 2g
     image: 'apache/kafka:3.9.0'
     ports:
       - '${KAFKA_PORT:-0}:9092'
@@ -309,11 +331,12 @@ services:
     networks:
       - default
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/9092'"]
       interval: 3s
       timeout: 5s
       retries: 40
   kafdrop:
+    mem_limit: 768m
     image: 'obsidiandynamics/kafdrop:latest'
     ports:
       - '${KAFDROP_PORT:-0}:9000'

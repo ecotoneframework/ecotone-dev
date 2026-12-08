@@ -32,7 +32,7 @@ final readonly class QueryStore
      */
     public function update(ServiceScope $scope, string $queryKey, Closure $change): QueryRecord
     {
-        return $this->database->inTransaction(function (Connection $connection) use ($scope, $queryKey, $change): QueryRecord {
+        return $this->database->inTransactionHolding('query:' . $scope->service . ':' . $scope->tenantColumn() . ':' . $queryKey, function (Connection $connection) use ($scope, $queryKey, $change): QueryRecord {
             $now = $this->clock->now()->getTimestamp();
             $expiresAt = $now + self::LIFETIME_SECONDS;
             $connection->executeStatement('DELETE FROM ' . InternalTables::QUERY_RECORD . ' WHERE expires_at < ?', [$now]);

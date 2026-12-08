@@ -43,7 +43,7 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
         $this->failOrderOfTenant($this->services['orders'], 'tenant_b', 2);
         $this->failOrderOfTenant($this->services['orders'], 'tenant_b', 3);
 
-        $list = $this->refreshedView($client, '/dead-letters');
+        $list = $this->refreshedView($client, '/dead-letters?view=groups');
 
         self::assertSame('1', $list->filter('[data-service-section="orders@tenant_a"] [data-service-total]')->text());
         self::assertSame('2', $list->filter('[data-service-section="orders@tenant_b"] [data-service-total]')->text());
@@ -58,7 +58,7 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
         $client = $this->pulseWithTenants();
         $this->failOrderOfTenant($this->services['orders'], 'tenant_a', 1);
         $this->failOrderOfTenant($this->services['orders'], 'tenant_b', 2);
-        $list = $this->refreshedView($client, '/dead-letters');
+        $list = $this->refreshedView($client, '/dead-letters?view=groups');
         $this->tenantWork->failing = false;
 
         $client->request('POST', '/dead-letters/actions', ['action' => 'replay', 'scope' => 'ids', 'selected' => ['orders@tenant_b' => $this->selectionOf($list, 'orders@tenant_b')], 'targetChannel' => ['orders@tenant_b' => self::TENANT_WORK_CHANNEL]]);
@@ -66,7 +66,7 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
         $this->consumeTenantWork($this->services['orders']);
 
         self::assertSame(['tenant_b:2'], $this->tenantWork->handled);
-        $after = $this->refreshedView($client, '/dead-letters');
+        $after = $this->refreshedView($client, '/dead-letters?view=groups');
         self::assertCount(0, $after->filter('[data-service-section="orders@tenant_b"] [data-dead-letter]'));
         self::assertCount(1, $after->filter('[data-service-section="orders@tenant_a"] [data-dead-letter]'));
     }
@@ -76,12 +76,12 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
         $client = $this->pulseWithTenants();
         $this->failOrderOfTenant($this->services['orders'], 'tenant_a', 1);
         $this->failOrderOfTenant($this->services['orders'], 'tenant_b', 2);
-        $list = $this->refreshedView($client, '/dead-letters');
+        $list = $this->refreshedView($client, '/dead-letters?view=groups');
 
         $client->request('POST', '/dead-letters/actions', ['action' => 'delete', 'scope' => 'ids', 'confirm' => '1', 'selected' => ['orders@tenant_a' => $this->selectionOf($list, 'orders@tenant_a')]]);
         $this->deliver($client);
 
-        $after = $this->refreshedView($client, '/dead-letters');
+        $after = $this->refreshedView($client, '/dead-letters?view=groups');
         self::assertCount(0, $after->filter('[data-service-section="orders@tenant_a"] [data-dead-letter]'));
         self::assertCount(1, $after->filter('[data-service-section="orders@tenant_b"] [data-dead-letter]'));
     }
@@ -137,7 +137,7 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
             $this->services['orders']->sendCommandWithRouting('order.dispatch', ['orderId' => $orderId], metadata: ['tenant' => 'tenant_b', 'heldBy' => 'o-1']);
             $this->consumeTenantWork($this->services['orders']);
         }
-        $list = $this->refreshedView($client, '/dead-letters');
+        $list = $this->refreshedView($client, '/dead-letters?view=groups');
         $shipments->failing = false;
 
         $client->request('POST', '/dead-letters/actions', ['scope' => 'ids', 'replayPartition' => $list->filter('[data-held-partition][data-service="orders@tenant_b"][data-partition-key="o-1"] [data-held-replay]')->attr('value')]);
@@ -159,7 +159,7 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
         $this->failOrderOfTenant($this->services['orders'], 'tenant_b', 1);
 
         $hub = $this->refreshedView($client, '/services/orders');
-        $list = $client->request('GET', '/dead-letters');
+        $list = $client->request('GET', '/dead-letters?view=groups');
 
         self::assertSame(['tenant_a'], $hub->filter('[data-tenants] [data-tenant]:not([data-tenant-unadvertised])')->each(static fn (Crawler $tenant) => $tenant->attr('data-tenant')));
         self::assertStringContainsString('not advertised by the service', $hub->filter('[data-tenant="tenant_x"][data-tenant-unadvertised]')->text());
@@ -186,7 +186,7 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithTenants();
 
-        $list = $this->refreshedView($client, '/dead-letters');
+        $list = $this->refreshedView($client, '/dead-letters?view=groups');
         $traces = $client->request('GET', '/traces');
 
         self::assertCount(0, $list->filter('[data-service-section="billing"] [data-tenant]'));

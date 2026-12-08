@@ -22,7 +22,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(4, $crawler->filter('[data-dead-letter]'));
         $group = $crawler->filter('[data-group][data-service="orders"][data-message-name="order.place"]');
@@ -37,7 +37,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $boxes = $crawler->filter('[data-dead-letter] input[type="checkbox"]');
         self::assertCount(4, $boxes);
@@ -53,7 +53,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertSame('3', $crawler->filter('[data-service-total="orders"]')->text());
         self::assertSame('1', $crawler->filter('[data-service-total="invoices"]')->text());
@@ -67,7 +67,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertStringContainsString('dead letter not configured', $crawler->filter('[data-not-configured="billing"]')->text());
         self::assertCount(0, $crawler->filter('[data-service-total="billing"]'));
@@ -81,7 +81,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         $this->setUpPulseDatabase($client->getKernel());
         $this->serviceWithDeadLetters('quiet');
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(0, $crawler->filter('[data-not-configured]'));
         self::assertStringContainsString('No message has failed in quiet', $crawler->filter('[data-service-section="quiet"] [data-empty="nothing-yet"]')->text());
@@ -98,7 +98,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         $snapshot['deadLetters'] = ['total' => 0, 'groups' => [], 'recent' => []];
         $this->services['legacy'] = $this->serviceAnsweringWith('legacy', json_encode($snapshot));
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(0, $crawler->filter('[data-not-configured]'));
         self::assertCount(1, $crawler->filter('[data-service-section="legacy"] [data-empty]'));
@@ -108,7 +108,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $notice = $crawler->filter('[data-service-section="billing"] [data-enable-dead-letter]')->text();
         self::assertStringContainsString('withDeadLetter(true)', $notice);
@@ -121,7 +121,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters?service=invoices');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups&service=invoices');
 
         self::assertCount(1, $crawler->filter('[data-dead-letter]'));
         self::assertCount(1, $crawler->filter('[data-dead-letter][data-service="invoices"]'));
@@ -131,8 +131,8 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $byName = $this->freshView($client, '/dead-letters?messageName=order.cancel');
-        $byException = $this->freshView($client, '/dead-letters?exceptionClass=' . urlencode(RuntimeException::class));
+        $byName = $this->freshView($client, '/dead-letters?view=groups&messageName=order.cancel');
+        $byException = $this->freshView($client, '/dead-letters?view=groups&exceptionClass=' . urlencode(RuntimeException::class));
 
         self::assertCount(1, $byName->filter('[data-dead-letter]'));
         self::assertSame('order.cancel', $byName->filter('[data-dead-letter]')->attr('data-message-name'));
@@ -143,7 +143,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     public function test_an_exception_class_typed_as_its_short_name_filters_by_the_class_the_failed_messages_carry(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
         $client->request('GET', '/dead-letters?exceptionClass=runtimeexception');
 
@@ -156,7 +156,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters?exceptionClass=NoSuchException');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups&exceptionClass=NoSuchException');
 
         self::assertNotNull($crawler->filter('[data-filter-action-form] button[value="replay"]')->attr('disabled'));
         self::assertNotNull($crawler->filter('[data-filter-action-form] button[value="delete"]')->attr('disabled'));
@@ -166,8 +166,8 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $none = $this->freshView($client, '/dead-letters?failedFrom=2999-01-01T00:00:00');
-        $all = $this->freshView($client, '/dead-letters?failedFrom=2000-01-01T00:00:00&failedTo=2999-01-01T00:00:00');
+        $none = $this->freshView($client, '/dead-letters?view=groups&failedFrom=2999-01-01T00:00:00');
+        $all = $this->freshView($client, '/dead-letters?view=groups&failedFrom=2000-01-01T00:00:00&failedTo=2999-01-01T00:00:00');
 
         self::assertCount(0, $none->filter('[data-dead-letter]'));
         self::assertCount(4, $all->filter('[data-dead-letter]'));
@@ -177,7 +177,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertStringContainsString('latest 100', $crawler->filter('[data-list-note]')->text());
         self::assertStringContainsString('all stored failed messages', $crawler->filter('[data-list-note]')->text());
@@ -187,7 +187,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithOneFailureInTraceAndOneOutside('http://localhost:9411/zipkin/traces/{traceId}');
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $links = $crawler->filter('[data-dead-letter] a[data-external-trace]');
         self::assertCount(1, $links);
@@ -201,7 +201,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithOneFailureInTraceAndOneOutside(null);
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertCount(2, $crawler->filter('[data-dead-letter]'));
         self::assertCount(1, $crawler->filter('[data-dead-letter] a[data-view-trace]'));
@@ -212,7 +212,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $verdict = $crawler->filter('[data-verdict]');
         self::assertCount(1, $verdict);
@@ -231,7 +231,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         $this->setUpPulseDatabase($client->getKernel());
         $this->serviceWithDeadLetters('quiet');
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertSame('ok', $crawler->filter('[data-verdict]')->attr('data-verdict'));
         self::assertSame('No failed messages: dead letter storage is on in quiet.', trim($crawler->filter('[data-verdict-sentence]')->text()));
@@ -249,7 +249,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         $this->services['quiet'] = $this->serviceAnsweringWith('quiet', json_encode($quiet));
         $this->services['invoices'] = $this->serviceAnsweringWith('invoices', $this->invoicesSnapshot());
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertSame(['invoices', 'quiet'], $crawler->filter('[data-service-section]')->each(static fn (Crawler $section) => $section->attr('data-service-section')));
         $quiet = $crawler->filter('[data-service-section="quiet"]');
@@ -261,7 +261,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertSame(['order.place', 'order.cancel'], $crawler->filter('[data-service-section="orders"] [data-group]')->each(static fn (Crawler $group) => $group->attr('data-message-name')));
         $messages = $crawler->filter('[data-group][data-message-name="order.place"] details[data-group-messages]');
@@ -274,10 +274,10 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     public function test_the_messages_of_a_failure_open_once_the_list_is_narrowed_to_that_failure(): void
     {
         $client = $this->pulseWithFailures();
-        $list = $this->freshView($client, '/dead-letters');
+        $list = $this->freshView($client, '/dead-letters?view=groups');
         $failure = $list->filter('[data-group][data-message-name="order.place"]')->attr('data-failure');
 
-        $narrowed = $client->request('GET', '/dead-letters', ['service' => 'orders', 'failureId' => $failure]);
+        $narrowed = $client->request('GET', '/dead-letters?view=groups', ['service' => 'orders', 'failureId' => $failure]);
 
         self::assertNotNull($narrowed->filter('details[data-group-messages]')->attr('open'));
     }
@@ -286,7 +286,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $group = $crawler->filter('[data-group][data-message-name="order.place"]');
         $where = $group->filter('[data-failure-where] li')->each(static fn (Crawler $place) => $place->text());
@@ -301,7 +301,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $place = $crawler->filter('[data-group][data-message-name="order.place"]');
         $cancel = $crawler->filter('[data-group][data-message-name="order.cancel"]');
@@ -315,7 +315,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         $count = $crawler->filter('[data-group][data-message-name="order.place"] a[data-failure-count]');
         self::assertSame('2 messages', $count->text());
@@ -328,9 +328,9 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $unfiltered = $this->freshView($client, '/dead-letters');
-        $byName = $client->request('GET', '/dead-letters?messageName=order.cancel');
-        $byService = $client->request('GET', '/dead-letters?service=orders');
+        $unfiltered = $this->freshView($client, '/dead-letters?view=groups');
+        $byName = $client->request('GET', '/dead-letters?view=groups&messageName=order.cancel');
+        $byService = $client->request('GET', '/dead-letters?view=groups&service=orders');
 
         self::assertCount(0, $unfiltered->filter('[data-filter-form] details input[name="search"]'));
         self::assertCount(1, $unfiltered->filter('[data-filter-form] input[name="search"]'));
@@ -345,8 +345,8 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $unfiltered = $this->freshView($client, '/dead-letters');
-        $scoped = $client->request('GET', '/dead-letters?service=orders');
+        $unfiltered = $this->freshView($client, '/dead-letters?view=groups');
+        $scoped = $client->request('GET', '/dead-letters?view=groups&service=orders');
 
         self::assertCount(0, $unfiltered->filter('[data-service-tabs]'));
         self::assertSame(['Home', 'Failed messages'], $unfiltered->filter('[data-crumbs] li')->each(static fn (Crawler $crumb) => $crumb->text()));
@@ -358,7 +358,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         self::assertSame(['Select', 'Message', 'Failed at (UTC)'], $crawler->filter('[data-group][data-message-name="order.place"] th')->each(static fn (Crawler $header) => trim($header->text())));
     }
@@ -367,7 +367,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithFailures();
 
-        $crawler = $this->freshView($client, '/dead-letters');
+        $crawler = $this->freshView($client, '/dead-letters?view=groups');
 
         foreach (['dead-letter', 'failure', 'replay', 'delete'] as $term) {
             self::assertGreaterThan(0, $crawler->filter(sprintf('[data-concept="%s"]', $term))->count(), $term);
@@ -377,10 +377,10 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     public function test_the_filter_actions_name_how_many_stored_dead_letters_they_reach(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
-        $byName = $client->request('GET', '/dead-letters?messageName=order.place');
-        $byTime = $client->request('GET', '/dead-letters?messageName=order.place&failedFrom=2000-01-01T00:00:00');
+        $byName = $client->request('GET', '/dead-letters?view=groups&messageName=order.place');
+        $byTime = $client->request('GET', '/dead-letters?view=groups&messageName=order.place&failedFrom=2000-01-01T00:00:00');
 
         self::assertStringContainsString('the 2 stored failed messages matching this filter', $byName->filter('details[data-filter-actions] > summary')->text());
         self::assertSame('Delete 2 matching failed messages', trim($byName->filter('[data-filter-action-form] button[value="delete"]')->text()));
@@ -390,9 +390,9 @@ final class DeadLetterListTest extends ReleasingWebTestCase
     public function test_the_filter_actions_wait_for_a_condition_before_they_can_be_sent(): void
     {
         $client = $this->pulseWithFailures();
-        $this->freshView($client, '/dead-letters');
+        $this->freshView($client, '/dead-letters?view=groups');
 
-        $byService = $client->request('GET', '/dead-letters?service=orders');
+        $byService = $client->request('GET', '/dead-letters?view=groups&service=orders');
 
         self::assertNotNull($byService->filter('[data-filter-action-form] button[value="delete"]')->attr('disabled'));
         self::assertCount(1, $byService->filter('[data-filter-action-needs-condition]'));

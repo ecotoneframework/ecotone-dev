@@ -6,7 +6,10 @@ doctrine:
         # either here or in the DATABASE_URL env var (see .env file)
         #server_version: '16'
 
-        profiling_collect_backtrace: '%kernel.debug%'
+        # In debug mode Doctrine keeps every query it ran, with its backtrace, for a profiler this application does not
+        # have. A consumer runs for an hour and polls all the time, so that log grew by megabytes a second.
+        profiling: false
+        profiling_collect_backtrace: false
     orm:
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore

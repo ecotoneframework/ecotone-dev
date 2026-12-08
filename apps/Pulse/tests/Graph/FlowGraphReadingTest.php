@@ -37,7 +37,7 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
         $html = (string) $client->getResponse()->getContent();
         self::assertLessThan(strpos($html, 'data-diagram'), strpos($html, 'data-verdict='));
         self::assertCount(0, $crawler->filter('[data-problem]'));
-        self::assertStringContainsString('every command and query sent has a handler', $crawler->filter('[data-flow-checked]')->text());
+        self::assertCount(0, $crawler->filter('[data-flow-checked]'));
     }
 
     public function test_a_reading_guide_explains_the_shapes_and_arrows_with_concept_hints(): void

@@ -25,16 +25,26 @@ final readonly class InternalDatabase
      * @param Closure(Connection): T $work
      * @return T
      */
+    public function inTransactionHolding(string $subject, Closure $work): mixed
+    {
+        return $this->inTransaction(static function (Connection $connection) use ($subject, $work): mixed {
+            $connection->executeQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [$subject]);
+
+            return $work($connection);
+        });
+    }
+
+    /**
+     * @template T
+     * @param Closure(Connection): T $work
+     * @return T
+     */
     public function inTransaction(Closure $work): mixed
     {
         $connection = $this->connection();
         $startsTheTransaction = ! $connection->isTransactionActive();
         try {
-            return $connection->transactional(function (Connection $connection) use ($work): mixed {
-                $this->takeWriteLock($connection);
-
-                return $work($connection);
-            });
+            return $connection->transactional($work);
         } catch (Throwable $exception) {
             if ($startsTheTransaction && $connection->isTransactionActive()) {
                 $connection->close();
@@ -42,10 +52,5 @@ final readonly class InternalDatabase
 
             throw $exception;
         }
-    }
-
-    private function takeWriteLock(Connection $connection): void
-    {
-        $connection->executeStatement('UPDATE ' . InternalTables::SERVICE_RECORD . ' SET service = service WHERE 1 = 0');
     }
 }

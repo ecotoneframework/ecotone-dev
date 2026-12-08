@@ -64,7 +64,7 @@ side produce false failures.
 # application from a fixed directory. Each process gets its own databases, RabbitMQ virtual host, Redis database,
 # SQS region and temporary directory, so this is the one way to run suites at once.
 docker compose exec -T app composer tests:parallel
-# Fewer or more workers than the default (half the cores, at most 19)
+# Fewer or more workers than the default (three quarters of the cores, at most 19)
 docker compose exec -T app php bin/run-tests-in-parallel.php --processes=6
 ```
 

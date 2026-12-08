@@ -40,7 +40,7 @@ $suiteNames = array_map(
 $applicationSuites = array_values(array_intersect(SUITES_BOOTING_AN_APPLICATION_FROM_A_FIXED_DIRECTORY, $suiteNames));
 $mostWorkers = PROCESSES_THE_SERVICES_HAVE_ROOM_FOR - count($applicationSuites);
 $cores = (int) shell_exec('nproc 2>/dev/null') ?: 4;
-$workers = $processes ?? max(2, min($mostWorkers, intdiv($cores, 2)));
+$workers = $processes ?? max(2, min($mostWorkers, intdiv($cores * 3, 4)));
 if ($workers < 1 || $workers > $mostWorkers) {
     fwrite(STDERR, "--processes must be between 1 and {$mostWorkers}: there are " . PROCESSES_THE_SERVICES_HAVE_ROOM_FOR . ' SQS regions to give out, and ' . count($applicationSuites) . " of them go to the suites that keep one process each.\n");
     exit(2);

@@ -24,7 +24,6 @@ use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
-use ReflectionMethod;
 
 /**
  * Class FileSystemAnnotationRegistrationService

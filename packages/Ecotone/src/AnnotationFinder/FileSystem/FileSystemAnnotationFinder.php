@@ -88,6 +88,14 @@ class FileSystemAnnotationFinder implements AnnotationFinder
      * @var array<class-string, array<int, array{0: string, 1: bool, 2: string[]|null}>> name, is public, names of its #[Environment]
      */
     private static array $methodsOfLoadedClasses = [];
+    /**
+     * @var array<class-string, array<class-string, bool>> attribute class, then the class asked about
+     */
+    private static array $loadedClassesCarryingAnAttribute = [];
+    /**
+     * @var array<class-string, object[]> the attributes of every property of the class
+     */
+    private static array $propertyAttributesOfLoadedClasses = [];
     private bool $readsAttributesFromTheClassItself;
     private AnnotationResolver $annotationResolver;
     private IsAbstract $isAbstractAnnotation;
@@ -247,14 +255,9 @@ class FileSystemAnnotationFinder implements AnnotationFinder
 
         $this->cachedClassesWithAnnotatedProperties[$annotationClassName] = [];
         foreach ($this->registeredClasses as $class) {
-            $reflection = new ReflectionClass($class);
-            foreach ($reflection->getProperties() as $property) {
-                $propertyAnnotations = $this->annotationResolver->getAnnotationsForProperty($class, $property->getName());
-
-                foreach ($propertyAnnotations as $propertyAnnotation) {
-                    if ($propertyAnnotation instanceof $annotationClassName) {
-                        $this->cachedClassesWithAnnotatedProperties[$annotationClassName][] = $class;
-                    }
+            foreach ($this->propertyAttributesOf($class) as $propertyAnnotation) {
+                if ($propertyAnnotation instanceof $annotationClassName) {
+                    $this->cachedClassesWithAnnotatedProperties[$annotationClassName][] = $class;
                 }
             }
         }
@@ -264,13 +267,44 @@ class FileSystemAnnotationFinder implements AnnotationFinder
 
     private function hasAnnotation(string $className, string $annotationClassNameToFind): bool
     {
-        $annotationsForClass = $this->getAnnotationsForClass($className);
-        foreach ($annotationsForClass as $annotationForClass) {
+        if ($this->readsAttributesFromTheClassItself) {
+            return self::$loadedClassesCarryingAnAttribute[$annotationClassNameToFind][$className] ??= $this->carriesAttribute($className, $annotationClassNameToFind);
+        }
+
+        return $this->carriesAttribute($className, $annotationClassNameToFind);
+    }
+
+    private function carriesAttribute(string $className, string $annotationClassNameToFind): bool
+    {
+        foreach ($this->getCachedAnnotationsForClass($className) as $annotationForClass) {
             if (is_a($annotationForClass, $annotationClassNameToFind)) {
                 return true;
             }
         }
+
         return false;
+    }
+
+    /**
+     * @return object[] the attributes of every property of the class, one after another
+     */
+    private function propertyAttributesOf(string $className): array
+    {
+        if ($this->readsAttributesFromTheClassItself && isset(self::$propertyAttributesOfLoadedClasses[$className])) {
+            return self::$propertyAttributesOfLoadedClasses[$className];
+        }
+
+        $propertyAttributes = [];
+        foreach ((new ReflectionClass($className))->getProperties() as $property) {
+            foreach ($this->annotationResolver->getAnnotationsForProperty($className, $property->getName()) as $propertyAttribute) {
+                $propertyAttributes[] = $propertyAttribute;
+            }
+        }
+        if ($this->readsAttributesFromTheClassItself) {
+            self::$propertyAttributesOfLoadedClasses[$className] = $propertyAttributes;
+        }
+
+        return $propertyAttributes;
     }
 
     private function getAnnotationForClass(string $className, string $annotationClassNameToFind): ?object

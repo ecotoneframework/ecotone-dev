@@ -104,6 +104,7 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
             $this->drainsAQueue(),
             $this->streamsConsumed(),
             $this->handlersHandlingOneMessageAtATime(),
+            false,
         ]);
         $builder->registerPollingEndpoint(
             endpointId: $this->endpointId,

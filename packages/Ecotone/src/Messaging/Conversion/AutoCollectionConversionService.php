@@ -103,15 +103,26 @@ class AutoCollectionConversionService implements ConversionService
             return $this->converters[$this->convertersCache[$cacheKey]];
         }
 
+        $firstMatchingIndex = null;
         foreach ($this->converters as $index => $converter) {
-            if ($converter->matches($sourceType, $sourceMediaType, $targetType, $targetMediaType)) {
+            if (! $converter->matches($sourceType, $sourceMediaType, $targetType, $targetMediaType)) {
+                continue;
+            }
+            if ($converter instanceof CustomConverter && $converter->isDeclaredForSourceType($sourceType)) {
                 $this->convertersCache[$cacheKey] = $index;
+
                 return $converter;
             }
+            $firstMatchingIndex ??= $index;
         }
 
-        $this->convertersCache[$cacheKey] = false;
+        if ($firstMatchingIndex === null) {
+            $this->convertersCache[$cacheKey] = false;
 
-        return null;
+            return null;
+        }
+        $this->convertersCache[$cacheKey] = $firstMatchingIndex;
+
+        return $this->converters[$firstMatchingIndex];
     }
 }

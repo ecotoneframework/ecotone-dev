@@ -44,4 +44,9 @@ abstract class CustomConverter implements Converter
                 || ($targetType instanceof Type\UnionType && $targetType->containsType($this->targetType))
             );
     }
+
+    public function isDeclaredForSourceType(Type $sourceType): bool
+    {
+        return $sourceType->equals($this->sourceType);
+    }
 }

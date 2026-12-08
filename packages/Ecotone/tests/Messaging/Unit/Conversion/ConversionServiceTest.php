@@ -203,6 +203,40 @@ class ConversionServiceTest extends TestCase
         );
     }
 
+    #[DataProvider('generalAndSpecificConvertersInBothOrders')]
+    public function test_a_converter_declared_for_the_exact_source_type_wins_over_one_declared_for_a_type_it_implements(array $converters): void
+    {
+        $serializer = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: $converters,
+            containerOrAvailableServices: [],
+            enabledModules: [],
+        )->getGateway(SerializerGateway::class);
+
+        $this->assertSame('specific', $serializer->convertToPHP(new SomeStringableDataTwo('some-data'), MediaType::APPLICATION_X_PHP, 'string'));
+        $this->assertSame('general', $serializer->convertToPHP(new SomeStringableDataOne('some-data'), MediaType::APPLICATION_X_PHP, 'string'));
+    }
+
+    public static function generalAndSpecificConvertersInBothOrders(): iterable
+    {
+        $general = new class () {
+            #[Converter]
+            public static function convert(Stringable $value): string
+            {
+                return 'general';
+            }
+        };
+        $specific = new class () {
+            #[Converter]
+            public static function convert(SomeStringableDataTwo $value): string
+            {
+                return 'specific';
+            }
+        };
+
+        yield 'general registered first' => [[$general::class, $specific::class]];
+        yield 'specific registered first' => [[$specific::class, $general::class]];
+    }
+
     public static function provideConvertors(): iterable
     {
         $converterOne = new class () {

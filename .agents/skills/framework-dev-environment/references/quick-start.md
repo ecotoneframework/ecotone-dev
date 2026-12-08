@@ -39,7 +39,7 @@ first time it runs — the published `simplycodedsoftware/php:8.5.3` image doesn
 blocks until every database/broker dependency reports healthy, so there is nothing to wait for
 manually afterwards. `.env` is optional: it is only read if present (`env_file: required: false`),
 so nothing needs to be created for a fresh checkout; copy `.env.dist` to `.env` only if you want to
-override a default (e.g. turn Xdebug on).
+override a default (e.g. turn Xdebug on with `XDEBUG_MODE=debug`; it is `off` by default because it slows the suite down several times).
 
 The root `vendor/` is separate from each package's own `vendor/`, but it is never unused: Ecotone's
 annotation finder always loads the monorepo root `vendor/autoload.php`, so keep the root install in sync

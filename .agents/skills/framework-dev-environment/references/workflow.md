@@ -43,6 +43,12 @@ where CI, which has no extension, fails.
 `.env` is optional (`env_file: required: false` in `docker-compose.yml`), so a fresh checkout needs nothing
 created. Copy `.env.dist` to `.env` only to override a default, such as turning Xdebug on.
 
+Xdebug is loaded in the `app` and `app8_2` images but runs with `XDEBUG_MODE=off`, because in `debug` mode it makes
+every Ecotone bootstrap about three times slower even with no debugger attached. To debug, put `XDEBUG_MODE=debug`
+in `.env` and recreate the container (`docker compose up -d app`), or prefix one command:
+`docker compose exec -e XDEBUG_MODE=debug -T app vendor/bin/phpunit --no-coverage ...`. CI has no Xdebug at all:
+every `setup-php` step sets `coverage: none`, and the test workflows fail when the extension is loaded.
+
 **`git` is not available inside either container.** Anything that shells out to git — most importantly
 `php-cs-fixer` — has to run on the host.
 

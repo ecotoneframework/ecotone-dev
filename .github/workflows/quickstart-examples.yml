@@ -110,6 +110,10 @@ jobs:
           extensions: amqp, rdkafka
           coverage: none
 
+      - name: Refuse to run with Xdebug loaded, it makes the suite several times slower
+        run: |
+          php -r 'if (extension_loaded("xdebug")) { fwrite(STDERR, "Xdebug is loaded: keep coverage none on the setup-php step." . PHP_EOL); exit(1); }'
+
       - name: Install OpenSSH (For Kafka)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-client
 

@@ -5,6 +5,8 @@ doctrine:
       defined_connection:
         url: '%env(resolve:DATABASE_DSN)%'
         charset: UTF8
+        profiling: false
+        profiling_collect_backtrace: false
   orm:
     auto_generate_proxy_classes: "%kernel.debug%"
     entity_managers:

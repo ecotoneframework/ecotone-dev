@@ -65,6 +65,12 @@ class FileSystemAnnotationFinder implements AnnotationFinder
      * @var array<int, array{0: class-string, 1: string, 2: bool, 3: object[], 4: object[]}>|null
      */
     private ?array $methodsWithAnnotations = null;
+    /**
+     * A loaded class keeps the code it was loaded with, so the hash of its file is read once for the process.
+     *
+     * @var array<class-string, string>
+     */
+    private static array $fileContentHashesOfLoadedClasses = [];
     private AnnotationResolver $annotationResolver;
     private IsAbstract $isAbstractAnnotation;
 
@@ -568,8 +574,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
         $fileSha = '';
 
         foreach ($this->registeredClasses() as $class) {
-            $filePath = (new ReflectionClass($class))->getFileName();
-            $fileSha .= $class . ($filePath !== false && is_file($filePath) && is_readable($filePath) ? hash_file(self::FILE_CONTENT_HASH_ALGORITHM, $filePath) : '');
+            $fileSha .= $class . (self::$fileContentHashesOfLoadedClasses[$class] ??= self::fileContentHashOf($class));
         }
 
         $composerLockPath = rtrim($pathToRootCatalog, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'composer.lock';
@@ -582,6 +587,13 @@ class FileSystemAnnotationFinder implements AnnotationFinder
         $fileSha .= $enableTesting ? 'true' : 'false';
 
         return 'ecotone' . DIRECTORY_SEPARATOR . sha1($fileSha);
+    }
+
+    private static function fileContentHashOf(string $class): string
+    {
+        $filePath = (new ReflectionClass($class))->getFileName();
+
+        return $filePath !== false && is_file($filePath) && is_readable($filePath) ? hash_file(self::FILE_CONTENT_HASH_ALGORITHM, $filePath) : '';
     }
 
     /**

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Dbal\Conformance;
 
+use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
+use Ecotone\Api\Attribute\WithoutDeduplication;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\Duration;
@@ -120,6 +124,65 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
         self::assertSame(['coffee', 'tea', 'coffee'], $ecotone->sendQueryWithRouting('deduplication.orders'));
     }
 
+    #[DataProvider('implementations')]
+    public function test_a_deduplicated_handler_without_database_transaction_skips_a_message_it_already_handled(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+
+        $ecotone
+            ->sendCommandWithRouting('deduplication.refund', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => 'm-1'])
+            ->sendCommandWithRouting('deduplication.refund', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => 'm-1']);
+
+        self::assertSame(['coffee'], $ecotone->sendQueryWithRouting('deduplication.refunds'));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_an_asynchronous_handler_without_database_transaction_skips_a_message_it_already_handled(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+
+        $ecotone
+            ->sendCommandWithRouting('deduplication.pack', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => 'm-1'])
+            ->sendCommandWithRouting('deduplication.pack', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => 'm-1'])
+            ->run('deduplication.async');
+
+        self::assertSame(['coffee'], $ecotone->sendQueryWithRouting('deduplication.packed'));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_an_asynchronous_handler_without_deduplication_handles_a_message_every_time_it_arrives(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+
+        $ecotone
+            ->sendCommandWithRouting('deduplication.notify', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => 'm-1'])
+            ->sendCommandWithRouting('deduplication.notify', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => 'm-1'])
+            ->run('deduplication.async');
+
+        self::assertSame(['coffee', 'coffee'], $ecotone->sendQueryWithRouting('deduplication.notified'));
+    }
+
+    public function test_a_handler_both_deduplicated_and_without_deduplication_is_refused_at_bootstrap(): void
+    {
+        $handler = new class () {
+            #[Deduplicated]
+            #[WithoutDeduplication]
+            #[CommandHandler('deduplication.contradicting', endpointId: 'deduplication.contradicting.endpoint')]
+            public function handle(string $order): void
+            {
+            }
+        };
+
+        $this->expectExceptionMessage($handler::class . '::handle has both #[Deduplicated] and #[WithoutDeduplication], which contradict each other. Keep #[Deduplicated] to skip a message the handler already handled, or keep #[WithoutDeduplication] to handle every message that arrives.');
+
+        $this->bootstrapFlowTesting(
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: [$handler, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            extensionObjects: [DbalConfiguration::createWithDefaults()->withDeduplication(inMemory: true)],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
+    }
+
     private function bootstrap(string $implementation): FlowTestSupport
     {
         $handlers = new class () {
@@ -127,6 +190,9 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
             private array $invoices = [];
             private array $shipments = [];
             private array $failedOnce = [];
+            private array $refunds = [];
+            private array $packed = [];
+            private array $notified = [];
 
             #[Deduplicated]
             #[CommandHandler('deduplication.order', endpointId: 'deduplication.order.endpoint')]
@@ -155,6 +221,48 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
                 $this->shipments[] = $shipment;
             }
 
+            #[Deduplicated]
+            #[WithoutDatabaseTransaction]
+            #[CommandHandler('deduplication.refund', endpointId: 'deduplication.refund.endpoint')]
+            public function refund(string $order): void
+            {
+                $this->refunds[] = $order;
+            }
+
+            #[WithoutDatabaseTransaction]
+            #[Asynchronous('deduplication.async')]
+            #[CommandHandler('deduplication.pack', endpointId: 'deduplication.pack.endpoint')]
+            public function pack(string $order): void
+            {
+                $this->packed[] = $order;
+            }
+
+            #[WithoutDeduplication]
+            #[Asynchronous('deduplication.async')]
+            #[CommandHandler('deduplication.notify', endpointId: 'deduplication.notify.endpoint')]
+            public function notify(string $order): void
+            {
+                $this->notified[] = $order;
+            }
+
+            #[QueryHandler('deduplication.refunds')]
+            public function refunds(): array
+            {
+                return $this->refunds;
+            }
+
+            #[QueryHandler('deduplication.packed')]
+            public function packed(): array
+            {
+                return $this->packed;
+            }
+
+            #[QueryHandler('deduplication.notified')]
+            public function notified(): array
+            {
+                return $this->notified;
+            }
+
             #[QueryHandler('deduplication.orders')]
             public function orders(): array
             {
@@ -177,7 +285,7 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
         return $this->bootstrapFlowTesting(
             classesToResolve: [$handlers::class],
             containerOrAvailableServices: [$handlers, DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [DbalConfiguration::createWithDefaults()->withDeduplication(expirationTime:self::ONE_HOUR_IN_MILLISECONDS, inMemory:match($implementation) {
+            extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('deduplication.async'), DbalConfiguration::createWithDefaults()->withDeduplication(expirationTime:self::ONE_HOUR_IN_MILLISECONDS, inMemory:match($implementation) {
                 'in-memory' => true,'dbal' => false,
             })],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],

@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\AsynchronousEndpointAttribute;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ConsoleCommand;
+use Ecotone\Api\Attribute\WithoutDeduplication;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -22,6 +23,7 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\PollableChannel;
 use Ecotone\Messaging\Channel\ChannelConsumedOneMessageAtATime;
 use Ecotone\Messaging\Channel\ChannelInterceptorBuilder;
@@ -80,7 +82,6 @@ use Ecotone\Messaging\NullableMessageChannel;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\AtomicFile;
 use Ecotone\Messaging\Support\LicensingException;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Ecotone\Modelling\Config\DatabaseTransaction\ManagesOwnTransaction;
 use Ecotone\Modelling\Config\MessageBusChannel;
 use Exception;
@@ -499,7 +500,7 @@ final class MessagingSystemConfiguration implements Configuration
             $this->registerOnBehalfOf($this->getRegisteringModule(self::ASYNCHRONOUS_ENDPOINT, $targetEndpointId));
             $asynchronousMessageChannel = array_shift($asynchronousMessageChannels);
             if (! isset($this->channelBuilders[$asynchronousMessageChannel]) && ! isset($this->defaultChannelBuilders[$asynchronousMessageChannel])) {
-                throw ConfigurationException::create("Registered asynchronous endpoint `{$targetEndpointId}`, however channel configuration for `{$asynchronousMessageChannel}` was not provided. Register it with SimpleMessageChannelBuilder::createQueueChannel('{$asynchronousMessageChannel}') as a ServiceConfiguration extension object or from a #[ServiceContext] method.");
+                throw ConfigurationException::create("Registered asynchronous endpoint `{$targetEndpointId}`, however channel configuration for `{$asynchronousMessageChannel}` was not provided. Register it with SimpleMessageChannelBuilder::createQueueChannel('{$asynchronousMessageChannel}') from a #[ServiceContext] method, or in the extensionObjects: argument of EcotoneLite::bootstrap().");
             }
 
             $foundEndpoint = false;
@@ -556,6 +557,11 @@ final class MessagingSystemConfiguration implements Configuration
                     }
 
                     $contextAnnotations = [...$endpointAnnotations, ...($this->asynchronousExecutionAttributes[$targetEndpointId] ?? [])];
+                    foreach ([...$handlerInterface->getClassAnnotations(), ...$handlerInterface->getMethodAnnotations()] as $handlerAnnotation) {
+                        if ($handlerAnnotation instanceof WithoutDeduplication) {
+                            $contextAnnotations[] = $handlerAnnotation;
+                        }
+                    }
                     if ($hasDelayedRetry) {
                         $contextAnnotations[] = new AsynchronousRunningEndpoint($targetEndpointId);
                     }

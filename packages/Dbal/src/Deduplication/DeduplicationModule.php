@@ -7,6 +7,7 @@ use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
+use Ecotone\Api\Attribute\WithoutDeduplication;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -20,6 +21,7 @@ use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
 use Ecotone\Messaging\Config\Configuration;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\ConsoleCommandConfiguration;
 use Ecotone\Messaging\Config\ConsoleInvocationResolver;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
@@ -66,6 +68,15 @@ final class DeduplicationModule implements AnnotationModule
 
         $isDeduplicatedEnabled = $dbalConfiguration->deduplicatedEnabled;
         $hasDeduplicatedHandlers = ! empty($this->annotationFinder->findAnnotatedMethods(Deduplicated::class));
+        foreach ($this->annotationFinder->findAnnotatedMethods(Deduplicated::class) as $deduplicatedHandler) {
+            if ($deduplicatedHandler->hasMethodAnnotation(WithoutDeduplication::class) || $deduplicatedHandler->hasClassAnnotation(WithoutDeduplication::class)) {
+                throw ConfigurationException::create(sprintf(
+                    '%s::%s has both #[Deduplicated] and #[WithoutDeduplication], which contradict each other. Keep #[Deduplicated] to skip a message the handler already handled, or keep #[WithoutDeduplication] to handle every message that arrives.',
+                    $deduplicatedHandler->getClassName(),
+                    $deduplicatedHandler->getMethodName(),
+                ));
+            }
+        }
         $connectionFactory     = $dbalConfiguration->getDeduplicationConnectionReference();
 
         $pointcut = Deduplicated::class;
@@ -140,7 +151,7 @@ final class DeduplicationModule implements AnnotationModule
                     $interfaceToCallRegistry->getFor(DeduplicationInterceptor::class, 'removeExpiredMessages'),
                 )
                     ->withEndpointId('ecotone.deduplication.cleanup')
-                    ->withEndpointAnnotations([new AttributeDefinition(WithoutDatabaseTransaction::class)]),
+                    ->withEndpointAnnotations([new AttributeDefinition(WithoutDatabaseTransaction::class), new AttributeDefinition(WithoutDeduplication::class)]),
             );
         }
     }

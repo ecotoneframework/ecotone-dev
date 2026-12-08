@@ -31,7 +31,7 @@ parameters:
 	excludePaths:
 		- packages/Laravel/src/Config/PDO/Connection.php
 		- packages/Laravel/src/Config/PDO/SqlServerConnection.php
-		- packages/OpenTelemetry/src/Support/OTelTracer.php
+		- packages/OpenTelemetry/Api/OTelTracer.php
 		- Monorepo/SwooleApp/Symfony/server.php
 		- Monorepo/SwooleApp/Benchmark/*
 		- Monorepo/*/Symfony/var/*

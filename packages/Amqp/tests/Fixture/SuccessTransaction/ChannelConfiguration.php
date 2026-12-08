@@ -2,11 +2,11 @@
 
 namespace Test\Ecotone\Amqp\Fixture\SuccessTransaction;
 
-use Ecotone\Amqp\Configuration\AmqpConfiguration;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpConfiguration;
 use Ecotone\Api\Attribute\ServiceContext;
+use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
-use Ecotone\Messaging\Channel\PollableChannel\PollableChannelConfiguration;
 
 /**
  * licence Apache-2.0

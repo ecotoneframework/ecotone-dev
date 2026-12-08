@@ -8,6 +8,7 @@ use Doctrine\DBAL\Exception\ConnectionException;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\DatabaseTransactionLost;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Connection\DbalDestination;
@@ -18,7 +19,6 @@ use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Enqueue\EnqueueOutboundChannelAdapter;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Conversion\ConversionService;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Interop\Queue\Context;
 use Throwable;
 

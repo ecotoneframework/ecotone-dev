@@ -6,9 +6,9 @@ namespace Ecotone\Messaging\Handler\Gathering;
 
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Gateway\GatheredGroups;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Support\InvalidArgumentException;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 /**
  * licence Enterprise

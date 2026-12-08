@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Ecotone\OpenTelemetry\Support;
+namespace Ecotone\Api\OpenTelemetry;
 
 use OpenTelemetry\API\Signals;
 use OpenTelemetry\API\Trace\TracerProviderInterface;

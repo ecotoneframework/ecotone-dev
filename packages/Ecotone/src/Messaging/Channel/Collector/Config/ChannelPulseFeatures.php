@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\Collector\Config;
 
+use Ecotone\Api\ExtensionObject\GlobalPollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Messaging\Channel\HighThroughputPublishingChannelBuilder;
-use Ecotone\Messaging\Channel\PollableChannel\GlobalPollableChannelConfiguration;
-use Ecotone\Messaging\Channel\PollableChannel\PollableChannelConfiguration;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
 

@@ -4,6 +4,7 @@ namespace Ecotone\Amqp\Transaction;
 
 use AMQPChannel;
 use AMQPConnectionException;
+use Ecotone\Api\Amqp\AmqpTransaction;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;

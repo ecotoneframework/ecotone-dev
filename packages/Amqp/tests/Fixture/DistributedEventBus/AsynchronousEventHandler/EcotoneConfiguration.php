@@ -6,8 +6,8 @@ namespace Test\Ecotone\Amqp\Fixture\DistributedEventBus\AsynchronousEventHandler
 
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
 use Ecotone\Api\Attribute\ServiceContext;
+use Ecotone\Api\ExtensionObject\GlobalPollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
-use Ecotone\Messaging\Channel\PollableChannel\GlobalPollableChannelConfiguration;
 
 /**
  * licence Apache-2.0

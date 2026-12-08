@@ -11,7 +11,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\OpenTelemetry\OpenTelemetryConfiguration;
-use Ecotone\OpenTelemetry\Support\OTelTracer;
+use Ecotone\Api\OpenTelemetry\OTelTracer;
 use InvalidArgumentException;
 use Monolog\Handler\StreamHandler;
 use Monolog\Logger;

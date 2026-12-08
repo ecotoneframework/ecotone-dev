@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Amqp\Transaction;
 
-use Ecotone\Amqp\Configuration\AmqpConfiguration;
+use Ecotone\Api\Amqp\AmqpConfiguration;
 use Ecotone\Api\Amqp\AmqpConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;

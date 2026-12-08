@@ -8,6 +8,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\DocumentStore;
+use Ecotone\Api\Messaging\InMemoryDocumentStore;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DocumentStoreTableManager;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -24,7 +25,6 @@ use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\HeaderBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\PayloadBuilder;
 use Ecotone\Messaging\Store\Document\DocumentStoreMessageChannel;
-use Ecotone\Messaging\Store\Document\InMemoryDocumentStore;
 
 #[ModuleAnnotation]
 /**

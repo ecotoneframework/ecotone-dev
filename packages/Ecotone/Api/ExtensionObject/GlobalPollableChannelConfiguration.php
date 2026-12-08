@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-namespace Ecotone\Messaging\Channel\PollableChannel;
+namespace Ecotone\Api\ExtensionObject;
 
-use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Messaging\Handler\Recoverability\RetryTemplate;
 
 /**
@@ -24,9 +23,9 @@ final class GlobalPollableChannelConfiguration
         return new self(self::defaultRetry());
     }
 
-    public static function create(RetryTemplate $retryTemplate): self
+    public static function create(RetryTemplateBuilder $retryTemplate): self
     {
-        return new self($retryTemplate);
+        return new self($retryTemplate->build());
     }
 
     public static function neverRetry(): self

@@ -1,14 +1,15 @@
 <?php
 
-namespace Ecotone\Messaging\Support;
+namespace Ecotone\Api\Messaging;
 
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
-use Ecotone\Api\Messaging\Message;
-use Ecotone\Api\Messaging\MessageChannel;
-use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\MessageHeaderDoesNotExistsException;
 use Ecotone\Messaging\MessagingException;
+use Ecotone\Messaging\Support\Assert;
+use Ecotone\Messaging\Support\GenericMessage;
+use Ecotone\Messaging\Support\HeaderAccessor;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
 
 /**

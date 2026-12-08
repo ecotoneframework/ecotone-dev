@@ -5,9 +5,10 @@ namespace Ecotone\Amqp\Transaction;
 use function array_map;
 
 use Ecotone\Amqp\AmqpReconnectableConnectionFactory;
-use Ecotone\Amqp\Configuration\AmqpConfiguration;
 use Ecotone\AnnotationFinder\AnnotationFinder;
+use Ecotone\Api\Amqp\AmqpConfiguration;
 use Ecotone\Api\Amqp\AmqpConnectionReference;
+use Ecotone\Api\Amqp\AmqpTransaction;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ModuleAnnotation;

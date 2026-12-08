@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-namespace Ecotone\Redis\Configuration;
+namespace Ecotone\Api\Redis;
 
-use Ecotone\Api\Redis\RedisConnectionReference;
 use Ecotone\Enqueue\EnqueueMessageConsumerConfiguration;
 use Ecotone\Redis\RedisInboundChannelAdapterBuilder;
 

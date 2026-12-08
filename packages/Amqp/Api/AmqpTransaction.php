@@ -1,9 +1,8 @@
 <?php
 
-namespace Ecotone\Amqp\Transaction;
+namespace Ecotone\Api\Amqp;
 
 use Attribute;
-use Ecotone\Api\Amqp\AmqpConnectionReference;
 
 #[Attribute]
 /**

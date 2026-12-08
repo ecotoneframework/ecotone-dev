@@ -11,6 +11,7 @@ use Doctrine\DBAL\Types\Types;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
@@ -18,7 +19,6 @@ use Ecotone\Dbal\Database\MissingTableFailure;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Recoverability\RetryRunner;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Interop\Queue\ConnectionFactory;
 use Interop\Queue\Exception\Exception;
 

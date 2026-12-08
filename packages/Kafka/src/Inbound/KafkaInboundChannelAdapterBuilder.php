@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Ecotone\Kafka\Inbound;
 
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
+use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Kafka\KafkaHeader;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Kafka\Configuration\KafkaAdmin;
-use Ecotone\Kafka\Configuration\KafkaConsumerConfiguration;
 use Ecotone\Messaging\Channel\Coroutine\CoroutineMessageChannelOpenSwooleSleep;
 use Ecotone\Messaging\Channel\Coroutine\CoroutineMessageChannelSwooleSleep;
 use Ecotone\Messaging\Config\Container\DefinedObject;
@@ -22,7 +23,6 @@ use Ecotone\Messaging\Handler\Gateway\NullEntrypointGateway;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 /**
  * licence Enterprise

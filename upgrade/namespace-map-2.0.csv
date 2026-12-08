@@ -64,7 +64,6 @@ Ecotone\Modelling\Attribute\Identifier,Ecotone\Api\Attribute\Identifier
 Ecotone\Modelling\Attribute\IgnorePayload,Ecotone\Api\Attribute\IgnorePayload
 Ecotone\Modelling\Attribute\InstantRetry,Ecotone\Api\Attribute\InstantRetry
 Ecotone\Modelling\Attribute\NamedEvent,Ecotone\Api\Attribute\NamedEvent
-Ecotone\Modelling\Attribute\NotUniqueHandler,Ecotone\Api\Attribute\NotUniqueHandler
 Ecotone\Modelling\Attribute\QueryHandler,Ecotone\Api\Attribute\QueryHandler
 Ecotone\Modelling\Attribute\RelatedAggregate,Ecotone\Api\Attribute\RelatedAggregate
 Ecotone\Modelling\Attribute\Repository,Ecotone\Api\Attribute\Repository
@@ -237,3 +236,16 @@ Ecotone\Sqs\Connection\SqsConnectionFactory,Ecotone\Api\Sqs\SqsConnectionFactory
 Ecotone\Redis\Connection\RedisConnectionFactory,Ecotone\Api\Redis\RedisConnectionFactory
 Ecotone\Amqp\Connection\AmqpLibConnectionFactory,Ecotone\Api\Amqp\AmqpLibConnectionFactory
 Ecotone\Amqp\Connection\AmqpExtConnectionFactory,Ecotone\Api\Amqp\AmqpExtConnectionFactory
+Ecotone\Messaging\Endpoint\PollingConsumer\RejectMessageException,Ecotone\Api\Messaging\RejectMessageException
+Ecotone\Amqp\Configuration\AmqpConfiguration,Ecotone\Api\Amqp\AmqpConfiguration
+Ecotone\Amqp\Configuration\AmqpMessageConsumerConfiguration,Ecotone\Api\Amqp\AmqpMessageConsumerConfiguration
+Ecotone\Amqp\Transaction\AmqpTransaction,Ecotone\Api\Amqp\AmqpTransaction
+Ecotone\Kafka\Configuration\KafkaConsumerConfiguration,Ecotone\Api\Kafka\KafkaConsumerConfiguration
+Ecotone\Redis\Configuration\RedisMessageConsumerConfiguration,Ecotone\Api\Redis\RedisMessageConsumerConfiguration
+Ecotone\Sqs\Configuration\SqsMessageConsumerConfiguration,Ecotone\Api\Sqs\SqsMessageConsumerConfiguration
+Ecotone\OpenTelemetry\Support\OTelTracer,Ecotone\Api\OpenTelemetry\OTelTracer
+Ecotone\Messaging\Channel\PollableChannel\GlobalPollableChannelConfiguration,Ecotone\Api\ExtensionObject\GlobalPollableChannelConfiguration
+Ecotone\Messaging\Channel\PollableChannel\PollableChannelConfiguration,Ecotone\Api\ExtensionObject\PollableChannelConfiguration
+Ecotone\Modelling\BaseEventSourcingConfiguration,Ecotone\Api\ExtensionObject\BaseEventSourcingConfiguration
+Ecotone\Messaging\Store\Document\InMemoryDocumentStore,Ecotone\Api\Messaging\InMemoryDocumentStore
+Ecotone\Messaging\Support\MessageBuilder,Ecotone\Api\Messaging\MessageBuilder

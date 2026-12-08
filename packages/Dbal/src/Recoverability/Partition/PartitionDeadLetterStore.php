@@ -6,9 +6,9 @@ namespace Ecotone\Dbal\Recoverability\Partition;
 
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterStore;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 /**
  * licence Enterprise

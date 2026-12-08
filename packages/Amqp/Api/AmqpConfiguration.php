@@ -1,8 +1,6 @@
 <?php
 
-namespace Ecotone\Amqp\Configuration;
-
-use Ecotone\Api\Amqp\AmqpConnectionReference;
+namespace Ecotone\Api\Amqp;
 
 /**
  * licence Apache-2.0

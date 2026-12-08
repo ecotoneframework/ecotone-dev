@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Gathering;
 
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Conversion\ConversionService;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 /**
  * licence Enterprise

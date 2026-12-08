@@ -2,6 +2,7 @@
 
 namespace Ecotone\Dbal\DocumentStore;
 
+use Ecotone\Api\Messaging\InMemoryDocumentStore;
 use Ecotone\Dbal\Database\DocumentStoreTableManager;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Enqueue\CachedConnectionFactory;
@@ -15,7 +16,6 @@ use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\ParameterConverterBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
-use Ecotone\Messaging\Store\Document\InMemoryDocumentStore;
 
 /**
  * licence Apache-2.0

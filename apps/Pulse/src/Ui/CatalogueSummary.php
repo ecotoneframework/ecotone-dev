@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Ui;
 
 use App\DeadLetter\DeadLetterFilter;
-use App\Graph\CatalogueEntities;
 use App\DeadLetter\DeadLetterOverview;
+use App\Graph\CatalogueEntities;
 use App\Snapshot\ServiceSnapshot;
 use App\Trace\FlowTypeOverview;
 

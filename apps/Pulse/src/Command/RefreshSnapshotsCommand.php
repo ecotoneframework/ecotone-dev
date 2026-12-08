@@ -6,9 +6,9 @@ namespace App\Command;
 
 use App\Health\Heartbeats;
 use App\Settings\PulseSettings;
-use App\Storage\InternalDatabaseDriver;
 use App\Snapshot\RequestResult;
 use App\Snapshot\Snapshots;
+use App\Storage\InternalDatabaseDriver;
 use DateTimeImmutable;
 use Doctrine\DBAL\Exception\DriverException;
 use Psr\Log\LoggerInterface;

@@ -369,7 +369,7 @@ final class CollectingConcurrencyTest extends TestCase
         );
         $interleaving->betweenConsumers = static function () use ($second, $key, $cleanup, $discardId): void {
             if ($cleanup) {
-                $second->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+                $second->getGateway(GatheredGroups::class)->removeExpiredGroups();
             } else {
                 $second->getGateway(GatheredGroups::class)->discard($discardId);
             }

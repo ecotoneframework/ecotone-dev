@@ -546,10 +546,10 @@ final class GatheringConformanceTest extends TestCase
         $groupId = array_values(array_diff(array_column($groups, 'groupId'), array_column($before, 'groupId')))[0];
         $ecotone->run('summaries');
         $ecotone->advanceTimeBy(new Duration(days: 1));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         self::assertContains($groupId, array_column($ecotone->getGateway(GatheredGroups::class)->listClosedGroups('timeout.summary.handler'), 'groupId'));
         $ecotone->advanceTimeBy(new Duration(days: 1));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         self::assertNotContains($groupId, array_column($ecotone->getGateway(GatheredGroups::class)->listClosedGroups('timeout.summary.handler'), 'groupId'));
     }
 
@@ -608,7 +608,7 @@ final class GatheringConformanceTest extends TestCase
         self::assertCount(1, $handler->gathered);
         self::assertSame([1, 2], $handler->gathered[0]->missingPartNumbers);
         $ecotone->advanceTimeBy(new Duration(days: 7));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         $ecotone->run('workers');
 
         $this->expectException(RuntimeException::class);
@@ -1144,7 +1144,7 @@ final class GatheringConformanceTest extends TestCase
         $ecotone->run('summaries');
         self::assertCount(1, $handler->gathered);
         $ecotone->advanceTimeBy(new Duration(days: 7));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         $ecotone->advanceTimeBy(new Duration(days: 23));
         $ecotone->run('summaries');
 

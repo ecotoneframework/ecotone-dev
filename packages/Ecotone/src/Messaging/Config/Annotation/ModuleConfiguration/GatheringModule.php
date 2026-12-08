@@ -316,8 +316,8 @@ final class GatheringModule extends NoExternalConfigurationModule
             $messagingConfiguration->registerServiceDefinition(GatheredGroupStore::class, new Reference($store->serviceReference));
             $messagingConfiguration->registerServiceDefinition(GatheredGroups::class, new Definition(GatheredGroupOperations::class, [new Reference(GatheredGroupStore::class), new Reference(EcotoneClockInterface::class), $configuration->retention->inMilliseconds(), new Reference(ChannelResolver::class), new Reference(MessageBuilder::class), $this->gatheredEndpointIds, array_values(array_unique($this->collectedEndpointIds))]));
             $messagingConfiguration
-                ->registerMessageHandler(MessageProcessorActivatorBuilder::createForMethod(GatheredGroups::class, 'cleanupClosedGroups')->withInputChannelName('ecotone.gathering.cleanup'))
-                ->registerConsoleCommand(ConsoleCommandConfiguration::create(channelName: 'ecotone.gathering.cleanup', name: 'ecotone:gathering:remove-expired-groups', parameterNames: [], description: 'Removes closed gathering groups after their retention period'));
+                ->registerMessageHandler(MessageProcessorActivatorBuilder::createForMethod(GatheredGroups::class, 'removeExpiredGroups')->withInputChannelName('ecotone.gathering.remove_expired_groups'))
+                ->registerConsoleCommand(ConsoleCommandConfiguration::create(channelName: 'ecotone.gathering.remove_expired_groups', name: 'ecotone:gathering:remove-expired-groups', parameterNames: [], description: 'Removes gathering groups whose retention expired'));
             $this->registerConsoleCommands($messagingConfiguration, $interfaceToCallRegistry);
         }
     }

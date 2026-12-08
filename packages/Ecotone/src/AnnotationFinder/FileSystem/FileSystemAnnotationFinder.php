@@ -10,6 +10,7 @@ use Ecotone\AnnotationFinder\AnnotatedDefinition;
 use Ecotone\AnnotationFinder\AnnotatedMethod;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\AnnotationFinder\AnnotationResolver;
+use Ecotone\AnnotationFinder\AnnotationResolver\AttributeResolver;
 use Ecotone\AnnotationFinder\ConfigurationException;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Environment;
@@ -71,6 +72,23 @@ class FileSystemAnnotationFinder implements AnnotationFinder
      * @var array<class-string, string>
      */
     private static array $fileContentHashesOfLoadedClasses = [];
+    /**
+     * The attributes and the methods of a loaded class do not change while the process lives, so they are read
+     * once and not again by every messaging system the process builds. Only what AttributeResolver reads from the
+     * class itself is kept: another resolver may answer differently from one finder to the next.
+     *
+     * @var array<class-string, object[]>
+     */
+    private static array $classAttributesOfLoadedClasses = [];
+    /**
+     * @var array<class-string, array<string, object[]>>
+     */
+    private static array $methodAttributesOfLoadedClasses = [];
+    /**
+     * @var array<class-string, array<int, array{0: string, 1: bool, 2: string[]|null}>> name, is public, names of its #[Environment]
+     */
+    private static array $methodsOfLoadedClasses = [];
+    private bool $readsAttributesFromTheClassItself;
     private AnnotationResolver $annotationResolver;
     private IsAbstract $isAbstractAnnotation;
 
@@ -86,6 +104,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
         bool                    $isRunningForTesting = false
     ) {
         $this->annotationResolver = $annotationResolver;
+        $this->readsAttributesFromTheClassItself = $annotationResolver::class === AttributeResolver::class;
         $this->isAbstractAnnotation = new IsAbstract();
         $this->init($rootProjectDir, array_unique($namespaces), $catalogToLoad, $autoloadNamespaceParser, $systemClassesToRegister, $userClassesToRegister, $isRunningForTesting);
 
@@ -113,15 +132,17 @@ class FileSystemAnnotationFinder implements AnnotationFinder
             }
             $isClassBanned = $classEnvironment !== null && ! in_array($environmentName, $classEnvironment->names);
 
-            foreach ((new ReflectionClass($className))->getMethods(ReflectionMethod::IS_PUBLIC) as $reflectionMethod) {
-                $methodEnvironments = $reflectionMethod->getAttributes(Environment::class, ReflectionAttribute::IS_INSTANCEOF);
+            foreach ($this->methodsOf($className) as [$methodName, $isPublic, $methodEnvironmentNames]) {
+                if (! $isPublic) {
+                    continue;
+                }
 
-                if ($methodEnvironments !== []) {
-                    if (! in_array($environmentName, $methodEnvironments[0]->newInstance()->names)) {
-                        $this->bannedEnvironmentClassMethods[$className][$reflectionMethod->getName()] = true;
+                if ($methodEnvironmentNames !== null) {
+                    if (! in_array($environmentName, $methodEnvironmentNames)) {
+                        $this->bannedEnvironmentClassMethods[$className][$methodName] = true;
                     }
                 } elseif ($isClassBanned) {
-                    $this->bannedEnvironmentClassMethods[$className][$reflectionMethod->getName()] = true;
+                    $this->bannedEnvironmentClassMethods[$className][$methodName] = true;
                 }
             }
         }
@@ -293,7 +314,9 @@ class FileSystemAnnotationFinder implements AnnotationFinder
             return $this->cachedClassAnnotations[$className];
         }
 
-        $classAnnotations = $this->annotationResolver->getAnnotationsForClass($className);
+        $classAnnotations = $this->readsAttributesFromTheClassItself
+            ? self::$classAttributesOfLoadedClasses[$className] ??= $this->annotationResolver->getAnnotationsForClass($className)
+            : $this->annotationResolver->getAnnotationsForClass($className);
         $this->cachedClassAnnotations[$className] = $classAnnotations;
 
         return $classAnnotations;
@@ -308,7 +331,9 @@ class FileSystemAnnotationFinder implements AnnotationFinder
             return $this->cachedMethodAnnotations[$className . $methodName];
         }
 
-        $annotations = $this->annotationResolver->getAnnotationsForMethod($className, $methodName);
+        $annotations = $this->readsAttributesFromTheClassItself
+            ? self::$methodAttributesOfLoadedClasses[$className][$methodName] ??= $this->annotationResolver->getAnnotationsForMethod($className, $methodName)
+            : $this->annotationResolver->getAnnotationsForMethod($className, $methodName);
         $this->cachedMethodAnnotations[$className . $methodName] = $annotations;
 
         return $annotations;
@@ -386,20 +411,37 @@ class FileSystemAnnotationFinder implements AnnotationFinder
                 continue;
             }
 
-            foreach ((new ReflectionClass($className))->getMethods() as $reflectionMethod) {
-                $method = $reflectionMethod->getName();
+            foreach ($this->methodsOf($className) as [$method, $isPublic]) {
                 if ($this->isMethodBannedFromCurrentEnvironment($className, $method)) {
                     continue;
                 }
 
                 $methodAnnotations = $this->getCachedMethodAnnotations($className, $method);
                 if ($methodAnnotations !== []) {
-                    $this->methodsWithAnnotations[] = [$className, $method, $reflectionMethod->isPublic(), $classAnnotations, $methodAnnotations];
+                    $this->methodsWithAnnotations[] = [$className, $method, $isPublic, $classAnnotations, $methodAnnotations];
                 }
             }
         }
 
         return $this->methodsWithAnnotations;
+    }
+
+    /**
+     * @return array<int, array{0: string, 1: bool, 2: string[]|null}> name, is public, names of its #[Environment]
+     */
+    private function methodsOf(string $className): array
+    {
+        if (isset(self::$methodsOfLoadedClasses[$className])) {
+            return self::$methodsOfLoadedClasses[$className];
+        }
+
+        $methods = [];
+        foreach ((new ReflectionClass($className))->getMethods() as $reflectionMethod) {
+            $methodEnvironments = $reflectionMethod->isPublic() ? $reflectionMethod->getAttributes(Environment::class, ReflectionAttribute::IS_INSTANCEOF) : [];
+            $methods[] = [$reflectionMethod->getName(), $reflectionMethod->isPublic(), $methodEnvironments !== [] ? $methodEnvironments[0]->newInstance()->names : null];
+        }
+
+        return self::$methodsOfLoadedClasses[$className] = $methods;
     }
 
     private function isMethodBannedFromCurrentEnvironment(string $className, string $methodName): bool

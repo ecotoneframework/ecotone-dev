@@ -212,8 +212,8 @@ class ConversionServiceTest extends TestCase
             enabledModules: [],
         )->getGateway(SerializerGateway::class);
 
-        $this->assertSame('specific', $serializer->convertToPHP(new SomeStringableDataTwo('some-data'), MediaType::APPLICATION_X_PHP, 'string'));
-        $this->assertSame('general', $serializer->convertToPHP(new SomeStringableDataOne('some-data'), MediaType::APPLICATION_X_PHP, 'string'));
+        $this->assertSame('specific', $serializer->convertToPHP(data: new SomeStringableDataTwo('some-data'), sourceMediaType: MediaType::APPLICATION_X_PHP, targetType: 'string'));
+        $this->assertSame('general', $serializer->convertToPHP(data: new SomeStringableDataOne('some-data'), sourceMediaType: MediaType::APPLICATION_X_PHP, targetType: 'string'));
     }
 
     public static function generalAndSpecificConvertersInBothOrders(): iterable

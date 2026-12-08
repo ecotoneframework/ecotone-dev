@@ -8,6 +8,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\ContentType;
 use Ecotone\Api\Attribute\Delayed;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Priority;
 use Ecotone\Api\Attribute\TimeToLive;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -60,6 +61,32 @@ final class DeliveryAttributesAgainstMetadataTest extends TestCase
         $this->assertSame('application/json', $headers[MessageHeaders::CONTENT_TYPE]);
     }
 
+    public function test_metadata_published_with_an_event_wins_over_the_attributes_of_its_handler(): void
+    {
+        $headers = $this->bootstrap()
+            ->publishEventWithRouting('order.placed', '{}', metadata: [
+                MessageHeaders::DELIVERY_DELAY => 7,
+                MessageHeaders::TIME_TO_LIVE => 8,
+                MessageHeaders::PRIORITY => 9,
+            ])
+            ->popRecordedMessagesFrom('async')[0]->getHeaders()->headers();
+
+        $this->assertSame(7, $headers[MessageHeaders::DELIVERY_DELAY]);
+        $this->assertSame(8, $headers[MessageHeaders::TIME_TO_LIVE]);
+        $this->assertSame(9, $headers[MessageHeaders::PRIORITY]);
+    }
+
+    public function test_the_attributes_of_an_event_handler_apply_when_metadata_carries_no_value(): void
+    {
+        $headers = $this->bootstrap()
+            ->publishEventWithRouting('order.placed', '{}')
+            ->popRecordedMessagesFrom('async')[0]->getHeaders()->headers();
+
+        $this->assertSame(1000, $headers[MessageHeaders::DELIVERY_DELAY]);
+        $this->assertSame(2000, $headers[MessageHeaders::TIME_TO_LIVE]);
+        $this->assertSame(3, $headers[MessageHeaders::PRIORITY]);
+    }
+
     private function headersOfMessageSentTo(string $routingKey, array $metadata): array
     {
         return $this->bootstrap()
@@ -76,6 +103,15 @@ final class DeliveryAttributesAgainstMetadataTest extends TestCase
             #[Asynchronous('async')]
             #[CommandHandler('handle', endpointId: 'handle.endpoint')]
             public function handle(): void
+            {
+            }
+
+            #[Delayed(1000)]
+            #[TimeToLive(2000)]
+            #[Priority(3)]
+            #[Asynchronous('async')]
+            #[EventHandler('order.placed', endpointId: 'whenOrderPlaced.endpoint')]
+            public function whenOrderPlaced(): void
             {
             }
 

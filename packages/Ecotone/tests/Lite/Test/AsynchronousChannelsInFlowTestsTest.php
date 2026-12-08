@@ -93,7 +93,7 @@ final class AsynchronousChannelsInFlowTestsTest extends TestCase
         $handler = $this->notificationHandler();
 
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage('Registered asynchronous endpoint `notifyAboutOrder`, however channel configuration for `notifications` was not provided.');
+        $this->expectExceptionMessage("Registered asynchronous endpoint `notifyAboutOrder`, however channel configuration for `notifications` was not provided. Register it with SimpleMessageChannelBuilder::createQueueChannel('notifications') from a #[ServiceContext] method, or in the extensionObjects: argument of EcotoneLite::bootstrap().");
 
         EcotoneLite::bootstrap(
             [],

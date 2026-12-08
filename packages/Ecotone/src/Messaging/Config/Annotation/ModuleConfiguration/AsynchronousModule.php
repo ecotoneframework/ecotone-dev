@@ -152,7 +152,7 @@ final class AsynchronousModule implements AnnotationModule
         $channelBuilders = ExtensionObjectResolver::resolve(MessageChannelBuilder::class, $extensionObjects);
         foreach ($endpointChannels as $endpointChannel => $asyncChannels) {
             if (isset($this->asyncHandlers[$endpointChannel])) {
-                DeliveryAttributesOnChannels::refuseUnsupported($interfaceToCallRegistry->getFor(...$this->asyncHandlers[$endpointChannel]), $endpointChannel, $asyncChannels, $channelBuilders);
+                DeliveryAttributesOnChannels::refuseUnsupported(handler: $interfaceToCallRegistry->getFor(...$this->asyncHandlers[$endpointChannel]), endpointId: $endpointChannel, channelNames: $asyncChannels, channelBuilders: $channelBuilders);
             }
             $messagingConfiguration->registerAsynchronousEndpoint($asyncChannels, $endpointChannel);
             $this->registerDefaultPollingMetadata($bootstrapConfiguration, $asyncChannels, $pollingMetadata, $polingChannelBuilders, $messagingConfiguration);

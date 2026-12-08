@@ -20,12 +20,12 @@ use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionStateGateway;
-use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\EventSourcing\Database\MissingEventStreamTable;
 use Ecotone\EventSourcing\Database\ProjectionStateTableManager;
 use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagIndex;
+use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\Projecting\AggregateIdPartitionProvider;
 use Ecotone\EventSourcing\Projecting\DbalTagPartitionProvider;
 use Ecotone\EventSourcing\Projecting\PartitionState\DbalProjectionStateStorage;
@@ -51,6 +51,9 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\HeaderBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Projecting\Config\StreamFilterRegistryModule;
+use Ecotone\Projecting\InMemory\InMemoryEventStoreStreamSource;
+use Ecotone\Projecting\InMemory\InMemoryProjectionStateStorage;
+use Ecotone\Projecting\InMemory\InMemoryTagPartitionProvider;
 use Ecotone\Projecting\PartitionProviderReference;
 use Ecotone\Projecting\ProjectionRegistry;
 use Ecotone\Projecting\ProjectionStateHandler;
@@ -316,8 +319,29 @@ final class EventSourcingProjectingModule implements AnnotationModule
             );
         }
 
+        if ($eventSourcingConfiguration->isInMemory()) {
+            $messagingConfiguration->registerServiceDefinition(
+                InMemoryEventStoreStreamSource::class,
+                new Definition(InMemoryEventStoreStreamSource::class, [
+                    new Reference(InMemoryEventStore::class),
+                    null,
+                    null,
+                    null,
+                    [],
+                    $this->tagPartitionedProjectionNames,
+                ])
+            );
+            $messagingConfiguration->registerServiceDefinition(
+                InMemoryTagPartitionProvider::class,
+                new Definition(InMemoryTagPartitionProvider::class, [
+                    new Reference(InMemoryEventStore::class),
+                    $this->tagPartitionedProjectionNames,
+                ])
+            );
+        }
+
         if (! $eventSourcingConfiguration->isInMemory()) {
-            $this->registerGlobalStreamSource($messagingConfiguration);
+            $this->registerGlobalStreamSource($messagingConfiguration, $eventSourcingConfiguration);
             $this->registerAggregateStreamSource($messagingConfiguration);
             $this->registerDbalProjectionStateStorage($messagingConfiguration);
         }
@@ -341,7 +365,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
         );
     }
 
-    private function registerGlobalStreamSource(Configuration $messagingConfiguration): void
+    private function registerGlobalStreamSource(Configuration $messagingConfiguration, EventSourcingConfiguration $eventSourcingConfiguration): void
     {
         if ($this->globalStreamProjectionNames === []) {
             return;
@@ -356,8 +380,8 @@ final class EventSourcingProjectingModule implements AnnotationModule
                 new Reference(StreamFilterRegistry::class),
                 new Reference(MissingEventStreamTable::class),
                 $this->globalStreamProjectionNames,
-                5_000,
-                Duration::seconds(60)->getDefinition(),
+                $eventSourcingConfiguration->getGapTrackingMaxOffset(),
+                $eventSourcingConfiguration->getGapTrackingTimeout()->getDefinition(),
             ])
         );
     }
@@ -466,6 +490,14 @@ final class EventSourcingProjectingModule implements AnnotationModule
 
         if ($this->tagPartitionedProjectionNames !== [] && ! $eventSourcingConfiguration->isInMemory()) {
             $extensions[] = new PartitionProviderReference(DbalTagPartitionProvider::class, $this->tagPartitionedProjectionNames);
+        }
+
+        if ($eventSourcingConfiguration->isInMemory()) {
+            $extensions[] = new StreamSourceReference(InMemoryEventStoreStreamSource::class);
+            $extensions[] = new ProjectionStateStorageReference(InMemoryProjectionStateStorage::class);
+            if ($this->tagPartitionedProjectionNames !== []) {
+                $extensions[] = new PartitionProviderReference(InMemoryTagPartitionProvider::class, $this->tagPartitionedProjectionNames);
+            }
         }
 
         if (! $eventSourcingConfiguration->isInMemory()) {

@@ -11,8 +11,8 @@ use Ecotone\Messaging\Config\Container\Definition;
 /**
  * licence Apache-2.0
  */
-#[Attribute]
-class WithoutDeduplication implements AsynchronousEndpointAttribute, DefinedObject
+#[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
+final class WithoutDeduplication implements AsynchronousEndpointAttribute, DefinedObject
 {
     public function getDefinition(): Definition
     {

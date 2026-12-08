@@ -2,7 +2,9 @@
 
 namespace Ecotone\Dbal\Deduplication;
 
+use Ecotone\AnnotationFinder\AnnotatedFinding;
 use Ecotone\AnnotationFinder\AnnotationFinder;
+use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\ModuleAnnotation;
@@ -17,6 +19,8 @@ use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DeduplicationTableManager;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Enqueue\CachedConnectionFactory;
+use Ecotone\Messaging\Attribute\IdentifiedAnnotation;
+use Ecotone\Messaging\Attribute\MessageConsumer;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
@@ -68,15 +72,7 @@ final class DeduplicationModule implements AnnotationModule
 
         $isDeduplicatedEnabled = $dbalConfiguration->deduplicatedEnabled;
         $hasDeduplicatedHandlers = ! empty($this->annotationFinder->findAnnotatedMethods(Deduplicated::class));
-        foreach ($this->annotationFinder->findAnnotatedMethods(Deduplicated::class) as $deduplicatedHandler) {
-            if ($deduplicatedHandler->hasMethodAnnotation(WithoutDeduplication::class) || $deduplicatedHandler->hasClassAnnotation(WithoutDeduplication::class)) {
-                throw ConfigurationException::create(sprintf(
-                    '%s::%s has both #[Deduplicated] and #[WithoutDeduplication], which contradict each other. Keep #[Deduplicated] to skip a message the handler already handled, or keep #[WithoutDeduplication] to handle every message that arrives.',
-                    $deduplicatedHandler->getClassName(),
-                    $deduplicatedHandler->getMethodName(),
-                ));
-            }
-        }
+        $this->switchDeduplicationOffWhereAsked($messagingConfiguration);
         $connectionFactory     = $dbalConfiguration->getDeduplicationConnectionReference();
 
         $pointcut = Deduplicated::class;
@@ -173,6 +169,78 @@ final class DeduplicationModule implements AnnotationModule
     public function getModulePackageName(): string
     {
         return ModulePackageList::DBAL_PACKAGE;
+    }
+
+    private function switchDeduplicationOffWhereAsked(Configuration $messagingConfiguration): void
+    {
+        foreach ($this->annotationFinder->findAnnotatedMethods(Deduplicated::class) as $deduplicatedHandler) {
+            if ($deduplicatedHandler->hasMethodAnnotation(WithoutDeduplication::class) || $deduplicatedHandler->hasClassAnnotation(WithoutDeduplication::class)) {
+                throw ConfigurationException::create(sprintf(
+                    '%s::%s has both #[Deduplicated] and #[WithoutDeduplication], which contradict each other. Keep #[Deduplicated] to skip a message the handler already handled, or keep #[WithoutDeduplication] to handle every message that arrives.',
+                    $deduplicatedHandler->getClassName(),
+                    $deduplicatedHandler->getMethodName(),
+                ));
+            }
+        }
+
+        foreach ($this->annotationFinder->findAnnotatedMethods(WithoutDeduplication::class) as $method) {
+            $handlers = self::annotationsOf($method, IdentifiedAnnotation::class);
+            if ($handlers === []) {
+                throw ConfigurationException::create(sprintf(
+                    '%s::%s has #[WithoutDeduplication], but it handles no message. Put #[WithoutDeduplication] on an #[Asynchronous] message handler or on its class, or remove it.',
+                    $method->getClassName(),
+                    $method->getMethodName(),
+                ));
+            }
+            if (self::annotationsOf($method, MessageConsumer::class) !== []) {
+                continue;
+            }
+            if (! $method->hasMethodAnnotation(Asynchronous::class) && ! $method->hasClassAnnotation(Asynchronous::class)) {
+                throw ConfigurationException::create(sprintf(
+                    '%s::%s has #[WithoutDeduplication], but it is not handled asynchronously, and only a message consumed from a message channel is deduplicated. Add #[Asynchronous] to the handler, or remove #[WithoutDeduplication].',
+                    $method->getClassName(),
+                    $method->getMethodName(),
+                ));
+            }
+            foreach ($handlers as $handler) {
+                $messagingConfiguration->registerAsynchronousExecutionAttribute($handler->getEndpointId(), new WithoutDeduplication());
+            }
+        }
+
+        $asynchronousHandlersOfClass = [];
+        foreach ($this->annotationFinder->findCombined(WithoutDeduplication::class, IdentifiedAnnotation::class) as $method) {
+            $asynchronousHandlersOfClass[$method->getClassName()] ??= 0;
+            if (self::annotationsOf($method, MessageConsumer::class) !== []) {
+                $asynchronousHandlersOfClass[$method->getClassName()]++;
+                continue;
+            }
+            if (! $method->hasMethodAnnotation(Asynchronous::class) && ! $method->hasClassAnnotation(Asynchronous::class)) {
+                continue;
+            }
+            $asynchronousHandlersOfClass[$method->getClassName()]++;
+            if ($method->hasMethodAnnotation(WithoutDeduplication::class)) {
+                continue;
+            }
+            $messagingConfiguration->registerAsynchronousExecutionAttribute($method->getAnnotationForMethod()->getEndpointId(), new WithoutDeduplication());
+        }
+        foreach ($asynchronousHandlersOfClass as $className => $asynchronousHandlers) {
+            if ($asynchronousHandlers === 0) {
+                throw ConfigurationException::create(sprintf(
+                    '%s has #[WithoutDeduplication], but none of its handlers is handled asynchronously, and only a message consumed from a message channel is deduplicated. Add #[Asynchronous] to the class or to its handlers, or remove #[WithoutDeduplication].',
+                    $className,
+                ));
+            }
+        }
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $type
+     * @return list<T>
+     */
+    private static function annotationsOf(AnnotatedFinding $method, string $type): array
+    {
+        return array_values(array_filter($method->getMethodAnnotations(), static fn (object $annotation): bool => $annotation instanceof $type));
     }
 
     private function verifyEnterpriseFeatures(Configuration $messagingConfiguration): void

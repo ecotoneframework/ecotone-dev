@@ -12,7 +12,6 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\AsynchronousEndpointAttribute;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ConsoleCommand;
-use Ecotone\Api\Attribute\WithoutDeduplication;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -557,11 +556,6 @@ final class MessagingSystemConfiguration implements Configuration
                     }
 
                     $contextAnnotations = [...$endpointAnnotations, ...($this->asynchronousExecutionAttributes[$targetEndpointId] ?? [])];
-                    foreach ([...$handlerInterface->getClassAnnotations(), ...$handlerInterface->getMethodAnnotations()] as $handlerAnnotation) {
-                        if ($handlerAnnotation instanceof WithoutDeduplication) {
-                            $contextAnnotations[] = $handlerAnnotation;
-                        }
-                    }
                     if ($hasDelayedRetry) {
                         $contextAnnotations[] = new AsynchronousRunningEndpoint($targetEndpointId);
                     }

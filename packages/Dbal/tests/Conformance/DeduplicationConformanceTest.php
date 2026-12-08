@@ -183,6 +183,106 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
         );
     }
 
+    public function test_a_class_without_deduplication_handles_a_message_arriving_twice_on_each_of_its_asynchronous_handlers(): void
+    {
+        $handler = new #[WithoutDeduplication] class () {
+            private array $notified = [];
+
+            #[Asynchronous('deduplication.async')]
+            #[CommandHandler('deduplication.notify', endpointId: 'deduplication.notify.endpoint')]
+            public function notify(string $order): void
+            {
+                $this->notified[] = $order;
+            }
+
+            #[QueryHandler('deduplication.notified')]
+            public function notified(): array
+            {
+                return $this->notified;
+            }
+        };
+        $ecotone = $this->bootstrapWith($handler);
+
+        $ecotone->sendCommandWithRouting('deduplication.notify', 'order-1', metadata: [MessageHeaders::MESSAGE_ID => '0197a000-0000-7000-8000-000000000001']);
+        $ecotone->sendCommandWithRouting('deduplication.notify', 'order-1', metadata: [MessageHeaders::MESSAGE_ID => '0197a000-0000-7000-8000-000000000001']);
+        $ecotone->run('deduplication.async');
+        $ecotone->run('deduplication.async');
+
+        self::assertSame(['order-1', 'order-1'], $ecotone->sendQueryWithRouting('deduplication.notified'));
+    }
+
+    public function test_a_class_without_deduplication_holding_a_deduplicated_handler_is_refused_at_bootstrap(): void
+    {
+        $handler = new #[WithoutDeduplication] class () {
+            #[Deduplicated]
+            #[Asynchronous('deduplication.async')]
+            #[CommandHandler('deduplication.contradicting', endpointId: 'deduplication.contradicting.endpoint')]
+            public function handle(string $order): void
+            {
+            }
+        };
+
+        $this->expectExceptionMessage($handler::class . '::handle has both #[Deduplicated] and #[WithoutDeduplication], which contradict each other. Keep #[Deduplicated] to skip a message the handler already handled, or keep #[WithoutDeduplication] to handle every message that arrives.');
+
+        $this->bootstrapWith($handler);
+    }
+
+    public function test_without_deduplication_on_a_handler_that_is_not_asynchronous_is_refused_at_bootstrap(): void
+    {
+        $handler = new class () {
+            #[WithoutDeduplication]
+            #[CommandHandler('deduplication.synchronous', endpointId: 'deduplication.synchronous.endpoint')]
+            public function handle(string $order): void
+            {
+            }
+        };
+
+        $this->expectExceptionMessage($handler::class . '::handle has #[WithoutDeduplication], but it is not handled asynchronously, and only a message consumed from a message channel is deduplicated. Add #[Asynchronous] to the handler, or remove #[WithoutDeduplication].');
+
+        $this->bootstrapWith($handler);
+    }
+
+    public function test_without_deduplication_on_a_class_with_no_asynchronous_handler_is_refused_at_bootstrap(): void
+    {
+        $handler = new #[WithoutDeduplication] class () {
+            #[CommandHandler('deduplication.synchronous', endpointId: 'deduplication.synchronous.endpoint')]
+            public function handle(string $order): void
+            {
+            }
+        };
+
+        $this->expectExceptionMessage($handler::class . ' has #[WithoutDeduplication], but none of its handlers is handled asynchronously, and only a message consumed from a message channel is deduplicated. Add #[Asynchronous] to the class or to its handlers, or remove #[WithoutDeduplication].');
+
+        $this->bootstrapWith($handler);
+    }
+
+    public function test_without_deduplication_on_a_method_that_handles_no_message_is_refused_at_bootstrap(): void
+    {
+        $handler = new class () {
+            #[WithoutDeduplication]
+            public function handle(string $order): void
+            {
+            }
+        };
+
+        $this->expectExceptionMessage($handler::class . '::handle has #[WithoutDeduplication], but it handles no message. Put #[WithoutDeduplication] on an #[Asynchronous] message handler or on its class, or remove it.');
+
+        $this->bootstrapWith($handler);
+    }
+
+    private function bootstrapWith(object $handler): FlowTestSupport
+    {
+        return $this->bootstrapFlowTesting(
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: [$handler, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            extensionObjects: [
+                DbalConfiguration::createWithDefaults()->withDeduplication(inMemory: true),
+                SimpleMessageChannelBuilder::createQueueChannel('deduplication.async'),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
+    }
+
     private function bootstrap(string $implementation): FlowTestSupport
     {
         $handlers = new class () {

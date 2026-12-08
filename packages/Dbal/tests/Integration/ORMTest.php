@@ -9,6 +9,8 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Event\PrePersistEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\ORMSetup;
+use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnection;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
@@ -22,6 +24,7 @@ use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\AggregateNotFoundException;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
+use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -205,6 +208,66 @@ final class ORMTest extends DbalMessagingTestCase
         $ids = $ecotone->sendQueryWithRouting('person.getAllIds', metadata: ['tenant' => 'tenant_a']);
         self::assertContains(100, $ids);
         self::assertContains(101, $ids);
+    }
+
+    public function test_the_object_manager_of_a_named_tenant_is_returned_outside_of_a_message(): void
+    {
+        $ecotone = $this->bootstrapWithPeopleOfTwoTenants();
+
+        $connectionFactory = $ecotone->getServiceFromContainer(DbalConnectionFactory::class);
+
+        self::assertSame('Paul', $connectionFactory->getManager('tenant_b')->find(Person::class, 1)?->getName());
+        self::assertNull($connectionFactory->getManager('tenant_b')->find(Person::class, 100));
+        self::assertSame('Paul', $connectionFactory->getManager('tenant_a')->find(Person::class, 100)?->getName());
+        self::assertNull($connectionFactory->getManager('tenant_a')->find(Person::class, 1));
+    }
+
+    public function test_the_object_manager_of_a_named_tenant_is_returned_while_handling_a_message_of_another_tenant(): void
+    {
+        $ecotone = $this->bootstrapWithPeopleOfTwoTenants();
+
+        self::assertSame('Paul', $ecotone->sendQueryWithRouting('person.nameInTenant', ['tenant' => 'tenant_b', 'personId' => 1], metadata: ['tenant' => 'tenant_a']));
+        self::assertNull($ecotone->sendQueryWithRouting('person.nameInTenant', ['tenant' => 'tenant_b', 'personId' => 100], metadata: ['tenant' => 'tenant_a']));
+    }
+
+    private function bootstrapWithPeopleOfTwoTenants(): FlowTestSupport
+    {
+        $tenantAConnection = $this->connectionForTenantA();
+        $tenantBConnection = $this->connectionForTenantB();
+        $this->setupUserTable($tenantAConnection->getConnection());
+        $this->setupUserTable($tenantBConnection->getConnection());
+        $peopleOfOtherTenants = new class () {
+            #[QueryHandler('person.nameInTenant')]
+            public function nameInTenant(array $query, #[Reference(DbalConnectionFactory::class)] MultiTenantConnectionFactory $connectionFactory): ?string
+            {
+                return $connectionFactory->getManager($query['tenant'])->find(Person::class, $query['personId'])?->getName();
+            }
+        };
+
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [$peopleOfOtherTenants::class],
+            containerOrAvailableServices: [
+                $peopleOfOtherTenants,
+                \Test\Ecotone\Dbal\Fixture\ORM\MultiTenant\ORMPersonRepository::class => new \Test\Ecotone\Dbal\Fixture\ORM\MultiTenant\ORMPersonRepository(),
+                \Test\Ecotone\Dbal\Fixture\ORM\MultiTenant\RegisterPersonService::class => new \Test\Ecotone\Dbal\Fixture\ORM\MultiTenant\RegisterPersonService(),
+                'tenant_a_connection' => $tenantAConnection,
+                'tenant_b_connection' => $tenantBConnection,
+            ],
+            extensionObjects: [
+                DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(false),
+                MultiTenantConfiguration::create('tenant', ['tenant_a' => 'tenant_a_connection', 'tenant_b' => 'tenant_b_connection']),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            pathToRootCatalog: __DIR__ . '/../../',
+            addInMemoryStateStoredRepository: false,
+            licenceKey: LicenceTesting::VALID_LICENCE,
+            namespaces: ['Test\Ecotone\Dbal\Fixture\ORM\MultiTenant'],
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
+        );
+        $ecotone->sendCommand(new RegisterPerson(100, 'Paul'), metadata: ['tenant' => 'tenant_a']);
+        $ecotone->sendCommand(new RegisterPerson(1, 'Paul'), metadata: ['tenant' => 'tenant_b']);
+
+        return $ecotone;
     }
 
     #[DataProvider('configuration')]

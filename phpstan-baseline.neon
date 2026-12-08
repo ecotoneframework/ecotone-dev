@@ -145,12 +145,6 @@ parameters:
 			path: packages/Dbal/src/ManagerRegistryEmulator.php
 
 		-
-			message: '#^Call to an undefined method Interop\\Queue\\ConnectionFactory\:\:getRegistry\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: packages/Dbal/src/MultiTenant/HeaderBasedMultiTenantConnectionFactory.php
-
-		-
 			message: '#^PHPDoc tag @param for parameter \$container with type array\<string, Interop\\Queue\\ConnectionFactory\> is incompatible with native type Psr\\Container\\ContainerInterface\.$#'
 			identifier: parameter.phpDocType
 			count: 1

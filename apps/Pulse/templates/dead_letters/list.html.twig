@@ -160,7 +160,7 @@
                     {% for entry in service.latestEntries %}
                         <tr data-failed-message data-dead-letter data-service="{{ service.service }}" data-message-id="{{ entry.messageId }}" data-message-name="{{ entry.messageName }}">
                             <td><a href="{{ path('dead_letter', {service: service.service, messageId: entry.messageId}) }}" title="{{ entry.messageName }}">{{ entry.messageName ?: '(unnamed)' }}</a>{% if entry.headers['ecotone.dlq.message_replied'] ?? false %} <span class="pill wait" data-replayed-before>failed again after a replay</span>{% endif %}</td>
-                            <td><b class="mono" title="{{ entry.exceptionClass }}">{{ entry.shortClass ?: '(unknown exception)' }}</b> <span class="muted">{{ entry.failureMessage|length > 120 ? entry.failureMessage|slice(0, 120) ~ '…' : entry.failureMessage }}</span></td>
+                            <td><b class="mono" data-failure-class title="{{ entry.exceptionClass }}">{{ entry.shortClass ?: '(unknown exception)' }}</b> <span class="muted">{{ entry.failureMessage|length > 120 ? entry.failureMessage|slice(0, 120) ~ '…' : entry.failureMessage }}</span></td>
                             <td>{{ entry.failedAt|date('Y-m-d H:i:s', 'UTC') }}</td>
                             <td class="dl-row-actions">
                                 <form method="post" action="{{ path('dead_letter_actions') }}">

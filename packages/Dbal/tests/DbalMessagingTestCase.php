@@ -86,17 +86,24 @@ abstract class DbalMessagingTestCase extends TestCase
 
     public static function cleanUpDbalTables(Connection $connection): void
     {
-        self::deleteTable('enqueue', $connection);
-        self::deleteTable(OrderService::ORDER_TABLE, $connection);
-        self::deleteTable(DbalDeadLetterStore::DEFAULT_DEAD_LETTER_TABLE, $connection);
-        self::deleteTable(DbalDocumentStore::ECOTONE_DOCUMENT_STORE, $connection);
-        self::deleteTable(DbalHandledMessages::DEFAULT_DEDUPLICATION_TABLE, $connection);
-        self::deleteTable(\Ecotone\Dbal\Database\SpansTableManager::DEFAULT_TABLE, $connection);
-        self::deleteTable(\Ecotone\Dbal\Database\PulseTrackingTableManager::DEFAULT_TABLE, $connection);
-        self::deleteTable(\Ecotone\Dbal\Gathering\DbalGatheredGroupStore::GROUP_TABLE, $connection);
-        self::deleteTable(\Ecotone\Dbal\Gathering\DbalGatheredGroupStore::PART_TABLE, $connection);
-        self::deleteTable('persons', $connection);
-        self::deleteTable('activities', $connection);
+        $tablesToDrop = array_map('strtolower', [
+            'enqueue',
+            OrderService::ORDER_TABLE,
+            DbalDeadLetterStore::DEFAULT_DEAD_LETTER_TABLE,
+            DbalDocumentStore::ECOTONE_DOCUMENT_STORE,
+            DbalHandledMessages::DEFAULT_DEDUPLICATION_TABLE,
+            \Ecotone\Dbal\Database\SpansTableManager::DEFAULT_TABLE,
+            \Ecotone\Dbal\Database\PulseTrackingTableManager::DEFAULT_TABLE,
+            \Ecotone\Dbal\Gathering\DbalGatheredGroupStore::GROUP_TABLE,
+            \Ecotone\Dbal\Gathering\DbalGatheredGroupStore::PART_TABLE,
+            'persons',
+            'activities',
+        ]);
+        foreach (self::getSchemaManager($connection)->listTableNames() as $existingTable) {
+            if (in_array(strtolower(trim($existingTable, '"`')), $tablesToDrop, true)) {
+                $connection->executeStatement('DROP TABLE ' . $existingTable);
+            }
+        }
     }
 
     protected function getComponentTestingWithConnection(bool $isRegistry = false): ComponentTestBuilder
@@ -123,15 +130,6 @@ abstract class DbalMessagingTestCase extends TestCase
     protected static function checkIfTableExists(Connection $connection, string $table): bool
     {
         return self::getSchemaManager($connection)->tablesExist([$table]);
-    }
-
-    private static function deleteTable(string $tableName, Connection $connection): void
-    {
-        $doesExists = self::checkIfTableExists($connection, $tableName);
-
-        if ($doesExists) {
-            $connection->executeStatement('DROP TABLE ' . $tableName);
-        }
     }
 
     protected function setupUserTable(?Connection $connection = null): void

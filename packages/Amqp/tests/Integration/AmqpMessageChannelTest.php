@@ -147,6 +147,7 @@ final class AmqpMessageChannelTest extends AmqpMessagingTestCase
         $this->assertEquals([], $ecotoneLite->getQueryBus()->sendWithRouting('order.getOrders'));
 
         $ecotoneLite->run($channelName, ExecutionPollingMetadata::createWithDefaults()->withTestingSetup(
+            handledMessageLimit: 1,
             executionTimeLimitInMilliseconds: 2000,
         ));
         /** Message should be consumed from the queue */
@@ -181,6 +182,7 @@ final class AmqpMessageChannelTest extends AmqpMessagingTestCase
         $ecotoneLite->getCommandBus()->sendWithRouting('order.register', 'milk');
 
         $ecotoneLite->run($channelName, ExecutionPollingMetadata::createWithDefaults()->withTestingSetup(
+            handledMessageLimit: 1,
             executionTimeLimitInMilliseconds: 2000,
         ));
         /** Message should be consumed from the queue */

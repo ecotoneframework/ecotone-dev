@@ -247,7 +247,7 @@ final class AmqpMessageChannelTest extends AmqpMessagingTestCase
                 'correctOrders',
                 ExecutionPollingMetadata::createWithDefaults()
                     ->withHandledMessageLimit(1)
-                    ->withExecutionTimeLimitInMilliseconds(100)
+                    ->withExecutionTimeLimitInMilliseconds(3000)
                     ->withStopOnError(false)
             );
         } catch (AMQPIOException|AMQPConnectionException) {

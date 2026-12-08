@@ -97,7 +97,7 @@ final class MessageChannelConfigurationTest extends TestCase
         );
         $ecotoneLite->sendCommandWithRouting('handler.fail', ['command' => 0]);
 
-        $ecotoneLite->run(self::CHANNEL_NAME, ExecutionPollingMetadata::createWithTestingSetup(stopOnError: false, executionTimeLimitInMilliseconds: 3000));
+        $ecotoneLite->run(self::CHANNEL_NAME, ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 3000, stopOnError: false));
 
         $this->assertNotNull(ChannelTestSupport::of($ecotoneLite)->getMessageChannel(self::ERROR_CHANNEL)->receive());
         $this->assertNull(ChannelTestSupport::of($ecotoneLite)->getMessageChannel(self::CHANNEL_NAME)->receive());

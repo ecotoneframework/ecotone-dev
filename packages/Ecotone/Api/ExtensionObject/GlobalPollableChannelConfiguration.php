@@ -12,9 +12,9 @@ use Ecotone\Messaging\Handler\Recoverability\RetryTemplate;
 final class GlobalPollableChannelConfiguration
 {
     private function __construct(
-        private RetryTemplate $retryTemplate,
-        private bool          $collectorEnabled = true,
-        private ?string $errorChannelName = null
+        public readonly RetryTemplate $retryTemplate,
+        public readonly bool $collectorEnabled = true,
+        public readonly ?string $errorChannelName = null,
     ) {
     }
 
@@ -35,18 +35,12 @@ final class GlobalPollableChannelConfiguration
 
     public function withCollector(bool $collectorEnabled): self
     {
-        $self = clone $this;
-        $self->collectorEnabled = $collectorEnabled;
-
-        return $self;
+        return new self(...[...get_object_vars($this), 'collectorEnabled' => $collectorEnabled]);
     }
 
     public function withErrorChannel(string $errorChannelName): self
     {
-        $self = clone $this;
-        $self->errorChannelName = $errorChannelName;
-
-        return $self;
+        return new self(...[...get_object_vars($this), 'errorChannelName' => $errorChannelName]);
     }
 
     private static function defaultRetry(): RetryTemplate
@@ -54,20 +48,5 @@ final class GlobalPollableChannelConfiguration
         return RetryTemplateBuilder::exponentialBackOff(1, 20)
             ->maxRetries(2)
             ->build();
-    }
-
-    public function getRetryTemplate(): RetryTemplate
-    {
-        return $this->retryTemplate;
-    }
-
-    public function isCollectorEnabled(): bool
-    {
-        return $this->collectorEnabled;
-    }
-
-    public function getErrorChannelName(): ?string
-    {
-        return $this->errorChannelName;
     }
 }

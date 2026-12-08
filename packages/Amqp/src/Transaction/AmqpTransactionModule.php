@@ -55,17 +55,17 @@ final class AmqpTransactionModule implements AnnotationModule
         $amqpConfiguration = ExtensionObjectResolver::resolveUnique(AmqpConfiguration::class, $extensionObjects, AmqpConfiguration::createWithDefaults());
         ;
 
-        if ($amqpConfiguration->isTransactionOnAsynchronousEndpoints()) {
+        if ($amqpConfiguration->transactionOnAsynchronousEndpoints) {
             $pointcut .= '||' . AsynchronousRunningEndpoint::class;
         }
-        if ($amqpConfiguration->isTransactionOnCommandBus()) {
+        if ($amqpConfiguration->transactionOnCommandBus) {
             $pointcut .= '||' . CommandBus::class;
         }
-        if ($amqpConfiguration->isTransactionOnConsoleCommands()) {
+        if ($amqpConfiguration->transactionOnConsoleCommands) {
             $pointcut .= '||' . ConsoleCommand::class;
         }
-        if ($amqpConfiguration->getDefaultConnectionReferenceNames()) {
-            $connectionFactories = $amqpConfiguration->getDefaultConnectionReferenceNames();
+        if ($amqpConfiguration->defaultConnectionReferenceNames) {
+            $connectionFactories = $amqpConfiguration->defaultConnectionReferenceNames;
         }
 
         $messagingConfiguration->registerServiceDefinition(AmqpTransactionInterceptor::class, [

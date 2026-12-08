@@ -11,46 +11,37 @@ use Ecotone\Messaging\Handler\Recoverability\RetryTemplate;
  */
 class PollableChannelConfiguration
 {
-    private function __construct(
-        private string        $channelName,
-        private RetryTemplate $retryTemplate,
-        private bool          $collectorEnabled = true,
-        private ?string       $errorChannelName = null
+    final private function __construct(
+        public readonly string $channelName,
+        public readonly RetryTemplate $retryTemplate,
+        public readonly bool $collectorEnabled = true,
+        public readonly ?string $errorChannelName = null,
     ) {
     }
 
-    public static function createWithDefaults(string $channelName): self
+    public static function createWithDefaults(string $channelName): static
     {
-        return new self(
-            $channelName,
-            self::defaultRetry(),
-        );
+        return new static($channelName, self::defaultRetry());
     }
 
-    public static function create(string $channelName, RetryTemplateBuilder $retryTemplate): self
+    public static function create(string $channelName, RetryTemplateBuilder $retryTemplate): static
     {
-        return new self($channelName, $retryTemplate->build());
+        return new static($channelName, $retryTemplate->build());
     }
 
-    public static function neverRetry(string $channelName): self
+    public static function neverRetry(string $channelName): static
     {
-        return new self($channelName, RetryTemplate::createNeverRetry());
+        return new static($channelName, RetryTemplate::createNeverRetry());
     }
 
-    public function withCollector(bool $collectorEnabled): self
+    public function withCollector(bool $collectorEnabled): static
     {
-        $self = clone $this;
-        $self->collectorEnabled = $collectorEnabled;
-
-        return $self;
+        return new static(...[...get_object_vars($this), 'collectorEnabled' => $collectorEnabled]);
     }
 
-    public function withErrorChannel(string $errorChannelName): self
+    public function withErrorChannel(string $errorChannelName): static
     {
-        $self = clone $this;
-        $self->errorChannelName = $errorChannelName;
-
-        return $self;
+        return new static(...[...get_object_vars($this), 'errorChannelName' => $errorChannelName]);
     }
 
     private static function defaultRetry(): RetryTemplate
@@ -58,25 +49,5 @@ class PollableChannelConfiguration
         return RetryTemplateBuilder::exponentialBackOff(1, 20)
             ->maxRetries(2)
             ->build();
-    }
-
-    public function getChannelName(): string
-    {
-        return $this->channelName;
-    }
-
-    public function getRetryTemplate(): RetryTemplate
-    {
-        return $this->retryTemplate;
-    }
-
-    public function isCollectorEnabled(): bool
-    {
-        return $this->collectorEnabled;
-    }
-
-    public function getErrorChannelName(): ?string
-    {
-        return $this->errorChannelName;
     }
 }

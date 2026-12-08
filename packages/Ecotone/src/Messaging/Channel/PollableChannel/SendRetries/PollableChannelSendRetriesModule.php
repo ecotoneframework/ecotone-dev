@@ -43,7 +43,7 @@ final class PollableChannelSendRetriesModule extends NoExternalConfigurationModu
             $channelConfiguration = $globalPollableChannelConfiguration;
 
             foreach ($pollableChannelConfigurations as $pollableChannelConfiguration) {
-                if ($pollableChannelConfiguration->getChannelName() === $pollableMessageChannel->getMessageChannelName()) {
+                if ($pollableChannelConfiguration->channelName === $pollableMessageChannel->getMessageChannelName()) {
                     $channelConfiguration = $pollableChannelConfiguration;
                 }
             }
@@ -51,8 +51,8 @@ final class PollableChannelSendRetriesModule extends NoExternalConfigurationModu
             $messagingConfiguration->registerChannelInterceptor(
                 new RetriesChannelInterceptorBuilder(
                     $pollableMessageChannel->getMessageChannelName(),
-                    $channelConfiguration->getRetryTemplate(),
-                    $channelConfiguration->getErrorChannelName()
+                    $channelConfiguration->retryTemplate,
+                    $channelConfiguration->errorChannelName
                 )
             );
         }

@@ -2,7 +2,7 @@
 
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use \Symfony\Component\HttpKernel\Kernel;
 
 function runMigrationForTenants(Kernel $kernel): void

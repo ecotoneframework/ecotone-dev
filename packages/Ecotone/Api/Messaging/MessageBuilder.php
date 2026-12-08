@@ -5,7 +5,6 @@ namespace Ecotone\Api\Messaging;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Messaging\MessageHeaderDoesNotExistsException;
-use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\GenericMessage;
 use Ecotone\Messaging\Support\HeaderAccessor;
@@ -56,18 +55,11 @@ final class MessageBuilder
         return $draft;
     }
 
-    /**
-     * @return mixed
-     */
     public function getPayload()
     {
         return $this->payload;
     }
 
-    /**
-     * @param $payload
-     * @return MessageBuilder
-     */
     public function setPayload($payload): self
     {
         Assert::notNull($payload, 'Trying to configure message with null payload');
@@ -80,10 +72,6 @@ final class MessageBuilder
         return $this;
     }
 
-    /**
-     * @param MediaType $mediaType
-     * @return MessageBuilder
-     */
     public function setContentType(MediaType $mediaType): self
     {
         $this->setHeader(MessageHeaders::CONTENT_TYPE, $mediaType->toString());
@@ -91,11 +79,6 @@ final class MessageBuilder
         return $this;
     }
 
-    /**
-     * @param string $headerName
-     * @param $headerValue
-     * @return MessageBuilder
-     */
     public function setHeader(string $headerName, $headerValue): self
     {
         $this->headerAccessor->setHeader($headerName, $headerValue);
@@ -140,10 +123,6 @@ final class MessageBuilder
         return explode(',', $this->headerAccessor->getHeader(MessageHeaders::ROUTING_SLIP));
     }
 
-    /**
-     * @param MediaType $mediaType
-     * @return MessageBuilder
-     */
     public function setContentTypeIfAbsent(MediaType $mediaType): self
     {
         $this->setHeaderIfAbsent(MessageHeaders::CONTENT_TYPE, $mediaType->toString());
@@ -151,11 +130,6 @@ final class MessageBuilder
         return $this;
     }
 
-    /**
-     * @param string $headerName
-     * @param $headerValue
-     * @return MessageBuilder
-     */
     public function setHeaderIfAbsent(string $headerName, $headerValue): self
     {
         $this->headerAccessor->setHeaderIfAbsent($headerName, $headerValue);
@@ -165,7 +139,6 @@ final class MessageBuilder
 
     /**
      * @param array|string[] $headers
-     * @return MessageBuilder
      */
     public function setMultipleHeaders(array $headers): self
     {
@@ -185,10 +158,6 @@ final class MessageBuilder
         return $this;
     }
 
-    /**
-     * @param string $headerName
-     * @return MessageBuilder
-     */
     public function removeHeader(string $headerName): self
     {
         $this->headerAccessor->removeHeader($headerName);
@@ -196,10 +165,6 @@ final class MessageBuilder
         return $this;
     }
 
-    /**
-     * @param MessageChannel $replyChannel
-     * @return MessageBuilder
-     */
     public function setReplyChannel(MessageChannel $replyChannel): self
     {
         $this->setHeader(MessageHeaders::REPLY_CHANNEL, $replyChannel);
@@ -207,10 +172,6 @@ final class MessageBuilder
         return $this;
     }
 
-    /**
-     * @param MessageChannel $messageChannel
-     * @return MessageBuilder
-     */
     public function setErrorChannel(MessageChannel $messageChannel): self
     {
         $this->setHeader(MessageHeaders::ERROR_CHANNEL, $messageChannel);
@@ -223,19 +184,11 @@ final class MessageBuilder
         return array_key_exists($headerName, $this->getCurrentHeaders());
     }
 
-    /**
-     * @return array
-     */
     public function getCurrentHeaders(): array
     {
         return $this->headerAccessor->headers();
     }
 
-    /**
-     * @param string $name
-     * @return mixed
-     * @throws MessagingException
-     */
     public function getHeaderWithName(string $name)
     {
         if (! array_key_exists($name, $this->getCurrentHeaders())) {
@@ -245,7 +198,7 @@ final class MessageBuilder
         return $this->getCurrentHeaders()[$name];
     }
 
-    public function build(): GenericMessage
+    public function build(): Message
     {
         Assert::notNull($this->payload, 'MessageBuilder is the container service; call withPayload(), fromMessage() or fromParentMessage() on it before build().');
         $this->headerAccessor->setHeaderIfAbsent(MessageHeaders::TIMESTAMP, $this->clock->now()->unixTime()->inSeconds());

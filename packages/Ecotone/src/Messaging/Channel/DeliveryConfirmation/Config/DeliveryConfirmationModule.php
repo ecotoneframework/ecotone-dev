@@ -58,7 +58,7 @@ final class DeliveryConfirmationModule extends NoExternalConfigurationModule imp
         $globalPollableChannelConfiguration = ExtensionObjectResolver::resolveUnique(GlobalPollableChannelConfiguration::class, $extensionObjects, GlobalPollableChannelConfiguration::createWithDefaults());
         $errorChannels = [];
         foreach (ExtensionObjectResolver::resolve(PollableChannelConfiguration::class, $extensionObjects) as $pollableChannelConfiguration) {
-            $errorChannels[$pollableChannelConfiguration->getChannelName()] = $pollableChannelConfiguration->getErrorChannelName();
+            $errorChannels[$pollableChannelConfiguration->channelName] = $pollableChannelConfiguration->errorChannelName;
         }
 
         $messagingConfiguration->registerServiceDefinition(
@@ -66,7 +66,7 @@ final class DeliveryConfirmationModule extends NoExternalConfigurationModule imp
             new Definition(DeliveryConfirmationInterceptor::class, [
                 new Reference(PendingDeliveryRegistry::class),
                 $errorChannels,
-                $globalPollableChannelConfiguration->getErrorChannelName(),
+                $globalPollableChannelConfiguration->errorChannelName,
                 new Reference(ErrorChannelService::class),
                 new Reference(ConfiguredMessagingSystem::class),
                 new Reference(MessageBuilder::class),

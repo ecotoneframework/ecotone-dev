@@ -249,3 +249,5 @@ Ecotone\Messaging\Channel\PollableChannel\PollableChannelConfiguration,Ecotone\A
 Ecotone\Modelling\BaseEventSourcingConfiguration,Ecotone\Api\ExtensionObject\BaseEventSourcingConfiguration
 Ecotone\Messaging\Store\Document\InMemoryDocumentStore,Ecotone\Api\Messaging\InMemoryDocumentStore
 Ecotone\Messaging\Support\MessageBuilder,Ecotone\Api\Messaging\MessageBuilder
+Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory,Ecotone\Api\Dbal\MultiTenantConnectionFactory
+Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory,Ecotone\Api\Dbal\MultiTenantConnectionFactory

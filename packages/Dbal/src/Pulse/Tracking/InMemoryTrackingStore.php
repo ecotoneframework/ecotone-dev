@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse\Tracking;
 
 use Closure;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Interop\Queue\ConnectionFactory;
 use Throwable;

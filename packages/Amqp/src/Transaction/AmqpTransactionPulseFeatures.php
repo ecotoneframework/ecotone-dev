@@ -43,23 +43,23 @@ final class AmqpTransactionPulseFeatures
             return [];
         }
         $amqpConfiguration = ExtensionObjectResolver::resolveUnique(AmqpConfiguration::class, $serviceExtensions, AmqpConfiguration::createWithDefaults());
-        $connections = implode(', ', $amqpConfiguration->getDefaultConnectionReferenceNames() ?: [AmqpConnectionReference::DEFAULT]);
+        $connections = implode(', ', $amqpConfiguration->defaultConnectionReferenceNames ?: [AmqpConnectionReference::DEFAULT]);
         $entryPoints = array_keys(array_filter([
-            'command sent through the command bus' => $amqpConfiguration->isTransactionOnCommandBus(),
-            'message an asynchronous endpoint consumes' => $amqpConfiguration->isTransactionOnAsynchronousEndpoints(),
-            'console command' => $amqpConfiguration->isTransactionOnConsoleCommands(),
+            'command sent through the command bus' => $amqpConfiguration->transactionOnCommandBus,
+            'message an asynchronous endpoint consumes' => $amqpConfiguration->transactionOnAsynchronousEndpoints,
+            'console command' => $amqpConfiguration->transactionOnConsoleCommands,
         ]));
 
-        $consumerFeature = PulseConsumerFeature::global('RabbitMQ transaction', PulseFeature::onOff($amqpConfiguration->isTransactionOnAsynchronousEndpoints()));
+        $consumerFeature = PulseConsumerFeature::global('RabbitMQ transaction', PulseFeature::onOff($amqpConfiguration->transactionOnAsynchronousEndpoints));
 
         return [$consumerFeature, new PulseFeature(
             package: ModulePackageList::AMQP_PACKAGE,
             name: 'RabbitMQ transactions',
             enabled: $entryPoints !== [],
             settings: [
-                'Command bus' => PulseFeature::onOff($amqpConfiguration->isTransactionOnCommandBus()),
-                'Asynchronous endpoints' => PulseFeature::onOff($amqpConfiguration->isTransactionOnAsynchronousEndpoints()),
-                'Console commands' => PulseFeature::onOff($amqpConfiguration->isTransactionOnConsoleCommands()),
+                'Command bus' => PulseFeature::onOff($amqpConfiguration->transactionOnCommandBus),
+                'Asynchronous endpoints' => PulseFeature::onOff($amqpConfiguration->transactionOnAsynchronousEndpoints),
+                'Console commands' => PulseFeature::onOff($amqpConfiguration->transactionOnConsoleCommands),
                 'Connections' => $connections,
             ],
             handlers: [],

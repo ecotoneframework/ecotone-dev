@@ -8,7 +8,9 @@ use Attribute;
 /**
  * licence Apache-2.0
  */
-class AmqpTransaction
+final class AmqpTransaction
 {
-    public $connectionReferenceNames = [AmqpConnectionReference::DEFAULT];
+    public function __construct(public readonly array $connectionReferenceNames = [AmqpConnectionReference::DEFAULT])
+    {
+    }
 }

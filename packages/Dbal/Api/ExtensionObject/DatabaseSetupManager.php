@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Ecotone\Api\Dbal\ExtensionObject;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DbalTableManager;
 use Ecotone\Dbal\Database\TimeBoxedSchemaRead;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
 use Ecotone\Enqueue\ConnectionFactory;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;

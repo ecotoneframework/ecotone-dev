@@ -44,11 +44,11 @@ final class CollectorModule extends NoExternalConfigurationModule implements Ann
 
         $takenChannelNames = [];
         foreach ($pollableChannelConfigurations as $pollableChannelConfiguration) {
-            if (in_array($pollableChannelConfiguration->getChannelName(), $takenChannelNames)) {
-                throw ConfigurationException::create("Channel {$pollableChannelConfiguration->getChannelName()} is already taken by another collector");
+            if (in_array($pollableChannelConfiguration->channelName, $takenChannelNames)) {
+                throw ConfigurationException::create("Channel {$pollableChannelConfiguration->channelName} is already taken by another collector");
             }
 
-            $takenChannelNames[] = $pollableChannelConfiguration->getChannelName();
+            $takenChannelNames[] = $pollableChannelConfiguration->channelName;
         }
 
 
@@ -60,12 +60,12 @@ final class CollectorModule extends NoExternalConfigurationModule implements Ann
             $channelConfiguration = $globalPollableChannelConfiguration;
 
             foreach ($pollableChannelConfigurations as $pollableChannelConfiguration) {
-                if ($pollableChannelConfiguration->getChannelName() === $pollableMessageChannel->getMessageChannelName()) {
+                if ($pollableChannelConfiguration->channelName === $pollableMessageChannel->getMessageChannelName()) {
                     $channelConfiguration = $pollableChannelConfiguration;
                 }
             }
 
-            if (! $channelConfiguration->isCollectorEnabled()) {
+            if (! $channelConfiguration->collectorEnabled) {
                 continue;
             }
 

@@ -164,12 +164,15 @@ final class FrameworkTracingLevelTest extends TracingTestCase
         $memoryAfter = [];
         $stepsExported = 0;
         foreach ([1, 2, 3, 4] as $round) {
-            for ($order = 0; $order < 300; $order++) {
-                $application->getCommandBus()->sendWithRouting('order.place', 'coffee');
+            // six batches of 50: the exporter is emptied after each, so the garbage collection that follows every consumed message does not walk the spans of the whole round
+            foreach (range(1, 6) as $batch) {
+                for ($order = 0; $order < 50; $order++) {
+                    $application->getCommandBus()->sendWithRouting('order.place', 'coffee');
+                }
+                $application->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withHandledMessageLimit(50));
+                $stepsExported += count(self::stepsIn($exporter->getSpans()));
+                $exporter->getStorage()->exchangeArray([]);
             }
-            $application->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withHandledMessageLimit(300));
-            $stepsExported += count(self::stepsIn($exporter->getSpans()));
-            $exporter->getStorage()->exchangeArray([]);
             gc_collect_cycles();
             $memoryAfter[$round] = memory_get_usage();
         }
@@ -197,14 +200,22 @@ final class FrameworkTracingLevelTest extends TracingTestCase
         };
         $application = $this->application(true, [$handlers], $exporter, TracingConfiguration::createWithDefaults()->withLevel(TracingLevel::Framework), [SimpleMessageChannelBuilder::createQueueChannel('notifications'), ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('nullChannel')]);
         $consume = function (int $messages) use ($application, $exporter): array {
-            for ($order = 0; $order < $messages; $order++) {
-                $application->getCommandBus()->sendWithRouting('order.place', 'coffee');
+            $stepsExported = 0;
+            $failedStepsExported = 0;
+            // batches of at most 50: the exporter is emptied after each, so the garbage collection that follows every consumed message does not walk the spans of all the messages
+            for ($consumed = 0; $consumed < $messages; $consumed += $batch) {
+                $batch = min(50, $messages - $consumed);
+                for ($order = 0; $order < $batch; $order++) {
+                    $application->getCommandBus()->sendWithRouting('order.place', 'coffee');
+                }
+                $application->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false)->withHandledMessageLimit($batch));
+                $steps = self::stepsIn($exporter->getSpans());
+                $exporter->getStorage()->exchangeArray([]);
+                $stepsExported += count($steps);
+                $failedStepsExported += count(array_filter($steps, fn (ImmutableSpan $span): bool => $span->getStatus()->getCode() === StatusCode::STATUS_ERROR));
             }
-            $application->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false)->withHandledMessageLimit($messages));
-            $steps = self::stepsIn($exporter->getSpans());
-            $exporter->getStorage()->exchangeArray([]);
 
-            return [count($steps), count(array_filter($steps, fn (ImmutableSpan $span): bool => $span->getStatus()->getCode() === StatusCode::STATUS_ERROR))];
+            return [$stepsExported, $failedStepsExported];
         };
 
         [$stepsOfOneMessage, $failedStepsOfOneMessage] = $consume(1);

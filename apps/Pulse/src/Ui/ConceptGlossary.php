@@ -154,7 +154,7 @@ final class ConceptGlossary
             'question' => 'What does replay do?',
             'what' => 'Sends a failed message back to the channel it failed on, or to the channel you pick, to be handled again, and removes it from the failed messages.',
             'why' => 'Replaying before the cause is fixed only makes it fail and come back.',
-            'todo' => 'Replay after the fix; from the console it is ecotone:deadletter:replay <messageId> or ecotone:deadletter:replayAll.',
+            'todo' => 'Replay after the fix; from the console it is ecotone:deadletter:replay <messageId> or ecotone:deadletter:replay-all.',
         ],
         'delete' => [
             'name' => 'Delete',

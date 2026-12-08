@@ -90,7 +90,7 @@ final class KafkaConsumerDeduplicationTest extends TestCase
         );
         
         // Run consumer again
-        $ecotoneLite->run('kafka_deduplication_consumer', $pollingMetadata);
+        $ecotoneLite->run('kafka_deduplication_consumer', $pollingMetadata->withHandledMessageLimit(1));
         
         // Verify message NOT processed again (still only one message)
         $this->assertEquals(['test-payload-1'], $ecotoneLite->sendQueryWithRouting('kafka.getProcessedMessages'));
@@ -153,7 +153,7 @@ final class KafkaConsumerDeduplicationTest extends TestCase
         );
         
         // Run consumer again
-        $ecotoneLite->run('kafka_default_deduplication_consumer', ExecutionPollingMetadata::createWithTestingSetup()->withExecutionTimeLimitInMilliseconds(10_000));
+        $ecotoneLite->run('kafka_default_deduplication_consumer', ExecutionPollingMetadata::createWithTestingSetup()->withExecutionTimeLimitInMilliseconds(10_000)->withHandledMessageLimit(1));
         
         // Verify message NOT processed again (still only one message)
         $this->assertEquals(['test-payload-1'], $ecotoneLite->sendQueryWithRouting('kafka.getDefaultProcessedMessages'));

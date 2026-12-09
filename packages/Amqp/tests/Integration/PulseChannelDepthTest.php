@@ -129,7 +129,7 @@ final class PulseChannelDepthTest extends AmqpMessagingTestCase
         }
         $this->orderService->getGateway(CommandBus::class)->sendWithRouting('order.place', 'tea');
         self::assertSame(2, $this->channelsByName($this->requestSnapshot())['orders']['ready']);
-        $this->orderService->run('orders', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 2));
+        $this->orderService->run('orders', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 2, executionTimeLimitInMilliseconds: 5000));
         self::assertSame(0, $this->channelsByName($this->requestSnapshot())['orders']['ready']);
     }
 

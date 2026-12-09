@@ -38,6 +38,8 @@ use RuntimeException;
  */
 final class FrameworkTracingLevelTest extends TracingTestCase
 {
+    private const MESSAGES_CONSUMED_BEFORE_THE_EXPORTER_IS_EMPTIED = 50;
+
     public function test_the_framework_level_records_the_execution_of_a_flow_traced_through_open_telemetry(): void
     {
         $ecotone = $this->placedAndNotified(new InMemoryExporter(), TracingConfiguration::createWithDefaults()->withLevel(TracingLevel::Framework));
@@ -164,12 +166,11 @@ final class FrameworkTracingLevelTest extends TracingTestCase
         $memoryAfter = [];
         $stepsExported = 0;
         foreach ([1, 2, 3, 4] as $round) {
-            // six batches of 50: the exporter is emptied after each, so the garbage collection that follows every consumed message does not walk the spans of the whole round
             foreach (range(1, 6) as $batch) {
-                for ($order = 0; $order < 50; $order++) {
+                for ($order = 0; $order < self::MESSAGES_CONSUMED_BEFORE_THE_EXPORTER_IS_EMPTIED; $order++) {
                     $application->getCommandBus()->sendWithRouting('order.place', 'coffee');
                 }
-                $application->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withHandledMessageLimit(50));
+                $application->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withHandledMessageLimit(self::MESSAGES_CONSUMED_BEFORE_THE_EXPORTER_IS_EMPTIED));
                 $stepsExported += count(self::stepsIn($exporter->getSpans()));
                 $exporter->getStorage()->exchangeArray([]);
             }
@@ -202,9 +203,8 @@ final class FrameworkTracingLevelTest extends TracingTestCase
         $consume = function (int $messages) use ($application, $exporter): array {
             $stepsExported = 0;
             $failedStepsExported = 0;
-            // batches of at most 50: the exporter is emptied after each, so the garbage collection that follows every consumed message does not walk the spans of all the messages
             for ($consumed = 0; $consumed < $messages; $consumed += $batch) {
-                $batch = min(50, $messages - $consumed);
+                $batch = min(self::MESSAGES_CONSUMED_BEFORE_THE_EXPORTER_IS_EMPTIED, $messages - $consumed);
                 for ($order = 0; $order < $batch; $order++) {
                     $application->getCommandBus()->sendWithRouting('order.place', 'coffee');
                 }

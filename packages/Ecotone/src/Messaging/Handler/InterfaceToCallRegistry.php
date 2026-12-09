@@ -24,9 +24,6 @@ class InterfaceToCallRegistry
     public const REFERENCE_NAME = 'interfaceToCallRegistry';
 
     /**
-     * A loaded class cannot change, so what its attributes and signatures say holds for every messaging system
-     * the process builds: they are read once, and not again by each bootstrap.
-     *
      * @var array<string, InterfaceToCall>
      */
     private static array $interfacesToCallReadFromLoadedClasses = [];
@@ -109,7 +106,7 @@ class InterfaceToCallRegistry
             $interfaceToCall = $this->preparedInterfaceToCallRegistry->getFor($interfaceName, $methodName);
         } else {
             if ($this->annotationResolver instanceof FileSystemAnnotationFinder) {
-                $interfaceToCall = self::$interfacesToCallReadFromLoadedClasses[self::getName($interfaceName, $methodName)] ??= InterfaceToCall::createWithAnnotationFinder($interfaceName, $methodName, $this->annotationResolver, $this->typeResolverForAnnotationResolver());
+                $interfaceToCall = self::$interfacesToCallReadFromLoadedClasses[self::getName($interfaceName, $methodName)] ??= InterfaceToCall::createWithAnnotationFinder(interfaceOrObjectName: $interfaceName, methodName: $methodName, annotationParser: $this->annotationResolver, typeResolver: $this->typeResolverForAnnotationResolver());
             } elseif ($this->annotationResolver) {
                 $interfaceToCall = InterfaceToCall::createWithAnnotationFinder($interfaceName, $methodName, $this->annotationResolver, $this->typeResolverForAnnotationResolver());
             } else {

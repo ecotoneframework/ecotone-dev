@@ -164,9 +164,9 @@ class MessagingContainerBuilder
         );
 
         return new MethodInterceptorsConfiguration(
-            $this->getRelatedInterceptorsFor($this->beforeInterceptors, $interceptedInterface, $interceptedInterfaceToCall, $endpointAnnotations, $endpointAnnotationsInstances, $requiredInterceptorNames),
-            $this->getRelatedInterceptorsFor($this->aroundInterceptors, $interceptedInterface, $interceptedInterfaceToCall, $endpointAnnotations, $endpointAnnotationsInstances, $requiredInterceptorNames, $customAroundInterceptors),
-            $this->getRelatedInterceptorsFor($this->afterInterceptors, $interceptedInterface, $interceptedInterfaceToCall, $endpointAnnotations, $endpointAnnotationsInstances, $requiredInterceptorNames),
+            $this->getRelatedInterceptorsFor(interceptors: $this->beforeInterceptors, interceptedInterface: $interceptedInterface, interceptedInterfaceToCall: $interceptedInterfaceToCall, endpointAnnotations: $endpointAnnotations, endpointAnnotationsInstances: $endpointAnnotationsInstances, requiredInterceptorNames: $requiredInterceptorNames),
+            $this->getRelatedInterceptorsFor(interceptors: $this->aroundInterceptors, interceptedInterface: $interceptedInterface, interceptedInterfaceToCall: $interceptedInterfaceToCall, endpointAnnotations: $endpointAnnotations, endpointAnnotationsInstances: $endpointAnnotationsInstances, requiredInterceptorNames: $requiredInterceptorNames, customInterceptors: $customAroundInterceptors),
+            $this->getRelatedInterceptorsFor(interceptors: $this->afterInterceptors, interceptedInterface: $interceptedInterface, interceptedInterfaceToCall: $interceptedInterfaceToCall, endpointAnnotations: $endpointAnnotations, endpointAnnotationsInstances: $endpointAnnotationsInstances, requiredInterceptorNames: $requiredInterceptorNames),
         );
     }
 

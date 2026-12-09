@@ -25,10 +25,6 @@ use WeakMap;
 class Pointcut
 {
     /**
-     * Whether an expression cuts an interface follows from the expression, the interface and the classes of the
-     * endpoint attributes, none of which change while the process lives, so the answer is kept for as long as
-     * the interface is: an application that builds its messaging system again does not match them again.
-     *
      * @var WeakMap<InterfaceToCall, array<string, array<string, bool>>>|null
      */
     private static ?WeakMap $cutsOfInterfaces = null;

@@ -35,8 +35,6 @@ return static function (int $worker): void {
     }
     $environment('ECOTONE_PARALLEL_TEST_WORKER', (string) $worker);
 
-    // What earlier runs left in the worker's own temporary directory is removed: caches and proxies add up to
-    // hundreds of megabytes for each worker.
     $temporaryDirectory = rtrim(getenv('TMPDIR') ?: '/tmp', '/') . '/' . $name;
     if (is_dir($temporaryDirectory)) {
         $leftBehind = new RecursiveIteratorIterator(
@@ -87,8 +85,6 @@ return static function (int $worker): void {
         $dsn = parse_url($rabbit);
         $user = $dsn['user'] ?? 'guest';
         $password = $dsn['pass'] ?? 'guest';
-        // The virtual host is deleted first: the queues every earlier run declared in it would otherwise stay, and
-        // the broker runs out of file descriptors after enough runs.
         $requests = [
             ['DELETE', '/api/vhosts/' . $name, ''],
             ['PUT', '/api/vhosts/' . $name, '{}'],

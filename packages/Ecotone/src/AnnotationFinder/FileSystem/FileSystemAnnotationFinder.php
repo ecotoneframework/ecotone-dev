@@ -66,16 +66,10 @@ class FileSystemAnnotationFinder implements AnnotationFinder
      */
     private ?array $methodsWithAnnotations = null;
     /**
-     * A loaded class keeps the code it was loaded with, so the hash of its file is read once for the process.
-     *
      * @var array<class-string, string>
      */
     private static array $fileContentHashesOfLoadedClasses = [];
     /**
-     * The attributes and the methods of a loaded class do not change while the process lives, so they are read
-     * once and not again by every messaging system the process builds. Only what AttributeResolver reads from the
-     * class itself is kept: another resolver may answer differently from one finder to the next.
-     *
      * @var array<class-string, object[]>
      */
     private static array $classAttributesOfLoadedClasses = [];
@@ -84,15 +78,15 @@ class FileSystemAnnotationFinder implements AnnotationFinder
      */
     private static array $methodAttributesOfLoadedClasses = [];
     /**
-     * @var array<class-string, array<int, array{0: string, 1: bool, 2: string[]|null}>> name, is public, names of its #[Environment]
+     * @var array<class-string, array<int, array{0: string, 1: bool, 2: string[]|null}>>
      */
     private static array $methodsOfLoadedClasses = [];
     /**
-     * @var array<class-string, array<class-string, bool>> attribute class, then the class asked about
+     * @var array<class-string, array<class-string, bool>>
      */
     private static array $loadedClassesCarryingAnAttribute = [];
     /**
-     * @var array<class-string, object[]> the attributes of every property of the class
+     * @var array<class-string, object[]>
      */
     private static array $propertyAttributesOfLoadedClasses = [];
     private bool $readsAttributesFromTheClassItself;
@@ -285,7 +279,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
     }
 
     /**
-     * @return object[] the attributes of every property of the class, one after another
+     * @return object[]
      */
     private function propertyAttributesOf(string $className): array
     {
@@ -460,7 +454,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
     }
 
     /**
-     * @return array<int, array{0: string, 1: bool, 2: string[]|null}> name, is public, names of its #[Environment]
+     * @return array<int, array{0: string, 1: bool, 2: string[]|null}>
      */
     private function methodsOf(string $className): array
     {

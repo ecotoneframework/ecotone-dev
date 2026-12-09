@@ -77,12 +77,19 @@ return static function (int $worker): void {
         $dsn = parse_url($rabbit);
         $user = $dsn['user'] ?? 'guest';
         $password = $dsn['pass'] ?? 'guest';
-        foreach (['/api/vhosts/' . $name => '{}', '/api/permissions/' . $name . '/' . rawurlencode($user) => '{"configure":".*","write":".*","read":".*"}'] as $path => $body) {
+        // The virtual host is deleted first: the queues every earlier run declared in it would otherwise stay, and
+        // the broker runs out of file descriptors after enough runs.
+        $requests = [
+            ['DELETE', '/api/vhosts/' . $name, ''],
+            ['PUT', '/api/vhosts/' . $name, '{}'],
+            ['PUT', '/api/permissions/' . $name . '/' . rawurlencode($user), '{"configure":".*","write":".*","read":".*"}'],
+        ];
+        foreach ($requests as [$method, $path, $body]) {
             $request = curl_init('http://' . $dsn['host'] . ':15672' . $path);
-            curl_setopt_array($request, [CURLOPT_CUSTOMREQUEST => 'PUT', CURLOPT_USERPWD => $user . ':' . $password, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => ['content-type: application/json'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+            curl_setopt_array($request, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_USERPWD => $user . ':' . $password, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => ['content-type: application/json'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
             curl_exec($request);
             $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
-            if ($status < 200 || $status >= 300) {
+            if ($method === 'PUT' && ($status < 200 || $status >= 300)) {
                 $refuse('RABBIT_HOST', "virtual host {$name} could not be created through the management API of {$dsn['host']}:15672 (HTTP {$status}).");
             }
         }

@@ -17,7 +17,7 @@ declare(strict_types=1);
  * Usage: php bin/run-tests-in-parallel.php [--processes=N]
  */
 
-const SUITES_BOOTING_AN_APPLICATION_FROM_A_FIXED_DIRECTORY = ['Laravel tests', 'Tempest tests', 'Symfony tests', 'Monorepo tests'];
+const SUITES_BOOTING_AN_APPLICATION_FROM_A_FIXED_DIRECTORY = ['Laravel tests', 'Symfony tests', 'Monorepo tests'];
 const PROCESSES_THE_SERVICES_HAVE_ROOM_FOR = 23;
 
 $root = dirname(__DIR__);

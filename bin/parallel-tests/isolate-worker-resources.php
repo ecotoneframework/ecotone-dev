@@ -35,8 +35,18 @@ return static function (int $worker): void {
     }
     $environment('ECOTONE_PARALLEL_TEST_WORKER', (string) $worker);
 
+    // What earlier runs left in the worker's own temporary directory is removed: caches and proxies add up to
+    // hundreds of megabytes for each worker.
     $temporaryDirectory = rtrim(getenv('TMPDIR') ?: '/tmp', '/') . '/' . $name;
-    if (! is_dir($temporaryDirectory)) {
+    if (is_dir($temporaryDirectory)) {
+        $leftBehind = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($temporaryDirectory, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($leftBehind as $file) {
+            $file->isDir() && ! $file->isLink() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+    } else {
         @mkdir($temporaryDirectory, 0777, true);
     }
     $environment('TMPDIR', $temporaryDirectory);
@@ -103,6 +113,7 @@ return static function (int $worker): void {
             $connection = new Redis();
             $connection->connect($server['host'], $server['port'] ?? 6379);
             $connection->select($worker);
+            $connection->flushDB();
             $connection->close();
         } catch (RedisException $exception) {
             $refuse('REDIS_DSN', "Redis has no database {$worker} ({$exception->getMessage()}). The compose file starts Redis with 64 databases: recreate the container with docker compose up -d redis, or run with fewer processes.");

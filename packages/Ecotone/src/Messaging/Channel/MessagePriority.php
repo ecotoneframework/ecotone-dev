@@ -20,4 +20,15 @@ final class MessagePriority
             ? (int) $message->getHeaders()->get(MessageHeaders::PRIORITY)
             : Priority::DEFAULT_PRIORITY;
     }
+
+    public static function positionAmong(array $waiting, Message $message): int
+    {
+        $priority = self::of($message);
+        $position = count($waiting);
+        while ($position > 0 && self::of($waiting[$position - 1]) < $priority) {
+            $position--;
+        }
+
+        return $position;
+    }
 }

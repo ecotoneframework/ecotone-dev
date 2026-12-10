@@ -2951,6 +2951,29 @@ time limit at once and the `#[OnConsumerStop]` handler observes the clock moved 
 **How to adapt:** a test that asserted an exact timestamp read after a run of an idle DBAL channel on a pinned clock
 now sees it advanced by the execution time limit; read the clock before the run, or assert the value the run produces.
 
+### An idle consumer of an asynchronous channel waits between empty receives
+
+**Before:** a consumer of an asynchronous channel asked its channel again one millisecond after a receive that found
+no message. A channel whose receive returns at once when it is empty (Laravel Queue, Symfony Messenger, an in-memory
+queue) was therefore asked hundreds of times a second by every idle consumer, each time with a database or broker
+call.
+
+**Now:** after a receive that finds no message the consumer waits before the next one: 0.3 s, then 0.9 s, then 2.7 s
+for every further empty receive. The wait is counted from the moment the receive started, so a channel that already
+blocked that long (AMQP, DBAL, SQS, Redis, Kafka with their receive timeouts) is not delayed further. A handled
+message brings the wait back to 0.3 s, and while messages keep coming they are handled one after another with no
+wait. The wait ends at the consumer's execution time limit.
+
+Unchanged: a consumer run with `finishWhenNoMessages`, an inbound channel adapter (`#[Scheduled]`,
+`#[KafkaConsumer]`, `#[RabbitConsumer]`), and a consumer of a dynamic channel (`DynamicMessageChannelBuilder`), where
+an empty channel of one tenant says nothing about the others.
+
+**How to adapt:** nothing for most applications. On a channel without a blocking receive, a message sent to a channel
+that has been empty for a while is picked up at most 2.7 s later than before; a channel that must react within
+milliseconds is one with a blocking receive (AMQP, DBAL, Redis, SQS). A test that runs a consumer on the pinned clock
+without `finishWhenNoMessages` and asserts the time of a message that arrives while the consumer is idle sees the
+later time.
+
 ### A Kafka consumer with assigned partitions honours a short execution time limit
 
 **Before:** every poll of a Kafka consumer waited at least ten seconds (`MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING`),

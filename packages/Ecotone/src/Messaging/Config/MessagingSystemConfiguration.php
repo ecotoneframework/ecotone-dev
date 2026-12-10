@@ -1249,6 +1249,7 @@ final class MessagingSystemConfiguration implements Configuration
                                 default => [],
                             },
                         ],
+                        waitsWhenIdle: ! $inputChannelBuilder instanceof DynamicMessageChannelBuilder,
                     );
                     break;
                 }

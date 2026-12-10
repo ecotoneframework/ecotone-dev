@@ -8,8 +8,10 @@ docker compose exec app composer install
 # Run one package's full test suite — inside the container, one package at a time, never in parallel
 docker compose exec app bash -lc "cd packages/PackageName && composer install && composer tests:ci"
 
-# Run the whole root suite in parallel — the one way to run suites at once
+# Run the whole root suite in parallel — the one way to run tests at once, and what a core change needs
 docker compose exec -T app composer tests:parallel
+# Run only the suites of the packages a change touches, in parallel
+docker compose exec -T app composer tests:parallel -- Dbal Amqp
 
 # Run one test — --no-coverage, or PHPUnit 12's coverage requirement aborts the run
 docker compose exec -T app vendor/bin/phpunit --no-coverage --filter test_method_name

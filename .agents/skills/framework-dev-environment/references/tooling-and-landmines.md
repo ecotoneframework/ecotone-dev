@@ -41,9 +41,9 @@ It does not add licence headers; `bin/add-apache-licence.php` does.
 **Landmines.**
 
 - Run tests **inside the container, one run at a time** — the packages share the compose services and two runs
-  started side by side produce false failures. `composer tests:parallel` is the one way to run suites at once: it
-  gives each of its processes its own databases, RabbitMQ virtual host, Redis database, SQS region and temporary
-  directory.
+  started side by side produce false failures. `composer tests:parallel` (the whole suite, or `-- Dbal Amqp` for
+  the packages named) is the one way to run suites at once: it gives each of its processes its own databases,
+  RabbitMQ virtual host, Redis database, SQS region and temporary directory.
 - Do not `composer install` or run tests with `-u root`: it leaves `vendor/` root-owned on the host.
 - The monorepo **root** `vendor/` is always loaded, even for a single package's run, because Ecotone's annotation
   finder requires the root `vendor/autoload.php`. Keep it installed and in sync.

@@ -64,9 +64,16 @@ side produce false failures.
 # application from a fixed directory. Each process gets its own databases, RabbitMQ virtual host, Redis database,
 # SQS region and temporary directory, so this is the one way to run suites at once.
 docker compose exec -T app composer tests:parallel
+# Only the suites of the packages named (the directory under packages/, or Monorepo): what a change inside those
+# packages needs. A change to packages/Ecotone needs the whole suite, because every package depends on it.
+docker compose exec -T app composer tests:parallel -- Dbal
+docker compose exec -T app composer tests:parallel -- Dbal Amqp PdoEventSourcing
 # Fewer or more workers than the default (three quarters of the cores, at most 19)
-docker compose exec -T app php bin/run-tests-in-parallel.php --processes=6
+docker compose exec -T app php bin/run-tests-in-parallel.php --processes=6 Dbal
 ```
+
+The parallel run reads the root `phpunit.xml.dist`, so it does not run a package's own `composer tests:ci`
+(its phpstan and its behat features): that stays the check before a pull request.
 
 A test that fails beside the other processes is run again alone by the script, because a test that waits a fixed
 time for a broker or a consumer can fail only because the machine was busy. The run fails when the test fails alone

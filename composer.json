@@ -253,7 +253,7 @@
             "vendor/bin/phpunit --no-coverage"
         ],
         "tests:parallel": [
-            "(cd packages/DataProtection && tests/before-tests.sh)",
+            "(cd packages/DataProtection && tests/before-tests.sh) @no_additional_args",
             "php bin/run-tests-in-parallel.php"
         ],
         "tests:ci": [

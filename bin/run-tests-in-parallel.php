@@ -7,14 +7,18 @@
 declare(strict_types=1);
 
 /**
- * Runs the root test suite in several processes at once, for a local run that takes minutes.
+ * Runs the root test suite, or the suites of the packages named, in several processes at once, for a local run
+ * that takes minutes.
  *
  * Suites whose tests only share the compose services are split file by file between ParaTest workers.
  * Suites that boot a framework application from a fixed directory (its kernel cache, its storage) keep one
  * PHPUnit process each, started beside the workers. Every process gets its own databases, RabbitMQ virtual
  * host, Redis database and SQS region from bin/parallel-tests/isolate-worker-resources.php.
  *
- * Usage: php bin/run-tests-in-parallel.php [--processes=N]
+ * Usage: php bin/run-tests-in-parallel.php [--processes=N] [package ...]
+ *   php bin/run-tests-in-parallel.php                 the whole root suite
+ *   php bin/run-tests-in-parallel.php Dbal            the suite of packages/Dbal
+ *   php bin/run-tests-in-parallel.php Dbal Amqp       the suites of both packages
  */
 
 const SUITES_BOOTING_AN_APPLICATION_FROM_A_FIXED_DIRECTORY = ['Laravel tests', 'Symfony tests', 'Monorepo tests'];
@@ -23,21 +27,36 @@ const PROCESSES_THE_SERVICES_HAVE_ROOM_FOR = 23;
 $root = dirname(__DIR__);
 chdir($root);
 
+$packages = [];
+$suitesOfPackages = [];
+foreach (simplexml_load_file($root . '/phpunit.xml.dist')->xpath('//testsuites/testsuite') as $suite) {
+    foreach ($suite->directory as $directory) {
+        $path = explode('/', (string) $directory);
+        $package = $path[0] === 'packages' ? $path[1] : $path[0];
+        $packages[strtolower($package)] = $package;
+        $suitesOfPackages[strtolower($package)][(string) $suite['name']] = (string) $suite['name'];
+    }
+}
+$usage = "Usage: php bin/run-tests-in-parallel.php [--processes=N] [package ...]\nPackages: " . implode(', ', $packages) . "\n";
+
 $processes = null;
+$suiteNames = [];
 foreach (array_slice($argv, 1) as $argument) {
     if (preg_match('/^--processes=(\d+)$/', $argument, $matches) === 1) {
         $processes = (int) $matches[1];
         continue;
     }
-    fwrite(STDERR, "Unknown argument {$argument}. Usage: php bin/run-tests-in-parallel.php [--processes=N]\n");
-    exit(2);
+    $package = strtolower(preg_replace('#^packages/|/.*$#', '', trim($argument, '/')));
+    if (str_starts_with($argument, '-') || ! isset($suitesOfPackages[$package])) {
+        fwrite(STDERR, "Unknown argument {$argument}: it is neither --processes=N nor a package with a suite in phpunit.xml.dist.\n{$usage}");
+        exit(2);
+    }
+    $suiteNames += $suitesOfPackages[$package];
 }
-
-$suiteNames = array_map(
-    static fn (SimpleXMLElement $suite): string => (string) $suite['name'],
-    simplexml_load_file($root . '/phpunit.xml.dist')->xpath('//testsuites/testsuite'),
-);
+$runsTheWholeSuite = $suiteNames === [];
+$suiteNames = $runsTheWholeSuite ? array_merge(...array_values(array_map('array_values', $suitesOfPackages))) : array_values($suiteNames);
 $applicationSuites = array_values(array_intersect(SUITES_BOOTING_AN_APPLICATION_FROM_A_FIXED_DIRECTORY, $suiteNames));
+$suitesSplitBetweenWorkers = array_values(array_diff($suiteNames, $applicationSuites));
 $mostWorkers = PROCESSES_THE_SERVICES_HAVE_ROOM_FOR - count($applicationSuites);
 $cores = (int) shell_exec('nproc 2>/dev/null') ?: 4;
 $workers = $processes ?? max(2, min($mostWorkers, intdiv($cores * 3, 4)));
@@ -69,14 +88,20 @@ foreach ($applicationSuites as $index => $suite) {
     ];
 }
 
-echo "Running {$workers} ParaTest workers and one process each for: " . implode(', ', $applicationSuites) . "\n\n";
-passthru(
-    escapeshellarg(PHP_BINARY) . ' vendor/bin/paratest --no-coverage --processes=' . $workers
-    . ' --exclude-testsuite ' . escapeshellarg(implode(',', $applicationSuites))
-    . ' --log-junit ' . escapeshellarg($junitOf('paratest')),
-    $exitCode,
-);
-$failedProcesses = $exitCode === 0 ? [] : ['paratest'];
+$failedProcesses = [];
+if ($suitesSplitBetweenWorkers !== []) {
+    echo "Running {$workers} ParaTest workers for: " . ($runsTheWholeSuite ? 'every other suite' : implode(', ', $suitesSplitBetweenWorkers))
+        . ($applicationSuites === [] ? '' : ', and one process each for: ' . implode(', ', $applicationSuites)) . "\n\n";
+    passthru(
+        escapeshellarg(PHP_BINARY) . ' vendor/bin/paratest --no-coverage --processes=' . $workers
+        . ' --testsuite ' . escapeshellarg(implode(',', $suitesSplitBetweenWorkers))
+        . ' --log-junit ' . escapeshellarg($junitOf('paratest')),
+        $exitCode,
+    );
+    $failedProcesses = $exitCode === 0 ? [] : ['paratest'];
+} else {
+    echo 'Running one process each for: ' . implode(', ', $applicationSuites) . "\n\n";
+}
 
 foreach ($running as $suite => $run) {
     $suiteExitCode = proc_close($run['process']);

@@ -33,8 +33,8 @@ final class DeliveryAttributesRefusedBySymfonyMessengerTest extends WebTestCase
         $this->expectExceptionMessage('Handler ' . $handler::class . '::place (endpoint `place_order_handler`) has #[TimeToLive], but message channel `messenger_async` does not expire messages, so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or send it through a message channel that expires messages.');
 
         EcotoneLite::bootstrapFlowTesting(
-            [$handler::class],
-            $this->bootKernel()->getContainer(),
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: $this->bootKernel()->getContainer(),
             extensionObjects: [SymfonyMessengerMessageChannelBuilder::create('messenger_async')],
             enabledModules: [],
         );

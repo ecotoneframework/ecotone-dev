@@ -40,8 +40,8 @@ final class DeliveryAttributesRefusedByLaravelQueueTest extends TestCase
         $this->expectExceptionMessage('Handler ' . $handler::class . '::place (endpoint `place_order_handler`) has #[TimeToLive], but message channel `orders` does not expire messages, so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or send it through a message channel that expires messages.');
 
         EcotoneLite::bootstrapFlowTesting(
-            [$handler::class],
-            $app,
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: $app,
             extensionObjects: [LaravelQueueMessageChannelBuilder::create('orders', 'database')],
             enabledModules: [],
         );

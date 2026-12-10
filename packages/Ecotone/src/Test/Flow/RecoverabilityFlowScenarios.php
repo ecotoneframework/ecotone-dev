@@ -79,7 +79,7 @@ final class RecoverabilityFlowScenarios
             }
         };
 
-        return new FlowScenario('delay passed in metadata wins over the delayed attribute', [$orders::class], [$orders], [SimpleMessageChannelBuilder::createQueueChannel('orders')], [
+        return new FlowScenario(name: 'delay passed in metadata wins over the delayed attribute', classesToResolve: [$orders::class], services: [$orders], extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('orders')], stages: [
             FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('order.place', '1', metadata: [...$metadata, MessageHeaders::DELIVERY_DELAY => 60000]))
                 ->expect(self::queued())
                 ->withNoOtherSpans()

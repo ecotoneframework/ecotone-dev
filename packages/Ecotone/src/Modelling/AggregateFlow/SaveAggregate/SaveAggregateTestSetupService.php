@@ -82,7 +82,7 @@ final class SaveAggregateTestSetupService implements MessageProcessor
             $this->clock,
         );
 
-        $aggregateInstance = $calledAggregateInstance ?? $this->eventSourcingExecutor->fillFor($aggregateDefinition->getClassName(), null, $events);
+        $aggregateInstance = $calledAggregateInstance ?? $this->eventSourcingExecutor->fillFor(aggregateClassName: $aggregateDefinition->getClassName(), aggregateInstance: null, events: $events);
 
         $identifiers = SaveAggregateServiceTemplate::getAggregateIds(
             $this->propertyReaderAccessor,

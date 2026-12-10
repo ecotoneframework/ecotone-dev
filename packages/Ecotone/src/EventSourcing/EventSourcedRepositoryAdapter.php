@@ -77,7 +77,11 @@ class EventSourcedRepositoryAdapter implements AggregateRepository
 
                 if ($aggregate !== null && $aggregate::class === $aggregateClassName) {
                     $aggregateVersion = $this->versionStoredBesideSnapshot($documentStore, $aggregateClassName, $identifiers) ?? $this->versionKeptInStateOf($aggregate);
-                    Assert::isTrue($aggregateVersion > 0, sprintf('Serialization for snapshot of %s is set incorrectly, it does not serialize aggregate version', $aggregate::class));
+                    Assert::isTrue($aggregateVersion === null || $aggregateVersion > 0, sprintf('Serialization for snapshot of %s is set incorrectly, it does not serialize aggregate version', $aggregate::class));
+                    if ($aggregateVersion === null) {
+                        $this->logger->error("Snapshot for aggregate {$aggregateClassName} with identifiers " . json_encode($identifiers) . ' was stored without the version it was taken at. Snapshot ignored to self-heal system.');
+                        $aggregate = null;
+                    }
                 } elseif ($aggregate !== null) {
                     $this->logger->error("Snapshot for aggregate {$aggregateClassName} was found, but it is not instance of {$aggregateClassName}. It is type of " . gettype($aggregate) . '. Snapshot ignored to self-heal system.');
                     $aggregate = null;

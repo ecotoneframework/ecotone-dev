@@ -191,22 +191,56 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
 
     public function test_an_apply_of_an_aggregate_returning_another_type_is_refused_naming_both_allowed_return_types(): void
     {
+        $aggregate = new #[EventSourcingAggregate] class () {
+            #[Identifier]
+            public string $walletId = '';
+
+            #[CommandHandler]
+            public static function open(OpenWalletForReturningStateTest $command): array
+            {
+                return [new WalletOpenedForReturningStateTest($command->walletId)];
+            }
+
+            #[Apply]
+            public function opened(WalletOpenedForReturningStateTest $event): int
+            {
+                return 1;
+            }
+        };
+
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(ApplyReturningAnotherTypeAggregateForReturningStateTest::class . '::opened is an #[Apply] method and must return either void, changing the object it is called on, or its own class (self, static or ' . ApplyReturningAnotherTypeAggregateForReturningStateTest::class . '), returning the next state.');
+        $this->expectExceptionMessage('::opened is an #[Apply] method and must return either void, changing the object it is called on, or its own class (self, static or ' . $aggregate::class . '), returning the next state.');
 
         EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [ApplyReturningAnotherTypeAggregateForReturningStateTest::class],
+            classesToResolve: [$aggregate::class],
             enabledModules: [],
         );
     }
 
     public function test_an_event_sourced_aggregate_without_a_version_property_is_told_both_ways_to_get_one(): void
     {
+        $aggregate = new #[EventSourcingAggregate] class () {
+            #[Identifier]
+            public string $walletId = '';
+
+            #[CommandHandler]
+            public static function open(OpenWalletForReturningStateTest $command): array
+            {
+                return [new WalletOpenedForReturningStateTest($command->walletId)];
+            }
+
+            #[Apply]
+            public function opened(WalletOpenedForReturningStateTest $event): void
+            {
+                $this->walletId = $event->walletId;
+            }
+        };
+
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Event Sourced aggregates are required to define version property. Make use of ' . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitState] and static #[Apply] methods returning the next state, which needs no version property.');
 
         EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [VersionlessWalletForReturningStateTest::class],
+            classesToResolve: [$aggregate::class],
             enabledModules: [],
         );
     }
@@ -241,15 +275,9 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
         $this->expectInitStateSignatureRefusal(InitStateReturningAnotherTypeForReturningStateTest::class);
     }
 
-    public function test_an_init_state_that_is_not_public_counts_as_not_declared(): void
+    public function test_an_init_state_that_is_not_public_is_refused(): void
     {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(PrivateInitStateForReturningStateTest::class . ' has #[Apply] methods returning the next state, so it must declare the state before the first event: add #[InitState] public static function initialState(): self.');
-
-        EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [PrivateInitStateForReturningStateTest::class],
-            enabledModules: [],
-        );
+        $this->expectInitStateSignatureRefusal(PrivateInitStateForReturningStateTest::class);
     }
 
     public function test_an_init_state_without_any_apply_method_is_refused(): void
@@ -263,9 +291,6 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
         );
     }
 
-    /**
-     * @param class-string $aggregateClass
-     */
     private function expectInitStateSignatureRefusal(string $aggregateClass): void
     {
         $this->expectException(ConfigurationException::class);
@@ -681,43 +706,5 @@ final readonly class InitStateWithoutApplyForReturningStateTest
     public static function initialState(): self
     {
         return new self();
-    }
-}
-
-#[EventSourcingAggregate]
-final class ApplyReturningAnotherTypeAggregateForReturningStateTest
-{
-    #[Identifier]
-    public string $walletId = '';
-
-    #[CommandHandler]
-    public static function open(OpenWalletForReturningStateTest $command): array
-    {
-        return [new WalletOpenedForReturningStateTest($command->walletId)];
-    }
-
-    #[Apply]
-    public function opened(WalletOpenedForReturningStateTest $event): int
-    {
-        return 1;
-    }
-}
-
-#[EventSourcingAggregate]
-final class VersionlessWalletForReturningStateTest
-{
-    #[Identifier]
-    public string $walletId = '';
-
-    #[CommandHandler]
-    public static function open(OpenWalletForReturningStateTest $command): array
-    {
-        return [new WalletOpenedForReturningStateTest($command->walletId)];
-    }
-
-    #[Apply]
-    public function opened(WalletOpenedForReturningStateTest $event): void
-    {
-        $this->walletId = $event->walletId;
     }
 }

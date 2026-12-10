@@ -38,8 +38,12 @@ class ClassDefinition
     private array $publicMethodNames;
     private bool $isAnnotation;
     private bool $isReadonly;
+    /**
+     * @var string[]
+     */
+    private array $nonPublicMethodNames;
 
-    private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation, bool $isReadonly)
+    private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation, bool $isReadonly, array $nonPublicMethodNames)
     {
         Assert::isTrue($classDescriptor->isClassOrInterface(), 'Cannot create class definition from non class ' . $classDescriptor->toString());
 
@@ -49,6 +53,7 @@ class ClassDefinition
         $this->publicMethodNames = $publicMethodNames;
         $this->isAnnotation = $isAnnotation;
         $this->isReadonly = $isReadonly;
+        $this->nonPublicMethodNames = $nonPublicMethodNames;
     }
 
     public static function createFor(Type $classType): self
@@ -67,6 +72,9 @@ class ClassDefinition
             }, $reflectionClass->getMethods(ReflectionMethod::IS_PUBLIC)),
             (bool)! empty($reflectionClass->getAttributes(Attribute::class)),
             $reflectionClass->isReadOnly(),
+            array_map(function (ReflectionMethod $method) {
+                return $method->getName();
+            }, $reflectionClass->getMethods(ReflectionMethod::IS_PROTECTED | ReflectionMethod::IS_PRIVATE)),
         );
     }
 
@@ -85,6 +93,9 @@ class ClassDefinition
             }, $reflectionClass->getMethods(ReflectionMethod::IS_PUBLIC)),
             (bool)! empty($reflectionClass->getAttributes(Attribute::class)),
             $reflectionClass->isReadOnly(),
+            array_map(function (ReflectionMethod $method) {
+                return $method->getName();
+            }, $reflectionClass->getMethods(ReflectionMethod::IS_PROTECTED | ReflectionMethod::IS_PRIVATE)),
         );
     }
 
@@ -190,6 +201,14 @@ class ClassDefinition
         $foundAnnotations = $this->getClassAnnotations($annotationType);
 
         return $foundAnnotations[0] ?? null;
+    }
+
+    /**
+     * @return string[]
+     */
+    public function getNonPublicMethodNames(): array
+    {
+        return $this->nonPublicMethodNames;
     }
 
     public function isReadonly(): bool

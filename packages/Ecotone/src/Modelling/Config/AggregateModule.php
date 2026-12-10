@@ -137,9 +137,9 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
 
         foreach ($annotationRegistrationService->findAnnotatedMethods(InitState::class) as $initStateMethod) {
             ApplyStyle::assertInitStateIsDeclaredWhereItIsCalled(
-                $interfaceToCallRegistry->getFor($initStateMethod->getClassName(), $initStateMethod->getMethodName()),
-                $interfaceToCallRegistry->getClassDefinitionFor(Type::object($initStateMethod->getClassName())),
-                [EventSourcingAggregate::class, DecisionModel::class],
+                initStateMethod: $interfaceToCallRegistry->getFor($initStateMethod->getClassName(), $initStateMethod->getMethodName()),
+                classDefinition: $interfaceToCallRegistry->getClassDefinitionFor(Type::object($initStateMethod->getClassName())),
+                classAttributesCallingInitState: [EventSourcingAggregate::class, DecisionModel::class],
             );
         }
 

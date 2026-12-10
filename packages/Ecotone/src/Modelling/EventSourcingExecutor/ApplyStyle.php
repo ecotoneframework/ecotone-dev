@@ -20,6 +20,7 @@ use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\AggregateFlow\AggregateVersionProperty;
 
 use function implode;
+use function in_array;
 use function ltrim;
 use function sprintf;
 
@@ -40,8 +41,8 @@ final class ApplyStyle
 
     public static function resolveFor(ClassDefinition $classDefinition, InterfaceToCallRegistry $interfaceToCallRegistry): self
     {
-        $applyMethods = self::methodsWith(Apply::class, $classDefinition, $interfaceToCallRegistry);
-        $initStateMethods = self::methodsWith(InitState::class, $classDefinition, $interfaceToCallRegistry);
+        $applyMethods = self::methodsWith(Apply::class, $classDefinition->getPublicMethodNames(), $classDefinition, $interfaceToCallRegistry);
+        $initStateMethods = self::methodsWith(InitState::class, [...$classDefinition->getPublicMethodNames(), ...$classDefinition->getNonPublicMethodNames()], $classDefinition, $interfaceToCallRegistry);
         $returningNextState = array_values(array_filter($applyMethods, self::returnsItsOwnClass(...)));
         $changingTheObject = array_values(array_filter($applyMethods, static fn (InterfaceToCall $applyMethod): bool => $applyMethod->hasReturnTypeVoid()));
 
@@ -60,14 +61,14 @@ final class ApplyStyle
         self::assertReadonly($classDefinition);
         self::assertInitStateDeclared($classDefinition, $initStateMethods);
         self::assertNoVersionProperty($classDefinition);
-        self::assertInitStateIsAParameterlessStaticMethodReturningItsOwnClass($initStateMethods[0]);
+        self::assertInitStateIsAPublicParameterlessStaticMethodReturningItsOwnClass($initStateMethods[0], $classDefinition);
 
         return new self($initStateMethods[0]->getMethodName());
     }
 
     public static function assertNoMetadataReadWithoutLicenceByApplyReturningNextState(ClassDefinition $classDefinition, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
-        foreach (array_filter(self::methodsWith(Apply::class, $classDefinition, $interfaceToCallRegistry), self::returnsItsOwnClass(...)) as $applyMethod) {
+        foreach (array_filter(self::methodsWith(Apply::class, $classDefinition->getPublicMethodNames(), $classDefinition, $interfaceToCallRegistry), self::returnsItsOwnClass(...)) as $applyMethod) {
             if ($applyMethod->getInterfaceParameterAmount() <= 2) {
                 continue;
             }
@@ -99,12 +100,13 @@ final class ApplyStyle
 
     /**
      * @param class-string $attributeClass
+     * @param string[] $methodNames
      * @return InterfaceToCall[]
      */
-    private static function methodsWith(string $attributeClass, ClassDefinition $classDefinition, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    private static function methodsWith(string $attributeClass, array $methodNames, ClassDefinition $classDefinition, InterfaceToCallRegistry $interfaceToCallRegistry): array
     {
         $methods = [];
-        foreach ($classDefinition->getPublicMethodNames() as $methodName) {
+        foreach ($methodNames as $methodName) {
             $method = $interfaceToCallRegistry->getFor($classDefinition->getClassType()->toString(), $methodName);
             if ($method->hasMethodAnnotation(Type::object($attributeClass))) {
                 $methods[] = $method;
@@ -278,9 +280,9 @@ final class ApplyStyle
         ));
     }
 
-    private static function assertInitStateIsAParameterlessStaticMethodReturningItsOwnClass(InterfaceToCall $initStateMethod): void
+    private static function assertInitStateIsAPublicParameterlessStaticMethodReturningItsOwnClass(InterfaceToCall $initStateMethod, ClassDefinition $classDefinition): void
     {
-        if ($initStateMethod->isStaticallyCalled() && $initStateMethod->getInterfaceParameterAmount() === 0 && self::returnsItsOwnClass($initStateMethod)) {
+        if (in_array($initStateMethod->getMethodName(), $classDefinition->getPublicMethodNames(), true) && $initStateMethod->isStaticallyCalled() && $initStateMethod->getInterfaceParameterAmount() === 0 && self::returnsItsOwnClass($initStateMethod)) {
             return;
         }
 

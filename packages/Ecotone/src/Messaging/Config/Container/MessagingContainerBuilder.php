@@ -20,6 +20,8 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
  */
 class MessagingContainerBuilder
 {
+    public const CONTINUOUS_POLLING_FIXED_RATE_IN_MILLISECONDS = 1;
+
     /**
      * Map of endpointId => endpointRunnerReferenceName
      * @var array<string, string> $pollingEndpoints
@@ -144,7 +146,7 @@ class MessagingContainerBuilder
         }
 
         if ($withContinuousPolling) {
-            $pollingMetadata = $pollingMetadata->withFixedRateInMilliseconds(1);
+            $pollingMetadata = $pollingMetadata->withFixedRateInMilliseconds(self::CONTINUOUS_POLLING_FIXED_RATE_IN_MILLISECONDS);
         }
 
         return $pollingMetadata;

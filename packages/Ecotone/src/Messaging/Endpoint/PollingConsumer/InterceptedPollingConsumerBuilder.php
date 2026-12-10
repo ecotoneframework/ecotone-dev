@@ -81,7 +81,7 @@ abstract class InterceptedPollingConsumerBuilder implements MessageHandlerConsum
 
     abstract protected function compileMessagePoller(MessagingContainerBuilder $builder, MessageHandlerBuilder $messageHandlerBuilder): Definition|Reference;
 
-    public function registerConsumer(MessagingContainerBuilder $builder, MessageHandlerBuilder $messageHandlerBuilder, array $streamsConsumed, array $handlersHandlingOneMessageAtATime): void
+    public function registerConsumer(MessagingContainerBuilder $builder, MessageHandlerBuilder $messageHandlerBuilder, array $streamsConsumed, array $handlersHandlingOneMessageAtATime, bool $waitsWhenIdle): void
     {
         $endpointId = $messageHandlerBuilder->getEndpointId();
         $requestChannelName = 'internal_inbound_gateway_channel.'.Uuid::v7()->toRfc4122();
@@ -122,6 +122,7 @@ abstract class InterceptedPollingConsumerBuilder implements MessageHandlerConsum
             true,
             $streamsConsumed,
             $handlersHandlingOneMessageAtATime,
+            $waitsWhenIdle,
         ]);
         $builder->registerPollingEndpoint(
             endpointId: $endpointId,

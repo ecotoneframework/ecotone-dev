@@ -39,7 +39,7 @@ final class ApplyMethodExecutor
      */
     public function fill(array $events, ?object $existingAggregate): object
     {
-        $aggregate = $existingAggregate ?? $this->eventApplier->initState();
+        $aggregate = $existingAggregate ?? $this->eventApplier->initialState();
         foreach ($events as $event) {
             $eventPayload = null;
             $metadata = [];

@@ -87,7 +87,7 @@ final class ApplyMethodExecutorBuilder
         return new Definition(ApplyMethodExecutor::class, [
             $applyMethods,
             $applyStyle->returnsNextState()
-                ? new Definition(NextStateEventApplier::class, [$className, $aggregateMethodInvoker, Reference::to(MessageBuilder::class), $applyStyle->initStateMethodName])
+                ? new Definition(NextStateEventApplier::class, [$className, $aggregateMethodInvoker, Reference::to(MessageBuilder::class), $applyStyle->initialStateMethodName])
                 : new Definition(ChangingObjectEventApplier::class, [$className, $aggregateMethodInvoker, Reference::to(MessageBuilder::class)]),
         ]);
     }

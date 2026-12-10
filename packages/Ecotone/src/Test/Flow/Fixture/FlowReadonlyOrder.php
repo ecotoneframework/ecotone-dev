@@ -8,7 +8,7 @@ use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 
 /**
  * licence Apache-2.0
@@ -22,7 +22,7 @@ final readonly class FlowReadonlyOrder
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', false);

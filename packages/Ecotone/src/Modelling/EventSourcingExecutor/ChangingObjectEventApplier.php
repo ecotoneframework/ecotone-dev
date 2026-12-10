@@ -22,7 +22,7 @@ final class ChangingObjectEventApplier implements EventApplier
     ) {
     }
 
-    public function initState(): object
+    public function initialState(): object
     {
         return new $this->className();
     }

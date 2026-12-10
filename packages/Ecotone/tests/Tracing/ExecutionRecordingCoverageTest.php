@@ -11,7 +11,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Fetch;
 use Ecotone\Api\Attribute\Identifier;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Router;
@@ -459,7 +459,7 @@ final readonly class ExecutionRecordedReadonlyOrder
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0);

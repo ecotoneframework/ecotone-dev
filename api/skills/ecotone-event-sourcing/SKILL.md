@@ -245,9 +245,9 @@ final class OrderService {
 }
 ```
 
-- A model can be a `readonly` class: `#[InitState] public static function initialState(): self` gives the state
+- A model can be a `readonly` class: `#[InitialState] public static function initialState(): self` gives the state
   before the first event, and every `#[Apply]` is static, takes `(Event $event, self $state)` and returns the next
-  state. The constructor may then take arguments. One style per class; `#[InitState]` (`Ecotone\Api\Attribute\InitState`)
+  state. The constructor may then take arguments. One style per class; `#[InitialState]` (`Ecotone\Api\Attribute\InitialState`)
   is required for the returning style and refused on a class whose `#[Apply]` methods are `void`.
 - Only a handler that **injects a model** appends and publishes its returned events; a handler with no injected
   model is unaffected (its return goes to the reply / `outputChannelName` as always).
@@ -337,11 +337,11 @@ bootstrap without an Enterprise licence.
 - **Verified by:** `eval:ticket-projection`
 
 ### 6. A readonly decision model returns the next state from every `#[Apply]`
-An immutable (`readonly`) `#[DecisionModel]` declares `#[InitState]`, a public static parameterless method returning
+An immutable (`readonly`) `#[DecisionModel]` declares `#[InitialState]`, a public static parameterless method returning
 the state before the first event, and every `#[Apply]` is static, takes the event and the current state
 (`self $state`) and returns the next state as `self`. Its constructor may take the state as arguments. One style per
 class: never mix static returning `#[Apply]` methods with `void` ones.
-- **Expected:** a readonly decision model has `#[InitState] public static function ...(): self` and static
+- **Expected:** a readonly decision model has `#[InitialState] public static function ...(): self` and static
   `#[Apply]` methods of the shape `(Event $event, self $state): self` building a new instance; no `#[Apply]`
   assigns a property.
 - **Verified by:** `eval:readonly-decision-model`

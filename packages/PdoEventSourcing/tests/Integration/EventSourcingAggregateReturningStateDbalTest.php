@@ -11,7 +11,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 use Ecotone\Api\Attribute\MediaTypeConverter;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Reference;
@@ -403,7 +403,7 @@ final readonly class AccountForReturningStateDbalTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0, 0);

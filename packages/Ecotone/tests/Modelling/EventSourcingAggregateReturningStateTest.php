@@ -12,7 +12,7 @@ use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\EventSourcingSaga;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Identifier;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\TargetVersion;
 use Ecotone\Api\Attribute\Version;
@@ -237,7 +237,7 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
         };
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Event Sourced aggregates are required to define version property. Make use of ' . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitState] and static #[Apply] methods returning the next state, which needs no version property.');
+        $this->expectExceptionMessage('Event Sourced aggregates are required to define version property. Make use of ' . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitialState] and static #[Apply] methods returning the next state, which needs no version property.');
 
         EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$aggregate::class],
@@ -245,10 +245,10 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
         );
     }
 
-    public function test_an_init_state_on_a_class_nothing_folds_is_refused(): void
+    public function test_an_initial_state_on_a_class_nothing_folds_is_refused(): void
     {
         $service = new class () {
-            #[InitState]
+            #[InitialState]
             public static function initialState(): self
             {
                 return new self();
@@ -256,7 +256,7 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
         };
 
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage('::initialState is an #[InitState] method, but ' . $service::class . ' is neither an #[EventSourcingAggregate], an #[EventSourcingSaga] nor a #[DecisionModel], so nothing would ever call it. Remove #[InitState], or mark the class with one of those attributes and give it static #[Apply] methods returning the next state.');
+        $this->expectExceptionMessage('::initialState is an #[InitialState] method, but ' . $service::class . ' is neither an #[EventSourcingAggregate], an #[EventSourcingSaga] nor a #[DecisionModel], so nothing would ever call it. Remove #[InitialState], or mark the class with one of those attributes and give it static #[Apply] methods returning the next state.');
 
         EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$service::class],
@@ -265,36 +265,36 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
         );
     }
 
-    public function test_an_init_state_that_is_not_static_is_refused(): void
+    public function test_an_initial_state_that_is_not_static_is_refused(): void
     {
-        $this->expectInitStateSignatureRefusal(NonStaticInitStateForReturningStateTest::class);
+        $this->expectInitialStateSignatureRefusal(NonStaticInitialStateForReturningStateTest::class);
     }
 
-    public function test_an_init_state_returning_another_type_is_refused(): void
+    public function test_an_initial_state_returning_another_type_is_refused(): void
     {
-        $this->expectInitStateSignatureRefusal(InitStateReturningAnotherTypeForReturningStateTest::class);
+        $this->expectInitialStateSignatureRefusal(InitialStateReturningAnotherTypeForReturningStateTest::class);
     }
 
-    public function test_an_init_state_that_is_not_public_is_refused(): void
+    public function test_an_initial_state_that_is_not_public_is_refused(): void
     {
-        $this->expectInitStateSignatureRefusal(PrivateInitStateForReturningStateTest::class);
+        $this->expectInitialStateSignatureRefusal(PrivateInitialStateForReturningStateTest::class);
     }
 
-    public function test_an_init_state_without_any_apply_method_is_refused(): void
+    public function test_an_initial_state_without_any_apply_method_is_refused(): void
     {
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(InitStateWithoutApplyForReturningStateTest::class . '::initialState is an #[InitState] method, but ' . InitStateWithoutApplyForReturningStateTest::class . ' has no #[Apply] method to continue from that state. Add static #[Apply] methods taking the event and the current state and returning the next state, or remove #[InitState].');
+        $this->expectExceptionMessage(InitialStateWithoutApplyForReturningStateTest::class . '::initialState is an #[InitialState] method, but ' . InitialStateWithoutApplyForReturningStateTest::class . ' has no #[Apply] method to continue from that state. Add static #[Apply] methods taking the event and the current state and returning the next state, or remove #[InitialState].');
 
         EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [InitStateWithoutApplyForReturningStateTest::class],
+            classesToResolve: [InitialStateWithoutApplyForReturningStateTest::class],
             enabledModules: [],
         );
     }
 
-    private function expectInitStateSignatureRefusal(string $aggregateClass): void
+    private function expectInitialStateSignatureRefusal(string $aggregateClass): void
     {
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage($aggregateClass . '::initialState is an #[InitState] method and must be public, static, take no parameters and return its own class: #[InitState] public static function initialState(): self.');
+        $this->expectExceptionMessage($aggregateClass . '::initialState is an #[InitialState] method and must be public, static, take no parameters and return its own class: #[InitialState] public static function initialState(): self.');
 
         EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$aggregateClass],
@@ -393,7 +393,7 @@ final readonly class WalletForReturningStateTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0);
@@ -477,7 +477,7 @@ final readonly class VersionedWalletForReturningStateTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0);
@@ -505,7 +505,7 @@ final readonly class WalletReadingRevisionForReturningStateTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0);
@@ -598,7 +598,7 @@ final readonly class RefundForReturningStateTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0);
@@ -636,13 +636,13 @@ final readonly class RefundForReturningStateTest
 }
 
 #[EventSourcingAggregate]
-final readonly class NonStaticInitStateForReturningStateTest
+final readonly class NonStaticInitialStateForReturningStateTest
 {
     public function __construct(#[Identifier] public string $walletId = '')
     {
     }
 
-    #[InitState]
+    #[InitialState]
     public function initialState(): self
     {
         return new self();
@@ -656,13 +656,13 @@ final readonly class NonStaticInitStateForReturningStateTest
 }
 
 #[EventSourcingAggregate]
-final readonly class InitStateReturningAnotherTypeForReturningStateTest
+final readonly class InitialStateReturningAnotherTypeForReturningStateTest
 {
     public function __construct(#[Identifier] public string $walletId = '')
     {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): string
     {
         return '';
@@ -676,13 +676,13 @@ final readonly class InitStateReturningAnotherTypeForReturningStateTest
 }
 
 #[EventSourcingAggregate]
-final readonly class PrivateInitStateForReturningStateTest
+final readonly class PrivateInitialStateForReturningStateTest
 {
     public function __construct(#[Identifier] public string $walletId = '')
     {
     }
 
-    #[InitState]
+    #[InitialState]
     private static function initialState(): self
     {
         return new self();
@@ -696,13 +696,13 @@ final readonly class PrivateInitStateForReturningStateTest
 }
 
 #[EventSourcingAggregate]
-final readonly class InitStateWithoutApplyForReturningStateTest
+final readonly class InitialStateWithoutApplyForReturningStateTest
 {
     public function __construct(#[Identifier] public string $walletId = '')
     {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self();

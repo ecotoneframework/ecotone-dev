@@ -12,7 +12,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\DecisionModel;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\NamedEvent;
 use Ecotone\Api\Attribute\QueryHandler;
@@ -135,11 +135,11 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
             $aggregateRepositoryReferenceNames[$aggregateRepositoryClass] = AnnotatedDefinitionReference::getReferenceForClassName($annotationRegistrationService, $aggregateRepositoryClass);
         }
 
-        foreach ($annotationRegistrationService->findAnnotatedMethods(InitState::class) as $initStateMethod) {
-            ApplyStyle::assertInitStateIsDeclaredWhereItIsCalled(
-                initStateMethod: $interfaceToCallRegistry->getFor($initStateMethod->getClassName(), $initStateMethod->getMethodName()),
-                classDefinition: $interfaceToCallRegistry->getClassDefinitionFor(Type::object($initStateMethod->getClassName())),
-                classAttributesCallingInitState: [EventSourcingAggregate::class, DecisionModel::class],
+        foreach ($annotationRegistrationService->findAnnotatedMethods(InitialState::class) as $initialStateMethod) {
+            ApplyStyle::assertInitialStateIsDeclaredWhereItIsCalled(
+                initialStateMethod: $interfaceToCallRegistry->getFor($initialStateMethod->getClassName(), $initialStateMethod->getMethodName()),
+                classDefinition: $interfaceToCallRegistry->getClassDefinitionFor(Type::object($initialStateMethod->getClassName())),
+                classAttributesCallingInitialState: [EventSourcingAggregate::class, DecisionModel::class],
             );
         }
 

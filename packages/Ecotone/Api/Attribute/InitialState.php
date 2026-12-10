@@ -10,6 +10,6 @@ use Attribute;
  * licence Apache-2.0
  */
 #[Attribute(Attribute::TARGET_METHOD)]
-final class InitState
+final class InitialState
 {
 }

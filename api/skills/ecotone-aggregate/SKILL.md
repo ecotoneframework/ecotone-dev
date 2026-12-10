@@ -110,11 +110,11 @@ class Ticket
 
 ### Readonly event-sourced aggregate
 
-The aggregate can be a `readonly` class instead: `#[InitState]` gives the state before the first event, and every
+The aggregate can be a `readonly` class instead: `#[InitialState]` gives the state before the first event, and every
 `#[Apply]` is static, takes the event and the current state, and returns the next state.
 
 ```php
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 
 #[EventSourcingAggregate]
 final readonly class Wallet
@@ -124,7 +124,7 @@ final readonly class Wallet
         public int $balance,
     ) {}
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0);
@@ -161,7 +161,7 @@ final readonly class Wallet
 
 - One style per class: every `#[Apply]` is non-static and `void`, or every `#[Apply]` is static and returns `self`,
   `static` or the class. Mixing them, a returning `#[Apply]` on a class that is not `readonly`, or a missing
-  `#[InitState]` is refused at bootstrap.
+  `#[InitialState]` is refused at bootstrap.
 - No `#[Version]` property and no `WithAggregateVersioning`: Ecotone tracks the version itself, and a stale save is
   still refused with `ConcurrencyException`.
 - Snapshots (`EventSourcingConfiguration::withSnapshotsFor()`) work as for any aggregate: the events after the
@@ -243,12 +243,12 @@ events on the event bus after the aggregate is saved, so the aggregate never tak
 - **Verified by:** `eval:order-and-wallet`
 
 ### 5. A readonly event-sourced aggregate returns the next state from every `#[Apply]`
-An immutable (`readonly`) event-sourced aggregate declares `#[InitState]`, a public static parameterless method
+An immutable (`readonly`) event-sourced aggregate declares `#[InitialState]`, a public static parameterless method
 returning the state before the first event, and every `#[Apply]` is static, takes the event and the current state
 (`self $state`) and returns the next state as `self`. It carries no `#[Version]` property and does not use
 `WithAggregateVersioning`: Ecotone tracks the version itself. Command handlers still return events and read
 `$this`. One style per class: never mix static returning `#[Apply]` methods with `void` ones.
-- **Expected:** a readonly event-sourced aggregate has `#[InitState] public static function ...(): self`, static
+- **Expected:** a readonly event-sourced aggregate has `#[InitialState] public static function ...(): self`, static
   `#[Apply]` methods of the shape `(Event $event, self $state): self` building a new instance, no `#[Version]`
   property and no `WithAggregateVersioning`.
 - **Verified by:** `eval:readonly-wallet`

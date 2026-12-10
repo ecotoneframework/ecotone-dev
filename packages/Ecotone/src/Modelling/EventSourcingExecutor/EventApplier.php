@@ -11,7 +11,7 @@ use Ecotone\Modelling\ApplyMethod;
  */
 interface EventApplier
 {
-    public function initState(): object;
+    public function initialState(): object;
 
     /**
      * @param array<string, mixed> $metadata

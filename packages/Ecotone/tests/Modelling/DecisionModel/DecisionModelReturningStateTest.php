@@ -11,7 +11,7 @@ use Ecotone\Api\Attribute\DecisionModel;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\EventTag;
 use Ecotone\Api\Attribute\Identifier;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 use Ecotone\Api\Attribute\MediaTypeConverter;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
@@ -121,8 +121,8 @@ final class DecisionModelReturningStateTest extends TestCase
     public function test_a_class_whose_apply_returns_the_next_state_must_declare_its_initial_state(): void
     {
         $this->expectRefusal(
-            ReturningStateWithoutInitStateForReturningStateTest::class,
-            ReturningStateWithoutInitStateForReturningStateTest::class . ' has #[Apply] methods returning the next state, so it must declare the state before the first event: add #[InitState] public static function initialState(): self.',
+            ReturningStateWithoutInitialStateForReturningStateTest::class,
+            ReturningStateWithoutInitialStateForReturningStateTest::class . ' has #[Apply] methods returning the next state, so it must declare the state before the first event: add #[InitialState] public static function initialState(): self.',
         );
     }
 
@@ -134,27 +134,27 @@ final class DecisionModelReturningStateTest extends TestCase
         );
     }
 
-    public function test_an_init_state_that_is_not_a_parameterless_static_method_returning_its_own_class_is_refused(): void
+    public function test_an_initial_state_that_is_not_a_parameterless_static_method_returning_its_own_class_is_refused(): void
     {
         $this->expectRefusal(
-            InitStateTakingParametersForReturningStateTest::class,
-            InitStateTakingParametersForReturningStateTest::class . '::initialState is an #[InitState] method and must be public, static, take no parameters and return its own class: #[InitState] public static function initialState(): self.',
+            InitialStateTakingParametersForReturningStateTest::class,
+            InitialStateTakingParametersForReturningStateTest::class . '::initialState is an #[InitialState] method and must be public, static, take no parameters and return its own class: #[InitialState] public static function initialState(): self.',
         );
     }
 
-    public function test_two_init_state_methods_are_refused(): void
+    public function test_two_initial_state_methods_are_refused(): void
     {
         $this->expectRefusal(
-            TwoInitStatesForReturningStateTest::class,
-            TwoInitStatesForReturningStateTest::class . ' declares more than one #[InitState] method (first, second). Keep a single one: the state before the first event.',
+            TwoInitialStatesForReturningStateTest::class,
+            TwoInitialStatesForReturningStateTest::class . ' declares more than one #[InitialState] method (first, second). Keep a single one: the state before the first event.',
         );
     }
 
-    public function test_an_init_state_on_a_class_whose_apply_methods_change_the_object_is_refused(): void
+    public function test_an_initial_state_on_a_class_whose_apply_methods_change_the_object_is_refused(): void
     {
         $this->expectRefusal(
-            InitStateWithVoidApplyForReturningStateTest::class,
-            InitStateWithVoidApplyForReturningStateTest::class . '::initialState is an #[InitState] method, but the #[Apply] methods of ' . InitStateWithVoidApplyForReturningStateTest::class . ' return void and change the object, which starts from its parameterless constructor. Remove #[InitState], or make every #[Apply] static and return the next state.',
+            InitialStateWithVoidApplyForReturningStateTest::class,
+            InitialStateWithVoidApplyForReturningStateTest::class . '::initialState is an #[InitialState] method, but the #[Apply] methods of ' . InitialStateWithVoidApplyForReturningStateTest::class . ' return void and change the object, which starts from its parameterless constructor. Remove #[InitialState], or make every #[Apply] static and return the next state.',
         );
     }
 
@@ -350,7 +350,7 @@ final readonly class VoucherUseForReturningStateTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self(0, 0);
@@ -372,7 +372,7 @@ final readonly class VoucherUseForReturningStateTest
 #[DecisionModel(tags: ['voucher'])]
 final readonly class ApplyReturningAnotherTypeForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self();
@@ -388,7 +388,7 @@ final readonly class ApplyReturningAnotherTypeForReturningStateTest
 #[DecisionModel(tags: ['voucher'])]
 final readonly class NonStaticReturningApplyForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self();
@@ -404,7 +404,7 @@ final readonly class NonStaticReturningApplyForReturningStateTest
 #[DecisionModel(tags: ['voucher'])]
 final readonly class ReturningApplyWithoutStateParameterForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self();
@@ -418,7 +418,7 @@ final readonly class ReturningApplyWithoutStateParameterForReturningStateTest
 }
 
 #[DecisionModel(tags: ['voucher'])]
-final readonly class ReturningStateWithoutInitStateForReturningStateTest
+final readonly class ReturningStateWithoutInitialStateForReturningStateTest
 {
     #[Apply]
     public static function used(VoucherUsedForReturningStateTest $event, self $state): self
@@ -430,7 +430,7 @@ final readonly class ReturningStateWithoutInitStateForReturningStateTest
 #[DecisionModel(tags: ['voucher'])]
 final readonly class MixedApplyStylesForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self();
@@ -449,9 +449,9 @@ final readonly class MixedApplyStylesForReturningStateTest
 }
 
 #[DecisionModel(tags: ['voucher'])]
-final readonly class InitStateTakingParametersForReturningStateTest
+final readonly class InitialStateTakingParametersForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function initialState(int $used): self
     {
         return new self();
@@ -465,15 +465,15 @@ final readonly class InitStateTakingParametersForReturningStateTest
 }
 
 #[DecisionModel(tags: ['voucher'])]
-final readonly class TwoInitStatesForReturningStateTest
+final readonly class TwoInitialStatesForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function first(): self
     {
         return new self();
     }
 
-    #[InitState]
+    #[InitialState]
     public static function second(): self
     {
         return new self();
@@ -502,7 +502,7 @@ final readonly class VoucherUsesForReturningStateTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self(0, 0);
@@ -557,7 +557,7 @@ final readonly class ShelfForReturningStateTest
     {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('');
@@ -589,7 +589,7 @@ final readonly class ShelfStockForReturningStateTest
     {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self(0);
@@ -605,7 +605,7 @@ final readonly class ShelfStockForReturningStateTest
 #[DecisionModel(tags: ['voucher'])]
 final class NotReadonlyReturningStateForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self();
@@ -619,9 +619,9 @@ final class NotReadonlyReturningStateForReturningStateTest
 }
 
 #[DecisionModel(tags: ['voucher'])]
-final class InitStateWithVoidApplyForReturningStateTest
+final class InitialStateWithVoidApplyForReturningStateTest
 {
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self();

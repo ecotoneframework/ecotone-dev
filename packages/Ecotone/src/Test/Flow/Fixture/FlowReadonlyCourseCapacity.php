@@ -6,7 +6,7 @@ namespace Ecotone\Test\Flow\Fixture;
 
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\DecisionModel;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 
 /**
  * licence Apache-2.0
@@ -20,7 +20,7 @@ final readonly class FlowReadonlyCourseCapacity
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self(0, 0);

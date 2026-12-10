@@ -10,7 +10,7 @@ use function array_values;
 use function count;
 
 use Ecotone\Api\Attribute\Apply;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ClassDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCall;
@@ -30,40 +30,40 @@ use function sprintf;
 final class ApplyStyle
 {
     private function __construct(
-        public readonly ?string $initStateMethodName,
+        public readonly ?string $initialStateMethodName,
     ) {
     }
 
     public function returnsNextState(): bool
     {
-        return $this->initStateMethodName !== null;
+        return $this->initialStateMethodName !== null;
     }
 
     public static function resolveFor(ClassDefinition $classDefinition, InterfaceToCallRegistry $interfaceToCallRegistry): self
     {
         $applyMethods = self::methodsWith(Apply::class, $classDefinition->getPublicMethodNames(), $classDefinition, $interfaceToCallRegistry);
-        $initStateMethods = self::methodsWith(InitState::class, [...$classDefinition->getPublicMethodNames(), ...$classDefinition->getNonPublicMethodNames()], $classDefinition, $interfaceToCallRegistry);
+        $initialStateMethods = self::methodsWith(InitialState::class, [...$classDefinition->getPublicMethodNames(), ...$classDefinition->getNonPublicMethodNames()], $classDefinition, $interfaceToCallRegistry);
         $returningNextState = array_values(array_filter($applyMethods, self::returnsItsOwnClass(...)));
         $changingTheObject = array_values(array_filter($applyMethods, static fn (InterfaceToCall $applyMethod): bool => $applyMethod->hasReturnTypeVoid()));
 
         self::assertEveryApplyReturnsVoidOrItsOwnClass($applyMethods);
         self::assertOneStyle($classDefinition, $returningNextState, $changingTheObject);
-        self::assertSingleInitState($classDefinition, $initStateMethods);
+        self::assertSingleInitialState($classDefinition, $initialStateMethods);
 
         if ($returningNextState === []) {
-            self::assertNoInitStateWithoutApply($classDefinition, $initStateMethods, $applyMethods);
-            self::assertNoInitStateBesideApplyChangingTheObject($classDefinition, $initStateMethods, $changingTheObject);
+            self::assertNoInitialStateWithoutApply($classDefinition, $initialStateMethods, $applyMethods);
+            self::assertNoInitialStateBesideApplyChangingTheObject($classDefinition, $initialStateMethods, $changingTheObject);
 
             return new self(null);
         }
 
         self::assertStaticTakingTheState($returningNextState);
         self::assertReadonly($classDefinition);
-        self::assertInitStateDeclared($classDefinition, $initStateMethods);
+        self::assertInitialStateDeclared($classDefinition, $initialStateMethods);
         self::assertNoVersionProperty($classDefinition);
-        self::assertInitStateIsAPublicParameterlessStaticMethodReturningItsOwnClass($initStateMethods[0], $classDefinition);
+        self::assertInitialStateIsAPublicParameterlessStaticMethodReturningItsOwnClass($initialStateMethods[0], $classDefinition);
 
-        return new self($initStateMethods[0]->getMethodName());
+        return new self($initialStateMethods[0]->getMethodName());
     }
 
     public static function assertNoMetadataReadWithoutLicenceByApplyReturningNextState(ClassDefinition $classDefinition, InterfaceToCallRegistry $interfaceToCallRegistry): void
@@ -81,19 +81,19 @@ final class ApplyStyle
     }
 
     /**
-     * @param string[] $classAttributesCallingInitState
+     * @param string[] $classAttributesCallingInitialState
      */
-    public static function assertInitStateIsDeclaredWhereItIsCalled(InterfaceToCall $initStateMethod, ClassDefinition $classDefinition, array $classAttributesCallingInitState): void
+    public static function assertInitialStateIsDeclaredWhereItIsCalled(InterfaceToCall $initialStateMethod, ClassDefinition $classDefinition, array $classAttributesCallingInitialState): void
     {
-        foreach ($classAttributesCallingInitState as $classAttribute) {
+        foreach ($classAttributesCallingInitialState as $classAttribute) {
             if ($classDefinition->hasClassAnnotation(Type::attribute($classAttribute))) {
                 return;
             }
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s is an #[InitState] method, but %s is neither an #[EventSourcingAggregate], an #[EventSourcingSaga] nor a #[DecisionModel], so nothing would ever call it. Remove #[InitState], or mark the class with one of those attributes and give it static #[Apply] methods returning the next state.',
-            $initStateMethod,
+            '%s is an #[InitialState] method, but %s is neither an #[EventSourcingAggregate], an #[EventSourcingSaga] nor a #[DecisionModel], so nothing would ever call it. Remove #[InitialState], or mark the class with one of those attributes and give it static #[Apply] methods returning the next state.',
+            $initialStateMethod,
             $classDefinition->getClassType()->toString(),
         ));
     }
@@ -165,51 +165,51 @@ final class ApplyStyle
     }
 
     /**
-     * @param InterfaceToCall[] $initStateMethods
+     * @param InterfaceToCall[] $initialStateMethods
      */
-    private static function assertSingleInitState(ClassDefinition $classDefinition, array $initStateMethods): void
+    private static function assertSingleInitialState(ClassDefinition $classDefinition, array $initialStateMethods): void
     {
-        if (count($initStateMethods) < 2) {
+        if (count($initialStateMethods) < 2) {
             return;
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s declares more than one #[InitState] method (%s). Keep a single one: the state before the first event.',
+            '%s declares more than one #[InitialState] method (%s). Keep a single one: the state before the first event.',
             $classDefinition->getClassType()->toString(),
-            self::namesOf($initStateMethods),
+            self::namesOf($initialStateMethods),
         ));
     }
 
     /**
-     * @param InterfaceToCall[] $initStateMethods
+     * @param InterfaceToCall[] $initialStateMethods
      * @param InterfaceToCall[] $applyMethods
      */
-    private static function assertNoInitStateWithoutApply(ClassDefinition $classDefinition, array $initStateMethods, array $applyMethods): void
+    private static function assertNoInitialStateWithoutApply(ClassDefinition $classDefinition, array $initialStateMethods, array $applyMethods): void
     {
-        if ($initStateMethods === [] || $applyMethods !== []) {
+        if ($initialStateMethods === [] || $applyMethods !== []) {
             return;
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s is an #[InitState] method, but %s has no #[Apply] method to continue from that state. Add static #[Apply] methods taking the event and the current state and returning the next state, or remove #[InitState].',
-            $initStateMethods[0],
+            '%s is an #[InitialState] method, but %s has no #[Apply] method to continue from that state. Add static #[Apply] methods taking the event and the current state and returning the next state, or remove #[InitialState].',
+            $initialStateMethods[0],
             $classDefinition->getClassType()->toString(),
         ));
     }
 
     /**
-     * @param InterfaceToCall[] $initStateMethods
+     * @param InterfaceToCall[] $initialStateMethods
      * @param InterfaceToCall[] $changingTheObject
      */
-    private static function assertNoInitStateBesideApplyChangingTheObject(ClassDefinition $classDefinition, array $initStateMethods, array $changingTheObject): void
+    private static function assertNoInitialStateBesideApplyChangingTheObject(ClassDefinition $classDefinition, array $initialStateMethods, array $changingTheObject): void
     {
-        if ($initStateMethods === [] || $changingTheObject === []) {
+        if ($initialStateMethods === [] || $changingTheObject === []) {
             return;
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s is an #[InitState] method, but the #[Apply] methods of %s return void and change the object, which starts from its parameterless constructor. Remove #[InitState], or make every #[Apply] static and return the next state.',
-            $initStateMethods[0],
+            '%s is an #[InitialState] method, but the #[Apply] methods of %s return void and change the object, which starts from its parameterless constructor. Remove #[InitialState], or make every #[Apply] static and return the next state.',
+            $initialStateMethods[0],
             $classDefinition->getClassType()->toString(),
         ));
     }
@@ -252,16 +252,16 @@ final class ApplyStyle
     }
 
     /**
-     * @param InterfaceToCall[] $initStateMethods
+     * @param InterfaceToCall[] $initialStateMethods
      */
-    private static function assertInitStateDeclared(ClassDefinition $classDefinition, array $initStateMethods): void
+    private static function assertInitialStateDeclared(ClassDefinition $classDefinition, array $initialStateMethods): void
     {
-        if ($initStateMethods !== []) {
+        if ($initialStateMethods !== []) {
             return;
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s has #[Apply] methods returning the next state, so it must declare the state before the first event: add #[InitState] public static function initialState(): self.',
+            '%s has #[Apply] methods returning the next state, so it must declare the state before the first event: add #[InitialState] public static function initialState(): self.',
             $classDefinition->getClassType()->toString(),
         ));
     }
@@ -280,16 +280,16 @@ final class ApplyStyle
         ));
     }
 
-    private static function assertInitStateIsAPublicParameterlessStaticMethodReturningItsOwnClass(InterfaceToCall $initStateMethod, ClassDefinition $classDefinition): void
+    private static function assertInitialStateIsAPublicParameterlessStaticMethodReturningItsOwnClass(InterfaceToCall $initialStateMethod, ClassDefinition $classDefinition): void
     {
-        if (in_array($initStateMethod->getMethodName(), $classDefinition->getPublicMethodNames(), true) && $initStateMethod->isStaticallyCalled() && $initStateMethod->getInterfaceParameterAmount() === 0 && self::returnsItsOwnClass($initStateMethod)) {
+        if (in_array($initialStateMethod->getMethodName(), $classDefinition->getPublicMethodNames(), true) && $initialStateMethod->isStaticallyCalled() && $initialStateMethod->getInterfaceParameterAmount() === 0 && self::returnsItsOwnClass($initialStateMethod)) {
             return;
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s is an #[InitState] method and must be public, static, take no parameters and return its own class: #[InitState] public static function %s(): self.',
-            $initStateMethod,
-            $initStateMethod->getMethodName(),
+            '%s is an #[InitialState] method and must be public, static, take no parameters and return its own class: #[InitialState] public static function %s(): self.',
+            $initialStateMethod,
+            $initialStateMethod->getMethodName(),
         ));
     }
 

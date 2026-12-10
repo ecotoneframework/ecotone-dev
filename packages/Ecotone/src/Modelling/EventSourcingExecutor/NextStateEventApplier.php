@@ -21,13 +21,13 @@ final class NextStateEventApplier implements EventApplier
         private string $className,
         private AggregateMethodInvoker $aggregateMethodInvoker,
         private MessageBuilder $messageBuilder,
-        private string $initStateMethodName,
+        private string $initialStateMethodName,
     ) {
     }
 
-    public function initState(): object
+    public function initialState(): object
     {
-        return $this->className::{$this->initStateMethodName}();
+        return $this->className::{$this->initialStateMethodName}();
     }
 
     public function apply(object $state, ApplyMethod $applyMethod, object $event, array $metadata): object

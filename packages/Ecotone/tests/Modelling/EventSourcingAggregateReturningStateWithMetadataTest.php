@@ -10,7 +10,7 @@ use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Fetch;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Identifier;
-use Ecotone\Api\Attribute\InitState;
+use Ecotone\Api\Attribute\InitialState;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Test\LicenceTesting;
@@ -126,7 +126,7 @@ final readonly class TicketReadingRevisionForReturningStateWithMetadataTest
     ) {
     }
 
-    #[InitState]
+    #[InitialState]
     public static function initialState(): self
     {
         return new self('', 0, null);

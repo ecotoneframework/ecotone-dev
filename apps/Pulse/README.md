@@ -335,8 +335,8 @@ docker run -p 8080:8080 \
 | `TRUSTED_PROXIES`, `TRUSTED_HOSTS` | | Behind a reverse proxy, see above |
 | `PULSE_RUNTIME` | `php` | `php` serves Pulse with FrankenPHP and consumes each reply channel in its own process. `swoole` serves it with Swoole and consumes each reply channel on coroutines; the image ships Swoole built with `--enable-swoole-pgsql`, so a coroutine waits on a PostgreSQL query (the internal database, a PostgreSQL transport or connection) without stopping the others, see *Run it* |
 | `PULSE_HTTP_WORKERS` | `4` | With `PULSE_RUNTIME=swoole`: Swoole worker processes serving HTTP, each handling one request at a time |
-| `PULSE_INTERNAL_DATABASE_DSN` | unset | Unset, Pulse keeps its state in the PostgreSQL the container runs in memory. Set it to a PostgreSQL database of your own (`pgsql://...`) to keep it there instead, see *Internal storage* |
-| `PULSE_INTERNAL_DATABASE_DIR` | `/dev/shm/pulse-postgres` | Where the container's own PostgreSQL keeps its data; emptied at every start |
+| `PULSE_INTERNAL_DATABASE_DSN`, `PULSE_INTERNAL_DATABASE_DSN_FILE` | unset | Unset, Pulse keeps its state in the PostgreSQL the container runs in memory. Set it (or the path of a file holding it, such as a Docker secret) to a PostgreSQL database of your own (`pgsql://...`) to keep it there instead, see *Internal storage* |
+| `PULSE_INTERNAL_DATABASE_DIR` | `/dev/shm/pulse-postgres` | Where the container's own PostgreSQL keeps its data; emptied at every start. Not used when `PULSE_INTERNAL_DATABASE_DSN` is set, because the container then starts no PostgreSQL |
 | `PULSE_CONSUMER_COROUTINES` | `6` | With `PULSE_RUNTIME=swoole`: coroutines consuming each reply channel in one process, each with its own broker and database connection |
 | `APP_SECRET` (or `APP_SECRET_FILE`) | generated | Pulse signs nothing with it. When unset the entrypoint generates one for the lifetime of the container and logs one line saying so |
 

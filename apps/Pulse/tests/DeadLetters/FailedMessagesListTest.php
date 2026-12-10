@@ -29,6 +29,7 @@ final class FailedMessagesListTest extends ReleasingWebTestCase
             self::assertCount(1, $row->filter('button[data-replay-one]'));
             self::assertCount(1, $row->filter('button[data-delete-one]'));
             self::assertMatchesRegularExpression('/(Runtime|Logic)Exception/', $row->text());
+            self::assertMatchesRegularExpression('/^(Runtime|Logic)Exception$/', (string) $row->filter('[data-failure-class]')->attr('title'));
         });
         self::assertCount(0, $list->filter('[data-group]'));
         self::assertCount(0, $list->filter('[data-filter-form] [data-more-filters]'));

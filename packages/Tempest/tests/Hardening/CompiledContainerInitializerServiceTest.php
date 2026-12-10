@@ -36,6 +36,7 @@ final class CompiledContainerInitializerServiceTest extends TestCase
         $this->cacheDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ecotone_tempest';
         $this->wipeCacheDirectory();
 
+        GenericContainer::setInstance(null);
         EcotoneServiceInitializer::clearCache();
         MessagingSystemInitializer::clearDefinitionHolder();
     }

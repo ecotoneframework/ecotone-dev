@@ -5,8 +5,13 @@
 docker compose up -d
 docker compose exec app composer install
 
-# Run one package's full test suite — inside the container, one package at a time, never in parallel
+# Run one package's full CI (tests, phpstan, behat) before a pull request — one such run at a time
 docker compose exec app bash -lc "cd packages/PackageName && composer install && composer tests:ci"
+
+# Run the whole root suite in parallel — the one way to run tests at once, and what a core change needs
+docker compose exec -T app composer tests:parallel
+# Run only the suites of the packages a change touches, in parallel
+docker compose exec -T app composer tests:parallel -- Dbal Amqp
 
 # Run one test — --no-coverage, or PHPUnit 12's coverage requirement aborts the run
 docker compose exec -T app vendor/bin/phpunit --no-coverage --filter test_method_name
@@ -43,7 +48,7 @@ first time it runs — the published `simplycodedsoftware/php:8.5.3` image doesn
 blocks until every database/broker dependency reports healthy, so there is nothing to wait for
 manually afterwards. `.env` is optional: it is only read if present (`env_file: required: false`),
 so nothing needs to be created for a fresh checkout; copy `.env.dist` to `.env` only if you want to
-override a default (e.g. turn Xdebug on).
+override a default (e.g. turn Xdebug on with `XDEBUG_MODE=debug`; it is `off` by default because it slows the suite down several times).
 
 The root `vendor/` is separate from each package's own `vendor/`, but it is never unused: Ecotone's
 annotation finder always loads the monorepo root `vendor/autoload.php`, so keep the root install in sync

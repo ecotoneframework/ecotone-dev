@@ -21,7 +21,9 @@ services:
     environment:
       COMPOSE_HTTP_TIMEOUT: 9999
       COMPOSER_ROOT_VERSION: 'dev-main'
-      XDEBUG_ENABLED: "0"
+      # Xdebug is loaded in the base image; "off" keeps it from slowing every test run down several times.
+      # Set XDEBUG_MODE=debug in .env (or the shell) and recreate the container to debug.
+      XDEBUG_MODE: "${XDEBUG_MODE:-off}"
       PHP_IDE_CONFIG: "serverName=ecotone"
       RABBIT_HOST: "amqp://rabbitmq:5672"
       DATABASE_DSN: pgsql://ecotone:secret@database:5432/ecotone?serverVersion=16
@@ -67,7 +69,9 @@ services:
     environment:
       COMPOSE_HTTP_TIMEOUT: 9999
       COMPOSER_ROOT_VERSION: 'dev-main'
-      XDEBUG_ENABLED: "0"
+      # Xdebug is loaded in the base image; "off" keeps it from slowing every test run down several times.
+      # Set XDEBUG_MODE=debug in .env (or the shell) and recreate the container to debug.
+      XDEBUG_MODE: "${XDEBUG_MODE:-off}"
       PHP_IDE_CONFIG: "serverName=ecotone"
       RABBIT_HOST: "amqp://rabbitmq:5672"
       DATABASE_DSN: mysql://ecotone:secret@database-mysql:3306/ecotone?serverVersion=8.0
@@ -115,7 +119,6 @@ services:
       - "${OPENSWOOLE_LARAVEL_PORT:-0}:9502"
     environment:
       COMPOSER_ROOT_VERSION: 'dev-main'
-      XDEBUG_ENABLED: "0"
       RABBIT_HOST: "amqp://rabbitmq:5672"
       DATABASE_DSN: pgsql://ecotone:secret@database:5432/ecotone?serverVersion=16
       SECONDARY_DATABASE_DSN: mysql://ecotone:secret@database-mysql:3306/ecotone?serverVersion=8.0
@@ -162,7 +165,6 @@ services:
       - "${SWOOLE_LARAVEL_PORT:-0}:9502"
     environment:
       COMPOSER_ROOT_VERSION: 'dev-main'
-      XDEBUG_ENABLED: "0"
       RABBIT_HOST: "amqp://rabbitmq:5672"
       DATABASE_DSN: pgsql://ecotone:secret@database:5432/ecotone?serverVersion=16
       SECONDARY_DATABASE_DSN: mysql://ecotone:secret@database-mysql:3306/ecotone?serverVersion=8.0
@@ -238,6 +240,12 @@ services:
   rabbitmq:
     mem_limit: 2g
     build: ./.docker/rabbitmq
+    # The default of 1024 file descriptors is used up by the connections and queues of the parallel test run, and a
+    # broker that runs out of them loses its virtual hosts.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
@@ -272,6 +280,8 @@ services:
   redis:
     mem_limit: 512m
     image: redis:7-alpine
+    # composer tests:parallel gives each of its processes a Redis database of its own
+    command: redis-server --databases 64
     ports:
       - '${REDIS_PORT:-0}:6379'
     healthcheck:

@@ -17,6 +17,7 @@ final class ErrorConfiguration
         return PollingMetadata::create('orderService')
             ->withExecutionTimeLimitInMilliseconds(1000)
             ->withHandledMessageLimit(1)
+            ->withFinishWhenNoMessages(true)
             ->withErrorChannelName(DbalDeadLetterBuilder::STORE_CHANNEL);
     }
 }

@@ -43,6 +43,12 @@ where CI, which has no extension, fails.
 `.env` is optional (`env_file: required: false` in `docker-compose.yml`), so a fresh checkout needs nothing
 created. Copy `.env.dist` to `.env` only to override a default, such as turning Xdebug on.
 
+Xdebug is loaded in the `app` and `app8_2` images but runs with `XDEBUG_MODE=off`, because in `debug` mode it makes
+every Ecotone bootstrap about three times slower even with no debugger attached. To debug, put `XDEBUG_MODE=debug`
+in `.env` and recreate the container (`docker compose up -d app`), or prefix one command:
+`docker compose exec -e XDEBUG_MODE=debug -T app vendor/bin/phpunit --no-coverage ...`. CI has no Xdebug at all:
+every `setup-php` step sets `coverage: none`, and the test workflows fail when the extension is loaded.
+
 **`git` is not available inside either container.** Anything that shells out to git — most importantly
 `php-cs-fixer` — has to run on the host.
 
@@ -50,8 +56,31 @@ created. Copy `.env.dist` to `.env` only to override a default, such as turning 
 
 ## Running tests
 
-One package at a time, inside the container, **never in parallel**: the packages share the compose services and a
-parallel run produces false failures.
+One run at a time, inside the container: the packages share the compose services and two runs started side by
+side produce false failures.
+
+```bash
+# The whole root suite in minutes: ParaTest workers plus one process for each suite that boots a framework
+# application from a fixed directory. Each process gets its own databases, RabbitMQ virtual host, Redis database,
+# SQS region and temporary directory, so this is the one way to run suites at once.
+docker compose exec -T app composer tests:parallel
+# Only the suites of the packages named (the directory under packages/, or Monorepo): what a change inside those
+# packages needs. A change to packages/Ecotone needs the whole suite, because every package depends on it.
+docker compose exec -T app composer tests:parallel -- Dbal
+docker compose exec -T app composer tests:parallel -- Dbal Amqp PdoEventSourcing
+# Another database engine: the run uses the engine DATABASE_DSN names, PostgreSQL in the app container
+docker compose exec -T app bash -lc 'DATABASE_DSN="$DATABASE_MARIADB" composer tests:parallel -- Dbal'
+docker compose exec -T app bash -lc 'SECONDARY_DATABASE_DSN="$DATABASE_DSN" DATABASE_DSN="$DATABASE_MYSQL" composer tests:parallel -- Dbal'
+# Fewer or more workers than the default (three quarters of the cores, at most 19)
+docker compose exec -T app php bin/run-tests-in-parallel.php --processes=6 Dbal
+```
+
+The parallel run reads the root `phpunit.xml.dist`, so it does not run a package's own `composer tests:ci`
+(its phpstan and its behat features): that stays the check before a pull request.
+
+A test that fails beside the other processes is run again alone by the script, because a test that waits a fixed
+time for a broker or a consumer can fail only because the machine was busy. The run fails when the test fails alone
+as well; a test that passed alone is listed at the end.
 
 ```bash
 # A package's full CI — each package has its own vendor/, so install it first

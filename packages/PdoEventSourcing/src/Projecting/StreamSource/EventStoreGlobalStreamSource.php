@@ -46,7 +46,7 @@ class EventStoreGlobalStreamSource implements StreamSource
         private StreamFilterRegistry $streamFilterRegistry,
         private MissingEventStreamTable $missingEventStreamTable,
         private array $handledProjectionNames,
-        private int $maxGapOffset = 5_000,
+        private int $maxPositionsBehind = 5_000,
         private ?Duration $gapCutOffAfter = null,
     ) {
     }
@@ -217,7 +217,7 @@ class EventStoreGlobalStreamSource implements StreamSource
                 }
             }
 
-            $tableTracking->cleanByMaxOffset($this->maxGapOffset);
+            $tableTracking->cutOffGapsFurtherBehindThan($this->maxPositionsBehind);
             $this->cutOffGapsKeptTooLong($tableTracking, $connection, EventStreamSchemaFactory::for($connection)->quoteIdentifier($streamTable));
             $newPositions[$streamTable] = (string) new GapAwarePosition(
                 $tableTracking->getPosition(),

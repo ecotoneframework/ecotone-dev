@@ -98,12 +98,12 @@ class GapAwarePosition
         }
     }
 
-    public function cleanByMaxOffset(int $maxOffset): void
+    public function cutOffGapsFurtherBehindThan(int $maxPositionsBehind): void
     {
-        if ($maxOffset <= 0 || empty($this->gaps)) {
+        if ($maxPositionsBehind <= 0 || empty($this->gaps)) {
             return;
         }
-        $cutoff = $this->position - $maxOffset;
+        $cutoff = $this->position - $maxPositionsBehind;
         $this->cutoffGapsBelow($cutoff);
     }
 

@@ -186,7 +186,7 @@ class GapAwarePositionIntegrationTest extends ProjectingTestCase
             $streamFilterRegistry,
             new MissingEventStreamTable(),
             [$projectionName],
-            maxGapOffset: 3, // Only keep gaps within 3 positions
+            maxPositionsBehind: 3, // Only keep gaps within 3 positions
             gapCutOffAfter: null
         );
 
@@ -274,7 +274,7 @@ class GapAwarePositionIntegrationTest extends ProjectingTestCase
             $streamFilterRegistry,
             new MissingEventStreamTable(),
             [$projectionName],
-            maxGapOffset: 1000,
+            maxPositionsBehind: 1000,
             gapCutOffAfter: Duration::seconds(5)
         );
 
@@ -303,8 +303,8 @@ class GapAwarePositionIntegrationTest extends ProjectingTestCase
             $streamFilterRegistry,
             new MissingEventStreamTable(),
             [$projectionName],
-            maxGapOffset: 1000,
-            gapCutOffAfter: null // No timeout
+            maxPositionsBehind: 1000,
+            gapCutOffAfter: null
         );
 
         // Create a position with gaps

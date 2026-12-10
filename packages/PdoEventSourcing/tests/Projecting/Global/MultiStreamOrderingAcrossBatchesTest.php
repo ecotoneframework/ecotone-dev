@@ -160,7 +160,7 @@ final class MultiStreamOrderingAcrossBatchesTest extends ProjectingTestCase
             new StreamFilterRegistry([$projection::NAME => [new StreamFilter('ordered_stream_a'), new StreamFilter('ordered_stream_b')]]),
             new MissingEventStreamTable(),
             [$projection::NAME],
-            maxGapOffset: 3,
+            maxPositionsBehind: 3,
         );
 
         $this->appendOrderingEvents($ecotone, 'ordered_stream_a', [20, 21, 22, 23, 24]);

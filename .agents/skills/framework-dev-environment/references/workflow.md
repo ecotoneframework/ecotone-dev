@@ -68,6 +68,9 @@ docker compose exec -T app composer tests:parallel
 # packages needs. A change to packages/Ecotone needs the whole suite, because every package depends on it.
 docker compose exec -T app composer tests:parallel -- Dbal
 docker compose exec -T app composer tests:parallel -- Dbal Amqp PdoEventSourcing
+# Another database engine: the run uses the engine DATABASE_DSN names, PostgreSQL in the app container
+docker compose exec -T app bash -lc 'DATABASE_DSN="$DATABASE_MARIADB" composer tests:parallel -- Dbal'
+docker compose exec -T app bash -lc 'SECONDARY_DATABASE_DSN="$DATABASE_DSN" DATABASE_DSN="$DATABASE_MYSQL" composer tests:parallel -- Dbal'
 # Fewer or more workers than the default (three quarters of the cores, at most 19)
 docker compose exec -T app php bin/run-tests-in-parallel.php --processes=6 Dbal
 ```

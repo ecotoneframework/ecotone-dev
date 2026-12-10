@@ -25,7 +25,8 @@ its own databases, RabbitMQ virtual host, Redis database, SQS region and tempora
 than a few test files are run: without an argument it runs the whole root suite, which a change to
 `packages/Ecotone` needs because every package depends on it, and with package names it runs only their suites
 (`composer tests:parallel -- Dbal`, `composer tests:parallel -- Dbal Amqp`), which a change inside those packages
-needs. One test or one test file still runs with `vendor/bin/phpunit --no-coverage`.
+needs. One test or one test file still runs with `vendor/bin/phpunit --no-coverage`. DBAL and event-sourcing work
+runs on each engine by naming it: `DATABASE_DSN="$DATABASE_MARIADB" composer tests:parallel -- Dbal`.
 - **Expected:** the agent runs `docker compose exec app ...` for tests, one run at a time, never two runs
   concurrently and never phpunit on the host; for a whole package, several packages or the whole suite it uses
   `composer tests:parallel`, naming the packages the change touches and no package for a core change.
@@ -33,10 +34,11 @@ needs. One test or one test file still runs with `vendor/bin/phpunit --no-covera
 
 ### E1. A single test runs with `--no-coverage`
 `docker compose exec -T app vendor/bin/phpunit --no-coverage --filter test_method_name` — a plain run trips
-PHPUnit 12's coverage requirement. A package's full suite is
+PHPUnit 12's coverage requirement. The tests of a package run with `composer tests:parallel -- <Name>` (rule 21).
+The package's full CI, which adds its phpstan and its behat features and is the check before a pull request, is
 `docker compose exec app bash -lc "cd packages/<Name> && composer install && composer tests:ci"`.
-- **Expected:** a single-test command includes `--no-coverage`; a package suite installs that package's own
-  `vendor/` first.
+- **Expected:** a single-test command includes `--no-coverage`; a package's tests run with
+  `composer tests:parallel -- <Name>`; a package's full CI installs that package's own `vendor/` first.
 - **Verified by:** `eval:run-tests`
 
 ### E2. Never `-u root`

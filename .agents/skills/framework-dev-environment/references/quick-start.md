@@ -5,7 +5,7 @@
 docker compose up -d
 docker compose exec app composer install
 
-# Run one package's full test suite — inside the container, one package at a time, never in parallel
+# Run one package's full CI (tests, phpstan, behat) before a pull request — one such run at a time
 docker compose exec app bash -lc "cd packages/PackageName && composer install && composer tests:ci"
 
 # Run the whole root suite in parallel — the one way to run tests at once, and what a core change needs

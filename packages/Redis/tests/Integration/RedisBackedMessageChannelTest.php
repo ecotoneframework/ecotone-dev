@@ -115,7 +115,7 @@ final class RedisBackedMessageChannelTest extends ConnectionTestCase
                     ->withExecutionTimeLimitInMilliseconds(100)
                     ->withStopOnError(false)
             );
-        } catch (\Predis\Connection\ConnectionException) {
+        } catch (\Predis\Connection\ConnectionException|\Predis\Connection\Resource\Exception\StreamInitException) {
             $wasFinallyRethrown = true;
         }
 

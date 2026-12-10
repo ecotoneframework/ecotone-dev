@@ -38,11 +38,11 @@ final class DeliveryAttributesOnChannels
         $described = "Handler {$handler->getInterfaceName()}::{$handler->getMethodName()} (endpoint `{$endpointId}`)";
         $isCombined = count($channelNames) > 1;
         $listed = "message channel `{$firstChannelName}`";
-        $combined = $isCombined ? ', and it is the first of the combined message channels `' . implode('`, `', $channelNames) . '`, the only one a message is %s in' : '';
+        $combined = $isCombined ? ', and it is the first of the combined message channels `' . implode('`, `', $channelNames) . '`, the only one a message is ' : '';
 
         if ($handler->hasAnnotation(Delayed::class) && $firstChannel instanceof DelayedMessageChannelBuilder) {
             if (! $firstChannel->supportsDelayedMessages()) {
-                throw ConfigurationException::create("{$described} has #[Delayed], but {$listed} does not delay messages" . sprintf($combined, 'delayed') . ', so the message would be handled as soon as it is sent. Remove #[Delayed] from this handler, or ' . ($isCombined ? 'put a message channel that delays messages first.' : 'send it through a message channel that delays messages.'));
+                throw ConfigurationException::create("{$described} has #[Delayed], but {$listed} does not delay messages" . ($isCombined ? "{$combined}delayed in" : '') . ', so the message would be handled as soon as it is sent. Remove #[Delayed] from this handler, or ' . ($isCombined ? 'put a message channel that delays messages first.' : 'send it through a message channel that delays messages.'));
             }
             $delay = self::fixedDelayOf($handler);
             $maximumDelay = $firstChannel->maximumDelay();
@@ -52,7 +52,7 @@ final class DeliveryAttributesOnChannels
         }
 
         if ($handler->hasAnnotation(TimeToLive::class) && $firstChannel instanceof TimeToLiveMessageChannelBuilder && ! $firstChannel->supportsTimeToLive()) {
-            throw ConfigurationException::create("{$described} has #[TimeToLive], but {$listed} does not expire messages" . sprintf($combined, 'expired') . ', so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or ' . ($isCombined ? 'put a message channel that expires messages first.' : 'send it through a message channel that expires messages.'));
+            throw ConfigurationException::create("{$described} has #[TimeToLive], but {$listed} does not expire messages" . ($isCombined ? "{$combined}expired in" : '') . ', so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or ' . ($isCombined ? 'put a message channel that expires messages first.' : 'send it through a message channel that expires messages.'));
         }
     }
 

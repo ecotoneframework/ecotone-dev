@@ -136,6 +136,30 @@ final class DeliveryAttributesRefusedByChannelTest extends TestCase
         );
     }
 
+    public function test_the_refusal_names_combined_channels_whose_names_hold_a_percent_sign(): void
+    {
+        $handler = new class () {
+            #[Delayed(1000)]
+            #[Asynchronous(['outbox_100%s', 'orders_%d'])]
+            #[CommandHandler('order', endpointId: 'orders.endpoint')]
+            public function handle(string $order): void
+            {
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('Handler ' . $handler::class . '::handle (endpoint `orders.endpoint`) has #[Delayed], but message channel `outbox_100%s` does not delay messages, and it is the first of the combined message channels `outbox_100%s`, `orders_%d`, the only one a message is delayed in, so the message would be handled as soon as it is sent. Remove #[Delayed] from this handler, or put a message channel that delays messages first.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            containerOrAvailableServices: [$handler],
+            extensionObjects: [
+                SimpleMessageChannelBuilder::createQueueChannel('outbox_100%s', delayable: false),
+                SimpleMessageChannelBuilder::createQueueChannel('orders_%d'),
+            ],
+            enabledModules: [],
+        );
+    }
+
     private function delayedHandlerOnCombinedChannels(): object
     {
         return new class () {

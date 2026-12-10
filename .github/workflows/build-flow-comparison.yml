@@ -60,12 +60,14 @@ jobs:
       - name: Install dependencies
         run: composer update --prefer-dist --no-interaction --ignore-platform-reqs
 
+      # The base commit is installed as it is, to compare against: an advisory published after it was merged
+      # blocks its dependencies, which is the base branch's to fix, not a failure of this pull request
       - name: Snapshot the message flow of the base commit
         if: steps.base.outputs.has-tooling == 'true'
         shell: bash
         run: |
           cd build-flow-base
-          composer update --prefer-dist --no-interaction --ignore-platform-reqs
+          composer update --prefer-dist --no-interaction --ignore-platform-reqs --no-blocking
           php bin/build-flow.php snapshot --location="$GITHUB_WORKSPACE/build-flow-before"
 
       - name: Test the comment builder

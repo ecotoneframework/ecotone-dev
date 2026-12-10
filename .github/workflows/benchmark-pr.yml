@@ -114,9 +114,11 @@ jobs:
           path: .phpbench
           key: ${{ steps.baseline_key.outputs.key }}
 
+      # The base branch is installed as it is, to benchmark against: an advisory published after it was merged
+      # blocks its dependencies, which is the base branch's to fix, not a failure of this pull request
       - name: Install dependencies
         if: steps.baseline_cache.outputs.cache-hit != 'true'
-        run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction --ignore-platform-reqs
+        run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction --ignore-platform-reqs --no-blocking
 
       # The base branch's event-sourcing benchmarks need their tables too. Without them those subjects
       # error, the baseline holds no timings for them, and comparing the PR against it crashes the report.

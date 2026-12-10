@@ -4542,6 +4542,11 @@ time to live computed from an `expression:`, or passed by the sender in the meta
 is sent and is not checked. An in-memory queue channel is not checked for `#[TimeToLive]`, so a flow test can stand
 in for the production channel.
 
+On combined channels (`#[Asynchronous(['outbox', 'orders'])]` or a `CombinedMessageChannel`) the first channel is the
+one that delays or expires the message: the delay is applied there once, and the time to live counts only while the
+message waits there, not after it is forwarded. So only the first channel is checked: a first channel that cannot
+honour the attribute is refused, whatever the later ones can do, and a later channel does not need to support it.
+
 **How to adapt:** remove the attribute, lower a fixed SQS delay to 15 minutes or less, or move the handler to a
 channel that delays or expires messages (DBAL, AMQP, Redis).
 

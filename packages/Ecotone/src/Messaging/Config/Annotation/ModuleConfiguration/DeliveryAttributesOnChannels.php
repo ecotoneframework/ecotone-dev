@@ -25,37 +25,34 @@ final class DeliveryAttributesOnChannels
      */
     public static function refuseUnsupported(InterfaceToCall $handler, string $endpointId, array $channelNames, array $channelBuilders): void
     {
-        $channels = [];
+        $firstChannelName = $channelNames[0] ?? null;
+        $firstChannel = null;
         foreach ($channelBuilders as $channelBuilder) {
-            if (in_array($channelBuilder->getMessageChannelName(), $channelNames, true)) {
-                $channels[] = $channelBuilder;
+            if ($channelBuilder->getMessageChannelName() === $firstChannelName) {
+                $firstChannel = $channelBuilder;
             }
         }
-        if (count($channels) !== count($channelNames)) {
+        if ($firstChannel === null) {
             return;
         }
         $described = "Handler {$handler->getInterfaceName()}::{$handler->getMethodName()} (endpoint `{$endpointId}`)";
-        $listed = 'message channel `' . implode('`, `', $channelNames) . '`';
+        $isCombined = count($channelNames) > 1;
+        $listed = "message channel `{$firstChannelName}`";
+        $combined = $isCombined ? ', and it is the first of the combined message channels `' . implode('`, `', $channelNames) . '`, the only one a message is %s in' : '';
 
-        if ($handler->hasAnnotation(Delayed::class)) {
-            $declaring = array_filter($channels, static fn (MessageChannelBuilder $channel): bool => $channel instanceof DelayedMessageChannelBuilder);
-            if (count($declaring) === count($channels) && array_filter($declaring, static fn (DelayedMessageChannelBuilder $channel): bool => $channel->supportsDelayedMessages()) === []) {
-                throw ConfigurationException::create("{$described} has #[Delayed], but {$listed} does not delay messages, so the message would be handled as soon as it is sent. Remove #[Delayed] from this handler, or send it through a message channel that delays messages.");
+        if ($handler->hasAnnotation(Delayed::class) && $firstChannel instanceof DelayedMessageChannelBuilder) {
+            if (! $firstChannel->supportsDelayedMessages()) {
+                throw ConfigurationException::create("{$described} has #[Delayed], but {$listed} does not delay messages" . sprintf($combined, 'delayed') . ', so the message would be handled as soon as it is sent. Remove #[Delayed] from this handler, or ' . ($isCombined ? 'put a message channel that delays messages first.' : 'send it through a message channel that delays messages.'));
             }
             $delay = self::fixedDelayOf($handler);
-            foreach ($declaring as $channel) {
-                $maximumDelay = $channel->maximumDelay();
-                if ($delay !== null && $maximumDelay !== null && $channel->supportsDelayedMessages() && $delay->isGreaterThan($maximumDelay)) {
-                    throw ConfigurationException::create("{$described} has #[Delayed] of {$delay->inSeconds()} seconds, but message channel `{$channel->getMessageChannelName()}` delays a message for at most {$maximumDelay->inSeconds()} seconds. Lower the delay to {$maximumDelay->inSeconds()} seconds or less, or send it through a message channel without that limit.");
-                }
+            $maximumDelay = $firstChannel->maximumDelay();
+            if ($delay !== null && $maximumDelay !== null && $delay->isGreaterThan($maximumDelay)) {
+                throw ConfigurationException::create("{$described} has #[Delayed] of {$delay->inSeconds()} seconds, but {$listed} delays a message for at most {$maximumDelay->inSeconds()} seconds. Lower the delay to {$maximumDelay->inSeconds()} seconds or less, or send it through a message channel without that limit.");
             }
         }
 
-        if ($handler->hasAnnotation(TimeToLive::class)) {
-            $declaring = array_filter($channels, static fn (MessageChannelBuilder $channel): bool => $channel instanceof TimeToLiveMessageChannelBuilder);
-            if (count($declaring) === count($channels) && array_filter($declaring, static fn (TimeToLiveMessageChannelBuilder $channel): bool => $channel->supportsTimeToLive()) === []) {
-                throw ConfigurationException::create("{$described} has #[TimeToLive], but {$listed} does not expire messages, so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or send it through a message channel that expires messages.");
-            }
+        if ($handler->hasAnnotation(TimeToLive::class) && $firstChannel instanceof TimeToLiveMessageChannelBuilder && ! $firstChannel->supportsTimeToLive()) {
+            throw ConfigurationException::create("{$described} has #[TimeToLive], but {$listed} does not expire messages" . sprintf($combined, 'expired') . ', so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or ' . ($isCombined ? 'put a message channel that expires messages first.' : 'send it through a message channel that expires messages.'));
         }
     }
 

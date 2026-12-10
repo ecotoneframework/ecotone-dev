@@ -23,7 +23,7 @@ class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements T
 {
     public function supportsDelayedMessages(): bool
     {
-        return false;
+        return true;
     }
 
     public function maximumDelay(): ?Duration

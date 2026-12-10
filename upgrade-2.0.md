@@ -4531,7 +4531,7 @@ attributes; read the public `overrideValueFromMetadata` property.
 ### `#[Delayed]` and `#[TimeToLive]` are refused on a channel that cannot honour them
 
 **Before:** nothing checked at bootstrap whether a handler's channel can delay or expire messages. `#[Delayed]` on a
-channel that does not delay messages (Kafka, an SQS FIFO queue, a RabbitMQ stream channel, an in-memory queue created with `delayable: false`, an
+channel that does not delay messages (Kafka, an SQS FIFO queue, an in-memory queue created with `delayable: false`, an
 in-memory streaming channel from `SimpleMessageChannelBuilder::createStreamingChannel()`, a custom channel passed to
 `SimpleMessageChannelBuilder::create()` that is not delayable),
 a fixed delay above SQS's 15 minutes, and `#[TimeToLive]` on an SQS, Kafka, RabbitMQ stream, Laravel Queue or Symfony Messenger channel

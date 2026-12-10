@@ -51,7 +51,7 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
     public function test_an_event_committed_into_a_gap_further_behind_than_the_configured_positions_is_not_projected(): void
     {
         $this->skipIfWritersAreSerialised();
-        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 1, timeout: Duration::seconds(60)));
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 1, cutOffAfter: Duration::seconds(60)));
         $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
 
         $this->lateWriterConnection->commit();
@@ -64,7 +64,7 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
     public function test_an_event_committed_into_a_gap_within_the_configured_positions_is_projected(): void
     {
         $this->skipIfWritersAreSerialised();
-        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, timeout: Duration::seconds(60)));
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, cutOffAfter: Duration::seconds(60)));
         $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
 
         $this->lateWriterConnection->commit();
@@ -74,10 +74,10 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
         self::assertSame(5, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
     }
 
-    public function test_an_event_committed_into_a_gap_after_the_configured_timeout_is_not_projected(): void
+    public function test_an_event_committed_into_a_gap_after_the_configured_cut_off_is_not_projected(): void
     {
         $this->skipIfWritersAreSerialised();
-        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, timeout: Duration::seconds(60)));
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, cutOffAfter: Duration::seconds(60)));
         $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
         $ecotone->triggerProjection(self::PROJECTION);
 
@@ -90,10 +90,10 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
         self::assertSame(4, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
     }
 
-    public function test_an_event_committed_into_a_gap_before_the_configured_timeout_is_projected(): void
+    public function test_an_event_committed_into_a_gap_before_the_configured_cut_off_is_projected(): void
     {
         $this->skipIfWritersAreSerialised();
-        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, timeout: Duration::seconds(60)));
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 10, cutOffAfter: Duration::seconds(60)));
         $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
         $ecotone->triggerProjection(self::PROJECTION);
 
@@ -106,20 +106,52 @@ final class GapTrackingConfigurationTest extends ProjectingTestCase
         self::assertSame(5, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
     }
 
+    public function test_an_event_committed_into_a_gap_thirty_minutes_later_is_projected_by_default(): void
+    {
+        $this->skipIfWritersAreSerialised();
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults());
+        $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
+        $ecotone->triggerProjection(self::PROJECTION);
+
+        $ecotone->advanceTimeBy(Duration::minutes(30));
+        $ecotone->triggerProjection(self::PROJECTION);
+        $this->lateWriterConnection->commit();
+        $ecotone->triggerProjection(self::PROJECTION);
+
+        self::assertTrue($ecotone->sendQueryWithRouting('isTicketProjected', 'ticket-committed-late'));
+        self::assertSame(5, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
+    }
+
+    public function test_an_event_committed_into_a_gap_nine_hours_later_is_not_projected_by_default(): void
+    {
+        $this->skipIfWritersAreSerialised();
+        $ecotone = $this->bootstrapWithProjection(EventSourcingConfiguration::createWithDefaults());
+        $this->leaveAGapOpenWithThreeTicketsAfterIt($ecotone);
+        $ecotone->triggerProjection(self::PROJECTION);
+
+        $ecotone->advanceTimeBy(Duration::hours(9));
+        $ecotone->triggerProjection(self::PROJECTION);
+        $this->lateWriterConnection->commit();
+        $ecotone->triggerProjection(self::PROJECTION);
+
+        self::assertFalse($ecotone->sendQueryWithRouting('isTicketProjected', 'ticket-committed-late'));
+        self::assertSame(4, $ecotone->sendQueryWithRouting('getProjectedTicketsCount'));
+    }
+
     public function test_gap_tracking_with_less_than_one_position_behind_is_refused(): void
     {
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage('EventSourcingConfiguration::withGapTracking(maxPositionsBehind: 0) cannot track any gap: a gap is waited for only while it is at most that many positions behind the newest projected event. Pass 1 or more (the default is 5000).');
+        $this->expectExceptionMessage('EventSourcingConfiguration::withGapTracking(maxPositionsBehind: 0) cannot track any gap: a skipped position is kept for an event committed late only while it is at most that many positions behind the newest projected event. Pass 1 or more (the default is 5000).');
 
-        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 0, timeout: Duration::seconds(60));
+        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 0, cutOffAfter: Duration::seconds(60));
     }
 
-    public function test_gap_tracking_with_a_timeout_that_is_not_positive_is_refused(): void
+    public function test_gap_tracking_with_a_cut_off_that_is_not_positive_is_refused(): void
     {
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage('EventSourcingConfiguration::withGapTracking(timeout: 0 seconds) cannot track any gap: timeout is how long a gap is waited for before it is given up. Pass a positive timeout (the default is 60 seconds).');
+        $this->expectExceptionMessage('EventSourcingConfiguration::withGapTracking(cutOffAfter: 0 seconds) cannot track any gap: cutOffAfter is how long a skipped position is kept for an event committed late, before it is cut off. Pass a positive duration (the default is 8 hours).');
 
-        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 5000, timeout: Duration::seconds(0));
+        EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 5000, cutOffAfter: Duration::seconds(0));
     }
 
     private function leaveAGapOpenWithThreeTicketsAfterIt(FlowTestSupport $ecotone): void

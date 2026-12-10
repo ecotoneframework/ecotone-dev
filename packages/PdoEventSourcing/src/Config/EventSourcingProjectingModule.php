@@ -381,7 +381,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
                 new Reference(MissingEventStreamTable::class),
                 $this->globalStreamProjectionNames,
                 $eventSourcingConfiguration->getGapTrackingMaxPositionsBehind(),
-                $eventSourcingConfiguration->getGapTrackingTimeout()->getDefinition(),
+                $eventSourcingConfiguration->getGapTrackingCutOffAfter()->getDefinition(),
             ])
         );
     }

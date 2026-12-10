@@ -210,7 +210,7 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
   `#[EventHandler('order.*')]`) and several handlers in one projection reacting to the same event — a projection now
   routes each event to exactly one handler, so split such logic into separate handlers keyed by event class or into
   separate projections; and Prooph's `MetadataMatcher` filtering and configurable `GapDetection` retry schedule on
-  projections — gap handling is built in (`GapAwarePosition`) and has no user configuration.
+  projections — gap handling is built in; its two limits are set with `EventSourcingConfiguration::withGapTracking()`.
 - Code that injected the v1 `ProjectionManager` gateway (`Ecotone\EventSourcing\ProjectionManager`) has no injectable
   replacement. The 2.0 projection manager and its registry are internal: they carry the projection's positions and
   gap list, which are the event store's bookkeeping, not an application concern. Use the sanctioned paths instead:
@@ -4611,10 +4611,13 @@ connection reference names as a constructor argument: `#[AmqpTransaction(['other
 
 ### Gap tracking of global-stream projections is configurable
 
-A projection reading a global stream waits for a missing position (an append still in its transaction) until the
-position is 5000 behind the newest projected event or 60 seconds old. Both limits were fixed; they are now set with
-`EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 5000, timeout: Duration::seconds(60))`.
-**How to adapt:** nothing; the defaults are the former fixed values.
+A projection reading a global stream skips a missing position (an append still in its transaction), keeps it, and
+projects the event when it is committed later. **Before:** the position was kept until it was 5000 behind the newest
+projected event or 60 seconds old, both fixed, so an event appended in a transaction open for longer than a minute
+was never projected. **Now:** it is kept for 8 hours, still at most 5000 positions behind, and both limits are set
+with `EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 5000, cutOffAfter: Duration::hours(8))`.
+**How to adapt:** nothing. An application that appends in long transactions on a stream receiving more than 5000
+events meanwhile raises `maxPositionsBehind`.
 
 ### A stream declared on a handler method gets its table from the database setup
 

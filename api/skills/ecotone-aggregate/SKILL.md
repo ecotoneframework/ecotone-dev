@@ -108,6 +108,65 @@ class Ticket
 }
 ```
 
+### Readonly event-sourced aggregate
+
+The aggregate can be a `readonly` class instead: `#[InitState]` gives the state before the first event, and every
+`#[Apply]` is static, takes the event and the current state, and returns the next state.
+
+```php
+use Ecotone\Api\Attribute\InitState;
+
+#[EventSourcingAggregate]
+final readonly class Wallet
+{
+    public function __construct(
+        #[Identifier] public string $walletId,
+        public int $balance,
+    ) {}
+
+    #[InitState]
+    public static function initialState(): self
+    {
+        return new self('', 0);
+    }
+
+    #[CommandHandler]
+    public static function open(OpenWallet $command): array
+    {
+        return [new WalletOpened($command->walletId)];
+    }
+
+    #[CommandHandler]
+    public function withdraw(Withdraw $command): array
+    {
+        if ($command->amount > $this->balance) {
+            throw new InsufficientFunds();
+        }
+        return [new MoneyWithdrawn($this->walletId, $command->amount)];
+    }
+
+    #[Apply]
+    public static function opened(WalletOpened $event, self $state): self
+    {
+        return new self($event->walletId, 0);
+    }
+
+    #[Apply]
+    public static function withdrawn(MoneyWithdrawn $event, self $state): self
+    {
+        return new self($state->walletId, $state->balance - $event->amount);
+    }
+}
+```
+
+- One style per class: every `#[Apply]` is non-static and `void`, or every `#[Apply]` is static and returns `self`,
+  `static` or the class. Mixing them, a returning `#[Apply]` on a class that is not `readonly`, or a missing
+  `#[InitState]` is refused at bootstrap.
+- No `#[Version]` property and no `WithAggregateVersioning`: Ecotone tracks the version itself, and a stale save is
+  still refused with `ConcurrencyException`.
+- Snapshots (`EventSourcingConfiguration::withSnapshotsFor()`) work as for any aggregate: the events after the
+  snapshot are applied on the restored state.
+
 ## Identifier Mapping
 
 ### Simple Identifier

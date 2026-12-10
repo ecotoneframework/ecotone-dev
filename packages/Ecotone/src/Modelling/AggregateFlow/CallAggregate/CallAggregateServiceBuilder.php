@@ -21,6 +21,7 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInvokerBuilder;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Modelling\AggregateFlow\AggregateVersionProperty;
+use Ecotone\Modelling\EventSourcingExecutor\ApplyStyle;
 
 /**
  * licence Apache-2.0
@@ -61,7 +62,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
 
         $this->aggregateVersionProperty = AggregateVersionProperty::resolveFor($aggregateClassDefinition)?->propertyName;
 
-        if ($this->isEventSourced) {
+        if ($this->isEventSourced && ! ApplyStyle::resolveFor($aggregateClassDefinition, $interfaceToCallRegistry)->returnsNextState()) {
             Assert::isTrue((bool)$this->aggregateVersionProperty, "{$interfaceToCall->getInterfaceName()} is event sourced aggregate. Event Sourced aggregates are required to define version property. Make use of " . WithAggregateVersioning::class . ' or implement your own.');
         }
 

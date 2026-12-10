@@ -25,6 +25,7 @@ final class ApplyMethod
         private Type  $handledEventType,
         private array $interfaceParametersNames,
         private array $parameterConverters,
+        private bool $receivesCurrentState,
     ) {
     }
 
@@ -34,6 +35,7 @@ final class ApplyMethod
     public static function prepareDefinition(
         InterfaceToCall $interfaceToCall,
         array $parameterConverters,
+        bool $receivesCurrentState,
     ): Definition {
         return new Definition(
             ApplyMethod::class,
@@ -46,6 +48,7 @@ final class ApplyMethod
                     fn (ParameterConverterBuilder $parameterConverterBuilder) => $parameterConverterBuilder->compile($interfaceToCall),
                     $parameterConverters
                 ),
+                $receivesCurrentState,
             ]
         );
     }
@@ -71,6 +74,11 @@ final class ApplyMethod
     public function getInterfaceParametersNames(): array
     {
         return $this->interfaceParametersNames;
+    }
+
+    public function receivesCurrentState(): bool
+    {
+        return $this->receivesCurrentState;
     }
 
     public function parametersCount(): int

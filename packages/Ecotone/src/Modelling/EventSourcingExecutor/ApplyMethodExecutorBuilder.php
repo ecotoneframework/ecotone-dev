@@ -11,6 +11,9 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\LicenceDecider;
 use Ecotone\Messaging\Handler\ClassDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\HeaderBuilder;
+use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\PayloadBuilder;
+use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodArgumentsFactory;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\ApplyMethod;
 use ReflectionClass;
@@ -24,8 +27,9 @@ final class ApplyMethodExecutorBuilder
     {
         $parameterConverterFactory = ParameterConverterAnnotationFactory::create();
         $class = new ReflectionClass($classDefinition->getClassType()->toString());
+        $applyStyle = ApplyStyle::resolveFor($classDefinition, $interfaceToCallRegistry);
 
-        if ($class->hasMethod('__construct')) {
+        if (! $applyStyle->returnsNextState() && $class->hasMethod('__construct')) {
             $constructMethod = $class->getMethod('__construct');
 
             if ($constructMethod->getParameters()) {
@@ -42,7 +46,7 @@ final class ApplyMethodExecutorBuilder
             $methodToCheck = $interfaceToCallRegistry->getFor($classDefinition->getClassType()->toString(), $method);
 
             if ($methodToCheck->hasMethodAnnotation($aggregateFactoryAnnotation)) {
-                if ($methodToCheck->isStaticallyCalled()) {
+                if ($methodToCheck->isStaticallyCalled() && $methodToCheck->hasReturnTypeVoid()) {
                     throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should not be static.");
                 }
                 if ($methodToCheck->getInterfaceParameterAmount() < 1) {
@@ -51,13 +55,21 @@ final class ApplyMethodExecutorBuilder
                 if (! $methodToCheck->getFirstParameter()->isClassOrInterface()) {
                     throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should have first parameter as Event Class or Interface type hint.");
                 }
-                if (! $methodToCheck->hasReturnTypeVoid()) {
-                    throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should return void return type");
-                }
+                ApplyStyle::assertReturnsVoidOrItsOwnClass($methodToCheck);
 
                 $applyMethods[$method] = ApplyMethod::prepareDefinition(
                     $methodToCheck,
-                    $parameterConverterFactory->createParameterWithDefaults($methodToCheck)
+                    $applyStyle->returnsNextState()
+                        ? MethodArgumentsFactory::createDefaultMethodParameters(
+                            $methodToCheck,
+                            [
+                                PayloadBuilder::create($methodToCheck->getFirstParameter()->getName()),
+                                HeaderBuilder::create($methodToCheck->getSecondParameter()->getName(), ApplyMethodExecutor::CURRENT_STATE_HEADER),
+                                ...ParameterConverterAnnotationFactory::createParameterConverters($methodToCheck),
+                            ],
+                        )
+                        : $parameterConverterFactory->createParameterWithDefaults($methodToCheck),
+                    $applyStyle->returnsNextState(),
                 );
             }
         }
@@ -71,6 +83,7 @@ final class ApplyMethodExecutorBuilder
             $applyMethods,
             LicenceDecider::prepareDefinition(AggregateMethodInvoker::class, OpenCoreAggregateMethodInvoker::class, EnterpriseAggregateMethodInvoker::class),
             Reference::to(MessageBuilder::class),
+            $applyStyle->initStateMethodName,
         ]);
     }
 }

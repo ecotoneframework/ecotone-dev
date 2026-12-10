@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Ecotone\Kafka\Channel;
 
 use Ecotone\Api\ExtensionObject\PollingMetadata;
+use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\PollableChannel;
-use Ecotone\Kafka\Configuration\KafkaConsumerConfiguration;
 use Ecotone\Kafka\Inbound\KafkaInboundChannelAdapter;
 use Ecotone\Kafka\Outbound\KafkaOutboundChannelAdapter;
 use Ecotone\Messaging\Channel\BatchSupportingMessageChannel;

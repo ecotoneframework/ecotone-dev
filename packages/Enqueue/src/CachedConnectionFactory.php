@@ -2,7 +2,7 @@
 
 namespace Ecotone\Enqueue;
 
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Messaging\Config\Configuration;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;

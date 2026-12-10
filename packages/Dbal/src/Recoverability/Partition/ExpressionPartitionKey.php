@@ -6,9 +6,9 @@ namespace Ecotone\Dbal\Recoverability\Partition;
 
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutor;
 use Ecotone\Messaging\Handler\ParameterConverter;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 /**
  * licence Enterprise

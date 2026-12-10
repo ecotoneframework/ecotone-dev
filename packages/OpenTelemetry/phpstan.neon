@@ -5,4 +5,4 @@ parameters:
 		- Api
 		- src
 	excludePaths:
-		- src/Support/OTelTracer.php
+		- Api/OTelTracer.php

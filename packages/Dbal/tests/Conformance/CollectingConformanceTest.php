@@ -1009,10 +1009,10 @@ final class CollectingConformanceTest extends TestCase
         $closedId = array_values(array_diff(array_column($groups->listClosedGroups('collect.handler'), 'groupId'), $before))[0];
         $openId = $groups->listOpenGroups('collect.handler')[0]['groupId'];
         $ecotone->advanceTimeBy(new Duration(days: 6));
-        $groups->cleanupClosedGroups();
+        $groups->removeExpiredGroups();
         self::assertContains($closedId, array_column($groups->listClosedGroups('collect.handler'), 'groupId'));
         $ecotone->advanceTimeBy(new Duration(days: 1));
-        $groups->cleanupClosedGroups();
+        $groups->removeExpiredGroups();
         self::assertNotContains($closedId, array_column($groups->listClosedGroups('collect.handler'), 'groupId'));
         self::assertContains($openId, array_column($groups->listOpenGroups('collect.handler'), 'groupId'));
     }
@@ -1489,7 +1489,7 @@ final class CollectingConformanceTest extends TestCase
         $groups->requestRelease($groupId);
         $ecotone->run('batches');
         $ecotone->advanceTimeBy(new Duration(days: 7));
-        $groups->cleanupClosedGroups();
+        $groups->removeExpiredGroups();
         self::assertNotContains($groupId, array_column($groups->listClosedGroups('collect.handler'), 'groupId'));
         $ecotone->advanceTimeBy(new Duration(days: 1));
         $ecotone->run('batches');

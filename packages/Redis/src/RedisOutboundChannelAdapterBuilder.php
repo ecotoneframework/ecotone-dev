@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Redis;
 
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Redis\RedisConnectionReference;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Enqueue\EnqueueOutboundChannelAdapterBuilder;
@@ -14,7 +15,6 @@ use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Support\LicensingException;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 /**
  * licence Apache-2.0

@@ -97,6 +97,45 @@
         },
         "release-time": "2026-12-02 19:19:30"
     },
+    "config": {
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-16fm-tg19-kz9f": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-273f-gxck-7gpy": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-2jm5-zg8t-gmsk": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-3hwq-8887-7jyg": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-3x2y-3rbt-8qtd": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-4wqj-2k6d-zyg3": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-4zx3-v5y3-4kd2": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-5dj2-fd25-jhbd": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-6gnv-zb3x-x4nv": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-72qz-99bg-gc1h": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-7567-ypy7-f3yn": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-7fhc-d1t3-wccc": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-8xww-thk8-8pd2": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-9k58-88tz-n56v": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-b41t-wbzk-9q51": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-c3qv-pyjx-rn63": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-d5tc-s1qs-h781": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-gzfy-jkc7-87gz": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-h3t8-9js4-fnmt": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-m5cs-t1y6-qpcs": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-nbbk-znnv-3y2b": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-nrwf-drgv-dtyn": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-qvhs-ry2j-51w5": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-sr9t-nhyt-2gqs": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-t3j2-z489-s8s7": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-wc5q-4dzj-9kcd": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-xdzw-wz88-g4fr": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-xggw-63vc-6cjz": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-yxbx-3c9s-cjt9": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-zqv1-wb2k-m778": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed.",
+                    "PKSA-zz6c-99qn-3hnd": "Packagist lists this advisory's affected versions joined with '|', which Composer reads as OR, so it also matches releases that carry the fix (12.74.0 and later, 13.46.0) and no laravel/framework version could be installed."
+                }
+            }
+        }
+    },
     "scripts": {
         "tests:phpstan": "vendor/bin/phpstan",
         "tests:phpunit": [

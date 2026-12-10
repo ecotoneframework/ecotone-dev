@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Redis;
 
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Enqueue\EnqueueMessageChannelBuilder;
@@ -19,9 +20,14 @@ use Ecotone\Redis\RedisOutboundChannelAdapterBuilder;
 /**
  * licence Apache-2.0
  */
-final class RedisBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder
+final class RedisBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder, TimeToLiveMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
+    {
+        return true;
+    }
+
+    public function supportsTimeToLive(): bool
     {
         return true;
     }

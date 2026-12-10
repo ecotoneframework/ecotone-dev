@@ -11,7 +11,7 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Ecotone\Api\Dbal\Attribute\CurrentConnectionObjectManager;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Reference;

@@ -3,12 +3,12 @@
 namespace Ecotone\EventSourcing\Config;
 
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Handler\MessageProcessor;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Ecotone\Projecting\ProjectingHeaders;
 
 /**

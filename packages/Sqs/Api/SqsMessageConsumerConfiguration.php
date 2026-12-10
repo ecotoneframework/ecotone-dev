@@ -1,8 +1,7 @@
 <?php
 
-namespace Ecotone\Sqs\Configuration;
+namespace Ecotone\Api\Sqs;
 
-use Ecotone\Api\Sqs\SqsConnectionReference;
 use Ecotone\Enqueue\EnqueueMessageConsumerConfiguration;
 use Ecotone\Sqs\SqsInboundChannelAdapterBuilder;
 

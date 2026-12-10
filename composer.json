@@ -183,7 +183,7 @@
         "php-coveralls/php-coveralls": "^2.5",
         "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^11.0|^12.0",
-        "predis/predis": "^1.1.10",
+        "predis/predis": "^3.7.1",
         "ramsey/uuid": "^4.0",
         "symfony/expression-language": "^6.4|^7.0|^8.0",
         "symplify/monorepo-builder": "^12.0",
@@ -274,6 +274,13 @@
         ]
     },
     "config": {
+        "policy": {
+            "advisories": {
+                "ignore": {
+                    "laravel/framework": "Packagist lists advisory ranges for laravel/framework joined with '|', which Composer reads as OR, so every release from 12.0 on matches (also the patched ones) and no version can be installed. Laravel is installed here only to test the integration."
+                }
+            }
+        },
         "allow-plugins": {
             "php-http/discovery": false,
             "tbachert/spi": false

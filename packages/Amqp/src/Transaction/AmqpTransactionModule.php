@@ -5,9 +5,10 @@ namespace Ecotone\Amqp\Transaction;
 use function array_map;
 
 use Ecotone\Amqp\AmqpReconnectableConnectionFactory;
-use Ecotone\Amqp\Configuration\AmqpConfiguration;
 use Ecotone\AnnotationFinder\AnnotationFinder;
+use Ecotone\Api\Amqp\AmqpConfiguration;
 use Ecotone\Api\Amqp\AmqpConnectionReference;
+use Ecotone\Api\Amqp\AmqpTransaction;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ModuleAnnotation;
@@ -54,17 +55,17 @@ final class AmqpTransactionModule implements AnnotationModule
         $amqpConfiguration = ExtensionObjectResolver::resolveUnique(AmqpConfiguration::class, $extensionObjects, AmqpConfiguration::createWithDefaults());
         ;
 
-        if ($amqpConfiguration->isTransactionOnAsynchronousEndpoints()) {
+        if ($amqpConfiguration->transactionOnAsynchronousEndpoints) {
             $pointcut .= '||' . AsynchronousRunningEndpoint::class;
         }
-        if ($amqpConfiguration->isTransactionOnCommandBus()) {
+        if ($amqpConfiguration->transactionOnCommandBus) {
             $pointcut .= '||' . CommandBus::class;
         }
-        if ($amqpConfiguration->isTransactionOnConsoleCommands()) {
+        if ($amqpConfiguration->transactionOnConsoleCommands) {
             $pointcut .= '||' . ConsoleCommand::class;
         }
-        if ($amqpConfiguration->getDefaultConnectionReferenceNames()) {
-            $connectionFactories = $amqpConfiguration->getDefaultConnectionReferenceNames();
+        if ($amqpConfiguration->defaultConnectionReferenceNames) {
+            $connectionFactories = $amqpConfiguration->defaultConnectionReferenceNames;
         }
 
         $messagingConfiguration->registerServiceDefinition(AmqpTransactionInterceptor::class, [

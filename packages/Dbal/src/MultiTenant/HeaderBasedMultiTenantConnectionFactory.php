@@ -7,6 +7,7 @@ namespace Ecotone\Dbal\MultiTenant;
 use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\ConnectionReference;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
@@ -69,7 +70,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             Assert::notNull($connectionReference, "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.");
         }
 
-        $connectionFactory = $this->getConnectionFactory();
+        $connectionFactory = $this->container->get($this->getConnectionReference($connectionReference));
         Assert::isTrue($connectionFactory instanceof EcotoneManagerRegistryConnectionFactory, 'Connection factory was not registered by `DbalConnection::createForManagerRegistry()`');
 
         /** @var ManagerRegistry $managerRegistry */

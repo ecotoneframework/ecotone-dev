@@ -479,10 +479,10 @@ final class GatheringConformanceTest extends TestCase
         $groups = $ecotone->getGateway(GatheredGroups::class)->listOpenGroups('timeout.summary.handler');
         $openGroupId = array_values(array_diff(array_column($groups, 'groupId'), array_column($before, 'groupId')))[0];
         $ecotone->advanceTimeBy(new Duration(days: 1));
-        $ecotone->runConsoleCommand('ecotone:gathering:cleanup');
+        $ecotone->runConsoleCommand('ecotone:gathering:remove-expired-groups');
         self::assertContains($closedGroupId, array_column($ecotone->getGateway(GatheredGroups::class)->listClosedGroups('timeout.summary.handler'), 'groupId'));
         $ecotone->advanceTimeBy(new Duration(days: 6));
-        $ecotone->runConsoleCommand('ecotone:gathering:cleanup');
+        $ecotone->runConsoleCommand('ecotone:gathering:remove-expired-groups');
 
         self::assertNotContains($closedGroupId, array_column($ecotone->getGateway(GatheredGroups::class)->listClosedGroups('timeout.summary.handler'), 'groupId'));
         self::assertContains($openGroupId, array_column($ecotone->getGateway(GatheredGroups::class)->listOpenGroups('timeout.summary.handler'), 'groupId'));
@@ -546,10 +546,10 @@ final class GatheringConformanceTest extends TestCase
         $groupId = array_values(array_diff(array_column($groups, 'groupId'), array_column($before, 'groupId')))[0];
         $ecotone->run('summaries');
         $ecotone->advanceTimeBy(new Duration(days: 1));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         self::assertContains($groupId, array_column($ecotone->getGateway(GatheredGroups::class)->listClosedGroups('timeout.summary.handler'), 'groupId'));
         $ecotone->advanceTimeBy(new Duration(days: 1));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         self::assertNotContains($groupId, array_column($ecotone->getGateway(GatheredGroups::class)->listClosedGroups('timeout.summary.handler'), 'groupId'));
     }
 
@@ -608,11 +608,11 @@ final class GatheringConformanceTest extends TestCase
         self::assertCount(1, $handler->gathered);
         self::assertSame([1, 2], $handler->gathered[0]->missingPartNumbers);
         $ecotone->advanceTimeBy(new Duration(days: 7));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         $ecotone->run('workers');
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage("Gathering group '{$groupId}' was not found. Its closed-group retention may have expired, or the split's transaction has not committed yet. Increase GatheringConfiguration::withRetention(...) or replay failed parts before running ecotone:gathering:cleanup. For non-transactional part/report channels, send the split through an outbox / combined channel so parts are published with the commit, then replay the report.");
+        $this->expectExceptionMessage("Gathering group '{$groupId}' was not found. Its closed-group retention may have expired, or the split's transaction has not committed yet. Increase GatheringConfiguration::withRetention(...) or replay failed parts before running ecotone:gathering:remove-expired-groups. For non-transactional part/report channels, send the split through an outbox / combined channel so parts are published with the commit, then replay the report.");
         $ecotone->run('summaries');
     }
 
@@ -1144,7 +1144,7 @@ final class GatheringConformanceTest extends TestCase
         $ecotone->run('summaries');
         self::assertCount(1, $handler->gathered);
         $ecotone->advanceTimeBy(new Duration(days: 7));
-        $ecotone->getGateway(GatheredGroups::class)->cleanupClosedGroups();
+        $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         $ecotone->advanceTimeBy(new Duration(days: 23));
         $ecotone->run('summaries');
 
@@ -2393,9 +2393,9 @@ final class GatheringConformanceTest extends TestCase
         $ecotone->runConsoleCommand('ecotone:gathering:list', ['endpointId' => 'summary.handler']);
         $ecotone->runConsoleCommand('ecotone:gathering:release', ['groupId' => $groupId]);
         $ecotone->runConsoleCommand('ecotone:gathering:discard', ['groupId' => $groupId]);
-        $ecotone->runConsoleCommand('ecotone:gathering:cleanup');
+        $ecotone->runConsoleCommand('ecotone:gathering:remove-expired-groups');
 
-        self::assertSame(['ecotone:gathering:list' => true, 'ecotone:gathering:release' => true, 'ecotone:gathering:discard' => true, 'ecotone:gathering:cleanup' => true], $handler->transactionActive);
+        self::assertSame(['ecotone:gathering:list' => true, 'ecotone:gathering:release' => true, 'ecotone:gathering:discard' => true, 'ecotone:gathering:remove-expired-groups' => true], $handler->transactionActive);
     }
 
     public function test_dbal_report_channel_redelivers_the_completing_part_with_its_group_transaction(): void

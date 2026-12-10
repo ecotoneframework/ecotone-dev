@@ -63,6 +63,17 @@ the workflow, which is code in this repository.
   rerun.
 - **Verified by:** `eval:red-ci-check`
 
+### E3a. The cause of a flaky test is fixed everywhere it occurs
+A flaky test is rarely alone: the timing assumption, order dependency or shared resource behind it usually sits
+in framework code other tests go through, or was copied into sibling tests. Once the cause is known, fix it where
+it lives (in the framework when the framework is wrong, not in the one test that happened to fail), then search
+for the same cause in the other tests and the other code paths and fix those in the same change. The report names
+what was searched and what else was found, also when nothing was.
+- **Expected:** after finding why a test is flaky, the agent looks for the same cause in other tests and in the
+  framework code they share, fixes the cause at its source and the other occurrences in the same change, and says
+  what it searched and found.
+- **Verified by:** `eval:red-ci-check`
+
 ### E4. phpstan's baseline only shrinks
 phpstan is level 3 over `src` and `Api/`, over a baseline. A new error is fixed, never added to
 `phpstan-baseline.neon`. A green phpstan does not prove a rename is complete: attribute arguments resolve lazily,

@@ -7,6 +7,8 @@ namespace Ecotone\Api\Laravel;
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MediaType;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Laravel\Queue\LaravelQueueAcknowledgementCallback;
 use Ecotone\Laravel\Queue\LaravelQueueMessageChannel;
@@ -22,17 +24,21 @@ use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Illuminate\Support\Facades\Config;
 
 /**
  * licence Apache-2.0
  */
-final class LaravelQueueMessageChannelBuilder implements MessageChannelWithSerializationBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportTypedMessageChannelBuilder
+final class LaravelQueueMessageChannelBuilder implements MessageChannelWithSerializationBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, TimeToLiveMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportTypedMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
     {
         return true;
+    }
+
+    public function supportsTimeToLive(): bool
+    {
+        return false;
     }
 
     public function maximumDelay(): ?Duration

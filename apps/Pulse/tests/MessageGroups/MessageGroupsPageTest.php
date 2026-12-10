@@ -358,7 +358,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         $crawler = $this->observe($client);
         $groups->discard($groupId);
         $this->orders->advanceTimeBy(new Duration(days: 7));
-        $groups->cleanupClosedGroups();
+        $groups->removeExpiredGroups();
 
         if ($button === 'Discard') {
             $this->discard($client, $crawler, $groupId);

@@ -6,11 +6,11 @@ namespace Ecotone\Kafka\Inbound;
 
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\Kafka\KafkaHeader;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Kafka\Configuration\KafkaAdmin;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
-use Ecotone\Messaging\Support\MessageBuilder;
 use RdKafka\KafkaConsumer;
 use RdKafka\Message as KafkaMessage;
 

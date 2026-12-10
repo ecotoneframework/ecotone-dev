@@ -6,7 +6,10 @@ namespace Ecotone\Api\Amqp;
 
 use Ecotone\Amqp\AmqpOutboundChannelAdapterBuilder;
 use Ecotone\Amqp\AmqpStreamInboundChannelAdapterBuilder;
+use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
+use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Enqueue\EnqueueMessageChannelBuilder;
 use Ecotone\Messaging\Channel\TransportTypedMessageChannelBuilder;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -16,8 +19,23 @@ use Ecotone\Messaging\Config\ConfigurationException;
  *
  * Use requires an Ecotone Enterprise licence (see LICENSE-ENTERPRISE; trial: https://ecotone.tech/pricing).
  */
-class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements TransportTypedMessageChannelBuilder
+class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements TransportTypedMessageChannelBuilder, DelayedMessageChannelBuilder, TimeToLiveMessageChannelBuilder
 {
+    public function supportsDelayedMessages(): bool
+    {
+        return true;
+    }
+
+    public function maximumDelay(): ?Duration
+    {
+        return null;
+    }
+
+    public function supportsTimeToLive(): bool
+    {
+        return false;
+    }
+
     private string $channelName;
     public readonly string $messageGroupId;
 

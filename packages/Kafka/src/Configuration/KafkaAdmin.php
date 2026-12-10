@@ -7,6 +7,7 @@ namespace Ecotone\Kafka\Configuration;
 use Closure;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer as KafkaConsumerAttribute;
+use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
 use Ecotone\Kafka\Inbound\BatchCommitCoordinator;
 use Ecotone\Kafka\Outbound\KafkaDeliveryTracker;

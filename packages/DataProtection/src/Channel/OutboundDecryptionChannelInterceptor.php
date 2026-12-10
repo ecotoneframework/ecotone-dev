@@ -23,11 +23,11 @@ namespace Ecotone\DataProtection\Channel;
 
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\DataProtection\Encryption\Crypto;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
 {

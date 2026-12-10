@@ -39,6 +39,10 @@ docker compose exec app /bin/bash
 docker compose exec app8_2 /bin/bash
 ```
 
+Jaeger, Zipkin, the OpenTelemetry collector and Kafdrop are not needed to run tests and are left out of
+`docker compose up -d`, which keeps an idle stack small when several worktrees run at once. Start them with
+`docker compose --profile observability up -d` when looking at traces or Kafka topics.
+
 `docker compose up -d` builds a local image with `ext-sockets` baked in for the `app` service the
 first time it runs — the published `simplycodedsoftware/php:8.5.3` image doesn't have it — and
 blocks until every database/broker dependency reports healthy, so there is nothing to wait for

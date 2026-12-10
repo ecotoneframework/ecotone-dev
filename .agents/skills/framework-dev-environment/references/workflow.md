@@ -440,6 +440,12 @@ Reproduce with the job's shape, not the default container's. The install recipes
 | Split Testing's MySQL or SQLite pass | the same package run with both connections swapped as the job swaps them: `DATABASE_DSN="$DATABASE_MYSQL" SECONDARY_DATABASE_DSN="$DATABASE_DSN"` (MySQL primary, PostgreSQL secondary), or `DATABASE_DSN='sqlite:////tmp/ecotone_test.db' SECONDARY_DATABASE_DSN='sqlite:////tmp/ecotone_test_b.db'` (`split-testing.yml` `_run_pass`). Changing only `DATABASE_DSN` in `app` leaves both connections on MySQL |
 | Split Testing's isolated install | the job has no root `vendor/`, so the annotation finder walks up from the symlinked `packages/Ecotone` to the first `vendor/autoload.php` it finds, `packages/Ecotone/vendor`. Locally: move the root `vendor/` aside, `composer update` in `packages/Ecotone` and in the package, run its `composer tests:ci`, then delete both package `vendor/`s and move the root one back. For the package's own `vendor/` alone, set its path repositories to `"symlink": false` instead, reinstall, and `git checkout` its `composer.json` afterwards |
 | a timing-sensitive test | the deadline forced down — `ExecutionPollingMetadata::createWithTestingSetup(executionTimeLimitInMilliseconds: 1)` in the test — and the suite in reverse, `vendor/bin/phpunit --no-coverage --order-by=reverse` |
+| a test that reads the system clock between two steps | the clock pinned with `initialTime:` and moved between the steps with `advanceTimeBy(Duration::seconds(1))`: a result that changes when a second passes between two sends is the flake, made deterministic |
+
+**The cause is fixed everywhere it occurs.** A flaky test is rarely alone. When the cause is in framework code, fix
+it there, not in the test that happened to fail, and keep the deterministic reproduction as a test. Then search for
+the same cause in the other tests and code paths (the same call, the same assumption, tests that share the fixture
+or the channel type) and fix those in the same change. Say in the report what was searched and what else was found.
 
 An install or infrastructure failure — a dependency download, a service that was not ready, a step that raced
 another — is fixed the same way, in `.github/workflows/*.yml`: the workflow is code in this repository.

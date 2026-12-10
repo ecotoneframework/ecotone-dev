@@ -3,6 +3,7 @@
 namespace Ecotone\Modelling\EventSourcingExecutor;
 
 use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ParameterConverterAnnotationFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -11,7 +12,6 @@ use Ecotone\Messaging\Config\LicenceDecider;
 use Ecotone\Messaging\Handler\ClassDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Ecotone\Modelling\ApplyMethod;
 use ReflectionClass;
 

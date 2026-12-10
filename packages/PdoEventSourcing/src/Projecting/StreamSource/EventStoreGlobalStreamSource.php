@@ -15,12 +15,12 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ManagerRegistryConnectionFactory;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Dbal\AlreadyConnectedDbalConnectionFactory;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
 use Ecotone\EventSourcing\Database\MissingEventStreamTable;
 use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 use Ecotone\EventSourcing\Projecting\StreamEvent;
@@ -46,8 +46,8 @@ class EventStoreGlobalStreamSource implements StreamSource
         private StreamFilterRegistry $streamFilterRegistry,
         private MissingEventStreamTable $missingEventStreamTable,
         private array $handledProjectionNames,
-        private int $maxGapOffset = 5_000,
-        private ?Duration $gapTimeout = null,
+        private int $maxPositionsBehind = 5_000,
+        private ?Duration $gapCutOffAfter = null,
     ) {
     }
 
@@ -156,7 +156,7 @@ class EventStoreGlobalStreamSource implements StreamSource
     {
         $positions = $this->decodeMultiStreamPositions($lastPosition);
         $connection = $this->getConnection();
-        $cutoffTimestamp = $this->gapTimeout ? $this->clock->now()->sub($this->gapTimeout)->getTimestamp() : 0;
+        $cutoffTimestamp = $this->gapCutOffAfter ? $this->clock->now()->sub($this->gapCutOffAfter)->getTimestamp() : 0;
 
         $filtersByTable = [];
         foreach ($streamFilters as $streamFilter) {
@@ -217,8 +217,8 @@ class EventStoreGlobalStreamSource implements StreamSource
                 }
             }
 
-            $tableTracking->cleanByMaxOffset($this->maxGapOffset);
-            $this->cleanGapsByTimeout($tableTracking, $connection, EventStreamSchemaFactory::for($connection)->quoteIdentifier($streamTable));
+            $tableTracking->cutOffGapsFurtherBehindThan($this->maxPositionsBehind);
+            $this->cutOffGapsKeptTooLong($tableTracking, $connection, EventStreamSchemaFactory::for($connection)->quoteIdentifier($streamTable));
             $newPositions[$streamTable] = (string) new GapAwarePosition(
                 $tableTracking->getPosition(),
                 [...$tableTracking->getGaps(), ...$unprojectedFilledGaps],
@@ -257,9 +257,9 @@ class EventStoreGlobalStreamSource implements StreamSource
         return $result;
     }
 
-    private function cleanGapsByTimeout(GapAwarePosition $tracking, Connection $connection, string $quotedTable): void
+    private function cutOffGapsKeptTooLong(GapAwarePosition $tracking, Connection $connection, string $quotedTable): void
     {
-        if ($this->gapTimeout === null) {
+        if ($this->gapCutOffAfter === null) {
             return;
         }
         $gaps = $tracking->getGaps();
@@ -281,7 +281,7 @@ class EventStoreGlobalStreamSource implements StreamSource
             'maxPosition' => $maxGap + 1,
         ])->iterateAssociative();
 
-        $timestampThreshold = $this->clock->now()->sub($this->gapTimeout)->unixTime()->inSeconds();
+        $timestampThreshold = $this->clock->now()->sub($this->gapCutOffAfter)->unixTime()->inSeconds();
 
         $cutoffPosition = $minGap;
         foreach ($interleavedEvents as $event) {

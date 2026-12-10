@@ -274,7 +274,7 @@ final class PulseRebuildTrackingTest extends DbalMessagingTestCase
         $this->orderService->run('rebuild_channel', ExecutionPollingMetadata::createWithTestingSetup());
         $this->orderService->advanceTimeBy(Duration::seconds(8 * 24 * 3600));
 
-        $this->orderService->runConsoleCommand('ecotone:gathering:cleanup', []);
+        $this->orderService->runConsoleCommand('ecotone:gathering:remove-expired-groups', []);
 
         $tracking = $this->trackings()['trackings'][0];
         self::assertSame(['done', 0, null, []], [$tracking['state'], $tracking['batchesDone'], $tracking['batchCount'], $tracking['missingBatches']]);

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Dbal\Connection\DbalContext;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSectionIsolation;
 

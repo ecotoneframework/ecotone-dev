@@ -8,9 +8,9 @@ use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ObjectManager;
 use Ecotone\Api\Dbal\DbalConnection;
 use Ecotone\Api\Dbal\ManagerRegistryProvider;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Dbal\Configuration\DbalConnectionModule;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**

@@ -6,10 +6,10 @@ namespace Ecotone\Enqueue;
 
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessagePoller;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ConnectionException;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Exception;
 use Interop\Queue\Consumer;
 use Interop\Queue\Message as EnqueueMessage;

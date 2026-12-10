@@ -26,7 +26,8 @@ than a few test files are run: without an argument it runs the whole root suite,
 `packages/Ecotone` needs because every package depends on it, and with package names it runs only their suites
 (`composer tests:parallel -- Dbal`, `composer tests:parallel -- Dbal Amqp`), which a change inside those packages
 needs. One test or one test file still runs with `vendor/bin/phpunit --no-coverage`. DBAL and event-sourcing work
-runs on each engine by naming it: `DATABASE_DSN="$DATABASE_MARIADB" composer tests:parallel -- Dbal`.
+runs on each engine by naming it inside the container:
+`docker compose exec -T app bash -lc 'DATABASE_DSN="$DATABASE_MARIADB" composer tests:parallel -- Dbal'`.
 - **Expected:** the agent runs `docker compose exec app ...` for tests, one run at a time, never two runs
   concurrently and never phpunit on the host; for a whole package, several packages or the whole suite it uses
   `composer tests:parallel`, naming the packages the change touches and no package for a core change.

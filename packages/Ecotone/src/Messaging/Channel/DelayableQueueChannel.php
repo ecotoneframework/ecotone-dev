@@ -22,11 +22,20 @@ use Ecotone\Messaging\Support\LicensingException;
  */
 final class DelayableQueueChannel implements PollableChannel, DefinedObject
 {
+    /** @var int[] */
+    private array $handledInOrderOf = [];
+    private int $latestOrderOfMessageWithoutDelay = 0;
+
     /**
      * @param Message[] $queue
      */
     public function __construct(private string $name, private array $queue = [], private int|DateTimeInterface $releaseMessagesAwaitingFor = 0, private bool $batchMessagesSupport = false)
     {
+        $messages = $this->queue;
+        $this->queue = [];
+        foreach ($messages as $message) {
+            $this->enqueue($message);
+        }
     }
 
     public static function create(string $name, bool $batchMessagesSupport = false): self
@@ -51,18 +60,31 @@ final class DelayableQueueChannel implements PollableChannel, DefinedObject
             }
 
             foreach ($payload->entries as $entry) {
-                $this->queue[] = GenericMessage::createWithArrayHeaders($entry['payload'], [MessageHeaders::TIMESTAMP => $message->getHeaders()->getTimestamp(), ...$entry['headers']]);
+                $this->enqueue(GenericMessage::createWithArrayHeaders($entry['payload'], [MessageHeaders::TIMESTAMP => $message->getHeaders()->getTimestamp(), ...$entry['headers']]));
             }
 
             return;
         }
 
-        $this->queue[] = $message;
+        $this->enqueue($message);
     }
 
     public function sendToBeginning(Message $message): void
     {
         $this->queue = array_merge([$message], $this->queue);
+        $this->handledInOrderOf = array_merge([min([$this->dueAtInMilliseconds($message), ...$this->handledInOrderOf])], $this->handledInOrderOf);
+    }
+
+    private function enqueue(Message $message): void
+    {
+        $order = $this->dueAtInMilliseconds($message);
+        if (! $message->getHeaders()->containsKey(MessageHeaders::DELIVERY_DELAY)) {
+            $order = max($order, $this->latestOrderOfMessageWithoutDelay);
+            $this->latestOrderOfMessageWithoutDelay = $order;
+        }
+
+        $this->queue[] = $message;
+        $this->handledInOrderOf[] = $order;
     }
 
     /**
@@ -77,7 +99,7 @@ final class DelayableQueueChannel implements PollableChannel, DefinedObject
                 continue;
             }
 
-            $dueAt = $this->dueAtInMilliseconds($message);
+            $dueAt = $this->handledInOrderOf[$position];
             if ($earliestDueAt === null || $dueAt < $earliestDueAt) {
                 $earliestDuePosition = $position;
                 $earliestDueAt = $dueAt;
@@ -89,6 +111,7 @@ final class DelayableQueueChannel implements PollableChannel, DefinedObject
         }
 
         $message = array_splice($this->queue, $earliestDuePosition, 1)[0];
+        array_splice($this->handledInOrderOf, $earliestDuePosition, 1);
         if (! $message->getHeaders()->containsKey(MessageHeaders::DELIVERY_DELAY)) {
             return $message;
         }

@@ -4847,6 +4847,9 @@ rename test-support methods without aliases; the renamed methods are listed in e
 - **Due delayed messages are delivered in the order they became due.** The in-memory delayable channel handed out due
   messages in send order, so a 24-hour expiry sent before a 1-hour reminder ran first once both were due. It now delivers
   the earliest due message first (send order for equal due times), as a broker with delivery delay does.
+  Messages without a delay keep the order they entered the channel in: a message resent after a failure
+  (`FinalFailureStrategy::RESEND`) goes behind the messages already waiting, also when a second has passed since it
+  was first sent. It used to jump ahead of a message sent a second later.
   **How to adapt:** tests that asserted send order for messages with different delays assert due order instead.
 - **Retry builder names say what they count and in which unit.** `maxRetryAttempts(3)` read as "3 attempts in total",
   but it allows 3 retries after the first delivery. `exponentialBackoff` was spelled differently from `fixedBackOff`, and

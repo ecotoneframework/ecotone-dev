@@ -15,6 +15,7 @@ use Ecotone\Messaging\Channel\FinalFailureStrategyChannelBuilder;
 use Ecotone\Messaging\Channel\InMemoryMessageChannelHolder;
 use Ecotone\Messaging\Channel\InMemoryStreamingChannel;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
+use Ecotone\Messaging\Channel\PriorityQueueChannel;
 use Ecotone\Messaging\Channel\PublishSubscribeChannel;
 use Ecotone\Messaging\Channel\QueueChannel;
 use Ecotone\Messaging\Channel\TransportTypedMessageChannelBuilder;
@@ -71,7 +72,7 @@ class SimpleMessageChannelBuilder implements MessageChannelWithSerializationBuil
 
     public static function createQueueChannel(string $messageChannelName, bool $delayable = true, string|MediaType|null $conversionMediaType = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, bool $isAutoAcked = true): self
     {
-        $messageChannel = $delayable ? DelayableQueueChannel::create($messageChannelName) : QueueChannel::createOrderedByPriority($messageChannelName);
+        $messageChannel = $delayable ? DelayableQueueChannel::create($messageChannelName) : new PriorityQueueChannel($messageChannelName);
 
         return self::create($messageChannelName, $messageChannel, $conversionMediaType, $finalFailureStrategy, $isAutoAcked);
     }

@@ -6,6 +6,7 @@ namespace Test\Ecotone\Dbal\Integration;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Priority;
 use Ecotone\Api\Attribute\QueryHandler;
@@ -79,6 +80,48 @@ final class AsynchronousHandlerPriorityOnDbalChannelTest extends DbalMessagingTe
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $this->assertSame([5, -1], $ecotone->sendQueryWithRouting('order.handledPriorities'));
+    }
+
+    public function test_the_subscriber_of_an_event_with_higher_priority_handles_it_before_the_ones_waiting(): void
+    {
+        $subscribers = new class () {
+            private array $handled = [];
+
+            #[Asynchronous('orders')]
+            #[EventHandler('order.placed', endpointId: 'order.notifying')]
+            public function notify(string $order): void
+            {
+                $this->handled[] = "notify {$order}";
+            }
+
+            #[Priority(5)]
+            #[Asynchronous('orders')]
+            #[EventHandler('order.placed', endpointId: 'order.reserving')]
+            public function reserve(string $order): void
+            {
+                $this->handled[] = "reserve {$order}";
+            }
+
+            #[QueryHandler('order.handled')]
+            public function handled(): array
+            {
+                return $this->handled;
+            }
+        };
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [$subscribers::class],
+            containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory(), $subscribers],
+            extensionObjects: [DbalBackedMessageChannelBuilder::create('orders')],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
+
+        $ecotone->publishEventWithRouting('order.placed', 'A');
+        $ecotone->publishEventWithRouting('order.placed', 'B');
+
+        $this->assertSame(
+            ['reserve A', 'reserve B', 'notify A', 'notify B'],
+            $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages())->sendQueryWithRouting('order.handled'),
+        );
     }
 
     public function test_the_first_of_combined_channels_hands_over_the_message_with_higher_priority_first(): void

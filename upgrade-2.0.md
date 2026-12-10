@@ -4573,6 +4573,35 @@ honour the attribute is refused, whatever the later ones can do, and a later cha
 **How to adapt:** remove the attribute, lower a fixed SQS delay to 15 minutes or less, or move the handler to a
 channel that delays or expires messages (DBAL, AMQP, Redis).
 
+### `#[Priority]` on an asynchronous handler orders the messages waiting in a DBAL, in-memory or coroutine channel
+
+**Before:** `#[Priority]` ordered only the handlers of one message that run synchronously. On an asynchronous handler
+it set the `priority` header and nothing else: a DBAL channel and an in-memory queue channel handled messages in the
+order they were sent, and a coroutine message channel refused the attribute at bootstrap.
+
+**Now:** a DBAL channel (`DbalBackedMessageChannelBuilder`), an in-memory queue channel
+(`SimpleMessageChannelBuilder::createQueueChannel()`, delayable or not) and a coroutine message channel
+(`CoroutineMessageChannelBuilder`) hand over the waiting message with the highest priority first, and messages of the
+same priority in the order they were sent. A message without a priority counts as `1`, the same as `#[Priority]`
+without a number, so `#[Priority(5)]` goes ahead of it and `#[Priority(0)]` behind it. A `priority` passed by the
+sender in the metadata orders the message the same way. A delayed message takes its place by priority once it is due.
+
+On combined channels (`#[Asynchronous(['outbox', 'orders'])]`, a `CombinedMessageChannel` or an
+`OutboxForwardingMessageChannel`) the first channel orders the messages: a DBAL outbox forwards the message with the
+highest priority first, whatever the later channel is (Kafka, SQS, RabbitMQ). The later channel receives them in that
+order and orders them again only if it honours priority itself.
+
+The other channels (RabbitMQ, SQS, Redis, Kafka, Laravel Queue, Symfony Messenger) still carry the `priority` header
+without ordering by it.
+
+The `ecotone_enqueue` table is unchanged, so no migration is needed. Rows written before the upgrade count as
+priority `1`.
+
+**How to adapt:** an application that already has `#[Priority]` on asynchronous handlers, or sends a `priority`
+header, sees those messages overtake the ones waiting in a DBAL or in-memory channel after the upgrade. Remove the
+attribute or the header where the order of sending has to be kept. A flow test that asserted the order of sending for
+such messages on an in-memory channel asserts the priority order instead.
+
 ### `#[WithoutDatabaseTransaction]` no longer switches deduplication off; `#[WithoutDeduplication]` does
 
 **Before:** a handler marked `#[WithoutDatabaseTransaction]` was never deduplicated, `#[Deduplicated]` included, so

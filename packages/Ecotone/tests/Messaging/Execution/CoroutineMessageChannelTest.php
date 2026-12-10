@@ -1203,6 +1203,47 @@ final class CoroutineMessageChannelTest extends TestCase
         ];
     }
 
+    public function test_a_message_of_a_handler_with_higher_priority_is_handled_before_the_ones_waiting(): void
+    {
+        $handler = new class () {
+            public array $handled = [];
+
+            #[Asynchronous('async')]
+            #[CommandHandler('order.standard', endpointId: 'order.standard.endpoint')]
+            public function standard(string $order): void
+            {
+                $this->handled[] = $order;
+            }
+
+            #[Priority(5)]
+            #[Asynchronous('async')]
+            #[CommandHandler('order.urgent', endpointId: 'order.urgent.endpoint')]
+            public function urgent(string $order): void
+            {
+                $this->handled[] = $order;
+            }
+
+            #[Priority(-1)]
+            #[Asynchronous('async')]
+            #[CommandHandler('order.whenever', endpointId: 'order.whenever.endpoint')]
+            public function whenever(string $order): void
+            {
+                $this->handled[] = $order;
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([], [$handler], extensionObjects: [CoroutineMessageChannelBuilder::create('async')], licenceKey: LicenceTesting::VALID_LICENCE);
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone): void {
+            $ecotone->sendCommandWithRouting('order.whenever', 'decaf');
+            $ecotone->sendCommandWithRouting('order.standard', 'espresso');
+            $ecotone->sendCommandWithRouting('order.urgent', 'flat white');
+            $ecotone->sendCommandWithRouting('order.standard', 'latte');
+            $ecotone->sendCommandWithRouting('order.urgent', 'cortado');
+        });
+
+        $this->assertSame(['flat white', 'cortado', 'espresso', 'latte', 'decaf'], $handler->handled);
+    }
+
     #[DataProvider('unsupported_delivery_attributes')]
     public function test_unsupported_delivery_attributes_are_refused_at_bootstrap(object $handler, string $attribute, string $reason): void
     {
@@ -1217,14 +1258,6 @@ final class CoroutineMessageChannelTest extends TestCase
     {
         return [
             [new class () {
-                #[Priority(2)]
-                #[Asynchronous('async')]
-                #[CommandHandler('handle', endpointId: 'handle.endpoint')]
-                public function handle(string $payload): void
-                {
-                }
-            }, 'Priority', 'messages are handled in FIFO order.'],
-            [new class () {
                 #[TimeToLive(100)]
                 #[Asynchronous('async')]
                 #[CommandHandler('handle', endpointId: 'handle.endpoint')]
@@ -1232,13 +1265,6 @@ final class CoroutineMessageChannelTest extends TestCase
                 {
                 }
             }, 'TimeToLive', 'messages in this queue do not expire.'],
-            [new #[Priority(2)] class {
-                #[Asynchronous('async')]
-                #[CommandHandler('handle', endpointId: 'handle.endpoint')]
-                public function handle(string $payload): void
-                {
-                }
-            }, 'Priority', 'messages are handled in FIFO order.'],
             [new #[TimeToLive(100)] class {
                 #[Asynchronous('async')]
                 #[CommandHandler('handle', endpointId: 'handle.endpoint')]

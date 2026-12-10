@@ -71,7 +71,7 @@ class SimpleMessageChannelBuilder implements MessageChannelWithSerializationBuil
 
     public static function createQueueChannel(string $messageChannelName, bool $delayable = true, string|MediaType|null $conversionMediaType = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, bool $isAutoAcked = true): self
     {
-        $messageChannel = $delayable ? DelayableQueueChannel::create($messageChannelName) : QueueChannel::create($messageChannelName);
+        $messageChannel = $delayable ? DelayableQueueChannel::create($messageChannelName) : QueueChannel::createOrderedByPriority($messageChannelName);
 
         return self::create($messageChannelName, $messageChannel, $conversionMediaType, $finalFailureStrategy, $isAutoAcked);
     }

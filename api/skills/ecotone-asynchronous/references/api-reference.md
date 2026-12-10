@@ -42,6 +42,7 @@ use Ecotone\Api\Attribute\Priority;
 
 - Sets `MessageHeaders::PRIORITY` header on the message
 - Higher number = higher priority (processed first when multiple messages are queued)
+- Ordered by DBAL, in-memory queue and coroutine channels; on combined channels by the first one. RabbitMQ, SQS, Redis, Kafka, Laravel Queue and Symfony Messenger channels carry the header without ordering by it
 - Can target `Attribute::TARGET_CLASS | Attribute::TARGET_METHOD`
 - Default priority is `1`
 

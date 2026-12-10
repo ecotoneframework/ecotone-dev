@@ -128,7 +128,8 @@ class ChannelConfig
 
 ## 6. Priority and Time to Live
 
-- `#[Priority(10)]` on an asynchronous handler sets the `priority` header (default 1; a higher number means higher priority) for channels that order by it
+- `#[Priority(10)]` on an asynchronous handler sets the `priority` header (default 1; a higher number means higher priority). DBAL, in-memory queue and coroutine channels hand over the waiting message with the highest priority first, and equal priorities in the order they were sent; the other channels carry the header without ordering by it
+- On combined channels (`#[Asynchronous(['outbox', 'orders'])]`) the first channel orders by priority, so a DBAL outbox in front of Kafka forwards the highest priority first
 - `#[TimeToLive(60000)]` (milliseconds, or a `Duration`) expires a message that was not consumed in time
 - `#[Scheduled]` + `#[Poller]` (section 4) run periodic tasks
 

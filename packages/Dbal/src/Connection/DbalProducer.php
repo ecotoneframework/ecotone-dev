@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Connection;
 
 use Doctrine\DBAL\ParameterType;
+use Ecotone\Api\Attribute\Priority;
 use Ecotone\Api\Scheduling\Duration;
 use Interop\Queue\Destination;
 use Interop\Queue\Exception\Exception;
@@ -153,7 +154,7 @@ class DbalProducer implements Producer
             'body' => $message->getBody(),
             'headers' => JSON::encode($message->getHeaders()),
             'properties' => JSON::encode($message->getProperties()),
-            'priority' => -1 * $message->getPriority(),
+            'priority' => Priority::DEFAULT_PRIORITY - ($message->getPriority() ?? Priority::DEFAULT_PRIORITY),
             'queue' => $destination->getQueueName(),
             'redelivered' => false,
             'delivery_id' => null,

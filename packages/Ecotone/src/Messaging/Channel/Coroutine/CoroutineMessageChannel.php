@@ -45,7 +45,7 @@ final class CoroutineMessageChannel extends QueueChannel implements ConsumedInTh
 
     public function __construct(private string $name, private ContainerInterface $container, private CoroutineMessageChannelCoroutines $coroutines, private EcotoneClockInterface $clock, private MessageBuilder $messageBuilder, private SleepInterface $sleep)
     {
-        parent::__construct($name);
+        parent::__construct($name, orderedByPriority: true);
     }
 
     public function send(Message $message): void

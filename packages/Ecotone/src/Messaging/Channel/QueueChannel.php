@@ -21,9 +21,18 @@ class QueueChannel implements PollableChannel, DefinedObject
      * @var Message[] $queue
      */
     private array $queue = [];
+    /**
+     * @var int[] $priorities
+     */
+    private array $priorities = [];
 
-    public function __construct(private string $name, private bool $batchMessagesSupport = false)
+    public function __construct(private string $name, private bool $batchMessagesSupport = false, private bool $orderedByPriority = false)
     {
+    }
+
+    public static function createOrderedByPriority(string $name): self
+    {
+        return new self($name, orderedByPriority: true);
     }
 
     public static function create(string $name = 'unknown', bool $batchMessagesSupport = false): self
@@ -48,18 +57,31 @@ class QueueChannel implements PollableChannel, DefinedObject
             }
 
             foreach ($payload->entries as $entry) {
-                $this->queue[] = GenericMessage::createWithArrayHeaders($entry['payload'], [MessageHeaders::TIMESTAMP => $message->getHeaders()->getTimestamp(), ...$entry['headers']]);
+                $this->enqueue(GenericMessage::createWithArrayHeaders($entry['payload'], [MessageHeaders::TIMESTAMP => $message->getHeaders()->getTimestamp(), ...$entry['headers']]));
             }
 
             return;
         }
 
-        $this->queue[] = $message;
+        $this->enqueue($message);
     }
 
     public function sendToBeginning(Message $message): void
     {
+        $this->priorities = array_merge([$this->priorities[0] ?? 0], $this->priorities);
         $this->queue = array_merge([$message], $this->queue);
+    }
+
+    private function enqueue(Message $message): void
+    {
+        $priority = $this->orderedByPriority ? MessagePriority::of($message) : 0;
+        $position = count($this->queue);
+        while ($position > 0 && $this->priorities[$position - 1] < $priority) {
+            $position--;
+        }
+
+        array_splice($this->queue, $position, 0, [$message]);
+        array_splice($this->priorities, $position, 0, [$priority]);
     }
 
     /**
@@ -67,6 +89,8 @@ class QueueChannel implements PollableChannel, DefinedObject
      */
     public function receive(): ?Message
     {
+        array_shift($this->priorities);
+
         return array_shift($this->queue);
     }
 
@@ -90,6 +114,6 @@ class QueueChannel implements PollableChannel, DefinedObject
 
     public function getDefinition(): Definition
     {
-        return new Definition(self::class, [$this->name, $this->batchMessagesSupport]);
+        return new Definition(self::class, [$this->name, $this->batchMessagesSupport, $this->orderedByPriority]);
     }
 }

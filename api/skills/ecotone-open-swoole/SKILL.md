@@ -266,7 +266,8 @@ inner bus call does not release the console command's held messages.
 A channel runs up to 10 handlers at once by default. `withCoroutines(4)` sets its limit to four; the rest wait in
 order in memory. Objects pass as they are, without serialization. Set concurrency on the channel builder. Its
 handlers start in the sending process, so there is no separate `ecotone:run` consumer and `PollingMetadata` consumer
-limits and schedule settings are refused; its error channel is honoured. `#[Priority]` and `#[TimeToLive]` are
+limits and schedule settings are refused; its error channel is honoured. `#[Priority]` is honoured: among the
+messages waiting, the one with the highest priority starts first. `#[TimeToLive]` is
 refused for this channel, and so is listing it with another channel in one `#[Asynchronous]`. `#[OnConsumerStop]`
 handlers are not called for it: it has no consumer process. It never handles process signals either: they stay
 with the server that owns the worker.

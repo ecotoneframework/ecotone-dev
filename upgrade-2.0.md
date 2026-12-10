@@ -4,16 +4,13 @@ This guide lists every behaviour change between Ecotone 1.x and 2.0. Each entry 
 how it works now, and what to change in your application. Entries are grouped the way the work is grouped in
 the release; within a group the most impactful changes come first.
 
-Minimum requirements: PHP 8.2 (8.4 for the Tempest integration), Symfony 6.4+, Laravel 11+, Doctrine DBAL 4 and,
+Minimum requirements: PHP 8.2 (8.5 for the Tempest integration), Symfony 6.4+, Laravel 11+, Doctrine DBAL 4 and,
 where used, Doctrine ORM 3 with DoctrineBundle 2.12+ and, with `ecotone/open-telemetry`, `open-telemetry/context` 1.1+.
 Laravel 9/10, DBAL 3 and ORM 2 are no longer supported.
 
-**Status of this guide.** Sections 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14 and 15 describe behaviour that is already in
-the codebase. Section 12 is **planned for 2.0 and not implemented yet** — it is marked individually below.
-Do not act on a planned section until it ships; the API it describes does not exist. Items marked **TODO** inside an
-implemented section are known gaps that are not done yet. Section 10 records behaviour that was considered for change
-and deliberately kept as it is. Section 16 lists the larger 2.0 work that is still to be done, each with the path to
-its design and implementation plan in this repository.
+**Status of this guide.** Every section describes behaviour that is in the codebase, except section 10, which
+records behaviour that was considered for change and deliberately kept as it is, and section 16, which lists work
+planned after 2.0.
 
 ---
 
@@ -51,16 +48,16 @@ self::assertCount(1, $ecotone->sendQueryWithRouting('orders.all'));
   configured channel replaces the provided one.
 - `ModulePackageList::ASYNCHRONOUS_PACKAGE` and `ModulePackageList::allPackagesExcept()` are **deleted**, not only
   unnecessary: naming either fails with PHP's undefined-constant or undefined-method error. Remove
-  `ASYNCHRONOUS_PACKAGE` from every list, the load lists of `withEnabledModulePackageNames()` included — there is no package by
+  `ASYNCHRONOUS_PACKAGE` from every list, the load lists of `enabledModules:` included — there is no package by
   that name to load. 1.x's `withSkippedModulePackageNames(ModulePackageList::allPackagesExcept([ModulePackageList::DBAL_PACKAGE]))`
-  skipped everything but the packages it listed, which is what `withEnabledModulePackageNames([ModulePackageList::DBAL_PACKAGE])`
-  now says directly: pass the same list to `withEnabledModulePackageNames()` and drop `allPackagesExcept()`. Delete calls to
+  skipped everything but the packages it listed, which is what `enabledModules: [ModulePackageList::DBAL_PACKAGE]`
+  now says directly: pass the same list as `enabledModules:` and drop `allPackagesExcept()`. Delete calls to
   `ServiceConfiguration::createWithAsynchronicityOnly()`.
-- `withSkippedModulePackageNames([...])` is replaced by `withEnabledModulePackageNames([...])` listing the packages to
-  **load**; Core and Asynchronous are always loaded. Example:
-  `->withEnabledModulePackageNames([ModulePackageList::DBAL_PACKAGE, ModulePackageList::AMQP_PACKAGE])`. The getters
-  follow: `getSkippedModulesPackages()` is replaced by `getEnabledModulePackageNames()`, and `areSkippedPackagesDefined()`
-  by `areEnabledModulePackageNamesDefined()`. Early 2.0 builds called the method `withModulePackages()`.
+- `ServiceConfiguration::withSkippedModulePackageNames([...])` is removed. The packages to **load** are listed with the
+  `enabledModules:` argument of `EcotoneLite::bootstrap()` and `EcotoneLite::bootstrapFlowTesting()`, or with the
+  framework key `enabledModulePackageNames` (§12); Core and Asynchronous are always loaded. Example:
+  `EcotoneLite::bootstrap(..., enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::AMQP_PACKAGE])`.
+  `ServiceConfiguration::getSkippedModulesPackages()` and `areSkippedPackagesDefined()` are removed with it.
 - Symfony `ecotone.yaml`, Laravel `config/ecotone.php` and Tempest `EcotoneConfig`: the `skippedModulePackageNames` key is
   replaced by `enabledModulePackageNames`, which lists the packages to **load** — the meaning is inverted, so the 1.x list
   cannot be moved over unchanged. Leaving the key out (or `null`, as Laravel's shipped `config/ecotone.php` now sets it)
@@ -213,7 +210,7 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
   `#[EventHandler('order.*')]`) and several handlers in one projection reacting to the same event — a projection now
   routes each event to exactly one handler, so split such logic into separate handlers keyed by event class or into
   separate projections; and Prooph's `MetadataMatcher` filtering and configurable `GapDetection` retry schedule on
-  projections — gap handling is built in (`GapAwarePosition`) and has no user configuration.
+  projections — gap handling is built in; its two limits are set with `EventSourcingConfiguration::withGapTracking()`.
 - Code that injected the v1 `ProjectionManager` gateway (`Ecotone\EventSourcing\ProjectionManager`) has no injectable
   replacement. The 2.0 projection manager and its registry are internal: they carry the projection's positions and
   gap list, which are the event store's bookkeeping, not an application concern. Use the sanctioned paths instead:
@@ -1230,7 +1227,7 @@ them with `defaultConnection()` or the constructor follows on its own; a lookup 
 below).
 
 **How to adapt:**
-- Replace the `use Enqueue\...\...ConnectionFactory;` import with the matching `Ecotone\...\Connection\...ConnectionFactory`
+- Replace the `use Enqueue\...\...ConnectionFactory;` import with the matching `Ecotone\Api\<Package>\...ConnectionFactory`
   one from the table above. The constructor signature (DSN string, config array, or an already-connected client where
   the transport supports it — e.g. an `Aws\Sqs\SqsClient` or `Enqueue\Redis\Redis` instance) is unchanged.
 - Container service ids / reference names that were the literal string `Enqueue\...\...ConnectionFactory` must be renamed
@@ -1300,7 +1297,8 @@ routing wildcards are unchanged: `*` matches any run of characters, dots include
   creates the queue on first use; `AmqpStreamChannelBuilder` for RabbitMQ streams when several services consume the same events).
 - To receive *all* events on a channel use `->withEventMapping('ticket_service.events', subscriptionKeys: ['*'])`; an empty key list
   subscribes to nothing, so the former "subscribe to everything by default" behaviour of `withServiceMapping()` must be made explicit.
-- `DistributedServiceMap` is an Enterprise feature, as the AMQP Distributed Bus was; the licence key is still required.
+- The AMQP Distributed Bus was free in 1.x. 2.0 removes it; `DistributedServiceMap` replaces it and requires an
+  Enterprise licence. Without a licence, publish to and consume from shared channels directly.
 
 ## 7. Deprecated API removed
 
@@ -1697,7 +1695,7 @@ test needs nothing: its bootstrap sets the table up.
 | `PollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
 | Instant retries on the command bus | disabled | enabled (3 retries, every exception) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
-| Module packages | all except explicitly skipped | Core + Asynchronous + what `withEnabledModulePackageNames()` lists; with no call, all installed packages load | `ServiceConfiguration::withEnabledModulePackageNames([...])` |
+| Module packages | all except explicitly skipped | Core + Asynchronous + what `enabledModules:` lists; when it is not given, all installed packages load | `EcotoneLite::bootstrap(..., enabledModules: [...])`, or the framework key `enabledModulePackageNames` |
 
 Test-suite impact of the new defaults:
 - A `DateTimeImmutable` round-trips through a JSON-serialized channel, event store or document store with its microseconds, so
@@ -1909,10 +1907,7 @@ exception: it is a string constant, still `'ecotone.eventSourcing.eventStore.ins
 
 **How to adapt:** Replace the imports using the full old → new mapping in
 [`upgrade/namespace-map-2.0.csv`](https://github.com/ecotoneframework/ecotone-dev/blob/2.0/upgrade/namespace-map-2.0.csv)
-(two columns, `old_fqcn,new_fqcn`) — a find-and-replace or `sed` over your `use` statements covers it. The full
-judgement-call reasoning behind each placement (which attributes stayed cross-cutting vs. became module-scoped, and
-why only `Dbal` split into kind sub-namespaces) is recorded in
-[`docs/superpowers/specs/2026-09-16-api-namespace-layout-mapping.md`](https://github.com/ecotoneframework/ecotone-dev/blob/2.0/docs/superpowers/specs/2026-09-16-api-namespace-layout-mapping.md).
+(two columns, `old_fqcn,new_fqcn`) — a find-and-replace or `sed` over your `use` statements covers it.
 Examples:
 
 | 1.x | 2.0 |
@@ -2112,14 +2107,14 @@ so they left the public classes:
 | `MessageHeaders::unsetFrameworkKeys()`, `unsetTransportMessageKeys()` | gone — nothing called them |
 | `ModulePackageList::allPackages()` | internal, `Ecotone\Messaging\Config\ModuleClassList::packageNames()`, which now includes `TEST_PACKAGE` |
 | `ModulePackageList::getModuleClassesForPackage()` | internal, `ModuleClassList::forPackage()` |
-| `ModulePackageList::allPackagesExcept()` | gone — pass the packages it kept to `withEnabledModulePackageNames()` (§1) |
+| `ModulePackageList::allPackagesExcept()` | gone — pass the packages it kept as `enabledModules:` (§1) |
 | `ModulePackageList::ASYNCHRONOUS_PACKAGE` | gone — asynchronous processing is part of Core and always loads (§1) |
 
 **How to adapt:** nothing, unless you called one of them. The set of keys Ecotone treats as its own is not a contract
 and changes between releases, so do not re-create these filters from the internal class: an application that
 forwarded metadata with framework keys stripped keeps the keys it set itself, by name —
-`array_intersect_key($metadata, array_flip(['tenantId', 'userId']))`. Code that listed every package to build a
-`withEnabledModulePackageNames()` argument names the packages it needs instead, as `ModulePackageList` constants.
+`array_intersect_key($metadata, array_flip(['tenantId', 'userId']))`. Code that listed every package to build the
+list of packages to load names the packages it needs instead, as `ModulePackageList` constants in `enabledModules:`.
 
 Only these eight moved here. `EcotoneLite` stayed behind at first: it hands the application `FlowTestSupport` and
 `ConfiguredMessagingSystem`, so moving it alone would have relocated the boundary without closing it. The three
@@ -2720,8 +2715,9 @@ use Ecotone\Api\Scheduling\Duration;
   input channel, or register the channel with `SimpleMessageChannelBuilder::createPublishSubscribeChannel('<name>')`
   so that each of them receives the message. A channel subscribed by hand at runtime keeps the same refusal on the
   second `subscribe()`.
-- `ServiceConfiguration::withSkippedModulePackageNames()` → `withEnabledModulePackageNames()`, and the framework key
-  `skippedModulePackageNames` → `enabledModulePackageNames`, each listing packages to load rather than skip (see §1/§9).
+- `ServiceConfiguration::withSkippedModulePackageNames()` → the `enabledModules:` argument of `EcotoneLite::bootstrap()`,
+  and the framework key `skippedModulePackageNames` → `enabledModulePackageNames`, each listing packages to load rather
+  than skip (see §1/§9).
 - `MessageHeaders::STREAM_BASED_SOURCED` is removed. Projections set it on every projected event, and nothing read
   it: a stream-sourced endpoint is recognised by the `#[StreamBasedSource]` attribute `#[Projection]` extends.
   **How to adapt:** delete any reference to the constant; a handler reading the `streamBasedSourced` header no longer
@@ -4540,6 +4536,132 @@ version after upgrading Ecotone. A file stored by a newer Ecotone than the one r
 configuration the three commands refuse to run and name it, and `ecotone:flow:dump` is unchanged.
 
 
+### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
+
+**Before:** `#[Delayed]` and `#[TimeToLive]` took `shouldReplaceExistingHeader`, `true` by default, and `#[Priority]`
+had no such argument: the value on the handler replaced a delay, time to live or priority the sender passed in the
+message's metadata. `#[ContentType]` took `replaceIfExists`, `false` by default.
+
+**Now:** all four take `overrideValueFromMetadata`, `false` by default: a value the sender passes in the metadata is
+kept, and the attribute applies when the sender passed none. `shouldReplaceExistingHeader()` is removed from the
+attributes; read the public `overrideValueFromMetadata` property.
+
+**How to adapt:** a handler that must keep its own value whatever the sender passes says so:
+`#[Delayed(1000, overrideValueFromMetadata: true)]`, likewise for `#[TimeToLive]` and `#[Priority]`. Rename
+`shouldReplaceExistingHeader:` and `replaceIfExists:` to `overrideValueFromMetadata:`; a `#[Delayed]` or
+`#[TimeToLive]` that passed `shouldReplaceExistingHeader: false` drops the argument.
+
+### `#[Delayed]` and `#[TimeToLive]` are refused on a channel that cannot honour them
+
+**Before:** nothing checked at bootstrap whether a handler's channel can delay or expire messages. `#[Delayed]` on a
+channel that does not delay messages (Kafka, an SQS FIFO queue, an in-memory queue created with `delayable: false`, an
+in-memory streaming channel from `SimpleMessageChannelBuilder::createStreamingChannel()`, a custom channel passed to
+`SimpleMessageChannelBuilder::create()` that is not delayable),
+a fixed delay above SQS's 15 minutes, and `#[TimeToLive]` on an SQS, Kafka, RabbitMQ stream, Laravel Queue or Symfony Messenger channel
+were either ignored or failed when the message was sent.
+
+**Now:** each is a `ConfigurationException` at bootstrap naming the handler, its endpoint and the channel. A delay or
+time to live computed from an `expression:`, or passed by the sender in the metadata, is known only when the message
+is sent and is not checked. An in-memory queue channel is not checked for `#[TimeToLive]`, so a flow test can stand
+in for the production channel.
+
+On combined channels (`#[Asynchronous(['outbox', 'orders'])]` or a `CombinedMessageChannel`) the first channel is the
+one that delays or expires the message: the delay is applied there once, and the time to live counts only while the
+message waits there, not after it is forwarded. So only the first channel is checked: a first channel that cannot
+honour the attribute is refused, whatever the later ones can do, and a later channel does not need to support it.
+
+**How to adapt:** remove the attribute, lower a fixed SQS delay to 15 minutes or less, or move the handler to a
+channel that delays or expires messages (DBAL, AMQP, Redis).
+
+### `#[WithoutDatabaseTransaction]` no longer switches deduplication off; `#[WithoutDeduplication]` does
+
+**Before:** a handler marked `#[WithoutDatabaseTransaction]` was never deduplicated, `#[Deduplicated]` included, so
+the same message delivered twice was handled twice.
+
+**Now:** the two are separate. A handler without a database transaction is still deduplicated: its message is recorded
+as handled after the handler succeeds, instead of in the handler's transaction. `#[WithoutDeduplication]`
+(`Ecotone\Api\Attribute\WithoutDeduplication`), on the handler method or its class, is what switches deduplication off
+for an asynchronous handler. A handler with both `#[Deduplicated]` and `#[WithoutDeduplication]` is refused at
+bootstrap, and so is `#[WithoutDeduplication]` on a handler that is not `#[Asynchronous]`, on a class with no
+asynchronous handler, and on a method that handles no message.
+
+**How to adapt:** add `#[WithoutDeduplication]` beside `#[WithoutDatabaseTransaction]` on an asynchronous handler that
+must handle a message every time it is delivered. Without it, such a handler starts writing to
+`ecotone_deduplication`, so the table has to exist (`ecotone:migration:database:setup --initialize`, §8).
+
+### A converter declared for a more specific type wins over one declared for a type it implements
+
+**Before:** with two `#[Converter]` methods able to convert a value - one declared for the class, one for an interface
+or parent of it - the one registered first was used, so the result depended on the order classes were discovered in.
+
+**Now:** a `#[Converter]` method declared for a class is tried before one declared for an interface or parent of that
+class, whatever order they were discovered in. Registration order decides only
+between converters that are equally specific.
+
+**How to adapt:** nothing, unless the application relied on the more general converter being picked; such an
+application removes the specific one.
+
+### Console commands renamed
+
+| Before | Now |
+|---|---|
+| `ecotone:deadletter:replayAll` | `ecotone:deadletter:replay-all` |
+| `ecotone:gathering:cleanup` | `ecotone:gathering:remove-expired-groups` |
+
+The gateway method behind the gathering command is renamed with it: `GatheredGroups::cleanupClosedGroups()` is now
+`GatheredGroups::removeExpiredGroups()`.
+
+**How to adapt:** rename the commands in deployment scripts and schedulers, and the `GatheredGroups` call where an
+application makes it. `DeadLetterGateway::replayAll()` is unchanged.
+
+### More types an application names moved into `Api`
+
+`RejectMessageException`, `MessageBuilder` and `InMemoryDocumentStore` moved to `Ecotone\Api\Messaging`;
+`PollableChannelConfiguration`, `GlobalPollableChannelConfiguration` and `BaseEventSourcingConfiguration` to
+`Ecotone\Api\ExtensionObject`; `AmqpConfiguration`, `AmqpMessageConsumerConfiguration` and `AmqpTransaction` to
+`Ecotone\Api\Amqp`; `KafkaConsumerConfiguration` to `Ecotone\Api\Kafka`; `RedisMessageConsumerConfiguration` to
+`Ecotone\Api\Redis`; `SqsMessageConsumerConfiguration` to `Ecotone\Api\Sqs`; `OTelTracer` to
+`Ecotone\Api\OpenTelemetry`; `MultiTenantConnectionFactory` to `Ecotone\Api\Dbal`. Every row is in `upgrade/namespace-map-2.0.csv`.
+
+`PollableChannelConfiguration::create()` and `GlobalPollableChannelConfiguration::create()` take the
+`RetryTemplateBuilder` itself: **Before** `PollableChannelConfiguration::create('orders', RetryTemplateBuilder::fixedBackOff(100)->build())`,
+**Now** `PollableChannelConfiguration::create('orders', RetryTemplateBuilder::fixedBackOff(100))`.
+
+`AmqpConfiguration`, `PollableChannelConfiguration` and `GlobalPollableChannelConfiguration` expose their settings as
+readonly properties in place of getters (`$configuration->transactionOnCommandBus`, `->channelName`, `->retryTemplate`,
+`->collectorEnabled`, `->errorChannelName`, `->defaultConnectionReferenceNames`). `#[AmqpTransaction]` takes its
+connection reference names as a constructor argument: `#[AmqpTransaction(['other_connection'])]`.
+`MessageBuilder::build()` is declared to return `Ecotone\Api\Messaging\Message`.
+
+`#[NotUniqueHandler]` is removed; nothing read it. **How to adapt:** replace the imports from the map, drop
+`->build()` from the two `create()` calls, read the properties where an application called the getters, and delete
+`#[NotUniqueHandler]`.
+
+### Gap tracking of global-stream projections is configurable
+
+A projection reading a global stream skips a missing position (an append still in its transaction), keeps it, and
+projects the event when it is committed later. **Before:** the position was kept until it was 5000 behind the newest
+projected event or 60 seconds old, both fixed, so an event appended in a transaction open for longer than a minute
+was never projected. **Now:** it is kept for 8 hours, still at most 5000 positions behind, and both limits are set
+with `EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPositionsBehind: 5000, cutOffAfter: Duration::hours(8))`.
+**How to adapt:** nothing. An application that appends in long transactions on a stream receiving more than 5000
+events meanwhile raises `maxPositionsBehind`.
+
+### A stream declared on a handler method gets its table from the database setup
+
+**Before:** `#[Stream('name')]` on a handler method routed its events to that stream, but only a `#[Stream]` on a
+class declared the stream, so `ecotone:migration:database:setup` created no table for it and the append was refused.
+**Now:** a method-level `#[Stream]` declares the stream too. **How to adapt:** nothing; run the database setup.
+
+### `EventSourcingConfiguration::createInMemory()` runs projections outside a flow test
+
+**Before:** an application booted with `EcotoneLite::bootstrap()` or a framework integration, and
+`EventSourcingConfiguration::createInMemory()`, failed on the first projected event with `No projection state storage
+found for projection`: the in-memory projection state and stream source were registered for flow tests only.
+**Now:** they are registered wherever the in-memory event store is. **How to adapt:** nothing; as with the database,
+initialize projections with `ecotone:projection:init --all` (§8).
+
+
 ## 15. Testing and developer-experience changes
 
 These changes make tests and error messages say what happens, so that failures point at the real cause. Most of them
@@ -4566,7 +4688,7 @@ rename test-support methods without aliases; the renamed methods are listed in e
   with `EventSourcingConfiguration::createInMemory()`, `withDocumentStore(inMemoryDocumentStore: true)`,
   `withDeduplication(inMemory: true)` or `withDeadLetter(true, inMemory: true)`.
 - **A flow test loads every installed module package.** **Before:** `EcotoneLite::bootstrapFlowTesting()` given no
-  `withEnabledModulePackageNames()` loaded only the core package, so a test using event sourcing, DBAL or any other
+  list of packages loaded only the core package, so a test using event sourcing, DBAL or any other
   module had to name it. **Now:** it loads every installed package, as `EcotoneLite::bootstrap()` and the framework
   integrations do, and each one runs in memory until the test is given what it needs to run for real: a DBAL
   connection for the event store, document store, deduplication and dead letter, a `TracerProviderInterface` for
@@ -4725,6 +4847,9 @@ rename test-support methods without aliases; the renamed methods are listed in e
 - **Due delayed messages are delivered in the order they became due.** The in-memory delayable channel handed out due
   messages in send order, so a 24-hour expiry sent before a 1-hour reminder ran first once both were due. It now delivers
   the earliest due message first (send order for equal due times), as a broker with delivery delay does.
+  Messages without a delay keep the order they entered the channel in: a message resent after a failure
+  (`FinalFailureStrategy::RESEND`) goes behind the messages already waiting, also when a second has passed since it
+  was first sent. It used to jump ahead of a message sent a second later.
   **How to adapt:** tests that asserted send order for messages with different delays assert due order instead.
 - **Retry builder names say what they count and in which unit.** `maxRetryAttempts(3)` read as "3 attempts in total",
   but it allows 3 retries after the first delivery. `exponentialBackoff` was spelled differently from `fixedBackOff`, and
@@ -4763,7 +4888,7 @@ rename test-support methods without aliases; the renamed methods are listed in e
   declares its own events method, keep it: the `#[AggregateEvents]` attribute, not the name, is what Ecotone looks for.
 - **One naming rule for routing and dead-letter replay.** `FlowTestSupport` had `sendCommandWithRoutingKey()` and
   `publishEventWithRoutingKey()` next to `sendQueryWithRouting()`, while the buses use `sendWithRouting()`. The dead
-  letter gateway had `reply()`/`replyAll()` while its console commands are `ecotone:deadletter:replay`/`replayAll`.
+  letter gateway had `reply()`/`replyAll()` while its console commands are `ecotone:deadletter:replay`/`replay-all`.
 
   | 1.x / early 2.0 | 2.0 |
   |---|---|
@@ -4773,8 +4898,9 @@ rename test-support methods without aliases; the renamed methods are listed in e
   | `DeadLetterGateway::replyAll()` | `DeadLetterGateway::replayAll()` |
   | `DbalDeadLetterBuilder::createReply()` / `createReplyAll()` | `createReplay()` / `createReplayAll()` |
 
-  The internal dead-letter channels are renamed with them (`ecotone.dbal.deadletter.replay`, `…replayAll`); console
-  command names are unchanged. **How to adapt:** rename the calls, e.g.
+  The internal dead-letter channels are renamed with them (`ecotone.dbal.deadletter.replay`, `…replayAll`); the
+  `ecotone:deadletter:replayAll` console command is renamed to `ecotone:deadletter:replay-all` (see "Console commands
+  renamed"). **How to adapt:** rename the calls, e.g.
   `sed -i 's/WithRoutingKey(/WithRouting(/g; s/->reply(/->replay(/g; s/->replyAll(/->replayAll(/g'`.
 - **A dead letter replayed to a target channel keeps its routing slip and goes through an asynchronous channel.** **Before:**
   `DeadLetterGateway::replay($messageId, $targetChannel)`, `replayAll()` and `ecotone:deadletter:replay` removed the routing
@@ -4877,18 +5003,15 @@ rename test-support methods without aliases; the renamed methods are listed in e
   first 2.0 bootstrap rebuilds the container and the directory written by the previous version is left unused.
   **How to adapt:** nothing. Optionally delete old `ecotone/<hash>` directories from the Lite cache directory once.
 
-## 16. Planned 2.0 work still to be done (TODO)
+## 16. Work planned after 2.0
 
-These changes are designed but not implemented. Nothing here affects an upgrade today; each entry will become a
-normal section with "How to adapt" steps when it ships.
+These changes are not implemented. Nothing here affects an upgrade to 2.0.
 
-| Work | What it changes | Design and implementation plan |
-|---|---|---|
-| Simpler EcotoneLite testing | Flow tests load every installed package with in-memory test profiles, instead of Core only. (The other half — an in-memory queue channel for every unconfigured `#[Asynchronous]` channel — has shipped; see §1) | `docs/superpowers/research/ecotone-lite-testing-simplification/report.md` (section "Implementation sketch"; no final design yet) |
-| Service cache directory | Replace the cache-directory setting on `ServiceConfiguration` with an explicit bootstrap parameter; shared cache-clear command | `docs/superpowers/research/service-cache-directory/report.md` (section "Implementation plan"; overlaps with §12) |
-| `ecotone:describe` introspection | A read-only API and console command that prints how messaging is configured: channels (type, delayable, consumer command), asynchronous endpoints (channel, delay, retry and dead letter), the error channel policy, converters, projections with their commands, and how each handler resolves its aggregate or saga identifier. Answers the question coding agents ask in almost every session without reading configuration files | Not designed yet — to be discussed. Input: agent benchmark findings (catalogue item A6, "How is messaging configured here?") |
-| Flow completion by depth | Flow tracking (§14) answers whether a whole flow or one destination completed. `#[OnTraceDepthCompleted]`, notified when every handler at one depth of the flow ended (the command handler is depth 1, the event handlers it triggered depth 2, and so on), is not implemented; it needs the depth carried in `tracestate` across the asynchronous boundary | Design recorded in the conversation that produced §14's tracing sections; no spec file yet |
-| Stateless `#[Apply]` | A second, opt-in fold style: the handler **returns** the changed state instead of mutating `$this`, for both event-sourced aggregates and DCB decision models. A command handler then runs against the last state the fold returned. The existing mutating style stays and needs no change. Detected from the declared return type at configuration time — `void` is stateful, the model's own type is stateless — which is unambiguous because a non-void `#[Apply]` is already rejected at bootstrap today. A stateless state object may carry its own `#[Version]`; **userland increments it in each apply** and Ecotone verifies it increased on every applied event, which also makes a fully `readonly` state class possible on PHP 8.2. Returning the wrong type is rejected rather than ignored | `docs/superpowers/specs/2026-09-30-stateless-event-sourcing-handler-design.md` — researched against Axon 5, Marten, Akka/Pekko, Emmett/Decider and Eventuous, with the fold cost measured. Maintainer decisions on all four open questions are recorded in it. Note the measured hazard: a state object that copies a growing collection makes the fold O(n²) (19.9 µs/event by 10k events against 6.3–6.8 µs today), so the documentation must lead with the shape that avoids it |
+| Work | What it changes |
+|---|---|
+| `ecotone:describe` introspection | A read-only API and console command that prints how messaging is configured: channels (type, delayable, consumer command), asynchronous endpoints (channel, delay, retry and dead letter), the error channel policy, converters, projections with their commands, and how each handler resolves its aggregate or saga identifier. Answers the question coding agents ask in almost every session without reading configuration files |
+| Flow completion by depth | Flow tracking (§14) answers whether a whole flow or one destination completed. `#[OnTraceDepthCompleted]`, notified when every handler at one depth of the flow ended (the command handler is depth 1, the event handlers it triggered depth 2, and so on), is not implemented; it needs the depth carried in `tracestate` across the asynchronous boundary |
+| Stateless `#[Apply]` | A second, opt-in fold style: the handler **returns** the changed state instead of mutating `$this`, for both event-sourced aggregates and DCB decision models. A command handler then runs against the last state the fold returned. The existing mutating style stays and needs no change. Detected from the declared return type at configuration time — `void` is stateful, the model's own type is stateless — which is unambiguous because a non-void `#[Apply]` is already rejected at bootstrap today. A stateless state object may carry its own `#[Version]`; **userland increments it in each apply** and Ecotone verifies it increased on every applied event, which also makes a fully `readonly` state class possible on PHP 8.2. Returning the wrong type is rejected rather than ignored |
 
 ---
 
@@ -4912,4 +5035,4 @@ normal section with "How to adapt" steps when it ships.
 14. Add the `version` column to `ecotone_document_store`, pass an expected version (or `DocumentStore::LAST_WRITE_WINS`) to `updateDocument()` / `upsertDocument()`, and add `#[Version]` to document-store aggregates that are changed concurrently (§14).
 15. Add `ecotone:projection:init --all` to your deployment, after the database setup (§8). Add the `version` column to `ecotone_projection_state` (`ALTER TABLE ecotone_projection_state ADD COLUMN version INTEGER NOT NULL DEFAULT 0`), and check which commands and asynchronous endpoints now retry by default (§9, §14).
 16. Add `ecotone:migration:database:setup --initialize` (or its `--sql` output, fed to your migration tool) to your deployment (§8).
-17. Once it ships: move framework YAML/PHP config options into `#[ServiceContext]` (§12).
+17. Move framework YAML/PHP config options into `#[ServiceContext]` (§12).

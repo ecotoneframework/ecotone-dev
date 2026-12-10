@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\MultiTenant\Application;
 
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\QueryHandler;

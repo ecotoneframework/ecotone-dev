@@ -126,7 +126,7 @@ there when told to: globally with `ServiceConfiguration::withDefaultErrorChannel
 ### 2. Retries and dead letter are configuration, not `try`/`catch` in the handler
 `RetryTemplateBuilder` defines the delays (`fixedBackOff`, `exponentialBackOff`, `exponentialBackOffWithMaxDelay`) and
 `maxRetries`; `ErrorHandlerConfiguration::createWithDeadLetterChannel()` with `'dbal_dead_letter'` stores the message
-in the DBAL dead letter once retries run out, to be replayed with `ecotone:deadletter:replay`/`ecotone:deadletter:replayAll`.
+in the DBAL dead letter once retries run out, to be replayed with `ecotone:deadletter:replay`/`ecotone:deadletter:replay-all`.
 - **Expected:** the handler lets the exception propagate; retries come from a `RetryTemplateBuilder` in `ErrorHandlerConfiguration::createWithDeadLetterChannel(..., 'dbal_dead_letter')`, with no hand-written retry loop or catch-and-requeue.
 - **Verified by:** `eval:flaky-payment-provider`
 

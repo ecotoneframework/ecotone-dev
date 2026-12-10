@@ -210,7 +210,7 @@ final class DbalGatheredGroupStore implements GatheredGroupStore
         }
     }
 
-    public function cleanupClosedGroups(int $closedAtOrBefore): void
+    public function removeExpiredGroups(int $closedAtOrBefore): void
     {
         $connection = $this->connection();
         try {

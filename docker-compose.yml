@@ -1,4 +1,6 @@
 # Every service has a memory limit, so one that grows without bound is stopped instead of taking the whole machine.
+# The tracing backends and Kafdrop are not needed to run tests, so `docker compose up -d` leaves them out:
+# start them with `docker compose --profile observability up -d`.
 services:
   app:
     mem_limit: 6g
@@ -278,6 +280,7 @@ services:
       timeout: 3s
       retries: 20
   collector:
+    profiles: [observability]
     mem_limit: 512m
     image: otel/opentelemetry-collector-contrib:0.73.0
     networks:
@@ -290,6 +293,7 @@ services:
 #      - "4317:4317"        # OTLP gRPC receiver
 #      - "4318:4318" # OTLP/HTTP receiver
   zipkin:
+    profiles: [observability]
     mem_limit: 768m
     image: openzipkin/zipkin-slim
     networks:
@@ -297,6 +301,7 @@ services:
     ports:
       - '${ZIPKIN_PORT:-0}:9411'
   jaeger:
+    profiles: [observability]
     # Pinned to the version whose MEMORY_MAX_TRACES is known to apply: Jaeger keeps traces in memory and, by default,
     # without a limit, so a container left running grows until the machine runs out of memory.
     image: jaegertracing/all-in-one:1.76.0
@@ -309,11 +314,12 @@ services:
     ports:
       - '${JAEGER_PORT:-0}:16686'
   kafka:
-    mem_limit: 2g
+    mem_limit: 1g
     image: 'apache/kafka:3.9.0'
     ports:
       - '${KAFKA_PORT:-0}:9092'
     environment:
+      - KAFKA_HEAP_OPTS=-Xmx512m -Xms256m
       - KAFKA_NODE_ID=0
       - KAFKA_PROCESS_ROLES=broker,controller
       - KAFKA_CONTROLLER_QUORUM_VOTERS=0@kafka:9093
@@ -334,6 +340,7 @@ services:
       timeout: 5s
       retries: 40
   kafdrop:
+    profiles: [observability]
     mem_limit: 768m
     image: 'obsidiandynamics/kafdrop:latest'
     ports:

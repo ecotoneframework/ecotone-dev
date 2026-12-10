@@ -16,6 +16,7 @@ use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Dbal\Configuration\FlowTestingDbalConnections;
@@ -77,7 +78,6 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\PayloadBuilder;
 use Ecotone\Messaging\Handler\Router\RouterProcessorBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Handler\Splitter\SplitterBuilder;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Ecotone\Modelling\Config\MessageBusChannel;
 use Ecotone\Projecting\ProjectingHeaders;
 use Symfony\Component\Uid\Uuid;
@@ -89,7 +89,7 @@ use Symfony\Component\Uid\Uuid;
 final class EventSourcingModule extends NoExternalConfigurationModule implements ResolvesExtensionObjectsForFlowTesting
 {
     /**
-     * @param array<class-string, Stream> $streamAttributes
+     * @param array<string, Stream> $streamAttributes
      * @param array<string, string> $projectionStreamMapping
      * @param array<string, string[]> $projectionSourceStreams
      * @param class-string[] $stateStoredCountedAggregateClasses
@@ -115,6 +115,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
             $aggregateToStreamMapping[$classWithCustomStream] = $attribute->getName();
             $streamAttributes[$classWithCustomStream] = $attribute;
+        }
+        foreach ($annotationRegistrationService->findAnnotatedMethods(Stream::class) as $methodWithCustomStream) {
+            $streamAttributes[$methodWithCustomStream->getClassName() . '::' . $methodWithCustomStream->getMethodName()] = $methodWithCustomStream->getAnnotationForMethod();
         }
 
         $aggregateTypeMapping = [];

@@ -1,8 +1,7 @@
 <?php
 
-namespace Ecotone\Amqp\Configuration;
+namespace Ecotone\Api\Amqp;
 
-use Ecotone\Api\Amqp\AmqpConnectionReference;
 use Ecotone\Enqueue\EnqueueMessageConsumerConfiguration;
 
 /**

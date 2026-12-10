@@ -7,12 +7,14 @@ namespace Ecotone\Dbal\BatchForwarding;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
+use Ecotone\Api\Attribute\WithoutDeduplication;
 use Ecotone\Api\Attribute\WithoutMessageCollector;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\OutboxForwardingMessageChannel;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Dbal\Tracing\FlowTrackingScope;
 use Ecotone\Enqueue\CachedConnectionFactory;
@@ -30,7 +32,6 @@ use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\NullableMessageChannel;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
 
 #[ModuleAnnotation]
@@ -113,7 +114,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
                         reason: 'it forwards the messages stored in the outbox to their target channel in batches: several coroutines would each forward a batch at once, so the messages would reach the target channel out of the order they were stored in.',
                         wayToHandleMoreAtOnce: 'forward more messages in every run with OutboxForwardingMessageChannel::withMaxForwardingBatchSize() and consume the target channel on coroutines.',
                     )
-                    ->withEndpointAnnotations([new AttributeDefinition(WithoutMessageCollector::class), new AttributeDefinition(WithoutDatabaseTransaction::class)]),
+                    ->withEndpointAnnotations([new AttributeDefinition(WithoutMessageCollector::class), new AttributeDefinition(WithoutDatabaseTransaction::class), new AttributeDefinition(WithoutDeduplication::class)]),
             );
         }
     }

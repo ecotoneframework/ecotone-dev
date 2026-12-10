@@ -6,7 +6,7 @@ namespace App\MultiTenant\Application;
 
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Dbal\Attribute\CurrentConnection;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\QueryHandler;
 

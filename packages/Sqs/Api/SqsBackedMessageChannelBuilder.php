@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Sqs;
 
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Enqueue\EnqueueMessageChannelBuilder;
 use Ecotone\Messaging\Channel\DepthProbedMessageChannelBuilder;
@@ -18,11 +19,16 @@ use Ecotone\Sqs\SqsOutboundChannelAdapterBuilder;
 /**
  * licence Apache-2.0
  */
-final class SqsBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder
+final class SqsBackedMessageChannelBuilder extends EnqueueMessageChannelBuilder implements MessageChannelBuilderOnSameConnection, DepthProbedMessageChannelBuilder, DelayedMessageChannelBuilder, TimeToLiveMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
     {
         return ! str_ends_with($this->getMessageChannelName(), '.fifo');
+    }
+
+    public function supportsTimeToLive(): bool
+    {
+        return false;
     }
 
     public function maximumDelay(): ?Duration

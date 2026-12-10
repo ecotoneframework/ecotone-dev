@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Recoverability\Partition;
 
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterReplayOrder;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
-use Ecotone\Messaging\Support\MessageBuilder;
 
 /**
  * licence Enterprise

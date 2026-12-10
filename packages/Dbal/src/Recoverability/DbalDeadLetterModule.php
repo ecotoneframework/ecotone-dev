@@ -11,6 +11,7 @@ use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\DistributedBusHeader;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Pulse\PulseConfiguration;
 use Ecotone\Dbal\Configuration\CustomDeadLetterGateway;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
@@ -50,7 +51,6 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\ReferenceBuilder
 use Ecotone\Messaging\Handler\Recoverability\RetryRunner;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseRequestBodyBuilder;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshot;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshotSectionRegistration;
@@ -65,7 +65,7 @@ final class DbalDeadLetterModule implements AnnotationModule
     public const LIST_COMMAND_NAME            = 'ecotone:deadletter:list';
     public const SHOW_COMMAND_NAME       = 'ecotone:deadletter:show';
     public const REPLAY_COMMAND_NAME     = 'ecotone:deadletter:replay';
-    public const REPLAY_ALL_COMMAND_NAME = 'ecotone:deadletter:replayAll';
+    public const REPLAY_ALL_COMMAND_NAME = 'ecotone:deadletter:replay-all';
     public const DELETE_COMMAND_NAME     = 'ecotone:deadletter:delete';
     private const PULSE_REPLAY_CHANNEL = 'ecotone.pulse.dead_letter.replay';
     private const PULSE_DELETE_CHANNEL = 'ecotone.pulse.dead_letter.delete';

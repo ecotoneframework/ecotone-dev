@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Redis\Integration;
 
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -13,7 +14,6 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Redis\RedisBackedMessageChannelBuilder;
 use Ecotone\Api\Redis\RedisConnectionFactory;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PublishingFailedException;
-use Ecotone\Messaging\Channel\PollableChannel\PollableChannelConfiguration;
 use Ecotone\Test\ChannelTestSupport;
 use Ecotone\Test\LicenceTesting;
 use Ecotone\Test\StaticMessageBuilder;
@@ -70,7 +70,7 @@ final class HighThroughputPublishingReliabilityTest extends ConnectionTestCase
             [],
             [RedisConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [
-                PollableChannelConfiguration::create(self::CHANNEL_NAME, RetryTemplateBuilder::fixedBackOff(1)->maxRetries(1)->build()),
+                PollableChannelConfiguration::create(self::CHANNEL_NAME, RetryTemplateBuilder::fixedBackOff(1)->maxRetries(1)),
                 RedisBackedMessageChannelBuilder::create(self::CHANNEL_NAME)->withHighThroughputPublishing(),
             ],
             enabledModules: [ModulePackageList::REDIS_PACKAGE, ],

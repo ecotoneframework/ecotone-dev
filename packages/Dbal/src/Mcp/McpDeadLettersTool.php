@@ -117,7 +117,7 @@ final class McpDeadLettersTool implements McpTool
             }
         }
         $lines[] = '';
-        $lines[] = 'The failed messages stay in the dead letter until someone replays them after the fix (ecotone:deadletter:replayAll); fixing the code is enough to explain and solve the failure.';
+        $lines[] = 'The failed messages stay in the dead letter until someone replays them after the fix (ecotone:deadletter:replay-all); fixing the code is enough to explain and solve the failure.';
         $lines[] = '';
         $lines[] = '## Most recent failed messages';
         foreach ($snapshot['recent'] as $entry) {

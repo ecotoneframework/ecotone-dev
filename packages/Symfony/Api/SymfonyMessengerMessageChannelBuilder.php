@@ -7,6 +7,8 @@ namespace Ecotone\Api\Symfony;
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Channel\ChannelConsumedOneMessageAtATime;
 use Ecotone\Messaging\Channel\FinalFailureStrategyChannelBuilder;
@@ -18,7 +20,6 @@ use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\MessageBuilder;
 use Ecotone\SymfonyBundle\Messenger\SymfonyAcknowledgementCallback;
 use Ecotone\SymfonyBundle\Messenger\SymfonyMessageConverter;
 use Ecotone\SymfonyBundle\Messenger\SymfonyMessengerMessageChannel;
@@ -26,11 +27,16 @@ use Ecotone\SymfonyBundle\Messenger\SymfonyMessengerMessageChannel;
 /**
  * licence Apache-2.0
  */
-final class SymfonyMessengerMessageChannelBuilder implements MessageChannelBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportTypedMessageChannelBuilder
+final class SymfonyMessengerMessageChannelBuilder implements MessageChannelBuilder, FinalFailureStrategyChannelBuilder, DelayedMessageChannelBuilder, TimeToLiveMessageChannelBuilder, ChannelConsumedOneMessageAtATime, TransportTypedMessageChannelBuilder
 {
     public function supportsDelayedMessages(): bool
     {
         return true;
+    }
+
+    public function supportsTimeToLive(): bool
+    {
+        return false;
     }
 
     public function maximumDelay(): ?Duration

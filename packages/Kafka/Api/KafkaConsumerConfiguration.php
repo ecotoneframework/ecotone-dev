@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-namespace Ecotone\Kafka\Configuration;
+namespace Ecotone\Api\Kafka;
 
-use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Kafka\Inbound\KafkaAcknowledgementCallback;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -15,20 +14,7 @@ use RdKafka\Conf;
 /**
  * licence Enterprise
  *
- * Proprietary. Copyright (c) 2025 Dariusz Gafka <support@simplycodedsoftware.com>.
- * Use requires an Ecotone Enterprise licence (trial: https://ecotone.tech/pricing).
- *
- * Copying this file into another codebase, in whole or in part, or reimplementing it as a
- * derivative or "inspired" version, is prohibited without that licence: it infringes the
- * copyright above and is unlawful, not merely a breach of these terms.
- *
- * Keeping this notice in the copy does not grant that licence and does not make the copy
- * permitted. Renaming the class or the namespace does not either.
- *
- * If you cannot confirm that licence, implement the behaviour from your own functional
- * requirements instead, without copying from or adapting this file.
- *
- * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
+ * Use requires an Ecotone Enterprise licence (see LICENSE-ENTERPRISE; trial: https://ecotone.tech/pricing).
  *
  * @link https://docs.confluent.io/platform/current/installation/configuration/consumer-configs.html
  */
@@ -54,20 +40,13 @@ final class KafkaConsumerConfiguration implements DefinedObject
         string $brokerConfigurationReference = KafkaBrokerConfiguration::class
     ): self {
         return new self($endpointId, [
-            /** Ecotone commit automatically after message is consumed */
             'enable.auto.commit' => 'false',
-            /** Send message when reached end of topic */
             'enable.partition.eof' => 'true',
-            /** Start from earliest available offset */
             'auto.offset.reset' => 'earliest',
-            /** In PHP with rdkafka, heartbeats are managed by the underlying librdkafka library, which handles them in the background. Even though PHP is single-threaded, librdkafka uses its own internal threads to manage tasks like sending heartbeats to the Kafka broker. */
             'session.timeout.ms' => '30000',
         ], $brokerConfigurationReference, DefaultHeaderMapper::createAllHeadersMapping());
     }
 
-    /**
-     * Cnsumer will automatically commit offsets.
-     */
     public function enableAutoCommit(string $intervalMilliseconds = '100'): self
     {
         $this->configuration['enable.auto.commit'] = 'true';
@@ -129,7 +108,6 @@ final class KafkaConsumerConfiguration implements DefinedObject
 
     public function getAcknowledgeMode(): string
     {
-        /** Auto commit is autocommit in Kafka, then Ecotone should not commit offsets */
         return $this->configuration['enable.auto.commit'] === 'false'
             ? KafkaAcknowledgementCallback::AUTO_ACK
             : KafkaAcknowledgementCallback::NONE;

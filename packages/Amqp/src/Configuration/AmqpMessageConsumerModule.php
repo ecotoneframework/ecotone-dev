@@ -4,6 +4,7 @@ namespace Ecotone\Amqp\Configuration;
 
 use Ecotone\Amqp\AmqpInboundChannelAdapterBuilder;
 use Ecotone\AnnotationFinder\AnnotationFinder;
+use Ecotone\Api\Amqp\AmqpMessageConsumerConfiguration;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;

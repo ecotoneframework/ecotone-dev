@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\ObjectManager;
 
 use Doctrine\Persistence\ObjectManager;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Modelling\StateStoredRepository;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
-use Ecotone\Dbal\MultiTenant\MultiTenantConnectionFactory;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Interop\Queue\ConnectionFactory;
 

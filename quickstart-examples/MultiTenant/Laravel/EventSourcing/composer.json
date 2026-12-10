@@ -34,6 +34,13 @@
         "phpunit/phpunit": "^9.6|^10.5|^11.0"
     },
     "config": {
+        "policy": {
+            "advisories": {
+                "ignore": {
+                    "laravel/framework": "Packagist lists advisory ranges for laravel/framework joined with '|', which Composer reads as OR, so every release from 12.0 on matches (also the patched ones) and no version can be installed."
+                }
+            }
+        },
         "sort-packages": true
     },
     "minimum-stability": "dev",

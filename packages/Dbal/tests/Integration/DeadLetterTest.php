@@ -389,7 +389,7 @@ final class DeadLetterTest extends DbalMessagingTestCase
             fn () => $this->deadLetters($ecotone)->replay($messageId, $handler::SYNCHRONOUS_CHANNEL),
             fn () => $this->deadLetters($ecotone)->replayAll($handler::SYNCHRONOUS_CHANNEL),
             fn () => $ecotone->runConsoleCommand('ecotone:deadletter:replay', ['messageId' => $messageId, 'targetChannel' => $handler::SYNCHRONOUS_CHANNEL]),
-            fn () => $ecotone->runConsoleCommand('ecotone:deadletter:replayAll', ['targetChannel' => $handler::SYNCHRONOUS_CHANNEL]),
+            fn () => $ecotone->runConsoleCommand('ecotone:deadletter:replay-all', ['targetChannel' => $handler::SYNCHRONOUS_CHANNEL]),
         ];
 
         foreach ($refusals as $replay) {

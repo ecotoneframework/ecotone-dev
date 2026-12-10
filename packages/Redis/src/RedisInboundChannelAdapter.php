@@ -7,6 +7,7 @@ namespace Ecotone\Redis;
 use Ecotone\Enqueue\EnqueueInboundChannelAdapter;
 use Enqueue\Redis\RedisContext;
 use Predis\Connection\ConnectionException;
+use Predis\Connection\Resource\Exception\StreamInitException;
 
 /**
  * licence Apache-2.0
@@ -22,6 +23,6 @@ final class RedisInboundChannelAdapter extends EnqueueInboundChannelAdapter
 
     public function connectionException(): array
     {
-        return [ConnectionException::class];
+        return [ConnectionException::class, StreamInitException::class];
     }
 }

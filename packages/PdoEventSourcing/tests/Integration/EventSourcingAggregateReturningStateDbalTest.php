@@ -27,7 +27,6 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Messaging\MessageHeaders;
-use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\Messaging\Conversion\Converter as MediaTypeAwareConverter;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Test\LicenceTesting;
@@ -41,18 +40,6 @@ use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
  */
 final class EventSourcingAggregateReturningStateDbalTest extends EventSourcingMessagingTestCase
 {
-    public function setUp(): void
-    {
-        parent::setUp();
-        $this->dropTables();
-    }
-
-    public function tearDown(): void
-    {
-        $this->dropTables();
-        parent::tearDown();
-    }
-
     public function test_a_readonly_aggregate_is_folded_again_from_its_stored_events(): void
     {
         $ecotone = $this->bootstrapEcotone(self::getConnectionFactory());
@@ -97,7 +84,7 @@ final class EventSourcingAggregateReturningStateDbalTest extends EventSourcingMe
 
         try {
             $anna->sendCommand(new DepositWhileAnotherSaveCommitsForReturningStateDbalTest('a-1', 7));
-            self::fail('Expected a ConcurrencyException');
+            self::fail();
         } catch (ConcurrencyException) {
         }
 
@@ -128,7 +115,7 @@ final class EventSourcingAggregateReturningStateDbalTest extends EventSourcingMe
 
         try {
             $anna->sendCommand(new DepositWhileAnotherSaveCommitsForReturningStateDbalTest('a-1', 7));
-            self::fail('Expected a ConcurrencyException');
+            self::fail();
         } catch (ConcurrencyException) {
         }
 
@@ -174,6 +161,20 @@ final class EventSourcingAggregateReturningStateDbalTest extends EventSourcingMe
         $this->assertSame([2, 3, 4, 5, 6], $appliedEvents);
     }
 
+    public function test_a_readonly_aggregate_seeded_with_events_decides_the_same_with_snapshots(): void
+    {
+        $ecotone = $this->bootstrapEcotone(self::getConnectionFactory(), snapshotEvery: 2);
+        $ecotone->withEventsFor('a-1', AccountForReturningStateDbalTest::class, [
+            new AccountOpenedForReturningStateDbalTest('a-1'),
+            new MoneyDepositedForReturningStateDbalTest('a-1', 10),
+        ]);
+
+        $ecotone->sendCommand(new DepositForReturningStateDbalTest('a-1', 5));
+
+        $this->assertSame(15, $ecotone->sendQuery(new GetBalanceForReturningStateDbalTest('a-1')));
+        $this->assertSame([1, 2, 3], $this->storedVersionsOf($ecotone));
+    }
+
     public function test_a_command_decides_on_a_readonly_aggregate_restored_from_a_snapshot(): void
     {
         $ecotone = $this->bootstrapEcotone(self::getConnectionFactory(), snapshotEvery: 2);
@@ -185,9 +186,6 @@ final class EventSourcingAggregateReturningStateDbalTest extends EventSourcingMe
         $ecotone->sendCommand(new WithdrawForReturningStateDbalTest('a-1', 11));
     }
 
-    /**
-     * @return int[]
-     */
     private function storedVersionsOf(FlowTestSupport $ecotone): array
     {
         return array_map(
@@ -198,16 +196,71 @@ final class EventSourcingAggregateReturningStateDbalTest extends EventSourcingMe
 
     private function bootstrapEcotone(DbalConnectionFactory $connectionFactory, bool $withDynamicConsistencyBoundary = false, ?int $snapshotEvery = null): FlowTestSupport
     {
+        $eventsConverter = new class () {
+            #[Converter]
+            public function fromOpened(AccountOpenedForReturningStateDbalTest $event): array
+            {
+                return ['accountId' => $event->accountId];
+            }
+
+            #[Converter]
+            public function toOpened(array $event): AccountOpenedForReturningStateDbalTest
+            {
+                return new AccountOpenedForReturningStateDbalTest($event['accountId']);
+            }
+
+            #[Converter]
+            public function fromDeposited(MoneyDepositedForReturningStateDbalTest $event): array
+            {
+                return ['accountId' => $event->accountId, 'amount' => $event->amount];
+            }
+
+            #[Converter]
+            public function toDeposited(array $event): MoneyDepositedForReturningStateDbalTest
+            {
+                return new MoneyDepositedForReturningStateDbalTest($event['accountId'], $event['amount']);
+            }
+
+            #[Converter]
+            public function fromWithdrawn(MoneyWithdrawnForReturningStateDbalTest $event): array
+            {
+                return ['accountId' => $event->accountId, 'amount' => $event->amount];
+            }
+
+            #[Converter]
+            public function toWithdrawn(array $event): MoneyWithdrawnForReturningStateDbalTest
+            {
+                return new MoneyWithdrawnForReturningStateDbalTest($event['accountId'], $event['amount']);
+            }
+        };
+        $snapshotConverter = new #[MediaTypeConverter] class () implements MediaTypeAwareConverter {
+            public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
+            {
+                if ($targetMediaType->isCompatibleWith(MediaType::createApplicationJson())) {
+                    return json_encode(['accountId' => $source->accountId, 'balance' => $source->balance], JSON_THROW_ON_ERROR);
+                }
+
+                $snapshot = json_decode($source, true, flags: JSON_THROW_ON_ERROR);
+
+                return new AccountForReturningStateDbalTest($snapshot['accountId'], $snapshot['balance'], 0);
+            }
+
+            public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool
+            {
+                return $sourceType->getTypeHint() === AccountForReturningStateDbalTest::class || $targetType->getTypeHint() === AccountForReturningStateDbalTest::class;
+            }
+        };
+
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [
                 AccountForReturningStateDbalTest::class,
-                AccountEventsConverterForReturningStateDbalTest::class,
-                AccountSnapshotConverterForReturningStateDbalTest::class,
+                $eventsConverter::class,
+                $snapshotConverter::class,
             ],
             containerOrAvailableServices: [
                 $connectionFactory,
-                new AccountEventsConverterForReturningStateDbalTest(),
-                new AccountSnapshotConverterForReturningStateDbalTest(),
+                $eventsConverter,
+                $snapshotConverter,
                 new CompetingSaveForReturningStateDbalTest(),
             ],
             extensionObjects: [
@@ -236,16 +289,6 @@ final class EventSourcingAggregateReturningStateDbalTest extends EventSourcingMe
     private function dsn(): string
     {
         return getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@localhost:5432/ecotone';
-    }
-
-    private function dropTables(): void
-    {
-        $connection = $this->getConnection();
-        foreach ([TagTableManager::TAGGED_EVENTS_TABLE, TagTableManager::TAG_VERSIONS_TABLE, 'ecotone_event_stream'] as $tableName) {
-            if (self::tableExists($connection, $tableName)) {
-                $connection->executeStatement('DROP TABLE ' . $tableName);
-            }
-        }
     }
 }
 
@@ -426,64 +469,5 @@ final readonly class AccountForReturningStateDbalTest
     public static function withdrawn(MoneyWithdrawnForReturningStateDbalTest $event, self $state): self
     {
         return new self($state->accountId, $state->balance - $event->amount, $state->appliedEvents + 1);
-    }
-}
-
-final class AccountEventsConverterForReturningStateDbalTest
-{
-    #[Converter]
-    public function fromOpened(AccountOpenedForReturningStateDbalTest $event): array
-    {
-        return ['accountId' => $event->accountId];
-    }
-
-    #[Converter]
-    public function toOpened(array $event): AccountOpenedForReturningStateDbalTest
-    {
-        return new AccountOpenedForReturningStateDbalTest($event['accountId']);
-    }
-
-    #[Converter]
-    public function fromDeposited(MoneyDepositedForReturningStateDbalTest $event): array
-    {
-        return ['accountId' => $event->accountId, 'amount' => $event->amount];
-    }
-
-    #[Converter]
-    public function toDeposited(array $event): MoneyDepositedForReturningStateDbalTest
-    {
-        return new MoneyDepositedForReturningStateDbalTest($event['accountId'], $event['amount']);
-    }
-
-    #[Converter]
-    public function fromWithdrawn(MoneyWithdrawnForReturningStateDbalTest $event): array
-    {
-        return ['accountId' => $event->accountId, 'amount' => $event->amount];
-    }
-
-    #[Converter]
-    public function toWithdrawn(array $event): MoneyWithdrawnForReturningStateDbalTest
-    {
-        return new MoneyWithdrawnForReturningStateDbalTest($event['accountId'], $event['amount']);
-    }
-}
-
-#[MediaTypeConverter]
-final class AccountSnapshotConverterForReturningStateDbalTest implements MediaTypeAwareConverter
-{
-    public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
-    {
-        if ($targetMediaType->isCompatibleWith(MediaType::createApplicationJson())) {
-            return json_encode(['accountId' => $source->accountId, 'balance' => $source->balance], JSON_THROW_ON_ERROR);
-        }
-
-        $snapshot = json_decode($source, true, flags: JSON_THROW_ON_ERROR);
-
-        return new AccountForReturningStateDbalTest($snapshot['accountId'], $snapshot['balance'], 0);
-    }
-
-    public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool
-    {
-        return $sourceType->getTypeHint() === AccountForReturningStateDbalTest::class || $targetType->getTypeHint() === AccountForReturningStateDbalTest::class;
     }
 }

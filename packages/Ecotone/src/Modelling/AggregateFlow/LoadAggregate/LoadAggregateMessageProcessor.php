@@ -14,7 +14,6 @@ use Ecotone\Messaging\Handler\MessageProcessor;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\NullableMessageChannel;
 use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
-use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\ResolvedAggregate;
 use Ecotone\Modelling\AggregateMessage;
 use Ecotone\Modelling\Repository\AggregateRepository;
 
@@ -81,8 +80,9 @@ final class LoadAggregateMessageProcessor implements MessageProcessor
                 ->setHeader(AggregateMessage::CALLED_AGGREGATE_INSTANCE, $aggregate->getAggregateInstance())
                 ->setHeader(AggregateMessage::CALLED_AGGREGATE_COUNTER_CAPTURED_AT_LOAD, $aggregate->getCounterCapturedAtLoad());
 
-            if ($this->tracksTheVersionOutsideOf($aggregate) && ! $resultMessage->containsKey(AggregateMessage::TARGET_VERSION)) {
-                $resultMessage = $resultMessage->setHeader(AggregateMessage::TARGET_VERSION, $aggregate->getVersionBeforeHandling());
+            $versionToSaveAfter = $resultMessage->getCurrentHeaders()[AggregateMessage::TARGET_VERSION] ?? $aggregate->getVersionBeforeHandling();
+            if ($versionToSaveAfter !== null) {
+                $resultMessage = $resultMessage->setHeader(AggregateMessage::TARGET_VERSION, $versionToSaveAfter);
             }
         }
 
@@ -91,12 +91,5 @@ final class LoadAggregateMessageProcessor implements MessageProcessor
         }
 
         return $resultMessage->build();
-    }
-
-    private function tracksTheVersionOutsideOf(ResolvedAggregate $aggregate): bool
-    {
-        $aggregateDefinition = $aggregate->getAggregateClassDefinition();
-
-        return $aggregateDefinition->isEventSourced() && $aggregateDefinition->getAggregateVersionProperty() === null;
     }
 }

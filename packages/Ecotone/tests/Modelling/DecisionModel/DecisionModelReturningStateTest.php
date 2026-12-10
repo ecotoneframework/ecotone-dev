@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Modelling\DecisionModel;
 
+use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\DecisionModel;
+use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\EventTag;
+use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\InitState;
 use Ecotone\Api\Attribute\MediaTypeConverter;
 use Ecotone\Api\Attribute\QueryHandler;
@@ -155,6 +158,29 @@ final class DecisionModelReturningStateTest extends TestCase
         );
     }
 
+    public function test_a_readonly_model_backed_by_a_readonly_aggregate_is_folded_from_the_aggregates_events(): void
+    {
+        $shelf = new class () {
+            #[QueryHandler]
+            public function stockOf(GetShelfStockForReturningStateTest $query, ShelfStockForReturningStateTest $stock): int
+            {
+                return $stock->units;
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [ShelfForReturningStateTest::class, ShelfStockForReturningStateTest::class, $shelf::class],
+            containerOrAvailableServices: [$shelf],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $ecotone->sendCommand(new StockShelfForReturningStateTest('s-1', 5));
+        $ecotone->sendCommand(new StockShelfForReturningStateTest('s-2', 100));
+        $ecotone->sendCommand(new RestockShelfForReturningStateTest('s-1', 7));
+
+        $this->assertSame(12, $ecotone->sendQuery(new GetShelfStockForReturningStateTest('s-1')));
+    }
+
     public function test_a_snapshotted_readonly_model_decides_the_same_as_an_unsnapshotted_one(): void
     {
         $withoutSnapshots = $this->usesObservedUnder(DynamicConsistencyBoundaryConfiguration::createWithDefaults());
@@ -179,22 +205,43 @@ final class DecisionModelReturningStateTest extends TestCase
         $this->assertSame([0, 1, 2, 1, 2, 1], array_column($withSnapshots, 'appliedEvents'));
     }
 
-    /**
-     * @return array<array{used: int, appliedEvents: int}>
-     */
     private function usesObservedUnder(DynamicConsistencyBoundaryConfiguration $boundaryConfiguration): array
     {
-        $vouchers = new CountedVouchersForReturningStateTest();
+        $vouchers = new class () {
+            public array $observations = [];
+
+            #[CommandHandler]
+            public function count(CountVoucherUseForReturningStateTest $command, VoucherUsesForReturningStateTest $uses): array
+            {
+                $this->observations[] = ['used' => $uses->used, 'appliedEvents' => $uses->appliedEvents];
+
+                return [new VoucherUsedForReturningStateTest($command->voucher)];
+            }
+        };
+        $converter = new #[MediaTypeConverter] class () implements Converter {
+            public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
+            {
+                return $targetMediaType->isCompatibleWith(MediaType::createApplicationJson())
+                    ? json_encode(['used' => $source->used])
+                    : new VoucherUsesForReturningStateTest(json_decode($source, true)['used'], 0);
+            }
+
+            public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool
+            {
+                return $sourceType->getTypeHint() === VoucherUsesForReturningStateTest::class
+                    || $targetType->getTypeHint() === VoucherUsesForReturningStateTest::class;
+            }
+        };
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [
-                CountedVouchersForReturningStateTest::class,
+                $vouchers::class,
                 VoucherUsesForReturningStateTest::class,
                 VoucherUsedForReturningStateTest::class,
-                VoucherUsesConverterForReturningStateTest::class,
+                $converter::class,
             ],
             containerOrAvailableServices: [
                 $vouchers,
-                new VoucherUsesConverterForReturningStateTest(),
+                $converter,
                 DocumentStore::class => InMemoryDocumentStore::createEmpty(),
             ],
             extensionObjects: [$boundaryConfiguration],
@@ -209,9 +256,6 @@ final class DecisionModelReturningStateTest extends TestCase
         return $vouchers->observations;
     }
 
-    /**
-     * @param class-string $modelClass
-     */
     private function expectRefusal(string $modelClass, string $message): void
     {
         $this->expectException(ConfigurationException::class);
@@ -227,14 +271,32 @@ final class DecisionModelReturningStateTest extends TestCase
 
     private function bootstrap(): FlowTestSupport
     {
+        $vouchers = new class () {
+            #[QueryHandler]
+            public function useOf(GetVoucherUseForReturningStateTest $query, VoucherUseForReturningStateTest $voucher): array
+            {
+                return ['limit' => $voucher->limit, 'used' => $voucher->used];
+            }
+
+            #[CommandHandler]
+            public function use(UseVoucherForReturningStateTest $command, VoucherUseForReturningStateTest $voucher): array
+            {
+                if ($voucher->used >= $voucher->limit) {
+                    throw new VoucherExhaustedForReturningStateTest();
+                }
+
+                return [new VoucherUsedForReturningStateTest($command->voucher)];
+            }
+        };
+
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [
                 VoucherUseForReturningStateTest::class,
                 VoucherIssuedForReturningStateTest::class,
                 VoucherUsedForReturningStateTest::class,
-                VouchersForReturningStateTest::class,
+                $vouchers::class,
             ],
-            containerOrAvailableServices: [new VouchersForReturningStateTest()],
+            containerOrAvailableServices: [$vouchers],
             extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
             enabledModules: [],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -307,25 +369,6 @@ final readonly class VoucherUseForReturningStateTest
     }
 }
 
-final class VouchersForReturningStateTest
-{
-    #[QueryHandler]
-    public function useOf(GetVoucherUseForReturningStateTest $query, VoucherUseForReturningStateTest $voucher): array
-    {
-        return ['limit' => $voucher->limit, 'used' => $voucher->used];
-    }
-
-    #[CommandHandler]
-    public function use(UseVoucherForReturningStateTest $command, VoucherUseForReturningStateTest $voucher): array
-    {
-        if ($voucher->used >= $voucher->limit) {
-            throw new VoucherExhaustedForReturningStateTest();
-        }
-
-        return [new VoucherUsedForReturningStateTest($command->voucher)];
-    }
-}
-
 #[DecisionModel(tags: ['voucher'])]
 final readonly class ApplyReturningAnotherTypeForReturningStateTest
 {
@@ -369,22 +412,6 @@ final readonly class ReturningApplyWithoutStateParameterForReturningStateTest
 
     #[Apply]
     public static function used(VoucherUsedForReturningStateTest $event): self
-    {
-        return new self();
-    }
-}
-
-#[DecisionModel(tags: ['voucher'])]
-final class NotReadonlyReturningStateForReturningStateTest
-{
-    #[InitState]
-    public static function initialState(): self
-    {
-        return new self();
-    }
-
-    #[Apply]
-    public static function used(VoucherUsedForReturningStateTest $event, self $state): self
     {
         return new self();
     }
@@ -459,21 +486,6 @@ final readonly class TwoInitStatesForReturningStateTest
     }
 }
 
-#[DecisionModel(tags: ['voucher'])]
-final class InitStateWithVoidApplyForReturningStateTest
-{
-    #[InitState]
-    public static function initialState(): self
-    {
-        return new self();
-    }
-
-    #[Apply]
-    public function used(VoucherUsedForReturningStateTest $event): void
-    {
-    }
-}
-
 final readonly class CountVoucherUseForReturningStateTest
 {
     public function __construct(public string $voucher)
@@ -503,33 +515,120 @@ final readonly class VoucherUsesForReturningStateTest
     }
 }
 
-#[MediaTypeConverter]
-final class VoucherUsesConverterForReturningStateTest implements Converter
+final readonly class StockShelfForReturningStateTest
 {
-    public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
-    {
-        return $targetMediaType->isCompatibleWith(MediaType::createApplicationJson())
-            ? json_encode(['used' => $source->used])
-            : new VoucherUsesForReturningStateTest(json_decode($source, true)['used'], 0);
-    }
-
-    public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool
-    {
-        return $sourceType->getTypeHint() === VoucherUsesForReturningStateTest::class
-            || $targetType->getTypeHint() === VoucherUsesForReturningStateTest::class;
+    public function __construct(
+        public string $shelfId,
+        public int $units,
+    ) {
     }
 }
 
-final class CountedVouchersForReturningStateTest
+final readonly class RestockShelfForReturningStateTest
 {
-    /** @var array<array{used: int, appliedEvents: int}> */
-    public array $observations = [];
+    public function __construct(
+        public string $shelfId,
+        public int $units,
+    ) {
+    }
+}
+
+final readonly class GetShelfStockForReturningStateTest
+{
+    public function __construct(public string $shelfId)
+    {
+    }
+}
+
+final readonly class ShelfStockedForReturningStateTest
+{
+    public function __construct(
+        public string $shelfId,
+        public int $units,
+    ) {
+    }
+}
+
+#[EventSourcingAggregate]
+#[AggregateType('ShelfForReturningStateTest')]
+final readonly class ShelfForReturningStateTest
+{
+    public function __construct(#[Identifier] public string $shelfId)
+    {
+    }
+
+    #[InitState]
+    public static function initialState(): self
+    {
+        return new self('');
+    }
 
     #[CommandHandler]
-    public function count(CountVoucherUseForReturningStateTest $command, VoucherUsesForReturningStateTest $uses): array
+    public static function stock(StockShelfForReturningStateTest $command): array
     {
-        $this->observations[] = ['used' => $uses->used, 'appliedEvents' => $uses->appliedEvents];
+        return [new ShelfStockedForReturningStateTest($command->shelfId, $command->units)];
+    }
 
-        return [new VoucherUsedForReturningStateTest($command->voucher)];
+    #[CommandHandler]
+    public function restock(RestockShelfForReturningStateTest $command): array
+    {
+        return [new ShelfStockedForReturningStateTest($this->shelfId, $command->units)];
+    }
+
+    #[Apply]
+    public static function stocked(ShelfStockedForReturningStateTest $event, self $state): self
+    {
+        return new self($event->shelfId);
+    }
+}
+
+#[DecisionModel(aggregate: ShelfForReturningStateTest::class)]
+final readonly class ShelfStockForReturningStateTest
+{
+    public function __construct(public int $units)
+    {
+    }
+
+    #[InitState]
+    public static function initialState(): self
+    {
+        return new self(0);
+    }
+
+    #[Apply]
+    public static function stocked(ShelfStockedForReturningStateTest $event, self $state): self
+    {
+        return new self($state->units + $event->units);
+    }
+}
+
+#[DecisionModel(tags: ['voucher'])]
+final class NotReadonlyReturningStateForReturningStateTest
+{
+    #[InitState]
+    public static function initialState(): self
+    {
+        return new self();
+    }
+
+    #[Apply]
+    public static function used(VoucherUsedForReturningStateTest $event, self $state): self
+    {
+        return new self();
+    }
+}
+
+#[DecisionModel(tags: ['voucher'])]
+final class InitStateWithVoidApplyForReturningStateTest
+{
+    #[InitState]
+    public static function initialState(): self
+    {
+        return new self();
+    }
+
+    #[Apply]
+    public function used(VoucherUsedForReturningStateTest $event): void
+    {
     }
 }

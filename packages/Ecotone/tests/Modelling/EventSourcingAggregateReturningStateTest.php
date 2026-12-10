@@ -5,18 +5,26 @@ declare(strict_types=1);
 namespace Test\Ecotone\Modelling;
 
 use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
+use Ecotone\Api\Attribute\EventSourcingSaga;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\InitState;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\TargetVersion;
 use Ecotone\Api\Attribute\Version;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Messaging\Support\LicensingException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -115,17 +123,158 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
         );
     }
 
-    public function test_reading_metadata_in_an_apply_method_returning_the_next_state_without_licence_names_the_open_source_alternative(): void
+    public function test_reading_metadata_in_an_apply_method_returning_the_next_state_without_licence_is_refused_at_bootstrap_naming_the_open_source_alternative(): void
     {
-        $ecotone = EcotoneLite::bootstrapFlowTesting(
+        $this->expectException(LicensingException::class);
+        $this->expectExceptionMessage('Using more parameters than the event and the current state for #[Apply] method ' . WalletReadingRevisionForReturningStateTest::class . '::opened is available as part of Ecotone Enterprise, and this application runs without an Enterprise licence. Either obtain an Enterprise licence (see https://docs.ecotone.tech/enterprise), or keep the event and the current state as the only parameters and carry the value you need (for example the time of the change) in the event itself.');
+
+        EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [WalletReadingRevisionForReturningStateTest::class],
             enabledModules: [],
         );
+    }
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Using more parameters than the event and the current state for #[Apply] method: ' . WalletReadingRevisionForReturningStateTest::class . '::opened is part of Enterprise features. Without Enterprise, keep the event and the current state as the only parameters and carry the value you need (for example the time of the change) in the event itself.');
-
+    public function test_a_readonly_aggregate_handles_a_command_consumed_asynchronously(): void
+    {
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [WalletForReturningStateTest::class],
+            extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('async')],
+            enabledModules: [],
+        );
         $ecotone->sendCommand(new OpenWalletForReturningStateTest('w-1'));
+        $ecotone->sendCommand(new DepositLaterForReturningStateTest('w-1', 40));
+        $ecotone->sendCommand(new DepositLaterForReturningStateTest('w-1', 2));
+
+        $this->assertSame(0, $ecotone->sendQuery(new GetWalletBalanceForReturningStateTest('w-1')));
+
+        $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup(2));
+
+        $this->assertSame(42, $ecotone->sendQuery(new GetWalletBalanceForReturningStateTest('w-1')));
+        $this->assertSame(
+            [1, 2, 3],
+            array_map(
+                static fn (MessageHeaders $headers): int => $headers->get(MessageHeaders::EVENT_AGGREGATE_VERSION),
+                $ecotone->popRecordedEventHeaders(),
+            ),
+        );
+    }
+
+    public function test_a_command_mapping_a_target_version_it_does_not_carry_is_saved_after_the_version_read_with_the_events(): void
+    {
+        $ecotone = $this->bootstrap();
+        $ecotone->sendCommand(new OpenWalletForReturningStateTest('w-1'));
+        $ecotone->sendCommand(new DepositExpectingVersionForReturningStateTest('w-1', 10, null));
+        $ecotone->sendCommand(new DepositExpectingVersionForReturningStateTest('w-1', 10, null));
+
+        $this->assertSame(20, $ecotone->sendQuery(new GetWalletBalanceForReturningStateTest('w-1')));
+        $this->assertSame(
+            [1, 2, 3],
+            array_map(
+                static fn (MessageHeaders $headers): int => $headers->get(MessageHeaders::EVENT_AGGREGATE_VERSION),
+                $ecotone->popRecordedEventHeaders(),
+            ),
+        );
+    }
+
+    public function test_a_readonly_event_sourced_saga_is_folded_by_the_state_each_apply_returns(): void
+    {
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [RefundForReturningStateTest::class],
+            enabledModules: [],
+        );
+        $ecotone->publishEvent(new RefundRequestedForReturningStateTest('r-1', 30));
+        $ecotone->publishEvent(new RefundPartForReturningStateTest('r-1', 10));
+        $ecotone->publishEvent(new RefundPartForReturningStateTest('r-1', 5));
+
+        $this->assertSame(15, $ecotone->sendQuery(new GetRefundRemainderForReturningStateTest('r-1')));
+    }
+
+    public function test_an_apply_of_an_aggregate_returning_another_type_is_refused_naming_both_allowed_return_types(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(ApplyReturningAnotherTypeAggregateForReturningStateTest::class . '::opened is an #[Apply] method and must return either void, changing the object it is called on, or its own class (self, static or ' . ApplyReturningAnotherTypeAggregateForReturningStateTest::class . '), returning the next state.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [ApplyReturningAnotherTypeAggregateForReturningStateTest::class],
+            enabledModules: [],
+        );
+    }
+
+    public function test_an_event_sourced_aggregate_without_a_version_property_is_told_both_ways_to_get_one(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Event Sourced aggregates are required to define version property. Make use of ' . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitState] and static #[Apply] methods returning the next state, which needs no version property.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [VersionlessWalletForReturningStateTest::class],
+            enabledModules: [],
+        );
+    }
+
+    public function test_an_init_state_on_a_class_nothing_folds_is_refused(): void
+    {
+        $service = new class () {
+            #[InitState]
+            public static function initialState(): self
+            {
+                return new self();
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('::initialState is an #[InitState] method, but ' . $service::class . ' is neither an #[EventSourcingAggregate], an #[EventSourcingSaga] nor a #[DecisionModel], so nothing would ever call it. Remove #[InitState], or mark the class with one of those attributes and give it static #[Apply] methods returning the next state.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$service::class],
+            containerOrAvailableServices: [$service],
+            enabledModules: [],
+        );
+    }
+
+    public function test_an_init_state_that_is_not_static_is_refused(): void
+    {
+        $this->expectInitStateSignatureRefusal(NonStaticInitStateForReturningStateTest::class);
+    }
+
+    public function test_an_init_state_returning_another_type_is_refused(): void
+    {
+        $this->expectInitStateSignatureRefusal(InitStateReturningAnotherTypeForReturningStateTest::class);
+    }
+
+    public function test_an_init_state_that_is_not_public_counts_as_not_declared(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(PrivateInitStateForReturningStateTest::class . ' has #[Apply] methods returning the next state, so it must declare the state before the first event: add #[InitState] public static function initialState(): self.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [PrivateInitStateForReturningStateTest::class],
+            enabledModules: [],
+        );
+    }
+
+    public function test_an_init_state_without_any_apply_method_is_refused(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(InitStateWithoutApplyForReturningStateTest::class . '::initialState is an #[InitState] method, but ' . InitStateWithoutApplyForReturningStateTest::class . ' has no #[Apply] method to continue from that state. Add static #[Apply] methods taking the event and the current state and returning the next state, or remove #[InitState].');
+
+        EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [InitStateWithoutApplyForReturningStateTest::class],
+            enabledModules: [],
+        );
+    }
+
+    /**
+     * @param class-string $aggregateClass
+     */
+    private function expectInitStateSignatureRefusal(string $aggregateClass): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($aggregateClass . '::initialState is an #[InitState] method and must be public, static, take no parameters and return its own class: #[InitState] public static function initialState(): self.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$aggregateClass],
+            enabledModules: [],
+        );
     }
 
     private function bootstrap(): FlowTestSupport
@@ -246,6 +395,19 @@ final readonly class WalletForReturningStateTest
         ];
     }
 
+    #[Asynchronous('async')]
+    #[CommandHandler(endpointId: 'wallet.depositLater')]
+    public function depositLater(DepositLaterForReturningStateTest $command): array
+    {
+        return [new MoneyDepositedForReturningStateTest($this->walletId, $command->amount)];
+    }
+
+    #[CommandHandler]
+    public function depositExpectingVersion(DepositExpectingVersionForReturningStateTest $command): array
+    {
+        return [new MoneyDepositedForReturningStateTest($this->walletId, $command->amount)];
+    }
+
     #[CommandHandler]
     public function withdraw(WithdrawForReturningStateTest $command): array
     {
@@ -337,5 +499,225 @@ final readonly class WalletReadingRevisionForReturningStateTest
         #[Header(MessageHeaders::REVISION)] int $revision,
     ): self {
         return new self($event->walletId, $revision);
+    }
+}
+
+final readonly class DepositLaterForReturningStateTest
+{
+    public function __construct(
+        public string $walletId,
+        public int $amount,
+    ) {
+    }
+}
+
+final readonly class DepositExpectingVersionForReturningStateTest
+{
+    public function __construct(
+        public string $walletId,
+        public int $amount,
+        #[TargetVersion] public ?int $expectedVersion,
+    ) {
+    }
+}
+
+final readonly class RefundRequestedForReturningStateTest
+{
+    public function __construct(
+        public string $refundId,
+        public int $amount,
+    ) {
+    }
+}
+
+final readonly class RefundPartForReturningStateTest
+{
+    public function __construct(
+        public string $refundId,
+        public int $amount,
+    ) {
+    }
+}
+
+final readonly class RefundStartedForReturningStateTest
+{
+    public function __construct(
+        public string $refundId,
+        public int $amount,
+    ) {
+    }
+}
+
+final readonly class RefundPartPaidForReturningStateTest
+{
+    public function __construct(
+        public string $refundId,
+        public int $amount,
+    ) {
+    }
+}
+
+final readonly class GetRefundRemainderForReturningStateTest
+{
+    public function __construct(public string $refundId)
+    {
+    }
+}
+
+#[EventSourcingSaga]
+final readonly class RefundForReturningStateTest
+{
+    public function __construct(
+        #[Identifier] public string $refundId,
+        public int $remainder,
+    ) {
+    }
+
+    #[InitState]
+    public static function initialState(): self
+    {
+        return new self('', 0);
+    }
+
+    #[EventHandler]
+    public static function start(RefundRequestedForReturningStateTest $event): array
+    {
+        return [new RefundStartedForReturningStateTest($event->refundId, $event->amount)];
+    }
+
+    #[EventHandler]
+    public function payPart(RefundPartForReturningStateTest $event): array
+    {
+        return [new RefundPartPaidForReturningStateTest($this->refundId, $event->amount)];
+    }
+
+    #[QueryHandler]
+    public function remainder(GetRefundRemainderForReturningStateTest $query): int
+    {
+        return $this->remainder;
+    }
+
+    #[Apply]
+    public static function started(RefundStartedForReturningStateTest $event, self $state): self
+    {
+        return new self($event->refundId, $event->amount);
+    }
+
+    #[Apply]
+    public static function partPaid(RefundPartPaidForReturningStateTest $event, self $state): self
+    {
+        return new self($state->refundId, $state->remainder - $event->amount);
+    }
+}
+
+#[EventSourcingAggregate]
+final readonly class NonStaticInitStateForReturningStateTest
+{
+    public function __construct(#[Identifier] public string $walletId = '')
+    {
+    }
+
+    #[InitState]
+    public function initialState(): self
+    {
+        return new self();
+    }
+
+    #[Apply]
+    public static function opened(WalletOpenedForReturningStateTest $event, self $state): self
+    {
+        return new self($event->walletId);
+    }
+}
+
+#[EventSourcingAggregate]
+final readonly class InitStateReturningAnotherTypeForReturningStateTest
+{
+    public function __construct(#[Identifier] public string $walletId = '')
+    {
+    }
+
+    #[InitState]
+    public static function initialState(): string
+    {
+        return '';
+    }
+
+    #[Apply]
+    public static function opened(WalletOpenedForReturningStateTest $event, self $state): self
+    {
+        return new self($event->walletId);
+    }
+}
+
+#[EventSourcingAggregate]
+final readonly class PrivateInitStateForReturningStateTest
+{
+    public function __construct(#[Identifier] public string $walletId = '')
+    {
+    }
+
+    #[InitState]
+    private static function initialState(): self
+    {
+        return new self();
+    }
+
+    #[Apply]
+    public static function opened(WalletOpenedForReturningStateTest $event, self $state): self
+    {
+        return new self($event->walletId);
+    }
+}
+
+#[EventSourcingAggregate]
+final readonly class InitStateWithoutApplyForReturningStateTest
+{
+    public function __construct(#[Identifier] public string $walletId = '')
+    {
+    }
+
+    #[InitState]
+    public static function initialState(): self
+    {
+        return new self();
+    }
+}
+
+#[EventSourcingAggregate]
+final class ApplyReturningAnotherTypeAggregateForReturningStateTest
+{
+    #[Identifier]
+    public string $walletId = '';
+
+    #[CommandHandler]
+    public static function open(OpenWalletForReturningStateTest $command): array
+    {
+        return [new WalletOpenedForReturningStateTest($command->walletId)];
+    }
+
+    #[Apply]
+    public function opened(WalletOpenedForReturningStateTest $event): int
+    {
+        return 1;
+    }
+}
+
+#[EventSourcingAggregate]
+final class VersionlessWalletForReturningStateTest
+{
+    #[Identifier]
+    public string $walletId = '';
+
+    #[CommandHandler]
+    public static function open(OpenWalletForReturningStateTest $command): array
+    {
+        return [new WalletOpenedForReturningStateTest($command->walletId)];
+    }
+
+    #[Apply]
+    public function opened(WalletOpenedForReturningStateTest $event): void
+    {
+        $this->walletId = $event->walletId;
     }
 }

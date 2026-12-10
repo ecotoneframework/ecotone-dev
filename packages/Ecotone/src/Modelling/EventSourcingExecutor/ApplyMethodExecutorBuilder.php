@@ -55,22 +55,25 @@ final class ApplyMethodExecutorBuilder
                 if (! $methodToCheck->getFirstParameter()->isClassOrInterface()) {
                     throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should have first parameter as Event Class or Interface type hint.");
                 }
-                ApplyStyle::assertReturnsVoidOrItsOwnClass($methodToCheck);
 
-                $applyMethods[$method] = ApplyMethod::prepareDefinition(
-                    $methodToCheck,
-                    $applyStyle->returnsNextState()
-                        ? MethodArgumentsFactory::createDefaultMethodParameters(
+                $applyMethods[$method] = $applyStyle->returnsNextState()
+                    ? ApplyMethod::prepareDefinition(
+                        interfaceToCall: $methodToCheck,
+                        parameterConverters: MethodArgumentsFactory::createDefaultMethodParameters(
                             $methodToCheck,
                             [
                                 PayloadBuilder::create($methodToCheck->getFirstParameter()->getName()),
-                                HeaderBuilder::create($methodToCheck->getSecondParameter()->getName(), ApplyMethodExecutor::CURRENT_STATE_HEADER),
+                                HeaderBuilder::create($methodToCheck->getSecondParameter()->getName(), NextStateEventApplier::STATE_HEADER),
                                 ...ParameterConverterAnnotationFactory::createParameterConverters($methodToCheck),
                             ],
-                        )
-                        : $parameterConverterFactory->createParameterWithDefaults($methodToCheck),
-                    $applyStyle->returnsNextState(),
-                );
+                        ),
+                        metadataParametersCount: $methodToCheck->getInterfaceParameterAmount() - 2,
+                    )
+                    : ApplyMethod::prepareDefinition(
+                        interfaceToCall: $methodToCheck,
+                        parameterConverters: $parameterConverterFactory->createParameterWithDefaults($methodToCheck),
+                        metadataParametersCount: $methodToCheck->getInterfaceParameterAmount() - 1,
+                    );
             }
         }
 
@@ -78,12 +81,14 @@ final class ApplyMethodExecutorBuilder
             throw ConfigurationException::create("Your aggregate {$classDefinition->getClassType()}, is event sourced. You must define at least one #[Apply] method to provide aggregate's identifier after first event.");
         }
 
+        $className = $classDefinition->getClassType()->toString();
+        $aggregateMethodInvoker = LicenceDecider::prepareDefinition(AggregateMethodInvoker::class, OpenCoreAggregateMethodInvoker::class, EnterpriseAggregateMethodInvoker::class);
+
         return new Definition(ApplyMethodExecutor::class, [
-            $classDefinition->getClassType()->toString(),
             $applyMethods,
-            LicenceDecider::prepareDefinition(AggregateMethodInvoker::class, OpenCoreAggregateMethodInvoker::class, EnterpriseAggregateMethodInvoker::class),
-            Reference::to(MessageBuilder::class),
-            $applyStyle->initStateMethodName,
+            $applyStyle->returnsNextState()
+                ? new Definition(NextStateEventApplier::class, [$className, $aggregateMethodInvoker, Reference::to(MessageBuilder::class), $applyStyle->initStateMethodName])
+                : new Definition(ChangingObjectEventApplier::class, [$className, $aggregateMethodInvoker, Reference::to(MessageBuilder::class)]),
         ]);
     }
 }

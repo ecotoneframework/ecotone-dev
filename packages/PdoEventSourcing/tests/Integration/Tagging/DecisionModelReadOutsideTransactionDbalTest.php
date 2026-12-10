@@ -26,7 +26,6 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
-use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\Test\LicenceTesting;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
@@ -52,17 +51,7 @@ use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
  */
 final class DecisionModelReadOutsideTransactionDbalTest extends EventSourcingMessagingTestCase
 {
-    public function setUp(): void
-    {
-        parent::setUp();
-        $this->dropTables();
-    }
-
-    public function tearDown(): void
-    {
-        $this->dropTables();
-        parent::tearDown();
-    }
+    private object $orderConfirmations;
 
     public function test_a_query_handler_folds_a_tag_scoped_and_an_aggregate_backed_model_outside_a_transaction(): void
     {
@@ -129,12 +118,9 @@ final class DecisionModelReadOutsideTransactionDbalTest extends EventSourcingMes
         );
     }
 
-    /**
-     * @return array<array{byTag: string, byAggregate: string, inTransaction: bool}>
-     */
     private function contactsReadBy(FlowTestSupport $ecotone): array
     {
-        return $ecotone->getServiceFromContainer(OrderConfirmationsForModelReadDbalTest::class)->contactsRead;
+        return $this->orderConfirmations->contactsRead;
     }
 
     private function storedEventsOf(FlowTestSupport $ecotone, string $customerId): array
@@ -144,6 +130,102 @@ final class DecisionModelReadOutsideTransactionDbalTest extends EventSourcingMes
 
     private function bootstrapWithACustomerWhoChangedEmail(): FlowTestSupport
     {
+        $this->orderConfirmations = new class () {
+            public array $contactsRead = [];
+
+            #[QueryHandler]
+            public function contactOf(
+                GetCustomerContactForModelReadDbalTest $query,
+                CustomerContactByTagForModelReadDbalTest $byTag,
+                CustomerContactByAggregateForModelReadDbalTest $byAggregate,
+                #[Reference] TransactionProbeForModelReadDbalTest $transaction,
+            ): array {
+                return $this->read($byTag, $byAggregate, $transaction);
+            }
+
+            #[EventHandler]
+            public function confirm(
+                OrderPlacedForModelReadDbalTest $event,
+                CustomerContactByTagForModelReadDbalTest $byTag,
+                CustomerContactByAggregateForModelReadDbalTest $byAggregate,
+                #[Reference] TransactionProbeForModelReadDbalTest $transaction,
+            ): void {
+                $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
+            }
+
+            #[WithoutDatabaseTransaction]
+            #[CommandHandler]
+            public function remind(
+                SendReminderForModelReadDbalTest $command,
+                CustomerContactByTagForModelReadDbalTest $byTag,
+                CustomerContactByAggregateForModelReadDbalTest $byAggregate,
+                #[Reference] TransactionProbeForModelReadDbalTest $transaction,
+            ): void {
+                $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
+            }
+
+            #[CommandHandler]
+            public function remindInsideTransaction(
+                SendReminderInsideTransactionForModelReadDbalTest $command,
+                CustomerContactByTagForModelReadDbalTest $byTag,
+                CustomerContactByAggregateForModelReadDbalTest $byAggregate,
+                #[Reference] TransactionProbeForModelReadDbalTest $transaction,
+            ): void {
+                $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
+            }
+
+            #[WithoutDatabaseTransaction]
+            #[CommandHandler]
+            public function remindWhileEmailChanges(
+                SendReminderWhileEmailChangesForModelReadDbalTest $command,
+                CustomerContactByTagForModelReadDbalTest $byTag,
+                CustomerContactByAggregateForModelReadDbalTest $byAggregate,
+                #[Reference] TransactionProbeForModelReadDbalTest $transaction,
+                CommandBus $commandBus,
+            ): void {
+                $commandBus->send(new ChangeCustomerEmailForModelReadDbalTest($command->customerId, $command->emailLandingMidRead));
+
+                $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
+            }
+
+            private function read(
+                CustomerContactByTagForModelReadDbalTest $byTag,
+                CustomerContactByAggregateForModelReadDbalTest $byAggregate,
+                TransactionProbeForModelReadDbalTest $transaction,
+            ): array {
+                return [
+                    'byTag' => $byTag->email(),
+                    'byAggregate' => $byAggregate->email(),
+                    'inTransaction' => $transaction->isInsideATransaction(),
+                ];
+            }
+        };
+        $eventsConverter = new class () {
+            #[Converter]
+            public function fromRegistered(CustomerRegisteredForModelReadDbalTest $event): array
+            {
+                return ['customerId' => $event->customerId, 'email' => $event->email];
+            }
+
+            #[Converter]
+            public function toRegistered(array $event): CustomerRegisteredForModelReadDbalTest
+            {
+                return new CustomerRegisteredForModelReadDbalTest($event['customerId'], $event['email']);
+            }
+
+            #[Converter]
+            public function fromEmailChanged(CustomerEmailChangedForModelReadDbalTest $event): array
+            {
+                return ['customerId' => $event->customerId, 'email' => $event->email];
+            }
+
+            #[Converter]
+            public function toEmailChanged(array $event): CustomerEmailChangedForModelReadDbalTest
+            {
+                return new CustomerEmailChangedForModelReadDbalTest($event['customerId'], $event['email']);
+            }
+        };
+
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [
                 CustomerForModelReadDbalTest::class,
@@ -151,13 +233,13 @@ final class DecisionModelReadOutsideTransactionDbalTest extends EventSourcingMes
                 CustomerEmailChangedForModelReadDbalTest::class,
                 CustomerContactByTagForModelReadDbalTest::class,
                 CustomerContactByAggregateForModelReadDbalTest::class,
-                OrderConfirmationsForModelReadDbalTest::class,
-                CustomerEventsConverterForModelReadDbalTest::class,
+                $this->orderConfirmations::class,
+                $eventsConverter::class,
             ],
             containerOrAvailableServices: [
                 self::getConnectionFactory(),
-                new OrderConfirmationsForModelReadDbalTest(),
-                new CustomerEventsConverterForModelReadDbalTest(),
+                $this->orderConfirmations,
+                $eventsConverter,
                 new TransactionProbeForModelReadDbalTest(self::getConnection()),
             ],
             extensionObjects: [
@@ -177,16 +259,6 @@ final class DecisionModelReadOutsideTransactionDbalTest extends EventSourcingMes
         $ecotone->sendCommand(new RegisterCustomerForModelReadDbalTest('c-2', 'grace@example.com'));
 
         return $ecotone;
-    }
-
-    private function dropTables(): void
-    {
-        $connection = $this->getConnection();
-        foreach ([TagTableManager::TAGGED_EVENTS_TABLE, TagTableManager::TAG_VERSIONS_TABLE, 'ecotone_event_stream'] as $tableName) {
-            if (self::tableExists($connection, $tableName)) {
-                $connection->executeStatement('DROP TABLE ' . $tableName);
-            }
-        }
     }
 }
 
@@ -353,108 +425,5 @@ final class TransactionProbeForModelReadDbalTest
     public function isInsideATransaction(): bool
     {
         return $this->connection->isTransactionActive();
-    }
-}
-
-final class OrderConfirmationsForModelReadDbalTest
-{
-    /** @var array<array{byTag: string, byAggregate: string, inTransaction: bool}> */
-    public array $contactsRead = [];
-
-    #[QueryHandler]
-    public function contactOf(
-        GetCustomerContactForModelReadDbalTest $query,
-        CustomerContactByTagForModelReadDbalTest $byTag,
-        CustomerContactByAggregateForModelReadDbalTest $byAggregate,
-        #[Reference] TransactionProbeForModelReadDbalTest $transaction,
-    ): array {
-        return $this->read($byTag, $byAggregate, $transaction);
-    }
-
-    #[EventHandler]
-    public function confirm(
-        OrderPlacedForModelReadDbalTest $event,
-        CustomerContactByTagForModelReadDbalTest $byTag,
-        CustomerContactByAggregateForModelReadDbalTest $byAggregate,
-        #[Reference] TransactionProbeForModelReadDbalTest $transaction,
-    ): void {
-        $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
-    }
-
-    #[WithoutDatabaseTransaction]
-    #[CommandHandler]
-    public function remind(
-        SendReminderForModelReadDbalTest $command,
-        CustomerContactByTagForModelReadDbalTest $byTag,
-        CustomerContactByAggregateForModelReadDbalTest $byAggregate,
-        #[Reference] TransactionProbeForModelReadDbalTest $transaction,
-    ): void {
-        $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
-    }
-
-    #[CommandHandler]
-    public function remindInsideTransaction(
-        SendReminderInsideTransactionForModelReadDbalTest $command,
-        CustomerContactByTagForModelReadDbalTest $byTag,
-        CustomerContactByAggregateForModelReadDbalTest $byAggregate,
-        #[Reference] TransactionProbeForModelReadDbalTest $transaction,
-    ): void {
-        $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
-    }
-
-    #[WithoutDatabaseTransaction]
-    #[CommandHandler]
-    public function remindWhileEmailChanges(
-        SendReminderWhileEmailChangesForModelReadDbalTest $command,
-        CustomerContactByTagForModelReadDbalTest $byTag,
-        CustomerContactByAggregateForModelReadDbalTest $byAggregate,
-        #[Reference] TransactionProbeForModelReadDbalTest $transaction,
-        CommandBus $commandBus,
-    ): void {
-        $commandBus->send(new ChangeCustomerEmailForModelReadDbalTest($command->customerId, $command->emailLandingMidRead));
-
-        $this->contactsRead[] = $this->read($byTag, $byAggregate, $transaction);
-    }
-
-    /**
-     * @return array{byTag: string, byAggregate: string, inTransaction: bool}
-     */
-    private function read(
-        CustomerContactByTagForModelReadDbalTest $byTag,
-        CustomerContactByAggregateForModelReadDbalTest $byAggregate,
-        TransactionProbeForModelReadDbalTest $transaction,
-    ): array {
-        return [
-            'byTag' => $byTag->email(),
-            'byAggregate' => $byAggregate->email(),
-            'inTransaction' => $transaction->isInsideATransaction(),
-        ];
-    }
-}
-
-final class CustomerEventsConverterForModelReadDbalTest
-{
-    #[Converter]
-    public function fromRegistered(CustomerRegisteredForModelReadDbalTest $event): array
-    {
-        return ['customerId' => $event->customerId, 'email' => $event->email];
-    }
-
-    #[Converter]
-    public function toRegistered(array $event): CustomerRegisteredForModelReadDbalTest
-    {
-        return new CustomerRegisteredForModelReadDbalTest($event['customerId'], $event['email']);
-    }
-
-    #[Converter]
-    public function fromEmailChanged(CustomerEmailChangedForModelReadDbalTest $event): array
-    {
-        return ['customerId' => $event->customerId, 'email' => $event->email];
-    }
-
-    #[Converter]
-    public function toEmailChanged(array $event): CustomerEmailChangedForModelReadDbalTest
-    {
-        return new CustomerEmailChangedForModelReadDbalTest($event['customerId'], $event['email']);
     }
 }

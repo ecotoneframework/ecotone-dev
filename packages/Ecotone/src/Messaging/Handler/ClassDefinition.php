@@ -37,8 +37,9 @@ class ClassDefinition
      */
     private array $publicMethodNames;
     private bool $isAnnotation;
+    private bool $isReadonly;
 
-    private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation)
+    private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation, bool $isReadonly)
     {
         Assert::isTrue($classDescriptor->isClassOrInterface(), 'Cannot create class definition from non class ' . $classDescriptor->toString());
 
@@ -47,6 +48,7 @@ class ClassDefinition
         $this->classAnnotations = $annotations;
         $this->publicMethodNames = $publicMethodNames;
         $this->isAnnotation = $isAnnotation;
+        $this->isReadonly = $isReadonly;
     }
 
     public static function createFor(Type $classType): self
@@ -63,7 +65,8 @@ class ClassDefinition
             array_map(function (ReflectionMethod $method) {
                 return $method->getName();
             }, $reflectionClass->getMethods(ReflectionMethod::IS_PUBLIC)),
-            (bool)! empty($reflectionClass->getAttributes(Attribute::class))
+            (bool)! empty($reflectionClass->getAttributes(Attribute::class)),
+            $reflectionClass->isReadOnly(),
         );
     }
 
@@ -80,7 +83,8 @@ class ClassDefinition
             array_map(function (ReflectionMethod $method) {
                 return $method->getName();
             }, $reflectionClass->getMethods(ReflectionMethod::IS_PUBLIC)),
-            (bool)! empty($reflectionClass->getAttributes(Attribute::class))
+            (bool)! empty($reflectionClass->getAttributes(Attribute::class)),
+            $reflectionClass->isReadOnly(),
         );
     }
 
@@ -186,6 +190,11 @@ class ClassDefinition
         $foundAnnotations = $this->getClassAnnotations($annotationType);
 
         return $foundAnnotations[0] ?? null;
+    }
+
+    public function isReadonly(): bool
+    {
+        return $this->isReadonly;
     }
 
     public function isAnnotation(): bool

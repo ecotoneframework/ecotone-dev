@@ -63,7 +63,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
         $this->aggregateVersionProperty = AggregateVersionProperty::resolveFor($aggregateClassDefinition)?->propertyName;
 
         if ($this->isEventSourced && ! ApplyStyle::resolveFor($aggregateClassDefinition, $interfaceToCallRegistry)->returnsNextState()) {
-            Assert::isTrue((bool)$this->aggregateVersionProperty, "{$interfaceToCall->getInterfaceName()} is event sourced aggregate. Event Sourced aggregates are required to define version property. Make use of " . WithAggregateVersioning::class . ' or implement your own.');
+            Assert::isTrue((bool)$this->aggregateVersionProperty, "{$interfaceToCall->getInterfaceName()} is event sourced aggregate. Event Sourced aggregates are required to define version property. Make use of " . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitState] and static #[Apply] methods returning the next state, which needs no version property.');
         }
 
         $this->interfaceToCall = $interfaceToCall;

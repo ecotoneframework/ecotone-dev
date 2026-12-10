@@ -38,7 +38,6 @@ use Ecotone\Projecting\ProjectionOperations;
 use Ecotone\Test\StaticPsrClock;
 use Ecotone\Tracing\Execution\ExecutionRecordingReader;
 use InvalidArgumentException;
-use ReflectionClass;
 
 use function sprintf;
 
@@ -288,7 +287,6 @@ final class FlowTestSupport
                 AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER => is_object($identifiers) ? (string)$identifiers : $identifiers,
                 AggregateMessage::TEST_SETUP_AGGREGATE_VERSION => $aggregateVersion,
                 AggregateMessage::TEST_SETUP_AGGREGATE_CLASS => $aggregateClass,
-                AggregateMessage::TEST_SETUP_AGGREGATE_INSTANCE => (new ReflectionClass($aggregateClass))->newInstanceWithoutConstructor(),
                 AggregateMessage::TEST_SETUP_AGGREGATE_EVENTS => $events,
             ],
             AggregateModule::getRegisterAggregateSaveRepositoryInputChannel($aggregateClass, forTesting: true)

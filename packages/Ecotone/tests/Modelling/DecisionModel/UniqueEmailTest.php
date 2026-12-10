@@ -42,6 +42,8 @@ use RuntimeException;
  */
 final class UniqueEmailTest extends TestCase
 {
+    private object $accounts;
+
     public function test_an_email_no_account_holds_is_registered(): void
     {
         $ecotone = $this->bootstrap();
@@ -58,7 +60,7 @@ final class UniqueEmailTest extends TestCase
 
         try {
             $ecotone->sendCommand(new RegisterAccountForUniqueEmailTest('account-2', 'ada@example.com'));
-            $this->fail('Expected EmailAlreadyTakenForUniqueEmailTest');
+            $this->fail();
         } catch (EmailAlreadyTakenForUniqueEmailTest) {
         }
 
@@ -107,7 +109,7 @@ final class UniqueEmailTest extends TestCase
                 'ada@example.com',
                 new RegisterAccountForUniqueEmailTest('account-2', 'ada@example.com'),
             ));
-            $this->fail('Expected a DecisionModelConcurrencyException');
+            $this->fail();
         } catch (DecisionModelConcurrencyException $exception) {
             $this->assertStringContainsString('on tag email:' . EmailKeyForUniqueEmailTest::of('ada@example.com'), $exception->getMessage());
             $this->assertStringContainsString('while deciding ' . EmailAvailabilityForUniqueEmailTest::class, $exception->getMessage());
@@ -152,7 +154,7 @@ final class UniqueEmailTest extends TestCase
 
         try {
             $ecotone->sendCommand(new ChangeEmailForUniqueEmailTest('account-2', 'grace@example.com', 'ada@example.com'));
-            $this->fail('Expected EmailAlreadyTakenForUniqueEmailTest');
+            $this->fail();
         } catch (EmailAlreadyTakenForUniqueEmailTest) {
         }
 
@@ -187,9 +189,6 @@ final class UniqueEmailTest extends TestCase
         $ecotone->sendCommand(new ChangeEmailForUniqueEmailTest('account-2', 'ada@example.com', 'grace@example.com'));
     }
 
-    /**
-     * @return AccountRegisteredForUniqueEmailTest[]
-     */
     private function registrationsOfOtherAccounts(int $count): array
     {
         $registrations = [];
@@ -200,17 +199,11 @@ final class UniqueEmailTest extends TestCase
         return $registrations;
     }
 
-    /**
-     * @return string[]
-     */
     private function foldedAccountIdsOfLastDecision(FlowTestSupport $ecotone): array
     {
-        return $ecotone->getServiceFromContainer(AccountsForUniqueEmailTest::class)->foldedAccountIdsOfLastDecision;
+        return $this->accounts->foldedAccountIdsOfLastDecision;
     }
 
-    /**
-     * @return array<array{string, string}>
-     */
     private function historyOf(FlowTestSupport $ecotone, string $email): array
     {
         $events = $ecotone->getGateway(EventStore::class)
@@ -225,6 +218,71 @@ final class UniqueEmailTest extends TestCase
 
     private function bootstrap(): FlowTestSupport
     {
+        $this->accounts = new class () {
+            public array $foldedAccountIdsOfLastDecision = [];
+
+            #[CommandHandler]
+            public function register(
+                RegisterAccountForUniqueEmailTest $command,
+                #[Fetch('payload.emailKey()')] EmailAvailabilityForUniqueEmailTest $availability,
+            ): array {
+                $this->foldedAccountIdsOfLastDecision = $availability->foldedAccountIds();
+
+                if ($availability->isTaken()) {
+                    throw new EmailAlreadyTakenForUniqueEmailTest();
+                }
+
+                return [new AccountRegisteredForUniqueEmailTest($command->accountId, $command->email)];
+            }
+
+            #[CommandHandler]
+            public function registerWhileAnotherRegistrationLands(
+                RegisterAccountWhileAnotherRegistrationLandsForUniqueEmailTest $command,
+                #[Fetch('payload.emailKey()')] EmailAvailabilityForUniqueEmailTest $availability,
+                CommandBus $commandBus,
+            ): array {
+                if ($availability->isTaken()) {
+                    throw new EmailAlreadyTakenForUniqueEmailTest();
+                }
+
+                $commandBus->send($command->registrationLandingMidDecision);
+
+                return [new AccountRegisteredForUniqueEmailTest($command->accountId, $command->email)];
+            }
+
+            #[CommandHandler]
+            public function close(
+                CloseAccountForUniqueEmailTest $command,
+                #[Fetch('payload.emailKey()')] EmailAvailabilityForUniqueEmailTest $availability,
+            ): array {
+                if (! $availability->isHeldBy($command->accountId)) {
+                    throw new EmailNotHeldByAccountForUniqueEmailTest();
+                }
+
+                return [new AccountClosedForUniqueEmailTest($command->accountId, $command->email)];
+            }
+
+            #[CommandHandler]
+            public function changeEmail(
+                ChangeEmailForUniqueEmailTest $command,
+                #[Fetch('payload.currentEmailKey()')] EmailAvailabilityForUniqueEmailTest $current,
+                #[Fetch('payload.newEmailKey()')] EmailAvailabilityForUniqueEmailTest $new,
+            ): array {
+                if (! $current->isHeldBy($command->accountId)) {
+                    throw new EmailNotHeldByAccountForUniqueEmailTest();
+                }
+
+                if ($new->isTaken()) {
+                    throw new EmailAlreadyTakenForUniqueEmailTest();
+                }
+
+                return [
+                    new EmailReleasedForUniqueEmailTest($command->accountId, $command->currentEmail),
+                    new EmailClaimedForUniqueEmailTest($command->accountId, $command->newEmail),
+                ];
+            }
+        };
+
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [
                 AccountRegisteredForUniqueEmailTest::class,
@@ -232,9 +290,9 @@ final class UniqueEmailTest extends TestCase
                 EmailReleasedForUniqueEmailTest::class,
                 EmailClaimedForUniqueEmailTest::class,
                 EmailAvailabilityForUniqueEmailTest::class,
-                AccountsForUniqueEmailTest::class,
+                $this->accounts::class,
             ],
-            containerOrAvailableServices: [new AccountsForUniqueEmailTest()],
+            containerOrAvailableServices: [$this->accounts],
             extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
             enabledModules: [],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -400,7 +458,6 @@ final class EmailAvailabilityForUniqueEmailTest
 {
     private ?string $heldByAccountId = null;
 
-    /** @var string[] */
     private array $foldedAccountIds = [];
 
     #[Apply]
@@ -441,78 +498,8 @@ final class EmailAvailabilityForUniqueEmailTest
         return $this->heldByAccountId === $accountId;
     }
 
-    /**
-     * @return string[]
-     */
     public function foldedAccountIds(): array
     {
         return $this->foldedAccountIds;
-    }
-}
-
-final class AccountsForUniqueEmailTest
-{
-    /** @var string[] */
-    public array $foldedAccountIdsOfLastDecision = [];
-
-    #[CommandHandler]
-    public function register(
-        RegisterAccountForUniqueEmailTest $command,
-        #[Fetch('payload.emailKey()')] EmailAvailabilityForUniqueEmailTest $availability,
-    ): array {
-        $this->foldedAccountIdsOfLastDecision = $availability->foldedAccountIds();
-
-        if ($availability->isTaken()) {
-            throw new EmailAlreadyTakenForUniqueEmailTest();
-        }
-
-        return [new AccountRegisteredForUniqueEmailTest($command->accountId, $command->email)];
-    }
-
-    #[CommandHandler]
-    public function registerWhileAnotherRegistrationLands(
-        RegisterAccountWhileAnotherRegistrationLandsForUniqueEmailTest $command,
-        #[Fetch('payload.emailKey()')] EmailAvailabilityForUniqueEmailTest $availability,
-        CommandBus $commandBus,
-    ): array {
-        if ($availability->isTaken()) {
-            throw new EmailAlreadyTakenForUniqueEmailTest();
-        }
-
-        $commandBus->send($command->registrationLandingMidDecision);
-
-        return [new AccountRegisteredForUniqueEmailTest($command->accountId, $command->email)];
-    }
-
-    #[CommandHandler]
-    public function close(
-        CloseAccountForUniqueEmailTest $command,
-        #[Fetch('payload.emailKey()')] EmailAvailabilityForUniqueEmailTest $availability,
-    ): array {
-        if (! $availability->isHeldBy($command->accountId)) {
-            throw new EmailNotHeldByAccountForUniqueEmailTest();
-        }
-
-        return [new AccountClosedForUniqueEmailTest($command->accountId, $command->email)];
-    }
-
-    #[CommandHandler]
-    public function changeEmail(
-        ChangeEmailForUniqueEmailTest $command,
-        #[Fetch('payload.currentEmailKey()')] EmailAvailabilityForUniqueEmailTest $current,
-        #[Fetch('payload.newEmailKey()')] EmailAvailabilityForUniqueEmailTest $new,
-    ): array {
-        if (! $current->isHeldBy($command->accountId)) {
-            throw new EmailNotHeldByAccountForUniqueEmailTest();
-        }
-
-        if ($new->isTaken()) {
-            throw new EmailAlreadyTakenForUniqueEmailTest();
-        }
-
-        return [
-            new EmailReleasedForUniqueEmailTest($command->accountId, $command->currentEmail),
-            new EmailClaimedForUniqueEmailTest($command->accountId, $command->newEmail),
-        ];
     }
 }

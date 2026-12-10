@@ -7,6 +7,7 @@ namespace Test\Ecotone\Modelling;
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
+use Ecotone\Api\Attribute\Fetch;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\InitState;
@@ -53,6 +54,31 @@ final class EventSourcingAggregateReturningStateWithMetadataTest extends TestCas
         $this->assertSame(1, $ticket->openedWithRevision);
         $this->assertSame('ada', $ticket->closedBy);
     }
+
+    public function test_a_handler_fetches_a_readonly_aggregate_folded_from_its_events(): void
+    {
+        $desk = new class () {
+            public ?string $closedBy = null;
+
+            #[CommandHandler]
+            public function review(ReviewTicketForReturningStateWithMetadataTest $command, #[Fetch('payload.ticketId')] TicketReadingRevisionForReturningStateWithMetadataTest $ticket): void
+            {
+                $this->closedBy = $ticket->closedBy;
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [TicketReadingRevisionForReturningStateWithMetadataTest::class, $desk::class],
+            containerOrAvailableServices: [$desk],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $ecotone->sendCommand(new OpenTicketForReturningStateWithMetadataTest('t-1'));
+        $ecotone->sendCommand(new CloseTicketForReturningStateWithMetadataTest('t-1'), metadata: ['closedBy' => 'grace']);
+
+        $ecotone->sendCommand(new ReviewTicketForReturningStateWithMetadataTest('t-1'));
+
+        $this->assertSame('grace', $desk->closedBy);
+    }
 }
 
 final readonly class OpenTicketForReturningStateWithMetadataTest
@@ -63,6 +89,13 @@ final readonly class OpenTicketForReturningStateWithMetadataTest
 }
 
 final readonly class CloseTicketForReturningStateWithMetadataTest
+{
+    public function __construct(public string $ticketId)
+    {
+    }
+}
+
+final readonly class ReviewTicketForReturningStateWithMetadataTest
 {
     public function __construct(public string $ticketId)
     {

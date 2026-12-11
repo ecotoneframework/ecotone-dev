@@ -15,6 +15,7 @@ use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Enricher\PropertyReaderAccessor;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
+use Ecotone\Modelling\EventSourcingExecutor\GroupedEventSourcingExecutor;
 use Ecotone\Modelling\Repository\AllAggregateRepository;
 
 /**
@@ -38,6 +39,7 @@ final class SaveAggregateTestSetupServiceBuilder implements CompilableBuilder
             new Reference(AllAggregateRepository::class),
             Reference::to(EcotoneClockInterface::class),
             Reference::to(MessageBuilder::class),
+            Reference::to(GroupedEventSourcingExecutor::class),
         ]);
     }
 

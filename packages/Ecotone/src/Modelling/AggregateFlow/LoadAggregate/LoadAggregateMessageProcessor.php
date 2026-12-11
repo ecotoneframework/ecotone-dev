@@ -79,6 +79,11 @@ final class LoadAggregateMessageProcessor implements MessageProcessor
             $resultMessage = $resultMessage
                 ->setHeader(AggregateMessage::CALLED_AGGREGATE_INSTANCE, $aggregate->getAggregateInstance())
                 ->setHeader(AggregateMessage::CALLED_AGGREGATE_COUNTER_CAPTURED_AT_LOAD, $aggregate->getCounterCapturedAtLoad());
+
+            $versionToSaveAfter = $resultMessage->getCurrentHeaders()[AggregateMessage::TARGET_VERSION] ?? $aggregate->getVersionBeforeHandling();
+            if ($versionToSaveAfter !== null) {
+                $resultMessage = $resultMessage->setHeader(AggregateMessage::TARGET_VERSION, $versionToSaveAfter);
+            }
         }
 
         if (! $message->getHeaders()->containsKey(MessageHeaders::REPLY_CHANNEL)) {

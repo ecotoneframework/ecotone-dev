@@ -379,9 +379,10 @@ final class RecordExecutionCompilerPass implements CompilerPass
 
     private static function withRecordedApply(Definition $applyMethodExecutor): Definition
     {
-        $arguments = $applyMethodExecutor->getArguments();
-        $arguments[2] = new Definition(RecordedAggregateMethodInvoker::class, [$arguments[2], new Reference(Tracer::class)]);
-        $applyMethodExecutor->replaceArguments($arguments);
+        $eventApplier = $applyMethodExecutor->getArguments()[1];
+        $eventApplierArguments = $eventApplier->getArguments();
+        $eventApplierArguments[1] = new Definition(RecordedAggregateMethodInvoker::class, [$eventApplierArguments[1], new Reference(Tracer::class)]);
+        $eventApplier->replaceArguments($eventApplierArguments);
 
         return $applyMethodExecutor;
     }

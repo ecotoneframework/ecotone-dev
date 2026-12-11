@@ -48,7 +48,18 @@ Source: `Ecotone\Api\Attribute\Apply`
 class Apply {}
 ```
 
-Method-level attribute. Marks a method that applies an event to rebuild aggregate state. These methods must have NO side effects -- only state assignment.
+Method-level attribute. Marks a method that applies an event to rebuild aggregate state. These methods must have NO side effects -- only state assignment. Either non-static and `void` (changes the object), or, on a `readonly` class with an `#[InitialState]` method, static with `(Event $event, self $state)` returning the next state as `self`, `static` or the class.
+
+## InitialState Attribute
+
+Source: `Ecotone\Api\Attribute\InitialState`
+
+```php
+#[Attribute(Attribute::TARGET_METHOD)]
+final class InitialState {}
+```
+
+Method-level attribute. Marks the public static, parameterless method returning the state before the first event of a `readonly` event-sourced aggregate or decision model whose `#[Apply]` methods return the next state. Exactly one per class.
 
 ## Version Attribute
 

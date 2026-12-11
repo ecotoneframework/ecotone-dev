@@ -23,6 +23,8 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Subject;
 
+use Ecotone\Messaging\DataProtection\SubjectKeyStore;
+
 final class InMemorySubjectKeyStore implements SubjectKeyStore
 {
     /** @var array<string, string|null> */

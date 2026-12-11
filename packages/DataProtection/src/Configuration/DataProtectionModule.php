@@ -49,17 +49,19 @@ use Ecotone\DataProtection\Protection\DataProtector;
 use Ecotone\DataProtection\Protection\FieldProtection;
 use Ecotone\DataProtection\Subject\InMemorySubjectKeyStore;
 use Ecotone\DataProtection\Subject\SubjectKeys;
-use Ecotone\DataProtection\Subject\SubjectKeyStore;
-use Ecotone\DataProtection\Subject\UnconfiguredSubjectKeyStore;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
+use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
 use Ecotone\Messaging\Config\Configuration;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
+use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
+use Ecotone\Messaging\DataProtection\SubjectKeyStore;
+use Ecotone\Messaging\DataProtection\SubjectKeyStoreRegistration;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\Type\GenericType;
@@ -71,6 +73,8 @@ use stdClass;
 #[ModuleAnnotation]
 final class DataProtectionModule extends NoExternalConfigurationModule
 {
+    public const FORGET_SUBJECT_COMMAND_NAME = 'ecotone:data-protection:forget-subject';
+
     /**
      * @param array<DataProtectorConfig> $dataProtectorConfigs
      */
@@ -116,14 +120,21 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             );
         }
         $encryptionKeys = Reference::to($dataProtectionConfiguration->encryptionKeysReference ?? ConfiguredEncryptionKeys::class);
-        $this->refuseDataSubjectsThatCannotBeProtected($dataProtectionConfiguration);
-        $messagingConfiguration->registerServiceDefinition(SubjectKeyStore::class, match (true) {
-            ! $dataProtectionConfiguration->areSubjectKeysKept => new Definition(UnconfiguredSubjectKeyStore::class),
-            default => new Definition(InMemorySubjectKeyStore::class),
-        });
+        $subjectKeyStore = ExtensionObjectResolver::resolveUnique(SubjectKeyStoreRegistration::class, $extensionObjects, new SubjectKeyStoreRegistration(InMemorySubjectKeyStore::class));
+        $this->refuseDataSubjectsThatCannotBeProtected($subjectKeyStore->serviceReference === InMemorySubjectKeyStore::class && ! $messagingConfiguration->isRunningForTest());
+        $messagingConfiguration->registerServiceDefinition(InMemorySubjectKeyStore::class, new Definition(InMemorySubjectKeyStore::class));
+        $messagingConfiguration->registerServiceDefinition(SubjectKeyStore::class, Reference::to($subjectKeyStore->serviceReference));
         $messagingConfiguration->registerServiceDefinition(SubjectKeys::class, new Definition(SubjectKeys::class, [Reference::to(SubjectKeyStore::class), $encryptionKeys]));
         $messagingConfiguration->registerServiceDefinition(DataSubjects::class, Reference::to(SubjectKeys::class));
         $messagingConfiguration->registerServiceDefinition(DataProtector::class, new Definition(DataProtector::class, [$encryptionKeys, Reference::to(SubjectKeys::class)]));
+        [$forgetSubjectHandler, $forgetSubjectCommand] = ConsoleCommandModule::prepareConsoleCommandForReference(
+            Reference::to(SubjectKeys::class),
+            new InterfaceToCallReference(SubjectKeys::class, 'forget'),
+            self::FORGET_SUBJECT_COMMAND_NAME,
+            $interfaceToCallRegistry,
+            'Forgets a data subject: deletes the key their sensitive fields are encrypted with, so those fields read as their replacement',
+        );
+        $messagingConfiguration->registerMessageHandler($forgetSubjectHandler)->registerConsoleCommand($forgetSubjectCommand);
 
         $channelEncryption = $channelDecryption = [];
         foreach ($channelProtectionConfigurations as $channelProtectionConfiguration) {
@@ -293,7 +304,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         );
     }
 
-    private function refuseDataSubjectsThatCannotBeProtected(DataProtectionConfiguration $dataProtectionConfiguration): void
+    private function refuseDataSubjectsThatCannotBeProtected(bool $areSubjectKeysLostWithTheProcess): void
     {
         foreach ($this->dataProtectorConfigs as $class => $config) {
             if ($config->subjectField === null) {
@@ -317,9 +328,9 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     ));
                 }
             }
-            if (! $dataProtectionConfiguration->areSubjectKeysKept) {
+            if ($areSubjectKeysLostWithTheProcess) {
                 throw ConfigurationException::create(sprintf(
-                    '%s marks $%s with #[DataSubjectId], so its sensitive fields are encrypted with a key of that data subject, and no place to keep those keys is configured. Add ->withSubjectKeys() to DataProtectionConfiguration to keep them in the database (needs ecotone/dbal), or ->withSubjectKeys(inMemory: true) in a test.',
+                    "%s marks $%s with #[DataSubjectId], so its sensitive fields are encrypted with a key kept per data subject, and those keys need durable storage outside flow testing: a key lost with the process leaves everything encrypted with it unreadable. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first message, run ecotone:migration:database:setup --initialize --feature=data_subject_keys, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=data_subject_keys. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove #[DataSubjectId].",
                     $class,
                     $config->subjectField,
                 ));

@@ -21,7 +21,7 @@
 
 declare(strict_types=1);
 
-namespace Ecotone\DataProtection\Subject;
+namespace Ecotone\Messaging\DataProtection;
 
 interface SubjectKeyStore
 {

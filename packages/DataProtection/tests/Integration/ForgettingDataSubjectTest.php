@@ -75,11 +75,17 @@ final class ForgettingDataSubjectTest extends TestCase
         self::assertSame('forgotten@example.com', $customers->registered[0]->email);
     }
 
-    public function test_a_data_subject_class_is_refused_at_bootstrap_when_no_place_for_subject_keys_is_configured(): void
+    public function test_a_data_subject_class_is_refused_outside_flow_testing_when_subject_keys_would_be_kept_in_memory(): void
     {
-        $this->expectExceptionMessage(RegisterCustomer::class . ' marks $customerId with #[DataSubjectId], so its sensitive fields are encrypted with a key of that data subject, and no place to keep those keys is configured. Add ->withSubjectKeys() to DataProtectionConfiguration to keep them in the database (needs ecotone/dbal), or ->withSubjectKeys(inMemory: true) in a test.');
+        $this->expectExceptionMessage(RegisterCustomer::class . " marks \$customerId with #[DataSubjectId], so its sensitive fields are encrypted with a key kept per data subject, and those keys need durable storage outside flow testing: a key lost with the process leaves everything encrypted with it unreadable. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first message, run ecotone:migration:database:setup --initialize --feature=data_subject_keys, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=data_subject_keys. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove #[DataSubjectId].");
 
-        $this->bootstrapWith([RegisterCustomer::class, HomeAddress::class], DataProtectionConfiguration::create('primary', Key::createNewRandomKey()));
+        EcotoneLite::bootstrap(
+            [RegisterCustomer::class, HomeAddress::class],
+            [],
+            [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
     }
 
     public function test_a_class_with_two_data_subject_ids_is_refused_at_bootstrap(): void
@@ -135,7 +141,7 @@ final class ForgettingDataSubjectTest extends TestCase
             [RegisterCustomer::class, HomeAddress::class],
             [$customers],
             [
-                DataProtectionConfiguration::create('primary', Key::createNewRandomKey())->withSubjectKeys(inMemory: true),
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
                 SimpleMessageChannelBuilder::create('customers', $channel),
                 JMSConverterConfiguration::createWithDefaults(),
             ],
@@ -144,12 +150,12 @@ final class ForgettingDataSubjectTest extends TestCase
         );
     }
 
-    private function bootstrapWith(array $classes, ?DataProtectionConfiguration $dataProtection = null): void
+    private function bootstrapWith(array $classes): void
     {
         EcotoneLite::bootstrapFlowTesting(
             $classes,
             [],
-            [$dataProtection ?? DataProtectionConfiguration::create('primary', Key::createNewRandomKey())->withSubjectKeys(inMemory: true)],
+            [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

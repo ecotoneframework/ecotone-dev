@@ -27,6 +27,7 @@ use Ecotone\Api\DataProtection\DataSubjects;
 use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\DataProtection\Protection\SealedValue;
+use Ecotone\Messaging\DataProtection\SubjectKeyStore;
 
 final class SubjectKeys implements DataSubjects
 {

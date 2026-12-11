@@ -78,7 +78,7 @@ final class ProtectionWithoutJmsConverterTest extends TestCase
             [TransferPatient::class],
             [$patients],
             [
-                DataProtectionConfiguration::create('primary', Key::createNewRandomKey())->withSubjectKeys(inMemory: true),
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
                 SimpleMessageChannelBuilder::create('patients', TestQueueChannel::create('patients')),
             ],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],

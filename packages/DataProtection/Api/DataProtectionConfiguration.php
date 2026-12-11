@@ -24,6 +24,9 @@ final class DataProtectionConfiguration
         public readonly ?string $defaultKey,
         public readonly ?string $keyOfEcotone1Values,
         public readonly ?string $encryptionKeysReference,
+        public readonly bool $areSubjectKeysKept = false,
+        public readonly bool $areSubjectKeysInMemory = false,
+        public readonly ?string $subjectKeysConnectionReference = null,
     ) {
     }
 
@@ -35,6 +38,11 @@ final class DataProtectionConfiguration
     public static function createWithKeysFrom(string $encryptionKeysReference): self
     {
         return new self(keys: [], defaultKey: null, keyOfEcotone1Values: null, encryptionKeysReference: $encryptionKeysReference);
+    }
+
+    public function withSubjectKeys(?string $connectionReference = null, bool $inMemory = false): self
+    {
+        return new self(...[...get_object_vars($this), 'areSubjectKeysKept' => true, 'areSubjectKeysInMemory' => $inMemory, 'subjectKeysConnectionReference' => $connectionReference]);
     }
 
     public function withKeyOfEcotone1Values(string $name): self

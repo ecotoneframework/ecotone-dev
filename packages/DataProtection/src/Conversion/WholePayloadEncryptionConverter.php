@@ -25,6 +25,7 @@ namespace Ecotone\DataProtection\Conversion;
 
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Handler\Type;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class WholePayloadEncryptionConverter extends AbstractDataProtectionConverter
 {
@@ -32,6 +33,13 @@ final class WholePayloadEncryptionConverter extends AbstractDataProtectionConver
     {
         if (! is_string($source) || $this->dataProtector->isEncrypted($source)) {
             return $source;
+        }
+        if ($this->fieldProtection->hasDataSubject($this->supportedType->toString())) {
+            throw InvalidArgumentException::create(sprintf(
+                '%s marks a #[DataSubjectId] and was serialized as %s, a format without fields, so its sensitive fields cannot be encrypted with the key of its data subject. Serialize it as JSON or XML: install ecotone/jms-converter, or register a #[Converter] for it, and send it through a channel whose media type is application/json.',
+                $this->supportedType->toString(),
+                strtok($targetMediaType->toString(), ';'),
+            ));
         }
 
         return $this->dataProtector->encrypt($source, $this->keyId);

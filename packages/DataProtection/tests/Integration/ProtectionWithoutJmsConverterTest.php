@@ -8,6 +8,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
+use Ecotone\Api\DataProtection\DataSubjectId;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -70,6 +71,25 @@ final class ProtectionWithoutJmsConverterTest extends TestCase
         self::assertSame(['patient-1'], $patients->discharged);
     }
 
+    public function test_a_data_subject_message_serialized_by_php_is_refused_as_it_has_no_fields_to_encrypt_for_the_subject(): void
+    {
+        $patients = $this->patients();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [TransferPatient::class],
+            [$patients],
+            [
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey())->withSubjectKeys(inMemory: true),
+                SimpleMessageChannelBuilder::create('patients', TestQueueChannel::create('patients')),
+            ],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $this->expectExceptionMessage(TransferPatient::class . ' marks a #[DataSubjectId] and was serialized as application/x-php-serialized, a format without fields, so its sensitive fields cannot be encrypted with the key of its data subject. Serialize it as JSON or XML: install ecotone/jms-converter, or register a #[Converter] for it, and send it through a channel whose media type is application/json.');
+
+        $ecotone->sendCommand(new TransferPatient(patientId: 'patient-1', ward: 'cardiology'));
+    }
+
     private function patients(): object
     {
         return new class () {
@@ -81,6 +101,12 @@ final class ProtectionWithoutJmsConverterTest extends TestCase
             public function admit(AdmitPatient $command): void
             {
                 $this->admitted[] = $command;
+            }
+
+            #[Asynchronous('patients')]
+            #[CommandHandler(endpointId: 'transferPatient')]
+            public function transfer(TransferPatient $command): void
+            {
             }
 
             #[Asynchronous('patients')]
@@ -107,6 +133,13 @@ final class ProtectionWithoutJmsConverterTest extends TestCase
 final class AdmitPatient
 {
     public function __construct(public string $patientId, #[Sensitive] public string $diagnosis)
+    {
+    }
+}
+
+final class TransferPatient
+{
+    public function __construct(#[DataSubjectId] public string $patientId, #[Sensitive] public ?string $ward)
     {
     }
 }

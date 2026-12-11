@@ -26,15 +26,18 @@ use Ecotone\Messaging\Handler\Type;
 final readonly class DataProtectorConfig
 {
     /**
-     * @param array<string, bool> $sensitiveFields whether the property behind each serialized field is a scalar
+     * @param array<string, array{isScalar: bool, replacement: mixed}> $sensitiveFields
      * @param array<string, array{class: class-string, isCollection: bool}> $nestedFields
+     * @param string[] $fieldsWithoutValueOnceForgotten
      */
     public function __construct(
         public Type $supportedType,
         public ?string $encryptionKey,
         public bool $isWholeClassSensitive,
+        public ?string $subjectField,
         public array $sensitiveFields,
         public array $nestedFields,
+        public array $fieldsWithoutValueOnceForgotten,
     ) {
     }
 }

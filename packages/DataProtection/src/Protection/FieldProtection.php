@@ -23,61 +23,91 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Protection;
 
+use Ecotone\Messaging\Support\InvalidArgumentException;
+
 final class FieldProtection
 {
     /**
-     * @param array<class-string, array{keyId: ?string, keyIdOfEcotone1Values: ?string, sensitive: array<string, bool>, nested: array<string, array{class: class-string, isCollection: bool}>}> $protectedTypes
+     * @param array<class-string, array{keyId: ?string, keyIdOfEcotone1Values: ?string, subjectField: ?string, sensitive: array<string, array{isScalar: bool, replacement: mixed}>, nested: array<string, array{class: class-string, isCollection: bool}>}> $protectedTypes
      */
     public function __construct(private DataProtector $dataProtector, private array $protectedTypes)
     {
     }
 
-    public function encrypt(array $data, string $type): array
+    public function hasDataSubject(string $type): bool
+    {
+        return $this->protectedTypes[$type]['subjectField'] !== null;
+    }
+
+    public function encrypt(array $data, string $type, ?string $subjectIdOfParent = null): array
     {
         $protectedType = $this->protectedTypes[$type];
-        foreach ($protectedType['sensitive'] as $field => $isScalar) {
+        $subjectId = $protectedType['subjectField'] === null ? $subjectIdOfParent : $this->subjectIdIn($data, $protectedType['subjectField'], $type);
+        foreach ($protectedType['sensitive'] as $field => $sensitive) {
             if (! isset($data[$field]) || $this->dataProtector->isEncrypted($data[$field])) {
                 continue;
             }
 
-            $data[$field] = $this->dataProtector->encrypt(json_encode($data[$field], JSON_THROW_ON_ERROR), $protectedType['keyId']);
+            $plaintext = json_encode($data[$field], JSON_THROW_ON_ERROR);
+            $data[$field] = $subjectId === null
+                ? $this->dataProtector->encrypt($plaintext, $protectedType['keyId'])
+                : $this->dataProtector->encryptForSubject($plaintext, $subjectId);
         }
 
-        return $this->withNested($data, $protectedType['nested'], $this->encrypt(...));
+        foreach ($protectedType['nested'] as $field => $nested) {
+            if (! isset($data[$field]) || ! is_array($data[$field])) {
+                continue;
+            }
+
+            $data[$field] = $nested['isCollection']
+                ? array_map(fn (mixed $element): mixed => is_array($element) ? $this->encrypt($element, $nested['class'], $subjectId) : $element, $data[$field])
+                : $this->encrypt($data[$field], $nested['class'], $subjectId);
+        }
+
+        return $data;
     }
 
     public function decrypt(array $data, string $type): array
     {
         $protectedType = $this->protectedTypes[$type];
-        foreach ($protectedType['sensitive'] as $field => $isScalar) {
+        foreach ($protectedType['sensitive'] as $field => $sensitive) {
             if (! isset($data[$field]) || ! $this->dataProtector->isEncrypted($data[$field])) {
                 continue;
             }
 
-            $isStoredAsIs = $isScalar && $this->dataProtector->isEncryptedByEcotone1($data[$field]);
-            $decrypted = $this->dataProtector->decrypt($data[$field], $protectedType['keyIdOfEcotone1Values']);
-            $data[$field] = $isStoredAsIs ? $decrypted : json_decode($decrypted, true, 512, JSON_THROW_ON_ERROR);
+            $isStoredAsIs = $sensitive['isScalar'] && $this->dataProtector->isEncryptedByEcotone1($data[$field]);
+            $decrypted = $this->dataProtector->decryptUnlessForgotten($data[$field], $protectedType['keyIdOfEcotone1Values']);
+            $data[$field] = match (true) {
+                $decrypted === null => $sensitive['replacement'],
+                $isStoredAsIs => $decrypted,
+                default => json_decode($decrypted, true, 512, JSON_THROW_ON_ERROR),
+            };
         }
 
-        return $this->withNested($data, $protectedType['nested'], $this->decrypt(...));
-    }
-
-    /**
-     * @param array<string, array{class: class-string, isCollection: bool}> $nested
-     * @param callable(array, string): array $protect
-     */
-    private function withNested(array $data, array $nested, callable $protect): array
-    {
-        foreach ($nested as $field => $nestedType) {
+        foreach ($protectedType['nested'] as $field => $nested) {
             if (! isset($data[$field]) || ! is_array($data[$field])) {
                 continue;
             }
 
-            $data[$field] = $nestedType['isCollection']
-                ? array_map(static fn (mixed $element): mixed => is_array($element) ? $protect($element, $nestedType['class']) : $element, $data[$field])
-                : $protect($data[$field], $nestedType['class']);
+            $data[$field] = $nested['isCollection']
+                ? array_map(fn (mixed $element): mixed => is_array($element) ? $this->decrypt($element, $nested['class']) : $element, $data[$field])
+                : $this->decrypt($data[$field], $nested['class']);
         }
 
         return $data;
+    }
+
+    private function subjectIdIn(array $data, string $subjectField, string $type): string
+    {
+        if (! isset($data[$subjectField]) || ! is_scalar($data[$subjectField]) || (string) $data[$subjectField] === '') {
+            throw InvalidArgumentException::create(sprintf(
+                '%s was serialized without a value in `%s`, the field of its #[DataSubjectId], so there is no data subject whose key could encrypt its sensitive fields. Give every %s a data subject id that serializes to a string or a number.',
+                $type,
+                $subjectField,
+                $type,
+            ));
+        }
+
+        return (string) $data[$subjectField];
     }
 }

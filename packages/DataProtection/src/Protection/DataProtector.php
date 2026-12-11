@@ -25,13 +25,17 @@ namespace Ecotone\DataProtection\Protection;
 
 use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\DataProtection\Encryption\Crypto;
+use Ecotone\DataProtection\Subject\SubjectKeys;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class DataProtector
 {
     private const ECOTONE_1_VERSION_HEADER = 'def50200';
     private const ECOTONE_1_MINIMUM_LENGTH = 168;
 
-    public function __construct(private EncryptionKeys $keys)
+    private const SUBJECT_KEY_ID_PREFIX = 'subject:';
+
+    public function __construct(private EncryptionKeys $keys, private SubjectKeys $subjectKeys)
     {
     }
 
@@ -55,10 +59,29 @@ final class DataProtector
         return SealedValue::seal($plaintext, $keyId, $this->keys->key($keyId));
     }
 
+    public function encryptForSubject(string $plaintext, string $subjectId): string
+    {
+        return SealedValue::seal($plaintext, self::SUBJECT_KEY_ID_PREFIX . $subjectId, $this->subjectKeys->issueKeyOf($subjectId));
+    }
+
     public function decrypt(string $value, ?string $keyIdOfEcotone1Values): string
     {
+        return $this->decryptUnlessForgotten($value, $keyIdOfEcotone1Values)
+            ?? throw InvalidArgumentException::create(sprintf(
+                'A value was encrypted for the data subject `%s`, who was forgotten since, so it cannot be read. Only fields marked #[Sensitive] have a replacement to read in its place.',
+                substr(SealedValue::keyIdOf($value), strlen(self::SUBJECT_KEY_ID_PREFIX)),
+            ));
+    }
+
+    public function decryptUnlessForgotten(string $value, ?string $keyIdOfEcotone1Values): ?string
+    {
         if (SealedValue::isSealed($value)) {
-            return SealedValue::open($value, $this->keys->key(SealedValue::keyIdOf($value)));
+            $keyId = SealedValue::keyIdOf($value);
+            $key = str_starts_with($keyId, self::SUBJECT_KEY_ID_PREFIX)
+                ? $this->subjectKeys->keyOf(substr($keyId, strlen(self::SUBJECT_KEY_ID_PREFIX)))
+                : $this->keys->key($keyId);
+
+            return $key === null ? null : SealedValue::open($value, $key);
         }
         if ($this->isEncryptedByEcotone1($value)) {
             return Crypto::decrypt($value, $this->keys->key($keyIdOfEcotone1Values ?? $this->keys->defaultKeyId()));

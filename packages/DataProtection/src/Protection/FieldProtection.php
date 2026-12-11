@@ -26,7 +26,7 @@ namespace Ecotone\DataProtection\Protection;
 final class FieldProtection
 {
     /**
-     * @param array<class-string, array{keyId: string, keyIdOfEcotone1Values: string, sensitive: array<string, bool>, nested: array<string, array{class: class-string, isCollection: bool}>}> $protectedTypes
+     * @param array<class-string, array{keyId: ?string, keyIdOfEcotone1Values: ?string, sensitive: array<string, bool>, nested: array<string, array{class: class-string, isCollection: bool}>}> $protectedTypes
      */
     public function __construct(private DataProtector $dataProtector, private array $protectedTypes)
     {

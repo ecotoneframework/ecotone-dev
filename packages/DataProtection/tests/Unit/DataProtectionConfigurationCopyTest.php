@@ -23,7 +23,7 @@ final class DataProtectionConfigurationCopyTest extends TestCase
 
         $copy = $original->withKey('secondary', $secondaryKey);
 
-        self::assertSame(['keys', 'defaultKey'], array_keys($fieldsBefore));
+        self::assertSame(['keys', 'defaultKey', 'keyOfEcotone1Values', 'encryptionKeysReference'], array_keys($fieldsBefore));
         self::assertSame($fieldsBefore, get_object_vars($original));
         self::assertSame(['primary' => $primaryKey, 'secondary' => $secondaryKey], $copy->keys);
         self::assertSame('primary', $copy->defaultKey);

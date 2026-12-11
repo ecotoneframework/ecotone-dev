@@ -23,10 +23,11 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Protection;
 
+use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Messaging\Config\ConfigurationException;
 
-final class ConfiguredEncryptionKeys
+final class ConfiguredEncryptionKeys implements EncryptionKeys
 {
     /**
      * @param array<string, string> $keys

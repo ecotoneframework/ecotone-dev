@@ -32,7 +32,7 @@ class OutboundEncryptionChannelInterceptor extends AbstractChannelInterceptor
 {
     public function __construct(
         private DataProtector $dataProtector,
-        private string $keyId,
+        private ?string $keyId,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
         private MessageBuilder $messageBuilder,

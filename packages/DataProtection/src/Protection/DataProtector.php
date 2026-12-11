@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Protection;
 
+use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\DataProtection\Encryption\Crypto;
 
 final class DataProtector
@@ -30,7 +31,7 @@ final class DataProtector
     private const ECOTONE_1_VERSION_HEADER = 'def50200';
     private const ECOTONE_1_MINIMUM_LENGTH = 168;
 
-    public function __construct(private ConfiguredEncryptionKeys $keys)
+    public function __construct(private EncryptionKeys $keys)
     {
     }
 
@@ -47,18 +48,20 @@ final class DataProtector
             && ctype_xdigit($value);
     }
 
-    public function encrypt(string $plaintext, string $keyId): string
+    public function encrypt(string $plaintext, ?string $keyId): string
     {
+        $keyId ??= $this->keys->defaultKeyId();
+
         return SealedValue::seal($plaintext, $keyId, $this->keys->key($keyId));
     }
 
-    public function decrypt(string $value, string $keyIdOfEcotone1Values): string
+    public function decrypt(string $value, ?string $keyIdOfEcotone1Values): string
     {
         if (SealedValue::isSealed($value)) {
             return SealedValue::open($value, $this->keys->key(SealedValue::keyIdOf($value)));
         }
         if ($this->isEncryptedByEcotone1($value)) {
-            return Crypto::decrypt($value, $this->keys->key($keyIdOfEcotone1Values));
+            return Crypto::decrypt($value, $this->keys->key($keyIdOfEcotone1Values ?? $this->keys->defaultKeyId()));
         }
 
         return $value;

@@ -33,7 +33,7 @@ readonly class OutboundDecryptionChannelBuilder implements ChannelInterceptorBui
 {
     public function __construct(
         private string $relatedChannel,
-        private string $keyId,
+        private ?string $keyId,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
         private bool $isEncryptionRequired,

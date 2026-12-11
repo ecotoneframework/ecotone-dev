@@ -98,14 +98,19 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $dataProtectionConfiguration = ExtensionObjectResolver::resolveUnique(DataProtectionConfiguration::class, $extensionObjects, new stdClass());
         $channelProtectionConfigurations = ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects);
 
+        if ($dataProtectionConfiguration->encryptionKeysReference === null) {
+            $messagingConfiguration->registerServiceDefinition(
+                ConfiguredEncryptionKeys::class,
+                new Definition(ConfiguredEncryptionKeys::class, [
+                    array_map(static fn (Key $key): string => $key->saveToAsciiSafeString(), $dataProtectionConfiguration->keys),
+                    $dataProtectionConfiguration->defaultKey,
+                ])
+            );
+        }
         $messagingConfiguration->registerServiceDefinition(
-            ConfiguredEncryptionKeys::class,
-            new Definition(ConfiguredEncryptionKeys::class, [
-                array_map(static fn (Key $key): string => $key->saveToAsciiSafeString(), $dataProtectionConfiguration->keys),
-                $dataProtectionConfiguration->defaultKey,
-            ])
+            DataProtector::class,
+            new Definition(DataProtector::class, [Reference::to($dataProtectionConfiguration->encryptionKeysReference ?? ConfiguredEncryptionKeys::class)])
         );
-        $messagingConfiguration->registerServiceDefinition(DataProtector::class, new Definition(DataProtector::class, [Reference::to(ConfiguredEncryptionKeys::class)]));
 
         $channelEncryption = $channelDecryption = [];
         foreach ($channelProtectionConfigurations as $channelProtectionConfiguration) {
@@ -135,7 +140,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $encryptionConverters = [JsonEncryptionConverter::class, JsonDecryptionConverter::class, XPhpEncryptionConverter::class, XPhpDecryptionConverter::class, XMLEncryptionConverter::class, XMLDecryptionConverter::class, WholePayloadEncryptionConverter::class, WholePayloadDecryptionConverter::class];
         foreach ($this->dataProtectorConfigs as $class => $protectorConfig) {
             $keyId = $dataProtectionConfiguration->keyNamed($protectorConfig->encryptionKey, sprintf('#[WithEncryptionKey] on %s', $class));
-            $keyIdOfEcotone1Values = $protectorConfig->encryptionKey === null ? $dataProtectionConfiguration->keyOfEcotone1Values : $protectorConfig->encryptionKey;
+            $keyIdOfEcotone1Values = $protectorConfig->encryptionKey ?? $dataProtectionConfiguration->keyOfEcotone1Values;
             $protectedTypes[$class] = [
                 'keyId' => $keyId,
                 'keyIdOfEcotone1Values' => $keyIdOfEcotone1Values,
@@ -194,11 +199,15 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             package: ModulePackageList::DATA_PROTECTION_PACKAGE,
             name: 'Data protection',
             enabled: $dataProtection !== null,
-            settings: $dataProtection === null ? [] : ['Keys' => implode(', ', array_keys($dataProtection->keys)), 'Default key' => $dataProtection->defaultKey],
+            settings: match (true) {
+                $dataProtection === null => [],
+                $dataProtection->encryptionKeysReference !== null => ['Keys from' => $dataProtection->encryptionKeysReference],
+                default => ['Keys' => implode(', ', array_keys($dataProtection->keys)), 'Default key' => $dataProtection->defaultKey],
+            },
             handlers: $protected,
             hint: $dataProtection === null
                 ? 'No DataProtectionConfiguration is registered, so messages are sent through channels unencrypted, also those of classes marked #[Sensitive].'
-                : sprintf('The payloads and headers listed here, of protected channels and of classes marked #[Sensitive], are encrypted with key %s (unless they name another) before they leave the service, and decrypted when they are consumed, so the broker and the database only ever store them encrypted.', $dataProtection->defaultKey),
+                : sprintf('The payloads and headers listed here, of protected channels and of classes marked #[Sensitive], are encrypted with %s (unless they name another key) before they leave the service, and decrypted when they are consumed, so the broker and the database only ever store them encrypted.', $dataProtection->encryptionKeysReference !== null ? 'the default key of ' . $dataProtection->encryptionKeysReference : 'key ' . $dataProtection->defaultKey),
             configuration: "DataProtectionConfiguration::create('primary', Key::createNewRandomKey()) and ChannelProtectionConfiguration::create('orders')",
         )];
     }

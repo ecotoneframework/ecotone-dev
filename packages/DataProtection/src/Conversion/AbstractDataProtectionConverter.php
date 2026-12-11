@@ -33,8 +33,8 @@ abstract class AbstractDataProtectionConverter implements Converter
         protected Type $supportedType,
         protected FieldProtection $fieldProtection,
         protected DataProtector $dataProtector,
-        protected string $keyId,
-        protected string $keyIdOfEcotone1Values,
+        protected ?string $keyId,
+        protected ?string $keyIdOfEcotone1Values,
     ) {
     }
 }

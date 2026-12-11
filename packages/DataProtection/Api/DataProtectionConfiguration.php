@@ -16,13 +16,25 @@ final class DataProtectionConfiguration
     /**
      * @param array<string, Key> $keys
      */
-    private function __construct(public readonly array $keys, public readonly string $defaultKey, public readonly string $keyOfEcotone1Values)
-    {
+    /**
+     * @param array<string, Key> $keys
+     */
+    private function __construct(
+        public readonly array $keys,
+        public readonly ?string $defaultKey,
+        public readonly ?string $keyOfEcotone1Values,
+        public readonly ?string $encryptionKeysReference,
+    ) {
     }
 
     public static function create(string $name, Key $key): self
     {
-        return new self(keys: [$name => $key], defaultKey: $name, keyOfEcotone1Values: $name);
+        return new self(keys: [$name => $key], defaultKey: $name, keyOfEcotone1Values: $name, encryptionKeysReference: null);
+    }
+
+    public static function createWithKeysFrom(string $encryptionKeysReference): self
+    {
+        return new self(keys: [], defaultKey: null, keyOfEcotone1Values: null, encryptionKeysReference: $encryptionKeysReference);
     }
 
     public function withKeyOfEcotone1Values(string $name): self
@@ -32,15 +44,23 @@ final class DataProtectionConfiguration
 
     public function withKey(string $name, Key $key, bool $asDefault = false): self
     {
+        if ($this->encryptionKeysReference !== null) {
+            throw ConfigurationException::create(sprintf(
+                'DataProtectionConfiguration::withKey(\'%s\', ...) was called on a configuration that takes its keys from the service `%s`. Return the key `%s` from that service\'s key() method, or configure every key here with DataProtectionConfiguration::create().',
+                $name,
+                $this->encryptionKeysReference,
+                $name,
+            ));
+        }
         Assert::keyNotExists($this->keys, $name, sprintf('Encryption key name `%s` already exists', $name));
 
         return new self(...[...get_object_vars($this), 'keys' => array_replace($this->keys, [$name => $key]), 'defaultKey' => $asDefault ? $name : $this->defaultKey]);
     }
 
-    public function keyNamed(?string $name, string $namedBy): string
+    public function keyNamed(?string $name, string $namedBy): ?string
     {
-        if ($name === null) {
-            return $this->defaultKey;
+        if ($name === null || $this->encryptionKeysReference !== null) {
+            return $name;
         }
         if (! array_key_exists($name, $this->keys)) {
             throw ConfigurationException::create(sprintf(

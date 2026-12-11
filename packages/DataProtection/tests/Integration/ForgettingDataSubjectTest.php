@@ -12,6 +12,7 @@ use Ecotone\Api\DataProtection\DataSubjects;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
@@ -19,7 +20,6 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
-use Test\Ecotone\DataProtection\TestQueueChannel;
 
 /**
  * licence Apache-2.0
@@ -30,23 +30,23 @@ final class ForgettingDataSubjectTest extends TestCase
     public function test_the_sensitive_fields_of_a_data_subject_are_encrypted_and_the_subject_id_stays_readable(): void
     {
         $customers = $this->customers();
-        $ecotone = $this->bootstrap($customers, $channel = TestQueueChannel::create('customers'));
+        $ecotone = $this->bootstrap($customers, $channel = $this->channel());
 
         $ecotone->sendCommand($sent = $this->registerCustomer('customer-7', 'anna@example.com'));
-        $onTheChannel = json_decode($channel->getLastSentMessage()->getPayload(), true);
         $ecotone->run('customers', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+        $seenWithoutKeys = $this->payloadsSeenWithoutKeysOn($channel);
 
-        self::assertSame('customer-7', $onTheChannel['customerId']);
-        self::assertSame('PL', $onTheChannel['country']);
-        self::assertStringNotContainsString('anna@example.com', $channel->getLastSentMessage()->getPayload());
-        self::assertStringNotContainsString('Baker Street', $channel->getLastSentMessage()->getPayload());
         self::assertEquals([$sent], $customers->registered);
+        self::assertSame('customer-7', json_decode($seenWithoutKeys[0], true)['customerId']);
+        self::assertSame('PL', json_decode($seenWithoutKeys[0], true)['country']);
+        self::assertSame([], preg_grep('/anna@example.com|600 100 200|Baker Street/', $seenWithoutKeys));
     }
 
     public function test_after_a_data_subject_is_forgotten_their_stored_fields_read_as_the_replacement_and_other_subjects_are_untouched(): void
     {
         $customers = $this->customers();
-        $ecotone = $this->bootstrap($customers, TestQueueChannel::create('customers'));
+        $ecotone = $this->bootstrap($customers, $this->channel());
 
         $ecotone->sendCommand($this->registerCustomer('customer-7', 'anna@example.com'));
         $ecotone->sendCommand($other = $this->registerCustomer('customer-8', 'ben@example.com'));
@@ -65,14 +65,15 @@ final class ForgettingDataSubjectTest extends TestCase
     public function test_what_is_recorded_for_an_already_forgotten_data_subject_stays_unreadable(): void
     {
         $customers = $this->customers();
-        $ecotone = $this->bootstrap($customers, $channel = TestQueueChannel::create('customers'));
+        $ecotone = $this->bootstrap($customers, $channel = $this->channel());
 
         $ecotone->getGateway(DataSubjects::class)->forget('customer-7');
         $ecotone->sendCommand($this->registerCustomer('customer-7', 'anna@example.com'));
         $ecotone->run('customers', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($this->registerCustomer('customer-7', 'anna@example.com'));
 
-        self::assertStringNotContainsString('anna@example.com', $channel->getLastSentMessage()->getPayload());
         self::assertSame('forgotten@example.com', $customers->registered[0]->email);
+        self::assertSame([], preg_grep('/anna@example.com/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
     public function test_a_data_subject_class_is_refused_outside_flow_testing_when_subject_keys_would_be_kept_in_memory(): void
@@ -116,6 +117,32 @@ final class ForgettingDataSubjectTest extends TestCase
         $this->bootstrapWith([NoReplacement::class]);
     }
 
+    private function channel(): SimpleMessageChannelBuilder
+    {
+        return SimpleMessageChannelBuilder::createQueueChannel('customers', conversionMediaType: MediaType::APPLICATION_JSON);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
+    {
+        $applicationWithoutKeys = new class () {
+            public array $payloads = [];
+
+            #[Asynchronous('customers')]
+            #[CommandHandler('seen.registerCustomer', endpointId: 'registerCustomer')]
+            public function seeRegisterCustomer(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+        };
+        EcotoneLite::bootstrapFlowTesting([], [$applicationWithoutKeys], [$channel], enabledModules: [])
+            ->run('customers', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        return $applicationWithoutKeys->payloads;
+    }
+
     private function registerCustomer(string $customerId, string $email): RegisterCustomer
     {
         return new RegisterCustomer(customerId: $customerId, email: $email, phone: '+48 600 100 200', country: 'PL', homeAddress: new HomeAddress(street: 'Baker Street 221b', city: 'London'));
@@ -135,14 +162,14 @@ final class ForgettingDataSubjectTest extends TestCase
         };
     }
 
-    private function bootstrap(object $customers, TestQueueChannel $channel): FlowTestSupport
+    private function bootstrap(object $customers, SimpleMessageChannelBuilder $channel): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             [RegisterCustomer::class, HomeAddress::class],
             [$customers],
             [
                 DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
-                SimpleMessageChannelBuilder::create('customers', $channel),
+                $channel,
                 JMSConverterConfiguration::createWithDefaults(),
             ],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],

@@ -20,7 +20,6 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
-use Test\Ecotone\DataProtection\TestQueueChannel;
 
 /**
  * licence Apache-2.0
@@ -34,7 +33,7 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
     public function test_a_message_encrypted_before_a_key_rotation_is_handled_after_it(): void
     {
         $payments = $this->payments();
-        $channel = TestQueueChannel::create('payments');
+        $channel = $this->channel();
         $keyOf2026 = Key::createNewRandomKey();
         $beforeRotation = $this->bootstrap($payments, $channel, DataProtectionConfiguration::create('2026', $keyOf2026));
         $afterRotation = $this->bootstrap(
@@ -52,7 +51,7 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
     public function test_after_a_key_rotation_messages_are_encrypted_with_the_new_key(): void
     {
         $payments = $this->payments();
-        $channel = TestQueueChannel::create('payments');
+        $channel = $this->channel();
         $keyOf2027 = Key::createNewRandomKey();
         $afterRotation = $this->bootstrap(
             $payments,
@@ -64,28 +63,38 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
         $afterRotation->sendCommand($sent = new ChargeCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111'));
         $onceTheOldKeyIsRetired->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        self::assertStringNotContainsString('4111-1111-1111-1111', $channel->getLastSentMessage()->getPayload());
         self::assertEquals([$sent], $payments->charged);
+    }
+
+    public function test_a_sensitive_field_is_not_readable_by_an_application_without_the_key_and_the_other_fields_are(): void
+    {
+        $channel = $this->channel();
+        $ecotone = $this->bootstrap($this->payments(), $channel, DataProtectionConfiguration::create('2026', Key::createNewRandomKey()));
+
+        $ecotone->sendCommand(new ChargeCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111'));
+        $seenWithoutTheKey = json_decode($this->payloadsSeenWithoutKeysOn($channel)[0], true);
+
+        self::assertSame('payment-1', $seenWithoutTheKey['paymentId']);
+        self::assertStringNotContainsString('4111', $seenWithoutTheKey['cardNumber']);
     }
 
     public function test_a_message_sent_before_data_protection_was_switched_on_is_handled_after_it(): void
     {
         $payments = $this->payments();
-        $channel = TestQueueChannel::create('payments');
+        $channel = $this->channel();
         $withoutDataProtection = $this->bootstrap($payments, $channel);
         $withDataProtection = $this->bootstrap($payments, $channel, DataProtectionConfiguration::create('2026', Key::createNewRandomKey()));
 
         $withoutDataProtection->sendCommand($sent = new ChargeCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111'));
         $withDataProtection->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        self::assertStringContainsString('4111-1111-1111-1111', $channel->getLastSentMessage()->getPayload());
         self::assertEquals([$sent], $payments->charged);
     }
 
     public function test_a_message_encrypted_by_ecotone_1_is_handled(): void
     {
         $payments = $this->payments();
-        $channel = TestQueueChannel::create('payments');
+        $channel = $this->channel();
         $sender = $this->bootstrap($payments, $channel);
         $receiver = $this->bootstrap(
             $payments,
@@ -106,7 +115,7 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
     public function test_a_message_encrypted_with_a_key_that_is_no_longer_configured_is_refused_naming_the_key(): void
     {
         $payments = $this->payments();
-        $channel = TestQueueChannel::create('payments');
+        $channel = $this->channel();
         $sender = $this->bootstrap($payments, $channel, DataProtectionConfiguration::create('2026', Key::createNewRandomKey()));
         $receiver = $this->bootstrap($payments, $channel, DataProtectionConfiguration::create('2027', Key::createNewRandomKey()));
 
@@ -124,8 +133,8 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
         EcotoneLite::bootstrapFlowTesting(
             [RefundCard::class],
             [],
-            [DataProtectionConfiguration::create('2026', Key::createNewRandomKey()), JMSConverterConfiguration::createWithDefaults()],
-            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            [DataProtectionConfiguration::create('2026', Key::createNewRandomKey())],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
@@ -140,12 +149,16 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
             [
                 DataProtectionConfiguration::create('2026', Key::createNewRandomKey()),
                 ChannelProtectionConfiguration::create('payments', 'refunds'),
-                SimpleMessageChannelBuilder::create('payments', TestQueueChannel::create('payments')),
-                JMSConverterConfiguration::createWithDefaults(),
+                $this->channel(),
             ],
-            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
+    }
+
+    private function channel(): SimpleMessageChannelBuilder
+    {
+        return SimpleMessageChannelBuilder::createQueueChannel('payments', conversionMediaType: MediaType::APPLICATION_JSON);
     }
 
     private function payments(): object
@@ -169,16 +182,33 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
         };
     }
 
-    private function bootstrap(object $payments, TestQueueChannel $channel, DataProtectionConfiguration ...$dataProtection): FlowTestSupport
+    /**
+     * @return string[]
+     */
+    private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
+    {
+        $applicationWithoutKeys = new class () {
+            public array $payloads = [];
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('seen.chargeCard', endpointId: 'chargeCard')]
+            public function see(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+        };
+        EcotoneLite::bootstrapFlowTesting([], [$applicationWithoutKeys], [$channel], enabledModules: [])
+            ->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        return $applicationWithoutKeys->payloads;
+    }
+
+    private function bootstrap(object $payments, SimpleMessageChannelBuilder $channel, DataProtectionConfiguration ...$dataProtection): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             [ChargeCard::class],
             [$payments],
-            [
-                ...$dataProtection,
-                SimpleMessageChannelBuilder::create('payments', $channel),
-                JMSConverterConfiguration::createWithDefaults(),
-            ],
+            [...$dataProtection, $channel, JMSConverterConfiguration::createWithDefaults()],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

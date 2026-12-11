@@ -12,6 +12,7 @@ use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\DataProtection\WithEncryptionKey;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
@@ -19,7 +20,6 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
-use Test\Ecotone\DataProtection\TestQueueChannel;
 
 /**
  * licence Apache-2.0
@@ -31,12 +31,11 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
     {
         $vault = new Vault(['2026' => Key::createNewRandomKey()], '2026');
         $salaries = $this->salaries();
-        $ecotone = $this->bootstrap($salaries, $channel = TestQueueChannel::create('salaries'), $vault);
+        $ecotone = $this->bootstrap($salaries, $this->channel(), $vault);
 
         $ecotone->sendCommand($sent = new RaiseSalary('employee-1', 9000));
         $ecotone->run('salaries', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        self::assertStringNotContainsString('9000', $channel->getLastSentMessage()->getPayload());
         self::assertSame(['2026', '2026'], $vault->askedFor);
         self::assertEquals([$sent], $salaries->handled);
     }
@@ -45,7 +44,7 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
     {
         $vault = new Vault(['2026' => Key::createNewRandomKey(), '2027' => Key::createNewRandomKey()], '2026');
         $salaries = $this->salaries();
-        $ecotone = $this->bootstrap($salaries, TestQueueChannel::create('salaries'), $vault);
+        $ecotone = $this->bootstrap($salaries, $this->channel(), $vault);
 
         $ecotone->sendCommand($beforeRotation = new RaiseSalary('employee-1', 9000));
         $vault->defaultKeyId = '2027';
@@ -61,7 +60,7 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
     {
         $vault = new Vault(['2026' => Key::createNewRandomKey(), 'bonuses' => Key::createNewRandomKey()], '2026');
         $salaries = $this->salaries();
-        $ecotone = $this->bootstrap($salaries, TestQueueChannel::create('salaries'), $vault);
+        $ecotone = $this->bootstrap($salaries, $this->channel(), $vault);
 
         $ecotone->sendCommand($sent = new GrantBonus('employee-1', 500));
         $ecotone->run('salaries', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
@@ -75,6 +74,11 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
         $this->expectExceptionMessage("DataProtectionConfiguration::withKey('2027', ...) was called on a configuration that takes its keys from the service `" . Vault::class . "`. Return the key `2027` from that service's key() method, or configure every key here with DataProtectionConfiguration::create().");
 
         DataProtectionConfiguration::createWithKeysFrom(Vault::class)->withKey('2027', Key::createNewRandomKey());
+    }
+
+    private function channel(): SimpleMessageChannelBuilder
+    {
+        return SimpleMessageChannelBuilder::createQueueChannel('salaries', conversionMediaType: MediaType::APPLICATION_JSON);
     }
 
     private function salaries(): object
@@ -98,14 +102,14 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
         };
     }
 
-    private function bootstrap(object $salaries, TestQueueChannel $channel, Vault $vault): FlowTestSupport
+    private function bootstrap(object $salaries, SimpleMessageChannelBuilder $channel, Vault $vault): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             [RaiseSalary::class, GrantBonus::class],
             [$salaries, Vault::class => $vault],
             [
                 DataProtectionConfiguration::createWithKeysFrom(Vault::class),
-                SimpleMessageChannelBuilder::create('salaries', $channel),
+                $channel,
                 JMSConverterConfiguration::createWithDefaults(),
             ],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],

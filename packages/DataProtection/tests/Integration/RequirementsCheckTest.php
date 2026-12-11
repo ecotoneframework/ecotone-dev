@@ -8,17 +8,17 @@ use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
-use Ecotone\Messaging\Support\LicensingException;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * licence Apache-2.0
  * @internal
  */
-class RequirementsCheckTest extends TestCase
+final class RequirementsCheckTest extends TestCase
 {
-    public function test_without_license_module_throws_an_exception(): void
+    public function test_data_protection_is_refused_without_an_enterprise_licence(): void
     {
-        $this->expectException(LicensingException::class);
+        $this->expectExceptionMessage('Data Protection module is available only with Ecotone Enterprise Licence. See https://docs.ecotone.tech/enterprise for details.');
 
         EcotoneLite::bootstrapFlowTesting(extensionObjects: [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())], enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE]);
     }

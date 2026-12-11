@@ -10,6 +10,7 @@ use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
@@ -17,7 +18,6 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
-use Test\Ecotone\DataProtection\TestQueueChannel;
 
 /**
  * licence Apache-2.0
@@ -28,7 +28,7 @@ final class NestedAndCombinedSensitiveMarkersTest extends TestCase
     public function test_the_sensitive_fields_of_a_nested_object_are_encrypted_and_its_other_fields_stay_readable(): void
     {
         $orders = $this->orders();
-        $channel = TestQueueChannel::create('orders');
+        $channel = $this->channel();
         $ecotone = $this->bootstrap($orders, $channel);
 
         $ecotone->sendCommand($sent = new PlaceOrder(
@@ -39,30 +39,61 @@ final class NestedAndCombinedSensitiveMarkersTest extends TestCase
             deliveryAddress: null,
         ));
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+        $seenWithoutKeys = $this->payloadsSeenWithoutKeysOn($channel);
 
-        $onTheChannel = $channel->getLastSentMessage()->getPayload();
-        self::assertStringNotContainsString('4111-1111-1111-1111', $onTheChannel);
-        self::assertStringNotContainsString('Baker Street', $onTheChannel);
-        self::assertStringNotContainsString('Montague Street', $onTheChannel);
-        self::assertStringNotContainsString('Rue de Rivoli', $onTheChannel);
-        self::assertSame('order-1', json_decode($onTheChannel, true)['orderId']);
-        self::assertSame('GB', json_decode($onTheChannel, true)['billingAddress']['country']);
-        self::assertSame(['GB', 'FR'], array_column(json_decode($onTheChannel, true)['previousAddresses'], 'country'));
+        self::assertSame([], preg_grep('/4111-1111-1111-1111|Baker Street|Montague Street|Rue de Rivoli/', $seenWithoutKeys));
+        self::assertSame('order-1', json_decode($seenWithoutKeys[0], true)['orderId']);
+        self::assertSame('GB', json_decode($seenWithoutKeys[0], true)['billingAddress']['country']);
+        self::assertSame(['GB', 'FR'], array_column(json_decode($seenWithoutKeys[0], true)['previousAddresses'], 'country'));
         self::assertEquals([$sent], $orders->handled);
     }
 
     public function test_a_class_marked_sensitive_as_a_whole_may_also_mark_its_properties(): void
     {
         $orders = $this->orders();
-        $channel = TestQueueChannel::create('orders');
+        $channel = $this->channel();
         $ecotone = $this->bootstrap($orders, $channel);
 
         $ecotone->sendCommand($sent = new RegisterCard(holder: 'Sherlock Holmes', cardNumber: '4111-1111-1111-1111'));
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
 
-        self::assertStringNotContainsString('Sherlock Holmes', $channel->getLastSentMessage()->getPayload());
-        self::assertStringNotContainsString('4111-1111-1111-1111', $channel->getLastSentMessage()->getPayload());
         self::assertEquals([$sent], $orders->handled);
+        self::assertSame([], preg_grep('/Sherlock Holmes|4111-1111-1111-1111/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    private function channel(): SimpleMessageChannelBuilder
+    {
+        return SimpleMessageChannelBuilder::createQueueChannel('orders', conversionMediaType: MediaType::APPLICATION_JSON);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
+    {
+        $applicationWithoutKeys = new class () {
+            public array $payloads = [];
+
+            #[Asynchronous('orders')]
+            #[CommandHandler('seen.placeOrder', endpointId: 'placeOrder')]
+            public function seePlaceOrder(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+
+            #[Asynchronous('orders')]
+            #[CommandHandler('seen.registerCard', endpointId: 'registerCard')]
+            public function seeRegisterCard(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+        };
+        EcotoneLite::bootstrapFlowTesting([], [$applicationWithoutKeys], [$channel], enabledModules: [])
+            ->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        return $applicationWithoutKeys->payloads;
     }
 
     private function orders(): object
@@ -86,14 +117,14 @@ final class NestedAndCombinedSensitiveMarkersTest extends TestCase
         };
     }
 
-    private function bootstrap(object $orders, TestQueueChannel $channel): FlowTestSupport
+    private function bootstrap(object $orders, SimpleMessageChannelBuilder $channel): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             [PlaceOrder::class, Address::class, RegisterCard::class],
             [$orders],
             [
                 DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
-                SimpleMessageChannelBuilder::create('orders', $channel),
+                $channel,
                 JMSConverterConfiguration::createWithDefaults(),
             ],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],

@@ -122,6 +122,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 keyId: $keyId,
                 isPayloadSensitive: $channelProtectionConfiguration->isPayloadSensitive,
                 sensitiveHeaders: $channelProtectionConfiguration->sensitiveHeaders,
+                isEncryptionRequired: $channelProtectionConfiguration->isEncryptionRequired,
             );
         }
 

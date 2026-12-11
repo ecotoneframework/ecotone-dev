@@ -36,6 +36,7 @@ readonly class OutboundDecryptionChannelBuilder implements ChannelInterceptorBui
         private string $keyId,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
+        private bool $isEncryptionRequired,
     ) {
     }
 
@@ -58,6 +59,8 @@ readonly class OutboundDecryptionChannelBuilder implements ChannelInterceptorBui
                 $this->keyId,
                 $this->isPayloadSensitive,
                 $this->sensitiveHeaders,
+                $this->isEncryptionRequired,
+                $this->relatedChannel,
                 Reference::to(MessageBuilder::class),
             ]
         );

@@ -12,6 +12,7 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Connection\DbalDestination;
+use Ecotone\Dbal\Connection\DbalMessage;
 use Ecotone\Dbal\Connection\DbalProducer;
 use Ecotone\Dbal\Database\EnqueueTableManager;
 use Ecotone\Dbal\Database\MissingTableFailure;
@@ -101,9 +102,11 @@ class DbalOutboundChannelAdapter extends EnqueueOutboundChannelAdapter
             $headers = $outboundMessage->getHeaders();
             $headers[MessageHeaders::CONTENT_TYPE] = $outboundMessage->getContentType();
 
+            /** @var DbalMessage $messageToSend */
             $messageToSend = $context->createMessage($outboundMessage->getPayload(), $headers, []);
             $messageToSend->setDeliveryDelay($outboundMessage->getDeliveryDelay());
             $messageToSend->setTimeToLive($outboundMessage->getTimeToLive());
+            $messageToSend->setPriority($outboundMessage->getPriority());
 
             $messagesToSend[] = $messageToSend;
         }

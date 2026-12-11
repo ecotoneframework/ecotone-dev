@@ -94,15 +94,18 @@ final class DelayableQueueChannel implements PollableChannel, DefinedObject
     {
         $earliestDuePosition = null;
         $earliestDueAt = null;
+        $highestPriority = null;
         foreach ($this->queue as $position => $message) {
             if (! $this->isDue($message)) {
                 continue;
             }
 
             $dueAt = $this->handledInOrderOf[$position];
-            if ($earliestDueAt === null || $dueAt < $earliestDueAt) {
+            $priority = MessagePriority::of($message);
+            if ($earliestDueAt === null || $priority > $highestPriority || ($priority === $highestPriority && $dueAt < $earliestDueAt)) {
                 $earliestDuePosition = $position;
                 $earliestDueAt = $dueAt;
+                $highestPriority = $priority;
             }
         }
 

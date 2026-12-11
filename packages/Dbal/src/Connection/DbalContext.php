@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Connection;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\Attribute\Priority;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Interop\Queue\Consumer;
 use Interop\Queue\Context;
@@ -174,7 +175,7 @@ class DbalContext implements Context
             $message->setRedelivered((bool) $arrayMessage['redelivered']);
         }
         if (isset($arrayMessage['priority'])) {
-            $message->setPriority((int) (-1 * $arrayMessage['priority']));
+            $message->setPriority(Priority::DEFAULT_PRIORITY - (int) $arrayMessage['priority']);
         }
         if (isset($arrayMessage['published_at'])) {
             $message->setPublishedAt((int) $arrayMessage['published_at']);

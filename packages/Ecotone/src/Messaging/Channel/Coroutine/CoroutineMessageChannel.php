@@ -14,6 +14,7 @@ use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Scheduling\SleepInterface;
 use Ecotone\Messaging\Channel\ConsumedInTheSendingProcess;
+use Ecotone\Messaging\Channel\MessagePriority;
 use Ecotone\Messaging\Channel\QueueChannel;
 use Psr\Container\ContainerInterface;
 use Swoole\Coroutine;
@@ -84,6 +85,11 @@ final class CoroutineMessageChannel extends QueueChannel implements ConsumedInTh
                 $this->consumers--;
             }
         });
+    }
+
+    protected function store(Message $message): void
+    {
+        array_splice($this->queue, MessagePriority::positionAmong($this->queue, $message), 0, [$message]);
     }
 
     private function hasWaitingMessage(): bool

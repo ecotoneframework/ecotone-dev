@@ -4716,6 +4716,32 @@ rename test-support methods without aliases; the renamed methods are listed in e
   A test that passed a connection for one feature but wanted another in memory keeps that one in memory explicitly,
   with `EventSourcingConfiguration::createInMemory()`, `withDocumentStore(inMemoryDocumentStore: true)`,
   `withDeduplication(inMemory: true)` or `withDeadLetter(true, inMemory: true)`.
+- **A flow test keeps a state-stored aggregate or saga in the repository configured for it.**
+  **Before:** `EcotoneLite::bootstrapFlowTesting()` adds an in-memory repository for state-stored aggregates and
+  sagas (`addInMemoryStateStoredRepository`, `true` by default), and that repository took every aggregate and saga
+  ahead of the configured one. A test with
+  `DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true)` or
+  `->withDoctrineORMRepositories(true, [Order::class])` kept its aggregates in memory, even when it was given the
+  connection, unless it passed `addInMemoryStateStoredRepository: false`.
+  **Now:** the in-memory repository is asked last, so it keeps only the aggregates and sagas no other repository
+  takes: the document-store repository, Doctrine ORM for its classes, Eloquent and Tempest models and your own
+  `#[Repository]` services come first. The test above stores its aggregates through the document store (in the
+  database when the connection is provided, §15 above) or through Doctrine ORM, with no extra argument.
+  **How to adapt:** nothing for a test that already passed `addInMemoryStateStoredRepository: false`; the argument
+  can be dropped. A test that relied on the in-memory repository while a document-store or ORM repository was
+  configured now needs what that repository needs: the connection, or `withDocumentStore(inMemoryDocumentStore: true)`,
+  and a converter for the aggregate. To keep such an aggregate in memory, do not enable that repository in the test.
+- **The document-store repository enabled without a list of aggregates takes every state-stored aggregate and saga
+  no other repository takes.**
+  **Before:** `withDocumentStore(enableDocumentStoreStateStoredRepository: true)` without
+  `documentStoreRelatedAggregates` stored aggregates only when it was the application's single state-stored
+  repository. Beside another one (a `#[Repository]` service, Doctrine ORM, Eloquent, Tempest) it took none, and an
+  aggregate the other repository did not take failed with `There is no repository available for aggregate`.
+  **Now:** it takes the state-stored aggregates and sagas the repositories before it leave: your `#[Repository]`
+  services, Eloquent and Tempest models and Doctrine ORM classes are asked first. An application with the document
+  store as its only repository, or with `documentStoreRelatedAggregates` set, behaves as before.
+  **How to adapt:** nothing, unless another repository's `canHandle()` wrongly refuses an aggregate it is meant to
+  store: that aggregate is now saved in the document store instead of failing.
 - **A flow test loads every installed module package.** **Before:** `EcotoneLite::bootstrapFlowTesting()` given no
   list of packages loaded only the core package, so a test using event sourcing, DBAL or any other
   module had to name it. **Now:** it loads every installed package, as `EcotoneLite::bootstrap()` and the framework

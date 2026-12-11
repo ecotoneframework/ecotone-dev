@@ -22,6 +22,7 @@ use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\AggregateNotFoundException;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
@@ -55,6 +56,29 @@ final class ORMTest extends DbalMessagingTestCase
         self::assertEquals(
             'Johny',
             $ecotone->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 100])
+        );
+    }
+
+    public function test_flow_test_given_the_connection_keeps_the_aggregate_in_the_orm_repository(): void
+    {
+        $this->setupUserTable();
+
+        $this->applicationWithOrmRepository()->sendCommand(new RegisterPerson(100, 'Johny'));
+
+        self::assertEquals(
+            'Johny',
+            $this->applicationWithOrmRepository()->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 100])
+        );
+    }
+
+    private function applicationWithOrmRepository(): FlowTestSupport
+    {
+        return EcotoneLite::bootstrapFlowTesting(
+            [Person::class],
+            [DbalConnectionFactory::class => $this->getORMConnectionFactory([__DIR__ . '/../Fixture/ORM/Person'])],
+            extensionObjects: [DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true, [Person::class])],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 

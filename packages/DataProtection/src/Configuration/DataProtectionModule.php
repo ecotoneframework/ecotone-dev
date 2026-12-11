@@ -38,6 +38,7 @@ use Ecotone\DataProtection\Channel\OutboundEncryptionChannelBuilder;
 use Ecotone\DataProtection\Conversion\DataProtectionConversionServiceDecorator;
 use Ecotone\DataProtection\Conversion\JsonDecryptionConverter;
 use Ecotone\DataProtection\Conversion\JsonEncryptionConverter;
+use Ecotone\DataProtection\Conversion\RedactingConversionService;
 use Ecotone\DataProtection\Conversion\WholePayloadDecryptionConverter;
 use Ecotone\DataProtection\Conversion\WholePayloadEncryptionConverter;
 use Ecotone\DataProtection\Conversion\XMLDecryptionConverter;
@@ -63,6 +64,7 @@ use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
 use Ecotone\Messaging\DataProtection\SubjectKeyStore;
 use Ecotone\Messaging\DataProtection\SubjectKeyStoreRegistration;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Logger\LoggedPayloadConversionRegistration;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\Type\GenericType;
 use Ecotone\Messaging\Support\Assert;
@@ -185,8 +187,10 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $messagingConfiguration->registerServiceDefinition(FieldProtection::class, new Definition(FieldProtection::class, [Reference::to(DataProtector::class), $protectedTypes]));
 
         $messagingConfiguration->registerServiceDefinition('data-protection.conversion-service', new Definition(AutoCollectionConversionService::class, ['converters' => $converters]));
-        $conversionServiceDecorator = new Definition(DataProtectionConversionServiceDecorator::class, [Reference::to('data-protection.conversion-service')]);
+        $conversionServiceDecorator = new Definition(DataProtectionConversionServiceDecorator::class, [Reference::to('data-protection.conversion-service'), Reference::to(FieldProtection::class)]);
         $messagingConfiguration->registerConversionServiceDecorator($conversionServiceDecorator);
+        $messagingConfiguration->registerServiceDefinition(DataProtectionConversionServiceDecorator::class, $conversionServiceDecorator);
+        $messagingConfiguration->registerServiceDefinition(RedactingConversionService::class, new Definition(RedactingConversionService::class, [Reference::to(DataProtectionConversionServiceDecorator::class)]));
 
         foreach (ExtensionObjectResolver::resolve(MessageChannelWithSerializationBuilder::class, $extensionObjects) as $pollableMessageChannel) {
             if (! $pollableMessageChannel->isPollable()) {
@@ -205,8 +209,9 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     public function getModuleExtensions(ServiceConfiguration $serviceConfiguration, array $serviceExtensions): array
     {
+        $redaction = ExtensionObjectResolver::contains(DataProtectionConfiguration::class, $serviceExtensions) ? [new LoggedPayloadConversionRegistration(RedactingConversionService::class)] : [];
         if (! PulseFeature::isReportedFor($serviceExtensions)) {
-            return [];
+            return $redaction;
         }
         $dataProtection = ExtensionObjectResolver::resolve(DataProtectionConfiguration::class, $serviceExtensions)[0] ?? null;
         $protected = [
@@ -220,7 +225,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             ),
         ];
 
-        return [new PulseFeature(
+        return [...$redaction, new PulseFeature(
             package: ModulePackageList::DATA_PROTECTION_PACKAGE,
             name: 'Data protection',
             enabled: $dataProtection !== null,

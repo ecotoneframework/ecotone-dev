@@ -27,11 +27,40 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class FieldProtection
 {
+    private const REDACTED = '[sensitive]';
+
     /**
      * @param array<class-string, array{keyId: ?string, keyIdOfEcotone1Values: ?string, subjectField: ?string, sensitive: array<string, array{isScalar: bool, replacement: mixed}>, nested: array<string, array{class: class-string, isCollection: bool}>}> $protectedTypes
      */
     public function __construct(private DataProtector $dataProtector, private array $protectedTypes)
     {
+    }
+
+    public function protects(string $type): bool
+    {
+        return array_key_exists($type, $this->protectedTypes);
+    }
+
+    public function redact(array $data, string $type): array
+    {
+        $protectedType = $this->protectedTypes[$type];
+        foreach ($protectedType['sensitive'] as $field => $sensitive) {
+            if (isset($data[$field])) {
+                $data[$field] = self::REDACTED;
+            }
+        }
+
+        foreach ($protectedType['nested'] as $field => $nested) {
+            if (! isset($data[$field]) || ! is_array($data[$field])) {
+                continue;
+            }
+
+            $data[$field] = $nested['isCollection']
+                ? array_map(fn (mixed $element): mixed => is_array($element) ? $this->redact($element, $nested['class']) : $element, $data[$field])
+                : $this->redact($data[$field], $nested['class']);
+        }
+
+        return $data;
     }
 
     public function hasDataSubject(string $type): bool

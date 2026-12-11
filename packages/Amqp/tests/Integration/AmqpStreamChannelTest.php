@@ -71,6 +71,30 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
         );
     }
 
+    public function test_stream_message_is_delivered_when_the_application_registers_only_the_connection_its_stream_channel_names(): void
+    {
+        $queueName = 'stream_queue_lib_only_' . Uuid::v7()->toRfc4122();
+
+        $ecotoneLite = $this->bootstrapFlowTesting(
+            [OrderService::class],
+            [
+                new OrderService(),
+                AmqpLibConnection::class => new AmqpLibConnection(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']),
+            ],
+            extensionObjects: [
+                AmqpQueue::createStreamQueue($queueName),
+                AmqpStreamChannelBuilder::create(channelName: 'orders', startPosition: 'first', amqpConnectionReferenceName: AmqpLibConnection::class, queueName: $queueName),
+            ],
+            enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $ecotoneLite->getCommandBus()->sendWithRouting('order.register', 'milk');
+        $ecotoneLite->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame(['milk'], $ecotoneLite->getQueryBus()->sendWithRouting('order.getOrders'));
+    }
+
     public function test_consuming_stream_messages_from_first_position()
     {
         $channelName = 'orders';

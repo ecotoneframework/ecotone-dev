@@ -26,17 +26,6 @@ abstract class AbstractDecryptionConverter extends AbstractDataProtectionConvert
 {
     protected function decrypt(array $data): array
     {
-        foreach ($this->sensitiveProperties as $property) {
-            $propertyKey = $this->sensitivePropertyNames[$property] ?? $property;
-            if (! isset($data[$propertyKey]) || ! $this->dataProtector->isEncrypted($data[$propertyKey])) {
-                continue;
-            }
-
-            $isStoredAsIs = $this->dataProtector->isEncryptedByEcotone1($data[$propertyKey]) && in_array($property, $this->scalarProperties, true);
-            $decrypted = $this->dataProtector->decrypt($data[$propertyKey], $this->keyIdOfEcotone1Values);
-            $data[$propertyKey] = $isStoredAsIs ? $decrypted : json_decode($decrypted, true, 512, JSON_THROW_ON_ERROR);
-        }
-
-        return $data;
+        return $this->fieldProtection->decrypt($data, $this->supportedType->toString());
     }
 }

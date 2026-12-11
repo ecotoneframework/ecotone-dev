@@ -25,16 +25,4 @@ class RequirementsCheckTest extends TestCase
 
         EcotoneLite::bootstrapFlowTesting(extensionObjects: [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())], enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE]);
     }
-
-    public function test_using_sensitive_attribute_on_both_class_and_property_throws_an_exception(): void
-    {
-        $this->expectException(ConfigurationException::class);
-
-        EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [AnnotatedClassWithAnnotatedProperty::class],
-            extensionObjects: [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())],
-            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        );
-    }
 }

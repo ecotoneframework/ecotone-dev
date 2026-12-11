@@ -44,18 +44,18 @@ use Ecotone\DataProtection\Conversion\XPhpDecryptionConverter;
 use Ecotone\DataProtection\Conversion\XPhpEncryptionConverter;
 use Ecotone\DataProtection\Protection\ConfiguredEncryptionKeys;
 use Ecotone\DataProtection\Protection\DataProtector;
+use Ecotone\DataProtection\Protection\FieldProtection;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
 use Ecotone\Messaging\Config\Configuration;
-use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
-use Ecotone\Messaging\Handler\ClassPropertyDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
+use Ecotone\Messaging\Handler\Type\GenericType;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
@@ -73,8 +73,14 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     public static function create(AnnotationFinder $annotationRegistrationService, InterfaceToCallRegistry $interfaceToCallRegistry): static
     {
-        $dataProtectorConfigs = self::resolveProtectorConfigsFromAnnotatedClasses([], $annotationRegistrationService->findAnnotatedClasses(Sensitive::class), $interfaceToCallRegistry);
-        $dataProtectorConfigs = self::resolveProtectorConfigsFromAnnotatedClasses($dataProtectorConfigs, $annotationRegistrationService->findClassesWithAnnotatedProperties(Sensitive::class), $interfaceToCallRegistry);
+        $sensitiveClasses = array_values(array_unique([
+            ...$annotationRegistrationService->findAnnotatedClasses(Sensitive::class),
+            ...$annotationRegistrationService->findClassesWithAnnotatedProperties(Sensitive::class),
+        ]));
+        $dataProtectorConfigs = [];
+        foreach ($sensitiveClasses as $sensitiveClass) {
+            $dataProtectorConfigs[$sensitiveClass] = self::protectorConfigOf($sensitiveClass, $sensitiveClasses, $interfaceToCallRegistry);
+        }
 
         return new self(
             dataProtectorConfigs: $dataProtectorConfigs
@@ -125,24 +131,28 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             );
         }
 
-        $converters = [];
+        $converters = $protectedTypes = [];
         $encryptionConverters = [JsonEncryptionConverter::class, JsonDecryptionConverter::class, XPhpEncryptionConverter::class, XPhpDecryptionConverter::class, XMLEncryptionConverter::class, XMLDecryptionConverter::class, WholePayloadEncryptionConverter::class, WholePayloadDecryptionConverter::class];
-        foreach ($this->dataProtectorConfigs as $protectorConfig) {
+        foreach ($this->dataProtectorConfigs as $class => $protectorConfig) {
+            $keyId = $dataProtectionConfiguration->keyNamed($protectorConfig->encryptionKey, sprintf('#[WithEncryptionKey] on %s', $class));
+            $keyIdOfEcotone1Values = $protectorConfig->encryptionKey === null ? $dataProtectionConfiguration->keyOfEcotone1Values : $protectorConfig->encryptionKey;
+            $protectedTypes[$class] = [
+                'keyId' => $keyId,
+                'keyIdOfEcotone1Values' => $keyIdOfEcotone1Values,
+                'sensitive' => $protectorConfig->sensitiveFields,
+                'nested' => $protectorConfig->nestedFields,
+            ];
             foreach ($encryptionConverters as $converterClass) {
-                $converters[] = new Definition(
-                    $converterClass,
-                    [
-                        $protectorConfig->supportedType,
-                        Reference::to(DataProtector::class),
-                        $dataProtectionConfiguration->keyNamed($protectorConfig->encryptionKey, sprintf('#[WithEncryptionKey] on %s', $protectorConfig->supportedType->toString())),
-                        $protectorConfig->encryptionKey === null ? $dataProtectionConfiguration->keyOfEcotone1Values : $protectorConfig->encryptionKey,
-                        $protectorConfig->sensitiveProperties,
-                        $protectorConfig->scalarProperties,
-                        $protectorConfig->sensitivePropertyNames,
-                    ]
-                );
+                $converters[] = new Definition($converterClass, [
+                    $protectorConfig->supportedType,
+                    Reference::to(FieldProtection::class),
+                    Reference::to(DataProtector::class),
+                    $keyId,
+                    $keyIdOfEcotone1Values,
+                ]);
             }
         }
+        $messagingConfiguration->registerServiceDefinition(FieldProtection::class, new Definition(FieldProtection::class, [Reference::to(DataProtector::class), $protectedTypes]));
 
         $messagingConfiguration->registerServiceDefinition('data-protection.conversion-service', new Definition(AutoCollectionConversionService::class, ['converters' => $converters]));
         $conversionServiceDecorator = new Definition(DataProtectionConversionServiceDecorator::class, [Reference::to('data-protection.conversion-service')]);
@@ -175,7 +185,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $serviceExtensions),
             ),
             ...array_map(
-                static fn (DataProtectorConfig $config): string => sprintf('%s: %s', PulseFeature::shortNameOf($config->supportedType->toString()), $config->sensitiveProperties === [] ? 'every property' : implode(', ', $config->sensitiveProperties)),
+                static fn (DataProtectorConfig $config): string => sprintf('%s: %s', PulseFeature::shortNameOf($config->supportedType->toString()), $config->isWholeClassSensitive ? 'every property' : implode(', ', array_keys($config->sensitiveFields))),
                 $this->dataProtectorConfigs,
             ),
         ];
@@ -198,43 +208,39 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         return ModulePackageList::DATA_PROTECTION_PACKAGE;
     }
 
-    private static function resolveProtectorConfigsFromAnnotatedClasses(array $dataProtectorConfigs, array $sensitiveMessages, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    /**
+     * @param class-string $class
+     * @param class-string[] $sensitiveClasses
+     */
+    private static function protectorConfigOf(string $class, array $sensitiveClasses, InterfaceToCallRegistry $interfaceToCallRegistry): DataProtectorConfig
     {
-        foreach ($sensitiveMessages as $message) {
-            if (array_key_exists($message, $dataProtectorConfigs)) {
+        $sensitive = Type::create(Sensitive::class);
+        $classDefinition = $interfaceToCallRegistry->getClassDefinitionFor($classType = Type::create($class));
+        $isWholeClassSensitive = $classDefinition->findSingleClassAnnotation($sensitive) !== null;
+
+        $sensitiveFields = $nestedFields = [];
+        foreach ($classDefinition->getProperties() as $property) {
+            $marker = $property->findAnnotation($sensitive);
+            if ($isWholeClassSensitive || $marker !== null) {
+                $sensitiveFields[($marker?->sensitiveName ?? '') ?: $property->getName()] = $property->getType()->isScalar();
                 continue;
             }
 
-            $classDefinition = $interfaceToCallRegistry->getClassDefinitionFor($messageType = Type::create($message));
-            $isClassSensitive = $classDefinition->findSingleClassAnnotation(Type::create(Sensitive::class)) !== null;
-            $encryptionKey = $classDefinition->findSingleClassAnnotation(Type::create(WithEncryptionKey::class))?->encryptionKey();
-
-            $propertiesToProtect = $classDefinition->getPropertiesWithAnnotation(Type::create(Sensitive::class));
-            if ($propertiesToProtect !== [] && $isClassSensitive) {
-                throw ConfigurationException::create('#[Sensitive] attribute can be used only on class level, not on property level.');
+            $type = $property->getType()->withoutNull();
+            $isCollection = $type instanceof GenericType && $type->isCollection();
+            $nestedClass = $isCollection ? $type->genericTypes[array_key_last($type->genericTypes)]->toString() : $type->toString();
+            if (in_array($nestedClass, $sensitiveClasses, true)) {
+                $nestedFields[$property->getName()] = ['class' => $nestedClass, 'isCollection' => $isCollection];
             }
-
-            if ($propertiesToProtect === []) {
-                $propertiesToProtect = $classDefinition->getProperties();
-            }
-
-            $scalarProperties = array_values(array_filter($propertiesToProtect, static fn (ClassPropertyDefinition $property): bool => $property->getType()->isScalar()));
-
-            $nameMapper = static fn (ClassPropertyDefinition $property): string => $property->getName();
-            $sensitiveNameMapper = static function (ClassPropertyDefinition $property): string {
-                $name = $property->findAnnotation(Type::create(Sensitive::class))?->sensitiveName ?? '';
-
-                return $name ?: $property->getName();
-            };
-
-            $sensitiveProperties = array_map($nameMapper, $propertiesToProtect);
-            $scalarProperties = array_map($nameMapper, $scalarProperties);
-            $sensitivePropertyNames = array_combine($sensitiveProperties, array_map($sensitiveNameMapper, $propertiesToProtect));
-
-            $dataProtectorConfigs[$message] = new DataProtectorConfig(supportedType: $messageType, encryptionKey: $encryptionKey, sensitiveProperties: $sensitiveProperties, scalarProperties: $scalarProperties, sensitivePropertyNames: $sensitivePropertyNames);
         }
 
-        return $dataProtectorConfigs;
+        return new DataProtectorConfig(
+            supportedType: $classType,
+            encryptionKey: $classDefinition->findSingleClassAnnotation(Type::create(WithEncryptionKey::class))?->encryptionKey(),
+            isWholeClassSensitive: $isWholeClassSensitive,
+            sensitiveFields: $sensitiveFields,
+            nestedFields: $nestedFields,
+        );
     }
 
     private function verifyLicense(Configuration $messagingConfiguration): void

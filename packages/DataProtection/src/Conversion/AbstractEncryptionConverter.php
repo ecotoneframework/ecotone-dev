@@ -26,15 +26,6 @@ abstract class AbstractEncryptionConverter extends AbstractDataProtectionConvert
 {
     protected function encrypt(array $data): array
     {
-        foreach ($this->sensitiveProperties as $property) {
-            $propertyKey = $this->sensitivePropertyNames[$property] ?? $property;
-            if (! isset($data[$propertyKey]) || $this->dataProtector->isEncrypted($data[$propertyKey])) {
-                continue;
-            }
-
-            $data[$propertyKey] = $this->dataProtector->encrypt(json_encode($data[$propertyKey], JSON_THROW_ON_ERROR), $this->keyId);
-        }
-
-        return $data;
+        return $this->fieldProtection->encrypt($data, $this->supportedType->toString());
     }
 }

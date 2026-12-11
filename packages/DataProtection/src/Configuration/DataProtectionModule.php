@@ -41,6 +41,8 @@ use Ecotone\DataProtection\Conversion\XMLDecryptionConverter;
 use Ecotone\DataProtection\Conversion\XMLEncryptionConverter;
 use Ecotone\DataProtection\Conversion\XPhpDecryptionConverter;
 use Ecotone\DataProtection\Conversion\XPhpEncryptionConverter;
+use Ecotone\DataProtection\Protection\ConfiguredEncryptionKeys;
+use Ecotone\DataProtection\Protection\DataProtector;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -61,8 +63,6 @@ use stdClass;
 #[ModuleAnnotation]
 final class DataProtectionModule extends NoExternalConfigurationModule
 {
-    final public const KEY_SERVICE_ID_FORMAT = 'ecotone.encryption.key.%s';
-
     /**
      * @param array<DataProtectorConfig> $dataProtectorConfigs
      */
@@ -93,16 +93,14 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $dataProtectionConfiguration = ExtensionObjectResolver::resolveUnique(DataProtectionConfiguration::class, $extensionObjects, new stdClass());
         $channelProtectionConfigurations = ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects);
 
-        foreach ($dataProtectionConfiguration->keys as $encryptionKeyName => $key) {
-            $messagingConfiguration->registerServiceDefinition(
-                id: sprintf(self::KEY_SERVICE_ID_FORMAT, $encryptionKeyName),
-                definition: new Definition(
-                    Key::class,
-                    [$key->saveToAsciiSafeString()],
-                    'loadFromAsciiSafeString'
-                )
-            );
-        }
+        $messagingConfiguration->registerServiceDefinition(
+            ConfiguredEncryptionKeys::class,
+            new Definition(ConfiguredEncryptionKeys::class, [
+                array_map(static fn (Key $key): string => $key->saveToAsciiSafeString(), $dataProtectionConfiguration->keys),
+                $dataProtectionConfiguration->defaultKey,
+            ])
+        );
+        $messagingConfiguration->registerServiceDefinition(DataProtector::class, new Definition(DataProtector::class, [Reference::to(ConfiguredEncryptionKeys::class)]));
 
         $channelEncryption = $channelDecryption = [];
         foreach ($channelProtectionConfigurations as $channelProtectionConfiguration) {
@@ -110,18 +108,18 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
             Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelProtectionConfiguration->channelName));
 
-            $encryptionKey = Reference::to(sprintf(self::KEY_SERVICE_ID_FORMAT, $dataProtectionConfiguration->keyName($channelProtectionConfiguration->encryptionKey)));
+            $keyId = $dataProtectionConfiguration->keyNamed($channelProtectionConfiguration->encryptionKey, sprintf('ChannelProtectionConfiguration of channel `%s`', $channelName));
 
             $channelEncryption[$channelName] = new OutboundEncryptionChannelBuilder(
                 relatedChannel: $channelName,
-                encryptionKey: $encryptionKey,
+                keyId: $keyId,
                 isPayloadSensitive: $channelProtectionConfiguration->isPayloadSensitive,
                 sensitiveHeaders: $channelProtectionConfiguration->sensitiveHeaders,
             );
 
             $channelDecryption[$channelName] = new OutboundDecryptionChannelBuilder(
                 relatedChannel: $channelName,
-                encryptionKey: $encryptionKey,
+                keyId: $keyId,
                 isPayloadSensitive: $channelProtectionConfiguration->isPayloadSensitive,
                 sensitiveHeaders: $channelProtectionConfiguration->sensitiveHeaders,
             );
@@ -135,7 +133,9 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     $converterClass,
                     [
                         $protectorConfig->supportedType,
-                        Reference::to(sprintf(self::KEY_SERVICE_ID_FORMAT, $protectorConfig->encryptionKeyName($dataProtectionConfiguration))),
+                        Reference::to(DataProtector::class),
+                        $dataProtectionConfiguration->keyNamed($protectorConfig->encryptionKey, sprintf('#[WithEncryptionKey] on %s', $protectorConfig->supportedType->toString())),
+                        $protectorConfig->encryptionKey === null ? $dataProtectionConfiguration->keyOfEcotone1Values : $protectorConfig->encryptionKey,
                         $protectorConfig->sensitiveProperties,
                         $protectorConfig->scalarProperties,
                         $protectorConfig->sensitivePropertyNames,

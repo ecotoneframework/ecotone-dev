@@ -15,12 +15,12 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\DataProtection\Conversion\XmlHelper;
-use Ecotone\DataProtection\Encryption\Crypto;
 use Ecotone\DataProtection\Encryption\Exception\CryptoException;
 use Ecotone\Messaging\Channel\DirectChannel;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
+use Test\Ecotone\DataProtection\EncryptedValue;
 use Test\Ecotone\DataProtection\Fixture\AnnotatedMessage;
 use Test\Ecotone\DataProtection\Fixture\EncryptMessagesWithChannelConfiguration\TestCommandHandler;
 use Test\Ecotone\DataProtection\Fixture\EncryptMessagesWithChannelConfiguration\TestEventHandler;
@@ -80,7 +80,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         $expectedPayload = <<<XML
@@ -96,8 +96,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -152,8 +152,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $channelMessage->getPayload());
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -192,7 +192,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         $expectedPayload = <<<XML
@@ -208,8 +208,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -241,7 +241,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         $expectedPayload = <<<XML
@@ -250,8 +250,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -292,8 +292,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $channelMessage->getPayload());
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -331,7 +331,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
         // assert channel message
         $channelMessage = $channel->getLastSentMessage();
-        $channelMessagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $channelMessagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
 
         $expectedPayload = <<<XML
             <?xml version="1.0"?>
@@ -341,8 +341,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($expectedPayload, $this->decryptChannelMessagePayload($channelMessagePayload, $this->primaryKey));
         $messageHeaders = $channelMessage->getHeaders();
 
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
         self::assertFalse($messageHeaders->containsKey('fos'), 'encryption should not add additional headers');
 
@@ -388,7 +388,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         $expectedPayload = <<<XML
@@ -404,8 +404,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -442,7 +442,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         $expectedPayload = <<<XML
@@ -458,8 +458,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -491,7 +491,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         $expectedPayload = <<<XML
@@ -500,8 +500,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
             XML;
         self::assertEquals($expectedPayload, $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -559,7 +559,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
 
         // assert channel message
         $channelMessage = $channel->getLastSentMessage();
-        $channelMessagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $channelMessagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
 
         $expectedPayload = <<<XML
             <?xml version="1.0"?>
@@ -569,8 +569,8 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         self::assertEquals($expectedPayload, $this->decryptChannelMessagePayload($channelMessagePayload, $this->primaryKey));
         $messageHeaders = $channelMessage->getHeaders();
 
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
         self::assertFalse($messageHeaders->containsKey('fos'), 'encryption should not add additional headers');
 
@@ -614,7 +614,7 @@ class EncryptMessagesWithChannelConfigurationXMLTest extends TestCase
         $payload = XmlHelper::xmlToArray($payload);
         foreach ($payload as $key => $value) {
             try {
-                $payload[$key] = Crypto::decrypt($value, $encryptionKey);
+                $payload[$key] = json_decode(EncryptedValue::decrypt($value, $encryptionKey), true);
             } catch (CryptoException) { // in some cases property is not encrypted
                 $payload[$key] = $value;
             }

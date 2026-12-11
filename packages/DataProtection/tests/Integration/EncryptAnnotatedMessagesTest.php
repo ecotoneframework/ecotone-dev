@@ -11,9 +11,9 @@ use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageChannel;
-use Ecotone\DataProtection\Encryption\Crypto;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
+use Test\Ecotone\DataProtection\EncryptedValue;
 use Test\Ecotone\DataProtection\Fixture\AnnotatedMessage;
 use Test\Ecotone\DataProtection\Fixture\AnnotatedMessageWithSecondaryEncryptionKey;
 use Test\Ecotone\DataProtection\Fixture\CustomConverter;
@@ -68,7 +68,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"sensitiveObject":"{\"argument\":\"value\",\"enum\":\"first\"}","sensitiveEnum":"\"first\"","sensitiveProperty":"value"}',
+            '{"sensitiveObject":{"argument":"value","enum":"first"},"sensitiveEnum":"first","sensitiveProperty":"value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['sensitiveObject', 'sensitiveEnum', 'sensitiveProperty'], $this->primaryKey)
         );
     }
@@ -100,7 +100,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"sensitiveObject":"{\"argument\":\"value\",\"enum\":\"first\"}","sensitiveEnum":"\"first\"","sensitiveProperty":"value"}',
+            '{"sensitiveObject":{"argument":"value","enum":"first"},"sensitiveEnum":"first","sensitiveProperty":"value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['sensitiveObject', 'sensitiveEnum', 'sensitiveProperty'], $this->secondaryKey),
         );
     }
@@ -133,7 +133,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"sensitiveObject":"{\"argument\":\"value\",\"enum\":\"first\"}","sensitiveEnum":"\"first\"","property":"value","sensitiveProperty":"sensitive value"}',
+            '{"sensitiveObject":{"argument":"value","enum":"first"},"sensitiveEnum":"first","property":"value","sensitiveProperty":"sensitive value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['sensitiveObject', 'sensitiveEnum', 'sensitiveProperty'], $this->primaryKey)
         );
     }
@@ -189,7 +189,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"foo":"\"sensitive value\"","bar":"non-sensitive value"}',
+            '{"foo":"sensitive value","bar":"non-sensitive value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['foo'], $this->primaryKey)
         );
     }
@@ -221,7 +221,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"sensitiveObject":"{\"argument\":\"value\",\"enum\":\"first\"}","sensitiveEnum":"\"first\"","sensitiveProperty":"value"}',
+            '{"sensitiveObject":{"argument":"value","enum":"first"},"sensitiveEnum":"first","sensitiveProperty":"value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['sensitiveObject', 'sensitiveEnum', 'sensitiveProperty'], $this->primaryKey)
         );
     }
@@ -254,7 +254,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"sensitiveObject":"{\"argument\":\"value\",\"enum\":\"first\"}","sensitiveEnum":"\"first\"","property":"value","sensitiveProperty":"sensitive value"}',
+            '{"sensitiveObject":{"argument":"value","enum":"first"},"sensitiveEnum":"first","property":"value","sensitiveProperty":"sensitive value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['sensitiveObject', 'sensitiveEnum', 'sensitiveProperty'], $this->primaryKey)
         );
     }
@@ -287,7 +287,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"foo":"\"sensitive value\"","bar":"non-sensitive value"}',
+            '{"foo":"sensitive value","bar":"non-sensitive value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['foo'], $this->primaryKey)
         );
     }
@@ -319,7 +319,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
 
         self::assertEquals($messageSent, $messageReceiver->receivedMessage());
         self::assertEquals(
-            '{"sensitiveObject":"{\"argument\":\"value\",\"enum\":\"first\"}","sensitiveEnum":"\"first\"","sensitiveProperty":"value"}',
+            '{"sensitiveObject":{"argument":"value","enum":"first"},"sensitiveEnum":"first","sensitiveProperty":"value"}',
             $this->decryptChannelMessagePayload($channel->getLastSentMessage()->getPayload(), ['sensitiveObject', 'sensitiveEnum', 'sensitiveProperty'], $this->secondaryKey)
         );
     }
@@ -363,7 +363,7 @@ class EncryptAnnotatedMessagesTest extends TestCase
     {
         $payload = json_decode($payload, true);
         foreach ($encryptedProperties as $key) {
-            $payload[$key] = Crypto::decrypt($payload[$key], $primaryKey);
+            $payload[$key] = json_decode(EncryptedValue::decrypt($payload[$key], $primaryKey), true);
         }
 
         return json_encode($payload);

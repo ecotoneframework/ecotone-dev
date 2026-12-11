@@ -12,11 +12,11 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
-use Ecotone\DataProtection\Encryption\Crypto;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
+use Test\Ecotone\DataProtection\EncryptedValue;
 use Monorepo\CrossModuleTests\Fixture\DataProtection\PersistingSensitiveEvents\AggregateEvent;
 use Monorepo\CrossModuleTests\Fixture\DataProtection\PersistingSensitiveEvents\SomeAggregate;
 use Monorepo\CrossModuleTests\Fixture\DataProtection\PersistingSensitiveEvents\SomeCommand;
@@ -78,9 +78,9 @@ class EncryptStoredEventsTest extends TestCase
             $payload = json_decode($payload, true);
 
             // decryption should not throw any exception
-            $payload['sensitiveValue'] = Crypto::decrypt($payload['sensitiveValue'], $encryptionKey);
-            $payload['sensitiveEnum'] = Crypto::decrypt($payload['sensitiveEnum'], $encryptionKey);
-            $payload['sensitiveObject'] = Crypto::decrypt($payload['sensitiveObject'], $encryptionKey);
+            $payload['sensitiveValue'] = EncryptedValue::decrypt($payload['sensitiveValue'], $encryptionKey);
+            $payload['sensitiveEnum'] = EncryptedValue::decrypt($payload['sensitiveEnum'], $encryptionKey);
+            $payload['sensitiveObject'] = EncryptedValue::decrypt($payload['sensitiveObject'], $encryptionKey);
         }
 
         self::assertTrue(true);

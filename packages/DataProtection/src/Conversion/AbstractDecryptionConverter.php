@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Conversion;
 
-use Ecotone\DataProtection\Encryption\Crypto;
-
 /**
  * licence Enterprise
  *
@@ -30,15 +28,13 @@ abstract class AbstractDecryptionConverter extends AbstractDataProtectionConvert
     {
         foreach ($this->sensitiveProperties as $property) {
             $propertyKey = $this->sensitivePropertyNames[$property] ?? $property;
-            if (! array_key_exists($propertyKey, $data)) {
+            if (! isset($data[$propertyKey]) || ! $this->dataProtector->isEncrypted($data[$propertyKey])) {
                 continue;
             }
 
-            $data[$propertyKey] = Crypto::decrypt($data[$propertyKey], $this->encryptionKey);
-
-            if (! in_array($propertyKey, $this->scalarProperties, true)) {
-                $data[$propertyKey] = json_decode($data[$propertyKey], true);
-            }
+            $isStoredAsIs = $this->dataProtector->isEncryptedByEcotone1($data[$propertyKey]) && in_array($property, $this->scalarProperties, true);
+            $decrypted = $this->dataProtector->decrypt($data[$propertyKey], $this->keyIdOfEcotone1Values);
+            $data[$propertyKey] = $isStoredAsIs ? $decrypted : json_decode($decrypted, true, 512, JSON_THROW_ON_ERROR);
         }
 
         return $data;

@@ -21,18 +21,18 @@
 
 namespace Ecotone\DataProtection\Channel;
 
-use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
-use Ecotone\DataProtection\Encryption\Crypto;
+use Ecotone\DataProtection\Protection\DataProtector;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
 use Ecotone\Messaging\Support\Assert;
 
 class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
 {
     public function __construct(
-        private Key $encryptionKey,
+        private DataProtector $dataProtector,
+        private string $keyId,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
         private MessageBuilder $messageBuilder,
@@ -44,13 +44,13 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
     {
         $payload = $message->getPayload();
         if ($this->isPayloadSensitive) {
-            $payload = Crypto::decrypt($payload, $this->encryptionKey);
+            $payload = $this->dataProtector->decrypt($payload, $this->keyId);
         }
 
         $headers = $message->getHeaders()->headers();
         foreach ($this->sensitiveHeaders as $sensitiveHeader) {
             if (array_key_exists($sensitiveHeader, $headers)) {
-                $headers[$sensitiveHeader] = Crypto::decrypt($headers[$sensitiveHeader], $this->encryptionKey);
+                $headers[$sensitiveHeader] = $this->dataProtector->decrypt((string) $headers[$sensitiveHeader], $this->keyId);
             }
         }
 

@@ -12,11 +12,11 @@ use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageChannel;
-use Ecotone\DataProtection\Encryption\Crypto;
 use Ecotone\Messaging\Channel\DirectChannel;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
+use Test\Ecotone\DataProtection\EncryptedValue;
 use Test\Ecotone\DataProtection\Fixture\AnnotatedMessage;
 use Test\Ecotone\DataProtection\Fixture\EncryptMessagesWithChannelConfiguration\TestCommandHandler;
 use Test\Ecotone\DataProtection\Fixture\EncryptMessagesWithChannelConfiguration\TestEventHandler;
@@ -75,12 +75,12 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('{"class":{"argument":"value","enum":"first"},"enum":"first","argument":"value"}', $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -123,8 +123,8 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('{"class":{"argument":"value","enum":"first"},"enum":"first","argument":"value"}', $channelMessage->getPayload());
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -163,12 +163,12 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('{"class":{"argument":"value","enum":"first"},"enum":"first","argument":"value"}', $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -200,12 +200,12 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('[]', $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -241,8 +241,8 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('[]', $channelMessage->getPayload());
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -280,16 +280,16 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
 
         // assert channel message
         $channelMessage = $channel->getLastSentMessage();
-        $channelMessagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $channelMessagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
         $channelMessagePayload = json_decode($channelMessagePayload, true);
 
-        self::assertEquals('{"argument":"value","enum":"first"}', Crypto::decrypt($channelMessagePayload['sensitiveObject'], $this->primaryKey));
-        self::assertEquals('"first"', Crypto::decrypt($channelMessagePayload['sensitiveEnum'], $this->primaryKey));
-        self::assertEquals('value', Crypto::decrypt($channelMessagePayload['sensitiveProperty'], $this->primaryKey));
+        self::assertEquals('{"argument":"value","enum":"first"}', EncryptedValue::decrypt($channelMessagePayload['sensitiveObject'], $this->primaryKey));
+        self::assertEquals('"first"', EncryptedValue::decrypt($channelMessagePayload['sensitiveEnum'], $this->primaryKey));
+        self::assertEquals('"value"', EncryptedValue::decrypt($channelMessagePayload['sensitiveProperty'], $this->primaryKey));
         $messageHeaders = $channelMessage->getHeaders();
 
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
         self::assertFalse($messageHeaders->containsKey('fos'), 'encryption should not add additional headers');
 
@@ -335,12 +335,12 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('{"class":{"argument":"value","enum":"first"},"enum":"first","argument":"value"}', $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -377,12 +377,12 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('{"class":{"argument":"value","enum":"first"},"enum":"first","argument":"value"}', $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -414,12 +414,12 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
         self::assertEquals($metadataSent['baz'], $receivedHeaders['baz']);
 
         $channelMessage = $channel->getLastSentMessage();
-        $messagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->primaryKey);
+        $messagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->primaryKey);
         $messageHeaders = $channelMessage->getHeaders();
 
         self::assertEquals('[]', $messagePayload);
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->primaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->primaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->primaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->primaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
     }
 
@@ -477,16 +477,16 @@ class EncryptMessagesWithChannelConfigurationJsonTest extends TestCase
 
         // assert channel message
         $channelMessage = $channel->getLastSentMessage();
-        $channelMessagePayload = Crypto::decrypt($channelMessage->getPayload(), $this->secondaryKey);
+        $channelMessagePayload = EncryptedValue::decrypt($channelMessage->getPayload(), $this->secondaryKey);
         $channelMessagePayload = json_decode($channelMessagePayload, true);
 
-        self::assertEquals('{"argument":"value","enum":"first"}', Crypto::decrypt($channelMessagePayload['sensitiveObject'], $this->primaryKey));
-        self::assertEquals('"first"', Crypto::decrypt($channelMessagePayload['sensitiveEnum'], $this->primaryKey));
-        self::assertEquals('value', Crypto::decrypt($channelMessagePayload['sensitiveProperty'], $this->primaryKey));
+        self::assertEquals('{"argument":"value","enum":"first"}', EncryptedValue::decrypt($channelMessagePayload['sensitiveObject'], $this->primaryKey));
+        self::assertEquals('"first"', EncryptedValue::decrypt($channelMessagePayload['sensitiveEnum'], $this->primaryKey));
+        self::assertEquals('"value"', EncryptedValue::decrypt($channelMessagePayload['sensitiveProperty'], $this->primaryKey));
         $messageHeaders = $channelMessage->getHeaders();
 
-        self::assertEquals($metadataSent['foo'], Crypto::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
-        self::assertEquals($metadataSent['bar'], Crypto::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
+        self::assertEquals($metadataSent['foo'], EncryptedValue::decrypt($messageHeaders->get('foo'), $this->secondaryKey));
+        self::assertEquals($metadataSent['bar'], EncryptedValue::decrypt($messageHeaders->get('bar'), $this->secondaryKey));
         self::assertEquals($metadataSent['baz'], $messageHeaders->get('baz'));
         self::assertFalse($messageHeaders->containsKey('fos'), 'encryption should not add additional headers');
 

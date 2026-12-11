@@ -16,6 +16,8 @@ use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Dbal\Pulse\PulseSavepointIsolation;
 use Ecotone\Enqueue\CachedConnectionFactory;
+use Ecotone\Lite\Test\Seeding\TestDataSeededInDatabaseTransaction;
+use Ecotone\Lite\Test\Seeding\TestDataSeeding;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Configuration;
@@ -58,6 +60,9 @@ final class DbalTransactionModule implements AnnotationModule
 
         $dbalConfiguration = ExtensionObjectResolver::resolveUnique(DbalConfiguration::class, $extensionObjects, DbalConfiguration::createWithDefaults());
 
+        if (ExtensionObjectResolver::contains(TestDataSeededInDatabaseTransaction::class, $extensionObjects)) {
+            $pointcut .= '||(' . TestDataSeeding::class . ')';
+        }
         if ($dbalConfiguration->transactionOnAsynchronousEndpoints) {
             $pointcut .= '||(' . AsynchronousRunningEndpoint::class . ')';
         }

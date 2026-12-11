@@ -52,6 +52,7 @@ use Ecotone\EventSourcing\Tagging\EventTagRegistryBuilder;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
 use Ecotone\Lite\Test\Configuration\ResolvesExtensionObjectsForFlowTesting;
+use Ecotone\Lite\Test\Seeding\TestDataSeededInDatabaseTransaction;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -466,6 +467,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             ...$tableManagerReferences,
             new DbalTableManagerReference(TagTableManager::class),
             ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration),
+            ...(DynamicConsistencyBoundary::resolveFrom($serviceExtensions)->isEnabled() && ! $eventSourcingConfiguration->isInMemory() ? [new TestDataSeededInDatabaseTransaction()] : []),
         ];
     }
 

@@ -33,6 +33,8 @@ use Ecotone\EventSourcing\EventStore\Tag\InMemoryTagCollaborator;
 use Ecotone\EventSourcing\Tagging\Config\DynamicConsistencyBoundary;
 use Ecotone\Lite\Test\DatabaseTablesSetUp;
 use Ecotone\Lite\Test\DatabaseTablesSetUpReference;
+use Ecotone\Lite\Test\Seeding\TestDataSeeding;
+use Ecotone\Lite\Test\Seeding\TestDataSeedingHandler;
 use Ecotone\Lite\Test\WithoutDatabaseTables;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -189,6 +191,7 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
         $messagingConfiguration->registerServiceDefinition(MessageCollectorHandler::class, new Definition(MessageCollectorHandler::class));
         $this->registerMessageCollector($messagingConfiguration, $interfaceToCallRegistry);
         $this->registerMessageReleasingHandler($messagingConfiguration);
+        $this->registerTestDataSeeding($messagingConfiguration);
 
         $messagingConfiguration->registerServiceDefinition(AllowMissingDestination::class, new Definition(AllowMissingDestination::class));
         $allowMissingDestinationInterfaceToCall = $interfaceToCallRegistry->getFor(AllowMissingDestination::class, 'invoke');
@@ -244,6 +247,21 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
     private static function inputChannelName(string $methodName): string
     {
         return 'test_support.message_collector.' .$methodName;
+    }
+
+    private function registerTestDataSeeding(Configuration $configuration): void
+    {
+        $configuration->registerServiceDefinition(TestDataSeedingHandler::class, new Definition(TestDataSeedingHandler::class));
+        $configuration
+            ->registerMessageHandler(MessageProcessorActivatorBuilder::createForMethod(TestDataSeedingHandler::class, 'seed')
+                ->withMethodParameterConverters([PayloadBuilder::create('seed')])
+                ->withInputChannelName(self::inputChannelName('seed')))
+            ->registerGatewayBuilder(GatewayProxyBuilder::create(
+                TestDataSeeding::class,
+                TestDataSeeding::class,
+                'seed',
+                self::inputChannelName('seed')
+            )->withParameterConverters([GatewayPayloadBuilder::create('seed')]));
     }
 
     private function registerMessageReleasingHandler(Configuration $configuration): void

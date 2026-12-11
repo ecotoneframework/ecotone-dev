@@ -8,11 +8,8 @@ use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
-use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\LicensingException;
-use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
-use Test\Ecotone\DataProtection\Fixture\AnnotatedClassWithAnnotatedProperty;
 
 /**
  * @internal

@@ -119,7 +119,7 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
 
     public function test_a_message_class_naming_a_key_that_is_not_configured_is_refused_at_bootstrap(): void
     {
-        $this->expectExceptionMessage("#[WithEncryptionKey] on " . RefundCard::class . " names the encryption key `refunds`, which is not configured (configured keys: 2026). Add it with DataProtectionConfiguration::withKey('refunds', ...), or name one of the configured keys.");
+        $this->expectExceptionMessage('#[WithEncryptionKey] on ' . RefundCard::class . " names the encryption key `refunds`, which is not configured (configured keys: 2026). Add it with DataProtectionConfiguration::withKey('refunds', ...), or name one of the configured keys.");
 
         EcotoneLite::bootstrapFlowTesting(
             [RefundCard::class],

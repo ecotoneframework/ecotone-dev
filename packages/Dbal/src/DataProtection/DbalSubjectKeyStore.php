@@ -27,10 +27,10 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Ecotone\Api\Messaging\ConcurrencyException;
+use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\DataProtection\SubjectKeyStore;
-use Ecotone\Dbal\Connection\DbalContext;
 
 final class DbalSubjectKeyStore implements SubjectKeyStore
 {

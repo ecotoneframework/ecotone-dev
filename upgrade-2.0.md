@@ -1522,8 +1522,8 @@ The removed configuration, one by one:
   half-way, carried on and failed later on a confusing missing-table error.) **Now:** it creates every
   table the test uses, on every connection that holds one, and refuses with what to do instead: with no module that
   keeps tables, it says to enable `ModulePackageList::DBAL_PACKAGE` or remove the call; with a used feature on a
-  connection the test does not register, it names the feature and the connection reference to register, or the
-  in-memory option for that feature. **How to adapt:** from 1.x, nothing — the bootstrap makes the call itself, so a
+  connection the test does not register, it names the feature and the connection reference to register.
+  **How to adapt:** from 1.x, nothing — the bootstrap makes the call itself, so a
   test needs it only after opting out with `withDatabaseTablesSetUpOnBootstrap(false)`. Code written against a
   pre-release build renames `initializeDatabase()` to `setupDatabaseTables()`, and most such calls can go.
 
@@ -3778,7 +3778,7 @@ which were already public and writable. A call to a removed method fails with PH
 | `Ecotone\Api\Messaging\BatchMessage` | `getEntries()` | `$entries` |
 | `Ecotone\Api\ExtensionObject\DistributedServiceMap` | `getCommandMapping()`, `getDistributedBusAnnotations()` | `$commandMapping`, `$distributedBusAnnotations` |
 | `Ecotone\Api\DataProtection\DataProtectionConfiguration` | `keys()` | `$keys` |
-| `Ecotone\Api\ExtensionObject\TestConfiguration` | `isFailingOnCommandHandlerNotFound()`, `isFailingOnQueryHandlerNotFound()` (merged into one flag, see §7), `getPollableChannelMediaTypeConversion()`, `getChannelToConvertOn()`, `getSpiedChannels()`, `isInMemoryConsumerPositionTrackerEnabled()`, `isSettingUpDatabaseTablesOnBootstrap()` | `$failOnNotFoundHandler`, `$pollableChannelMediaTypeConversion`, `$channelToConvertOn`, `$spiedChannelNames`, `$inMemoryConsumerPositionTracker`, `$databaseTablesSetUpOnBootstrap` |
+| `Ecotone\Api\ExtensionObject\TestConfiguration` | `isFailingOnCommandHandlerNotFound()`, `isFailingOnQueryHandlerNotFound()` (merged into one flag, see §7), `getPollableChannelMediaTypeConversion()`, `getChannelToConvertOn()`, `getSpiedChannels()`, `isSettingUpDatabaseTablesOnBootstrap()` | `$failOnNotFoundHandler`, `$pollableChannelMediaTypeConversion`, `$channelToConvertOn`, `$spiedChannelNames`, `$databaseTablesSetUpOnBootstrap` |
 | `Ecotone\Api\ExtensionObject\ExecutionPollingMetadata` | `getCron()`, `getHandledMessageLimit()`, `getMemoryLimitInMegabytes()`, `getExecutionTimeLimitInMilliseconds()`, `getStopOnError()`, `getFinishWhenNoMessages()`, `getExecutionAmountLimit()` | `$cron`, `$handledMessageLimit`, `$memoryLimitInMegabytes`, `$executionTimeLimitInMilliseconds`, `$stopOnError`, `$finishWhenNoMessages`, `$executionAmountLimit` |
 | `Ecotone\Api\ExtensionObject\ServiceConfiguration` | `getServiceName()`, `getEnvironment()`, `getNamespaces()`, `getCacheDirectoryPath()`, `getLoadedCatalog()`, `failFast()`, `isFailingFast()`, `getLicenceKey()`, `getConnectionRetryTemplate()`, `getExtensionObjects()`, `getDefaultMemoryLimitInMegabytes()`, `getDefaultErrorChannel()`, `getDefaultSerializationMediaType()`, `getPollableEndpointAnnotations()` | `$serviceName`, `$environment`, `$namespaces`, `$cacheDirectoryPath`, `$loadCatalog`, `$failFast` (both methods), `$licenceKey`, `$connectionRetryTemplate`, `$extensionObjects`, `$defaultMemoryLimitInMegabytes`, `$defaultErrorChannel`, `$defaultSerializationMediaType`, `$pollableEndpointAnnotations` |
 | `Ecotone\Api\ExtensionObject\PollingMetadata` | `getCron()`, `getHandledMessageLimit()`, `getMemoryLimitInMegabytes()`, `getExecutionTimeLimitInMilliseconds()`, `getExecutionAmountLimit()`, `getConnectionRetryTemplate()`, `isErrorChannelEnabled()`, `isStoppedOnError()`, `isWithSignalInterceptors()`, `getMaxMessagePerPoll()`, `getTriggerReferenceName()`, `getTaskExecutorName()`, `getFixedRateInMilliseconds()`, `getInitialDelayInMilliseconds()`, `finishWhenNoMessages()`, `getFixedRateExpression()`, `getCronExpression()`, `getPolledChannelName()` | `$cron`, `$handledMessageLimit`, `$memoryLimitInMegabytes`, `$executionTimeLimitInMilliseconds`, `$executionAmountLimit`, `$connectionRetryTemplate`, `$isErrorChannelEnabled`, `$stopOnError`, `$withSignalInterceptors`, `$maxMessagePerPoll`, `$triggerReferenceName`, `$taskExecutorName`, `$fixedRateInMilliseconds`, `$initialDelayInMilliseconds`, `$finishWhenNoMessages`, `$fixedRateExpression`, `$cronExpression`, `$polledChannelName` |
@@ -4720,23 +4720,37 @@ rename test-support methods without aliases; the renamed methods are listed in e
   not given is refused at bootstrap with a `ConfigurationException` naming the services entry to add, or the
   in-memory alternative. `DbalConfiguration::createDefaultFor()` is removed, and
   `DbalConfiguration::createForTesting()` no longer forces the document store into memory. An application outside a
-  flow test behaves as before. **How to adapt:** rename the call to `bootstrapFlowTesting()` and drop
+  flow test keeps its storage on the database. **How to adapt:** rename the call to `bootstrapFlowTesting()` and drop
   `runForProductionEventStore:` — giving the test a connection is what keeps it on the database.
   There is no switch that keeps one feature in memory while the test holds its connection:
   `EventSourcingConfiguration::createInMemory()`, `withDocumentStore(inMemoryDocumentStore: true)`,
   `withDeduplication(inMemory: true)`, `withDeadLetter(true, inMemory: true)`,
   `FlowTrackingConfiguration::withInMemoryStorage()` and `TestConfiguration::withInMemoryConsumerPositionTracker()`
   are removed, with the properties `DbalConfiguration::$inMemoryDocumentStore`, `$deduplicationInMemory`,
-  `$deadLetterInMemory` and `FlowTrackingConfiguration::$inMemory`. A test that passed one of them drops it and
+  `$deadLetterInMemory` and `FlowTrackingConfiguration::$inMemory`. The 1.x getters
+  `DbalConfiguration::isInMemoryDocumentStore()` and `TestConfiguration::isInMemoryConsumerPositionTrackerEnabled()`
+  are removed without a property in their place. A test that passed one of them drops it and
   either gives the test the connection, which runs every feature on the database as the application does, or gives
   it no connection, which keeps every feature in memory. Removing `inMemoryDocumentStore` moves the positional
   arguments of `withDocumentStore()` after the first one place to the left; name them.
   Outside a flow test these features are always on the database: an application that kept the document store,
   deduplication, dead letter or flow tracking in memory through one of these switches needs the connection and
   `ecotone:migration:database:setup`.
-  Gathering groups (`#[Splitter(gatherChannelName: ...)]`, `#[Collected]`, asynchronous projection runs) and the
-  positions of stream consumers follow the connection too: a flow test with the DBAL package and no connection used
-  to fail on its first gathering group, and tracked consumer positions in memory even when it had the connection.
+  Gathering groups (`#[Splitter(gatherChannelName: ...)]`, `#[Collected]`, asynchronous projection runs) follow the
+  connection too: a flow test with the DBAL package and no connection used to fail on its first gathering group.
+- **Stream consumer positions are kept in the document store, and a flow test uses the tracker it is given.**
+  **Before:** the DBAL package did not register its position tracker, so an application with a streaming channel
+  outside a flow test failed on `ConsumerPositionTracker was not found`, and a flow test tracked positions in memory
+  even when it had the connection. A `ConsumerPositionTracker` passed to a flow test was used only with
+  `TestConfiguration::withInMemoryConsumerPositionTracker(false)`. **Now:** with the DBAL package, positions are
+  kept in the document store, as in 1.x: in the database when the flow test is given the document store's
+  connection, in the `DocumentStore` the test provides when it provides one, in memory when it has neither. Two flow
+  tests on one connection therefore share positions, and the second resumes where the first stopped. A
+  `ConsumerPositionTracker` service the flow test provides is used as given, with no switch. With
+  `withDocumentStore(false)` or `withConsumerPositionTracking(false)` a flow test tracks positions in memory, and an
+  application outside a flow test registers its own `ConsumerPositionTracker` service. **How to adapt:** drop
+  `withInMemoryConsumerPositionTracker()`. A test that reads one stream from two flow-test applications on the same
+  connection and expects each to start from the beginning gives each its own `messageGroupId` on the channel.
 - **A flow test resolves aggregate repositories the way the application does.**
   **Before:** `EcotoneLite::bootstrapFlowTesting()` took `addInMemoryStateStoredRepository` and
   `addInMemoryEventSourcedRepository`, both `true` by default. The in-memory repository stood beside the configured
@@ -4822,7 +4836,7 @@ rename test-support methods without aliases; the renamed methods are listed in e
   keeps DBAL. Each `DeadLetterGateway` and `CustomDeadLetterGateway` gets its own in-memory store,
   and a custom gateway's `store()` now writes to its own dead letter — on DBAL, its own connection — instead of the
   default gateway's. **How to adapt:** a flow test that asserts on the dead-letter or deduplication *table* rather
-  than through `DeadLetterGateway` and its handlers registers `DbalConfiguration::createWithDefaults()` explicitly.
+  than through `DeadLetterGateway` and its handlers is given the connection those features are configured on.
   `DbalConfiguration::createForTesting()` is unchanged and still turns both off.
 - **A `TestConfiguration` given as an extension object is refused.** **Before:**
   `EcotoneLite::bootstrapFlowTesting()` and the since-removed `bootstrapFlowTestingWithEventStore()` removed every `TestConfiguration`

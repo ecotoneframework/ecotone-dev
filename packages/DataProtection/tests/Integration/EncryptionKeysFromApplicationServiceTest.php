@@ -29,7 +29,7 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
 {
     public function test_keys_come_from_a_service_of_the_application(): void
     {
-        $vault = new Vault(['2026' => Key::createNewRandomKey()], '2026');
+        $vault = $this->vault(['2026' => Key::createNewRandomKey()], '2026');
         $salaries = $this->salaries();
         $ecotone = $this->bootstrap($salaries, $this->channel(), $vault);
 
@@ -42,7 +42,7 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
 
     public function test_the_default_key_of_the_service_is_rotated_while_the_application_runs(): void
     {
-        $vault = new Vault(['2026' => Key::createNewRandomKey(), '2027' => Key::createNewRandomKey()], '2026');
+        $vault = $this->vault(['2026' => Key::createNewRandomKey(), '2027' => Key::createNewRandomKey()], '2026');
         $salaries = $this->salaries();
         $ecotone = $this->bootstrap($salaries, $this->channel(), $vault);
 
@@ -58,7 +58,7 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
 
     public function test_a_key_named_by_a_message_class_is_asked_from_the_service(): void
     {
-        $vault = new Vault(['2026' => Key::createNewRandomKey(), 'bonuses' => Key::createNewRandomKey()], '2026');
+        $vault = $this->vault(['2026' => Key::createNewRandomKey(), 'bonuses' => Key::createNewRandomKey()], '2026');
         $salaries = $this->salaries();
         $ecotone = $this->bootstrap($salaries, $this->channel(), $vault);
 
@@ -71,9 +71,32 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
 
     public function test_a_key_cannot_be_added_to_a_configuration_that_takes_its_keys_from_a_service(): void
     {
-        $this->expectExceptionMessage("DataProtectionConfiguration::withKey('2027', ...) was called on a configuration that takes its keys from the service `" . Vault::class . "`. Return the key `2027` from that service's key() method, or configure every key here with DataProtectionConfiguration::create().");
+        $this->expectExceptionMessage("DataProtectionConfiguration::withKey('2027', ...) was called on a configuration that takes its keys from the service `vault`. Return the key `2027` from that service's key() method, or configure every key here with DataProtectionConfiguration::create().");
 
-        DataProtectionConfiguration::createWithKeysFrom(Vault::class)->withKey('2027', Key::createNewRandomKey());
+        DataProtectionConfiguration::createWithKeysFrom('vault')->withKey('2027', Key::createNewRandomKey());
+    }
+
+    private function vault(array $keys, string $defaultKeyName): EncryptionKeys
+    {
+        return new class ($keys, $defaultKeyName) implements EncryptionKeys {
+            public array $askedFor = [];
+
+            public function __construct(private array $keys, public string $defaultKeyName)
+            {
+            }
+
+            public function defaultKeyName(): string
+            {
+                return $this->defaultKeyName;
+            }
+
+            public function key(string $name): Key
+            {
+                $this->askedFor[] = $name;
+
+                return $this->keys[$name];
+            }
+        };
     }
 
     private function channel(): SimpleMessageChannelBuilder
@@ -102,44 +125,19 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
         };
     }
 
-    private function bootstrap(object $salaries, SimpleMessageChannelBuilder $channel, Vault $vault): FlowTestSupport
+    private function bootstrap(object $salaries, SimpleMessageChannelBuilder $channel, EncryptionKeys $vault): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             [RaiseSalary::class, GrantBonus::class],
-            [$salaries, Vault::class => $vault],
+            [$salaries, 'vault' => $vault],
             [
-                DataProtectionConfiguration::createWithKeysFrom(Vault::class),
+                DataProtectionConfiguration::createWithKeysFrom('vault'),
                 $channel,
                 JMSConverterConfiguration::createWithDefaults(),
             ],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
-    }
-}
-
-final class Vault implements EncryptionKeys
-{
-    /** @var string[] */
-    public array $askedFor = [];
-
-    /**
-     * @param array<string, Key> $keys
-     */
-    public function __construct(private array $keys, public string $defaultKeyName)
-    {
-    }
-
-    public function defaultKeyName(): string
-    {
-        return $this->defaultKeyName;
-    }
-
-    public function key(string $keyName): Key
-    {
-        $this->askedFor[] = $keyName;
-
-        return $this->keys[$keyName];
     }
 }
 

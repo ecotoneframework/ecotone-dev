@@ -26,7 +26,7 @@ final readonly class ChannelProtectionConfiguration
      */
     public static function create(string $channelName, ?string $encryptionKey = null, bool $isPayloadSensitive = true, array $sensitiveHeaders = []): self
     {
-        return new self($channelName, $encryptionKey, $isPayloadSensitive, $sensitiveHeaders, false);
+        return new self(channelName: $channelName, encryptionKey: $encryptionKey, isPayloadSensitive: $isPayloadSensitive, sensitiveHeaders: $sensitiveHeaders, isEncryptionRequired: false);
     }
 
     public function withEncryptionKey(string $encryptionKey): self

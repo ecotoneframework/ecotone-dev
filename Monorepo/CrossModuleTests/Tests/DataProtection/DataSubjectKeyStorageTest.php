@@ -37,6 +37,10 @@ use Ecotone\Api\Messaging\ConcurrencyException;
 use Fiber;
 use RuntimeException;
 use Throwable;
+use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
+use Ecotone\Api\Projecting\FromAggregateStream;
+use Ecotone\Api\Projecting\Projection;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -47,6 +51,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class DataSubjectKeyStorageTest extends TestCase
 {
+    private const KEY_OF_THE_PROJECTED_STREAM = 'def0000050557c9085f9e3fadc3a5a88a1ce6d38f32b2ad10d16c449b9337f8664272fcfdf07418b44bcb7fcc149bebdd926f569c52a326dc796e9e671217e799bee8318';
+
     public static function storages(): iterable
     {
         yield 'subject keys kept in memory' => [false];
@@ -327,6 +333,36 @@ final class DataSubjectKeyStorageTest extends TestCase
         self::assertEquals([new EnrolMember($member, 'forgotten member'), new EnrolMember($member, 'Anna of tenant b')], $members->enrolled);
     }
 
+    public function test_a_message_waiting_on_a_database_channel_is_read_with_the_replacement_once_its_data_subject_is_forgotten(): void
+    {
+        $members = $this->members();
+        $ecotone = $this->bootstrap($members, true, null, DbalBackedMessageChannelBuilder::create('members_in_the_database'));
+        [$forgotten, $remembered] = [$this->newMemberId(), $this->newMemberId()];
+
+        $ecotone->sendCommandWithRouting('member.enrolThroughTheDatabase', new EnrolMember($forgotten, 'Anna Nowak'));
+        $ecotone->sendCommandWithRouting('member.enrolThroughTheDatabase', new EnrolMember($remembered, 'Ben Kowalski'));
+        $ecotone->getGateway(DataSubjects::class)->forget($forgotten);
+        $ecotone->run('members_in_the_database', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new EnrolMember($forgotten, 'forgotten member'), new EnrolMember($remembered, 'Ben Kowalski')], $members->enrolled);
+    }
+
+    public function test_a_projection_built_after_a_data_subject_was_forgotten_sees_the_replacement(): void
+    {
+        $dataProtection = DataProtectionConfiguration::create('primary', Key::loadFromAsciiSafeString(self::KEY_OF_THE_PROJECTED_STREAM));
+        $ecotone = $this->bootstrapSubscriptions($dataProtection, []);
+        [$forgotten, $remembered] = [$this->newMemberId(), $this->newMemberId()];
+        $ecotone->sendCommand(new Subscribe($forgotten, 'anna@example.com'));
+        $ecotone->sendCommand(new Subscribe($remembered, 'ben@example.com'));
+        $ecotone->getGateway(DataSubjects::class)->forget($forgotten);
+
+        $subscribers = new Subscribers();
+        $this->bootstrapSubscriptions($dataProtection, [Subscribers::class => $subscribers])->triggerProjection('subscribers');
+
+        self::assertSame('forgotten@example.com', $subscribers->emails[$forgotten]);
+        self::assertSame('ben@example.com', $subscribers->emails[$remembered]);
+    }
+
     private function newMemberId(): string
     {
         return 'member-' . bin2hex(random_bytes(8));
@@ -345,6 +381,13 @@ final class DataSubjectKeyStorageTest extends TestCase
                 if ($this->failing) {
                     throw new RuntimeException('The enrolment failed');
                 }
+                $this->enrolled[] = $command;
+            }
+
+            #[Asynchronous('members_in_the_database')]
+            #[CommandHandler('member.enrolThroughTheDatabase', endpointId: 'enrolMemberThroughTheDatabase')]
+            public function enrolThroughTheDatabase(EnrolMember $command): void
+            {
                 $this->enrolled[] = $command;
             }
 
@@ -418,7 +461,65 @@ final class DataSubjectKeyStorageTest extends TestCase
         );
     }
 
+    private function bootstrapSubscriptions(DataProtectionConfiguration $dataProtection, array $projections): FlowTestSupport
+    {
+        return EcotoneLite::bootstrapFlowTesting(
+            [Subscribe::class, Subscribed::class, Subscription::class, ...array_keys($projections)],
+            [DbalConnectionFactory::class => new DbalConnectionFactory(getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@127.0.0.1:5432/ecotone'), ...$projections],
+            [$dataProtection, JMSConverterConfiguration::createWithDefaults(), EventSourcingConfiguration::createWithDefaults()],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE, ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+    }
+
     private ?SimpleMessageChannelBuilder $membersChannel = null;
+}
+
+final class Subscribe
+{
+    public function __construct(public string $memberId, public string $email)
+    {
+    }
+}
+
+final class Subscribed
+{
+    public function __construct(#[DataSubjectId] public string $memberId, #[Sensitive(replacement: 'forgotten@example.com')] public string $email)
+    {
+    }
+}
+
+#[EventSourcingAggregate]
+final class Subscription
+{
+    use WithAggregateVersioning;
+
+    #[Identifier]
+    private string $memberId;
+
+    #[CommandHandler]
+    public static function subscribe(Subscribe $command): array
+    {
+        return [new Subscribed($command->memberId, $command->email)];
+    }
+
+    #[Apply]
+    public function applySubscribed(Subscribed $event): void
+    {
+        $this->memberId = $event->memberId;
+    }
+}
+
+#[Projection('subscribers'), FromAggregateStream(Subscription::class)]
+final class Subscribers
+{
+    public array $emails = [];
+
+    #[EventHandler]
+    public function whenSubscribed(Subscribed $event): void
+    {
+        $this->emails[$event->memberId] = $event->email;
+    }
 }
 
 final class EnrolMember

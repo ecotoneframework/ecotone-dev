@@ -68,9 +68,6 @@ final class NestedAndCombinedSensitiveMarkersTest extends TestCase
         return SimpleMessageChannelBuilder::createQueueChannel('orders', conversionMediaType: MediaType::APPLICATION_JSON);
     }
 
-    /**
-     * @return string[]
-     */
     private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
     {
         $applicationWithoutKeys = new class () {
@@ -135,9 +132,6 @@ final class NestedAndCombinedSensitiveMarkersTest extends TestCase
 
 final class PlaceOrder
 {
-    /**
-     * @param Address[] $previousAddresses
-     */
     public function __construct(
         public string $orderId,
         #[Sensitive] public string $cardNumber,

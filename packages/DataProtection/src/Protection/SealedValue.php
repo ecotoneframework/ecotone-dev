@@ -46,7 +46,7 @@ final class SealedValue
         $nonce = random_bytes(self::NONCE_BYTES);
         $header = self::PREFIX . self::encode($keyName);
         $tag = '';
-        $ciphertext = openssl_encrypt($plaintext, self::CIPHER, self::derive($key, $salt), OPENSSL_RAW_DATA, $nonce, $tag, $header, self::TAG_BYTES);
+        $ciphertext = openssl_encrypt(data: $plaintext, cipher_algo: self::CIPHER, passphrase: self::derive($key, $salt), options: OPENSSL_RAW_DATA, iv: $nonce, tag: $tag, aad: $header, tag_length: self::TAG_BYTES);
         if ($ciphertext === false) {
             throw new WrongKeyOrModifiedCiphertextException(sprintf('Encrypting a value with key `%s` failed: %s', $keyName, (string) openssl_error_string()));
         }
@@ -69,13 +69,13 @@ final class SealedValue
         }
 
         $plaintext = openssl_decrypt(
-            substr($ciphertextAndTag, 0, -self::TAG_BYTES),
-            self::CIPHER,
-            self::derive($key, substr($saltAndNonce, 0, self::SALT_BYTES)),
-            OPENSSL_RAW_DATA,
-            substr($saltAndNonce, self::SALT_BYTES),
-            substr($ciphertextAndTag, -self::TAG_BYTES),
-            self::PREFIX . $encodedKeyName,
+            data: substr($ciphertextAndTag, 0, -self::TAG_BYTES),
+            cipher_algo: self::CIPHER,
+            passphrase: self::derive($key, substr($saltAndNonce, 0, self::SALT_BYTES)),
+            options: OPENSSL_RAW_DATA,
+            iv: substr($saltAndNonce, self::SALT_BYTES),
+            tag: substr($ciphertextAndTag, -self::TAG_BYTES),
+            aad: self::PREFIX . $encodedKeyName,
         );
         if ($plaintext === false) {
             throw new WrongKeyOrModifiedCiphertextException(sprintf(
@@ -103,7 +103,7 @@ final class SealedValue
 
     private static function derive(Key $key, string $salt): string
     {
-        return hash_hkdf('sha256', $key->getRawBytes(), 32, self::KEY_DERIVATION_INFO, $salt);
+        return hash_hkdf(algo: 'sha256', key: $key->getRawBytes(), length: 32, info: self::KEY_DERIVATION_INFO, salt: $salt);
     }
 
     private static function encode(string $bytes): string

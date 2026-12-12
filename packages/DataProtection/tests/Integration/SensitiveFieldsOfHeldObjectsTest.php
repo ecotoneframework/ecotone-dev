@@ -238,9 +238,6 @@ final class Owner
 
 final class ShipBasket
 {
-    /**
-     * @param Parcel[] $parcels
-     */
     public function __construct(
         public string $basketId,
         /** @var Parcel[] */

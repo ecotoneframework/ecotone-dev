@@ -182,9 +182,6 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
         };
     }
 
-    /**
-     * @return string[]
-     */
     private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
     {
         $applicationWithoutKeys = new class () {

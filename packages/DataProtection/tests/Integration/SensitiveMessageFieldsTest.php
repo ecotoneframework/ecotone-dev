@@ -181,9 +181,6 @@ final class SensitiveMessageFieldsTest extends TestCase
         };
     }
 
-    /**
-     * @return string[]
-     */
     private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
     {
         $applicationWithoutKeys = new class () {
@@ -225,9 +222,23 @@ final class SensitiveMessageFieldsTest extends TestCase
 
     private function bootstrap(object $clinic, SimpleMessageChannelBuilder $channel, ?DataProtectionConfiguration $dataProtection = null): FlowTestSupport
     {
+        $dischargePatientConverter = new class () {
+            #[Converter]
+            public function toArray(DischargePatient $command): array
+            {
+                return ['id' => $command->dischargeId, 'discharge_summary' => $command->summary];
+            }
+
+            #[Converter]
+            public function fromArray(array $command): DischargePatient
+            {
+                return new DischargePatient(dischargeId: $command['id'], summary: $command['discharge_summary']);
+            }
+        };
+
         return EcotoneLite::bootstrapFlowTesting(
-            [RecordDiagnosis::class, PrescribeMedicine::class, MedicinePrescribed::class, ReferPatient::class, DischargePatient::class, DischargePatientConverter::class],
-            [$clinic, new DischargePatientConverter()],
+            [RecordDiagnosis::class, PrescribeMedicine::class, MedicinePrescribed::class, ReferPatient::class, DischargePatient::class, $dischargePatientConverter::class],
+            [$clinic, $dischargePatientConverter],
             [
                 $dataProtection ?? DataProtectionConfiguration::create('primary', Key::createNewRandomKey())->withKey('referrals', Key::createNewRandomKey()),
                 $channel,
@@ -294,20 +305,5 @@ final class DischargePatient
 {
     public function __construct(public string $dischargeId, #[Sensitive('discharge_summary')] public string $summary)
     {
-    }
-}
-
-final class DischargePatientConverter
-{
-    #[Converter]
-    public function toArray(DischargePatient $command): array
-    {
-        return ['id' => $command->dischargeId, 'discharge_summary' => $command->summary];
-    }
-
-    #[Converter]
-    public function fromArray(array $command): DischargePatient
-    {
-        return new DischargePatient(dischargeId: $command['id'], summary: $command['discharge_summary']);
     }
 }

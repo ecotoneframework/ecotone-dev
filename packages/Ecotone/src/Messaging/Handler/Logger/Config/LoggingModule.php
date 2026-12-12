@@ -47,7 +47,7 @@ final class LoggingModule extends NoExternalConfigurationModule implements Annot
     {
         $messagingConfiguration->registerServiceDefinition(LoggingInterceptor::class, [
             Reference::to(LoggingGateway::class),
-            Reference::to(ExtensionObjectResolver::resolveUnique(LoggedPayloadConversionRegistration::class, $extensionObjects, new LoggedPayloadConversionRegistration(ConversionService::class))->serviceReference),
+            Reference::to(ExtensionObjectResolver::resolveUnique(className: LoggedPayloadConversionRegistration::class, extensionObjects: $extensionObjects, default: new LoggedPayloadConversionRegistration(ConversionService::class))->serviceReference),
         ]);
 
         $messagingConfiguration->registerBeforeMethodInterceptor(

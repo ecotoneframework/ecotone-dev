@@ -122,9 +122,6 @@ final class ForgettingDataSubjectTest extends TestCase
         return SimpleMessageChannelBuilder::createQueueChannel('customers', conversionMediaType: MediaType::APPLICATION_JSON);
     }
 
-    /**
-     * @return string[]
-     */
     private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
     {
         $applicationWithoutKeys = new class () {

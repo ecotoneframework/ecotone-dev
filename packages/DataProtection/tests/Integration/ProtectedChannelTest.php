@@ -250,9 +250,6 @@ final class ProtectedChannelTest extends TestCase
         };
     }
 
-    /**
-     * @return array<int, array{string, mixed, mixed}>
-     */
     private function seenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
     {
         $applicationWithoutKeys = new class () {

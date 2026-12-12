@@ -41,17 +41,17 @@ final class ConfiguredEncryptionKeys implements EncryptionKeys
         return $this->defaultKeyName;
     }
 
-    public function key(string $keyName): Key
+    public function key(string $name): Key
     {
-        if (! array_key_exists($keyName, $this->keys)) {
+        if (! array_key_exists($name, $this->keys)) {
             throw ConfigurationException::create(sprintf(
                 'A value was encrypted with key `%s`, which is not configured (configured keys: %s). Add it back with DataProtectionConfiguration::withKey(\'%s\', ...): a key has to stay configured for as long as values encrypted with it are stored or queued.',
-                $keyName,
+                $name,
                 implode(', ', array_keys($this->keys)),
-                $keyName,
+                $name,
             ));
         }
 
-        return Key::loadFromAsciiSafeString($this->keys[$keyName]);
+        return Key::loadFromAsciiSafeString($this->keys[$name]);
     }
 }

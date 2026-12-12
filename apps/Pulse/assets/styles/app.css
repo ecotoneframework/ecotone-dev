@@ -448,7 +448,7 @@ a.dn:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--k) 40%,transparent)}
 .db-note{color:var(--muted);font-weight:400}
 .diagram-ready .db,.diagram-ready .db ul{display:contents}
 .diagram-ready .db h4{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.db-frame{border:1px solid color-mix(in srgb,var(--k-owner) 45%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--surface) 45%,transparent);z-index:1}
+.db-frame{position:absolute;border:1px solid color-mix(in srgb,var(--k-owner) 45%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--surface) 45%,transparent);z-index:1}
 .db-frame[data-focused]{box-shadow:0 0 0 3px var(--accent),0 0 16px var(--glow)}
 .db-frame[data-greyed]{opacity:.45}
 .db-frame .db-title{position:absolute;top:-.7rem;left:.7rem;padding:0 .4rem;background:var(--bg);color:var(--fg);font-weight:600;font-size:.76rem;border-radius:6px;white-space:nowrap;text-decoration:none}

@@ -34,7 +34,7 @@ const element = (name, attributes = {}, text = null) => {
 
 const layout = (diagram, onlyTrace = false) => {
     const stage = diagram.querySelector('[data-diagram-stage]');
-    stage.querySelectorAll('.dg-frame, .diagram-arrows').forEach((drawn) => drawn.remove());
+    stage.querySelectorAll('.dg-frame, .db-frame, .diagram-arrows').forEach((drawn) => drawn.remove());
     const every = [...stage.querySelectorAll('[data-diagram-node]')];
     every.forEach((node) => { node.hidden = onlyTrace && !node.hasAttribute('data-trace-state'); });
     const nodes = every.filter((node) => !node.hidden);
@@ -120,7 +120,7 @@ const layout = (diagram, onlyTrace = false) => {
             return;
         }
         const frame = document.createElement('div');
-        frame.className = 'dg-frame db-frame';
+        frame.className = 'db-frame';
         if (box.hasAttribute('data-focused')) { frame.dataset.focused = ''; }
         if (box.hasAttribute('data-greyed')) { frame.dataset.greyed = ''; }
         frame.style.cssText = `left:${placed.x - placed.width / 2 - 4}px;top:${placed.y - placed.height / 2 - 10}px;width:${placed.width + 8}px;height:${placed.height + 14}px`;

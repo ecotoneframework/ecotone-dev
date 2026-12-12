@@ -73,7 +73,7 @@ use Psr\Clock\ClockInterface;
 /**
  * licence Apache-2.0
  */
-final class EcotoneTestSupportModule extends NoExternalConfigurationModule implements AnnotationModule
+final class EcotoneTestSupportModule extends NoExternalConfigurationModule implements AnnotationModule, ResolvesExtensionObjectsForFlowTesting
 {
     public const RECORD_COMMAND = 'recordCommand';
     public const RECORD_EVENT = 'recordEvent';
@@ -139,7 +139,7 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
             InMemoryConsumerPositionTracker::class,
             new Definition(InMemoryConsumerPositionTracker::class)
         );
-        if (! ExtensionObjectResolver::contains(ConsumerPositionTrackerConfigured::class, $extensionObjects)) {
+        if (! ExtensionObjectResolver::contains(ConsumerPositionTrackerConfigured::class, $extensionObjects) && ! ExtensionObjectResolver::contains(ConsumerPositionTrackerProvidedByApplication::class, $extensionObjects)) {
             $messagingConfiguration->registerServiceDefinition(
                 ConsumerPositionTracker::class,
                 new Reference(InMemoryConsumerPositionTracker::class)
@@ -215,6 +215,13 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
                 ->registerChannelInterceptor(new SpiedChannelAdapterBuilder($spiedChannel));
         }
 
+    }
+
+    public function resolveForFlowTesting(array $extensionObjects, ProvidedReferences $providedReferences): array
+    {
+        return $providedReferences->has(ConsumerPositionTracker::class)
+            ? [...$extensionObjects, new ConsumerPositionTrackerProvidedByApplication()]
+            : $extensionObjects;
     }
 
     public function getModuleExtensions(ServiceConfiguration $serviceConfiguration, array $serviceExtensions): array

@@ -1034,7 +1034,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
     public function test_streaming_channel_with_distributed_bus_using_service_map(): void
     {
         $queueName = 'distributed_events_' . Uuid::v7()->toRfc4122();
-        $sharedPositionTracker = new \Ecotone\Messaging\Consumer\InMemory\InMemoryConsumerPositionTracker();
 
         // Publisher service
         $publisher = new class () {
@@ -1088,7 +1087,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             [$publisher::class],
             [
                 $publisher,
-                \Ecotone\Messaging\Consumer\ConsumerPositionTracker::class => $sharedPositionTracker,
                 ...$this->getConnectionFactoryReferences(),
             ],
             extensionObjects: [
@@ -1106,7 +1104,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             [$consumer1::class],
             [
                 $consumer1,
-                \Ecotone\Messaging\Consumer\ConsumerPositionTracker::class => $sharedPositionTracker,
                 ...$this->getConnectionFactoryReferences(),
             ],
             extensionObjects: [
@@ -1123,7 +1120,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             [$consumer2::class],
             [
                 $consumer2,
-                \Ecotone\Messaging\Consumer\ConsumerPositionTracker::class => $sharedPositionTracker,
                 ...$this->getConnectionFactoryReferences(),
             ],
             extensionObjects: [

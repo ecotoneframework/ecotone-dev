@@ -16,6 +16,7 @@ use Ecotone\DataProtection\Configuration\DataProtectionModule;
 use Ecotone\Dbal\BatchForwarding\DbalBatchForwardingModule;
 use Ecotone\Dbal\Configuration\DbalConnectionModule;
 use Ecotone\Dbal\Configuration\DbalPublisherModule;
+use Ecotone\Dbal\Consumer\DbalConsumerPositionModule;
 use Ecotone\Dbal\Database\DatabaseSetupModule;
 use Ecotone\Dbal\DbalBusinessMethod\DbalBusinessMethodModule;
 use Ecotone\Dbal\DbalTransaction\DbalTransactionModule;
@@ -181,6 +182,7 @@ class ModuleClassList
         DbalDeadLetterModule::class,
         ObjectManagerModule::class,
         DbalDocumentStoreModule::class,
+        DbalConsumerPositionModule::class,
         DeduplicationModule::class,
         DbalTransactionModule::class,
         DbalPublisherModule::class,

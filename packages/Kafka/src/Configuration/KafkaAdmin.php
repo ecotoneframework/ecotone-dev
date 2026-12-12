@@ -10,6 +10,7 @@ use Ecotone\Api\Kafka\KafkaConsumer as KafkaConsumerAttribute;
 use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
 use Ecotone\Kafka\Inbound\BatchCommitCoordinator;
+use Ecotone\Kafka\Inbound\IntervalCommit;
 use Ecotone\Kafka\Outbound\KafkaDeliveryTracker;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -135,6 +136,7 @@ final class KafkaAdmin
             }
             $this->setLoggerCallbacks($conf, $endpointId);
             $this->setRebalanceCallback($conf, $consumerKey);
+            $this->setOffsetCommitCallback($conf, $consumerKey);
             $consumer = new KafkaConsumer($conf);
 
             $topics = $this->getMappedTopicNames($this->resolveExpressions($kafkaConsumerConfig->getTopics()));
@@ -146,7 +148,7 @@ final class KafkaAdmin
         return $this->initializedConsumers[$consumerKey];
     }
 
-    public function getBatchCommitCoordinator(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember, int $commitIntervalInMessages): BatchCommitCoordinator
+    public function getBatchCommitCoordinator(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember, int $commitIntervalInMessages, IntervalCommit $intervalCommit): BatchCommitCoordinator
     {
         $consumerKey = $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember);
         $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
@@ -156,6 +158,7 @@ final class KafkaAdmin
                 consumer: $consumer,
                 loggingGateway: $this->loggingGateway,
                 endpointId: $endpointId,
+                intervalCommit: $intervalCommit,
             );
             $this->batchCommitCoordinators[$consumerKey] = $batchCommitCoordinator;
         }
@@ -288,6 +291,29 @@ final class KafkaAdmin
                 $consumer->assign(null);
             }
         );
+    }
+
+    private function setOffsetCommitCallback(\RdKafka\Conf $conf, string $consumerKey): void
+    {
+        $kafkaAdmin = WeakReference::create($this);
+        $conf->setOffsetCommitCb(
+            static function (KafkaConsumer $consumer, int $error, array $partitions) use ($kafkaAdmin, $consumerKey): void {
+                $kafkaAdmin->get()?->recordCommitResult(consumerKey: $consumerKey, consumer: $consumer, error: $error, partitions: $partitions);
+            }
+        );
+    }
+
+    /**
+     * @param TopicPartition[] $partitions
+     */
+    private function recordCommitResult(string $consumerKey, KafkaConsumer $consumer, int $error, array $partitions): void
+    {
+        $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
+        if ($batchCommitCoordinator === null || $batchCommitCoordinator->consumer !== $consumer) {
+            return;
+        }
+
+        $batchCommitCoordinator->recordAnswerOfTheBroker(error: $error, partitions: $partitions);
     }
 
     /**

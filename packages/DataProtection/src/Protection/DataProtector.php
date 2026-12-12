@@ -24,7 +24,7 @@ declare(strict_types=1);
 namespace Ecotone\DataProtection\Protection;
 
 use Ecotone\Api\DataProtection\EncryptionKeys;
-use Ecotone\DataProtection\Encryption\Crypto;
+use Ecotone\DataProtection\Encryption\Ecotone1Cipher;
 use Ecotone\DataProtection\Subject\SubjectKeys;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
@@ -84,7 +84,7 @@ final class DataProtector
             return $key === null ? null : SealedValue::open($value, $key);
         }
         if ($this->isEncryptedByEcotone1($value)) {
-            return Crypto::decrypt($value, $this->keys->key($keyIdOfEcotone1Values ?? $this->keys->defaultKeyId()));
+            return Ecotone1Cipher::decrypt($value, $this->keys->key($keyIdOfEcotone1Values ?? $this->keys->defaultKeyId()));
         }
 
         return $value;

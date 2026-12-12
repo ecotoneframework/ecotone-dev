@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" data-pulse-version="{{ pulse.version }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Flow graph{% if focus %} · {{ focus.label }}{% endif %} · Ecotone Pulse</title>
+    <script>try{var t=localStorage.getItem('pulse-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t}}catch(e){}</script>
+    {% if waiting %}<meta http-equiv="refresh" content="3">{% endif %}
+    {{ importmap(['app', 'graph']) }}
+</head>
+<body class="graph-alone" data-graph-alone-page>
+<main id="content">
+    <header class="graph-alone-bar">
+        <h1>Flow graph</h1>
+        <p class="graph-state" data-graph-state>Showing: {% if overview %}the service overview{% elseif focus %}the path through {{ focus.label }} in {{ focus.service }}{% elseif scope.narrowed %}{{ scope.selected }} alone{% else %}{{ shown|length == services|length ? 'every service' : shown|join(', ') }} in detail{% endif %}{% if trace %} · trace <code>{{ trace.traceId }}</code>{% endif %}{% if showChannels and not overview %} · channels shown{% endif %}</p>
+        <p class="graph-alone-links">
+            {% if not overview %}{% if channelsAsked %}<a class="btn" href="{{ channelsUrl }}" data-hide-channels>Hide channels</a>{% else %}<a class="btn" href="{{ channelsUrl }}" data-show-channels>Show channels</a>{% endif %}{% endif %}
+            {% if focus %}<a class="btn" href="{{ focus.clearUrl }}" data-focus-clear>Show everything</a>{% endif %}
+            <a class="btn" href="{{ withinPulseUrl }}" data-graph-in-pulse>Open in Pulse, with the legend, the steps and Find</a>
+        </p>
+    </header>
+    {% include 'graph/_notices.html.twig' with {notices: notices} only %}
+    {% if services is empty %}
+        {% include '_empty.html.twig' with {cause: 'nothing-yet', hook: 'flow-no-services', sentence: 'No service has answered with its flow graph yet: the graph appears once a service running PulseConfiguration answers Pulse.', action: {label: 'See which services Pulse asks and how they answer', href: path('services')}} only %}
+    {% else %}
+        {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph'} only %}
+    {% endif %}
+</main>
+</body>
+</html>

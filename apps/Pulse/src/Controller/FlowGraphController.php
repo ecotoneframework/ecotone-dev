@@ -42,6 +42,17 @@ final class FlowGraphController extends AbstractController
     #[Route('/flow', name: 'flow_graph', methods: ['GET'])]
     public function flowGraph(Request $request): Response
     {
+        return $this->graph($request, route: 'flow_graph', template: 'graph/flow.html.twig');
+    }
+
+    #[Route('/flow/graph', name: 'flow_graph_alone', methods: ['GET'])]
+    public function flowGraphAlone(Request $request): Response
+    {
+        return $this->graph($request, route: 'flow_graph_alone', template: 'graph/flow_alone.html.twig');
+    }
+
+    private function graph(Request $request, string $route, string $template): Response
+    {
         $snapshots = $this->snapshots->viewAndRequestStale();
         $serviceFlows = ServiceFlows::of($snapshots);
         $traceId = trim($this->oneOf($request, 'trace'));
@@ -81,16 +92,16 @@ final class FlowGraphController extends AbstractController
 
         $carried = array_filter(['trace' => $traceId, 'service' => $scope->selected, 'channels' => $channelsAsked ? 'show' : '']);
         $find = trim($this->oneOf($request, 'find'));
-        $found = $find === '' ? [] : $this->found($flows, $find, $carried);
+        $found = $find === '' ? [] : $this->found($flows, $find, $carried, $route);
         if (count($found) === 1) {
             return $this->redirect($found[0]['href']);
         }
 
         $nodes = $overview ? StitchedFlowGraph::overviewDetails($flows) : StitchedFlowGraph::nodeDetails($flows, $shown, $focus);
         $nodes = array_map(fn (array $node): array => [...$node, 'href' => match (true) {
-            $overview => $this->serviceUrl($node['service'], $traceId, $channelsAsked),
-            isset($node['node']) => $this->focusUrl($node['service'], $node['node'], $carried),
-            isset($node['class']) => $this->focusUrl($node['service'], FlowFocus::CLASS_PREFIX . $node['class'], $carried),
+            $overview => $this->serviceUrl($node['service'], $traceId, $channelsAsked, $route),
+            isset($node['node']) => $this->focusUrl($node['service'], $node['node'], $carried, $route),
+            isset($node['class']) => $this->focusUrl($node['service'], FlowFocus::CLASS_PREFIX . $node['class'], $carried, $route),
             default => $this->generateUrl('dead_letters', ['service' => $node['service']]),
         }], $nodes);
 
@@ -103,15 +114,15 @@ final class FlowGraphController extends AbstractController
             'where' => $finding['where'],
             'evidence' => $finding['evidence'],
             'concept' => $finding['concept'],
-            'action' => ['label' => 'Follow ' . $finding['follow']['label'], 'href' => $this->focusUrl($finding['follow']['service'], $finding['follow']['node'], $carried)],
+            'action' => ['label' => 'Follow ' . $finding['follow']['label'], 'href' => $this->focusUrl($finding['follow']['service'], $finding['follow']['node'], $carried, $route)],
             'secondary' => $finding['kind'] === 'trace-failed' ? ['label' => 'Open the trace', 'href' => $this->generateUrl('trace_detail', ['traceId' => $traceId])] : null,
         ], $summary->findings);
 
         $doubts = array_values(array_filter($findings, static fn (array $finding): bool => $finding['status'] === Status::Info));
 
-        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram($flows, $shown, $highlight, $scope, $focus, $showChannels))->linked($nodes, array_combine($available, array_map(fn (string $service): string => $this->serviceUrl($service, $traceId, $channelsAsked), $available)));
+        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram($flows, $shown, $highlight, $scope, $focus, $showChannels))->linked($nodes, array_combine($available, array_map(fn (string $service): string => $this->serviceUrl($service, $traceId, $channelsAsked, $route), $available)));
 
-        return $this->render('graph/flow.html.twig', [
+        return $this->render($template, [
             'summary' => $summary,
             'findings' => array_values(array_filter($findings, static fn (array $finding): bool => $finding['status'] !== Status::Info)),
             'doubts' => $doubts,
@@ -125,24 +136,26 @@ final class FlowGraphController extends AbstractController
                 'parameter' => $focus->service . ':' . $focus->nodeId,
                 'service' => $focus->service,
                 'node' => $focus->node?->id,
-                'clearUrl' => $this->generateUrl('flow_graph', $carried),
+                'clearUrl' => $this->generateUrl($route, $carried),
                 'wholePath' => $wholePath,
                 'depth' => self::NEAREST_STEPS,
-                'wholePathUrl' => $this->generateUrl('flow_graph', ['focus' => $focus->service . ':' . $focus->nodeId, 'path' => 'whole', ...$carried]),
-                'nearestStepsUrl' => $this->focusUrl($focus->service, $focus->nodeId, $carried),
-                'upstream' => $this->stepsOf($this->drawnSteps($focus->upstream, $showChannels), $carried),
-                'downstream' => $this->stepsOf($this->drawnSteps($focus->downstream, $showChannels), $carried),
+                'wholePathUrl' => $this->generateUrl($route, ['focus' => $focus->service . ':' . $focus->nodeId, 'path' => 'whole', ...$carried]),
+                'nearestStepsUrl' => $this->focusUrl($focus->service, $focus->nodeId, $carried, $route),
+                'upstream' => $this->stepsOf($this->drawnSteps($focus->upstream, $showChannels), $carried, $route),
+                'downstream' => $this->stepsOf($this->drawnSteps($focus->downstream, $showChannels), $carried, $route),
             ],
             'overview' => $overview,
             'nodes' => $nodes,
-            'overviewUrl' => $this->generateUrl('flow_graph', array_filter(['view' => 'overview', 'trace' => $traceId])),
-            'detailUrl' => $this->generateUrl('flow_graph', array_filter(['view' => 'detail', 'trace' => $traceId])),
+            'overviewUrl' => $this->generateUrl($route, array_filter(['view' => 'overview', 'trace' => $traceId])),
+            'detailUrl' => $this->generateUrl($route, array_filter(['view' => 'detail', 'trace' => $traceId])),
             'services' => $available,
             'shown' => $shown,
             'collapseRetired' => $collapseRetired,
             'showChannels' => $showChannels,
             'channelsAsked' => $channelsAsked,
-            'channelsUrl' => $this->generateUrl('flow_graph', array_filter([...$request->query->all(), 'fold' => '', 'channels' => $channelsAsked ? '' : 'show'])),
+            'aloneUrl' => $this->generateUrl('flow_graph_alone', $request->query->all()),
+            'withinPulseUrl' => $this->generateUrl('flow_graph', $request->query->all()),
+            'channelsUrl' => $this->generateUrl($route, array_filter([...$request->query->all(), 'fold' => '', 'channels' => $channelsAsked ? '' : 'show'])),
             'notices' => $serviceFlows->notices,
             'diagram' => $diagram,
             'trace' => $highlight,
@@ -174,13 +187,13 @@ final class FlowGraphController extends AbstractController
      * @param array<string, string|list<string>> $carried
      * @return list<array{label: string, kind: string, service: string, href: string}>
      */
-    private function stepsOf(array $steps, array $carried): array
+    private function stepsOf(array $steps, array $carried, string $route): array
     {
         return array_map(fn (array $step): array => [
             'label' => ShortLabel::of($step['node']->label),
             'kind' => $step['node']->kind->value,
             'service' => $step['service'],
-            'href' => $this->focusUrl($step['service'], $step['node']->id, $carried),
+            'href' => $this->focusUrl($step['service'], $step['node']->id, $carried, $route),
         ], $steps);
     }
 
@@ -196,9 +209,9 @@ final class FlowGraphController extends AbstractController
     /**
      * @param array<string, string|list<string>> $carried
      */
-    private function focusUrl(string $service, string $nodeId, array $carried): string
+    private function focusUrl(string $service, string $nodeId, array $carried, string $route): string
     {
-        return $this->generateUrl('flow_graph', ['focus' => $service . ':' . $nodeId, ...$carried]);
+        return $this->generateUrl($route, ['focus' => $service . ':' . $nodeId, ...$carried]);
     }
 
     /**
@@ -206,7 +219,7 @@ final class FlowGraphController extends AbstractController
      * @param array<string, string|list<string>> $carried
      * @return list<array{label: string, kind: string, service: string, href: string}>
      */
-    private function found(array $flows, string $find, array $carried): array
+    private function found(array $flows, string $find, array $carried, string $route): array
     {
         $exact = [];
         $containing = [];
@@ -219,7 +232,7 @@ final class FlowGraphController extends AbstractController
                 }
             }
         }
-        $steps = $this->stepsOf($exact === [] ? $containing : $exact, $carried);
+        $steps = $this->stepsOf($exact === [] ? $containing : $exact, $carried, $route);
         usort($steps, fn (array $one, array $other): int => [$one['label'], $one['service']] <=> [$other['label'], $other['service']]);
 
         return $steps;
@@ -243,9 +256,9 @@ final class FlowGraphController extends AbstractController
         return array_map('strval', $names);
     }
 
-    private function serviceUrl(string $service, string $traceId, bool $channelsAsked): string
+    private function serviceUrl(string $service, string $traceId, bool $channelsAsked, string $route): string
     {
-        return $this->generateUrl('flow_graph', array_filter(['service' => $service, 'trace' => $traceId, 'channels' => $channelsAsked ? 'show' : '']));
+        return $this->generateUrl($route, array_filter(['service' => $service, 'trace' => $traceId, 'channels' => $channelsAsked ? 'show' : '']));
     }
 
     private function oneOf(Request $request, string $name): string

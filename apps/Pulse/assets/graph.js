@@ -222,7 +222,7 @@ const zoomable = (diagram, firstSize) => {
         const whole = Math.min(1, view.clientWidth / size.width);
         const focusedGraph = stage.querySelector('[data-focused]:not([hidden])') !== null;
         scale = whole >= (focusedGraph ? MIN_FOCUS_FIT_SCALE : MIN_FIT_SCALE) ? whole : MIN_START_SCALE;
-        view.style.height = Math.min(Math.ceil(size.height * scale) + 8, Math.round(window.innerHeight * 0.72)) + 'px';
+        view.style.height = Math.min(Math.ceil(size.height * scale) + 8, Math.round(window.innerHeight * (document.body.hasAttribute('data-graph-alone-page') ? 0.86 : 0.72))) + 'px';
         x = scale * size.width < view.clientWidth ? (view.clientWidth - scale * size.width) / 2 : 0;
         y = 0;
         const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || firstNodeOf(stage);

@@ -545,6 +545,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $onlyClasses = static fn (array $types): array => array_values(array_filter($types, static fn (string $type): bool => Type::create($type)->isClassNotInterface()));
 
         return [$property->getName() => [
+            'found' => $found,
             'classes' => $onlyClasses($namesOf($found)),
             'elementClasses' => $onlyClasses($namesOf($elements)),
             'collectionClasses' => $namesOf(array_filter($found, static fn (array $class): bool => $class['isACollectionItself'])),
@@ -656,51 +657,56 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $described = $allDescribed[$class];
         $nestedFields = [];
         foreach ($described['held'] as $property => $held) {
-            $protectedHeld = array_values(array_intersect($held['elementClasses'], $protectedClasses));
-            $protectedCollections = array_values(array_intersect($held['collectionClasses'], $protectedClasses));
-            if ($protectedHeld === [] && $protectedCollections === []) {
+            $protectedFound = [];
+            foreach ($held['found'] as $found) {
+                if (in_array($found['type'], $protectedClasses, true)) {
+                    $protectedFound[$found['type'] . '@' . $found['depth']] = $found;
+                }
+            }
+            $protectedFound = array_values($protectedFound);
+            if ($protectedFound === []) {
                 continue;
             }
-            if ($protectedHeld === []) {
-                $nestedFields[$property] = ['class' => $protectedCollections[0], 'isCollection' => false];
-                continue;
-            }
+            $protectedNames = array_values(array_unique(array_column($protectedFound, 'type')));
             $markerAsAWayOut = self::classWithADataSubjectAmong($held['declaredTypes'], $allDescribed) !== null
                 ? 'Type'
                 : sprintf('Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type', $class, $property);
-            if ($protectedCollections !== []) {
+            $tooDeep = array_values(array_filter($protectedFound, static fn (array $found): bool => $found['depth'] > 1));
+            $protectedCollections = array_values(array_filter($protectedFound, static fn (array $found): bool => $found['isACollectionItself']));
+            $protectedInsideACollection = $protectedCollections === [] ? [] : array_values(array_filter($protectedFound, static fn (array $found): bool => $found['depth'] > $protectedCollections[0]['depth']));
+            if ($protectedInsideACollection !== []) {
                 throw ConfigurationException::create(sprintf(
                     '%s::$%s is typed %s, and both the collection %s and its elements %s have sensitive fields, which cannot be told apart in the serialized message. %s the property so that only one of the two has sensitive fields.',
                     $class,
                     $property,
                     $held['type'],
-                    $protectedCollections[0],
-                    $protectedHeld[0],
+                    $protectedCollections[0]['type'],
+                    $protectedInsideACollection[0]['type'],
                     $markerAsAWayOut,
                 ));
             }
-            if ($held['isOneOfSeveralTypes']) {
+            if (count($protectedFound) > 1 || ($held['isOneOfSeveralTypes'] && ! $protectedFound[0]['isACollectionItself'])) {
                 throw ConfigurationException::create(sprintf(
                     '%s::$%s is typed %s, and %s has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. %s the property with a single class.',
                     $class,
                     $property,
                     $held['type'],
-                    implode(' and ', $protectedHeld),
+                    implode(' and ', $protectedNames),
                     $markerAsAWayOut,
                 ));
             }
-            if ($held['isCollectionOfCollections']) {
+            if ($tooDeep !== []) {
                 throw ConfigurationException::create(sprintf(
                     '%s::$%s is typed %s, a collection of collections of %s, whose sensitive fields are encrypted one collection deep only. %s the property as one collection of %s.',
                     $class,
                     $property,
                     $held['type'],
-                    $protectedHeld[0],
+                    $tooDeep[0]['type'],
                     $markerAsAWayOut,
-                    $protectedHeld[0],
+                    $tooDeep[0]['type'],
                 ));
             }
-            $nestedFields[$property] = ['class' => $protectedHeld[0], 'isCollection' => $held['isCollection']];
+            $nestedFields[$property] = ['class' => $protectedFound[0]['type'], 'isCollection' => $protectedFound[0]['depth'] === 1];
         }
 
         return new DataProtectorConfig(

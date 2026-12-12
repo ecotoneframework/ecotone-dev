@@ -355,6 +355,38 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/Anna Nowak/', $seenWithoutKeys));
     }
 
+    public static function collectionsOfACollectionClass(): iterable
+    {
+        yield 'a list of them' => [new SeatGuestsByTable(partyId: 'party-1', tables: [new Guests(host: 'Anna Nowak', names: ['Ben'])])];
+        yield 'a map of them or nothing' => [new SeatGuestsByRoom(partyId: 'party-1', rooms: ['blue' => new Guests(host: 'Anna Nowak', names: ['Ben']), 'red' => null])];
+    }
+
+    #[DataProvider('collectionsOfACollectionClass')]
+    public function test_the_sensitive_fields_of_a_collection_class_held_in_a_collection_are_encrypted(SeatGuestsByTable|SeatGuestsByRoom $sent): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+
+        $ecotone->sendCommand($sent);
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame([], preg_grep('/Anna Nowak/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public function test_a_union_of_two_collection_classes_with_sensitive_fields_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark ' . InviteGuestsOrHosts::class . '::$invited with #[Sensitive] to encrypt it as a whole, or type the property with a single class.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function invite(InviteGuestsOrHosts $command): void
+            {
+            }
+        });
+    }
+
     public function test_a_collection_class_with_sensitive_fields_whose_elements_have_them_too_is_refused_at_bootstrap(): void
     {
         $this->expectExceptionMessage(InviteTravellers::class . '::$guests is typed ' . Guests::class . '<int,' . Traveller::class . '>, and both the collection ' . Guests::class . ' and its elements ' . Traveller::class . ' have sensitive fields, which cannot be told apart in the serialized message. Mark ' . InviteTravellers::class . '::$guests with #[Sensitive] to encrypt it as a whole, or type the property so that only one of the two has sensitive fields.');
@@ -498,6 +530,8 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[CommandHandler('seen.bookTripByRoutingKey', endpointId: 'bookTripByRoutingKey')]
             #[CommandHandler('seen.planStopover', endpointId: 'planStopover')]
             #[CommandHandler('seen.planSeats', endpointId: 'planSeats')]
+            #[CommandHandler('seen.seatByTable', endpointId: 'seatByTable')]
+            #[CommandHandler('seen.seatByRoom', endpointId: 'seatByRoom')]
             #[CommandHandler('seen.inviteToParty', endpointId: 'inviteToParty')]
             #[CommandHandler('seen.checkBaggage', endpointId: 'checkBaggage')]
             #[CommandHandler('seen.planConvoy', endpointId: 'planConvoy')]
@@ -619,6 +653,54 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             public function inviteGuestsFromArray(array $command): InviteGuests
             {
                 return new InviteGuests(partyId: $command['partyId'], guests: new Guests(host: $command['guests']['host'], names: $command['guests']['names']));
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'seatByTable')]
+            public function seatByTable(SeatGuestsByTable $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'seatByRoom')]
+            public function seatByRoom(SeatGuestsByRoom $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Converter]
+            public function seatGuestsByTableToArray(SeatGuestsByTable $command): array
+            {
+                return ['partyId' => $command->partyId, 'tables' => array_map($this->guestsToArray(...), $command->tables)];
+            }
+
+            #[Converter]
+            public function seatGuestsByTableFromArray(array $command): SeatGuestsByTable
+            {
+                return new SeatGuestsByTable(partyId: $command['partyId'], tables: array_map($this->guestsFromArray(...), $command['tables']));
+            }
+
+            #[Converter]
+            public function seatGuestsByRoomToArray(SeatGuestsByRoom $command): array
+            {
+                return ['partyId' => $command->partyId, 'rooms' => array_map($this->guestsToArray(...), $command->rooms)];
+            }
+
+            #[Converter]
+            public function seatGuestsByRoomFromArray(array $command): SeatGuestsByRoom
+            {
+                return new SeatGuestsByRoom(partyId: $command['partyId'], rooms: array_map($this->guestsFromArray(...), $command['rooms']));
+            }
+
+            private function guestsToArray(?Guests $guests): ?array
+            {
+                return $guests === null ? null : ['host' => $guests->host, 'names' => $guests->names];
+            }
+
+            private function guestsFromArray(?array $guests): ?Guests
+            {
+                return $guests === null ? null : new Guests(host: $guests['host'], names: $guests['names']);
             }
 
             #[Asynchronous('travel')]
@@ -1039,6 +1121,48 @@ final class InviteTravellers
      * @param Guests<int, Traveller> $guests
      */
     public function __construct(public string $partyId, public Guests $guests)
+    {
+    }
+}
+
+final class SeatGuestsByTable
+{
+    /**
+     * @param array<int, Guests<int, string>> $tables
+     */
+    public function __construct(public string $partyId, public array $tables)
+    {
+    }
+}
+
+final class SeatGuestsByRoom
+{
+    /**
+     * @param array<string, Guests<int, string>|null> $rooms
+     */
+    public function __construct(public string $partyId, public array $rooms)
+    {
+    }
+}
+
+final class Hosts implements IteratorAggregate
+{
+    public function __construct(#[Sensitive] public string $owner, public array $names)
+    {
+    }
+
+    public function getIterator(): ArrayIterator
+    {
+        return new ArrayIterator($this->names);
+    }
+}
+
+final class InviteGuestsOrHosts
+{
+    /**
+     * @param Guests<int, string>|Hosts<int, string> $invited
+     */
+    public function __construct(public string $partyId, public Guests|Hosts $invited)
     {
     }
 }

@@ -245,7 +245,6 @@ final class MultiTenantProjectionTest extends ProjectingTestCase
             [$projection::class],
             [$projection],
             extensionObjects: [
-                EventSourcingConfiguration::createInMemory(),
                 MultiTenantConfiguration::create('tenant', ['tenant_a' => 'tenant_a_connection', 'tenant_b' => 'tenant_b_connection', ]),
             ],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE, ],

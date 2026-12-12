@@ -37,11 +37,12 @@ final class CrossConnectionAggregateBoundaryGuard
      */
     public static function assertEveryStateStoredAggregateSavesOnTheEventStoreConnection(
         array $stateStoredAggregateClasses,
+        bool $eventStoreKeptInMemory,
         EventSourcingConfiguration $eventSourcingConfiguration,
         DbalConfiguration $dbalConfiguration,
         StorageKeptInMemory $storageKeptInMemory,
     ): void {
-        if ($eventSourcingConfiguration->isInMemory()) {
+        if ($eventStoreKeptInMemory) {
             return;
         }
 

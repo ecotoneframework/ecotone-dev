@@ -12,7 +12,6 @@ use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Console\ConsoleWriter;
 use Ecotone\Api\Console\InMemoryConsoleWriter;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -465,22 +464,15 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
                 new Reference(InMemoryEventStore::class),
             );
             $registerInMemoryEventStoreStreamSource = true;
-        } else {
-            foreach ($extensionObjects as $extensionObject) {
-                if (class_exists(EventSourcingConfiguration::class) && $extensionObject instanceof EventSourcingConfiguration) {
-                    if ($extensionObject->isInMemory()) {
-                        $messagingConfiguration->registerServiceDefinition(
-                            InMemoryEventStore::class,
-                            new Definition(InMemoryEventStore::class, [Reference::to(AppendStrategy::class), Reference::to(InMemoryTagCollaborator::class), Reference::to(RecordedEventFormat::class), Reference::to(EcotoneClockInterface::class)]),
-                        );
-                        $messagingConfiguration->registerServiceDefinition(
-                            GuardedTagBump::class,
-                            new Reference(InMemoryEventStore::class),
-                        );
-                    }
-                    break;
-                }
-            }
+        } elseif (EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
+            $messagingConfiguration->registerServiceDefinition(
+                InMemoryEventStore::class,
+                new Definition(InMemoryEventStore::class, [Reference::to(AppendStrategy::class), Reference::to(InMemoryTagCollaborator::class), Reference::to(RecordedEventFormat::class), Reference::to(EcotoneClockInterface::class)]),
+            );
+            $messagingConfiguration->registerServiceDefinition(
+                GuardedTagBump::class,
+                new Reference(InMemoryEventStore::class),
+            );
         }
 
         if ($registerInMemoryEventStoreStreamSource) {

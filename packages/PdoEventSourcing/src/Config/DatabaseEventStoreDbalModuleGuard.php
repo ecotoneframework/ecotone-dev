@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Config;
 
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -14,9 +13,9 @@ use Ecotone\Messaging\Config\ConfigurationException;
  */
 final class DatabaseEventStoreDbalModuleGuard
 {
-    public static function assertDbalModuleIsEnabled(EventSourcingConfiguration $eventSourcingConfiguration, BootstrapConfiguration $bootstrapConfiguration): void
+    public static function assertDbalModuleIsEnabled(bool $eventStoreKeptInMemory, BootstrapConfiguration $bootstrapConfiguration): void
     {
-        if ($eventSourcingConfiguration->isInMemory() || $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::DBAL_PACKAGE)) {
+        if ($eventStoreKeptInMemory || $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::DBAL_PACKAGE)) {
             return;
         }
 
@@ -28,7 +27,7 @@ final class DatabaseEventStoreDbalModuleGuard
             . 'Enable it by adding ModulePackageList::DBAL_PACKAGE to the module packages - '
             . 'EcotoneLite::bootstrap(..., enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE, ...]), '
             . "or 'dbal' in enabledModulePackageNames - the Symfony bundle option, the config/ecotone.php key in Laravel or the EcotoneConfig argument in Tempest. "
-            . 'To keep the events in memory instead, register EventSourcingConfiguration::createInMemory().'
+            . 'Events are kept in memory only in a flow test that is given no database connection: EcotoneLite::bootstrapFlowTesting() without a DbalConnectionFactory.'
         );
     }
 }

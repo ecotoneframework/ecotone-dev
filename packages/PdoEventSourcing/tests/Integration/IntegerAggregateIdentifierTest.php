@@ -13,7 +13,6 @@ use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\Event;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -129,10 +128,7 @@ final class IntegerAggregateIdentifierTest extends EventSourcingMessagingTestCas
 
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [CounterWithIntegerId::class],
-            containerOrAvailableServices: [$converter, DbalConnectionFactory::class => self::getConnectionFactory()],
-            extensionObjects: [match($implementation) {
-                'in-memory' => EventSourcingConfiguration::createInMemory(),'dbal' => EventSourcingConfiguration::createWithDefaults(),
-            }],
+            containerOrAvailableServices: [$converter, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => self::getConnectionFactory()])],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
         );
         $ecotone->setupDatabaseTables();

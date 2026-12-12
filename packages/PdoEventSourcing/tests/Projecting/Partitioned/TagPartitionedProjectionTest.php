@@ -617,11 +617,10 @@ final class TagPartitionedProjectionTest extends ProjectingTestCase
 
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: $classesToResolve,
-            containerOrAvailableServices: [...$services, DbalConnectionFactory::class => self::getConnectionFactory(isRegistry: $implementation === 'dbal-manager-registry')],
+            containerOrAvailableServices: [...$services, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => self::getConnectionFactory(isRegistry: $implementation === 'dbal-manager-registry')])],
             extensionObjects: [
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
                 ...$extensionObjects,
-                $implementation === 'in-memory' ? EventSourcingConfiguration::createInMemory() : EventSourcingConfiguration::createWithDefaults(),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

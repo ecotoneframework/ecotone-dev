@@ -20,14 +20,11 @@ use Symfony\Component\Uid\Uuid;
  */
 final class InMemoryEventStoreRegistrationTest extends TestCase
 {
-    public function test_registering_in_memory_event_store_when_event_sourcing_configuration_is_in_memory(): void
+    public function test_registering_in_memory_event_store_when_flow_test_is_given_no_connection(): void
     {
-        $eventSourcingConfiguration = \Ecotone\Api\EventSourcing\EventSourcingConfiguration::createInMemory();
-
         $ecotoneTestSupport = EcotoneLite::bootstrapFlowTesting(
             [],
             [new TestEventConverter()],
-            extensionObjects: [$eventSourcingConfiguration],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::TEST_PACKAGE],
             environment: 'test',
         );

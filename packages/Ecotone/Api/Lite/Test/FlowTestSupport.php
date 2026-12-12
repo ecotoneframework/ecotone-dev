@@ -25,6 +25,7 @@ use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Tracing\ExecutionRecording;
 use Ecotone\Lite\Test\DatabaseTablesSetUp;
+use Ecotone\Lite\Test\Seeding\TestDataSeeding;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Scheduling\Clock;
@@ -161,15 +162,16 @@ final class FlowTestSupport
         return $this->withEventStream(AggregateDefinitionResolver::DEFAULT_STREAM, $events, $at);
     }
 
-    private function seedAt(?DateTimeImmutable $at, callable $seed): void
+    private function seedAt(?DateTimeImmutable $at, Closure $seed): void
     {
+        $seedAtBoundary = fn () => $this->getGateway(TestDataSeeding::class)->seed($seed);
         if ($at === null) {
-            $seed();
+            $seedAtBoundary();
 
             return;
         }
 
-        $this->getStaticPsrClockFromContainer()->executeAt($at, $seed);
+        $this->getStaticPsrClockFromContainer()->executeAt($at, $seedAtBoundary);
     }
 
     public function deleteEventStream(string $streamName): self

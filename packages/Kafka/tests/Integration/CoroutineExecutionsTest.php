@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Kafka\Integration;
 
+use ArrayObject;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
@@ -27,11 +28,16 @@ use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
+use RdKafka\TopicPartition;
 use RuntimeException;
+use Stringable;
 use Swoole\Coroutine;
 use Symfony\Component\Uid\Uuid;
 use Test\Ecotone\Kafka\ConnectionTestCase;
 use Test\Ecotone\Kafka\KafkaTopicWithPartitions;
+use Throwable;
 
 /**
  * licence Enterprise
@@ -57,6 +63,13 @@ use Test\Ecotone\Kafka\KafkaTopicWithPartitions;
 final class CoroutineExecutionsTest extends TestCase
 {
     private const REBALANCING_QUICKLY = ['heartbeat.interval.ms' => '300'];
+
+    private ArrayObject $takenAndCommitted;
+
+    protected function setUp(): void
+    {
+        $this->takenAndCommitted = new ArrayObject();
+    }
 
     public function test_coroutines_publishing_to_a_topic_at_once_publish_every_message_once_with_its_own_headers(): void
     {
@@ -111,6 +124,74 @@ final class CoroutineExecutionsTest extends TestCase
         $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
 
         $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
+        $this->assertSame([], $this->offsetsLoggedAsCommittedMoreThanOnce());
+    }
+
+    public function test_consumer_on_coroutines_takes_the_next_message_of_a_partition_without_waiting_for_the_broker_to_confirm_the_commit_of_the_handled_one(): void
+    {
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4));
+        $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 5);
+
+        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
+
+        $this->assertGreaterThan(0, $this->messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed());
+        $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
+    }
+
+    public function test_consumer_alone_in_its_process_takes_the_next_message_of_a_partition_only_after_the_broker_confirmed_the_commit_of_the_handled_one(): void
+    {
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 2));
+        $this->shipParcels($ecotone, customers: 4, parcelsOfEachCustomer: 3);
+
+        $ecotone->run('shipments', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 12, executionTimeLimitInMilliseconds: 30000));
+
+        $this->assertSame(0, $this->messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed());
+        $this->assertSame($this->parcelsOfCustomers(customers: 4, parcelsOfEachCustomer: 3), $ecotone->sendQueryWithRouting('parcel.shipped'));
+    }
+
+    public function test_consumer_on_coroutines_whose_commit_is_confirmed_after_it_handled_a_newer_message_commits_that_message_when_it_stops_so_the_next_run_handles_none_twice(): void
+    {
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4), commitIntervalInMessages: 2);
+        $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 5);
+
+        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
+        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
+
+        $this->assertGreaterThan(0, $this->messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed());
+        $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
+    }
+
+    public function test_consumer_on_coroutines_whose_commit_is_refused_by_the_broker_reports_it_and_loses_no_message(): void
+    {
+        $ecotone = $this->bootstrapShipments(
+            KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 2),
+            consumerSettings: ['session.timeout.ms' => '6000', 'max.poll.interval.ms' => '6000'],
+            outlastingThePollIntervalOnceFor: 'parcel-1-2',
+        );
+        $this->shipParcels($ecotone, customers: 4, parcelsOfEachCustomer: 3);
+
+        try {
+            $ecotone->run('shipments', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1000, executionTimeLimitInMilliseconds: 25000)->withCoroutines(2));
+        } catch (Throwable) {
+        }
+        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(2));
+
+        $this->assertGreaterThan(0, $this->commitsRefusedInTheAnswerOfTheBroker());
+        $this->assertSame(
+            $this->parcelsOfCustomers(customers: 4, parcelsOfEachCustomer: 3),
+            array_map(static fn (array $parcels): array => array_values(array_unique($parcels)), $ecotone->sendQueryWithRouting('parcel.shipped')),
+        );
+    }
+
+    public function test_kafka_consumer_on_coroutines_stopped_before_handling_every_message_continues_with_the_next_run_without_handling_any_message_twice(): void
+    {
+        $ecotone = $this->bootstrapKafkaConsumerShipments();
+
+        $ecotone->run('parcel_shipping', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 3, executionTimeLimitInMilliseconds: 30000)->withCoroutines(4));
+        $this->assertLessThan(40, array_sum(array_map(count(...), $ecotone->sendQueryWithRouting('parcel.shipped'))));
+        $ecotone->run('parcel_shipping', $this->untilEveryMessageIsHandled()->withCoroutines(4));
+
+        $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
     }
 
     public function test_consumer_on_more_coroutines_than_partitions_of_its_topic_handles_every_message_once_in_order(): void
@@ -149,15 +230,22 @@ final class CoroutineExecutionsTest extends TestCase
         $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
     }
 
+    public static function commitIntervals(): iterable
+    {
+        yield 'every message' => [1];
+        yield 'only when partitions are taken or the consumer stops' => [1000];
+    }
+
     public static function partitionAssignmentStrategies(): iterable
     {
         yield 'default assignment' => [[]];
         yield 'cooperative-sticky' => [['partition.assignment.strategy' => 'cooperative-sticky']];
     }
 
-    public function test_consumer_on_coroutines_whose_message_fails_with_the_release_strategy_handles_it_again_and_no_message_of_the_partitions_moved_in_the_rebalance_twice(): void
+    #[DataProvider('commitIntervals')]
+    public function test_consumer_on_coroutines_whose_message_fails_with_the_release_strategy_handles_it_again_and_no_message_of_the_partitions_moved_in_the_rebalance_twice(int $commitIntervalInMessages): void
     {
-        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4), failingOnceFor: 'parcel-1-3', finalFailureStrategy: FinalFailureStrategy::RELEASE, commitIntervalInMessages: 1000);
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4), failingOnceFor: 'parcel-1-3', finalFailureStrategy: FinalFailureStrategy::RELEASE, commitIntervalInMessages: $commitIntervalInMessages);
         $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 5);
 
         $ecotone->run('shipments', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1000, executionTimeLimitInMilliseconds: 25000, stopOnError: false)->withCoroutines(4));
@@ -207,6 +295,60 @@ final class CoroutineExecutionsTest extends TestCase
         $this->assertGreaterThan(1, $ecotone->sendQueryWithRouting('parcel.mostShippedAtOnce'));
     }
 
+    private function loggerOfCommits(): LoggerInterface
+    {
+        return new class ($this->takenAndCommitted) extends AbstractLogger {
+            public function __construct(private ArrayObject $takenAndCommitted)
+            {
+            }
+
+            public function log($level, string|Stringable $message, array $context = []): void
+            {
+                if (str_starts_with((string) $message, 'Failed to commit message batch') && array_key_exists('error', $context)) {
+                    $this->takenAndCommitted->append(['commit refused in the answer of the broker']);
+                }
+                if ((string) $message !== 'Message batch committed') {
+                    return;
+                }
+                foreach ($context['topic_partitions'] as $committed) {
+                    assert($committed instanceof TopicPartition);
+                    $this->takenAndCommitted->append(['committed', $committed->getPartition(), $committed->getOffset()]);
+                }
+            }
+        };
+    }
+
+    private function messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed(): int
+    {
+        $taken = [];
+        $takenBeforeTheCommit = 0;
+        foreach ($this->takenAndCommitted as $entry) {
+            if ($entry[0] === 'taken') {
+                $taken[$entry[1]] = $entry[2];
+            }
+            if ($entry[0] === 'committed' && ($taken[$entry[1]] ?? -1) >= $entry[2]) {
+                $takenBeforeTheCommit++;
+            }
+        }
+
+        return $takenBeforeTheCommit;
+    }
+
+    private function commitsRefusedInTheAnswerOfTheBroker(): int
+    {
+        return count(array_filter($this->takenAndCommitted->getArrayCopy(), static fn (array $entry): bool => $entry[0] === 'commit refused in the answer of the broker'));
+    }
+
+    private function offsetsLoggedAsCommittedMoreThanOnce(): array
+    {
+        $committed = array_map(
+            static fn (array $entry): string => "partition {$entry[1]} offset {$entry[2]}",
+            array_filter($this->takenAndCommitted->getArrayCopy(), static fn (array $entry): bool => $entry[0] === 'committed'),
+        );
+
+        return array_keys(array_filter(array_count_values($committed), static fn (int $times): bool => $times > 1));
+    }
+
     private function untilEveryMessageIsHandled(): ExecutionPollingMetadata
     {
         return ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1000, executionTimeLimitInMilliseconds: 15000);
@@ -215,9 +357,9 @@ final class CoroutineExecutionsTest extends TestCase
     /**
      * @param array<PollingMetadata|KafkaConsumerConfiguration> $configurations
      */
-    private function bootstrapShipments(string $topicName, array $configurations = [], ?string $failingOnceFor = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, int $commitIntervalInMessages = 10, array $consumerSettings = []): FlowTestSupport
+    private function bootstrapShipments(string $topicName, array $configurations = [], ?string $failingOnceFor = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, int $commitIntervalInMessages = 1, array $consumerSettings = [], ?string $outlastingThePollIntervalOnceFor = null): FlowTestSupport
     {
-        $shipments = $this->shipments($failingOnceFor);
+        $shipments = $this->shipments($failingOnceFor, $outlastingThePollIntervalOnceFor);
         $consumerConfiguration = KafkaConsumerConfiguration::createWithDefaults('shipments');
         foreach ([...self::REBALANCING_QUICKLY, ...$consumerSettings] as $setting => $value) {
             $consumerConfiguration = $consumerConfiguration->setConfiguration($setting, $value);
@@ -225,7 +367,7 @@ final class CoroutineExecutionsTest extends TestCase
 
         return EcotoneLite::bootstrapFlowTesting(
             [$shipments::class],
-            [$shipments, KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection()],
+            [$shipments, KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection(), 'logger' => $this->loggerOfCommits()],
             extensionObjects: [
                 KafkaMessageChannelBuilder::create('shipments', topicName: $topicName, messageGroupId: $topicName)
                     ->withCommitInterval($commitIntervalInMessages)
@@ -247,7 +389,7 @@ final class CoroutineExecutionsTest extends TestCase
             private int $shippingAtOnce = 0;
             private int $mostShippedAtOnce = 0;
 
-            #[KafkaConsumer('parcel_shipping', 'coroutine_shipments_topic', commitIntervalInMessages: 10)]
+            #[KafkaConsumer('parcel_shipping', 'coroutine_shipments_topic')]
             public function ship(string $parcel, #[Header('customer')] string $customer): void
             {
                 $this->shippingAtOnce++;
@@ -293,25 +435,30 @@ final class CoroutineExecutionsTest extends TestCase
         return $ecotone;
     }
 
-    private function shipments(?string $failingOnceFor): object
+    private function shipments(?string $failingOnceFor, ?string $outlastingThePollIntervalOnceFor): object
     {
-        return new class ($failingOnceFor) {
+        return new class (failingOnceFor: $failingOnceFor, outlastingThePollIntervalOnceFor: $outlastingThePollIntervalOnceFor, takenAndCommitted: $this->takenAndCommitted) {
             private array $shipped = [];
             private int $shippingAtOnce = 0;
             private int $mostShippedAtOnce = 0;
 
-            public function __construct(private ?string $failingOnceFor)
+            public function __construct(private ?string $failingOnceFor, private ?string $outlastingThePollIntervalOnceFor, private ArrayObject $takenAndCommitted)
             {
             }
 
             #[Asynchronous('shipments')]
             #[CommandHandler('parcel.ship', endpointId: 'parcel.ship.endpoint')]
-            public function ship(string $parcel, #[Header('customer')] string $customer): void
+            public function ship(string $parcel, #[Header('customer')] string $customer, #[Header(KafkaHeader::PARTITION_HEADER_NAME)] int $partition, #[Header(KafkaHeader::OFFSET_HEADER_NAME)] int $offset): void
             {
+                $this->takenAndCommitted->append(['taken', $partition, $offset]);
                 $this->shippingAtOnce++;
                 $this->mostShippedAtOnce = max($this->mostShippedAtOnce, $this->shippingAtOnce);
                 usleep(150_000);
                 $this->shippingAtOnce--;
+                if ($parcel === $this->outlastingThePollIntervalOnceFor) {
+                    $this->outlastingThePollIntervalOnceFor = null;
+                    usleep(9_000_000);
+                }
                 if ($parcel === $this->failingOnceFor) {
                     $this->failingOnceFor = null;
 

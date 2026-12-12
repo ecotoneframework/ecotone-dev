@@ -145,7 +145,24 @@ final class InMemoryStreamingChannelTest extends TestCase
     public function test_flow_test_uses_the_position_tracker_the_application_provides(): void
     {
         $stream = SimpleMessageChannelBuilder::createStreamingChannel('orders');
-        $services = [ConsumerPositionTracker::class => new InMemoryConsumerPositionTracker()];
+        $services = [ConsumerPositionTracker::class => new class () implements ConsumerPositionTracker {
+            private array $positions = [];
+
+            public function loadPosition(string $consumerId): ?string
+            {
+                return $this->positions[$consumerId] ?? null;
+            }
+
+            public function savePosition(string $consumerId, string $position): void
+            {
+                $this->positions[$consumerId] = $position;
+            }
+
+            public function deletePosition(string $consumerId): void
+            {
+                unset($this->positions[$consumerId]);
+            }
+        }];
 
         $first = $this->applicationReading($stream, $services);
         $first->sendCommandWithRouting('order.place', 'milk');

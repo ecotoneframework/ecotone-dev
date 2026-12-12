@@ -4730,8 +4730,8 @@ rename test-support methods without aliases; the renamed methods are listed in e
   `$deadLetterInMemory` and `FlowTrackingConfiguration::$inMemory`. The 1.x getters
   `DbalConfiguration::isInMemoryDocumentStore()` and `TestConfiguration::isInMemoryConsumerPositionTrackerEnabled()`
   are removed without a property in their place. A test that passed one of them drops it and
-  either gives the test the connection, which runs every feature on the database as the application does, or gives
-  it no connection, which keeps every feature in memory. Removing `inMemoryDocumentStore` moves the positional
+  either gives the test the connection, which runs these features on the database as the application does, or gives
+  it no connection, which keeps them in memory. Removing `inMemoryDocumentStore` moves the positional
   arguments of `withDocumentStore()` after the first one place to the left; name them.
   Outside a flow test these features are always on the database: an application that kept the document store,
   deduplication, dead letter or flow tracking in memory through one of these switches needs the connection and

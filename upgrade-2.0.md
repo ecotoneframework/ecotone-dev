@@ -3214,7 +3214,25 @@ The consumer of a Kafka channel and a `#[KafkaConsumer]` run on coroutines: ever
 as a member of its own, so Kafka gives each coroutine its own partitions, and a partition's messages are still
 handled one after another, in order, and committed by the one coroutine holding it. More coroutines than the topic's
 partitions (across all processes of the consumer) leave the extra ones idle. A coroutine leaves the group when its
-consumer stops, and the messages it handled are committed then. Each coroutine keeps its own connections and
+consumer stops, and the messages it handled are committed then.
+
+**Before (2.0.0-beta.14, and a consumer run without coroutines):** the consumer waited for the broker to confirm
+the commit of a handled message before it took the next one. On coroutines that wait stopped every coroutine of the
+process for one round trip to the broker per message, so 64 coroutines handled about half of what 64 processes do.
+
+**Now:** a consumer run on more than one coroutine sends the commit and takes its next message without waiting for
+the broker's answer. A commit the broker refuses is logged as an error and sent again with the next commit. The
+commits made when partitions are taken in a rebalance, when the consumer stops and before a message is released
+still wait for the broker, so a consumer that stops normally handles no message twice. A process that is killed
+(SIGKILL, out of memory) can have the messages it handled since the last confirmed commit delivered again: with a
+handler taking 50 ms that is about one message per coroutine, with a handler that does no work it can be many. A
+consumer without coroutines still waits for every commit, as does one on an rdkafka extension that cannot report the commit error of a partition (`TopicPartition::getErr()`).
+
+**How to adapt:** nothing for a handler that is safe to run twice for the same message, which at-least-once delivery
+already asks for. Where one more delivery after a crash is not acceptable, deduplicate in the handler, or run the
+consumer without `--coroutines` in more processes.
+
+Each coroutine keeps its own connections and
 prefetched messages: when `queued.max.messages.kbytes` is not set, a consumer run on coroutines splits librdkafka's
 default of 64 MB between them (at least 1 MB each); set it with `KafkaConsumerConfiguration::setConfiguration()` to
 choose another size. `partition.assignment.strategy` set to `cooperative-sticky` hands over only the

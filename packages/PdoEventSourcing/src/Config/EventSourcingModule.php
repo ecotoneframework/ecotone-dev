@@ -52,7 +52,6 @@ use Ecotone\EventSourcing\Tagging\EventTagRegistryBuilder;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
 use Ecotone\Lite\Test\Configuration\ResolvesExtensionObjectsForFlowTesting;
-use Ecotone\Lite\Test\Seeding\TestDataSeededInDatabaseTransaction;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -214,6 +213,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $moduleReferenceSearchService->store(AggregateTypeMapping::class, $this->aggregateTypeMapping);
 
         $this->registerEventStoreInstance($messagingConfiguration, $eventSourcingConfiguration, $streamTableRegistry, $consoleInvocationPrefix, $interfaceToCallRegistry, $dynamicConsistencyBoundary, ExtensionObjectResolver::contains(InMemoryEventsKeptAsGiven::class, $extensionObjects));
+        $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $this->registerEventStore($messagingConfiguration, $eventSourcingConfiguration);
         $this->registerEventStreamEmitter($messagingConfiguration, $eventSourcingConfiguration);
     }
@@ -266,7 +266,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
 
         $dynamicConsistencyBoundary->registerServicesForInMemoryStore($messagingConfiguration);
-        $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary);
 
         if ($eventSourcingConfiguration->isInMemory()) {
             $messagingConfiguration->registerServiceDefinition(
@@ -361,7 +360,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
     }
 
-    private function registerDbalTagCollaborator(Configuration $messagingConfiguration, DynamicConsistencyBoundary $dynamicConsistencyBoundary): void
+    private function registerDbalTagCollaborator(Configuration $messagingConfiguration, DynamicConsistencyBoundary $dynamicConsistencyBoundary, BootstrapConfiguration $bootstrapConfiguration): void
     {
         $messagingConfiguration->registerServiceDefinition(
             OpenCoreDbalTagCollaborator::class,
@@ -369,7 +368,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
         $messagingConfiguration->registerServiceDefinition(
             EnterpriseDbalTagCollaborator::class,
-            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class)]),
+            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             DbalTagCollaborator::class,
@@ -467,7 +466,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             ...$tableManagerReferences,
             new DbalTableManagerReference(TagTableManager::class),
             ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration),
-            ...(DynamicConsistencyBoundary::resolveFrom($serviceExtensions)->isEnabled() && ! $eventSourcingConfiguration->isInMemory() ? [new TestDataSeededInDatabaseTransaction()] : []),
         ];
     }
 

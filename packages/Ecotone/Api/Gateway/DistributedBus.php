@@ -17,5 +17,8 @@ interface DistributedBus
 
     public function convertAndPublishEvent(string $routingKey, object|array $event, array $metadata = []): void;
 
+    /**
+     * @internal Ecotone's own use (Ecotone Pulse asks services through it). An application sends commands and publishes events; calling it is at the caller's own risk, as it may change without notice.
+     */
     public function sendMessage(string $targetServiceName, string $routingKey, string $payload, string $sourceMediaType = MediaType::TEXT_PLAIN, array $metadata = [], ?string $replyRoutingKey = null): void;
 }

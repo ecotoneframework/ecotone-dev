@@ -1,5 +1,5 @@
 <aside class="hint" role="note" data-hint="{{ name }}">
-    <details open data-disclosure="hint.{{ name }}">
+    <details{% if open ?? true %} open{% endif %} data-disclosure="hint.{{ name }}">
         <summary>{{ title }}</summary>
         <div class="hint-body">{% block body %}{% endblock %}</div>
     </details>

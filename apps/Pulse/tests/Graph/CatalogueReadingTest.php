@@ -30,6 +30,18 @@ final class CatalogueReadingTest extends ReleasingWebTestCase
         self::assertSame('3 commands · 1 event · 1 query', $crawler->filter('[data-catalogue-service="orders"] [data-catalogue-service-counts]')->text());
     }
 
+    public function test_the_explanation_of_the_catalogue_waits_closed_behind_its_summary(): void
+    {
+        $crawler = $this->pulseKnowingOrders()->request('GET', '/catalogue');
+
+        $reading = $crawler->filter('details[data-catalogue-reading]');
+        self::assertCount(1, $reading);
+        self::assertNull($reading->attr('open'));
+        self::assertSame('catalogue.reading', $reading->attr('data-disclosure'));
+        self::assertSame('How to read this catalogue', $reading->filter('summary')->text());
+        self::assertSame(['command', 'handler', 'event', 'query', 'distributed-bus'], $reading->filter('[data-concept]')->each(static fn (Crawler $concept): string => (string) $concept->attr('data-concept')));
+    }
+
     public function test_the_catalogue_counts_a_message_known_to_two_services_once_as_the_flow_graph_does(): void
     {
         $this->configurePulseWithServices('orders', 'billing');

@@ -48,11 +48,14 @@
     {% endif %}
 
     {% if summary.hasRoutes %}
-        <p class="flow-reading" data-service-map-reading>
-            The Service Map is the routing configuration of the Distributed Bus: each service's {% include '_concept.html.twig' with {term: 'service-map', text: 'Service Map'} only %} tells the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} over which channel to send commands to another service, and to which channels to send the events it publishes.
-            Pulse knows which service is behind a channel from that service's {% include '_concept.html.twig' with {term: 'request-channel', text: 'request channel'} only %} in PULSE_SERVICES.
-            The <a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Flow graph</a> instead draws the messages the handlers send.
-        </p>
+        <details class="flow-reading" data-service-map-reading data-disclosure="service-map.reading">
+            <summary>How to read this Service Map</summary>
+            <p>
+                The Service Map is the routing configuration of the Distributed Bus: each service's {% include '_concept.html.twig' with {term: 'service-map', text: 'Service Map'} only %} tells the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} over which channel to send commands to another service, and to which channels to send the events it publishes.
+                Pulse knows which service is behind a channel from that service's {% include '_concept.html.twig' with {term: 'request-channel', text: 'request channel'} only %} in PULSE_SERVICES.
+                The <a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Flow graph</a> instead draws the messages the handlers send.
+            </p>
+        </details>
     {% endif %}
 
     {% include 'graph/_scope.html.twig' with {scope: scope} only %}

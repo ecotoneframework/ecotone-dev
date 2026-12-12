@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\EventSourcing\DecisionModelConcurrencyException;
 use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\QueryBus;
 use InvalidArgumentException;
 
@@ -18,27 +19,27 @@ final class SeatSalesOverDistributedBus
 
     private const CONCERT_COUNTER_TAG = 'aggregate_concert';
 
-    /**
-     * @return array{orderId: string, concertId: string, seatId: string, customerId: string, holdId: string, outcome: string, reason: ?string, reasonCode: ?string, expiresAt: ?string}
-     */
     #[Distributed]
     #[CommandHandler('tickets.hold')]
-    public function hold(array $payload, CommandBus $commandBus, QueryBus $queryBus): array
+    public function hold(array $payload, CommandBus $commandBus, QueryBus $queryBus, DistributedBus $distributedBus): void
     {
         $seat = self::seatFields('tickets.hold', $payload);
-        $reply = [...$seat, 'outcome' => 'refused', 'reason' => null, 'reasonCode' => null, 'expiresAt' => null];
         try {
             $commandBus->send(new HoldSeat(...$seat), metadata: ['concertId' => $seat['concertId']]);
         } catch (SeatRefusal $refusal) {
-            return [...$reply, 'reason' => $refusal->getMessage(), 'reasonCode' => $refusal->reasonCode->value];
+            self::publish($distributedBus, 'tickets.hold_refused', [...$seat, 'reason' => $refusal->getMessage(), 'reasonCode' => $refusal->reasonCode->value]);
+
+            return;
         } catch (DecisionModelConcurrencyException $conflict) {
-            return self::isOnTheConcert($conflict)
-                ? [...$reply, 'reason' => sprintf('Seat %s cannot be held for order %s, because the concert changed while ticketing held the seat: its prices or status were saved after ticketing read them, so the hold could not be kept as decided. Pick the seat again to hold it at the concert\'s current prices, while the concert is on sale.', $seat['seatId'], $seat['orderId']), 'reasonCode' => ReasonCode::CONCERT_CHANGED->value]
-                : [...$reply, 'reason' => sprintf('Seat %s cannot be held for order %s, because someone was faster: the seat changed each time ticketing tried to hold it. Pick the seat again, or choose another one.', $seat['seatId'], $seat['orderId']), 'reasonCode' => ReasonCode::LOST_THE_RACE->value];
+            self::publish($distributedBus, 'tickets.hold_refused', self::isOnTheConcert($conflict)
+                ? [...$seat, 'reason' => sprintf('Seat %s cannot be held for order %s, because the concert changed while ticketing held the seat: its prices or status were saved after ticketing read them, so the hold could not be kept as decided. Pick the seat again to hold it at the concert\'s current prices, while the concert is on sale.', $seat['seatId'], $seat['orderId']), 'reasonCode' => ReasonCode::CONCERT_CHANGED->value]
+                : [...$seat, 'reason' => sprintf('Seat %s cannot be held for order %s, because someone was faster: the seat changed each time ticketing tried to hold it. Pick the seat again, or choose another one.', $seat['seatId'], $seat['orderId']), 'reasonCode' => ReasonCode::LOST_THE_RACE->value]);
+
+            return;
         }
         $hold = $queryBus->send(new FindSeatHold($seat['seatId']));
 
-        return [...$reply, 'outcome' => 'held', 'expiresAt' => $hold['expiresAt']->format(DateTimeInterface::ATOM)];
+        self::publish($distributedBus, 'tickets.held', [...$seat, 'expiresAt' => $hold['expiresAt']->format(DateTimeInterface::ATOM)]);
     }
 
     #[Distributed]
@@ -52,34 +53,35 @@ final class SeatSalesOverDistributedBus
         }
     }
 
-    /**
-     * @return array{orderId: string, concertId: string, customerId: string, outcome: string, reason: ?string, reasonCode: ?string, seatIds: list<string>}
-     */
     #[Distributed]
     #[CommandHandler('tickets.confirm')]
-    public function confirm(array $payload, CommandBus $commandBus): array
+    public function confirm(array $payload, CommandBus $commandBus, DistributedBus $distributedBus): void
     {
         $order = self::orderFields($payload);
-        $reply = [
-            'orderId' => $order['orderId'],
-            'concertId' => $order['concertId'],
-            'customerId' => $order['customerId'],
-            'outcome' => 'sold',
-            'reason' => null,
-            'reasonCode' => null,
-            'seatIds' => $order['seatIds'],
-        ];
+        $confirmation = ['orderId' => $order['orderId'], 'concertId' => $order['concertId'], 'customerId' => $order['customerId'], 'seatIds' => $order['seatIds']];
         try {
             $commandBus->send(new ConfirmSeats(...$order), metadata: ['concertId' => $order['concertId']]);
         } catch (SeatRefusal $refusal) {
-            return [...$reply, 'outcome' => 'refused', 'reason' => $refusal->getMessage(), 'reasonCode' => $refusal->reasonCode->value];
+            self::publish($distributedBus, 'tickets.confirmation_refused', [...$confirmation, 'reason' => $refusal->getMessage(), 'reasonCode' => $refusal->reasonCode->value]);
+
+            return;
         } catch (DecisionModelConcurrencyException $conflict) {
-            return self::isOnTheConcert($conflict)
-                ? [...$reply, 'outcome' => 'refused', 'reason' => sprintf('Order %s cannot be confirmed, because the concert changed while ticketing sold its seats: its prices or status were saved after ticketing read them; nothing of the order was sold. Refund payment %s; the buyer holds seats again in a new order.', $order['orderId'], $order['paymentReference']), 'reasonCode' => ReasonCode::CONCERT_CHANGED->value]
-                : [...$reply, 'outcome' => 'refused', 'reason' => sprintf('Order %s cannot be confirmed, because someone was faster: its seats changed while ticketing sold them; nothing of the order was sold. Refund payment %s; the buyer holds seats again in a new order.', $order['orderId'], $order['paymentReference']), 'reasonCode' => ReasonCode::LOST_THE_RACE->value];
+            self::publish($distributedBus, 'tickets.confirmation_refused', self::isOnTheConcert($conflict)
+                ? [...$confirmation, 'reason' => sprintf('Order %s cannot be confirmed, because the concert changed while ticketing sold its seats: its prices or status were saved after ticketing read them; nothing of the order was sold. Refund payment %s; the buyer holds seats again in a new order.', $order['orderId'], $order['paymentReference']), 'reasonCode' => ReasonCode::CONCERT_CHANGED->value]
+                : [...$confirmation, 'reason' => sprintf('Order %s cannot be confirmed, because someone was faster: its seats changed while ticketing sold them; nothing of the order was sold. Refund payment %s; the buyer holds seats again in a new order.', $order['orderId'], $order['paymentReference']), 'reasonCode' => ReasonCode::LOST_THE_RACE->value]);
+
+            return;
         }
 
-        return $reply;
+        self::publish($distributedBus, 'tickets.confirmed', $confirmation);
+    }
+
+    /**
+     * @param array{orderId: string, concertId: string} $event
+     */
+    private static function publish(DistributedBus $distributedBus, string $routingKey, array $event): void
+    {
+        $distributedBus->convertAndPublishEvent($routingKey, $event, metadata: ['concertId' => $event['concertId'], 'orderId' => $event['orderId']]);
     }
 
     private static function isOnTheConcert(DecisionModelConcurrencyException $conflict): bool

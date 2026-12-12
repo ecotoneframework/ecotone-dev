@@ -15,7 +15,7 @@ use App\Ordering\OrderQueries;
 use App\Ordering\OrderRepository;
 use App\Ordering\RequestSeat;
 use App\Ordering\StartOrder;
-use App\Ordering\TicketingReplies;
+use App\Ordering\TicketingEvents;
 use App\Ordering\TicketingRequests;
 use App\Payment\PaymentAttempts;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -44,7 +44,7 @@ abstract class StorefrontFlowTestCase extends TestCase
     protected const CONCERT_ID = '0199f3a8-6f2a-7c1e-9a51-3d2f6c1b8e40';
     protected const EXPIRES_AT = '2026-10-25T12:02:00+00:00';
 
-    private const STOREFRONT_SERVICES = [EcotoneConfiguration::class, Order::class, OrderRepository::class, Customer::class, OrderQueries::class, SeatStateProjector::class, SeatStates::class, CustomerDirectory::class, TicketingRequests::class, TicketingReplies::class];
+    private const STOREFRONT_SERVICES = [EcotoneConfiguration::class, Order::class, OrderRepository::class, Customer::class, OrderQueries::class, SeatStateProjector::class, SeatStates::class, CustomerDirectory::class, TicketingRequests::class, TicketingEvents::class];
 
     private array $channels;
 
@@ -195,16 +195,17 @@ abstract class StorefrontFlowTestCase extends TestCase
 
             #[Distributed]
             #[CommandHandler('tickets.hold')]
-            public function hold(array $command, #[Header('concertId')] string $concertId, #[Header('orderId')] string $orderId): array
+            public function hold(array $command, #[Header('concertId')] string $concertId, #[Header('orderId')] string $orderId, DistributedBus $distributedBus): void
             {
                 $this->received[] = ['tickets.hold', $command, $concertId, $orderId];
                 if ($this->holdsToRefuse > 0) {
                     $this->holdsToRefuse--;
+                    $this->publish($distributedBus, ['held' => 'tickets.held', 'refused' => 'tickets.hold_refused'], [...$command, 'outcome' => 'refused', 'reason' => $this->refusalReason ?? 'someone was faster: seat ' . substr($command['seatId'], strrpos($command['seatId'], '/') + 1), 'reasonCode' => $this->refusalReasonCode]);
 
-                    return [...$command, 'outcome' => 'refused', 'reason' => $this->refusalReason ?? 'someone was faster: seat ' . substr($command['seatId'], strrpos($command['seatId'], '/') + 1), 'reasonCode' => $this->refusalReasonCode, 'expiresAt' => null];
+                    return;
                 }
 
-                return array_shift($this->holdReplies) ?? [...$command, 'outcome' => 'held', 'reason' => null, 'reasonCode' => null, 'expiresAt' => '2026-10-25T12:02:00+00:00'];
+                $this->publish($distributedBus, ['held' => 'tickets.held', 'refused' => 'tickets.hold_refused'], array_shift($this->holdReplies) ?? [...$command, 'outcome' => 'held', 'expiresAt' => '2026-10-25T12:02:00+00:00']);
             }
 
             #[Distributed]
@@ -216,11 +217,17 @@ abstract class StorefrontFlowTestCase extends TestCase
 
             #[Distributed]
             #[CommandHandler('tickets.confirm')]
-            public function confirm(array $command, #[Header('concertId')] string $concertId, #[Header('orderId')] string $orderId): array
+            public function confirm(array $command, #[Header('concertId')] string $concertId, #[Header('orderId')] string $orderId, DistributedBus $distributedBus): void
             {
                 $this->received[] = ['tickets.confirm', $command, $concertId, $orderId];
 
-                return array_shift($this->confirmReplies) ?? [...$command, 'outcome' => 'sold', 'reason' => null, 'reasonCode' => null];
+                $this->publish($distributedBus, ['sold' => 'tickets.confirmed', 'refused' => 'tickets.confirmation_refused'], array_shift($this->confirmReplies) ?? [...$command, 'outcome' => 'sold']);
+            }
+
+            private function publish(DistributedBus $distributedBus, array $eventByOutcome, array $answer): void
+            {
+                $event = array_filter($answer, static fn (mixed $value, string $field): bool => $value !== null && $field !== 'outcome', ARRAY_FILTER_USE_BOTH);
+                $distributedBus->convertAndPublishEvent($eventByOutcome[$answer['outcome']], $event, metadata: ['concertId' => $event['concertId'], 'orderId' => $event['orderId']]);
             }
         };
 

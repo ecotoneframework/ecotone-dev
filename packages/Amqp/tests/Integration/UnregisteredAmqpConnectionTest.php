@@ -16,6 +16,7 @@ use Ecotone\Api\Amqp\RabbitConsumer;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\MessageConsumer;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -159,12 +160,37 @@ final class UnregisteredAmqpConnectionTest extends AmqpMessagingTestCase
         );
     }
 
+    public function test_amqp_transaction_attribute_on_a_class_naming_a_connection_the_transactions_do_not_know_is_refused_when_the_application_boots(): void
+    {
+        $handler = new #[AmqpTransaction(['reporting_broker'])] class () {
+            #[CommandHandler('report.publish')]
+            public function publish(string $report): void
+            {
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(
+            '#[AmqpTransaction] on ' . $handler::class . ' names the connection "reporting_broker", but Ecotone opens RabbitMQ transactions only on the connections in AmqpConfiguration::withDefaultConnectionReferenceNames(): "Ecotone\\Api\\Amqp\\AmqpConnectionFactory". Either add "reporting_broker" to AmqpConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames([...]) in a #[ServiceContext] method, or name one of the configured connections in #[AmqpTransaction([...])].'
+        );
+
+        $this->bootstrapFlowTesting(
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: [$handler, ...$this->getConnectionFactoryReferences(), 'reporting_broker' => new AmqpLibConnectionFactory(['dsn' => self::dsn()])],
+            enabledModules: [ModulePackageList::AMQP_PACKAGE],
+        );
+    }
+
     public static function usagesOfTheDefaultConnection(): iterable
     {
         yield 'queue channel' => [self::handlerOf('refused_queue_channel'), [AmqpBackedMessageChannelBuilder::create('refused_queue_channel')]];
         yield 'stream channel' => [self::handlerOf('refused_stream_channel'), [
             AmqpQueue::createStreamQueue('refused_stream_queue'),
             AmqpStreamChannelBuilder::create(channelName: 'refused_stream_channel', startPosition: 'first', queueName: 'refused_stream_queue'),
+        ]];
+        yield 'queue channel inside a dynamic channel' => [self::handlerOf('refused_dynamic_channel'), [
+            DynamicMessageChannelBuilder::createRoundRobin('refused_dynamic_channel', ['refused_internal_channel'])
+                ->withInternalChannels([AmqpBackedMessageChannelBuilder::create('refused_internal_channel')]),
         ]];
         yield 'publisher' => [new class () {
         }, [AmqpMessagePublisherConfiguration::create()]];
@@ -207,6 +233,13 @@ final class UnregisteredAmqpConnectionTest extends AmqpMessagingTestCase
             },
             'refused_stream_channel' => new class () {
                 #[Asynchronous('refused_stream_channel')]
+                #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]
+                public function place(string $order): void
+                {
+                }
+            },
+            'refused_dynamic_channel' => new class () {
+                #[Asynchronous('refused_dynamic_channel')]
                 #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]
                 public function place(string $order): void
                 {

@@ -10,6 +10,7 @@ use Ecotone\Api\Amqp\AmqpMessageConsumerConfiguration;
 use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Amqp\RabbitConsumer;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 
 /**
  * licence Apache-2.0
@@ -31,7 +32,7 @@ final class AmqpConnectionsInUse
     {
         $publishedTo = [];
         $consumedFrom = [];
-        foreach ($extensionObjects as $extensionObject) {
+        foreach (self::withChannelsInsideDynamicChannels($extensionObjects) as $extensionObject) {
             if ($extensionObject instanceof AmqpBackedMessageChannelBuilder || $extensionObject instanceof AmqpStreamChannelBuilder) {
                 $publishedTo[] = $extensionObject->getInboundChannelAdapter()->getConnectionReferenceName();
             } elseif ($extensionObject instanceof AmqpMessagePublisherConfiguration) {
@@ -45,6 +46,23 @@ final class AmqpConnectionsInUse
         }
 
         return new self($publishedTo, $consumedFrom);
+    }
+
+    /**
+     * @param object[] $extensionObjects
+     * @return object[]
+     */
+    private static function withChannelsInsideDynamicChannels(array $extensionObjects): array
+    {
+        $flattened = [];
+        foreach ($extensionObjects as $extensionObject) {
+            $flattened[] = $extensionObject;
+            if ($extensionObject instanceof DynamicMessageChannelBuilder) {
+                $flattened = [...$flattened, ...self::withChannelsInsideDynamicChannels(array_values($extensionObject->internalMessageChannels))];
+            }
+        }
+
+        return $flattened;
     }
 
     public function isAnythingPublished(): bool

@@ -25,6 +25,8 @@ namespace Ecotone\Dbal\DataProtection;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Types\Types;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -59,7 +61,7 @@ final class SubjectKeysTableManager implements DbalTableManager
 
     public function getCreateTableSql(Connection $connection): string|array
     {
-        return DbalIdempotentDdl::withIfNotExists($connection->getDatabasePlatform()->getCreateTableSQL($this->schema()));
+        return DbalIdempotentDdl::withIfNotExists($connection->getDatabasePlatform()->getCreateTableSQL($this->schema($connection->getDatabasePlatform())));
     }
 
     public function getDropTableSql(Connection $connection): string
@@ -74,7 +76,7 @@ final class SubjectKeysTableManager implements DbalTableManager
         }
 
         try {
-            $connection->createSchemaManager()->createTable($this->schema());
+            $connection->createSchemaManager()->createTable($this->schema($connection->getDatabasePlatform()));
         } catch (TableExistsException) {
         }
     }
@@ -99,10 +101,10 @@ final class SubjectKeysTableManager implements DbalTableManager
         return new Definition(self::class, [$this->consoleInvocationPrefix, $this->connectionReferenceName]);
     }
 
-    private function schema(): Table
+    private function schema(AbstractPlatform $platform): Table
     {
         $table = new Table(self::TABLE_NAME);
-        $table->addColumn(name: 'subject_id', typeName: Types::STRING, options: ['length' => 255]);
+        $table->addColumn(name: 'subject_id', typeName: Types::STRING, options: ['length' => 255, 'platformOptions' => $platform instanceof AbstractMySQLPlatform ? ['charset' => 'utf8mb4', 'collation' => 'utf8mb4_bin'] : []]);
         $table->addColumn(name: 'wrapped_key', typeName: Types::TEXT, options: ['notnull' => false]);
         $table->setPrimaryKey(['subject_id']);
 

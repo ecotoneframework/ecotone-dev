@@ -84,14 +84,20 @@ final class ProtectionWithoutJmsConverterTest extends TestCase
     public function test_a_data_subject_message_serialized_by_php_is_refused_as_it_has_no_fields_to_encrypt_for_the_subject(): void
     {
         $ecotone = EcotoneLite::bootstrapFlowTesting(
-            [TransferPatient::class],
-            [$this->patients()],
+            [],
+            [new class () {
+                #[Asynchronous('patients')]
+                #[CommandHandler(endpointId: 'transferPatient')]
+                public function transfer(TransferPatient $command): void
+                {
+                }
+            }],
             [DataProtectionConfiguration::create('primary', Key::createNewRandomKey()), $this->channel()],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $this->expectExceptionMessage(TransferPatient::class . ' marks a #[DataSubjectId] and was serialized as application/x-php-serialized, a format without fields, so its sensitive fields cannot be encrypted with the key of its data subject. Serialize it as JSON or XML: install ecotone/jms-converter, or register a #[Converter] for it, and send it through a channel whose media type is application/json.');
+        $this->expectExceptionMessage(TransferPatient::class . ' holds a #[DataSubjectId], its own or of a nested object, and was serialized as application/x-php-serialized, a format without fields, so its sensitive fields cannot be encrypted with the key of their data subject. Serialize it as JSON or XML: install ecotone/jms-converter, or register a #[Converter] for it, and send it through a channel whose media type is application/json.');
 
         $ecotone->sendCommand(new TransferPatient(patientId: 'patient-1', ward: 'cardiology'));
     }
@@ -112,12 +118,6 @@ final class ProtectionWithoutJmsConverterTest extends TestCase
             public function admit(AdmitPatient $command): void
             {
                 $this->admitted[] = $command;
-            }
-
-            #[Asynchronous('patients')]
-            #[CommandHandler(endpointId: 'transferPatient')]
-            public function transfer(TransferPatient $command): void
-            {
             }
 
             #[Asynchronous('patients')]

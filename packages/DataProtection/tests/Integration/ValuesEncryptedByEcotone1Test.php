@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Test\Ecotone\DataProtection\Integration;
+
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Converter;
+use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
+use Ecotone\Api\DataProtection\DataProtectionConfiguration;
+use Ecotone\Api\DataProtection\DataSubjectId;
+use Ecotone\Api\DataProtection\DataSubjects;
+use Ecotone\Api\DataProtection\Key;
+use Ecotone\Api\DataProtection\Sensitive;
+use Ecotone\Api\DataProtection\WithEncryptionKey;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MediaType;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
+use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+final class ValuesEncryptedByEcotone1Test extends TestCase
+{
+    private const ECOTONE_1_KEY = 'def0000050557c9085f9e3fadc3a5a88a1ce6d38f32b2ad10d16c449b9337f8664272fcfdf07418b44bcb7fcc149bebdd926f569c52a326dc796e9e671217e799bee8318';
+    private const CARD_NUMBER = 'def502002f6a9c28d04b1fd11359abb917a1b0a5223f1488d991182b7127addf9676f3448be3694682f09a6f650b46740ae5941190b6c9557edb623bd1c78a2351ff9611339402061716ae4e813876ef7e895ec79462daef0f26df759d62f4ed8161613b8616c8';
+    private const CARD_NUMBER_OF_A_RENAMED_FIELD = 'def50200b27a80ef9d68e3afe0a251cc9a372ce2d914e2eca1af64e8e7dd87cbcce4e0c0c018f673e623ea871b2976b9e40b5a68801057c1d6a574a2a2fdec7a09c1c25341a17968a5733f2e12b00f1949e96862b5666ae77df01ff1471a54cb5f89da924e974331ea';
+    private const WHOLE_PAYLOAD = 'def50200794a69af8c90a5761b802b4434455b13360e5a76a55bb8fb765d8969a4b81efd108b6d6b975764b552b371176fb64170f58fb05c5415c7a69a3da3b56e6e02d24ab1851a2bc8c46d65e46b39a428aaf43a6375a93bc3aaf9fc4faa8a30999d9c91023a88c9a0549fda7b827c7ab12ba3f15667a4f5de019788b9ea3df3f86e5622ef6632688e1d83a148cc9a';
+    private const EMAIL_HEADER = 'def502003a953cbb4c06550cf1b64f001b337318449a6ad19258e98ed5ae51067539c0a8009093d0ca1fa3e84eed45771a965ebf04ba96c2cd7fea814b9c7204a7dd59b0aa7ec584dbefb457a31b8217ef03d780d6e6b4498623946aed7c553764a156ac';
+
+    public function test_a_renamed_sensitive_field_encrypted_by_ecotone_1_is_read_as_it_was_written(): void
+    {
+        $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()));
+
+        $this->sendWithoutProtection('payment.authorize', ['paymentId' => 'payment-1', 'card_no' => self::CARD_NUMBER_OF_A_RENAMED_FIELD]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new AuthorizeCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+    }
+
+    public function test_a_value_encrypted_by_ecotone_1_is_read_with_the_key_named_for_ecotone_1_values_when_that_key_is_not_the_first_one(): void
+    {
+        $receiver = $this->bootstrap(
+            $payments = $this->payments(),
+            DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1())->withKeyOfEcotone1Values('2026'),
+        );
+
+        $this->sendWithoutProtection('payment.capture', ['paymentId' => 'payment-1', 'cardNumber' => self::CARD_NUMBER]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new CaptureCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+    }
+
+    public function test_a_value_encrypted_by_ecotone_1_read_with_another_key_is_refused_naming_the_key_and_where_it_is_chosen(): void
+    {
+        $receiver = $this->bootstrap($this->payments(), DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1()));
+        $this->sendWithoutProtection('payment.capture', ['paymentId' => 'payment-1', 'cardNumber' => self::CARD_NUMBER]);
+
+        $this->expectExceptionMessage('A value encrypted by Ecotone 1 could not be decrypted with key `2027`: it was encrypted with another key, or was modified. Ecotone 1 values are read with the key named by #[WithEncryptionKey] on the message class or by the ChannelProtectionConfiguration of the channel, and otherwise with the key given to DataProtectionConfiguration::withKeyOfEcotone1Values() (when it is not called: the first key of DataProtectionConfiguration::create(), or the default key of the EncryptionKeys service). Configure the key Ecotone 1 encrypted with under that name.');
+
+        $receiver->run('payments', ExecutionPollingMetadata::createWithTestingSetup());
+    }
+
+    public function test_naming_a_key_for_ecotone_1_values_that_is_not_configured_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage("DataProtectionConfiguration::withKeyOfEcotone1Values() names the encryption key `2025`, which is not configured (configured keys: 2026). Add it with DataProtectionConfiguration::withKey('2025', ...), or name one of the configured keys.");
+
+        $this->bootstrap($this->payments(), DataProtectionConfiguration::create('2026', Key::createNewRandomKey())->withKeyOfEcotone1Values('2025'));
+    }
+
+    public function test_a_payload_encrypted_by_ecotone_1_on_a_protected_channel_is_handled_after_the_default_key_was_rotated(): void
+    {
+        $receiver = $this->bootstrap(
+            $payments = $this->payments(),
+            DataProtectionConfiguration::create('2026', $this->keyOfEcotone1())->withKey('2027', Key::createNewRandomKey(), asDefault: true),
+            ChannelProtectionConfiguration::create('payments'),
+        );
+
+        $this->sendWithoutProtection('payment.settle', self::WHOLE_PAYLOAD);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new SettlePayment(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+    }
+
+    public function test_a_payload_and_a_header_encrypted_by_ecotone_1_on_a_protected_channel_are_read_with_the_key_named_for_ecotone_1_values(): void
+    {
+        $receiver = $this->bootstrap(
+            $payments = $this->payments(),
+            DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1())->withKeyOfEcotone1Values('2026'),
+            ChannelProtectionConfiguration::create('payments')->withSensitiveHeader('customerEmail'),
+        );
+
+        $this->sendWithoutProtection('payment.settle', self::WHOLE_PAYLOAD, ['customerEmail' => self::EMAIL_HEADER]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new SettlePayment(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+        self::assertSame(['anna@example.com'], $payments->emails);
+    }
+
+    public function test_a_data_subject_class_naming_a_key_reads_its_ecotone_1_values_with_that_key_and_encrypts_new_ones_for_the_subject(): void
+    {
+        $receiver = $this->bootstrap(
+            $payments = $this->tokenization(),
+            DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('cards', $this->keyOfEcotone1()),
+        );
+
+        $this->sendWithoutProtection('payment.tokenize', ['customerId' => 'customer-7', 'cardNumber' => self::CARD_NUMBER]);
+        $receiver->sendCommandWithRouting('payment.tokenize', new TokenizeCard(customerId: 'customer-7', cardNumber: '5500-0000-0000-0004'));
+        $receiver->getGateway(DataSubjects::class)->forget('customer-7');
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals(
+            [new TokenizeCard(customerId: 'customer-7', cardNumber: '4111-1111-1111-1111'), new TokenizeCard(customerId: 'customer-7', cardNumber: null)],
+            $payments->handled,
+        );
+    }
+
+    private function keyOfEcotone1(): Key
+    {
+        return Key::loadFromAsciiSafeString(self::ECOTONE_1_KEY);
+    }
+
+    private function sendWithoutProtection(string $routingKey, array|string $payload, array $headers = []): void
+    {
+        $sender = new class () {
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.authorize', endpointId: 'authorize')]
+            public function authorize(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.capture', endpointId: 'capture')]
+            public function capture(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.settle', endpointId: 'settle')]
+            public function settle(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.tokenize', endpointId: 'tokenize')]
+            public function tokenize(string $payload): void
+            {
+            }
+        };
+
+        EcotoneLite::bootstrapFlowTesting([], [$sender], [$this->channel()], enabledModules: [])
+            ->sendCommandWithRouting($routingKey, is_array($payload) ? json_encode($payload) : $payload, MediaType::APPLICATION_JSON, $headers);
+    }
+
+    private function payments(): object
+    {
+        return new class () {
+            public array $handled = [];
+            public array $emails = [];
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.authorize', endpointId: 'authorize')]
+            public function authorize(AuthorizeCard $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.capture', endpointId: 'capture')]
+            public function capture(CaptureCard $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.settle', endpointId: 'settle')]
+            public function settle(SettlePayment $command, #[Header('customerEmail')] ?string $customerEmail = null): void
+            {
+                $this->handled[] = $command;
+                $this->emails[] = $customerEmail;
+            }
+
+            #[Converter]
+            public function authorizeCardFrom(array $command): AuthorizeCard
+            {
+                return new AuthorizeCard(paymentId: $command['paymentId'], cardNumber: $command['card_no']);
+            }
+        };
+    }
+
+    private function tokenization(): object
+    {
+        return new class () {
+            public array $handled = [];
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.tokenize', endpointId: 'tokenize')]
+            public function tokenize(TokenizeCard $command): void
+            {
+                $this->handled[] = $command;
+            }
+        };
+    }
+
+    private function channel(): SimpleMessageChannelBuilder
+    {
+        return $this->channel ??= SimpleMessageChannelBuilder::createQueueChannel('payments', conversionMediaType: MediaType::APPLICATION_JSON);
+    }
+
+    private function bootstrap(object $handlers, object ...$dataProtection): FlowTestSupport
+    {
+        return EcotoneLite::bootstrapFlowTesting(
+            [$handlers::class],
+            [$handlers],
+            [...$dataProtection, $this->channel(), JMSConverterConfiguration::createWithDefaults()],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+    }
+
+    private ?SimpleMessageChannelBuilder $channel = null;
+}
+
+final class AuthorizeCard
+{
+    public function __construct(public string $paymentId, #[Sensitive('card_no')] public string $cardNumber)
+    {
+    }
+}
+
+final class CaptureCard
+{
+    public function __construct(public string $paymentId, #[Sensitive] public string $cardNumber)
+    {
+    }
+}
+
+final class SettlePayment
+{
+    public function __construct(public string $paymentId, public string $cardNumber)
+    {
+    }
+}
+
+#[WithEncryptionKey('cards')]
+final class TokenizeCard
+{
+    public function __construct(#[DataSubjectId] public string $customerId, #[Sensitive] public ?string $cardNumber)
+    {
+    }
+}

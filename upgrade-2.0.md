@@ -4709,7 +4709,7 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
 
 **Now:**
 
-- **Stored format.** An encrypted value is `ecotone:enc:v1:<key id>:<salt and nonce>:<ciphertext and tag>`, each part
+- **Stored format.** An encrypted value is `ecotone:enc:v1:<key name>:<salt and nonce>:<ciphertext and tag>`, each part
   base64url, AES-256-GCM with a key derived per value, and it is decrypted with the key it names. A value without that
   prefix is read as it is, so protection is switched on over plaintext already stored or queued. A value in the
   Ecotone 1 format is still decrypted, with the key the class names in `#[WithEncryptionKey]`, else the first key of
@@ -4719,7 +4719,7 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   new values with `2027` and keeps reading those naming `2026`. A value naming a key that is no longer configured
   fails with a message naming the key; a class or channel naming a key that is not configured is refused at bootstrap.
 - **Keys from a service.** `DataProtectionConfiguration::createWithKeysFrom(MyVault::class)` takes the keys from a
-  service implementing `Ecotone\Api\DataProtection\EncryptionKeys` (`defaultKeyId()`, `key(string $keyId)`), asked on
+  service implementing `Ecotone\Api\DataProtection\EncryptionKeys` (`defaultKeyName()`, `key(string $name)`), asked on
   every encryption and decryption, so keys stay out of the compiled container and the default key is rotated without
   a deploy.
 - **Protected channels.** A message that is already on a protected channel in plaintext is handled.

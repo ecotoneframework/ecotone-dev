@@ -49,11 +49,13 @@ class XmlHelper
     private static function addToXml(array $array, SimpleXMLElement $xml): void
     {
         foreach ($array as $key => $value) {
-            if (is_array($value)) {
-                $label = $xml->addChild($key);
-                self::addToXml($value, $label);
-            } else {
-                $xml->addChild($key, $value);
+            foreach (is_array($value) && $value !== [] && array_is_list($value) ? $value : [$value] as $element) {
+                $child = $xml->addChild((string) $key);
+                if (is_array($element)) {
+                    self::addToXml($element, $child);
+                } elseif ($element !== null) {
+                    $child[0] = (string) $element;
+                }
             }
         }
     }

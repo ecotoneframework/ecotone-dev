@@ -11,7 +11,7 @@ namespace Ecotone\Api\DataProtection;
 
 interface EncryptionKeys
 {
-    public function defaultKeyId(): string;
+    public function defaultKeyName(): string;
 
-    public function key(string $keyId): Key;
+    public function key(string $name): Key;
 }

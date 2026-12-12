@@ -30,7 +30,7 @@ final class WholePayloadDecryptionConverter extends AbstractDataProtectionConver
 {
     public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
     {
-        return is_string($source) ? $this->dataProtector->decrypt($source, $this->keyIdOfEcotone1Values) : $source;
+        return is_string($source) ? $this->dataProtector->decrypt($source, $this->keyNameOfEcotone1Values) : $source;
     }
 
     public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool

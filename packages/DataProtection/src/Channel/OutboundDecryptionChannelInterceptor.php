@@ -33,7 +33,7 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
 {
     public function __construct(
         private DataProtector $dataProtector,
-        private ?string $keyId,
+        private ?string $keyNameOfEcotone1Values,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
         private bool $isEncryptionRequired,
@@ -54,7 +54,7 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
                     $this->channelName,
                 ));
             }
-            $payload = $this->dataProtector->decrypt($payload, $this->keyId);
+            $payload = $this->dataProtector->decrypt($payload, $this->keyNameOfEcotone1Values);
         }
 
         $headers = $message->getHeaders()->headers();
@@ -71,7 +71,7 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
                     $sensitiveHeader,
                 ));
             }
-            $headers[$sensitiveHeader] = $this->dataProtector->decrypt((string) $headers[$sensitiveHeader], $this->keyId);
+            $headers[$sensitiveHeader] = $this->dataProtector->decrypt((string) $headers[$sensitiveHeader], $this->keyNameOfEcotone1Values);
         }
 
         return $this->messageBuilder->withPayload($payload)

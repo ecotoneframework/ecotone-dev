@@ -33,7 +33,7 @@ final class DataProtector
     private const ECOTONE_1_VERSION_HEADER = 'def50200';
     private const ECOTONE_1_MINIMUM_LENGTH = 168;
 
-    private const SUBJECT_KEY_ID_PREFIX = 'subject:';
+    private const SUBJECT_KEY_NAME_PREFIX = 'subject:';
 
     public function __construct(private EncryptionKeys $keys, private SubjectKeys $subjectKeys)
     {
@@ -52,39 +52,41 @@ final class DataProtector
             && ctype_xdigit($value);
     }
 
-    public function encrypt(string $plaintext, ?string $keyId): string
+    public function encrypt(string $plaintext, ?string $keyName): string
     {
-        $keyId ??= $this->keys->defaultKeyId();
+        $keyName ??= $this->keys->defaultKeyName();
 
-        return SealedValue::seal($plaintext, $keyId, $this->keys->key($keyId));
+        return SealedValue::seal($plaintext, $keyName, $this->keys->key($keyName));
     }
 
     public function encryptForSubject(string $plaintext, string $subjectId): string
     {
-        return SealedValue::seal($plaintext, self::SUBJECT_KEY_ID_PREFIX . $subjectId, $this->subjectKeys->issueKeyOf($subjectId));
+        return SealedValue::seal($plaintext, self::SUBJECT_KEY_NAME_PREFIX . $subjectId, $this->subjectKeys->issueKeyOf($subjectId));
     }
 
-    public function decrypt(string $value, ?string $keyIdOfEcotone1Values): string
+    public function decrypt(string $value, ?string $keyNameOfEcotone1Values): string
     {
-        return $this->decryptUnlessForgotten($value, $keyIdOfEcotone1Values)
+        return $this->decryptUnlessForgotten($value, $keyNameOfEcotone1Values)
             ?? throw InvalidArgumentException::create(sprintf(
                 'A value was encrypted for the data subject `%s`, who was forgotten since, so it cannot be read. Only fields marked #[Sensitive] have a replacement to read in its place.',
-                substr(SealedValue::keyIdOf($value), strlen(self::SUBJECT_KEY_ID_PREFIX)),
+                substr(SealedValue::keyNameOf($value), strlen(self::SUBJECT_KEY_NAME_PREFIX)),
             ));
     }
 
-    public function decryptUnlessForgotten(string $value, ?string $keyIdOfEcotone1Values): ?string
+    public function decryptUnlessForgotten(string $value, ?string $keyNameOfEcotone1Values): ?string
     {
         if (SealedValue::isSealed($value)) {
-            $keyId = SealedValue::keyIdOf($value);
-            $key = str_starts_with($keyId, self::SUBJECT_KEY_ID_PREFIX)
-                ? $this->subjectKeys->keyOf(substr($keyId, strlen(self::SUBJECT_KEY_ID_PREFIX)))
-                : $this->keys->key($keyId);
+            $keyName = SealedValue::keyNameOf($value);
+            $key = str_starts_with($keyName, self::SUBJECT_KEY_NAME_PREFIX)
+                ? $this->subjectKeys->keyOf(substr($keyName, strlen(self::SUBJECT_KEY_NAME_PREFIX)))
+                : $this->keys->key($keyName);
 
             return $key === null ? null : SealedValue::open($value, $key);
         }
         if ($this->isEncryptedByEcotone1($value)) {
-            return Ecotone1Cipher::decrypt($value, $this->keys->key($keyIdOfEcotone1Values ?? $this->keys->defaultKeyId()));
+            $keyName = $keyNameOfEcotone1Values ?? $this->keys->defaultKeyName();
+
+            return Ecotone1Cipher::decrypt(ciphertext: $value, key: $this->keys->key($keyName), keyName: $keyName);
         }
 
         return $value;

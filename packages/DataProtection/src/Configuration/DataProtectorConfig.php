@@ -26,7 +26,7 @@ use Ecotone\Messaging\Handler\Type;
 final readonly class DataProtectorConfig
 {
     /**
-     * @param array<string, array{isScalar: bool, replacement: mixed}> $sensitiveFields
+     * @param array<string, array{isScalar: bool, replacement: mixed, isStoredAsIsByEcotone1: bool}> $sensitiveFields
      * @param array<string, array{class: class-string, isCollection: bool}> $nestedFields
      * @param string[] $fieldsWithoutValueOnceForgotten
      */

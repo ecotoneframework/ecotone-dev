@@ -40,28 +40,28 @@ final class SealedValue
         return is_string($value) && str_starts_with($value, self::PREFIX);
     }
 
-    public static function seal(string $plaintext, string $keyId, Key $key): string
+    public static function seal(string $plaintext, string $keyName, Key $key): string
     {
         $salt = random_bytes(self::SALT_BYTES);
         $nonce = random_bytes(self::NONCE_BYTES);
-        $header = self::PREFIX . self::encode($keyId);
+        $header = self::PREFIX . self::encode($keyName);
         $tag = '';
         $ciphertext = openssl_encrypt($plaintext, self::CIPHER, self::derive($key, $salt), OPENSSL_RAW_DATA, $nonce, $tag, $header, self::TAG_BYTES);
         if ($ciphertext === false) {
-            throw new WrongKeyOrModifiedCiphertextException(sprintf('Encrypting a value with key `%s` failed: %s', $keyId, (string) openssl_error_string()));
+            throw new WrongKeyOrModifiedCiphertextException(sprintf('Encrypting a value with key `%s` failed: %s', $keyName, (string) openssl_error_string()));
         }
 
         return $header . ':' . self::encode($salt . $nonce) . ':' . self::encode($ciphertext . $tag);
     }
 
-    public static function keyIdOf(string $sealed): string
+    public static function keyNameOf(string $sealed): string
     {
         return self::decode(self::segments($sealed)[0], $sealed);
     }
 
     public static function open(string $sealed, Key $key): string
     {
-        [$encodedKeyId, $encodedSaltAndNonce, $encodedCiphertext] = self::segments($sealed);
+        [$encodedKeyName, $encodedSaltAndNonce, $encodedCiphertext] = self::segments($sealed);
         $saltAndNonce = self::decode($encodedSaltAndNonce, $sealed);
         $ciphertextAndTag = self::decode($encodedCiphertext, $sealed);
         if (strlen($saltAndNonce) !== self::SALT_BYTES + self::NONCE_BYTES || strlen($ciphertextAndTag) < self::TAG_BYTES) {
@@ -75,13 +75,13 @@ final class SealedValue
             OPENSSL_RAW_DATA,
             substr($saltAndNonce, self::SALT_BYTES),
             substr($ciphertextAndTag, -self::TAG_BYTES),
-            self::PREFIX . $encodedKeyId,
+            self::PREFIX . $encodedKeyName,
         );
         if ($plaintext === false) {
             throw new WrongKeyOrModifiedCiphertextException(sprintf(
                 'A value encrypted with key `%s` could not be decrypted: the key configured under that name is not the one it was encrypted with, or the value was modified. Configure the original key under the name `%s` in DataProtectionConfiguration.',
-                self::decode($encodedKeyId, $sealed),
-                self::decode($encodedKeyId, $sealed),
+                self::decode($encodedKeyName, $sealed),
+                self::decode($encodedKeyName, $sealed),
             ));
         }
 

@@ -33,7 +33,7 @@ readonly class OutboundDecryptionChannelBuilder implements ChannelInterceptorBui
 {
     public function __construct(
         private string $relatedChannel,
-        private ?string $keyId,
+        private ?string $keyNameOfEcotone1Values,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
         private bool $isEncryptionRequired,
@@ -56,7 +56,7 @@ readonly class OutboundDecryptionChannelBuilder implements ChannelInterceptorBui
             OutboundDecryptionChannelInterceptor::class,
             [
                 Reference::to(DataProtector::class),
-                $this->keyId,
+                $this->keyNameOfEcotone1Values,
                 $this->isPayloadSensitive,
                 $this->sensitiveHeaders,
                 $this->isEncryptionRequired,

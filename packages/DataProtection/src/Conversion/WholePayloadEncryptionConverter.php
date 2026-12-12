@@ -31,18 +31,18 @@ final class WholePayloadEncryptionConverter extends AbstractDataProtectionConver
 {
     public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
     {
-        if (! is_string($source) || $this->dataProtector->isEncrypted($source)) {
+        if (! is_string($source)) {
             return $source;
         }
-        if ($this->fieldProtection->hasDataSubject($this->supportedType->toString())) {
+        if ($this->fieldProtection->holdsDataSubject($this->supportedType->toString())) {
             throw InvalidArgumentException::create(sprintf(
-                '%s marks a #[DataSubjectId] and was serialized as %s, a format without fields, so its sensitive fields cannot be encrypted with the key of its data subject. Serialize it as JSON or XML: install ecotone/jms-converter, or register a #[Converter] for it, and send it through a channel whose media type is application/json.',
+                '%s holds a #[DataSubjectId], its own or of a nested object, and was serialized as %s, a format without fields, so its sensitive fields cannot be encrypted with the key of their data subject. Serialize it as JSON or XML: install ecotone/jms-converter, or register a #[Converter] for it, and send it through a channel whose media type is application/json.',
                 $this->supportedType->toString(),
                 strtok($targetMediaType->toString(), ';'),
             ));
         }
 
-        return $this->dataProtector->encrypt($source, $this->keyId);
+        return $this->dataProtector->encrypt($source, $this->keyName);
     }
 
     public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool

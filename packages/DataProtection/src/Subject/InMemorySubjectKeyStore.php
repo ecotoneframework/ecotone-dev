@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Subject;
 
+use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Messaging\DataProtection\SubjectKeyStore;
 
 final class InMemorySubjectKeyStore implements SubjectKeyStore
@@ -42,6 +43,10 @@ final class InMemorySubjectKeyStore implements SubjectKeyStore
 
     public function add(string $subjectId, string $wrappedKey): void
     {
+        if (array_key_exists($subjectId, $this->wrappedKeys)) {
+            throw ConcurrencyException::forDataSubjectKey($subjectId);
+        }
+
         $this->wrappedKeys[$subjectId] = $wrappedKey;
     }
 

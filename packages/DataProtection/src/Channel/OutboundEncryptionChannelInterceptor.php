@@ -32,7 +32,7 @@ class OutboundEncryptionChannelInterceptor extends AbstractChannelInterceptor
 {
     public function __construct(
         private DataProtector $dataProtector,
-        private ?string $keyId,
+        private ?string $keyName,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
         private MessageBuilder $messageBuilder,
@@ -45,13 +45,13 @@ class OutboundEncryptionChannelInterceptor extends AbstractChannelInterceptor
         $payload = $message->getPayload();
 
         if ($this->isPayloadSensitive) {
-            $payload = $this->dataProtector->encrypt($payload, $this->keyId);
+            $payload = $this->dataProtector->encrypt($payload, $this->keyName);
         }
 
         $headers = $message->getHeaders()->headers();
         foreach ($this->sensitiveHeaders as $sensitiveHeader) {
             if (array_key_exists($sensitiveHeader, $headers)) {
-                $headers[$sensitiveHeader] = $this->dataProtector->encrypt((string) $headers[$sensitiveHeader], $this->keyId);
+                $headers[$sensitiveHeader] = $this->dataProtector->encrypt((string) $headers[$sensitiveHeader], $this->keyName);
             }
         }
 

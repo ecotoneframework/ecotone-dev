@@ -32,26 +32,26 @@ final class ConfiguredEncryptionKeys implements EncryptionKeys
     /**
      * @param array<string, string> $keys
      */
-    public function __construct(private array $keys, private string $defaultKeyId)
+    public function __construct(private array $keys, private string $defaultKeyName)
     {
     }
 
-    public function defaultKeyId(): string
+    public function defaultKeyName(): string
     {
-        return $this->defaultKeyId;
+        return $this->defaultKeyName;
     }
 
-    public function key(string $keyId): Key
+    public function key(string $keyName): Key
     {
-        if (! array_key_exists($keyId, $this->keys)) {
+        if (! array_key_exists($keyName, $this->keys)) {
             throw ConfigurationException::create(sprintf(
                 'A value was encrypted with key `%s`, which is not configured (configured keys: %s). Add it back with DataProtectionConfiguration::withKey(\'%s\', ...): a key has to stay configured for as long as values encrypted with it are stored or queued.',
-                $keyId,
+                $keyName,
                 implode(', ', array_keys($this->keys)),
-                $keyId,
+                $keyName,
             ));
         }
 
-        return Key::loadFromAsciiSafeString($this->keys[$keyId]);
+        return Key::loadFromAsciiSafeString($this->keys[$keyName]);
     }
 }

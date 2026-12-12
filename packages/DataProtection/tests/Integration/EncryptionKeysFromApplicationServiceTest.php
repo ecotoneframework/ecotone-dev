@@ -47,7 +47,7 @@ final class EncryptionKeysFromApplicationServiceTest extends TestCase
         $ecotone = $this->bootstrap($salaries, $this->channel(), $vault);
 
         $ecotone->sendCommand($beforeRotation = new RaiseSalary('employee-1', 9000));
-        $vault->defaultKeyId = '2027';
+        $vault->defaultKeyName = '2027';
         $ecotone->sendCommand($afterRotation = new RaiseSalary('employee-2', 9500));
         $vault->askedFor = [];
         $ecotone->run('salaries', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
@@ -126,20 +126,20 @@ final class Vault implements EncryptionKeys
     /**
      * @param array<string, Key> $keys
      */
-    public function __construct(private array $keys, public string $defaultKeyId)
+    public function __construct(private array $keys, public string $defaultKeyName)
     {
     }
 
-    public function defaultKeyId(): string
+    public function defaultKeyName(): string
     {
-        return $this->defaultKeyId;
+        return $this->defaultKeyName;
     }
 
-    public function key(string $keyId): Key
+    public function key(string $keyName): Key
     {
-        $this->askedFor[] = $keyId;
+        $this->askedFor[] = $keyName;
 
-        return $this->keys[$keyId];
+        return $this->keys[$keyName];
     }
 }
 

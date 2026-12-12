@@ -44,8 +44,8 @@ final class SubjectKeys implements DataSubjects
 
         $key = Key::createNewRandomKey();
         if (! $this->store->isForgotten($subjectId)) {
-            $wrappingKeyId = $this->keys->defaultKeyId();
-            $this->store->add($subjectId, SealedValue::seal($key->saveToAsciiSafeString(), $wrappingKeyId, $this->keys->key($wrappingKeyId)));
+            $wrappingKeyName = $this->keys->defaultKeyName();
+            $this->store->add($subjectId, SealedValue::seal($key->saveToAsciiSafeString(), $wrappingKeyName, $this->keys->key($wrappingKeyName)));
         }
 
         return $key;
@@ -58,7 +58,7 @@ final class SubjectKeys implements DataSubjects
             return null;
         }
 
-        return Key::loadFromAsciiSafeString(SealedValue::open($wrappedKey, $this->keys->key(SealedValue::keyIdOf($wrappedKey))));
+        return Key::loadFromAsciiSafeString(SealedValue::open($wrappedKey, $this->keys->key(SealedValue::keyNameOf($wrappedKey))));
     }
 
     public function forget(string $subjectId): void

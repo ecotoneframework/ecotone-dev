@@ -30,7 +30,7 @@ final class FieldProtection
     private const REDACTED = '[sensitive]';
 
     /**
-     * @param array<class-string, array{keyId: ?string, keyIdOfEcotone1Values: ?string, subjectField: ?string, sensitive: array<string, array{isScalar: bool, replacement: mixed}>, nested: array<string, array{class: class-string, isCollection: bool}>}> $protectedTypes
+     * @param array<class-string, array{keyName: ?string, keyNameOfEcotone1Values: ?string, subjectField: ?string, sensitive: array<string, array{isScalar: bool, replacement: mixed, isStoredAsIsByEcotone1: bool}>, nested: array<string, array{class: class-string, isCollection: bool}>, holdsDataSubject: bool, collectionOfProtectedObjects: ?string}> $protectedTypes
      */
     public function __construct(private DataProtector $dataProtector, private array $protectedTypes)
     {
@@ -63,9 +63,14 @@ final class FieldProtection
         return $data;
     }
 
-    public function hasDataSubject(string $type): bool
+    public function holdsDataSubject(string $type): bool
     {
-        return $this->protectedTypes[$type]['subjectField'] !== null;
+        return $this->protectedTypes[$type]['holdsDataSubject'];
+    }
+
+    public function collectionOfProtectedObjectsIn(string $type): ?string
+    {
+        return $this->protectedTypes[$type]['collectionOfProtectedObjects'];
     }
 
     public function encrypt(array $data, string $type, ?string $subjectIdOfParent = null): array
@@ -73,13 +78,13 @@ final class FieldProtection
         $protectedType = $this->protectedTypes[$type];
         $subjectId = $protectedType['subjectField'] === null ? $subjectIdOfParent : $this->subjectIdIn($data, $protectedType['subjectField'], $type);
         foreach ($protectedType['sensitive'] as $field => $sensitive) {
-            if (! isset($data[$field]) || $this->dataProtector->isEncrypted($data[$field])) {
+            if (! isset($data[$field])) {
                 continue;
             }
 
             $plaintext = json_encode($data[$field], JSON_THROW_ON_ERROR);
             $data[$field] = $subjectId === null
-                ? $this->dataProtector->encrypt($plaintext, $protectedType['keyId'])
+                ? $this->dataProtector->encrypt($plaintext, $protectedType['keyName'])
                 : $this->dataProtector->encryptForSubject($plaintext, $subjectId);
         }
 
@@ -89,8 +94,8 @@ final class FieldProtection
             }
 
             $data[$field] = $nested['isCollection']
-                ? array_map(fn (mixed $element): mixed => is_array($element) ? $this->encrypt($element, $nested['class'], $subjectId) : $element, $data[$field])
-                : $this->encrypt($data[$field], $nested['class'], $subjectId);
+                ? array_map(fn (mixed $element): mixed => is_array($element) ? $this->encrypt(data: $element, type: $nested['class'], subjectIdOfParent: $subjectId) : $element, $data[$field])
+                : $this->encrypt(data: $data[$field], type: $nested['class'], subjectIdOfParent: $subjectId);
         }
 
         return $data;
@@ -104,8 +109,8 @@ final class FieldProtection
                 continue;
             }
 
-            $isStoredAsIs = $sensitive['isScalar'] && $this->dataProtector->isEncryptedByEcotone1($data[$field]);
-            $decrypted = $this->dataProtector->decryptUnlessForgotten($data[$field], $protectedType['keyIdOfEcotone1Values']);
+            $isStoredAsIs = $sensitive['isStoredAsIsByEcotone1'] && $this->dataProtector->isEncryptedByEcotone1($data[$field]);
+            $decrypted = $this->dataProtector->decryptUnlessForgotten($data[$field], $protectedType['keyNameOfEcotone1Values']);
             $data[$field] = match (true) {
                 $decrypted === null => $sensitive['replacement'],
                 $isStoredAsIs => $decrypted,

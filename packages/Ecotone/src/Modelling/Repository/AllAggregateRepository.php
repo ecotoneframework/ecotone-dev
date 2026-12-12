@@ -48,6 +48,12 @@ class AllAggregateRepository implements AggregateRepository
                 return $aggregateRepository->save($aggregate, $metadata);
             }
         }
-        throw InvalidArgumentException::create('There is no repository available for aggregate: ' . $aggregate->getAggregateClassName() . '. This happens because are multiple Repositories of given type registered, therefore each Repository need to specify which aggregate it can handle. If this fails during Ecotone Lite tests, consider turning off default In Memory implementations.');
+        throw InvalidArgumentException::create(
+            'There is no repository available for aggregate: ' . $aggregate->getAggregateClassName() . '. '
+            . 'No registered repository takes it: either none is registered for this kind of aggregate (state-stored or event-sourced), or several are, so each decides in canHandle() which aggregates it keeps, and none of them took this one. '
+            . 'Either register a #[Repository] service whose canHandle() returns true for this class, '
+            . 'or name the class where a repository is configured, as in DbalConfiguration::withDoctrineORMRepositories(true, [' . $aggregate->getAggregateClassName() . '::class]), '
+            . 'or for a state-stored aggregate enable DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true) without documentStoreRelatedAggregates, which keeps every aggregate the other repositories leave.'
+        );
     }
 }

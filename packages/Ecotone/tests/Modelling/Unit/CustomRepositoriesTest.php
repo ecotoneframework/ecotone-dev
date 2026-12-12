@@ -6,7 +6,6 @@ namespace Test\Ecotone\Modelling\Unit;
 
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\Messaging\BaseEcotoneTestCase;
@@ -71,7 +70,7 @@ final class CustomRepositoriesTest extends BaseEcotoneTestCase
         );
     }
 
-    public function test_aggregate_is_refused_when_none_of_the_registered_repositories_takes_it()
+    public function test_aggregate_is_refused_when_none_of_the_registered_repositories_takes_it(): void
     {
         $articleRepository = ArticleRepository::createEmpty();
         $pageRepository = PageRepository::createEmpty();
@@ -85,7 +84,7 @@ final class CustomRepositoriesTest extends BaseEcotoneTestCase
             enabledModules: [],
         );
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('There is no repository available for aggregate: ' . Author::class . '. No registered repository takes it: either none is registered for this kind of aggregate (state-stored or event-sourced), or several are, so each decides in canHandle() which aggregates it keeps, and none of them took this one. Either register a #[Repository] service whose canHandle() returns true for this class');
 
         $ecotoneLite->sendCommandWithRouting('create.author', '123');
     }

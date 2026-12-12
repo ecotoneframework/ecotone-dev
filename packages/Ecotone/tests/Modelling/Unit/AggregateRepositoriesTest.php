@@ -65,7 +65,7 @@ class AggregateRepositoriesTest extends TestCase
             enabledModules: [],
         );
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('There is no repository available for aggregate: ' . Job::class);
 
         $ecotone->getCommandBus()->send(new StartJob('123'));
     }
@@ -78,7 +78,7 @@ class AggregateRepositoriesTest extends TestCase
             enabledModules: [],
         );
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('There is no repository available for aggregate: ' . Appointment::class);
 
         $ecotone->getCommandBus()->send(new CreateAppointmentCommand('123', 1));
     }

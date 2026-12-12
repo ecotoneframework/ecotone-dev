@@ -86,7 +86,6 @@ use ReflectionNamedType;
 use ReflectionProperty;
 use ReflectionUnionType;
 use stdClass;
-use Throwable;
 use Traversable;
 
 #[ModuleAnnotation]
@@ -119,7 +118,6 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $protectedClasses = self::classesReachingAMarker($described);
         self::refusePropertiesTypedByAParentOfAProtectedClass($described, $protectedClasses);
         self::refuseSensitivePropertiesHoldingADataSubject($described);
-        self::refuseDocblocksNamingAProtectedClassTheTypeLost($described, $protectedClasses);
 
         return new self(
             dataProtectorConfigs: array_combine(
@@ -421,7 +419,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 continue;
             }
             $described[$next] = self::describe($next, $interfaceToCallRegistry);
-            foreach ([...$described[$next]['held'], ...$described[$next]['sensitiveHeld'], ...array_values($described[$next]['documented'])] as $held) {
+            foreach ([...$described[$next]['held'], ...$described[$next]['sensitiveHeld']] as $held) {
                 $toDescribe = [...$toDescribe, ...$held['classes']];
             }
         }
@@ -467,7 +465,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         }
 
         $subjectField = null;
-        $sensitiveFields = $held = $sensitiveHeld = $documented = $fieldsWithoutValueOnceForgotten = $scalarSensitiveProperties = [];
+        $sensitiveFields = $held = $sensitiveHeld = $fieldsWithoutValueOnceForgotten = $scalarSensitiveProperties = [];
         foreach ($classDefinition->getProperties() as $property) {
             $marker = $property->findAnnotation($sensitive);
             if ($property->hasAnnotation($dataSubjectId)) {
@@ -492,7 +490,6 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             }
 
             $held = [...$held, ...self::whatAPropertyCanHold($property)];
-            $documented[$property->getName()] = self::classesNamedInTheDocblockOf($class, $property->getName());
         }
         foreach ($sensitiveFields as $field => $sensitiveField) {
             $sensitiveFields[$field]['isStoredAsIsByEcotone1'] = in_array($field, $scalarSensitiveProperties, true);
@@ -508,7 +505,6 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             'fieldsWithoutValueOnceForgotten' => $fieldsWithoutValueOnceForgotten,
             'held' => $held,
             'sensitiveHeld' => $sensitiveHeld,
-            'documented' => $documented,
         ];
     }
 
@@ -547,31 +543,6 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             $declaringClass->getProperty($property),
             TypeResolver::create()->getTypeContext(thisClass: $contextClass, analyzedClass: $contextClass, declaringClass: $declaringClass),
         ];
-    }
-
-    /**
-     * @return array{documentedAs: string, classes: class-string[]}
-     */
-    private static function classesNamedInTheDocblockOf(string $class, string $property): array
-    {
-        [$reflection, $context] = self::reflectionAndTypeContextOf($class, $property);
-        preg_match('#@var[ \t]+((?:[^\n$\s<{|&]+|<[^\n]*>|\{[^}\n]*\}|[ \t]*[|&][ \t]*)*)#', (string) $reflection->getDocComment(), $ofProperty);
-        preg_match('#@param[ \t]+([^\n$]*?)[ \t]*\$' . preg_quote($property, '#') . '\b#', $reflection->isPromoted() ? (string) $reflection->getDeclaringClass()->getConstructor()?->getDocComment() : '', $ofConstructor);
-        $documentedAs = trim($ofProperty[1] ?? $ofConstructor[1] ?? '');
-        preg_match_all('#[\\\\A-Za-z_][\\\\\w]*#', $documentedAs, $names);
-        $classes = [];
-        foreach (array_unique($names[0]) as $name) {
-            try {
-                $named = Type::create($name, $context);
-            } catch (Throwable) {
-                continue;
-            }
-            if (! $named instanceof GenericType && $named->isClassNotInterface()) {
-                $classes[] = $named->toString();
-            }
-        }
-
-        return ['documentedAs' => $documentedAs, 'classes' => $classes];
     }
 
     /**
@@ -665,35 +636,6 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         }
 
         return false;
-    }
-
-    /**
-     * @param array<class-string, array<string, mixed>> $described
-     * @param class-string[] $protectedClasses
-     */
-    private static function refuseDocblocksNamingAProtectedClassTheTypeLost(array $described, array $protectedClasses): void
-    {
-        foreach ($described as $class => $describedClass) {
-            foreach ($describedClass['documented'] as $property => $documented) {
-                $lost = array_values(array_diff(array_intersect($documented['classes'], $protectedClasses), $describedClass['held'][$property]['declaredTypes'] ?? []));
-                if ($lost === []) {
-                    continue;
-                }
-
-                throw ConfigurationException::create(sprintf(
-                    '%s::$%s is documented as `%s`, which names %s, a class with sensitive fields, in a form that is not read as what the property holds, so those fields would not be encrypted. Document the property as %s, %s[], array<string, %s> or, for a collection class, Collection<int, %s>%s.',
-                    $class,
-                    $property,
-                    $documented['documentedAs'],
-                    $lost[0],
-                    $lost[0],
-                    $lost[0],
-                    $lost[0],
-                    $lost[0],
-                    self::classWithADataSubjectAmong([$lost[0]], $described) !== null ? '' : sprintf(', or mark %s::$%s with #[Sensitive] to encrypt it as a whole', $class, $property),
-                ));
-            }
-        }
     }
 
     /**

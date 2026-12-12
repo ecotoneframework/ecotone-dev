@@ -4750,9 +4750,10 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   publishes for other services or one its handler takes by an interface or a parent class, is protected by marking
   it, or the property holding the object, `#[Sensitive]`. A collection is found by the element
   class its docblock names, on the property or on the constructor (`Address[]`, `list<Address>`,
-  `array<string, Address>`, `Collection<int, Address>`, `Collection|Address[]`); an `array` that names none is not looked into, so mark it `#[Sensitive]`. A docblock that names a class with
-  sensitive fields in a form that is not read is refused at bootstrap, and so is a property holding a class with a
-  data subject or an array. A collection of such objects is encrypted in JSON; in XML
+  `array<string, Address>`, `Collection<int, Address>`, `Collection|Address[]`); an `array` that names none, and a
+  docblock in any other form (an array shape, `@phpstan-var`, a type written over several lines), is not looked
+  into, so mark that property `#[Sensitive]`. A property holding a
+  class with a data subject or an array is refused at bootstrap. A collection of such objects is encrypted in JSON; in XML
   it is refused when the message is sent, naming JSON or `#[Sensitive]` on the property as the ways out. A property
   that can hold more than one class, one of them with sensitive fields, is refused at bootstrap: a union of classes
   or of collections, an interface or parent class of a marked class, and a collection of collections. Mark it

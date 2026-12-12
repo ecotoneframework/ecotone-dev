@@ -379,18 +379,6 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/Anna Nowak/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
-    public function test_a_docblock_naming_a_class_with_sensitive_fields_in_a_form_that_is_not_read_is_refused_at_bootstrap(): void
-    {
-        $this->expectExceptionMessage(LeadTravellers::class . '::$leads is documented as `ArrayObject|array{first: Traveller}`, which names ' . Traveller::class . ', a class with sensitive fields, in a form that is not read as what the property holds, so those fields would not be encrypted. Document the property as ' . Traveller::class . ', ' . Traveller::class . '[], array<string, ' . Traveller::class . '> or, for a collection class, Collection<int, ' . Traveller::class . '>, or mark ' . LeadTravellers::class . '::$leads with #[Sensitive] to encrypt it as a whole.');
-
-        $this->bootstrapHandling(new class () {
-            #[CommandHandler]
-            public function lead(LeadTravellers $command): void
-            {
-            }
-        });
-    }
-
     public function test_a_property_holding_a_data_subject_or_an_array_is_refused_at_bootstrap(): void
     {
         $this->expectExceptionMessage(NameOwner::class . '::$owner is typed ');
@@ -1226,16 +1214,6 @@ final class InviteGuestsOrAGuide
      */
     public function __construct(public string $partyId, public Guests|LocalGuide $invited)
     {
-    }
-}
-
-final class LeadTravellers
-{
-    public function __construct(
-        public string $tripId,
-        /** @var ArrayObject|array{first: Traveller} */
-        public ArrayObject $leads,
-    ) {
     }
 }
 

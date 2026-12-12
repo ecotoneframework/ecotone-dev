@@ -43,7 +43,7 @@ class TypeResolver
 
     private const METHOD_DOC_BLOCK_TYPE_HINT_REGEX = '~@param[\s]*([^\n\$]*?)[\s]*\$([a-zA-Z0-9]*)~';
     private const METHOD_RETURN_TYPE_HINT_REGEX = '~@return[\s]*([^\n]*)~';
-    private const CLASS_PROPERTY_TYPE_HINT_REGEX = "#@var[\s]*((?:[^\n\$\s<]+|<(?:[^<>\n]|<[^<>\n]*>)*>)*)#";
+    private const CLASS_PROPERTY_TYPE_HINT_REGEX = "#@var[\s]*((?:[^\n\$\s<|&]+|<(?:[^<>\n]|<[^<>\n]*>)*>|[ \t]*[|&][ \t]*)*)#";
 
     private AnnotationResolver $annotationParser;
     /**
@@ -440,7 +440,7 @@ class TypeResolver
         if ($typeHint === null) {
             return null;
         }
-        $typeHint = preg_replace('/\\b(?:non-empty-)?(?:list|array)</', 'array<', $typeHint);
+        $typeHint = preg_replace(['/\\b(?:non-empty-)?(?:list|array)</', '/[ \\t]*([|&])[ \\t]*/'], ['array<', '$1'], trim($typeHint));
 
         $members = array_map($this->withBracketsOfACollectionOfCollectionsRead(...), $this->membersOfUnion($typeHint));
 
@@ -456,20 +456,39 @@ class TypeResolver
         if (! $nativeType instanceof ReflectionNamedType || $nativeType->isBuiltin() || ! is_a($nativeType->getName(), Traversable::class, true)) {
             return null;
         }
+        $members = array_merge([], ...array_map(static fn (string $member): array => explode('&', $member), $members));
         $withoutNull = array_values(array_filter($members, static fn (string $member): bool => strtolower($member) !== 'null'));
-        $collections = array_values(array_filter($withoutNull, static fn (string $member): bool => str_ends_with($member, '[]') || str_starts_with($member, 'array<')));
-        if (count($collections) !== 1 || count($withoutNull) !== 2) {
+        $elements = [];
+        $others = 0;
+        foreach ($withoutNull as $member) {
+            if (str_ends_with($member, '[]')) {
+                $elements[] = substr($member, 0, -2);
+            } elseif (str_starts_with($member, 'array<') || str_starts_with($member, 'iterable<')) {
+                $typeArguments = $this->membersOf(substr($member, strpos($member, '<') + 1, -1), ',');
+                $elements[] = trim($typeArguments[array_key_last($typeArguments)]);
+            } else {
+                $others++;
+            }
+        }
+        if ($elements === [] || $others > 1) {
             return null;
         }
-        $typeArguments = str_ends_with($collections[0], '[]') ? substr($collections[0], 0, -2) : substr($collections[0], strlen('array<'), -1);
 
-        return '\\' . $nativeType->getName() . '<' . $typeArguments . '>' . (count($withoutNull) === count($members) ? '' : '|null');
+        return '\\' . $nativeType->getName() . '<' . implode('|', $elements) . '>' . (count($withoutNull) === count($members) ? '' : '|null');
     }
 
     /**
      * @return string[]
      */
     private function membersOfUnion(string $typeHint): array
+    {
+        return $this->membersOf($typeHint, '|');
+    }
+
+    /**
+     * @return string[]
+     */
+    private function membersOf(string $typeHint, string $separator): array
     {
         $members = [''];
         $depth = 0;
@@ -479,7 +498,7 @@ class TypeResolver
                 '>' => -1,
                 default => 0,
             };
-            if ($character === '|' && $depth === 0) {
+            if ($character === $separator && $depth === 0) {
                 $members[] = '';
                 continue;
             }

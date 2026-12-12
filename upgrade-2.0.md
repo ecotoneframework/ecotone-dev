@@ -4733,7 +4733,9 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   serialize its messages itself (a dynamic, coroutine or Symfony Messenger channel) had no effect and is now refused
   at bootstrap. A Symfony Messenger channel leaves serialization to its Symfony transport, so `#[Sensitive]` and
   `#[DataSubjectId]` are not applied to what is sent through it: an asynchronous handler taking a class with
-  sensitive fields from such a channel is refused at bootstrap.
+  sensitive fields from such a channel, directly or through a dynamic or combined channel leading to it, is refused
+  at bootstrap. A dynamic channel that picks its target with a strategy of the application, and a handler typed
+  `object`, `array` or `string`, cannot be checked: keep protected messages off a Symfony Messenger channel there.
 - **Without the JMS converter.** `ecotone/jms-converter` is a suggestion. A `#[Sensitive]` class serialized as JSON or
   XML, by any converter, has its marked fields encrypted; one serialized in a format without fields, as PHP
   serialization is, is encrypted as a whole. A protected channel needs no serializer.
@@ -4804,9 +4806,11 @@ one) under the name, for as long as Ecotone 1 values are stored or queued. If yo
 `ecotone/jms-converter` and got it only through `ecotone/data-protection`, run `composer require
 ecotone/jms-converter` before upgrading. If a `ChannelProtectionConfiguration` names a dynamic, coroutine or
 Symfony Messenger channel, what that channel holds was never encrypted: remove the configuration, and protect the
-channels a dynamic channel sends to. Messages that have to be protected and go through a Symfony Messenger channel
-are moved to a channel Ecotone serializes (DBAL, AMQP, SQS, Redis, Kafka, a Laravel queue), or encrypted in the
-Messenger transport's own serializer. Every service reading a protected channel or stream has to run 2.0 before one of them
+channels a dynamic channel sends to. A message class with `#[Sensitive]` or `#[DataSubjectId]`
+handled on a Symfony Messenger channel no longer boots: while still on 1.x, move its handlers to a channel Ecotone
+serializes (DBAL, AMQP, SQS, Redis, Kafka, a Laravel queue) and consume what is left on the Messenger channel, then
+upgrade. Keeping it on Messenger means removing the markers, which ends its protection in the event store and on
+every other channel as well. Every service reading a protected channel or stream has to run 2.0 before one of them
 writes the new format, as 1.x cannot read it. A consumer outside Ecotone that decrypted the hex format has to read the
 new one. When a class starts using `#[DataSubjectId]`, create the table before the first message:
 `ecotone:migration:database:setup --initialize --feature=data_subject_keys`, or `--sql` for your own migrations, and

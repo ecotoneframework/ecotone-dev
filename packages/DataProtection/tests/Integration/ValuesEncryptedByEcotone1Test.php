@@ -47,6 +47,16 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
         self::assertEquals([new AuthorizeCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
     }
 
+    public function test_a_field_ecotone_1_did_not_see_as_a_scalar_is_read_as_it_was_written_also_when_the_constructor_documents_it_as_one(): void
+    {
+        $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()));
+
+        $this->sendWithoutProtection('payment.reserve', ['paymentId' => 'payment-1', 'cardNumber' => self::CARD_NUMBER_OF_A_RENAMED_FIELD]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new ReserveCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+    }
+
     public function test_a_value_encrypted_by_ecotone_1_is_read_with_the_key_named_for_ecotone_1_values_when_that_key_is_not_the_first_one(): void
     {
         $receiver = $this->bootstrap(
@@ -139,6 +149,12 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             }
 
             #[Asynchronous('payments')]
+            #[CommandHandler('payment.reserve', endpointId: 'reserve')]
+            public function reserve(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
             #[CommandHandler('payment.capture', endpointId: 'capture')]
             public function capture(string $payload): void
             {
@@ -170,6 +186,13 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             #[Asynchronous('payments')]
             #[CommandHandler('payment.authorize', endpointId: 'authorize')]
             public function authorize(AuthorizeCard $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.reserve', endpointId: 'reserve')]
+            public function reserve(ReserveCard $command): void
             {
                 $this->handled[] = $command;
             }
@@ -233,6 +256,16 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
 final class AuthorizeCard
 {
     public function __construct(public string $paymentId, #[Sensitive('card_no')] public string $cardNumber)
+    {
+    }
+}
+
+final class ReserveCard
+{
+    /**
+     * @param string $cardNumber
+     */
+    public function __construct(public string $paymentId, #[Sensitive] public mixed $cardNumber)
     {
     }
 }

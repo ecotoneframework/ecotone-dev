@@ -233,7 +233,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
 
     public function test_a_sensitive_property_holding_an_object_with_a_data_subject_of_its_own_is_refused_as_the_subject_could_not_be_forgotten(): void
     {
-        $this->expectExceptionMessage(ShareAccount::class . '::$owner is #[Sensitive], so it is encrypted as a whole with the key of ' . ShareAccount::class . ', and it can hold ' . Owner::class . ', which has a data subject of its own: forgetting that data subject would leave it readable. Remove #[Sensitive] from ' . ShareAccount::class . '::$owner and type the property with ' . Owner::class . ', so its sensitive fields are encrypted with the key of its data subject, or move #[DataSubjectId] to ' . ShareAccount::class . '.');
+        $this->expectExceptionMessage(ShareAccount::class . '::$owner is encrypted as a whole with the key of ' . ShareAccount::class . ', by #[Sensitive] on the property or on its class, and it can hold ' . Owner::class . ', which has a data subject of its own: forgetting that data subject would leave it readable. Leave ' . ShareAccount::class . '::$owner without #[Sensitive] and type it with ' . Owner::class . ', so its sensitive fields are encrypted with the key of its data subject, or move #[DataSubjectId] to ' . ShareAccount::class . '.');
 
         $this->bootstrapHandling(new class () {
             #[CommandHandler]
@@ -250,6 +250,54 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         $this->bootstrapHandling(new class () {
             #[CommandHandler]
             public function transfer(TransferAccount $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_union_of_two_classes_with_sensitive_fields_one_of_them_a_data_subject_is_refused_without_offering_to_encrypt_it_as_a_whole(): void
+    {
+        $this->expectExceptionMessage(' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Type the property with a single class.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function entrust(EntrustAccount $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_property_typed_by_an_interface_of_a_class_with_a_data_subject_is_refused_without_offering_to_encrypt_it_as_a_whole(): void
+    {
+        $this->expectExceptionMessage(InsureAccount::class . '::$holder is typed ' . AccountHolder::class . ', and ' . InsuredPerson::class . ', which has sensitive fields, is one of the classes it can hold. Those fields cannot be found in the serialized message, as it does not say which class the property holds. Type the property with ' . InsuredPerson::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function insure(InsureAccount $command): void
+            {
+            }
+        }, [InsuredPerson::class]);
+    }
+
+    public function test_a_collection_of_collections_of_a_class_with_a_data_subject_is_refused_without_offering_to_encrypt_it_as_a_whole(): void
+    {
+        $this->expectExceptionMessage(' a collection of collections of ' . Owner::class . ', whose sensitive fields are encrypted one collection deep only. Type the property as one collection of ' . Owner::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function group(GroupOwners $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_collection_of_collections_written_with_repeated_brackets_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(' a collection of collections of ' . Traveller::class . ', whose sensitive fields are encrypted one collection deep only. Mark ' . SeatTravellers::class . '::$rows with #[Sensitive] to encrypt it as a whole, or type the property as one collection of ' . Traveller::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function seat(SeatTravellers $command): void
             {
             }
         });
@@ -755,6 +803,51 @@ final class FoundClub
         public string $clubId,
         /** @var Owner[] */
         public array $owners,
+    ) {
+    }
+}
+
+final class EntrustAccount
+{
+    public function __construct(public string $accountId, public Traveller|Owner $to)
+    {
+    }
+}
+
+interface AccountHolder
+{
+}
+
+final class InsuredPerson implements AccountHolder
+{
+    public function __construct(#[DataSubjectId] public string $personId, #[Sensitive] public ?string $name)
+    {
+    }
+}
+
+final class InsureAccount
+{
+    public function __construct(public string $accountId, public AccountHolder $holder)
+    {
+    }
+}
+
+final class GroupOwners
+{
+    public function __construct(
+        public string $accountId,
+        /** @var array<string, Owner[]> */
+        public array $byBranch,
+    ) {
+    }
+}
+
+final class SeatTravellers
+{
+    public function __construct(
+        public string $tripId,
+        /** @var Traveller[][] */
+        public array $rows,
     ) {
     }
 }

@@ -34,6 +34,9 @@ use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\DataProtection\WithEncryptionKey;
+use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\DataProtection\Channel\OutboundDecryptionChannelBuilder;
@@ -85,9 +88,9 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     /**
      * @param array<class-string, DataProtectorConfig> $dataProtectorConfigs
-     * @param array<class-string, string[]> $channelsOfAsynchronousMessageClasses
+     * @param array<class-string, string[]> $channelsOfAsynchronousMessageTypes
      */
-    public function __construct(private array $dataProtectorConfigs, private array $channelsOfAsynchronousMessageClasses)
+    public function __construct(private array $dataProtectorConfigs, private array $channelsOfAsynchronousMessageTypes)
     {
     }
 
@@ -100,7 +103,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         ]));
         $channelsOfMessageClasses = self::channelsOfMessageClassesOfHandlers($annotationRegistrationService, $interfaceToCallRegistry);
         $described = [];
-        foreach ([...$markedClasses, ...array_keys($channelsOfMessageClasses)] as $class) {
+        foreach ([...$markedClasses, ...array_filter(array_keys($channelsOfMessageClasses), static fn (string $messageType): bool => Type::create($messageType)->isClassNotInterface())] as $class) {
             $described = self::describedWithTheClassesItHolds(class: $class, interfaceToCallRegistry: $interfaceToCallRegistry, described: $described);
         }
         $protectedClasses = self::classesReachingAMarker($described);
@@ -112,7 +115,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 $protectedClasses,
                 array_map(static fn (string $class): DataProtectorConfig => self::protectorConfigOf(class: $class, described: $described, protectedClasses: $protectedClasses), $protectedClasses),
             ),
-            channelsOfAsynchronousMessageClasses: array_filter($channelsOfMessageClasses),
+            channelsOfAsynchronousMessageTypes: array_filter($channelsOfMessageClasses),
         );
     }
 
@@ -295,21 +298,62 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     private function refuseProtectedClassesOnSymfonyMessengerChannels(array $extensionObjects): void
     {
-        $symfonyMessengerChannels = array_map(
-            static fn (object $channel): string => $channel->getMessageChannelName(),
-            array_filter($extensionObjects, static fn (mixed $extensionObject): bool => is_object($extensionObject) && $extensionObject::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER),
-        );
-        foreach ($this->channelsOfAsynchronousMessageClasses as $messageClass => $channels) {
-            $messengerChannels = array_values(array_intersect($channels, $symfonyMessengerChannels));
-            if ($messengerChannels !== [] && array_key_exists($messageClass, $this->dataProtectorConfigs)) {
+        $channelsReachedThrough = [];
+        $symfonyMessengerChannels = [];
+        foreach (array_filter($extensionObjects, 'is_object') as $extensionObject) {
+            if ($extensionObject::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER) {
+                $symfonyMessengerChannels[] = $extensionObject->getMessageChannelName();
+            }
+            if ($extensionObject instanceof DynamicMessageChannelBuilder) {
+                $channelsReachedThrough[$extensionObject->getMessageChannelName()] = [
+                    ...$extensionObject->receivingChannelNames,
+                    ...array_map(static fn (MessageChannelBuilder $channel): string => $channel->getMessageChannelName(), $extensionObject->internalMessageChannels),
+                ];
+                $symfonyMessengerChannels = [
+                    ...$symfonyMessengerChannels,
+                    ...array_map(
+                        static fn (MessageChannelBuilder $channel): string => $channel->getMessageChannelName(),
+                        array_filter($extensionObject->internalMessageChannels, static fn (MessageChannelBuilder $channel): bool => $channel::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER),
+                    ),
+                ];
+            }
+            if ($extensionObject instanceof CombinedMessageChannel) {
+                $channelsReachedThrough[$extensionObject->getReferenceName()] = $extensionObject->combinedChannels;
+            }
+        }
+
+        foreach ($this->channelsOfAsynchronousMessageTypes as $messageType => $channels) {
+            $messengerChannels = array_values(array_intersect(self::withTheChannelsTheyLeadTo($channels, $channelsReachedThrough), $symfonyMessengerChannels));
+            $protectedClasses = array_values(array_filter(array_keys($this->dataProtectorConfigs), static fn (string $protectedClass): bool => is_a($protectedClass, $messageType, true)));
+            if ($messengerChannels !== [] && $protectedClasses !== []) {
                 throw ConfigurationException::create(sprintf(
                     '%s has sensitive fields and is handled asynchronously on the Symfony Messenger channel `%s`. A Symfony Messenger channel leaves serialization to its Symfony transport, so those fields would be stored unencrypted there and a data subject could not be forgotten. Handle %s on a channel Ecotone serializes, as a DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.',
-                    $messageClass,
+                    $protectedClasses[0],
                     $messengerChannels[0],
-                    $messageClass,
+                    $protectedClasses[0],
                 ));
             }
         }
+    }
+
+    /**
+     * @param string[] $channels
+     * @param array<string, string[]> $channelsReachedThrough
+     * @return string[]
+     */
+    private static function withTheChannelsTheyLeadTo(array $channels, array $channelsReachedThrough): array
+    {
+        $reached = [];
+        while ($channels !== []) {
+            $channel = array_pop($channels);
+            if (in_array($channel, $reached, true)) {
+                continue;
+            }
+            $reached[] = $channel;
+            $channels = [...$channels, ...($channelsReachedThrough[$channel] ?? [])];
+        }
+
+        return $reached;
     }
 
     /**
@@ -327,7 +371,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 $channels = array_merge([], ...array_map(static fn (Asynchronous $asynchronous): array => $asynchronous->getChannelName(), $handler->hasAnnotation(Asynchronous::class) ? $handler->getAnnotationsByImportanceOrder(Asynchronous::class) : []));
                 $messageType = $method->getFirstParameter()->getTypeDescriptor()->withoutNull();
                 foreach ($messageType->isUnionType() ? $messageType->getUnionTypes() : [$messageType] as $type) {
-                    if ($type->isClassNotInterface()) {
+                    if (! $type instanceof GenericType && $type->isClassOrInterface()) {
                         $channelsOfMessageClasses[$type->toString()] = array_values(array_unique([...($channelsOfMessageClasses[$type->toString()] ?? []), ...$channels]));
                     }
                 }
@@ -505,28 +549,43 @@ final class DataProtectionModule extends NoExternalConfigurationModule
     }
 
     /**
+     * @param string[] $declaredTypes
+     * @param array<class-string, array<string, mixed>> $described
+     * @return class-string|null
+     */
+    private static function classWithADataSubjectAmong(array $declaredTypes, array $described): ?string
+    {
+        foreach ($declaredTypes as $declaredType) {
+            foreach (array_keys($described) as $heldClass) {
+                if (is_a($heldClass, $declaredType, true) && self::holdsADataSubject(class: $heldClass, described: $described, visited: [])) {
+                    return $heldClass;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param array<class-string, array<string, mixed>> $described
      */
     private static function refuseSensitivePropertiesHoldingADataSubject(array $described): void
     {
         foreach ($described as $class => $describedClass) {
             foreach ($describedClass['sensitiveHeld'] as $property => $held) {
-                foreach ($held['declaredTypes'] as $declaredType) {
-                    foreach (array_keys($described) as $heldClass) {
-                        if (is_a($heldClass, $declaredType, true) && self::holdsADataSubject(class: $heldClass, described: $described, visited: [])) {
-                            throw ConfigurationException::create(sprintf(
-                                '%s::$%s is #[Sensitive], so it is encrypted as a whole with the key of %s, and it can hold %s, which has a data subject of its own: forgetting that data subject would leave it readable. Remove #[Sensitive] from %s::$%s and type the property with %s, so its sensitive fields are encrypted with the key of its data subject, or move #[DataSubjectId] to %s.',
-                                $class,
-                                $property,
-                                $class,
-                                $heldClass,
-                                $class,
-                                $property,
-                                $heldClass,
-                                $class,
-                            ));
-                        }
-                    }
+                $heldClass = self::classWithADataSubjectAmong($held['declaredTypes'], $described);
+                if ($heldClass !== null) {
+                    throw ConfigurationException::create(sprintf(
+                        '%s::$%s is encrypted as a whole with the key of %s, by #[Sensitive] on the property or on its class, and it can hold %s, which has a data subject of its own: forgetting that data subject would leave it readable. Leave %s::$%s without #[Sensitive] and type it with %s, so its sensitive fields are encrypted with the key of its data subject, or move #[DataSubjectId] to %s.',
+                        $class,
+                        $property,
+                        $class,
+                        $heldClass,
+                        $class,
+                        $property,
+                        $heldClass,
+                        $class,
+                    ));
                 }
             }
         }
@@ -547,7 +606,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             if ($protectedHeld === []) {
                 continue;
             }
-            $markerAsAWayOut = self::holdsADataSubject(class: $protectedHeld[0], described: $allDescribed, visited: [])
+            $markerAsAWayOut = self::classWithADataSubjectAmong($held['declaredTypes'], $allDescribed) !== null
                 ? 'Type'
                 : sprintf('Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type', $class, $property);
             if ($held['isOneOfSeveralTypes']) {
@@ -602,7 +661,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                                 $property,
                                 $held['type'],
                                 $protectedClass,
-                                self::holdsADataSubject(class: $protectedClass, described: $described, visited: [])
+                                self::classWithADataSubjectAmong($held['declaredTypes'], $described) !== null
                                     ? sprintf('Type the property with %s.', $protectedClass)
                                     : sprintf('Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with %s.', $class, $property, $protectedClass),
                             ));

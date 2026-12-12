@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -57,7 +58,7 @@ final class OrdersComputedInMemory
 
 $orders = $workload === 'input-output' ? new OrdersWaitingOnInputOutput() : new OrdersComputedInMemory();
 $databaseDsn = $database === 'mysql' ? getenv('DATABASE_MYSQL') : 'pgsql://ecotone:secret@database:5432/ecotone?serverVersion=16';
-$services = [$orders, AmqpExtConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST')])];
+$services = [$orders, AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST')])];
 $extensionObjects = [AmqpBackedMessageChannelBuilder::create('benchmark_orders')->withReceiveTimeout(100)];
 $modules = [ModulePackageList::AMQP_PACKAGE];
 if ($workload === 'input-output') {
@@ -76,7 +77,7 @@ $ecotone = EcotoneLite::bootstrap(
 );
 
 if ($action === 'publish') {
-    $broker = $services[AmqpExtConnectionFactory::class]->createContext();
+    $broker = $services[AmqpConnectionFactory::class]->createContext();
     try {
         $broker->purgeQueue($broker->createQueue('benchmark_orders'));
     } catch (Throwable) {

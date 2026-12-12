@@ -115,7 +115,7 @@ final readonly class ConnectSnippets
     {
         [$imports, $services] = match ($connection->transport) {
             Transport::Dbal => [['Ecotone\\Api\\Dbal\\DbalConnectionFactory'], "DbalConnectionFactory::class => new DbalConnectionFactory(getenv('DATABASE_DSN'))"],
-            Transport::Amqp => [['Ecotone\\Api\\Amqp\\AmqpExtConnectionFactory', 'Ecotone\\Api\\Amqp\\AmqpLibConnectionFactory'], "AmqpExtConnectionFactory::class => \$amqp = new AmqpExtConnectionFactory(['dsn' => getenv('AMQP_DSN')]),\n        AmqpLibConnectionFactory::class => \$amqp"],
+            Transport::Amqp => [['Ecotone\\Api\\Amqp\\AmqpConnectionFactory', 'Ecotone\\Api\\Amqp\\AmqpExtConnectionFactory'], "AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('AMQP_DSN')])"],
             Transport::Redis => [['Ecotone\\Api\\Redis\\RedisConnectionFactory'], "RedisConnectionFactory::class => new RedisConnectionFactory(['dsn' => getenv('REDIS_DSN'), 'scheme_extensions' => ['phpredis']])"],
             Transport::Sqs => [['Ecotone\\Api\\Sqs\\SqsConnectionFactory'], "SqsConnectionFactory::class => new SqsConnectionFactory(getenv('SQS_DSN'))"],
             Transport::Kafka => [['Ecotone\\Api\\Kafka\\KafkaBrokerConfiguration'], "KafkaBrokerConfiguration::class => KafkaBrokerConfiguration::createWithDefaults(['kafka:9092'])"],

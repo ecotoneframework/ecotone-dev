@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Amqp\Integration;
 
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Attribute\Asynchronous;
@@ -44,9 +43,9 @@ final class DynamicStreamChannelRetryTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueTenantA),
-                AmqpStreamChannelBuilder::create(channelName:'async_tenant_a', startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueTenantA, )->withFinalFailureStrategy(FinalFailureStrategy::RESEND),
+                AmqpStreamChannelBuilder::create(channelName:'async_tenant_a', startPosition:'first', queueName:$queueTenantA, )->withFinalFailureStrategy(FinalFailureStrategy::RESEND),
                 AmqpQueue::createStreamQueue($queueTenantB),
-                AmqpStreamChannelBuilder::create(channelName:'async_tenant_b', startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueTenantB, )->withFinalFailureStrategy(FinalFailureStrategy::RESEND),
+                AmqpStreamChannelBuilder::create(channelName:'async_tenant_b', startPosition:'first', queueName:$queueTenantB, )->withFinalFailureStrategy(FinalFailureStrategy::RESEND),
                 DynamicMessageChannelBuilder::createRoundRobin(thisMessageChannelName:'async', channelNames:['async_tenant_a', 'async_tenant_b'], ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],

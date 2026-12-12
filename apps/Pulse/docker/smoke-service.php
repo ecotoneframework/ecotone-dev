@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Settings\Transport;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
@@ -38,7 +38,7 @@ $channel = static fn (string $name) => match ($transport) {
 
 $amqp = $transport === Transport::Amqp ? new AmqpExtConnectionFactory(['dsn' => $dsn]) : null;
 $services = match ($transport) {
-    Transport::Amqp => [AmqpExtConnectionFactory::class => $amqp, AmqpLibConnectionFactory::class => $amqp],
+    Transport::Amqp => [AmqpConnectionFactory::class => $amqp],
     Transport::Redis => [RedisConnectionFactory::class => new RedisConnectionFactory(['dsn' => $dsn, 'scheme_extensions' => ['phpredis']])],
     Transport::Sqs => [SqsConnectionFactory::class => new SqsConnectionFactory($dsn)],
     Transport::Kafka => [KafkaBrokerConfiguration::class => KafkaBrokerConfiguration::createWithDefaults(array_map('trim', explode(',', preg_replace('#^kafka://#i', '', $dsn))))],

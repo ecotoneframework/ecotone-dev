@@ -419,7 +419,7 @@ is not the one the message's transaction runs on.
 
 ### 5. RabbitMQ under coroutines is read with `php-amqplib`
 The `amqp` extension stops every coroutine while it waits for the broker.
-- **Expected:** a RabbitMQ channel consumed on coroutines uses `Ecotone\Api\Amqp\AmqpLibConnectionFactory`, registered as a service and passed to the channel as `amqpConnectionReferenceName: AmqpLibConnectionFactory::class`, not `Ecotone\Api\Amqp\AmqpExtConnectionFactory`.
+- **Expected:** a RabbitMQ channel consumed on coroutines uses `Ecotone\Api\Amqp\AmqpLibConnectionFactory`, registered as the `Ecotone\Api\Amqp\AmqpConnectionFactory` service, the default connection every channel uses, in place of `Ecotone\Api\Amqp\AmqpExtConnectionFactory`.
 - **Verified by:** `eval:consume-on-coroutines`
 
 ### 6. Handlers in the sending worker use CoroutineMessageChannelBuilder

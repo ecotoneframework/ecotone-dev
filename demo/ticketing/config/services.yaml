@@ -17,7 +17,8 @@ services:
         exclude:
             - '../src/Kernel.php'
 
-    Ecotone\Api\Amqp\AmqpExtConnectionFactory:
+    Ecotone\Api\Amqp\AmqpConnectionFactory:
+        class: Ecotone\Api\Amqp\AmqpExtConnectionFactory
         arguments: ['%env(AMQP_DSN)%']
 
     OpenTelemetry\API\Trace\TracerProviderInterface:

@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Monorepo\CrossModuleTests\Tests;
 
 use Closure;
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -236,8 +235,7 @@ final class MessageChannelConfigurationTest extends TestCase
             AmqpBackedMessageChannelBuilder::create(self::CHANNEL_NAME)
                 ->withReceiveTimeout(100),
             [
-                AmqpExtConnectionFactory::class => $amqpConnectionFactory,
-                AmqpLibConnectionFactory::class => $amqpConnectionFactory,
+                AmqpConnectionFactory::class => $amqpConnectionFactory,
             ],
             [ModulePackageList::AMQP_PACKAGE],
             function () {

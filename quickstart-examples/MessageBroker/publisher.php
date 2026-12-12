@@ -5,7 +5,8 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Attribute\CommandHandler;
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory as AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ramsey\Uuid\Uuid;
 
 require __DIR__ . "/vendor/autoload.php";
@@ -37,7 +38,7 @@ $ecotone = EcotoneLite::bootstrap(
     classesToResolve: [PlaceOrder::class, OrderHandler::class],
     containerOrAvailableServices: [
         new OrderHandler(),
-        AmqpConnectionFactory::class => new AmqpConnectionFactory([
+        AmqpConnectionFactory::class => new AmqpExtConnectionFactory([
             'dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f'
         ]),
     ],

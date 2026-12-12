@@ -9,7 +9,8 @@ use App\Microservices\CustomerService\Infrastructure\UuidConverter;
 use App\Microservices\CustomerService\Infrastructure\EcotoneConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory as AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use PHPUnit\Framework\Assert;
 use Ramsey\Uuid\Uuid;
@@ -24,7 +25,7 @@ $customerService = EcotoneLite::bootstrap(
         new IssueSubscriber(),
         new EmailConverter(),
         new UuidConverter(),
-        AmqpConnectionFactory::class => new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"]),
+        AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"]),
         DbalConnectionFactory::class => new DbalConnectionFactory(getenv('DATABASE_DSN') ? getenv('DATABASE_DSN') : 'pgsql://ecotone:secret@localhost:5432/ecotone'),
     ],
     extensionObjects: [ServiceConfiguration::createWithDefaults()->withServiceName(CUSTOMER_SERVICE)],
@@ -37,7 +38,7 @@ $backofficeConnectionFactory = new DbalConnectionFactory(getenv('DATABASE_DSN') 
 $backofficeService = EcotoneLite::bootstrap(
     containerOrAvailableServices: [
         new TicketsProjection($backofficeConnectionFactory),
-        AmqpConnectionFactory::class => new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"]),
+        AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"]),
         DbalConnectionFactory::class => $backofficeConnectionFactory,
     ],
     extensionObjects: [ServiceConfiguration::createWithDefaults()->withServiceName(BACKOFFICE_SERVICE)],

@@ -7,6 +7,7 @@ namespace App\Tests\Settings;
 use App\Settings\PulseConfigurationException;
 use App\Settings\Runtime;
 use App\Tests\Support\PulseEnvironmentTrait;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -73,7 +74,7 @@ final class RuntimeTest extends KernelTestCase
 
         self::bootKernel();
 
-        self::assertInstanceOf(AmqpExtConnectionFactory::class, self::getContainer()->get(AmqpExtConnectionFactory::class));
+        self::assertInstanceOf(AmqpExtConnectionFactory::class, self::getContainer()->get(AmqpConnectionFactory::class));
     }
 
     public function test_the_broker_is_read_with_the_library_coroutines_can_wait_on_when_running_on_swoole(): void
@@ -82,6 +83,6 @@ final class RuntimeTest extends KernelTestCase
 
         self::bootKernel();
 
-        self::assertInstanceOf(AmqpLibConnectionFactory::class, self::getContainer()->get(AmqpExtConnectionFactory::class));
+        self::assertInstanceOf(AmqpLibConnectionFactory::class, self::getContainer()->get(AmqpConnectionFactory::class));
     }
 }

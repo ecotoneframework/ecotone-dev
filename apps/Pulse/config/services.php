@@ -8,6 +8,7 @@ use App\Settings\PulseSettings;
 use App\Settings\Runtime;
 use App\Settings\Transport;
 use App\Storage\InternalDatabaseConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
@@ -49,6 +50,6 @@ return static function (ContainerConfigurator $container): void {
 
     $brokers = array_values(array_filter($settings->connections, static fn (Connection $connection) => $connection->transport === Transport::Amqp));
     if ($brokers !== [] && $settings->defaultConnection()->transport !== Transport::Amqp) {
-        $services->alias(AmqpExtConnectionFactory::class, $brokers[0]->referenceName());
+        $services->alias(AmqpConnectionFactory::class, $brokers[0]->referenceName());
     }
 };

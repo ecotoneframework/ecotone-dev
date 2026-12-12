@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Test\Ecotone\Amqp\Integration;
 
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Attribute\Asynchronous;
@@ -143,7 +142,7 @@ final class DeliveryAttributesOnAmqpStreamTest extends AmqpMessagingTestCase
             containerOrAvailableServices: [$handler, ...$this->getConnectionFactoryReferences()],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName: 'delivery_orders_stream', startPosition: 'first', amqpConnectionReferenceName: AmqpLibConnection::class, queueName: $queueName),
+                AmqpStreamChannelBuilder::create(channelName: 'delivery_orders_stream', startPosition: 'first', queueName: $queueName),
                 AmqpBackedMessageChannelBuilder::create(channelName: 'delivery_orders_queue', queueName: 'delivery_orders_queue_' . Uuid::v7()->toRfc4122()),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],

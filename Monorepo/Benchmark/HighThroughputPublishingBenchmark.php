@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Monorepo\Benchmark;
 
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory as AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
 use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
@@ -74,7 +75,7 @@ class HighThroughputPublishingBenchmark
         $this->batchChannel = $this->bootstrapBatchChannel(
             ModulePackageList::AMQP_PACKAGE,
             AmqpBackedMessageChannelBuilder::create(uniqid('benchmark_orders_'))->withHighThroughputPublishing(),
-            [AmqpConnectionFactory::class => new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f'])],
+            [AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f'])],
         );
         $this->warmUpBatchChannel();
     }
@@ -378,7 +379,7 @@ class HighThroughputPublishingBenchmark
     private function bootstrapAmqpPublisher(bool $highThroughputPublishing): MessagePublisher
     {
         $queueName = uniqid('benchmark_orders_');
-        $connectionFactory = new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
+        $connectionFactory = new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
         $context = $connectionFactory->createContext();
         $context->declareQueue($context->createQueue($queueName));
 

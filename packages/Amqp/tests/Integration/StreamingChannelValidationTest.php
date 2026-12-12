@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Amqp\Integration;
 
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Attribute\InternalHandler;
@@ -73,8 +72,8 @@ final class StreamingChannelValidationTest extends AmqpMessagingTestCase
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queue1),
                 AmqpQueue::createStreamQueue($queue2),
-                AmqpStreamChannelBuilder::create(channelName:'channel1', startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queue1, messageGroupId:$sharedGroupId),
-                AmqpStreamChannelBuilder::create(channelName:'channel2', startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queue2, messageGroupId:$sharedGroupId),
+                AmqpStreamChannelBuilder::create(channelName:'channel1', startPosition:'first', queueName:$queue1, messageGroupId:$sharedGroupId),
+                AmqpStreamChannelBuilder::create(channelName:'channel2', startPosition:'first', queueName:$queue2, messageGroupId:$sharedGroupId),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -110,8 +109,8 @@ final class StreamingChannelValidationTest extends AmqpMessagingTestCase
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queue1),
                 AmqpQueue::createStreamQueue($queue2),
-                AmqpStreamChannelBuilder::create(channelName:'channel1', startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queue1, messageGroupId:$groupId1),
-                AmqpStreamChannelBuilder::create(channelName:'channel2', startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queue2, messageGroupId:$groupId2),
+                AmqpStreamChannelBuilder::create(channelName:'channel1', startPosition:'first', queueName:$queue1, messageGroupId:$groupId1),
+                AmqpStreamChannelBuilder::create(channelName:'channel2', startPosition:'first', queueName:$queue2, messageGroupId:$groupId2),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -144,7 +143,7 @@ final class StreamingChannelValidationTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queue),
-                AmqpStreamChannelBuilder::create(channelName: 'channel1', startPosition: 'first', amqpConnectionReferenceName: AmqpLibConnection::class, queueName: $queue, messageGroupId: 'group-' . Uuid::v7()->toRfc4122()),
+                AmqpStreamChannelBuilder::create(channelName: 'channel1', startPosition: 'first', queueName: $queue, messageGroupId: 'group-' . Uuid::v7()->toRfc4122()),
                 PollingMetadata::create('consumer1')->withCoroutines(2),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],

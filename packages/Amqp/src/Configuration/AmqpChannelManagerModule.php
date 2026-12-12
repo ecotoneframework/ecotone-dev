@@ -6,6 +6,7 @@ namespace Ecotone\Amqp\Configuration;
 
 use Ecotone\Amqp\AmqpAdmin;
 use Ecotone\Amqp\AmqpChannelManager;
+use Ecotone\Amqp\AmqpReconnectableConnectionFactory;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
@@ -65,7 +66,7 @@ final class AmqpChannelManagerModule extends NoExternalConfigurationModule imple
                     new Definition(AmqpChannelManager::class, [
                         $channelName,
                         $queueName,
-                        new Reference($connectionRef),
+                        AmqpReconnectableConnectionFactory::definitionOfRegisteredConnection($connectionRef),
                         new Reference(AmqpAdmin::REFERENCE_NAME),
                         $shouldAutoInitialize,
                         false, // isStreamChannel
@@ -86,7 +87,7 @@ final class AmqpChannelManagerModule extends NoExternalConfigurationModule imple
                     new Definition(AmqpChannelManager::class, [
                         $channelName,
                         $queueName,
-                        new Reference($connectionRef),
+                        AmqpReconnectableConnectionFactory::definitionOfRegisteredConnection($connectionRef),
                         new Reference(AmqpAdmin::REFERENCE_NAME),
                         $shouldAutoInitialize,
                         true, // isStreamChannel

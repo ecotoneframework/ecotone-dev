@@ -65,6 +65,20 @@ class AmqpReconnectableConnectionFactory implements ReconnectableConnectionFacto
         return new self(connectionFactory: $connectionFactory, connectionInstanceId: $connectionInstanceId, publisherConfirms: $publisherConfirms);
     }
 
+    public static function definitionOfRegisteredConnection(string $connectionReferenceName): Definition
+    {
+        return new Definition(
+            className: AmqpConnectionFactory::class,
+            arguments: [new Reference($connectionReferenceName, ContainerImplementation::NULL_ON_INVALID_REFERENCE), $connectionReferenceName],
+            factory: [self::class, 'registeredConnection'],
+        );
+    }
+
+    public static function registeredConnection(?AmqpConnectionFactory $connectionFactory, string $connectionReferenceName): AmqpConnectionFactory
+    {
+        return $connectionFactory ?? throw ConfigurationException::create(self::refusalOfUnregisteredConnection($connectionReferenceName));
+    }
+
     public static function refusalOfUnregisteredConnection(string $connectionReferenceName): string
     {
         return "RabbitMQ connection '{$connectionReferenceName}' is not registered as a service. Register your AmqpExtConnectionFactory or AmqpLibConnectionFactory under that name. If the connection is registered under a name of your own, pass that name to every channel, publisher and consumer, and to AmqpConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames().";

@@ -138,6 +138,23 @@ final class UnregisteredAmqpConnectionTest extends AmqpMessagingTestCase
         $ecotone->run('unregistered_stream_channel', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 1000));
     }
 
+    #[DataProvider('channelsSetUpByTheConsoleCommand')]
+    public function test_setting_a_channel_up_from_the_console_is_refused_naming_the_ways_out_when_the_default_connection_is_not_registered(object $handler, array $extensionObjects): void
+    {
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: [$handler],
+            extensionObjects: $extensionObjects,
+            enabledModules: [ModulePackageList::AMQP_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(self::DEFAULT_CONNECTION_IS_NOT_REGISTERED);
+
+        $ecotone->runConsoleCommand('ecotone:migration:channel:setup', ['initialize' => true]);
+    }
+
     public function test_amqp_transaction_attribute_naming_a_connection_the_transactions_do_not_know_is_refused_when_the_application_boots(): void
     {
         $handler = new class () {
@@ -179,6 +196,15 @@ final class UnregisteredAmqpConnectionTest extends AmqpMessagingTestCase
             containerOrAvailableServices: [$handler, ...$this->getConnectionFactoryReferences(), 'reporting_broker' => new AmqpLibConnectionFactory(['dsn' => self::dsn()])],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],
         );
+    }
+
+    public static function channelsSetUpByTheConsoleCommand(): iterable
+    {
+        yield 'queue channel' => [self::handlerOf('unregistered_queue_channel'), [AmqpBackedMessageChannelBuilder::create('unregistered_queue_channel')]];
+        yield 'stream channel' => [self::handlerOf('unregistered_stream_channel'), [
+            AmqpQueue::createStreamQueue('unregistered_stream_queue'),
+            AmqpStreamChannelBuilder::create(channelName: 'unregistered_stream_channel', startPosition: 'first', queueName: 'unregistered_stream_queue'),
+        ]];
     }
 
     public static function usagesOfTheDefaultConnection(): iterable

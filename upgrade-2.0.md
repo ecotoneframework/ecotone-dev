@@ -3725,9 +3725,10 @@ end in `replay` and `replayAll` (§15).
 service to talk to another.
 
 **Now:** it is marked `@internal`. Ecotone uses it itself (Ecotone Pulse asks a service for its snapshot and its traces
-through it, see *A service answers Ecotone Pulse over the Distributed Bus*), its signature and behaviour are unchanged
-in 2.0, and an application that still calls it does so at its own risk: it may change in any release without an
-upgrade note.
+through it, see *A service answers Ecotone Pulse over the Distributed Bus*). Marking it `@internal` changes neither
+its signature nor its behaviour (the rename of its routing argument is the row in *Renamed parameters and methods that
+have no entry of their own* above), and an application that still calls it does so at its own risk: it may change in
+any release without an upgrade note.
 
 **How to adapt:** send a command with `sendCommand()` or `convertAndSendCommand()` to a `#[Distributed]`
 `#[CommandHandler]`, and let the receiving service answer by publishing an event with `publishEvent()` or

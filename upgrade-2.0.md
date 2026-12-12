@@ -4731,6 +4731,9 @@ rename test-support methods without aliases; the renamed methods are listed in e
   can be dropped. A test that relied on the in-memory repository while a document-store or ORM repository was
   configured now needs what that repository needs: the connection, or `withDocumentStore(inMemoryDocumentStore: true)`,
   and a converter for the aggregate. To keep such an aggregate in memory, do not enable that repository in the test.
+  The same holds for an Eloquent or Tempest model that is an aggregate: a Laravel or Tempest flow test now saves and
+  loads it through the database instead of handing back the instance kept in memory, so the model needs its table
+  and its casts (a `boolean` column read back as `0`/`1` on MySQL and SQLite without `$casts`).
 - **The document-store repository enabled without a list of aggregates takes every state-stored aggregate and saga
   no other repository takes.**
   **Before:** `withDocumentStore(enableDocumentStoreStateStoredRepository: true)` without

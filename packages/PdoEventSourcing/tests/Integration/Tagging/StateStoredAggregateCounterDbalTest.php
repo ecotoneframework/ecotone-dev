@@ -27,6 +27,7 @@ use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\QueryBus;
+use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Dbal\Database\MissingTableInstructions;
@@ -198,12 +199,35 @@ final class StateStoredAggregateCounterDbalTest extends EventSourcingMessagingTe
         $ecotone->sendCommand(new WithdrawFromPurseForCounterDbalTest('p-1', 30));
     }
 
-    public function test_a_state_stored_aggregate_save_without_a_transaction_is_rejected_naming_how_to_enable_one(): void
+    public function test_a_state_stored_aggregate_save_without_a_transaction_is_accepted_in_a_flow_test(): void
     {
         $ecotone = $this->bootstrapEcotone(self::getConnectionFactory(), withTransactionOnCommandBus: false);
 
+        $ecotone->sendCommand(new OpenPurseForCounterDbalTest('p-1'));
+
+        self::assertInstanceOf(PurseForCounterDbalTest::class, $ecotone->getAggregate(PurseForCounterDbalTest::class, 'p-1'));
+    }
+
+    public function test_a_state_stored_aggregate_save_without_a_transaction_is_rejected_naming_how_to_enable_one(): void
+    {
+        $this->bootstrapEcotone(self::getConnectionFactory());
+        $ecotone = EcotoneLite::bootstrap(
+            classesToResolve: [PurseForCounterDbalTest::class, PurseJsonConverterForCounterDbalTest::class],
+            containerOrAvailableServices: [self::getConnectionFactory(), new PurseJsonConverterForCounterDbalTest()],
+            extensionObjects: [
+                DbalConfiguration::createWithDefaults()
+                    ->withTransactionOnCommandBus(false)
+                    ->withDocumentStore(enableDocumentStoreStateStoredRepository: true, documentStoreRelatedAggregates: [PurseForCounterDbalTest::class]),
+                DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            pathToRootCatalog: __DIR__ . '/../../',
+            licenceKey: LicenceTesting::VALID_LICENCE,
+            cacheDirectoryPath: sys_get_temp_dir().'/ecotone-test-'.uniqid(),
+        );
+
         try {
-            $ecotone->sendCommand(new OpenPurseForCounterDbalTest('p-1'));
+            $ecotone->getCommandBus()->send(new OpenPurseForCounterDbalTest('p-1'));
             $this->fail('Expected a ConfigurationException');
         } catch (ConfigurationException $exception) {
             self::assertStringContainsString('saving an aggregate', $exception->getMessage());

@@ -213,6 +213,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $moduleReferenceSearchService->store(AggregateTypeMapping::class, $this->aggregateTypeMapping);
 
         $this->registerEventStoreInstance($messagingConfiguration, $eventSourcingConfiguration, $streamTableRegistry, $consoleInvocationPrefix, $interfaceToCallRegistry, $dynamicConsistencyBoundary, EventStoreKeptInMemory::isDecidedBy($extensionObjects));
+        $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $this->registerEventStore($messagingConfiguration, $eventSourcingConfiguration);
         $this->registerEventStreamEmitter($messagingConfiguration, $eventSourcingConfiguration);
     }
@@ -265,7 +266,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
 
         $dynamicConsistencyBoundary->registerServicesForInMemoryStore($messagingConfiguration);
-        $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary);
 
         if ($eventStoreKeptInMemory) {
             $messagingConfiguration->registerServiceDefinition(
@@ -353,7 +353,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
     }
 
-    private function registerDbalTagCollaborator(Configuration $messagingConfiguration, DynamicConsistencyBoundary $dynamicConsistencyBoundary): void
+    private function registerDbalTagCollaborator(Configuration $messagingConfiguration, DynamicConsistencyBoundary $dynamicConsistencyBoundary, BootstrapConfiguration $bootstrapConfiguration): void
     {
         $messagingConfiguration->registerServiceDefinition(
             OpenCoreDbalTagCollaborator::class,
@@ -361,7 +361,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
         $messagingConfiguration->registerServiceDefinition(
             EnterpriseDbalTagCollaborator::class,
-            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class)]),
+            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             DbalTagCollaborator::class,

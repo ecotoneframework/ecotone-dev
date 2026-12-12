@@ -41,13 +41,13 @@ final class EnterpriseDbalTagCollaborator implements DbalTagCollaborator
 
     private DbalTagIndex $index;
 
-    public function __construct(TagResolver $tagResolver, LoggingGateway $logger)
+    public function __construct(TagResolver $tagResolver, LoggingGateway $logger, bool $taggedAppendRequiresTransaction)
     {
         $tables = new DbalTagTables();
         $versions = new DbalTagVersionRegister($logger);
         $this->index = new DbalTagIndex();
 
-        $this->appender = new DbalTagConditionalAppender($tagResolver, $tables, $versions, $this->index);
+        $this->appender = new DbalTagConditionalAppender($tagResolver, $tables, $versions, $this->index, $taggedAppendRequiresTransaction);
         $this->reader = new DbalTaggedEventReader($tagResolver, $tables, $versions, $this->index);
         $this->backfiller = new DbalTagBackfiller($tagResolver, $tables, $versions, $this->index);
     }

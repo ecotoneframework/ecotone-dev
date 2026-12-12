@@ -12,6 +12,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -110,9 +111,28 @@ final class DbalTaggedAppendTest extends EventSourcingMessagingTestCase
         self::assertCount(1, $eventStore->loadByCriteria(EventCriteria::tag('coupon', 'SUMMER24'))->events);
     }
 
-    public function test_tagged_append_outside_a_transaction_is_refused_and_writes_nothing(): void
+    public function test_tagged_append_outside_a_transaction_is_accepted_in_a_flow_test(): void
     {
         $eventStore = $this->bootstrapEcotone([CouponIssuedForDbalAppendTest::class])->getGateway(EventStore::class);
+
+        $eventStore->appendTo(self::STREAM, [new CouponIssuedForDbalAppendTest('SUMMER24', 2)]);
+
+        self::assertCount(1, $eventStore->loadByCriteria(EventCriteria::tag('coupon', 'SUMMER24'))->events);
+    }
+
+    public function test_tagged_append_outside_a_transaction_is_refused_and_writes_nothing(): void
+    {
+        $this->bootstrapEcotone([CouponIssuedForDbalAppendTest::class]);
+        $eventStore = EcotoneLite::bootstrap(
+            classesToResolve: [CouponIssuedForDbalAppendTest::class, EventsConverterForDbalAppendTest::class],
+            containerOrAvailableServices: [self::getConnectionFactory(), new EventsConverterForDbalAppendTest()],
+            extensionObjects: [
+                DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
+                DbalConfiguration::createWithDefaults(),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        )->getGatewayByName(EventStore::class);
 
         try {
             $eventStore->appendTo(self::STREAM, [new CouponIssuedForDbalAppendTest('SUMMER24', 2)]);

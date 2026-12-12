@@ -807,10 +807,16 @@ public function dbal(): DbalConfiguration
 ```
 
 A handler marked `#[WithoutDatabaseTransaction]` opts out of the bus transaction, so a tagged append from it fails
-the same way, and the message names the attribute. Calling `EventStore::appendTo()` with tagged events outside a handler (a script, a test) needs a transaction opened
-around the call (`$connection->transactional(fn () => $eventStore->appendTo(...))`). `EcotoneLite` flow tests given a
-DBAL connection run with transactions on, as an application does, unless they pass their own `DbalConfiguration`. Untagged appends stay a single `INSERT` and need
+the same way, and the message names the attribute. Calling `EventStore::appendTo()` with tagged events outside a handler (a script) needs a transaction opened
+around the call (`$connection->transactional(fn () => $eventStore->appendTo(...))`). Untagged appends stay a single `INSERT` and need
 no transaction.
+
+An `EcotoneLite::bootstrapFlowTesting()` application does not enforce this for tagged appends and aggregate saves, so
+`withEvents()`, `withEventStream()`, `withEventsFor()` and a direct `EventStore::appendTo()` seed tagged events on a
+DBAL connection as they do in memory. The other side of that: a flow test does not tell you that a handler appends
+tagged events without a transaction (transactions switched off in `DbalConfiguration`, or `#[WithoutDatabaseTransaction]`);
+that handler passes in the flow test and throws in the application. Flow tests given a DBAL connection run with
+transactions on, as an application does, unless they pass their own `DbalConfiguration`.
 
 **How to adapt:**
 

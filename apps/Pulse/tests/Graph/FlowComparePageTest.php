@@ -172,7 +172,7 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         self::assertSame([], $this->nodesMarked($crawler, 'removed'));
         self::assertCount(1, $crawler->filter('[data-compare-change]'));
         self::assertStringContainsString('method: "place" → "renamed"', $crawler->filter('[data-compare-change="changed"]')->text());
-        self::assertCount(2, $crawler->filter('[data-diagram-edge]'));
+        self::assertCount(1, $crawler->filter('[data-diagram-edge]'));
         self::assertCount(0, $crawler->filter('[data-diagram-edge][data-change]'));
     }
 

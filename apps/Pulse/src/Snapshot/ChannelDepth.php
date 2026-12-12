@@ -26,6 +26,7 @@ final readonly class ChannelDepth
         public ?bool $setUp = null,
         public ?int $notDrainingSeconds = null,
         public ?string $transport = null,
+        public ?string $answersPulseFor = null,
     ) {
     }
 
@@ -39,13 +40,14 @@ final readonly class ChannelDepth
             return [];
         }
 
+        $pulseReplyChannels = $snapshot->pulseReplyChannels();
         $depths = [];
         foreach ($channels as $channel) {
             if (! is_array($channel) || ! is_string($channel['name'] ?? null)) {
                 continue;
             }
             $ready = self::count($channel, 'ready');
-            $depths[] = new self(
+            $depth = new self(
                 name: $channel['name'],
                 kind: is_string($channel['kind'] ?? null) ? $channel['kind'] : 'queue',
                 ready: $ready,
@@ -60,7 +62,11 @@ final readonly class ChannelDepth
                 setUp: is_bool($channel['setUp'] ?? null) ? $channel['setUp'] : null,
                 notDrainingSeconds: self::notDrainingSeconds($snapshot, $channel['name'], $ready, $stalledAfterSeconds),
                 transport: is_string($channel['transport'] ?? null) ? $channel['transport'] : null,
+                answersPulseFor: in_array($channel['name'], $pulseReplyChannels, true) ? $snapshot->service : null,
             );
+            if ($depth->answersPulseFor === null || $depth->pulseDoesNotReadIt()) {
+                $depths[] = $depth;
+            }
         }
 
         return $depths;
@@ -114,6 +120,20 @@ final readonly class ChannelDepth
     private static function listed(array $items, string $conjunction): string
     {
         return count($items) === 1 ? $items[0] : implode(', ', array_slice($items, 0, -1)) . ' ' . $conjunction . ' ' . $items[count($items) - 1];
+    }
+
+    public function pulseDoesNotReadIt(): bool
+    {
+        return $this->answersPulseFor !== null && ($this->consumers === 0 || $this->needsAttention());
+    }
+
+    public function pulseReplyWarning(): ?string
+    {
+        return match (true) {
+            ! $this->pulseDoesNotReadIt() => null,
+            $this->consumers === 0 => sprintf('%1$s answers Pulse through this channel, and no consumer reads it, so Pulse stops hearing from %1$s. Start the consumer of %2$s in Pulse: bin/console ecotone:run %2$s.', $this->answersPulseFor, $this->name),
+            default => sprintf('%1$s answers Pulse through this channel, and its answers pile up here, so Pulse shows %1$s late or not at all. Check that the consumer of %2$s runs in Pulse: bin/console ecotone:run %2$s.', $this->answersPulseFor, $this->name),
+        };
     }
 
     public function needsAttention(): bool

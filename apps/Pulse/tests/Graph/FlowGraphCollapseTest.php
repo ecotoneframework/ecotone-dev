@@ -26,7 +26,7 @@ final class FlowGraphCollapseTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow?collapse[]=billing'));
 
-        self::assertSame(['billing 6 nodes, collapsed'], array_values(array_column(array_filter($diagram->nodes, fn (array $node) => $node['service'] === 'billing'), 'label')));
+        self::assertSame(['billing 5 nodes, collapsed'], array_values(array_column(array_filter($diagram->nodes, fn (array $node) => $node['service'] === 'billing'), 'label')));
         self::assertGreaterThan(1, $diagram->nodesOf('orders'));
         self::assertTrue($diagram->hasEdge('orders', 'invoice.create', 'distributed command', 'billing', 'collapsed'));
         self::assertTrue($diagram->hasEdge('billing', 'collapsed', 'distributed event', 'orders', 'invoice.created'));
@@ -117,7 +117,6 @@ final class FlowGraphCollapseTest extends ReleasingWebTestCase
         self::assertSame([], array_values(array_filter($diagram->nodes, fn (array $node) => $node['label'] === 'Channel shipping_work')));
         self::assertTrue($diagram->hasEdge('shipping', 'shipping.pack', 'async: shipping_work', 'shipping', '::pack', Diagram::THICK));
         self::assertTrue($diagram->hasEdge('shipping', 'shipping.label', 'async: shipping_work', 'shipping', '::label', Diagram::THICK));
-        self::assertNotEmpty(array_filter($diagram->nodes, fn (array $node) => $node['label'] === 'Distributed Bus'));
     }
 
     public function test_channels_are_folded_and_shown_again_by_a_link(): void

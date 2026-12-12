@@ -129,6 +129,44 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         self::assertSame('1 channel · none stuck', trim((string) preg_replace('/\s+/', ' ', $crawler->filter('tr[data-service="orders"] td[data-column="channels"]')->text())));
     }
 
+    public function test_the_channel_a_service_answers_pulse_through_is_left_out_of_its_channels_while_pulse_reads_it(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->clientAnswering([
+            ['name' => 'small', 'kind' => 'queue', 'ready' => 5, 'delayed' => 0, 'inFlight' => 0, 'consumers' => null, 'probeError' => null],
+            ['name' => 'monitoring_replies', 'kind' => 'queue', 'ready' => 1, 'delayed' => 0, 'inFlight' => 0, 'consumers' => 1, 'probeError' => null],
+        ], $this->answeringPulseThrough('monitoring_replies'));
+
+        $crawler = $client->request('GET', '/services/orders/channels');
+
+        self::assertSame(['small'], $crawler->filter('[data-hub-channels] tr[data-channel]')->each(static fn ($row): string => (string) $row->attr('data-channel')));
+        self::assertSame('1 channel · none stuck', trim((string) preg_replace('/\s+/', ' ', $client->request('GET', '/services')->filter('tr[data-service="orders"] td[data-column="channels"]')->text())));
+    }
+
+    public function test_the_channel_a_service_answers_pulse_through_is_listed_with_the_reason_when_no_consumer_reads_it(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->clientAnswering([
+            ['name' => 'monitoring_replies', 'kind' => 'queue', 'ready' => 0, 'delayed' => 0, 'inFlight' => 0, 'consumers' => 0, 'probeError' => null],
+        ], $this->answeringPulseThrough('monitoring_replies'));
+
+        $row = $client->request('GET', '/services/orders/channels')->filter('[data-hub-channels] tr[data-channel="monitoring_replies"]');
+
+        self::assertSame('orders answers Pulse through this channel, and no consumer reads it, so Pulse stops hearing from orders. Start the consumer of monitoring_replies in Pulse: bin/console ecotone:run monitoring_replies.', $row->filter('[data-pulse-reply-channel]')->text());
+    }
+
+    public function test_the_channel_a_service_answers_pulse_through_is_listed_with_the_reason_when_answers_pile_up_on_it(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->clientAnswering([
+            ['name' => 'monitoring_replies', 'kind' => 'queue', 'ready' => 6000, 'delayed' => 0, 'inFlight' => 0, 'consumers' => null, 'probeError' => null],
+        ], $this->answeringPulseThrough('monitoring_replies'));
+
+        $row = $client->request('GET', '/services/orders/channels')->filter('[data-hub-channels] tr[data-channel="monitoring_replies"]');
+
+        self::assertSame('orders answers Pulse through this channel, and its answers pile up here, so Pulse shows orders late or not at all. Check that the consumer of monitoring_replies runs in Pulse: bin/console ecotone:run monitoring_replies.', $row->filter('[data-pulse-reply-channel]')->text());
+    }
+
     public function test_the_doctor_lists_the_effective_thresholds(): void
     {
         $this->configurePulseWithServices('orders');
@@ -164,9 +202,18 @@ final class ChannelDepthTest extends ReleasingWebTestCase
     }
 
     /**
-     * @param list<array<string, mixed>> $channels
+     * @return list<array<string, mixed>>
      */
-    private function clientAnswering(array $channels): KernelBrowser
+    private function answeringPulseThrough(string $channel): array
+    {
+        return [['referenceName' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => $channel], 'eventSubscriptions' => [], 'asynchronousChannel' => null]];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $channels
+     * @param list<array<string, mixed>> $serviceMaps
+     */
+    private function clientAnswering(array $channels, array $serviceMaps = []): KernelBrowser
     {
         $client = static::createClient();
         $client->disableReboot();
@@ -177,7 +224,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
             'takenAt' => '2026-10-20T12:00:00+00:00',
             'overview' => ['ecotoneVersion' => '2.0.0', 'phpVersion' => '8.5.3', 'framework' => 'symfony', 'licence' => ['enterprise' => true, 'expiresAt' => null]],
             'flowGraph' => ['nodes' => [], 'edges' => []],
-            'topology' => ['serviceMaps' => []],
+            'topology' => ['serviceMaps' => $serviceMaps],
             'channels' => $channels,
         ], JSON_THROW_ON_ERROR));
         $client->request('GET', '/services');

@@ -73,8 +73,8 @@ final class FlowCompareController extends AbstractController
                 return $this->render('graph/compare.html.twig', [...$view, 'refusal' => $answer->failure ?? sprintf('%s is not answering for this flow version. Check that the service is running and consuming its channel.', $service), 'waiting' => false]);
             }
         }
-        $fromGraph = is_array($fromAnswer->result['graph'] ?? null) ? ServiceFlow::graphOf($fromAnswer->result['graph']) : null;
-        $toGraph = $toAnswer === null ? $live->graph : (is_array($toAnswer->result['graph'] ?? null) ? ServiceFlow::graphOf($toAnswer->result['graph']) : null);
+        $fromGraph = is_array($fromAnswer->result['graph'] ?? null) ? $live->graphOf($fromAnswer->result['graph']) : null;
+        $toGraph = $toAnswer === null ? $live->graph : (is_array($toAnswer->result['graph'] ?? null) ? $live->graphOf($toAnswer->result['graph']) : null);
         $answered = $fromAnswer->hasResult() && ($toAnswer === null || $toAnswer->hasResult());
         if ($answered && ($fromGraph === null || $toGraph === null)) {
             return $this->render('graph/compare.html.twig', [...$view, 'refusal' => sprintf('%s answered with version %s, but this Pulse cannot read its graph. Update Pulse to the Ecotone version the service runs, or store the version again with ecotone:flow:store %s --replace.', $service, $fromGraph === null ? $from : $to, $fromGraph === null ? $from : $to), 'waiting' => false]);

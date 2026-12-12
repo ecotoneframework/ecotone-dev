@@ -169,7 +169,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         $focused = $this->follow($client, $client->request('GET', '/flow'), 'billing', 'Distributed Bus');
 
-        self::assertSame(['billing' => ['Channel orders', 'Channel pulse', 'Distributed Bus', 'invoice.create', 'invoice.created']], $this->labelsByService(Diagram::fromPage($focused)));
+        self::assertSame(['billing' => ['Channel orders', 'Distributed Bus', 'invoice.create', 'invoice.created']], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
     public function test_following_a_channel_shows_only_the_handlers_it_feeds(): void

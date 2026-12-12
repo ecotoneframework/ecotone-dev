@@ -148,6 +148,7 @@ final readonly class Snapshots
         return new ServiceSnapshot(
             $scope->service,
             $this->settings->serviceChannels[$scope->service],
+            $this->settings->serviceName,
             $record->statusAt($now, $this->settings->replyTimeoutSeconds),
             $record->receivedAt,
             $record->ageAt($now),

@@ -24,6 +24,7 @@ final readonly class ServiceFlow
         public array $serviceMaps,
         public ServiceStatus $status,
         public ?int $ageSeconds,
+        private string $pulseServiceName,
     ) {
     }
 
@@ -33,24 +34,29 @@ final readonly class ServiceFlow
             return null;
         }
 
-        try {
-            $graph = MessageFlowGraph::fromArray(self::withKnownKinds($snapshot->snapshot['flowGraph']));
-        } catch (Throwable) {
-            return null;
-        }
-
         $serviceMaps = $snapshot->snapshot['topology']['serviceMaps'] ?? [];
+        $serviceMaps = is_array($serviceMaps) ? array_values($serviceMaps) : [];
+        $graph = self::readGraph($snapshot->snapshot['flowGraph'], $serviceMaps, $snapshot->pulseServiceName);
 
-        return new self($snapshot->service, $snapshot->channel, $graph, is_array($serviceMaps) ? array_values($serviceMaps) : [], $snapshot->status, $snapshot->ageSeconds);
+        return $graph === null ? null : new self($snapshot->service, $snapshot->channel, $graph, $serviceMaps, $snapshot->status, $snapshot->ageSeconds, $snapshot->pulseServiceName);
     }
 
     /**
      * @param array<string, mixed> $flowGraph
      */
-    public static function graphOf(array $flowGraph): ?MessageFlowGraph
+    public function graphOf(array $flowGraph): ?MessageFlowGraph
+    {
+        return self::readGraph($flowGraph, $this->serviceMaps, $this->pulseServiceName);
+    }
+
+    /**
+     * @param array<string, mixed> $flowGraph
+     * @param list<array<string, mixed>> $serviceMaps
+     */
+    private static function readGraph(array $flowGraph, array $serviceMaps, string $pulseServiceName): ?MessageFlowGraph
     {
         try {
-            return MessageFlowGraph::fromArray(self::withKnownKinds($flowGraph));
+            return MessageFlowGraph::fromArray(PulseOwnParts::removedFrom(self::withKnownKinds($flowGraph), PulseOwnParts::replyChannelsOf($serviceMaps, $pulseServiceName), $pulseServiceName));
         } catch (Throwable) {
             return null;
         }

@@ -83,7 +83,7 @@ class BatchCommitCoordinator
         foreach ($committedPartitions as $committedPartition) {
             $topic = $committedPartition->getTopic();
             $partition = $committedPartition->getPartition();
-            if ($committedPartition->getErr() !== RD_KAFKA_RESP_ERR_NO_ERROR || ! isset($this->messagesHandledInBatch[$topic][$partition])) {
+            if (! isset($this->messagesHandledInBatch[$topic][$partition]) || ! $this->isCommittedWithoutError($committedPartition)) {
                 continue;
             }
             if ($this->messagesHandledInBatch[$topic][$partition] < $committedPartition->getOffset()) {
@@ -133,6 +133,11 @@ class BatchCommitCoordinator
         }
 
         $this->commit($handledInRevokedPartitions);
+    }
+
+    private function isCommittedWithoutError(TopicPartition $committedPartition): bool
+    {
+        return method_exists($committedPartition, 'getErr') && $committedPartition->getErr() === RD_KAFKA_RESP_ERR_NO_ERROR;
     }
 
     private function commitWithoutHoldingTheProcess(): void

@@ -135,6 +135,9 @@ final class KafkaAdmin
             }
             $this->setLoggerCallbacks($conf, $endpointId);
             $this->setRebalanceCallback($conf, $consumerKey);
+            if ($consumersInTheProcess > 1) {
+                $this->setOffsetCommitCallback($conf, $consumerKey);
+            }
             $consumer = new KafkaConsumer($conf);
 
             $topics = $this->getMappedTopicNames($this->resolveExpressions($kafkaConsumerConfig->getTopics()));
@@ -146,7 +149,7 @@ final class KafkaAdmin
         return $this->initializedConsumers[$consumerKey];
     }
 
-    public function getBatchCommitCoordinator(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember, int $commitIntervalInMessages): BatchCommitCoordinator
+    public function getBatchCommitCoordinator(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember, int $commitIntervalInMessages, int $consumersInTheProcess): BatchCommitCoordinator
     {
         $consumerKey = $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember);
         $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
@@ -156,6 +159,7 @@ final class KafkaAdmin
                 consumer: $consumer,
                 loggingGateway: $this->loggingGateway,
                 endpointId: $endpointId,
+                sharesTheProcessWithOtherConsumers: $consumersInTheProcess > 1,
             );
             $this->batchCommitCoordinators[$consumerKey] = $batchCommitCoordinator;
         }
@@ -288,6 +292,34 @@ final class KafkaAdmin
                 $consumer->assign(null);
             }
         );
+    }
+
+    private function setOffsetCommitCallback(\RdKafka\Conf $conf, string $consumerKey): void
+    {
+        $kafkaAdmin = WeakReference::create($this);
+        $conf->setOffsetCommitCb(
+            static function (KafkaConsumer $consumer, int $error, array $partitions) use ($kafkaAdmin, $consumerKey): void {
+                $kafkaAdmin->get()?->recordCommitResult(consumerKey: $consumerKey, consumer: $consumer, error: $error, partitions: $partitions);
+            }
+        );
+    }
+
+    /**
+     * @param TopicPartition[] $partitions
+     */
+    private function recordCommitResult(string $consumerKey, KafkaConsumer $consumer, int $error, array $partitions): void
+    {
+        $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
+        if ($batchCommitCoordinator === null || $batchCommitCoordinator->consumer !== $consumer) {
+            return;
+        }
+        if ($error !== RD_KAFKA_RESP_ERR_NO_ERROR) {
+            $batchCommitCoordinator->recordCommitFailure(error: $error, partitions: $partitions);
+
+            return;
+        }
+
+        $batchCommitCoordinator->recordCommitted($partitions);
     }
 
     /**

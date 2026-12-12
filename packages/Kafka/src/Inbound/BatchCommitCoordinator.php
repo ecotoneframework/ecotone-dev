@@ -45,6 +45,7 @@ class BatchCommitCoordinator
         public readonly KafkaConsumer $consumer,
         private LoggingGateway $loggingGateway,
         private string $endpointId,
+        private bool $sharesTheProcessWithOtherConsumers,
     ) {
     }
 
@@ -63,9 +64,41 @@ class BatchCommitCoordinator
         $this->messagesHandledTotal++;
         $this->messagesHandledInBatch[$message->topic_name][$message->partition] = $message->offset;
 
-        if ($this->shouldCommit()) {
-            $this->forceCommitAll();
+        if (! $this->shouldCommit()) {
+            return;
         }
+        if ($this->sharesTheProcessWithOtherConsumers) {
+            $this->commitWithoutHoldingTheProcess();
+
+            return;
+        }
+        $this->forceCommitAll();
+    }
+
+    /**
+     * @param TopicPartition[] $committedPartitions
+     */
+    public function recordCommitted(array $committedPartitions): void
+    {
+        foreach ($committedPartitions as $committedPartition) {
+            $topic = $committedPartition->getTopic();
+            $partition = $committedPartition->getPartition();
+            if ($committedPartition->getErr() !== RD_KAFKA_RESP_ERR_NO_ERROR || ! isset($this->messagesHandledInBatch[$topic][$partition])) {
+                continue;
+            }
+            if ($this->messagesHandledInBatch[$topic][$partition] < $committedPartition->getOffset()) {
+                unset($this->messagesHandledInBatch[$topic][$partition]);
+            }
+        }
+        $this->messagesHandledInBatch = array_filter($this->messagesHandledInBatch);
+    }
+
+    /**
+     * @param TopicPartition[] $partitions
+     */
+    public function recordCommitFailure(int $error, array $partitions): void
+    {
+        $this->logFailedCommit(reason: rd_kafka_err2str($error), context: ['error' => $error, 'topic_partitions' => $partitions]);
     }
 
     public function forceCommitAll(): void
@@ -102,18 +135,47 @@ class BatchCommitCoordinator
         $this->commit($handledInRevokedPartitions);
     }
 
+    private function commitWithoutHoldingTheProcess(): void
+    {
+        $topicPartitions = $this->nextOffsetsToConsume($this->messagesHandledInBatch);
+        try {
+            $this->consumer->commitAsync($topicPartitions);
+            $this->messagesHandledTotal = 0;
+        } catch (\RdKafka\Exception $exception) {
+            $this->logFailedCommit(reason: $exception->getMessage(), context: ['exception' => $exception, 'topic_partitions' => $topicPartitions]);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function logFailedCommit(string $reason, array $context): void
+    {
+        $this->loggingGateway->error('Failed to commit message batch, it is committed with the next commit or when its partitions are taken: ' . $reason, $context);
+    }
+
+    /**
+     * @param array<string, array<int, int>> $handledOffsets
+     * @return TopicPartition[]
+     */
+    private function nextOffsetsToConsume(array $handledOffsets): array
+    {
+        $topicPartitions = [];
+        foreach ($handledOffsets as $topic => $partitions) {
+            foreach ($partitions as $partition => $offset) {
+                $topicPartitions[] = new TopicPartition(topic: $topic, partition: $partition, offset: $offset + 1);
+            }
+        }
+
+        return $topicPartitions;
+    }
+
     /**
      * @param array<string, array<int, int>> $handledOffsets
      */
     private function commit(array $handledOffsets): bool
     {
-        $topicPartitions = [];
-        foreach ($handledOffsets as $topic => $partitions) {
-            foreach ($partitions as $partition => $offset) {
-                $nextOffsetToConsume = $offset + 1;
-                $topicPartitions[] = new TopicPartition(topic: $topic, partition: $partition, offset: $nextOffsetToConsume);
-            }
-        }
+        $topicPartitions = $this->nextOffsetsToConsume($handledOffsets);
 
         if (count($topicPartitions) === 0) {
             return true;
@@ -127,10 +189,7 @@ class BatchCommitCoordinator
 
             return true;
         } catch (\RdKafka\Exception $exception) {
-            $this->loggingGateway->error('Failed to commit message batch, it is committed with the next commit or when its partitions are taken: ' . $exception->getMessage(), [
-                'exception' => $exception,
-                'topic_partitions' => $topicPartitions,
-            ]);
+            $this->logFailedCommit(reason: $exception->getMessage(), context: ['exception' => $exception, 'topic_partitions' => $topicPartitions]);
 
             return false;
         }

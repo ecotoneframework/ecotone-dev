@@ -14,7 +14,7 @@ final class Diagram
     public const THICK = 'thick';
 
     /**
-     * @var array<string, array{service: string, name: string, secondary: ?string, async: ?string, box: ?string, boxId: ?string, label: string, kind: string, state: ?string, greyed: bool, focused: bool, current: bool, href: ?string, title: ?string, step: ?int}>
+     * @var array<string, array{service: string, name: string, secondary: ?string, async: ?string, box: ?string, boxId: ?string, label: string, kind: string, state: ?string, greyed: bool, focused: bool, current: bool, href: ?string, title: ?string, peers: list<array{string, ?string}>, step: ?int}>
      */
     public array $nodes = [];
 
@@ -68,6 +68,7 @@ final class Diagram
             };
             $note = $crawler->filter('[data-diagram-note]');
             $secondary = $crawler->filter('[data-diagram-secondary]');
+            $main = $crawler->filter('[data-diagram-main]');
             $box = $crawler->closest('[data-diagram-box]');
             $handler = $secondary->count() === 0 ? null : $secondary->text();
             $method = $handler ?? ($box === null ? null : $crawler->filter('[data-diagram-label]')->text());
@@ -85,9 +86,10 @@ final class Diagram
                 'state' => $node->hasAttribute('data-trace-state') ? $node->getAttribute('data-trace-state') : null,
                 'greyed' => $node->hasAttribute('data-greyed'),
                 'focused' => $node->hasAttribute('data-focused'),
-                'current' => $node->getAttribute('aria-current') === 'true',
-                'href' => $node->hasAttribute('href') ? $node->getAttribute('href') : null,
-                'title' => $node->hasAttribute('title') ? $node->getAttribute('title') : null,
+                'current' => $node->getAttribute('aria-current') === 'true' || ($main->count() === 1 && $main->attr('aria-current') === 'true'),
+                'href' => $node->hasAttribute('href') ? $node->getAttribute('href') : ($main->count() === 0 ? null : $main->attr('href')),
+                'title' => $node->hasAttribute('title') ? $node->getAttribute('title') : ($main->count() === 0 ? null : $main->attr('title')),
+                'peers' => $crawler->filter('[data-diagram-peer]')->each(static fn (Crawler $peer): array => [$peer->text(), $peer->attr('href')]),
                 'step' => $step->count() === 0 ? null : (int) $step->text(),
             ];
         }

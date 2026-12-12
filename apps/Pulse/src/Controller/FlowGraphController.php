@@ -13,7 +13,6 @@ use App\Graph\ShortLabel;
 use App\Graph\StitchedFlowGraph;
 use App\Graph\TraceHighlight;
 use App\Graph\UnknownChannelsChoice;
-use App\Graph\UnknownCollapse;
 use App\Graph\UnknownFold;
 use App\Snapshot\Snapshots;
 use App\Trace\TraceLoader;
@@ -55,7 +54,7 @@ final class FlowGraphController extends AbstractController
         $highlight = $traceView === null ? null : TraceHighlight::of($traceId, $traceView->trace, $flows, StitchedFlowGraph::drawnAs($flows, $showChannels));
         $available = array_map(fn (ServiceFlow $flow) => $flow->name, $flows);
         $scope = ServiceScopeFilter::of($flows, $this->oneOf($request, 'service'));
-        $requested = $scope->isNarrowed() ? $scope->visible() : $this->listOf($request, 'services');
+        $requested = $scope->isNarrowed() ? [$scope->selected] : $this->listOf($request, 'services');
         $totalNodes = array_sum(array_map(fn (ServiceFlow $flow) => count($flow->graph->nodes()), $flows));
         $crossed = $highlight === null ? [] : array_values(array_intersect($available, $highlight->services));
         $narrowedByTrace = $requested === [] && $crossed !== [];
@@ -66,9 +65,9 @@ final class FlowGraphController extends AbstractController
         if ($focus !== null && $view !== '') {
             throw MalformedFlowParameter::focusOverriding($this->oneOf($request, 'focus'), 'view=' . $view, 'view', 'the view');
         }
-        $collapsed = $this->collapsedOf($available, $this->listOf($request, 'collapse'));
         $crossedNodes = array_sum(array_map(fn (ServiceFlow $flow) => in_array($flow->name, $crossed, true) ? count($flow->graph->nodes()) : 0, $flows));
-        $overview = $focus === null && $collapsed === [] && $requested === [] && $view !== 'detail' && match (true) {
+        $collapseRetired = $request->query->has('collapse');
+        $overview = $focus === null && ! $collapseRetired && $requested === [] && $view !== 'detail' && match (true) {
             $view === 'overview' => true,
             $narrowedByTrace => $crossedNodes > $this->defaultNodeLimit,
             default => count($available) > self::OVERVIEW_ABOVE_SERVICES || ($totalNodes > $this->defaultNodeLimit && count($available) > 1),
@@ -80,17 +79,16 @@ final class FlowGraphController extends AbstractController
             default => array_values(array_intersect($available, $requested)),
         };
 
-        $carried = array_filter(['trace' => $traceId, 'service' => $scope->selected, 'collapse' => $collapsed, 'channels' => $channelsAsked ? 'show' : '']);
+        $carried = array_filter(['trace' => $traceId, 'service' => $scope->selected, 'channels' => $channelsAsked ? 'show' : '']);
         $find = trim($this->oneOf($request, 'find'));
         $found = $find === '' ? [] : $this->found($flows, $find, $carried);
         if (count($found) === 1) {
             return $this->redirect($found[0]['href']);
         }
 
-        $nodes = $overview ? StitchedFlowGraph::overviewDetails($flows) : StitchedFlowGraph::nodeDetails($flows, $shown, $focus, $collapsed);
+        $nodes = $overview ? StitchedFlowGraph::overviewDetails($flows) : StitchedFlowGraph::nodeDetails($flows, $shown, $focus);
         $nodes = array_map(fn (array $node): array => [...$node, 'href' => match (true) {
-            $overview => $this->generateUrl('flow_graph', array_filter(['trace' => $traceId, 'channels' => $channelsAsked ? 'show' : '', 'collapse' => array_values(array_diff($available, [$node['service']]))])),
-            isset($node['collapsed']) => $this->collapseUrl($request, $collapsed, $node['service']),
+            $overview => $this->serviceUrl($node['service'], $traceId, $channelsAsked),
             isset($node['node']) => $this->focusUrl($node['service'], $node['node'], $carried),
             isset($node['class']) => $this->focusUrl($node['service'], FlowFocus::CLASS_PREFIX . $node['class'], $carried),
             default => $this->generateUrl('dead_letters', ['service' => $node['service']]),
@@ -111,8 +109,7 @@ final class FlowGraphController extends AbstractController
 
         $doubts = array_values(array_filter($findings, static fn (array $finding): bool => $finding['status'] === Status::Info));
 
-        $collapsible = array_values(array_filter($available, static fn (string $service): bool => in_array($service, $shown, true) || in_array($service, $collapsed, true)));
-        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram($flows, $shown, $highlight, $scope, $focus, $collapsed, $showChannels))->linked($nodes);
+        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram($flows, $shown, $highlight, $scope, $focus, $showChannels))->linked($nodes, array_combine($available, array_map(fn (string $service): string => $this->serviceUrl($service, $traceId, $channelsAsked), $available)));
 
         return $this->render('graph/flow.html.twig', [
             'summary' => $summary,
@@ -142,11 +139,10 @@ final class FlowGraphController extends AbstractController
             'detailUrl' => $this->generateUrl('flow_graph', array_filter(['view' => 'detail', 'trace' => $traceId])),
             'services' => $available,
             'shown' => $shown,
-            'collapsed' => $collapsed,
+            'collapseRetired' => $collapseRetired,
             'showChannels' => $showChannels,
             'channelsAsked' => $channelsAsked,
             'channelsUrl' => $this->generateUrl('flow_graph', array_filter([...$request->query->all(), 'fold' => '', 'channels' => $channelsAsked ? '' : 'show'])),
-            'collapseUrls' => array_combine($collapsible, array_map(fn (string $service): string => $this->collapseUrl($request, $collapsed, $service), $collapsible)),
             'notices' => $serviceFlows->notices,
             'diagram' => $diagram,
             'trace' => $highlight,
@@ -247,30 +243,9 @@ final class FlowGraphController extends AbstractController
         return array_map('strval', $names);
     }
 
-    /**
-     * @param list<string> $collapsed
-     */
-    private function collapseUrl(Request $request, array $collapsed, string $service): string
+    private function serviceUrl(string $service, string $traceId, bool $channelsAsked): string
     {
-        $toggled = in_array($service, $collapsed, true) ? array_values(array_diff($collapsed, [$service])) : [...$collapsed, $service];
-
-        return $this->generateUrl('flow_graph', array_filter([...$request->query->all(), 'collapse' => $toggled]));
-    }
-
-    /**
-     * @param list<string> $available
-     * @param list<string> $requested
-     * @return list<string>
-     */
-    private function collapsedOf(array $available, array $requested): array
-    {
-        foreach ($requested as $service) {
-            if (! in_array($service, $available, true)) {
-                throw new UnknownCollapse($service, $available);
-            }
-        }
-
-        return array_values(array_intersect($available, $requested));
+        return $this->generateUrl('flow_graph', array_filter(['service' => $service, 'trace' => $traceId, 'channels' => $channelsAsked ? 'show' : '']));
     }
 
     private function oneOf(Request $request, string $name): string

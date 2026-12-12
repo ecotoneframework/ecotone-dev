@@ -111,6 +111,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         self::assertTrue($diagram->hasEdge('storefront', '::holdRequestedSeat', 'sends to ticketing', 'storefront', 'Distributed Bus', Diagram::DASHED));
         self::assertFalse($diagram->hasEdge('storefront', '::holdRequestedSeat', 'distributed message', 'ticketing', ''));
         self::assertFalse($diagram->hasEdge('ticketing', '::hold', 'reply', 'storefront', ''));
+        self::assertSame([['to ticketing', '/flow?service=ticketing']], array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow?view=detail'))->nodes, fn (array $node) => str_contains($node['label'], '::holdRequestedSeat')))[0]['peers']);
         self::assertSame(['Distributed Bus', 'EventHandler class@anonymous::holdRequestedSeat', 'seat.requested'], $focused['storefront']);
         self::assertArrayNotHasKey('ticketing', $focused);
     }

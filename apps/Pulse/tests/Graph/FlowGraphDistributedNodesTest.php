@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Graph;
+
+use App\Tests\Support\Diagram;
+use App\Tests\Support\DistributedServicesTrait;
+use App\Tests\Support\ReleasingWebTestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+
+/**
+ * @internal
+ */
+final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
+{
+    use DistributedServicesTrait;
+
+    public function test_a_command_arriving_from_another_service_is_a_distributed_command_node_linking_to_the_service_it_comes_from(): void
+    {
+        $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
+
+        $received = $this->only($diagram, 'billing', 'invoice.create');
+        self::assertSame('distributedCommand', $received['kind']);
+        self::assertSame([['from orders', '/flow?service=orders']], $received['peers']);
+        self::assertTrue($diagram->hasEdge('billing', 'invoice.create', '', 'billing', '::create'));
+    }
+
+    public function test_an_event_arriving_from_another_service_is_a_distributed_event_node_linking_to_the_service_it_comes_from(): void
+    {
+        $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
+
+        $received = $this->only($diagram, 'orders', 'invoice.created');
+        self::assertSame('distributedEvent', $received['kind']);
+        self::assertSame([['from billing', '/flow?service=billing']], $received['peers']);
+    }
+
+    public function test_a_message_sent_to_another_service_links_to_the_service_it_goes_to(): void
+    {
+        $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
+
+        self::assertSame([['to billing', '/flow?service=billing']], $this->only($diagram, 'orders', 'invoice.create')['peers']);
+        self::assertSame([['to orders', '/flow?service=orders']], $this->only($diagram, 'billing', 'invoice.created')['peers']);
+    }
+
+    public function test_the_view_of_one_service_draws_that_service_alone_with_the_messages_of_other_services_as_distributed_nodes(): void
+    {
+        $page = $this->ordersAndBilling()->request('GET', '/flow?service=billing');
+
+        $diagram = Diagram::fromPage($page);
+        self::assertSame(['billing'], $diagram->services);
+        self::assertSame([], array_values(array_filter(array_column($diagram->nodes, 'kind'), fn (string $kind) => $kind === 'service')));
+        self::assertSame([['from orders', '/flow?service=orders']], $this->only($diagram, 'billing', 'invoice.create')['peers']);
+        self::assertSame('Showing billing alone. A message of another service is drawn as a Distributed Command or Distributed Event that links to the service it comes from or goes to: orders. Show all services', trim((string) preg_replace('/\s+/', ' ', $page->filter('[data-scope-note]')->text())));
+    }
+
+    public function test_an_application_sending_a_plain_message_is_drawn_with_a_distributed_message_node_and_its_dashed_reply(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingMessageToBilling(), 'billing' => $this->billingAnsweringPing()]);
+
+        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
+
+        $received = $this->only($diagram, 'billing', 'billing.ping');
+        self::assertSame('distributedMessage', $received['kind']);
+        self::assertSame([['from orders', '/flow?service=orders']], $received['peers']);
+        self::assertTrue($diagram->hasEdge('orders', 'order.ping', 'distributed message', 'billing', 'billing.ping', Diagram::THICK));
+        self::assertTrue($diagram->hasEdge('billing', 'billing.ping', '', 'billing', '::ping'));
+        self::assertTrue($diagram->hasEdge('billing', '::ping', 'reply', 'orders', 'order.ping', Diagram::DASHED));
+    }
+
+    public function test_an_address_that_collapsed_a_service_draws_it_in_detail_and_says_what_replaced_collapsing(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        foreach (['/flow?collapse[]=billing', '/flow?collapse[]=ghost', '/flow?collapse=billing', '/flow?collapse[]=billing&focus=' . urlencode('orders:message:order.place'), '/flow?collapse[]=orders&focus=' . urlencode('billing:message:invoice.create')] as $address) {
+            $page = $client->request('GET', $address);
+
+            self::assertResponseIsSuccessful();
+            self::assertSame([], array_values(array_filter(array_column(Diagram::fromPage($page)->nodes, 'kind'), fn (string $kind) => $kind === 'service')));
+            self::assertSame('A service is no longer collapsed into one box here: this address asked for it, and every service is drawn in detail. Use the service overview to see one box per service, or tick the services to draw.', $page->filter('[data-collapse-retired]')->text());
+        }
+        self::assertGreaterThan(1, Diagram::fromPage($client->request('GET', '/flow?collapse[]=billing'))->nodesOf('billing'));
+        self::assertCount(0, $client->request('GET', '/flow')->filter('[data-collapse-retired], [data-graph-collapse-line], [data-collapse]'));
+    }
+
+    public function test_a_service_of_the_overview_opens_the_view_of_that_service(): void
+    {
+        $page = $this->ordersAndBilling()->request('GET', '/flow?view=overview');
+
+        self::assertCount(1, $page->filter('[data-flow-overview]'));
+        self::assertSame(['/flow?service=orders', '/flow?service=billing'], array_values(array_column(Diagram::fromPage($page)->nodes, 'href')));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function only(Diagram $diagram, string $service, string $name): array
+    {
+        $matching = array_values(array_filter($diagram->nodes, fn (array $node) => $node['service'] === $service && $node['name'] === $name));
+        self::assertCount(1, $matching);
+
+        return $matching[0];
+    }
+
+    private function ordersAndBilling(): KernelBrowser
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
+
+        return $client;
+    }
+}

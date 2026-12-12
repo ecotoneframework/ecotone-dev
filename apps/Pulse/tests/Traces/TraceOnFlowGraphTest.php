@@ -364,17 +364,6 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         self::assertNotSame([], Diagram::fromPage($crawler)->services);
     }
 
-    public function test_a_collapsed_service_takes_the_trace_state_of_the_service_and_the_arrow_the_trace_crossed_stays_highlighted(): void
-    {
-        $client = $this->pulseWithAllServices();
-
-        $graph = Diagram::fromPage($this->traceView($client, '/flow?trace=' . self::INVOICED . '&collapse[]=billing'));
-
-        self::assertTrue($graph->hasNodeInState('tracePassed', 'billing', 'collapsed'));
-        self::assertTrue($graph->hasNodeInState('tracePassed', 'orders', '::invoice'));
-        self::assertTrue($graph->isEdgeHighlighted('orders', 'invoice.create', 'distributed command', 'billing', 'collapsed'));
-    }
-
     public function test_following_a_node_of_a_highlighted_trace_keeps_the_highlight_on_its_flow(): void
     {
         $client = $this->pulseWithAllServices();

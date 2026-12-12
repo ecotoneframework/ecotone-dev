@@ -167,14 +167,32 @@ The **Refresh** button on the Services page requests new snapshots regardless of
 ## Flow graph
 
 `/flow` joins every service's message flow along the distributed commands, events and messages between them. Above six
-services, or above 150 nodes, it opens as the service overview, one node per service; a click on a service shows its flow.
+services, or above 150 nodes, it opens as the service overview, one node per service; a click on a service opens the graph of that service.
 Drag to pan, and zoom with the buttons, Ctrl and the mouse wheel, or `+` and `-` once the graph has keyboard focus.
 
-Every node is a card with its kind (command, event, query, handler, channel, projection) and its name, laid out in the
-browser; without JavaScript the same nodes are listed per service, and **arrows as a list** under the graph names every
-arrow in words. Above 40 nodes a channel or Distributed Bus with more than four arrows is placed beside the flows instead of
-inside them, with its arrows drawn faint until the node is hovered or focused, so one shared channel does not stretch every
-flow into a single line.
+The graph draws handlers and what they expose, not the plumbing between them:
+
+* A command or a query and the handler that takes it are **one node**, the message name on top and the handler below.
+  An event is a node of its own with an arrow to each of its handlers, and a command sent on to another service, or one
+  with no single handler here, stays a node too.
+* An aggregate, saga or projection, and any class that holds several handlers, is a **box** around those handlers, each
+  named by its method. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
+  the box follows the whole class (`focus={service}:class:{class}`). A projection's box names the channel it runs on.
+* **Channels and the Distributed Bus are hidden**, so arrows go from handler to handler. A hop over an asynchronous
+  channel is a thick arrow marked `async` that names its channel on hover and in the list of arrows; a handler merged
+  with its command says `async` on the node. **Show channels** (`channels=show`) draws channels and the Distributed
+  Bus again, and following a channel draws them as well.
+* A message arriving from another service is a node in its own colour, **Distributed Command** or **Distributed
+  Event**, with a `from {service}` link to that service's graph; a message sent out links `to {service}`. An application
+  that still sends a plain message to a routing key is drawn with a **Distributed Message** node and its dashed reply.
+* Choosing one service in **Scope** (`service={service}`) draws that service alone; the other services appear only as
+  those links. There are no service nodes outside the service overview.
+
+Every node is a card with its kind and its name, laid out in the browser; without JavaScript the same nodes are listed
+per service and box, and **arrows as a list** under the graph names every arrow in words. With channels shown, above 40
+nodes a channel or Distributed Bus with more than four arrows is placed beside the flows instead of inside them, with its
+arrows drawn faint until the node is hovered or focused, so one shared channel does not stretch every flow into a single
+line.
 
 `/flow?trace={traceId}` draws a trace on the graph: the nodes it passed are numbered in the order of the **Trace step by
 step** list under the graph, green arrows show the way it went, and above 40 nodes only the nodes the trace passed are
@@ -188,14 +206,15 @@ that re-centre the flow on them. The path
 never runs through a Distributed Bus, an interceptor, or an asynchronous channel into the other handlers it runs, which
 many unrelated flows share; following a channel or a Distributed
 Bus itself shows only what feeds it and what it feeds. A step that runs on an asynchronous channel is drawn as an
-`async: {channel}` arrow into its handler, so the path shows where it crosses an asynchronous boundary. An exact name, ignoring case, wins over names that only contain it;
+`async` arrow into its handler that names the channel, so the path shows where it crosses an asynchronous boundary.
+The steps listed under the graph leave out the channels that are not drawn. An exact name, ignoring case, wins over names that only contain it;
 a name matching several nodes lists them to choose from.
 
-**collapse** next to a service draws it as one node carrying its distributed arrows, and **expand** brings its detail back
-(`collapse[]={service}`). **Fold asynchronous channels into arrows** (`fold=channels`) drops an asynchronous channel and
-labels the arrow from the message to its handler with the channel instead. Following a node, finding one, choosing the
-services and changing the scope all keep the highlighted trace, the service scope, the collapsed services and the folding.
-A parameter Pulse cannot read, such as `collapse=ticketing` for `collapse[]=ticketing` or a `focus` without a colon, is
+Following a node, finding one, choosing the services and changing the scope all keep the highlighted trace, the service
+scope and whether channels are shown. Two older parameters still answer: `fold=channels` now means the default, and an
+address with `collapse[]={service}` draws every service in detail and says that collapsing was replaced by the service
+overview and the choice of services. A parameter Pulse cannot read, such as `services=ticketing` for
+`services[]=ticketing` or a `focus` without a colon, is
 refused with the shape it takes; an empty single value counts as absent. `focus` decides the services itself, so it is
 refused together with `services[]` or `view`.
 

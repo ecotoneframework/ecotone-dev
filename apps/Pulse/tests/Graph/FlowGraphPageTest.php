@@ -112,7 +112,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         self::assertCount(count($diagram->nodes), $crawler->filter('[data-diagram-node]'));
     }
 
-    public function test_flow_graph_links_a_sent_message_to_the_channel_handler_and_its_reply_back(): void
+    public function test_flow_graph_links_a_sent_message_to_the_distributed_message_of_the_receiver_and_its_reply_back(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
@@ -121,7 +121,8 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/flow');
 
         $diagram = Diagram::fromPage($crawler);
-        self::assertTrue($diagram->hasEdge('orders', '::place', 'distributed message', 'billing', '::ping', Diagram::THICK));
+        self::assertTrue($diagram->hasEdge('orders', '::place', 'distributed message', 'billing', 'billing.ping', Diagram::THICK));
+        self::assertTrue($diagram->hasEdge('billing', 'billing.ping', '', 'billing', '::ping', Diagram::SOLID));
         self::assertTrue($diagram->hasEdge('billing', '::ping', 'reply', 'orders', '::place', Diagram::DASHED));
     }
 
@@ -144,7 +145,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow'));
 
-        self::assertTrue($diagram->hasEdge('orders', '::place', 'distributed message', 'billing', '::ping', Diagram::THICK));
+        self::assertTrue($diagram->hasEdge('orders', '::place', 'distributed message', 'billing', 'billing.ping', Diagram::THICK));
         self::assertFalse($diagram->hasEdge('billing', '::ping', 'reply', 'orders', ''));
     }
 

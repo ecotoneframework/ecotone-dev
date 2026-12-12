@@ -22,12 +22,15 @@ final readonly class Diagram
 
     /**
      * @param array<string, array{href?: string, title?: string, current?: true}> $links
+     * @param array<string, string> $serviceLinks
      */
-    public function linked(array $links): self
+    public function linked(array $links, array $serviceLinks = []): self
     {
+        $withPeerLinks = static fn (DiagramNode $node): DiagramNode => $node->peers === [] ? $node : $node->withPeers(array_map(static fn (array $peer): array => [...$peer, 'href' => $serviceLinks[$peer['service']] ?? null], $node->peers));
+
         return new self(
             $this->groups,
-            array_map(static fn (DiagramNode $node): DiagramNode => isset($links[$node->id]) ? $node->linked($links[$node->id]) : $node, $this->nodes),
+            array_map(static fn (DiagramNode $node): DiagramNode => $withPeerLinks(isset($links[$node->id]) ? $node->linked($links[$node->id]) : $node), $this->nodes),
             $this->edges,
             array_map(static fn (array $box): array => [...$box, 'href' => $links[$box['id']]['href'] ?? null, 'hint' => $links[$box['id']]['title'] ?? null], $this->boxes),
         );

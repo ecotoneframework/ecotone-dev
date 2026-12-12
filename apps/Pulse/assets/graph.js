@@ -185,15 +185,6 @@ const layout = (diagram, onlyTrace = false) => {
     return size;
 };
 
-const collapsedNodeOf = (stage) => {
-    if (!/[?&]collapse/.test(window.location.search)) {
-        return null;
-    }
-    const note = [...stage.querySelectorAll('[data-diagram-node]:not([hidden]) [data-diagram-note]')].find((element) => element.textContent.trim().endsWith('collapsed'));
-
-    return note ? note.closest('[data-diagram-node]') : null;
-};
-
 const firstNodeOf = (stage) => {
     let first = null;
     stage.querySelectorAll('[data-diagram-node]:not([hidden])').forEach((node) => {
@@ -234,10 +225,10 @@ const zoomable = (diagram, firstSize) => {
         view.style.height = Math.min(Math.ceil(size.height * scale) + 8, Math.round(window.innerHeight * 0.72)) + 'px';
         x = scale * size.width < view.clientWidth ? (view.clientWidth - scale * size.width) / 2 : 0;
         y = 0;
-        const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || collapsedNodeOf(stage) || firstNodeOf(stage);
+        const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || firstNodeOf(stage);
         if (anchor && (scale * size.width > view.clientWidth || scale * size.height > view.clientHeight)) {
             centreOn(anchor);
-            if (anchor.hasAttribute('data-focused') || anchor.hasAttribute('data-first-node') || anchor.querySelector('[data-diagram-note]')?.textContent.trim().endsWith('collapsed')) {
+            if (anchor.hasAttribute('data-focused') || anchor.hasAttribute('data-first-node')) {
                 x = view.clientWidth / 4 - (anchor.offsetLeft + anchor.offsetWidth / 2) * scale;
             }
             x = Math.min(0, x);

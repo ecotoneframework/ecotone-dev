@@ -199,8 +199,8 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:message:seat.held')));
 
-        self::assertTrue($diagram->hasEdge('ticketing', '::seatHeld', 'projects into', 'ticketing', 'concert_seat_map', Diagram::SOLID));
-        self::assertContains('concert_seat_map', $this->labelsByService($diagram)['ticketing']);
+        self::assertSame([['projection', 'concert_seat_map']], array_map(fn (array $box) => [$box['kind'], $box['title']], $diagram->boxes));
+        self::assertTrue($diagram->hasEdge('ticketing', 'seat.held', '', 'ticketing', 'concert_seat_map::seatHeld', Diagram::SOLID));
     }
 
     public function test_following_an_event_stops_at_the_backfill_channel_its_projection_shares_with_another(): void
@@ -229,11 +229,10 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('projections')], [$seatMap, $otherMap])]);
 
         foreach (['ticketing:message:seat.held', 'ticketing:projection:concert_seat_map'] as $focus) {
-            $labels = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode($focus))))['ticketing'];
+            $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode($focus)));
 
-            self::assertContains('concert_seat_map', $labels);
-            self::assertNotContains('other_map', $labels);
-            self::assertNotContains('EventHandler class@anonymous::seatCancelled', $labels);
+            self::assertSame(['concert_seat_map'], array_column($diagram->boxes, 'title'));
+            self::assertSame([], array_filter($this->labelsByService($diagram)['ticketing'], fn (string $label) => str_contains($label, '::seatCancelled')));
         }
     }
 

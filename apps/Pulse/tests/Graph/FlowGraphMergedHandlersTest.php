@@ -28,7 +28,8 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
         $place = $this->only($diagram, 'order.place');
         self::assertSame('commandHandler', $place['kind']);
         self::assertSame('order.place', $place['name']);
-        self::assertSame('class@anonymous::place', $place['secondary']);
+        self::assertSame('place', $place['secondary']);
+        self::assertSame('class@anonymous', $place['box']);
     }
 
     public function test_a_query_and_its_handler_are_one_node(): void
@@ -37,7 +38,7 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
 
         $find = $this->only($diagram, 'order.find');
         self::assertSame('queryHandler', $find['kind']);
-        self::assertSame('class@anonymous::find', $find['secondary']);
+        self::assertSame('find', $find['secondary']);
     }
 
     public function test_an_event_stays_a_node_of_its_own_pointing_at_each_of_its_handlers(): void

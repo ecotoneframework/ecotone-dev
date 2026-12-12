@@ -44,12 +44,22 @@ const layout = (diagram, onlyTrace = false) => {
     diagram.classList.add('diagram-ready');
     const labelled = nodes.length <= HUBS_ABOVE_NODES;
     const graph = new dagre.graphlib.Graph({compound: true, multigraph: true});
-    graph.setGraph({rankdir: 'LR', nodesep: 16, edgesep: 10, ranksep: 96, marginx: 28, marginy: 34, acyclicer: 'greedy'});
+    graph.setGraph({rankdir: 'LR', nodesep: 20, edgesep: 10, ranksep: 96, marginx: 28, marginy: 34, acyclicer: 'greedy'});
     graph.setDefaultEdgeLabel(() => ({}));
     const groups = [...stage.querySelectorAll('[data-diagram-group]')];
     groups.forEach((group) => {
         graph.setNode('group:' + group.dataset.diagramGroup, {});
         group.querySelectorAll('[data-diagram-node]:not([hidden])').forEach((node) => graph.setParent(node.dataset.diagramNode, 'group:' + group.dataset.diagramGroup));
+    });
+    const boxes = [...stage.querySelectorAll('[data-diagram-box]')];
+    boxes.forEach((box) => {
+        const inside = [...box.querySelectorAll('[data-diagram-node]:not([hidden])')];
+        if (inside.length === 0) {
+            return;
+        }
+        graph.setNode('box:' + box.dataset.diagramBox, {});
+        graph.setParent('box:' + box.dataset.diagramBox, 'group:' + box.closest('[data-diagram-group]').dataset.diagramGroup);
+        inside.forEach((node) => graph.setParent(node.dataset.diagramNode, 'box:' + box.dataset.diagramBox));
     });
     nodes.forEach((node) => graph.setNode(node.dataset.diagramNode, {width: node.offsetWidth, height: node.offsetHeight}));
     groups.forEach((group) => { if (graph.children('group:' + group.dataset.diagramGroup).length === 0) { graph.removeNode('group:' + group.dataset.diagramGroup); } });
@@ -102,6 +112,35 @@ const layout = (diagram, onlyTrace = false) => {
         title.setAttribute('aria-hidden', 'true');
         frame.append(title);
         stage.prepend(frame);
+    });
+
+    boxes.forEach((box) => {
+        const placed = graph.hasNode('box:' + box.dataset.diagramBox) ? graph.node('box:' + box.dataset.diagramBox) : null;
+        if (!placed || !Number.isFinite(placed.x)) {
+            return;
+        }
+        const frame = document.createElement('div');
+        frame.className = 'dg-frame db-frame';
+        if (box.hasAttribute('data-focused')) { frame.dataset.focused = ''; }
+        if (box.hasAttribute('data-greyed')) { frame.dataset.greyed = ''; }
+        frame.style.cssText = `left:${placed.x - placed.width / 2 - 4}px;top:${placed.y - placed.height / 2 - 10}px;width:${placed.width + 8}px;height:${placed.height + 14}px`;
+        const source = box.querySelector('[data-diagram-box-title]');
+        const title = document.createElement(source.hasAttribute('href') ? 'a' : 'span');
+        title.className = 'db-title';
+        title.innerHTML = source.innerHTML;
+        if (source.hasAttribute('href')) {
+            title.href = source.getAttribute('href');
+            title.title = source.getAttribute('title') || '';
+            title.draggable = false;
+            title.tabIndex = -1;
+        }
+        title.setAttribute('aria-hidden', 'true');
+        const note = box.querySelector('[data-diagram-box-note]');
+        if (note) {
+            title.append(' · ' + note.textContent);
+        }
+        frame.append(title);
+        stage.append(frame);
     });
 
     const svg = element('svg', {class: 'diagram-arrows', width: size.width, height: size.height, 'aria-hidden': 'true', focusable: 'false'});

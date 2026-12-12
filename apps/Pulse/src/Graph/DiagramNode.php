@@ -23,6 +23,7 @@ final readonly class DiagramNode
         public ?string $connection = null,
         public ?string $secondary = null,
         public ?string $async = null,
+        public ?string $box = null,
     ) {
     }
 
@@ -48,6 +49,7 @@ final readonly class DiagramNode
             connection: $this->connection,
             secondary: $this->secondary,
             async: $this->async,
+            box: $this->box,
         );
     }
 

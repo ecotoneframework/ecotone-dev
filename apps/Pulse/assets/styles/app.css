@@ -435,6 +435,20 @@ a.dn:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--k) 40%,transparent)}
 .dg-frame{position:absolute;border:1px dashed color-mix(in srgb,var(--c) 60%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--c) 5%,transparent)}
 .dg-frame span{position:absolute;top:-.7rem;left:.9rem;padding:0 .5rem;background:var(--bg);color:var(--c);font-weight:700;font-size:.82rem;border-radius:6px;white-space:nowrap}
 .diagram-arrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:1}
+.db{border:1px solid color-mix(in srgb,var(--k-owner) 45%,var(--line));border-radius:10px;padding:.4rem .6rem .6rem;margin:0 0 .5rem}
+.db-class{border-color:color-mix(in srgb,var(--k-handler) 45%,var(--line))}
+.db h4{margin:0 0 .4rem;font-size:.8rem;font-weight:600}
+.db[data-focused]{box-shadow:0 0 0 3px var(--accent)}
+.db-kind{font-size:.66rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--k-owner)}
+.db-class .db-kind{color:var(--k-handler)}
+.db-note{color:var(--muted);font-weight:400}
+.diagram-ready .db,.diagram-ready .db ul{display:contents}
+.diagram-ready .db h4{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.db-frame{border:1px solid color-mix(in srgb,var(--k-owner) 45%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--surface) 45%,transparent);z-index:1}
+.db-frame[data-focused]{box-shadow:0 0 0 3px var(--accent),0 0 16px var(--glow)}
+.db-frame[data-greyed]{opacity:.45}
+.db-frame .db-title{position:absolute;top:-.7rem;left:.7rem;padding:0 .4rem;background:var(--bg);color:var(--fg);font-weight:600;font-size:.76rem;border-radius:6px;white-space:nowrap;text-decoration:none}
+.db-frame a.db-title:hover{text-decoration:underline}
 .da{fill:none;stroke:var(--edge);stroke-width:1.5}
 .da-dashed{stroke-dasharray:5 4}
 .da-thick{stroke:var(--k-channel);stroke-width:2.6}

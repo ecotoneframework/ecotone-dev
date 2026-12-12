@@ -105,7 +105,7 @@
             {% else %}
                 <p data-focus-depth>Showing the steps up to {{ focus.depth }} away from {{ focus.label }}, before and after it. <a class="btn" href="{{ focus.wholePathUrl }}" data-focus-whole-path>Show the whole path</a></p>
             {% endif %}
-            <p><a class="btn" href="{{ path('catalogue_node', {service: focus.service, id: focus.node}) }}" data-focus-page>Open the page of {{ focus.label }}</a></p>
+            {% if focus.node %}<p><a class="btn" href="{{ path('catalogue_node', {service: focus.service, id: focus.node}) }}" data-focus-page>Open the page of {{ focus.label }}</a></p>{% endif %}
         </section>
     {% endif %}
 

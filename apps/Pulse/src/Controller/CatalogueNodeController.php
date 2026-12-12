@@ -51,8 +51,12 @@ final class CatalogueNodeController extends AbstractController
         $shown = array_values(array_intersect(array_map(static fn (ServiceFlow $candidate): string => $candidate->name, $flows), $neighbourhood->services()));
         $links = array_map(fn (array $detail): array => [
             ...$detail,
-            'href' => isset($detail['node']) ? $this->generateUrl('catalogue_node', ['service' => $detail['service'], 'id' => $detail['node']]) : $this->generateUrl('service_hub', ['service' => $detail['service']]),
-            'title' => 'Open the page of ' . $detail['title'],
+            'href' => match (true) {
+                isset($detail['node']) => $this->generateUrl('catalogue_node', ['service' => $detail['service'], 'id' => $detail['node']]),
+                isset($detail['class']) => $this->generateUrl('flow_graph', ['focus' => $detail['service'] . ':' . FlowFocus::CLASS_PREFIX . $detail['class']]),
+                default => $this->generateUrl('service_hub', ['service' => $detail['service']]),
+            },
+            'title' => isset($detail['class']) ? $detail['title'] : 'Open the page of ' . $detail['title'],
         ], StitchedFlowGraph::nodeDetails($flows, $shown, focus: $neighbourhood));
         $depths = [];
         foreach ($snapshots as $snapshot) {

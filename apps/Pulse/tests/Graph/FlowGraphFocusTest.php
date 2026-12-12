@@ -155,7 +155,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         };
         $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('ticketing_async')], [$projection])]);
 
-        $projectionFlow = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:' . $this->nodeIdOf($client, 'ticketing', 'seat_map')))))['ticketing'];
+        $projectionFlow = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:projection:seat_map'))))['ticketing'];
         $holdFlow = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:' . $this->nodeIdOf($client, 'ticketing', 'tickets.hold')))))['ticketing'];
 
         self::assertContains('Channel ticketing_async', $projectionFlow);

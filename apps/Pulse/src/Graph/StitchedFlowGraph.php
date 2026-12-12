@@ -15,7 +15,7 @@ final class StitchedFlowGraph
      * @param list<ServiceFlow> $flows
      * @param list<string> $shownServices
      * @param list<string> $collapsed
-     * @return array<string, array{title: string, service: string, node?: string, collapsed?: true, current?: true}>
+     * @return array<string, array{title: string, service: string, node?: string, class?: string, collapsed?: true, current?: true}>
      */
     public static function nodeDetails(array $flows, array $shownServices, ?FlowFocus $focus = null, array $collapsed = []): array
     {
@@ -28,11 +28,14 @@ final class StitchedFlowGraph
             }
             $merged = self::mergedIntoHandlers($flow, $focus);
             $messageOf = array_flip($merged);
+            foreach (self::boxesOf($flow, $focus, sprintf('s%d', $serviceIndex)) as $class => $box) {
+                $details[$box['id']] = ['title' => sprintf('Follow everything %s takes and causes', $box['title']), 'service' => $flow->name, 'class' => $class];
+            }
             foreach ($flow->graph->nodes() as $nodeIndex => $node) {
                 if ($focus?->includes($flow->name, $node->id) === false || isset($merged[$node->id])) {
                     continue;
                 }
-                $current = $focus?->service === $flow->name && in_array($focus->node->id, [$node->id, $messageOf[$node->id] ?? null], true);
+                $current = $focus?->isOn($flow->name, $node->id) === true || $focus?->isOn($flow->name, $messageOf[$node->id] ?? null) === true;
                 $details[sprintf('s%dn%d', $serviceIndex, $nodeIndex)] = ['title' => $node->label, 'service' => $flow->name, 'node' => $node->id, ...($current ? ['current' => true] : [])];
             }
         }
@@ -102,6 +105,7 @@ final class StitchedFlowGraph
         $asyncVia = [];
         $groups = [];
         $nodes = [];
+        $boxes = [];
         foreach ($shown as $serviceIndex => $flow) {
             $group = sprintf('s%d', $serviceIndex);
             $groups[] = ['id' => $group, 'title' => $flow->name];
@@ -129,10 +133,17 @@ final class StitchedFlowGraph
             }
             $merged = self::mergedIntoHandlers($flow, $focus);
             $messageOf = array_flip($merged);
+            $boxesByClass = self::boxesOf($flow, $focus, $group);
+            foreach ($boxesByClass as $class => $box) {
+                $boxes[] = ['id' => $box['id'], 'group' => $group, 'kind' => $box['kind'], 'title' => $box['title'], 'note' => $box['owner'] === null ? null : self::channelsOf($flow, $box['owner']), 'focused' => $focus?->isOnClass($flow->name, $class) === true, 'greyed' => $greyed];
+            }
+            $boxedOwners = array_filter(array_column($boxesByClass, 'owner'));
             foreach ($flow->graph->nodes() as $nodeIndex => $node) {
-                if ($focus?->includes($flow->name, $node->id) === false || isset($folded[$node->id]) || isset($merged[$node->id])) {
+                if ($focus?->includes($flow->name, $node->id) === false || isset($folded[$node->id]) || isset($merged[$node->id]) || in_array($node->id, $boxedOwners, true)) {
                     continue;
                 }
+                $box = $node->kind->isHandler() ? $boxesByClass[$node->attributes['class'] ?? ''] ?? null : null;
+                $handlerLabel = $box === null ? ShortLabel::of($node->label) : (string) ($node->attributes['method'] ?? ShortLabel::of($node->label));
                 $id = sprintf('s%dn%d', $serviceIndex, $nodeIndex);
                 $ids[$flow->name][$node->id] = $id;
                 $message = isset($messageOf[$node->id]) ? $flow->graph->node($messageOf[$node->id]) : null;
@@ -144,14 +155,15 @@ final class StitchedFlowGraph
                     id: $id,
                     group: $group,
                     kind: $node->kind->value,
-                    label: ShortLabel::of(($message ?? $node)->label),
+                    label: $message === null ? $handlerLabel : ShortLabel::of($message->label),
                     note: $state === null ? null : $highlight->durationLabelOf($flow->name, $node->id),
                     state: $state,
                     greyed: $greyed,
-                    focused: $focus?->service === $flow->name && in_array($focus->node->id, [$node->id, $message?->id], true),
+                    focused: $focus?->isOn($flow->name, $node->id) === true || $focus?->isOn($flow->name, $message?->id) === true,
                     step: $state === null ? null : $highlight->stepOf($flow->name, $node->id),
-                    secondary: $message === null ? null : ShortLabel::of($node->label),
+                    secondary: $message === null ? null : $handlerLabel,
                     async: $message === null ? null : $asyncVia[$flow->name][$node->id] ?? null,
+                    box: $box['id'] ?? null,
                 );
             }
         }
@@ -177,7 +189,44 @@ final class StitchedFlowGraph
             }
         }
 
-        return new Diagram($groups, $nodes, array_values($edges));
+        return new Diagram($groups, $nodes, array_values($edges), $boxes);
+    }
+
+    private static function channelsOf(ServiceFlow $flow, string $ownerId): ?string
+    {
+        $channels = [];
+        foreach ([...$flow->graph->edgesFrom($ownerId), ...$flow->graph->edgesTo($ownerId)] as $edge) {
+            $other = $flow->graph->node($edge->from === $ownerId ? $edge->to : $edge->from);
+            if ($other->kind === FlowNodeKind::CHANNEL) {
+                $channels[$other->label] = true;
+            }
+        }
+
+        return $channels === [] ? null : sprintf('on %s %s', count($channels) === 1 ? 'channel' : 'channels', implode(', ', array_keys($channels)));
+    }
+
+    /**
+     * @return array<string, array{id: string, kind: string, title: string, owner: ?string}>
+     */
+    private static function boxesOf(ServiceFlow $flow, ?FlowFocus $focus, string $group): array
+    {
+        $handlers = [];
+        foreach ($flow->graph->nodes() as $node) {
+            $class = $node->attributes['class'] ?? null;
+            if (is_string($class) && $node->kind->isHandler() && $focus?->includes($flow->name, $node->id) !== false) {
+                $handlers[$class][] = $node;
+            }
+        }
+        $boxes = [];
+        foreach ($handlers as $class => $members) {
+            $ownerId = $members[0]->attributes['owner'] ?? null;
+            $owner = is_string($ownerId) && $flow->graph->hasNode($ownerId) ? $flow->graph->node($ownerId) : null;
+            if ($owner !== null || count($members) > 1) {
+                $boxes[$class] = ['id' => sprintf('%sb%d', $group, count($boxes)), 'kind' => $owner === null ? 'class' : $owner->kind->value, 'title' => $owner === null ? ShortLabel::ofClass($class) : ShortLabel::of($owner->label), 'owner' => $owner?->id];
+            }
+        }
+
+        return $boxes;
     }
 
     /**

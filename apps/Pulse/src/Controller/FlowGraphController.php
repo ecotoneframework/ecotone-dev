@@ -90,6 +90,7 @@ final class FlowGraphController extends AbstractController
             $overview => $this->generateUrl('flow_graph', array_filter(['trace' => $traceId, 'fold' => $foldChannels ? 'channels' : '', 'collapse' => array_values(array_diff($available, [$node['service']]))])),
             isset($node['collapsed']) => $this->collapseUrl($request, $collapsed, $node['service']),
             isset($node['node']) => $this->focusUrl($node['service'], $node['node'], $carried),
+            isset($node['class']) => $this->focusUrl($node['service'], FlowFocus::CLASS_PREFIX . $node['class'], $carried),
             default => $this->generateUrl('dead_letters', ['service' => $node['service']]),
         }], $nodes);
 
@@ -121,15 +122,15 @@ final class FlowGraphController extends AbstractController
             'found' => $found,
             'nodeNames' => $this->nodeNamesOf($flows),
             'focus' => $focus === null ? null : [
-                'label' => ShortLabel::of($focus->node->label),
-                'parameter' => $focus->service . ':' . $focus->node->id,
+                'label' => ShortLabel::of($focus->label),
+                'parameter' => $focus->service . ':' . $focus->nodeId,
                 'service' => $focus->service,
-                'node' => $focus->node->id,
+                'node' => $focus->node?->id,
                 'clearUrl' => $this->generateUrl('flow_graph', $carried),
                 'wholePath' => $wholePath,
                 'depth' => self::NEAREST_STEPS,
-                'wholePathUrl' => $this->generateUrl('flow_graph', ['focus' => $focus->service . ':' . $focus->node->id, 'path' => 'whole', ...$carried]),
-                'nearestStepsUrl' => $this->focusUrl($focus->service, $focus->node->id, $carried),
+                'wholePathUrl' => $this->generateUrl('flow_graph', ['focus' => $focus->service . ':' . $focus->nodeId, 'path' => 'whole', ...$carried]),
+                'nearestStepsUrl' => $this->focusUrl($focus->service, $focus->nodeId, $carried),
                 'upstream' => $this->stepsOf($focus->upstream, $carried),
                 'downstream' => $this->stepsOf($focus->downstream, $carried),
             ],

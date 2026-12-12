@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ecotone\Amqp\Transaction;
 
 use Ecotone\Api\Amqp\AmqpConfiguration;
-use Ecotone\Api\Amqp\AmqpConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseConsumerFeature;
@@ -43,7 +42,7 @@ final class AmqpTransactionPulseFeatures
             return [];
         }
         $amqpConfiguration = ExtensionObjectResolver::resolveUnique(AmqpConfiguration::class, $serviceExtensions, AmqpConfiguration::createWithDefaults());
-        $connections = implode(', ', $amqpConfiguration->defaultConnectionReferenceNames ?: [AmqpConnectionReference::DEFAULT]);
+        $connections = implode(', ', AmqpTransactionConnections::referenceNamesFor($amqpConfiguration, $serviceExtensions));
         $entryPoints = array_keys(array_filter([
             'command sent through the command bus' => $amqpConfiguration->transactionOnCommandBus,
             'message an asynchronous endpoint consumes' => $amqpConfiguration->transactionOnAsynchronousEndpoints,

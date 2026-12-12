@@ -3042,6 +3042,23 @@ of a channel; a cron set with `withCron()` and a fixed rate expression set with 
 **How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
 down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
 
+### RabbitMQ transactions run on the connections the application's channels name
+
+**Before:** unless `AmqpConfiguration::withDefaultConnectionReferenceNames()` named others, a RabbitMQ transaction
+was opened on `Ecotone\Api\Amqp\AmqpExtConnectionFactory`, whichever connection the channels used. An application
+that registered only another connection (`AmqpBackedMessageChannelBuilder::create('orders', AmqpLibConnectionFactory::class)`)
+failed on its first send with `Reference Ecotone\Api\Amqp\AmqpExtConnectionFactory was not found in definitions`,
+also with transactions switched off.
+
+**Now:** without `withDefaultConnectionReferenceNames()`, the transaction is opened on the connections named by the
+registered `AmqpBackedMessageChannelBuilder` and `AmqpMessagePublisherConfiguration`; when there are none, on the
+connections of the registered `AmqpStreamChannelBuilder`; and only when there are none either, on
+`AmqpExtConnectionFactory`.
+
+**How to adapt:** nothing for an application whose channels use the default connection, and the
+`withDefaultConnectionReferenceNames()` workaround can be removed. An application whose channels name another
+connection and which wants its transactions on a different one keeps naming it with `withDefaultConnectionReferenceNames()`.
+
 ### Symfony and Laravel `defaultConnectionExceptionRetry` is applied as configured
 
 **Before:** both integrations passed `maxAttempts` as the back-off multiplier and `multiplier` as a maximum delay in

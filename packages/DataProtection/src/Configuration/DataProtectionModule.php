@@ -318,7 +318,14 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     ...array_map(static fn (MessageChannelBuilder $channel): string => $channel->getMessageChannelName(), $extensionObject->internalMessageChannels),
                 ];
                 foreach ($extensionObject->internalMessageChannels as $internalChannel) {
-                    if ($internalChannel::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER && $this->dataProtectorConfigs !== []) {
+                    if ($internalChannel::class !== self::SYMFONY_MESSENGER_CHANNEL_BUILDER) {
+                        continue;
+                    }
+                    if ($internalChannel->getMessageChannelName() === $extensionObject->getMessageChannelName()) {
+                        $symfonyMessengerChannels[] = $internalChannel->getMessageChannelName();
+                        continue;
+                    }
+                    if ($this->dataProtectorConfigs !== []) {
                         throw ConfigurationException::create(sprintf(
                             'The dynamic channel `%s` holds the Symfony Messenger channel `%s` as an internal channel, where a message with sensitive fields cannot be refused, and a Symfony Messenger channel stores such a message unencrypted. Register `%s` as a channel of its own in a #[ServiceContext] and name it in the dynamic channel, or give the dynamic channel an internal channel Ecotone serializes, as a DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.',
                             $extensionObject->getMessageChannelName(),
@@ -506,6 +513,10 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             $declaringClass = $declaringClass->getParentClass();
         }
         $reflection = $declaringClass->getProperty($property);
+        $contextClass = new ReflectionClass($class);
+        while (($trait = array_values(array_filter($contextClass->getTraits(), static fn (ReflectionClass $trait): bool => $trait->hasProperty($property)))[0] ?? null) !== null) {
+            $contextClass = $trait;
+        }
         $nativeType = $reflection->getType();
         preg_match(self::PROPERTY_TYPE_HINT_AS_ECOTONE_1_READ_IT, (string) $reflection->getDocComment(), $typeHint);
 
@@ -516,7 +527,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 default => '',
             },
             $typeHint[1] ?? null,
-            TypeResolver::create()->getTypeContext(thisClass: new ReflectionClass($class), analyzedClass: new ReflectionClass($class), declaringClass: $declaringClass),
+            TypeResolver::create()->getTypeContext(thisClass: $contextClass, analyzedClass: $contextClass, declaringClass: $declaringClass),
         )->isScalar();
     }
 
@@ -525,42 +536,46 @@ final class DataProtectionModule extends NoExternalConfigurationModule
      */
     private static function whatAPropertyCanHold(ClassPropertyDefinition $property): array
     {
-        $type = $property->getType()->withoutNull();
-        $heldClasses = $declaredTypes = [];
-        $isCollection = $isCollectionOfCollections = false;
-        $membersHoldingAClass = 0;
-        foreach ($type->isUnionType() ? $type->getUnionTypes() : [$type] as $member) {
-            $elementType = $member;
-            $depth = 0;
-            while ($elementType instanceof GenericType && ($elementType->type->isIterable() || is_a($elementType->type->toString(), Traversable::class, true)) && count($elementType->genericTypes) <= 2) {
-                $elementType = $elementType->genericTypes[array_key_last($elementType->genericTypes)];
-                $depth++;
-            }
-            $declaredByMember = array_map(
-                static fn (Type $element): string => $element->toString(),
-                array_filter(
-                    array_map(static fn (Type $element): Type => $element instanceof GenericType ? $element->type : $element, $elementType->isUnionType() ? $elementType->getUnionTypes() : [$elementType]),
-                    static fn (Type $element): bool => $element->isClassOrInterface(),
-                ),
-            );
-            if ($declaredByMember === []) {
-                continue;
-            }
-            $membersHoldingAClass++;
-            $isCollection = $isCollection || $depth > 0;
-            $isCollectionOfCollections = $isCollectionOfCollections || $depth > 1;
-            $declaredTypes = [...$declaredTypes, ...$declaredByMember];
+        $found = self::classesIn($property->getType()->withoutNull(), 0);
+        if ($found === []) {
+            return [];
         }
-        $declaredTypes = array_values(array_unique($declaredTypes));
+        $elements = array_values(array_filter($found, static fn (array $class): bool => ! $class['isACollectionItself']));
+        $namesOf = static fn (array $classes): array => array_values(array_unique(array_column($classes, 'type')));
+        $onlyClasses = static fn (array $types): array => array_values(array_filter($types, static fn (string $type): bool => Type::create($type)->isClassNotInterface()));
 
-        return $declaredTypes === [] ? [] : [$property->getName() => [
-            'classes' => array_values(array_filter($declaredTypes, static fn (string $declaredType): bool => Type::create($declaredType)->isClassNotInterface())),
-            'declaredTypes' => $declaredTypes,
-            'isCollection' => $isCollection,
-            'isCollectionOfCollections' => $isCollectionOfCollections,
-            'isOneOfSeveralTypes' => $membersHoldingAClass > 1 || count($declaredTypes) > 1,
+        return [$property->getName() => [
+            'classes' => $onlyClasses($namesOf($found)),
+            'elementClasses' => $onlyClasses($namesOf($elements)),
+            'collectionClasses' => $namesOf(array_filter($found, static fn (array $class): bool => $class['isACollectionItself'])),
+            'declaredTypes' => $namesOf($found),
+            'isCollection' => array_filter($elements, static fn (array $class): bool => $class['depth'] > 0) !== [],
+            'isCollectionOfCollections' => array_filter($elements, static fn (array $class): bool => $class['depth'] > 1) !== [],
+            'isOneOfSeveralTypes' => count(array_unique(array_map(static fn (array $class): string => $class['type'] . '@' . $class['depth'], $elements))) > 1,
             'type' => $property->getType()->toString(),
         ]];
+    }
+
+    /**
+     * @return list<array{type: string, depth: int, isACollectionItself: bool}>
+     */
+    private static function classesIn(Type $type, int $depth): array
+    {
+        if ($type->isUnionType()) {
+            return array_merge([], ...array_map(static fn (Type $member): array => self::classesIn($member, $depth), $type->getUnionTypes()));
+        }
+        if (! $type instanceof GenericType) {
+            return $type->isClassOrInterface() ? [['type' => $type->toString(), 'depth' => $depth, 'isACollectionItself' => false]] : [];
+        }
+        $isACollectionClass = $type->type->isClassOrInterface() && is_a($type->type->toString(), Traversable::class, true);
+        if ($type->type->isClassOrInterface() && ! $isACollectionClass) {
+            return self::classesIn($type->type, $depth);
+        }
+
+        return [
+            ...($isACollectionClass ? [['type' => $type->type->toString(), 'depth' => $depth, 'isACollectionItself' => true]] : []),
+            ...(count($type->genericTypes) <= 2 ? self::classesIn($type->genericTypes[array_key_last($type->genericTypes)], $depth + 1) : []),
+        ];
     }
 
     /**
@@ -641,13 +656,29 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $described = $allDescribed[$class];
         $nestedFields = [];
         foreach ($described['held'] as $property => $held) {
-            $protectedHeld = array_values(array_intersect($held['classes'], $protectedClasses));
+            $protectedHeld = array_values(array_intersect($held['elementClasses'], $protectedClasses));
+            $protectedCollections = array_values(array_intersect($held['collectionClasses'], $protectedClasses));
+            if ($protectedHeld === [] && $protectedCollections === []) {
+                continue;
+            }
             if ($protectedHeld === []) {
+                $nestedFields[$property] = ['class' => $protectedCollections[0], 'isCollection' => false];
                 continue;
             }
             $markerAsAWayOut = self::classWithADataSubjectAmong($held['declaredTypes'], $allDescribed) !== null
                 ? 'Type'
                 : sprintf('Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type', $class, $property);
+            if ($protectedCollections !== []) {
+                throw ConfigurationException::create(sprintf(
+                    '%s::$%s is typed %s, and both the collection %s and its elements %s have sensitive fields, which cannot be told apart in the serialized message. %s the property so that only one of the two has sensitive fields.',
+                    $class,
+                    $property,
+                    $held['type'],
+                    $protectedCollections[0],
+                    $protectedHeld[0],
+                    $markerAsAWayOut,
+                ));
+            }
             if ($held['isOneOfSeveralTypes']) {
                 throw ConfigurationException::create(sprintf(
                     '%s::$%s is typed %s, and %s has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. %s the property with a single class.',

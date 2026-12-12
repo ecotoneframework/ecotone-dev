@@ -23,6 +23,7 @@ use Ecotone\Api\Symfony\SymfonyMessengerMessageChannelBuilder;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -121,6 +122,48 @@ final class ProtectedMessagesOnSymfonyMessengerChannelsTest extends TestCase
         $ecotone->getDistributedBus()->convertAndPublishEvent(routingKey: 'invoice.issued', event: new IssueInvoice(invoiceId: 'invoice-1', taxNumber: 'PL5260001246'));
     }
 
+    public function test_a_dynamic_channel_that_only_sends_to_a_symfony_messenger_channel_refuses_a_message_with_sensitive_fields_and_passes_the_others(): void
+    {
+        $transport = new InMemoryTransport();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [IssueInvoice::class],
+            [
+                new class () {
+                    #[Asynchronous('invoices')]
+                    #[CommandHandler('invoice.remind', endpointId: 'remindOfInvoice')]
+                    public function remind(RemindOfInvoice $command): void
+                    {
+                    }
+
+                    #[Asynchronous('invoices')]
+                    #[CommandHandler('invoice.issue', endpointId: 'issueInvoiceByRoutingKey')]
+                    public function issue(array $command): void
+                    {
+                    }
+                },
+                'messenger.transport.invoices' => $transport,
+            ],
+            [
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
+                DynamicMessageChannelBuilder::createWithSendOnlyStrategy(SymfonyMessengerMessageChannelBuilder::create('invoices')),
+            ],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $ecotone->sendCommandWithRouting('invoice.remind', new RemindOfInvoice(invoiceId: 'invoice-1'));
+        $sentBeforeTheRefusal = count($transport->getSent());
+        try {
+            $ecotone->sendCommandWithRouting('invoice.issue', new IssueInvoice(invoiceId: 'invoice-1', taxNumber: 'PL5260001246'));
+            self::fail('The message with sensitive fields was expected to be refused');
+        } catch (Throwable $refused) {
+            self::assertSame($this->refusalWhenSent(), $refused->getMessage());
+        }
+
+        self::assertSame(1, $sentBeforeTheRefusal);
+        self::assertCount(1, $transport->getSent());
+    }
+
     public function test_a_message_with_sensitive_fields_handled_on_a_combined_channel_leading_to_a_symfony_messenger_channel_is_refused_at_bootstrap(): void
     {
         $this->expectExceptionMessage($this->refusalOf(IssueInvoice::class, 'invoices_of_messenger'));
@@ -204,6 +247,13 @@ final class ProtectedMessagesOnSymfonyMessengerChannelsTest extends TestCase
 #[Asynchronous('invoices')]
 interface InvoicingBus extends CommandBus
 {
+}
+
+final class RemindOfInvoice
+{
+    public function __construct(public string $invoiceId)
+    {
+    }
 }
 
 interface InvoiceChange

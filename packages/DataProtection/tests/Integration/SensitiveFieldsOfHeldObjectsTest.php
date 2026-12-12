@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\DataProtection\Integration;
 
+use ArrayIterator;
 use ArrayObject;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -23,6 +24,7 @@ use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
+use IteratorAggregate;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -326,6 +328,45 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         });
     }
 
+    public function test_a_collection_holding_collections_or_nothing_of_a_class_with_sensitive_fields_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(' a collection of collections of ' . Traveller::class . ', whose sensitive fields are encrypted one collection deep only. Mark ' . ShiftTravellers::class . '::$byShift with #[Sensitive] to encrypt it as a whole, or type the property as one collection of ' . Traveller::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function shift(ShiftTravellers $command): void
+            {
+            }
+        });
+    }
+
+    public function test_the_sensitive_fields_of_a_collection_class_documented_with_type_arguments_are_encrypted(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+
+        $ecotone->sendCommand($sent = new InviteGuests(partyId: 'party-1', guests: new Guests(host: 'Anna Nowak', names: ['Ben'])));
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+        $seenWithoutKeys = $this->payloadsSeenWithoutKeysOn($channel);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame(['Ben'], json_decode($seenWithoutKeys[0], true)['guests']['names']);
+        self::assertSame([], preg_grep('/Anna Nowak/', $seenWithoutKeys));
+    }
+
+    public function test_a_collection_class_with_sensitive_fields_whose_elements_have_them_too_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(InviteTravellers::class . '::$guests is typed ' . Guests::class . '<int,' . Traveller::class . '>, and both the collection ' . Guests::class . ' and its elements ' . Traveller::class . ' have sensitive fields, which cannot be told apart in the serialized message. Mark ' . InviteTravellers::class . '::$guests with #[Sensitive] to encrypt it as a whole, or type the property so that only one of the two has sensitive fields.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function invite(InviteTravellers $command): void
+            {
+            }
+        });
+    }
+
     public function test_a_collection_of_collections_written_with_repeated_brackets_is_refused_at_bootstrap(): void
     {
         $this->expectExceptionMessage(' a collection of collections of ' . Traveller::class . ', whose sensitive fields are encrypted one collection deep only. Mark ' . SeatTravellers::class . '::$rows with #[Sensitive] to encrypt it as a whole, or type the property as one collection of ' . Traveller::class . '.');
@@ -457,6 +498,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[CommandHandler('seen.bookTripByRoutingKey', endpointId: 'bookTripByRoutingKey')]
             #[CommandHandler('seen.planStopover', endpointId: 'planStopover')]
             #[CommandHandler('seen.planSeats', endpointId: 'planSeats')]
+            #[CommandHandler('seen.inviteToParty', endpointId: 'inviteToParty')]
             #[CommandHandler('seen.checkBaggage', endpointId: 'checkBaggage')]
             #[CommandHandler('seen.planConvoy', endpointId: 'planConvoy')]
             #[CommandHandler('seen.planRoster', endpointId: 'planRoster')]
@@ -558,6 +600,25 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             public function checkBaggage(CheckBaggage $command): void
             {
                 $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'inviteToParty')]
+            public function inviteToParty(InviteGuests $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Converter]
+            public function inviteGuestsToArray(InviteGuests $command): array
+            {
+                return ['partyId' => $command->partyId, 'guests' => ['host' => $command->guests->host, 'names' => $command->guests->names]];
+            }
+
+            #[Converter]
+            public function inviteGuestsFromArray(array $command): InviteGuests
+            {
+                return new InviteGuests(partyId: $command['partyId'], guests: new Guests(host: $command['guests']['host'], names: $command['guests']['names']));
             }
 
             #[Asynchronous('travel')]
@@ -936,6 +997,48 @@ final class CheckBaggage
      * @param Traveller<int> $owner
      */
     public function __construct(public string $tripId, public Traveller $owner)
+    {
+    }
+}
+
+final class ShiftTravellers
+{
+    public function __construct(
+        public string $tripId,
+        /** @var array<string, Traveller[]|null> */
+        public array $byShift,
+    ) {
+    }
+}
+
+final class Guests implements IteratorAggregate
+{
+    public function __construct(#[Sensitive] public string $host, public array $names)
+    {
+    }
+
+    public function getIterator(): ArrayIterator
+    {
+        return new ArrayIterator($this->names);
+    }
+}
+
+final class InviteGuests
+{
+    /**
+     * @param Guests<int, string> $guests
+     */
+    public function __construct(public string $partyId, public Guests $guests)
+    {
+    }
+}
+
+final class InviteTravellers
+{
+    /**
+     * @param Guests<int, Traveller> $guests
+     */
+    public function __construct(public string $partyId, public Guests $guests)
     {
     }
 }

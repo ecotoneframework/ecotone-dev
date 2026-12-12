@@ -25,6 +25,7 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Test\Ecotone\DataProtection\Integration\AnotherNamespace\WithBillingDetails;
 
 /**
  * licence Apache-2.0
@@ -87,14 +88,14 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
     }
 
     #[DataProvider('textsOfFieldsDocumentedAsAClassOrAString')]
-    public function test_a_text_in_a_field_documented_as_a_class_or_an_enum_or_a_string_is_read_as_ecotone_1_wrote_it(string $encryptedText, string $text): void
+    public function test_a_text_in_a_field_documented_as_a_class_or_an_enum_or_a_string_also_by_a_trait_of_another_namespace_is_read_as_ecotone_1_wrote_it(string $encryptedText, string $text): void
     {
         $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()));
 
-        $this->sendWithoutProtection('payment.locate', ['paymentId' => 'payment-1', 'street' => $encryptedText, 'status' => $encryptedText]);
+        $this->sendWithoutProtection('payment.locate', ['paymentId' => 'payment-1', 'street' => $encryptedText, 'status' => $encryptedText, 'billing' => $encryptedText]);
         $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        self::assertEquals([new LocateCard(paymentId: 'payment-1', street: $text, status: $text)], $payments->handled);
+        self::assertEquals([new LocateCard(paymentId: 'payment-1', street: $text, status: $text, billing: $text)], $payments->handled);
     }
 
     public function test_a_value_encrypted_by_ecotone_1_is_read_with_the_key_named_for_ecotone_1_values_when_that_key_is_not_the_first_one(): void
@@ -272,7 +273,7 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             #[Converter]
             public function locateCardFrom(array $command): LocateCard
             {
-                return new LocateCard(paymentId: $command['paymentId'], street: $command['street'], status: $command['status']);
+                return new LocateCard(paymentId: $command['paymentId'], street: $command['street'], status: $command['status'], billing: $command['billing']);
             }
 
             #[Asynchronous('payments')]
@@ -376,6 +377,8 @@ enum StatusOfCard: string
 
 final class LocateCard
 {
+    use WithBillingDetails;
+
     public function __construct(
         public string $paymentId,
         /** @var StreetOfCard|string */
@@ -384,7 +387,9 @@ final class LocateCard
         /** @var StatusOfCard|string */
         #[Sensitive]
         public mixed $status,
+        mixed $billing,
     ) {
+        $this->billing = $billing;
     }
 }
 

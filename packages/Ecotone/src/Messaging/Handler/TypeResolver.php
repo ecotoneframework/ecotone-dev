@@ -435,12 +435,20 @@ class TypeResolver
         preg_match_all(self::CLASS_PROPERTY_TYPE_HINT_REGEX, (string) $reflectionProperty->getDocComment(), $matchedDocBlockParameterTypes);
         $typeHint = $matchedDocBlockParameterTypes[1][0] ?? $this->getPromotedPropertyDocblockTypeHint($reflectionProperty);
 
-        return $typeHint === null ? null : preg_replace('/\\b(?:non-empty-)?(?:list|array)</', 'array<', $typeHint);
+        if ($typeHint === null) {
+            return null;
+        }
+        $typeHint = preg_replace('/\\b(?:non-empty-)?(?:list|array)</', 'array<', $typeHint);
+        while (preg_match('/([^\\s|<>,\\[\\]]+)\\[\\]\\[\\]/', $typeHint) === 1) {
+            $typeHint = preg_replace('/([^\\s|<>,\\[\\]]+)\\[\\]\\[\\]/', 'array<$1[]>', $typeHint);
+        }
+
+        return $typeHint;
     }
 
     private function getPromotedPropertyDocblockTypeHint(ReflectionProperty $reflectionProperty): ?string
     {
-        if (! $reflectionProperty->isPromoted()) {
+        if (! $reflectionProperty->isPromoted() || ! in_array((string) $reflectionProperty->getType(), ['array', '?array', 'iterable', '?iterable'], true)) {
             return null;
         }
         preg_match_all(self::METHOD_DOC_BLOCK_TYPE_HINT_REGEX, (string) $reflectionProperty->getDeclaringClass()->getConstructor()?->getDocComment(), $matchedDocBlockParameterTypes);

@@ -59,7 +59,7 @@ final class FlowGraphController extends AbstractController
         $traceView = $traceId === '' ? null : $this->traces->load($traceId, $snapshots);
         $flows = $serviceFlows->flows;
         $wholePath = $this->oneOf($request, 'path') === 'whole';
-        $focus = $this->focusOf($flows, $this->oneOf($request, 'focus'), $wholePath);
+        $focus = $this->focusOf(flows: $flows, requested: $this->oneOf($request, 'focus'), wholePath: $wholePath);
         $channelsAsked = $this->asksForChannels($this->oneOf($request, 'channels'), $this->oneOf($request, 'fold'));
         $showChannels = $channelsAsked || ($focus?->node !== null && StitchedFlowGraph::isPlumbing($focus->node));
         $highlight = $traceView === null ? null : TraceHighlight::of(traceId: $traceId, trace: $traceView->trace, flows: $flows, drawnAs: StitchedFlowGraph::drawnAs(flows: $flows, showChannels: $showChannels));

@@ -46,9 +46,9 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
         $diagram = Diagram::fromPage($this->shop()->request('GET', '/flow'));
 
         self::assertSame('event', $this->only($diagram, 'order.placed')['kind']);
-        self::assertTrue($diagram->hasEdge('shop', 'order.place', 'emits', 'shop', 'order.placed'));
-        self::assertTrue($diagram->hasEdge('shop', 'order.placed', '', 'shop', '::notify'));
-        self::assertTrue($diagram->hasEdge('shop', 'order.placed', '', 'shop', '::audit'));
+        self::assertTrue($diagram->hasEdge(fromService: 'shop', fromLabel: 'order.place', label: 'emits', toService: 'shop', toLabel: 'order.placed'));
+        self::assertTrue($diagram->hasEdge(fromService: 'shop', fromLabel: 'order.placed', label: '', toService: 'shop', toLabel: '::notify'));
+        self::assertTrue($diagram->hasEdge(fromService: 'shop', fromLabel: 'order.placed', label: '', toService: 'shop', toLabel: '::audit'));
     }
 
     public function test_a_command_sent_to_another_service_stays_a_node_of_its_own(): void
@@ -61,7 +61,7 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
 
         $sent = array_values(array_filter($diagram->nodes, fn (array $node) => $node['service'] === 'orders' && $node['name'] === 'invoice.create'));
         self::assertSame(['command'], array_column($sent, 'kind'));
-        self::assertTrue($diagram->hasEdge('orders', 'order.place', 'sends', 'orders', 'invoice.create'));
+        self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: 'order.place', label: 'sends', toService: 'orders', toLabel: 'invoice.create'));
     }
 
     public function test_clicking_the_merged_node_follows_its_handler(): void
@@ -125,7 +125,7 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService('shop', $handlers, DistributedServiceMap::initialize())]);
+        $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService(service: 'shop', handler: $handlers, serviceMap: DistributedServiceMap::initialize())]);
 
         return $client;
     }

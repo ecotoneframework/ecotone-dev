@@ -91,7 +91,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                 'concertIdHeader' => $concertId,
                 'orderIdHeader' => $orderId,
                 'outcome' => 'held',
-                'reply' => [
+                'event' => [
                     'orderId' => $orderId,
                     'concertId' => $concertId,
                     'seatId' => $concertId . '/A-1',
@@ -119,9 +119,9 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $replies = $this->eventsReceivedBy($storefront);
-        self::assertSame('held', $replies[0]['outcome']);
-        self::assertSame('2026-10-25T12:10:00+00:00', $replies[0]['reply']['expiresAt']);
+        $events = $this->eventsReceivedBy($storefront);
+        self::assertSame('held', $events[0]['outcome']);
+        self::assertSame('2026-10-25T12:10:00+00:00', $events[0]['event']['expiresAt']);
     }
 
     public function test_a_hold_of_a_seat_another_order_holds_answers_refused_with_the_reason(): void
@@ -145,7 +145,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                 'concertIdHeader' => $concertId,
                 'orderIdHeader' => $secondOrder,
                 'outcome' => 'refused',
-                'reply' => [
+                'event' => [
                     'orderId' => $secondOrder,
                     'concertId' => $concertId,
                     'seatId' => $concertId . '/A-1',
@@ -227,10 +227,10 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
         $received = $this->eventsReceivedBy($storefront)[0];
-        $reply = $received['reply'];
+        $event = $received['event'];
         self::assertSame('refused', $received['outcome']);
-        self::assertSame("Seat {$concertId}/A-1 cannot be held for order {$orderId}, because the concert changed while ticketing held the seat: its prices or status were saved after ticketing read them, so the hold could not be kept as decided. Pick the seat again to hold it at the concert's current prices, while the concert is on sale.", $reply['reason']);
-        self::assertSame('concert_changed', $reply['reasonCode']);
+        self::assertSame("Seat {$concertId}/A-1 cannot be held for order {$orderId}, because the concert changed while ticketing held the seat: its prices or status were saved after ticketing read them, so the hold could not be kept as decided. Pick the seat again to hold it at the concert's current prices, while the concert is on sale.", $event['reason']);
+        self::assertSame('concert_changed', $event['reasonCode']);
 
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId, holdId: 'hold-2');
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
@@ -274,10 +274,10 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
         $received = $this->eventsReceivedBy($storefront)[0];
-        $reply = $received['reply'];
+        $event = $received['event'];
         self::assertSame('refused', $received['outcome']);
-        self::assertSame("Order {$orderId} cannot be confirmed, because the concert changed while ticketing sold its seats: its prices or status were saved after ticketing read them; nothing of the order was sold. Refund payment pay-1; the buyer holds seats again in a new order.", $reply['reason']);
-        self::assertSame('concert_changed', $reply['reasonCode']);
+        self::assertSame("Order {$orderId} cannot be confirmed, because the concert changed while ticketing sold its seats: its prices or status were saved after ticketing read them; nothing of the order was sold. Refund payment pay-1; the buyer holds seats again in a new order.", $event['reason']);
+        self::assertSame('concert_changed', $event['reasonCode']);
         self::assertSame([], $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
     }
 
@@ -313,10 +313,10 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
         $received = $this->eventsReceivedBy($storefront)[0];
-        $reply = $received['reply'];
+        $event = $received['event'];
         self::assertSame('refused', $received['outcome']);
-        self::assertStringContainsString("cannot be held for order {$orderId}, because someone was faster", $reply['reason']);
-        self::assertSame('lost_the_race', $reply['reasonCode']);
+        self::assertStringContainsString("cannot be held for order {$orderId}, because someone was faster", $event['reason']);
+        self::assertSame('lost_the_race', $event['reasonCode']);
     }
 
     public function test_a_hold_whose_seat_changes_on_every_attempt_answers_refused_because_someone_was_faster(): void
@@ -351,11 +351,11 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
         $received = $this->eventsReceivedBy($storefront)[0];
-        $reply = $received['reply'];
+        $event = $received['event'];
         self::assertSame('refused', $received['outcome']);
-        self::assertSame("Seat {$concertId}/A-1 cannot be held for order {$orderId}, because someone was faster: the seat changed each time ticketing tried to hold it. Pick the seat again, or choose another one.", $reply['reason']);
-        self::assertSame('lost_the_race', $reply['reasonCode']);
-        self::assertArrayNotHasKey('expiresAt', $reply);
+        self::assertSame("Seat {$concertId}/A-1 cannot be held for order {$orderId}, because someone was faster: the seat changed each time ticketing tried to hold it. Pick the seat again, or choose another one.", $event['reason']);
+        self::assertSame('lost_the_race', $event['reasonCode']);
+        self::assertArrayNotHasKey('expiresAt', $event);
     }
 
     public function test_a_release_sent_over_the_distributed_bus_frees_the_seat_for_another_order(): void
@@ -429,7 +429,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['holdId' => 'hold-2', 'outcome' => 'held', 'expiresAt' => '2026-10-25T12:15:00+00:00']],
-            array_map(static fn (array $received): array => ['holdId' => $received['reply']['holdId'], 'outcome' => $received['outcome'], 'expiresAt' => $received['reply']['expiresAt']], $this->eventsReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['holdId' => $received['event']['holdId'], 'outcome' => $received['outcome'], 'expiresAt' => $received['event']['expiresAt']], $this->eventsReceivedBy($storefront)),
         );
         self::assertEquals(['orderId' => $orderId, 'expiresAt' => new DateTimeImmutable('2026-10-25 12:15:00')], $ticketing->sendQuery(new FindSeatHold($concertId . '/A-1')));
     }
@@ -441,11 +441,11 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $concertId = $this->concertOnSale($ticketing);
 
         $storefront->getDistributedBus()->sendCommand(
-            'ticketing',
-            'tickets.hold',
-            json_encode(['orderId' => 'order-1', 'concertId' => $concertId, 'seatId' => $concertId . '/A-1', 'customerId' => 'customer-1']),
-            MediaType::APPLICATION_JSON,
-            metadata: ['concertId' => $concertId],
+            targetServiceName: 'ticketing',
+            routingKey: 'tickets.hold',
+            command: json_encode(['orderId' => 'order-1', 'concertId' => $concertId, 'seatId' => $concertId . '/A-1', 'customerId' => 'customer-1']),
+            sourceMediaType: MediaType::APPLICATION_JSON,
+            metadata: ['concertId' => $concertId]
         );
 
         $this->expectExceptionMessage('ticketing received tickets.hold without holdId: the payload carries orderId, concertId, seatId, customerId. Send tickets.hold as a JSON object of orderId, concertId, seatId, customerId, holdId, each a non-empty string.');
@@ -475,7 +475,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                 'concertIdHeader' => $concertId,
                 'orderIdHeader' => $orderId,
                 'outcome' => 'sold',
-                'reply' => [
+                'event' => [
                     'orderId' => $orderId,
                     'concertId' => $concertId,
                     'customerId' => $customerId,
@@ -529,7 +529,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                 ['refused', 'seat_held'],
                 ['refused', 'sold_with_another_payment'],
             ],
-            array_map(static fn (array $received): array => [$received['outcome'], $received['reply']['reasonCode']], $this->eventsReceivedBy($storefront)),
+            array_map(static fn (array $received): array => [$received['outcome'], $received['event']['reasonCode']], $this->eventsReceivedBy($storefront)),
         );
     }
 
@@ -553,7 +553,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                 'concertIdHeader' => $concertId,
                 'orderIdHeader' => $orderId,
                 'outcome' => 'refused',
-                'reply' => [
+                'event' => [
                     'orderId' => $orderId,
                     'concertId' => $concertId,
                     'customerId' => $customerId,
@@ -585,7 +585,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'sold', 'reason' => null, 'reasonCode' => null]],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['event']['reason'] ?? null, 'reasonCode' => $received['event']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertSame([], $ticketing->popRecordedEventsOfType(SeatsSoldToOrder::class));
         self::assertCount(1, $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
@@ -608,10 +608,10 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
         $received = $this->eventsReceivedBy($storefront)[0];
-        $reply = $received['reply'];
+        $event = $received['event'];
         self::assertSame('refused', $received['outcome']);
-        self::assertSame("Order {$orderId} cannot buy seat {$concertId}/A-1 with payment pay-2, because it is already sold to this order with payment pay-1. Refund payment pay-2; the seat stays sold with payment pay-1.", $reply['reason']);
-        self::assertSame('sold_with_another_payment', $reply['reasonCode']);
+        self::assertSame("Order {$orderId} cannot buy seat {$concertId}/A-1 with payment pay-2, because it is already sold to this order with payment pay-1. Refund payment pay-2; the seat stays sold with payment pay-1.", $event['reason']);
+        self::assertSame('sold_with_another_payment', $event['reasonCode']);
         self::assertCount(1, $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
     }
 
@@ -659,7 +659,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'refused', 'reason' => "Order {$orderId} cannot be confirmed, because someone was faster: its seats changed while ticketing sold them; nothing of the order was sold. Refund payment pay-1; the buyer holds seats again in a new order.", 'reasonCode' => 'lost_the_race']],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['event']['reason'] ?? null, 'reasonCode' => $received['event']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertSame(
             [$interferer->reholdingOrder],
@@ -702,7 +702,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'sold', 'reason' => null, 'reasonCode' => null], ['outcome' => 'sold', 'reason' => null, 'reasonCode' => null]],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['event']['reason'] ?? null, 'reasonCode' => $received['event']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertCount(1, $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
     }
@@ -742,7 +742,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'sold', 'reason' => null, 'reasonCode' => null], ['outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat {$concertId}/A-1 with payment pay-1, because it is already sold to this order with payment pay-2. Refund payment pay-1; the seat stays sold with payment pay-2.", 'reasonCode' => 'sold_with_another_payment']],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['event']['reason'] ?? null, 'reasonCode' => $received['event']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertCount(1, $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
     }
@@ -752,7 +752,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $storefront = $this->storefront();
         $ticketing = $this->ticketing();
 
-        $storefront->getDistributedBus()->sendCommand('ticketing', 'tickets.hold', json_encode(['orderId' => 'order-1', 'seatId' => 'seat-1']), MediaType::APPLICATION_JSON);
+        $storefront->getDistributedBus()->sendCommand(targetServiceName: 'ticketing', routingKey: 'tickets.hold', command: json_encode(['orderId' => 'order-1', 'seatId' => 'seat-1']), sourceMediaType: MediaType::APPLICATION_JSON);
 
         $this->expectExceptionMessage('ticketing received tickets.hold without concertId, customerId, holdId: the payload carries orderId, seatId. Send tickets.hold as a JSON object of orderId, concertId, seatId, customerId, holdId, each a non-empty string.');
 
@@ -825,28 +825,28 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
             #[EventHandler('tickets.held')]
             public function held(array $event, #[Headers] array $headers): void
             {
-                $this->received[] = ['routingKey' => 'tickets.held', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'held', 'reply' => $event];
+                $this->received[] = ['routingKey' => 'tickets.held', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'held', 'event' => $event];
             }
 
             #[Distributed]
             #[EventHandler('tickets.hold_refused')]
             public function holdRefused(array $event, #[Headers] array $headers): void
             {
-                $this->received[] = ['routingKey' => 'tickets.hold_refused', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'refused', 'reply' => $event];
+                $this->received[] = ['routingKey' => 'tickets.hold_refused', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'refused', 'event' => $event];
             }
 
             #[Distributed]
             #[EventHandler('tickets.confirmed')]
             public function confirmed(array $event, #[Headers] array $headers): void
             {
-                $this->received[] = ['routingKey' => 'tickets.confirmed', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'sold', 'reply' => $event];
+                $this->received[] = ['routingKey' => 'tickets.confirmed', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'sold', 'event' => $event];
             }
 
             #[Distributed]
             #[EventHandler('tickets.confirmation_refused')]
             public function confirmationRefused(array $event, #[Headers] array $headers): void
             {
-                $this->received[] = ['routingKey' => 'tickets.confirmation_refused', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'refused', 'reply' => $event];
+                $this->received[] = ['routingKey' => 'tickets.confirmation_refused', 'concertIdHeader' => $headers['concertId'] ?? null, 'orderIdHeader' => $headers['orderId'] ?? null, 'outcome' => 'refused', 'event' => $event];
             }
         };
 
@@ -905,33 +905,33 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
     private function sendHold(FlowTestSupport $storefront, string $orderId, string $concertId, string $seatId, string $customerId, string $holdId = 'hold-1'): void
     {
         $storefront->getDistributedBus()->sendCommand(
-            'ticketing',
-            'tickets.hold',
-            json_encode(['orderId' => $orderId, 'concertId' => $concertId, 'seatId' => $seatId, 'customerId' => $customerId, 'holdId' => $holdId]),
-            MediaType::APPLICATION_JSON,
-            metadata: ['concertId' => $concertId],
+            targetServiceName: 'ticketing',
+            routingKey: 'tickets.hold',
+            command: json_encode(['orderId' => $orderId, 'concertId' => $concertId, 'seatId' => $seatId, 'customerId' => $customerId, 'holdId' => $holdId]),
+            sourceMediaType: MediaType::APPLICATION_JSON,
+            metadata: ['concertId' => $concertId]
         );
     }
 
     private function sendRelease(FlowTestSupport $storefront, string $orderId, string $concertId, string $seatId, string $customerId, string $holdId): void
     {
         $storefront->getDistributedBus()->sendCommand(
-            'ticketing',
-            'tickets.release',
-            json_encode(['orderId' => $orderId, 'concertId' => $concertId, 'seatId' => $seatId, 'customerId' => $customerId, 'holdId' => $holdId]),
-            MediaType::APPLICATION_JSON,
-            metadata: ['concertId' => $concertId],
+            targetServiceName: 'ticketing',
+            routingKey: 'tickets.release',
+            command: json_encode(['orderId' => $orderId, 'concertId' => $concertId, 'seatId' => $seatId, 'customerId' => $customerId, 'holdId' => $holdId]),
+            sourceMediaType: MediaType::APPLICATION_JSON,
+            metadata: ['concertId' => $concertId]
         );
     }
 
     private function sendConfirm(FlowTestSupport $storefront, string $orderId, string $concertId, string $customerId, array $seatIds, string $paymentReference = 'pay-1'): void
     {
         $storefront->getDistributedBus()->sendCommand(
-            'ticketing',
-            'tickets.confirm',
-            json_encode(['orderId' => $orderId, 'concertId' => $concertId, 'customerId' => $customerId, 'seatIds' => $seatIds, 'paymentReference' => $paymentReference]),
-            MediaType::APPLICATION_JSON,
-            metadata: ['concertId' => $concertId],
+            targetServiceName: 'ticketing',
+            routingKey: 'tickets.confirm',
+            command: json_encode(['orderId' => $orderId, 'concertId' => $concertId, 'customerId' => $customerId, 'seatIds' => $seatIds, 'paymentReference' => $paymentReference]),
+            sourceMediaType: MediaType::APPLICATION_JSON,
+            metadata: ['concertId' => $concertId]
         );
     }
 }

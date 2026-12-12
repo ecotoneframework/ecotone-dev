@@ -94,7 +94,7 @@ final class FlowGraphCarriedSettingsTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService('shipping', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('shipping_work')])]);
+        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService(service: 'shipping', handler: $handlers, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('shipping_work')])]);
 
         return $client;
     }

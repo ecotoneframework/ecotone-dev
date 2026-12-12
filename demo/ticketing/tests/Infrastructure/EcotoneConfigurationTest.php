@@ -65,7 +65,7 @@ final class EcotoneConfigurationTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $storefrontService->getDistributedBus()->sendCommand('ticketing', 'demo.ping', 'storefront', metadata: ['demo_ping_id' => 'ping-1']);
+        $storefrontService->getDistributedBus()->sendCommand(targetServiceName: 'ticketing', routingKey: 'demo.ping', command: 'storefront', metadata: ['demo_ping_id' => 'ping-1']);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
         $storefrontService->run('storefront', ExecutionPollingMetadata::createWithTestingSetup());
 

@@ -375,7 +375,7 @@ final class MessageFlowDiscovery
         foreach (ExtensionObjectResolver::resolve(DistributedServiceMap::class, $extensionObjects) as $serviceMap) {
             foreach ($serviceMap->eventSubscriptions as $channelName => $subscription) {
                 if ($this->subscribesToAnyOf($subscription['keys'])) {
-                    $this->edges[] = new FlowEdge($this->channelNode($channelName)->id, $this->distributedBusNode($serviceMap->getReferenceName())->id, FlowEdgeKind::INPUT);
+                    $this->edges[] = new FlowEdge(from: $this->channelNode($channelName)->id, to: $this->distributedBusNode($serviceMap->getReferenceName())->id, kind: FlowEdgeKind::INPUT);
                 }
             }
         }

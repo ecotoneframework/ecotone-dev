@@ -22,7 +22,7 @@ final class DemoPing
     public function ping(ConsoleWriter $writer, #[Reference] DistributedBus $distributedBus, #[Reference] PongLog $pongLog, #[ConsoleParameterOption] int $waitSeconds = 5): void
     {
         $pingId = Uuid::v7()->toRfc4122();
-        $distributedBus->sendCommand('ticketing', 'demo.ping', 'storefront', metadata: [self::PING_ID_HEADER => $pingId]);
+        $distributedBus->sendCommand(targetServiceName: 'ticketing', routingKey: 'demo.ping', command: 'storefront', metadata: [self::PING_ID_HEADER => $pingId]);
         $writer->info(sprintf('Sent demo.ping %s to ticketing, waiting up to %d seconds for the reply.', $pingId, $waitSeconds));
 
         $deadline = microtime(true) + $waitSeconds;

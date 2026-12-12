@@ -54,7 +54,7 @@ final class TicketingEventsTest extends StorefrontFlowTestCase
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingService->holdAnswers[] = $this->holdReply($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: 'seat_held', expiresAt: null);
+        $this->ticketingService->holdAnswers[] = $this->holdAnswer($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: 'seat_held', expiresAt: null);
 
         $this->ticketingAnswers();
 
@@ -68,7 +68,7 @@ final class TicketingEventsTest extends StorefrontFlowTestCase
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingService->holdAnswers[] = $this->holdReply($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: null, expiresAt: null);
+        $this->ticketingService->holdAnswers[] = $this->holdAnswer($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: null, expiresAt: null);
         $this->ticketingReceives();
 
         $this->expectExceptionMessage(sprintf('tickets.hold_refused for seat %s/A-12 of order %s carries no reasonCode, so the storefront cannot tell why ticketing refused the seat. Publish the reasonCode of the refusal next to its reason, one of the codes the service contract in demo/README.md lists, and replay this message from the dead letters in Ecotone Pulse or with php artisan ecotone:deadletter:replay <messageId>.', self::CONCERT_ID, $orderId));
@@ -360,7 +360,7 @@ final class TicketingEventsTest extends StorefrontFlowTestCase
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->seatIsHeld($orderId, self::CONCERT_ID . '/A-12');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-11', holdId: 'hold-1'));
-        $this->ticketingService->holdAnswers[] = [...$this->holdReply($orderId, outcome: 'refused', reason: 'someone was faster: seat A-11', reasonCode: 'seat_held', expiresAt: null), 'seatId' => self::CONCERT_ID . '/A-11'];
+        $this->ticketingService->holdAnswers[] = [...$this->holdAnswer($orderId, outcome: 'refused', reason: 'someone was faster: seat A-11', reasonCode: 'seat_held', expiresAt: null), 'seatId' => self::CONCERT_ID . '/A-11'];
         $this->ticketingReceives();
         $this->storefront->getCommandBus()->send(new BeginPayment(orderId: $orderId, confirmationEmailBounces: false));
 
@@ -430,7 +430,7 @@ final class TicketingEventsTest extends StorefrontFlowTestCase
         return $orderId;
     }
 
-    private function holdReply(string $orderId, string $outcome, ?string $reason, ?string $reasonCode, ?string $expiresAt): array
+    private function holdAnswer(string $orderId, string $outcome, ?string $reason, ?string $reasonCode, ?string $expiresAt): array
     {
         return [
             'orderId' => $orderId,

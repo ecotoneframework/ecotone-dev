@@ -12,7 +12,7 @@
 </form>
 {% if scope.narrowed %}
     <p class="muted" data-scope-note>
-        {% if following|default(false) %}Following a node of {{ scope.selected }}: its path is drawn across every service it crosses, the other services greyed.{% elseif alone|default(false) %}Showing {{ scope.selected }} alone{% if scope.neighbours %}. A message of another service is drawn as a Distributed Command or Distributed Event that links to the service it comes from or goes to: {{ scope.neighbours|join(', ') }}{% else %}, which talks to no other service{% endif %}.{% else %}Showing {{ scope.selected }}{% if scope.neighbours %} and the services it talks to directly, greyed: {{ scope.neighbours|join(', ') }}{% else %}, which talks to no other service{% endif %}.{% endif %}
+        {% if following|default(false) %}The path you follow is drawn across every service it crosses; the services other than {{ scope.selected }} are greyed.{% elseif alone|default(false) %}Showing {{ scope.selected }} alone{% if scope.neighbours %}. A message of another service is drawn as a Distributed Command or Distributed Event that links to the service it comes from or goes to: {{ scope.neighbours|join(', ') }}{% else %}, which talks to no other service{% endif %}.{% else %}Showing {{ scope.selected }}{% if scope.neighbours %} and the services it talks to directly, greyed: {{ scope.neighbours|join(', ') }}{% else %}, which talks to no other service{% endif %}.{% endif %}
         <a href="{{ path(app.request.attributes.get('_route'), carry|default({})) }}" data-show-all-services>Show all services</a>
     </p>
 {% endif %}

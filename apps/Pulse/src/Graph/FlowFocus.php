@@ -62,7 +62,7 @@ final readonly class FlowFocus
         $graph = $byName[$service]->graph;
         $class = str_starts_with($nodeId, self::CLASS_PREFIX) ? substr($nodeId, strlen(self::CLASS_PREFIX)) : null;
         if ($class === null && ! $graph->hasNode($nodeId)) {
-            throw UnknownFlowFocus::ofNode($service . ':' . $nodeId, $service, $nodeId);
+            throw UnknownFlowFocus::ofNode(requested: $service . ':' . $nodeId, service: $service, nodeId: $nodeId);
         }
         $node = $class === null ? $graph->node($nodeId) : null;
         if ($node !== null && in_array($node->kind, self::OWNERS, true) && is_string($node->attributes['class'] ?? null)) {
@@ -70,7 +70,7 @@ final readonly class FlowFocus
         }
         $seeds = $class === null ? [$nodeId] : array_values(array_map(static fn (FlowNode $member): string => $member->id, array_filter($graph->nodes(), static fn (FlowNode $member): bool => ($member->attributes['class'] ?? null) === $class && ($member->kind->isHandler() || in_array($member->kind, self::OWNERS, true)))));
         if ($seeds === []) {
-            throw UnknownFlowFocus::ofNode($service . ':' . $nodeId, $service, $nodeId);
+            throw UnknownFlowFocus::ofNode(requested: $service . ':' . $nodeId, service: $service, nodeId: $nodeId);
         }
         $links = DistributedLinks::between($flows);
         $members = [$service => array_fill_keys($seeds, true)];
@@ -78,7 +78,7 @@ final readonly class FlowFocus
         foreach ($seeds as $seed) {
             $isHub = in_array($graph->node($seed)->kind, [FlowNodeKind::CHANNEL, FlowNodeKind::DISTRIBUTED_BUS], true);
             foreach ([false, true] as $down) {
-                foreach (self::walk($byName, $links, $service, $seed, downstream: $down, oneStep: $isHub, hops: $hops) as $step) {
+                foreach (self::walk(flows: $byName, links: $links, service: $service, nodeId: $seed, downstream: $down, oneStep: $isHub, hops: $hops) as $step) {
                     if ($step['service'] === $service && in_array($step['node']->id, $seeds, true)) {
                         continue;
                     }

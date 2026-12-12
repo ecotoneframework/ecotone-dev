@@ -51,7 +51,7 @@ final class FlowGraphChannelsTest extends ReleasingWebTestCase
     {
         $diagram = Diagram::fromPage($this->warehouse()->request('GET', '/flow'));
 
-        $edge = $diagram->edgeBetween('warehouse', 'parcel.packed', 'warehouse', '::notify');
+        $edge = $diagram->edgeBetween(fromService: 'warehouse', fromLabel: 'parcel.packed', toService: 'warehouse', toLabel: '::notify');
         self::assertSame(['async', Diagram::THICK, 'packing'], [$edge['label'], $edge['arrow'], $edge['via']]);
     }
 
@@ -59,7 +59,7 @@ final class FlowGraphChannelsTest extends ReleasingWebTestCase
     {
         $diagram = Diagram::fromPage($this->warehouse()->request('GET', '/flow'));
 
-        $edge = $diagram->edgeBetween('warehouse', 'parcel.pack', 'warehouse', '::label');
+        $edge = $diagram->edgeBetween(fromService: 'warehouse', fromLabel: 'parcel.pack', toService: 'warehouse', toLabel: '::label');
         self::assertSame(['', Diagram::SOLID, 'parcel.label'], [$edge['label'], $edge['arrow'], $edge['via']]);
     }
 
@@ -141,7 +141,7 @@ final class FlowGraphChannelsTest extends ReleasingWebTestCase
             }
         };
         $this->pulseHavingHeardFrom($client, [
-            'warehouse' => $this->distributedService('warehouse', $handlers, DistributedServiceMap::initialize()->withCommandMapping('billing', $this->serviceChannels['billing']), [SimpleMessageChannelBuilder::createQueueChannel('packing')]),
+            'warehouse' => $this->distributedService(service: 'warehouse', handler: $handlers, serviceMap: DistributedServiceMap::initialize()->withCommandMapping('billing', $this->serviceChannels['billing']), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('packing')]),
             'billing' => $this->serviceHandlingCommandX('billing'),
         ]);
 

@@ -17,6 +17,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
@@ -61,7 +62,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
     {
         $diagram = Diagram::fromPage($this->ticketing()->request('GET', '/flow'));
 
-        self::assertTrue($diagram->hasEdge('ticketing', 'sales.closed', '', 'ticketing', 'BoxedConcert::whenSalesClosed'));
+        self::assertTrue($diagram->hasEdge(fromService: 'ticketing', fromLabel: 'sales.closed', label: '', toService: 'ticketing', toLabel: 'BoxedConcert::whenSalesClosed'));
     }
 
     public function test_the_box_of_a_projection_names_the_channel_it_runs_on(): void
@@ -80,7 +81,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('seat_map_backfill')], [$projection])]);
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: $handlers, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('seat_map_backfill')], otherHandlers: [$projection])]);
 
         $boxes = Diagram::fromPage($client->request('GET', '/flow'))->boxes;
 
@@ -91,13 +92,34 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
     {
         $this->configurePulseWithServices('ticketing');
         $client = $this->pulseWebClient();
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', new BoxedBasket(), DistributedServiceMap::initialize())]);
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: new BoxedBasket(), serviceMap: DistributedServiceMap::initialize())]);
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow'));
 
         $owner = array_values(array_filter($diagram->nodes, fn (array $node) => $node['kind'] === 'aggregate'));
         self::assertSame([['BoxedBasket', 'BoxedBasket']], array_map(fn (array $node) => [$node['name'], $node['box']], $owner));
-        self::assertTrue($diagram->hasEdge('ticketing', 'BoxedBasket', 'applies', 'ticketing', 'BoxedBasketStopped'));
+        self::assertTrue($diagram->hasEdge(fromService: 'ticketing', fromLabel: 'BoxedBasket', label: 'applies', toService: 'ticketing', toLabel: 'BoxedBasketStopped'));
+    }
+
+    public function test_an_event_the_aggregate_applies_keeps_its_arrow_when_only_another_class_is_seen_publishing_it(): void
+    {
+        $this->configurePulseWithServices('ticketing');
+        $client = $this->pulseWebClient();
+        $importer = new class () {
+            #[CommandHandler('basket.import', endpointId: 'basket.import.handler')]
+            public function import(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publish(new BoxedBasketStopped());
+            }
+        };
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: new BoxedBasket(), serviceMap: DistributedServiceMap::initialize(), extensionObjects: [], otherHandlers: [$importer])]);
+
+        $whole = Diagram::fromPage($client->request('GET', '/flow'));
+        $followed = Diagram::fromPage($client->request('GET', (string) array_values(array_filter($whole->boxes, fn (array $box) => $box['title'] === 'BoxedBasket'))[0]['href']));
+
+        self::assertTrue($whole->hasEdge(fromService: 'ticketing', fromLabel: '::import', label: 'emits', toService: 'ticketing', toLabel: 'BoxedBasketStopped'));
+        self::assertTrue($whole->hasEdge(fromService: 'ticketing', fromLabel: 'BoxedBasket', label: 'applies', toService: 'ticketing', toLabel: 'BoxedBasketStopped'));
+        self::assertTrue($followed->hasEdge(fromService: 'ticketing', fromLabel: 'BoxedBasket', label: 'applies', toService: 'ticketing', toLabel: 'BoxedBasketStopped'));
     }
 
     public function test_the_channel_of_a_projection_is_connected_to_its_box_when_channels_are_shown(): void
@@ -116,11 +138,11 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('seat_map_backfill')], [$projection])]);
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: $handlers, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('seat_map_backfill')], otherHandlers: [$projection])]);
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow?channels=show'));
 
-        self::assertNotNull($diagram->edgeBetween('ticketing', 'Channel seat_map_backfill', 'ticketing', 'seat_map'));
+        self::assertNotNull($diagram->edgeBetween(fromService: 'ticketing', fromLabel: 'Channel seat_map_backfill', toService: 'ticketing', toLabel: 'seat_map'));
         self::assertSame('seat_map', array_values(array_filter($diagram->nodes, fn (array $node) => $node['kind'] === 'projection'))[0]['box']);
         self::assertSame([], array_values(array_filter($diagram->edges, fn (array $edge) => $edge['label'] === 'projects into')));
     }
@@ -129,7 +151,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
     {
         $this->configurePulseWithServices('ticketing');
         $client = $this->pulseWebClient();
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', new BoxedRefund(), DistributedServiceMap::initialize())]);
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: new BoxedRefund(), serviceMap: DistributedServiceMap::initialize())]);
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow'));
 
@@ -203,7 +225,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $boxOffice, DistributedServiceMap::initialize(), [], [$usher, new BoxedConcert()])]);
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: $boxOffice, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [], otherHandlers: [$usher, new BoxedConcert()])]);
 
         return $client;
     }

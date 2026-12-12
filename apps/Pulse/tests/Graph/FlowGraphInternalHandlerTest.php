@@ -62,7 +62,7 @@ final class FlowGraphInternalHandlerTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['warehouse' => $this->distributedService('warehouse', $handlers, DistributedServiceMap::initialize())]);
+        $this->pulseHavingHeardFrom($client, ['warehouse' => $this->distributedService(service: 'warehouse', handler: $handlers, serviceMap: DistributedServiceMap::initialize())]);
 
         return $client;
     }

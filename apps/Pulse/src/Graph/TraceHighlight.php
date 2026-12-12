@@ -66,7 +66,7 @@ final readonly class TraceHighlight
                 $endpointIsKnown = array_filter($flow->graph->nodes(), fn (FlowNode $node) => self::endpointMatches($row, $node)) !== [];
                 foreach ($flow->graph->nodes() as $node) {
                     $drawn = array_key_exists($node->id, $drawnAs[$flow->name] ?? []) ? $drawnAs[$flow->name][$node->id] : $node->id;
-                    if ($drawn !== null && self::spanPassesThrough($row, $node, $endpointIsKnown)) {
+                    if ($drawn !== null && self::spanPassesThrough(row: $row, node: $node, endpointIsKnown: $endpointIsKnown)) {
                         $states[$flow->name][$drawn] = self::stronger($states[$flow->name][$drawn] ?? null, $state);
                         $durations[$flow->name][$drawn] = max($durations[$flow->name][$drawn] ?? 0, $row['durationMicro']);
                         $matched[$rowIndex][$flow->name . '|' . $drawn] = [$flow->name, $drawn];

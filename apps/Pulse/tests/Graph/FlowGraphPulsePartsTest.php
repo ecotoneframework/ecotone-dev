@@ -20,12 +20,12 @@ final class FlowGraphPulsePartsTest extends ReleasingWebTestCase
     public function test_the_bus_and_the_channel_a_service_answers_pulse_through_are_not_drawn_for_a_service_that_still_reports_them(): void
     {
         $client = $this->ordersReporting(
-            [['referenceName' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => [], 'asynchronousChannel' => null]],
-            [
+            serviceMaps: [['referenceName' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => [], 'asynchronousChannel' => null]],
+            pulseNodes: [
                 ['id' => 'channel:monitoring_replies', 'kind' => 'channel', 'label' => 'monitoring_replies', 'attributes' => ['name' => 'monitoring_replies', 'pollable' => true]],
                 ['id' => 'distributed:ecotone.pulse.distributed_bus', 'kind' => 'distributedBus', 'label' => 'Distributed Bus: ecotone.pulse.distributed_bus', 'attributes' => ['reference' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => []]],
             ],
-            [['from' => 'distributed:ecotone.pulse.distributed_bus', 'to' => 'channel:monitoring_replies', 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'ecotone_pulse']]],
+            pulseEdges: [['from' => 'distributed:ecotone.pulse.distributed_bus', 'to' => 'channel:monitoring_replies', 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'ecotone_pulse']]]
         );
 
         self::assertSame(['CommandHandler order.place Orders::place'], $this->labelsOf($client->request('GET', '/flow')));
@@ -34,16 +34,16 @@ final class FlowGraphPulsePartsTest extends ReleasingWebTestCase
     public function test_a_bus_of_the_application_stays_drawn_without_its_way_to_pulse(): void
     {
         $client = $this->ordersReporting(
-            [['referenceName' => 'Ecotone\Api\Gateway\DistributedBus', 'commandMapping' => ['billing' => 'billing_channel', 'ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => [], 'asynchronousChannel' => null]],
-            [
+            serviceMaps: [['referenceName' => 'Ecotone\Api\Gateway\DistributedBus', 'commandMapping' => ['billing' => 'billing_channel', 'ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => [], 'asynchronousChannel' => null]],
+            pulseNodes: [
                 ['id' => 'channel:monitoring_replies', 'kind' => 'channel', 'label' => 'monitoring_replies', 'attributes' => ['name' => 'monitoring_replies', 'pollable' => true]],
                 ['id' => 'channel:billing_channel', 'kind' => 'channel', 'label' => 'billing_channel', 'attributes' => ['name' => 'billing_channel', 'pollable' => true]],
                 ['id' => 'distributed:Ecotone\Api\Gateway\DistributedBus', 'kind' => 'distributedBus', 'label' => 'Distributed Bus', 'attributes' => ['reference' => 'Ecotone\Api\Gateway\DistributedBus', 'commandMapping' => ['billing' => 'billing_channel', 'ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => []]],
             ],
-            [
+            pulseEdges: [
                 ['from' => 'distributed:Ecotone\Api\Gateway\DistributedBus', 'to' => 'channel:monitoring_replies', 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'ecotone_pulse']],
                 ['from' => 'distributed:Ecotone\Api\Gateway\DistributedBus', 'to' => 'channel:billing_channel', 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'billing']],
-            ],
+            ]
         );
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow?channels=show'));
@@ -55,12 +55,12 @@ final class FlowGraphPulsePartsTest extends ReleasingWebTestCase
     public function test_searching_for_the_channel_a_service_answers_pulse_through_finds_nothing(): void
     {
         $client = $this->ordersReporting(
-            [['referenceName' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => [], 'asynchronousChannel' => null]],
-            [
+            serviceMaps: [['referenceName' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => [], 'asynchronousChannel' => null]],
+            pulseNodes: [
                 ['id' => 'channel:monitoring_replies', 'kind' => 'channel', 'label' => 'monitoring_replies', 'attributes' => ['name' => 'monitoring_replies', 'pollable' => true]],
                 ['id' => 'distributed:ecotone.pulse.distributed_bus', 'kind' => 'distributedBus', 'label' => 'Distributed Bus: ecotone.pulse.distributed_bus', 'attributes' => ['reference' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => []]],
             ],
-            [['from' => 'distributed:ecotone.pulse.distributed_bus', 'to' => 'channel:monitoring_replies', 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'ecotone_pulse']]],
+            pulseEdges: [['from' => 'distributed:ecotone.pulse.distributed_bus', 'to' => 'channel:monitoring_replies', 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'ecotone_pulse']]]
         );
 
         foreach (['monitoring_replies', 'ecotone.pulse', 'Distributed Bus'] as $query) {

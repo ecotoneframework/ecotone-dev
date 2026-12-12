@@ -24,17 +24,17 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
     {
         $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
 
-        $received = $this->only($diagram, 'billing', 'invoice.create');
+        $received = $this->only(diagram: $diagram, service: 'billing', name: 'invoice.create');
         self::assertSame('distributedCommand', $received['kind']);
         self::assertSame([['from orders', '/flow?service=orders']], $received['peers']);
-        self::assertTrue($diagram->hasEdge('billing', 'invoice.create', '', 'billing', '::create'));
+        self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: 'invoice.create', label: '', toService: 'billing', toLabel: '::create'));
     }
 
     public function test_an_event_arriving_from_another_service_is_a_distributed_event_node_linking_to_the_service_it_comes_from(): void
     {
         $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
 
-        $received = $this->only($diagram, 'orders', 'invoice.created');
+        $received = $this->only(diagram: $diagram, service: 'orders', name: 'invoice.created');
         self::assertSame('distributedEvent', $received['kind']);
         self::assertSame([['from billing', '/flow?service=billing']], $received['peers']);
     }
@@ -43,8 +43,8 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
     {
         $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
 
-        self::assertSame([['to billing', '/flow?service=billing']], $this->only($diagram, 'orders', 'invoice.create')['peers']);
-        self::assertSame([['to orders', '/flow?service=orders']], $this->only($diagram, 'billing', 'invoice.created')['peers']);
+        self::assertSame([['to billing', '/flow?service=billing']], $this->only(diagram: $diagram, service: 'orders', name: 'invoice.create')['peers']);
+        self::assertSame([['to orders', '/flow?service=orders']], $this->only(diagram: $diagram, service: 'billing', name: 'invoice.created')['peers']);
     }
 
     public function test_the_view_of_one_service_draws_that_service_alone_with_the_messages_of_other_services_as_distributed_nodes(): void
@@ -54,7 +54,7 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         $diagram = Diagram::fromPage($page);
         self::assertSame(['billing'], $diagram->services);
         self::assertSame([], array_values(array_filter(array_column($diagram->nodes, 'kind'), fn (string $kind) => $kind === 'service')));
-        self::assertSame([['from orders', '/flow?service=orders']], $this->only($diagram, 'billing', 'invoice.create')['peers']);
+        self::assertSame([['from orders', '/flow?service=orders']], $this->only(diagram: $diagram, service: 'billing', name: 'invoice.create')['peers']);
         self::assertSame('Showing billing alone. A message of another service is drawn as a Distributed Command or Distributed Event that links to the service it comes from or goes to: orders. Show all services', trim((string) preg_replace('/\s+/', ' ', $page->filter('[data-scope-note]')->text())));
     }
 
@@ -66,12 +66,12 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow'));
 
-        $received = $this->only($diagram, 'billing', 'billing.ping');
+        $received = $this->only(diagram: $diagram, service: 'billing', name: 'billing.ping');
         self::assertSame('distributedMessage', $received['kind']);
         self::assertSame([['from orders', '/flow?service=orders']], $received['peers']);
-        self::assertTrue($diagram->hasEdge('orders', 'order.ping', 'distributed message', 'billing', 'billing.ping', Diagram::THICK));
-        self::assertTrue($diagram->hasEdge('billing', 'billing.ping', '', 'billing', '::ping'));
-        self::assertTrue($diagram->hasEdge('billing', '::ping', 'reply', 'orders', 'order.ping', Diagram::DASHED));
+        self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: 'order.ping', label: 'distributed message', toService: 'billing', toLabel: 'billing.ping', arrow: Diagram::THICK));
+        self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: 'billing.ping', label: '', toService: 'billing', toLabel: '::ping'));
+        self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: '::ping', label: 'reply', toService: 'orders', toLabel: 'order.ping', arrow: Diagram::DASHED));
     }
 
     public function test_an_address_that_collapsed_a_service_draws_it_in_detail_and_says_what_replaced_collapsing(): void
@@ -93,13 +93,32 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
     {
         $this->configurePulseWithServices('ticketing', 'storefront');
         $client = $this->pulseWebClient();
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', new DistributedNodesConcert(), DistributedServiceMap::initialize()), 'storefront' => $this->serviceHandlingCommandX('storefront')]);
+        $concert = new #[Aggregate] class () {
+            #[Identifier]
+            public string $concertId = '';
 
-        foreach (['ticketing:aggregate:' . DistributedNodesConcert::class => 'storefront', 'storefront:handler:x.handler' => 'ticketing'] as $followed => $collapsed) {
-            $page = $client->request('GET', '/flow?' . http_build_query(['focus' => $followed, 'collapse' => [$collapsed]]));
+            #[CommandHandler('concert.schedule')]
+            public static function schedule(array $payload): static
+            {
+                return new static();
+            }
+
+            #[CommandHandler('concert.cancel')]
+            public function cancel(array $payload): void
+            {
+            }
+        };
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: $concert, serviceMap: DistributedServiceMap::initialize()), 'storefront' => $this->serviceHandlingCommandX('storefront')]);
+        $addresses = [
+            'ticketing' => Diagram::fromPage($client->request('GET', '/flow?view=detail'))->boxes[0]['href'] . '&collapse[]=storefront',
+            'storefront' => '/flow?' . http_build_query(['focus' => 'storefront:handler:x.handler', 'collapse' => ['ticketing']]),
+        ];
+
+        foreach ($addresses as $followed => $address) {
+            $page = $client->request('GET', $address);
 
             self::assertResponseIsSuccessful();
-            self::assertSame([explode(':', $followed)[0]], Diagram::fromPage($page)->services);
+            self::assertSame([$followed], Diagram::fromPage($page)->services);
             self::assertCount(1, $page->filter('[data-collapse-retired]'));
         }
     }
@@ -133,7 +152,9 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         self::assertSame('Showing: billing in detail', $client->request('GET', '/flow?services[]=billing')->filter('[data-graph-state]')->text());
         $followed = $client->request('GET', '/flow?service=billing&focus=' . urlencode('billing:message:invoice.create'));
         self::assertSame('Showing: the path through invoice.create, across billing and orders', $followed->filter('[data-graph-state]')->text());
-        self::assertSame('Following a node of billing: its path is drawn across every service it crosses, the other services greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
+        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
+        $ofAnotherService = $client->request('GET', '/flow?service=billing&focus=' . urlencode('orders:message:order.place'));
+        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $ofAnotherService->filter('[data-scope-note]')->text())));
     }
 
     public function test_a_service_of_the_overview_opens_the_view_of_that_service(): void
@@ -162,23 +183,5 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
         return $client;
-    }
-}
-
-#[Aggregate]
-final class DistributedNodesConcert
-{
-    #[Identifier]
-    public string $concertId = '';
-
-    #[CommandHandler('concert.schedule')]
-    public static function schedule(array $payload): self
-    {
-        return new self();
-    }
-
-    #[CommandHandler('concert.cancel')]
-    public function cancel(array $payload): void
-    {
     }
 }

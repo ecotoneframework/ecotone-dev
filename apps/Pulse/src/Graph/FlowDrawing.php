@@ -94,7 +94,7 @@ final class FlowDrawing
             [$arrow, $label] = $channel === null ? StitchedFlowGraph::arrow($edge, $flow->graph->node($edge->to)) : [DiagramEdge::THICK, 'async'];
             $this->draw(
                 edge: new DiagramEdge(from: $this->ids[$flow->name][$edge->from], to: $this->ids[$flow->name][$edge->to], arrow: $arrow, label: $label, via: $channel),
-                highlighted: $this->highlight?->passes($flow->name, $edge->from, $edge->to) ?? false,
+                highlighted: $this->highlight?->passes(service: $flow->name, fromNodeId: $edge->from, toNodeId: $edge->to) ?? false,
             );
         }
     }
@@ -119,7 +119,7 @@ final class FlowDrawing
                             label: $waits ? 'async' : '',
                             via: $channel->label,
                         ),
-                        highlighted: $this->highlight?->passes($flow->name, $into->from, $out->to) ?? false,
+                        highlighted: $this->highlight?->passes(service: $flow->name, fromNodeId: $into->from, toNodeId: $out->to) ?? false,
                     );
                 }
             }
@@ -229,7 +229,7 @@ final class FlowDrawing
         foreach ([...$flow->graph->edgesFrom($ownerId), ...$flow->graph->edgesTo($ownerId)] as $edge) {
             $other = $flow->graph->node($edge->from === $ownerId ? $edge->to : $edge->from);
             $drawn = $this->focus?->includes($flow->name, $other->id) !== false && ! StitchedFlowGraph::isHidden(flow: $flow, node: $other, showChannels: $this->showChannels);
-            $knownOtherwise = $edge->kind === FlowEdgeKind::APPLIES && $flow->graph->edgesOfKind(FlowEdgeKind::EMITS, to: $other->id) !== [];
+            $knownOtherwise = $edge->kind === FlowEdgeKind::APPLIES && array_any($flow->graph->edgesOfKind(FlowEdgeKind::EMITS, to: $other->id), static fn (FlowEdge $emits): bool => ($flow->graph->node($emits->from)->attributes['owner'] ?? null) === $ownerId);
             if ($drawn && $edge->kind !== FlowEdgeKind::PROJECTS_INTO && ! $knownOtherwise) {
                 $kept[] = $edge;
             }

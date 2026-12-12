@@ -40,7 +40,7 @@ final class Ecotone1Cipher
         try {
             $ciphertext = Encoding::hexToBin($ciphertext);
         } catch (BadFormatException $exception) {
-            throw self::unreadable($keyName, 'it is not hex encoded', $exception);
+            throw self::unreadable(keyName: $keyName, reason: 'it is not hex encoded', previous: $exception);
         }
         if (strlen($ciphertext) < self::MINIMUM_CIPHERTEXT_SIZE) {
             throw self::unreadable($keyName, 'it is too short');

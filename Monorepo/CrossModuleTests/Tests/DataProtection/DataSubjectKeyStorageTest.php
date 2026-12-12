@@ -356,8 +356,16 @@ final class DataSubjectKeyStorageTest extends TestCase
         $ecotone->sendCommand(new Subscribe($remembered, 'ben@example.com'));
         $ecotone->getGateway(DataSubjects::class)->forget($forgotten);
 
-        $subscribers = new Subscribers();
-        $this->bootstrapSubscriptions($dataProtection, [Subscribers::class => $subscribers])->triggerProjection('subscribers');
+        $subscribers = new #[Projection('subscribers'), FromAggregateStream(Subscription::class)] class () {
+            public array $emails = [];
+
+            #[EventHandler]
+            public function whenSubscribed(Subscribed $event): void
+            {
+                $this->emails[$event->memberId] = $event->email;
+            }
+        };
+        $this->bootstrapSubscriptions($dataProtection, [$subscribers::class => $subscribers])->triggerProjection('subscribers');
 
         self::assertSame('forgotten@example.com', $subscribers->emails[$forgotten]);
         self::assertSame('ben@example.com', $subscribers->emails[$remembered]);
@@ -507,18 +515,6 @@ final class Subscription
     public function applySubscribed(Subscribed $event): void
     {
         $this->memberId = $event->memberId;
-    }
-}
-
-#[Projection('subscribers'), FromAggregateStream(Subscription::class)]
-final class Subscribers
-{
-    public array $emails = [];
-
-    #[EventHandler]
-    public function whenSubscribed(Subscribed $event): void
-    {
-        $this->emails[$event->memberId] = $event->email;
     }
 }
 

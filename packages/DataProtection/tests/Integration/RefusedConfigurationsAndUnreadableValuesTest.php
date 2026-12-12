@@ -6,6 +6,7 @@ namespace Test\Ecotone\DataProtection\Integration;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataSubjectId;
@@ -13,6 +14,7 @@ use Ecotone\Api\DataProtection\DataSubjects;
 use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -63,6 +65,46 @@ final class RefusedConfigurationsAndUnreadableValuesTest extends TestCase
         $this->bootstrapWith(ReplacedByAnotherType::class);
     }
 
+    public function test_a_replacement_fitting_one_type_of_its_property_is_read_once_the_data_subject_is_forgotten(): void
+    {
+        $measurements = new class () {
+            public array $recorded = [];
+
+            #[Asynchronous('notes')]
+            #[CommandHandler(endpointId: 'recordMeasurement')]
+            public function record(RecordMeasurement $command): void
+            {
+                $this->recorded[] = $command;
+            }
+        };
+        $ecotone = $this->bootstrap($measurements, $this->channel(), DataProtectionConfiguration::create('primary', Key::createNewRandomKey()));
+
+        $ecotone->sendCommand(new RecordMeasurement(personId: 'person-7', code: 42, weight: 71.5));
+        $ecotone->getGateway(DataSubjects::class)->forget('person-7');
+        $ecotone->run('notes', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new RecordMeasurement(personId: 'person-7', code: 'gone', weight: 0.0)], $measurements->recorded);
+    }
+
+    public function test_protecting_a_channel_that_hands_its_messages_on_without_serializing_them_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage('ChannelProtectionConfiguration protects channel `notes`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. Otherwise mark the message classes with #[Sensitive], or use a channel that serializes its messages, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel does.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            [],
+            [$this->notes()],
+            [
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
+                ChannelProtectionConfiguration::create('notes'),
+                DynamicMessageChannelBuilder::createRoundRobin('notes', ['notes_of_today']),
+                SimpleMessageChannelBuilder::createQueueChannel('notes_of_today', conversionMediaType: MediaType::APPLICATION_JSON),
+                JMSConverterConfiguration::createWithDefaults(),
+            ],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+    }
+
     public function test_a_value_read_with_another_key_under_the_same_name_is_refused_naming_the_key(): void
     {
         $channel = $this->channel();
@@ -98,7 +140,7 @@ final class RefusedConfigurationsAndUnreadableValuesTest extends TestCase
         $ecotone->sendCommand(new WriteNote(authorId: 'author-7', text: 'a secret'));
         $applicationWithoutKeys = $this->applicationWithoutKeys($channel);
         $applicationWithoutKeys->run('notes', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
-        $textEncryptedForTheAuthor = json_decode($applicationWithoutKeys->getGateway(SeenNotes::class)->payloads()[0], true)['text'];
+        $textEncryptedForTheAuthor = json_decode($applicationWithoutKeys->sendQueryWithRouting('seen.payloads')[0], true)['text'];
         $applicationWithoutKeys->sendCommandWithRouting('seen.quoteNote', 'note-1', metadata: ['quote' => $textEncryptedForTheAuthor]);
         $ecotone->getGateway(DataSubjects::class)->forget('author-7');
 
@@ -114,7 +156,7 @@ final class RefusedConfigurationsAndUnreadableValuesTest extends TestCase
 
     private function applicationWithoutKeys(SimpleMessageChannelBuilder $channel): FlowTestSupport
     {
-        $seenNotes = new class () implements SeenNotes {
+        $seenNotes = new class () {
             private array $payloads = [];
 
             #[Asynchronous('notes')]
@@ -130,13 +172,14 @@ final class RefusedConfigurationsAndUnreadableValuesTest extends TestCase
             {
             }
 
+            #[QueryHandler('seen.payloads')]
             public function payloads(): array
             {
                 return $this->payloads;
             }
         };
 
-        return EcotoneLite::bootstrapFlowTesting([], [SeenNotes::class => $seenNotes, $seenNotes], [$channel], enabledModules: []);
+        return EcotoneLite::bootstrapFlowTesting([], [$seenNotes], [$channel], enabledModules: []);
     }
 
     private function notes(): object
@@ -185,11 +228,6 @@ final class RefusedConfigurationsAndUnreadableValuesTest extends TestCase
     }
 }
 
-interface SeenNotes
-{
-    public function payloads(): array;
-}
-
 final class WriteNote
 {
     public function __construct(#[DataSubjectId] public string $authorId, #[Sensitive] public ?string $text)
@@ -216,5 +254,15 @@ final class ReplacedByAnotherType
 {
     public function __construct(#[DataSubjectId] public string $personId, #[Sensitive(replacement: 'gone')] public int $age)
     {
+    }
+}
+
+final class RecordMeasurement
+{
+    public function __construct(
+        #[DataSubjectId] public string $personId,
+        #[Sensitive(replacement: 'gone')] public int|string $code,
+        #[Sensitive(replacement: 0)] public float $weight,
+    ) {
     }
 }

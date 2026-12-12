@@ -53,6 +53,7 @@ use Ecotone\DataProtection\Protection\FieldProtection;
 use Ecotone\DataProtection\Subject\InMemorySubjectKeyStore;
 use Ecotone\DataProtection\Subject\SubjectKeys;
 use Ecotone\Messaging\Attribute\IdentifiedAnnotation;
+use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -65,6 +66,7 @@ use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
 use Ecotone\Messaging\DataProtection\SubjectKeyStore;
 use Ecotone\Messaging\DataProtection\SubjectKeyStoreRegistration;
+use Ecotone\Messaging\Handler\ClassPropertyDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Logger\LoggedPayloadConversionRegistration;
 use Ecotone\Messaging\Handler\Type;
@@ -93,12 +95,16 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             ...$annotationRegistrationService->findClassesWithAnnotatedProperties(Sensitive::class),
             ...$annotationRegistrationService->findClassesWithAnnotatedProperties(DataSubjectId::class),
         ]));
-        $resolved = [];
+        $described = [];
         foreach ([...$markedClasses, ...self::messageClassesOfHandlers($annotationRegistrationService, $interfaceToCallRegistry)] as $class) {
-            self::resolveProtectorConfigOf($class, $markedClasses, $interfaceToCallRegistry, $resolved, []);
+            $described = self::describedWithTheClassesItHolds($class, $interfaceToCallRegistry, $described);
         }
+        $protectedClasses = self::classesReachingAMarker($described);
 
-        return new self(dataProtectorConfigs: array_filter($resolved));
+        return new self(dataProtectorConfigs: array_combine(
+            $protectedClasses,
+            array_map(static fn (string $class): DataProtectorConfig => self::protectorConfigOf($class, $described[$class], $protectedClasses), $protectedClasses),
+        ));
     }
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
@@ -112,10 +118,10 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $dataProtectionConfiguration = ExtensionObjectResolver::resolveUnique(className: DataProtectionConfiguration::class, extensionObjects: $extensionObjects, default: new stdClass());
 
         $this->registerEncryptionKeys($messagingConfiguration, $dataProtectionConfiguration);
-        $this->registerDataSubjects($messagingConfiguration, $dataProtectionConfiguration, $extensionObjects);
+        $this->registerDataSubjects(messagingConfiguration: $messagingConfiguration, dataProtectionConfiguration: $dataProtectionConfiguration, extensionObjects: $extensionObjects);
         $this->registerForgetSubjectCommand($messagingConfiguration, $interfaceToCallRegistry);
         $this->registerFieldProtection($messagingConfiguration, $dataProtectionConfiguration);
-        $this->registerChannelProtection($messagingConfiguration, $dataProtectionConfiguration, $extensionObjects);
+        $this->registerChannelProtection(messagingConfiguration: $messagingConfiguration, dataProtectionConfiguration: $dataProtectionConfiguration, extensionObjects: $extensionObjects);
     }
 
     private function registerEncryptionKeys(Configuration $messagingConfiguration, DataProtectionConfiguration $dataProtectionConfiguration): void
@@ -182,8 +188,8 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 'subjectField' => $protectorConfig->subjectField,
                 'sensitive' => $protectorConfig->sensitiveFields,
                 'nested' => $protectorConfig->nestedFields,
-                'holdsDataSubject' => $this->firstOf($class, static fn (DataProtectorConfig $config): ?string => $config->subjectField, []) !== null,
-                'collectionOfProtectedObjects' => $this->firstOf($class, static fn (DataProtectorConfig $config): ?string => array_key_first(array_filter($config->nestedFields, static fn (array $nested): bool => $nested['isCollection'])), []),
+                'holdsDataSubject' => $this->firstOf(class: $class, find: static fn (DataProtectorConfig $config): ?string => $config->subjectField, visited: []) !== null,
+                'collectionOfProtectedObjects' => $this->firstOf(class: $class, find: static fn (DataProtectorConfig $config): ?string => array_key_first(array_filter($config->nestedFields, static fn (array $nested): bool => $nested['isCollection'])), visited: []),
             ];
             foreach ($encryptionConverters as $converterClass) {
                 $converters[] = new Definition($converterClass, [
@@ -206,9 +212,19 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     private function registerChannelProtection(Configuration $messagingConfiguration, DataProtectionConfiguration $dataProtectionConfiguration, array $extensionObjects): void
     {
+        $channelsSerializingTheirMessages = array_map(
+            static fn (MessageChannelWithSerializationBuilder $channel): string => $channel->getMessageChannelName(),
+            array_filter(ExtensionObjectResolver::resolve(MessageChannelWithSerializationBuilder::class, $extensionObjects), static fn (MessageChannelWithSerializationBuilder $channel): bool => $channel->isPollable()),
+        );
         foreach (ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects) as $channelProtectionConfiguration) {
             $channelName = $channelProtectionConfiguration->channelName;
             Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName));
+            if (! in_array($channelName, $channelsSerializingTheirMessages, true)) {
+                throw ConfigurationException::create(sprintf(
+                    'ChannelProtectionConfiguration protects channel `%s`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. Otherwise mark the message classes with #[Sensitive], or use a channel that serializes its messages, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel does.',
+                    $channelName,
+                ));
+            }
             $keyName = $dataProtectionConfiguration->keyNamed($channelProtectionConfiguration->encryptionKey, sprintf('ChannelProtectionConfiguration of channel `%s`', $channelName));
 
             $messagingConfiguration->registerChannelInterceptor(new OutboundEncryptionChannelBuilder(
@@ -293,19 +309,52 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     /**
      * @param class-string $class
-     * @param class-string[] $markedClasses
-     * @param array<class-string, ?DataProtectorConfig> $resolved
-     * @param class-string[] $resolving
+     * @param array<class-string, array<string, mixed>> $described
+     * @return array<class-string, array<string, mixed>>
      */
-    private static function resolveProtectorConfigOf(string $class, array $markedClasses, InterfaceToCallRegistry $interfaceToCallRegistry, array &$resolved, array $resolving): bool
+    private static function describedWithTheClassesItHolds(string $class, InterfaceToCallRegistry $interfaceToCallRegistry, array $described): array
     {
-        if (array_key_exists($class, $resolved)) {
-            return $resolved[$class] !== null;
-        }
-        if (in_array($class, $resolving, true)) {
-            return in_array($class, $markedClasses, true);
+        $toDescribe = [$class];
+        while ($toDescribe !== []) {
+            $next = array_pop($toDescribe);
+            if (array_key_exists($next, $described)) {
+                continue;
+            }
+            $described[$next] = self::describe($next, $interfaceToCallRegistry);
+            foreach ($described[$next]['held'] as $held) {
+                $toDescribe = [...$toDescribe, ...$held['classes']];
+            }
         }
 
+        return $described;
+    }
+
+    /**
+     * @param array<class-string, array<string, mixed>> $described
+     * @return class-string[]
+     */
+    private static function classesReachingAMarker(array $described): array
+    {
+        $protected = array_keys(array_filter($described, static fn (array $class): bool => $class['isMarked']));
+        do {
+            $found = array_keys(array_filter(
+                $described,
+                static fn (array $class, string $name): bool => ! in_array($name, $protected, true)
+                    && array_filter($class['held'], static fn (array $held): bool => array_intersect($held['classes'], $protected) !== []) !== [],
+                ARRAY_FILTER_USE_BOTH,
+            ));
+            $protected = [...$protected, ...$found];
+        } while ($found !== []);
+
+        return $protected;
+    }
+
+    /**
+     * @param class-string $class
+     * @return array<string, mixed>
+     */
+    private static function describe(string $class, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    {
         $sensitive = Type::create(Sensitive::class);
         $dataSubjectId = Type::create(DataSubjectId::class);
         $classDefinition = $interfaceToCallRegistry->getClassDefinitionFor($classType = Type::create($class));
@@ -318,24 +367,18 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         }
 
         $subjectField = null;
-        $sensitiveFields = $nestedFields = $fieldsWithoutValueOnceForgotten = $scalarSensitiveProperties = [];
+        $sensitiveFields = $held = $fieldsWithoutValueOnceForgotten = $scalarSensitiveProperties = [];
         foreach ($classDefinition->getProperties() as $property) {
             $marker = $property->findAnnotation($sensitive);
             if ($property->hasAnnotation($dataSubjectId)) {
-                self::refuseSecondOrSensitiveDataSubjectId($class, $property->getName(), $subjectField, $marker !== null);
+                self::refuseSecondOrSensitiveDataSubjectId(class: $class, property: $property->getName(), subjectFieldSoFar: $subjectField, isAlsoSensitive: $marker !== null);
                 $subjectField = $property->getName();
                 continue;
             }
             if ($classMarker !== null || $marker !== null) {
                 $isScalar = $property->getType()->isScalar();
-                if ($isScalar && $marker?->replacement !== null && get_debug_type($marker->replacement) !== $property->getType()->withoutNull()->toString()) {
-                    throw ConfigurationException::create(sprintf(
-                        '%s::$%s is %s, and its #[Sensitive(replacement: ...)] is %s, which cannot be put in it once the data subject is forgotten. Give a replacement of the type of the property.',
-                        $class,
-                        $property->getName(),
-                        $property->getType()->toString(),
-                        get_debug_type($marker->replacement),
-                    ));
+                if ($isScalar && $marker?->replacement !== null) {
+                    self::refuseReplacementOfAnotherType(class: $class, property: $property, replacement: $marker->replacement);
                 }
                 $sensitiveFields[($marker?->sensitiveName ?? '') ?: $property->getName()] = ['isScalar' => $isScalar, 'replacement' => $marker?->replacement];
                 if ($isScalar) {
@@ -349,26 +392,84 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
             $type = $property->getType()->withoutNull();
             $isCollection = $type instanceof GenericType && $type->isCollection();
-            $nestedType = $isCollection ? $type->genericTypes[array_key_last($type->genericTypes)] : $type;
-            if (! $nestedType->isUnionType() && $nestedType->isClassNotInterface() && self::resolveProtectorConfigOf($nestedType->toString(), $markedClasses, $interfaceToCallRegistry, $resolved, [...$resolving, $class])) {
-                $nestedFields[$property->getName()] = ['class' => $nestedType->toString(), 'isCollection' => $isCollection];
+            $heldType = $isCollection ? $type->genericTypes[array_key_last($type->genericTypes)] : $type;
+            $heldClasses = array_values(array_map(
+                static fn (Type $member): string => $member->toString(),
+                array_filter($heldType->isUnionType() ? $heldType->getUnionTypes() : [$heldType], static fn (Type $member): bool => $member->isClassNotInterface()),
+            ));
+            if ($heldClasses !== []) {
+                $held[$property->getName()] = ['classes' => $heldClasses, 'isCollection' => $isCollection, 'type' => $property->getType()->toString()];
             }
         }
         foreach ($sensitiveFields as $field => $sensitiveField) {
             $sensitiveFields[$field]['isStoredAsIsByEcotone1'] = in_array($field, $scalarSensitiveProperties, true);
         }
 
-        $resolved[$class] = $classMarker === null && $subjectField === null && $sensitiveFields === [] && $nestedFields === [] ? null : new DataProtectorConfig(
-            supportedType: $classType,
-            encryptionKey: $classDefinition->findSingleClassAnnotation(Type::create(WithEncryptionKey::class))?->encryptionKey(),
-            isWholeClassSensitive: $classMarker !== null,
-            subjectField: $subjectField,
-            sensitiveFields: $sensitiveFields,
-            nestedFields: $nestedFields,
-            fieldsWithoutValueOnceForgotten: $fieldsWithoutValueOnceForgotten,
-        );
+        return [
+            'type' => $classType,
+            'encryptionKey' => $classDefinition->findSingleClassAnnotation(Type::create(WithEncryptionKey::class))?->encryptionKey(),
+            'isWholeClassSensitive' => $classMarker !== null,
+            'isMarked' => $classMarker !== null || $subjectField !== null || $sensitiveFields !== [],
+            'subjectField' => $subjectField,
+            'sensitiveFields' => $sensitiveFields,
+            'fieldsWithoutValueOnceForgotten' => $fieldsWithoutValueOnceForgotten,
+            'held' => $held,
+        ];
+    }
 
-        return $resolved[$class] !== null;
+    /**
+     * @param class-string $class
+     * @param array<string, mixed> $described
+     * @param class-string[] $protectedClasses
+     */
+    private static function protectorConfigOf(string $class, array $described, array $protectedClasses): DataProtectorConfig
+    {
+        $nestedFields = [];
+        foreach ($described['held'] as $property => $held) {
+            $protectedHeld = array_values(array_intersect($held['classes'], $protectedClasses));
+            if ($protectedHeld === []) {
+                continue;
+            }
+            if (count($held['classes']) > 1) {
+                throw ConfigurationException::create(sprintf(
+                    '%s::$%s is typed %s, and %s has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with a single class.',
+                    $class,
+                    $property,
+                    $held['type'],
+                    implode(' and ', $protectedHeld),
+                    $class,
+                    $property,
+                ));
+            }
+            $nestedFields[$property] = ['class' => $protectedHeld[0], 'isCollection' => $held['isCollection']];
+        }
+
+        return new DataProtectorConfig(
+            supportedType: $described['type'],
+            encryptionKey: $described['encryptionKey'],
+            isWholeClassSensitive: $described['isWholeClassSensitive'],
+            subjectField: $described['subjectField'],
+            sensitiveFields: $described['sensitiveFields'],
+            nestedFields: $nestedFields,
+            fieldsWithoutValueOnceForgotten: $described['fieldsWithoutValueOnceForgotten'],
+        );
+    }
+
+    private static function refuseReplacementOfAnotherType(string $class, ClassPropertyDefinition $property, mixed $replacement): void
+    {
+        $type = $property->getType()->withoutNull();
+        $accepted = array_map(static fn (Type $member): string => $member->toString(), $type->isUnionType() ? $type->getUnionTypes() : [$type]);
+        if (in_array(get_debug_type($replacement), $accepted, true) || (is_int($replacement) && in_array('float', $accepted, true))) {
+            return;
+        }
+
+        throw ConfigurationException::create(sprintf(
+            '%s::$%s is %s, and its #[Sensitive(replacement: ...)] is %s, which cannot be put in it once the data subject is forgotten. Give a replacement of the type of the property.',
+            $class,
+            $property->getName(),
+            $property->getType()->toString(),
+            get_debug_type($replacement),
+        ));
     }
 
     private static function refuseSecondOrSensitiveDataSubjectId(string $class, string $property, ?string $subjectFieldSoFar, bool $isAlsoSensitive): void
@@ -419,7 +520,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             if (in_array($nested['class'], $visited, true)) {
                 continue;
             }
-            $found = $this->firstOf($nested['class'], $find, [...$visited, $class]);
+            $found = $this->firstOf(class: $nested['class'], find: $find, visited: [...$visited, $class]);
             if ($found !== null) {
                 return $found;
             }

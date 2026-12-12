@@ -114,7 +114,7 @@ final class FieldProtection
             $data[$field] = match (true) {
                 $decrypted === null => $sensitive['replacement'],
                 $isStoredAsIs => $decrypted,
-                default => json_decode($decrypted, true, 512, JSON_THROW_ON_ERROR),
+                default => json_decode(json: $decrypted, associative: true, flags: JSON_THROW_ON_ERROR),
             };
         }
 

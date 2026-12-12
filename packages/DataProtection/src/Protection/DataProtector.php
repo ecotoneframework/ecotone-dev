@@ -56,12 +56,12 @@ final class DataProtector
     {
         $keyName ??= $this->keys->defaultKeyName();
 
-        return SealedValue::seal($plaintext, $keyName, $this->keys->key($keyName));
+        return SealedValue::seal(plaintext: $plaintext, keyName: $keyName, key: $this->keys->key($keyName));
     }
 
     public function encryptForSubject(string $plaintext, string $subjectId): string
     {
-        return SealedValue::seal($plaintext, self::SUBJECT_KEY_NAME_PREFIX . $subjectId, $this->subjectKeys->issueKeyOf($subjectId));
+        return SealedValue::seal(plaintext: $plaintext, keyName: self::SUBJECT_KEY_NAME_PREFIX . $subjectId, key: $this->subjectKeys->issueKeyOf($subjectId));
     }
 
     public function decrypt(string $value, ?string $keyNameOfEcotone1Values): string

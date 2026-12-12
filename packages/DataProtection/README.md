@@ -19,7 +19,7 @@ From `#[CommandHandler]` on day one, to event sourcing, sagas, outbox, and distr
 
 Attribute-driven encryption of personal and sensitive data in Ecotone messages. Mark sensitive fields on commands, events, or queries and Ecotone handles protection transparently — in [message channels](https://ecotone.tech/asynchronous-communication), [event stores](https://ecotone.tech/event-sourcing), dead letter queues, and traces — without changing your handler code. See the [Data Protection module docs](https://docs.ecotone.tech/modules/data-protection) for setup and key management.
 
-- **Field-level encryption** — `#[Sensitive]` fields, also of nested objects, are encrypted wherever a message is serialized: channels, the event store, the dead letter
+- **Field-level encryption** — `#[Sensitive]` fields, also of objects held by the messages your handlers take, are encrypted wherever a message is serialized: channels, the event store, the dead letter. Mark a message class that no handler names directly
 - **Right to be forgotten** — `#[DataSubjectId]` encrypts a person's fields with their own key; forgetting them deletes the key, and their fields read as a replacement
 - **Key rotation** — every encrypted value names its key, so a new default key is introduced while older values keep reading
 - **Your key store** — keys from configuration, or from your own service backed by Vault or a cloud key service

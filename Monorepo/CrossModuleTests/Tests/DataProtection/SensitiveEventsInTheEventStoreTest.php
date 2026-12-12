@@ -55,6 +55,20 @@ final class SensitiveEventsInTheEventStoreTest extends TestCase
         self::assertStringNotContainsString('PL61109010140000071219812874', $ibanReadWithoutTheKey);
     }
 
+    public function test_the_sensitive_fields_of_an_object_held_by_a_stored_event_without_any_marker_are_unreadable_without_the_key(): void
+    {
+        $withTheKey = $this->bootstrap(DataProtectionConfiguration::create('primary', Key::createNewRandomKey()));
+        $withoutTheKey = $this->bootstrap();
+        $walletId = 'wallet-' . bin2hex(random_bytes(8));
+        $withTheKey->sendCommand(new OpenWallet($walletId, 'PL61109010140000071219812874', Currency::Zloty));
+
+        $withTheKey->sendCommand(new NameWalletOwner($walletId, 'Anna Nowak'));
+        $ownerReadWithoutTheKey = $withoutTheKey->sendQueryWithRouting('wallet.owner', metadata: ['aggregate.id' => $walletId]);
+
+        self::assertSame('Anna Nowak', $withTheKey->sendQueryWithRouting('wallet.owner', metadata: ['aggregate.id' => $walletId]));
+        self::assertStringNotContainsString('Anna Nowak', $ownerReadWithoutTheKey);
+    }
+
     private function bootstrap(DataProtectionConfiguration ...$dataProtection): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
@@ -94,6 +108,27 @@ final class WalletOpened
     }
 }
 
+final class NameWalletOwner
+{
+    public function __construct(public string $walletId, public string $name)
+    {
+    }
+}
+
+final class WalletOwnerNamed
+{
+    public function __construct(public string $walletId, public WalletOwner $owner)
+    {
+    }
+}
+
+final class WalletOwner
+{
+    public function __construct(#[Sensitive] public string $name)
+    {
+    }
+}
+
 final class WalletIbanChanged
 {
     public function __construct(public string $walletId, #[Sensitive] public string $iban)
@@ -110,6 +145,7 @@ final class Wallet
     private string $walletId;
     private string $iban;
     private Currency $currency;
+    private string $owner = '';
 
     #[CommandHandler]
     public static function open(OpenWallet $command): array
@@ -121,6 +157,24 @@ final class Wallet
     public function changeIban(ChangeWalletIban $command): array
     {
         return [new WalletIbanChanged($command->walletId, $command->iban)];
+    }
+
+    #[CommandHandler]
+    public function nameOwner(NameWalletOwner $command): array
+    {
+        return [new WalletOwnerNamed($command->walletId, new WalletOwner($command->name))];
+    }
+
+    #[QueryHandler('wallet.owner')]
+    public function owner(): string
+    {
+        return $this->owner;
+    }
+
+    #[Apply]
+    public function applyWalletOwnerNamed(WalletOwnerNamed $event): void
+    {
+        $this->owner = $event->owner->name;
     }
 
     #[QueryHandler('wallet.details')]

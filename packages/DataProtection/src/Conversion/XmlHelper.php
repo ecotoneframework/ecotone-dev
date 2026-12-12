@@ -30,6 +30,8 @@ use SimpleXMLElement;
  */
 class XmlHelper
 {
+    private const NIL_NAMESPACE = 'http://www.w3.org/2001/XMLSchema-instance';
+
     public static function arrayToXml(array $array): string
     {
         $xml = new SimpleXMLElement('<result/>');
@@ -41,9 +43,31 @@ class XmlHelper
 
     public static function xmlToArray(string $xmlString): array
     {
-        $xml = simplexml_load_string($xmlString, 'SimpleXMLElement', LIBXML_NOCDATA);
+        $fields = self::valueOf(simplexml_load_string($xmlString, 'SimpleXMLElement', LIBXML_NOCDATA));
 
-        return json_decode(json_encode($xml, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        return is_array($fields) ? $fields : [];
+    }
+
+    private static function valueOf(SimpleXMLElement $element): array|string|null
+    {
+        if ((string) $element->attributes(self::NIL_NAMESPACE)['nil'] === 'true') {
+            return null;
+        }
+        if ($element->count() === 0) {
+            return (string) $element;
+        }
+
+        $fields = $occurrences = [];
+        foreach ($element->children() as $name => $child) {
+            $occurrences[$name] = ($occurrences[$name] ?? 0) + 1;
+            $fields[$name] = match ($occurrences[$name]) {
+                1 => self::valueOf($child),
+                2 => [$fields[$name], self::valueOf($child)],
+                default => [...$fields[$name], self::valueOf($child)],
+            };
+        }
+
+        return $fields;
     }
 
     private static function addToXml(array $array, SimpleXMLElement $xml): void
@@ -53,7 +77,9 @@ class XmlHelper
                 $child = $xml->addChild((string) $key);
                 if (is_array($element)) {
                     self::addToXml($element, $child);
-                } elseif ($element !== null) {
+                } elseif ($element === null) {
+                    $child->addAttribute('xsi:nil', 'true', self::NIL_NAMESPACE);
+                } else {
                     $child[0] = (string) $element;
                 }
             }

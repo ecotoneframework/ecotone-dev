@@ -6,6 +6,7 @@ namespace Test\Ecotone\DataProtection\Integration;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataSubjectId;
@@ -20,6 +21,7 @@ use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -94,17 +96,6 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertEquals([$sent], $travel->handled);
     }
 
-    public function test_a_sensitive_xml_field_holding_markup_characters_is_handled_as_sent(): void
-    {
-        $travel = $this->travel();
-        $ecotone = $this->bootstrap($travel, $this->channel(MediaType::APPLICATION_XML));
-
-        $ecotone->sendCommand($sent = new BookTrip(tripId: 'trip-1', traveller: new Traveller(passport: 'Tom & <Jerry>', country: 'PL')));
-        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
-
-        self::assertEquals([$sent], $travel->handled);
-    }
-
     public function test_a_sensitive_value_that_looks_like_an_encrypted_one_is_encrypted_and_handled_as_sent(): void
     {
         $travel = $this->travel();
@@ -131,32 +122,141 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/AB1234567|trip-1/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
+    public function test_the_sensitive_fields_held_by_a_class_that_holds_itself_are_encrypted_at_every_depth(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+        $sent = new Stopover(city: 'Berlin', next: new Stopover(city: 'Paris', next: null, guide: new Traveller(passport: 'CD7654321', country: 'FR')), guide: new Traveller(passport: 'AB1234567', country: 'DE'));
+
+        $ecotone->sendCommand($sent);
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame([], preg_grep('/AB1234567|CD7654321/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public function test_the_sensitive_fields_held_by_two_classes_that_hold_each_other_are_encrypted_and_forgotten_with_their_subject(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+        $sent = new Itinerary(leg: new Leg(itinerary: new Itinerary(leg: null, owner: new Owner(ownerId: 'owner-7', name: 'Anna'))), owner: new Owner(ownerId: 'owner-8', name: 'Ben'));
+
+        $ecotone->sendCommand($sent);
+        $ecotone->sendCommand($sent);
+        $seenWithoutKeys = $this->payloadsSeenWithoutKeysOn($channel, limit: 1);
+        $ecotone->getGateway(DataSubjects::class)->forget('owner-7');
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertSame([], preg_grep('/Anna|Ben/', $seenWithoutKeys));
+        self::assertEquals(
+            [new Itinerary(leg: new Leg(itinerary: new Itinerary(leg: null, owner: new Owner(ownerId: 'owner-7', name: 'forgotten'))), owner: new Owner(ownerId: 'owner-8', name: 'Ben'))],
+            $travel->handled,
+        );
+    }
+
+    public function test_a_property_typed_as_a_union_holding_a_class_with_sensitive_fields_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(HireGuide::class . '::$guide is typed ' . LocalGuide::class . '|' . Traveller::class . ', and ' . Traveller::class . ' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark ' . HireGuide::class . '::$guide with #[Sensitive] to encrypt it as a whole, or type the property with a single class.');
+
+        EcotoneLite::bootstrapFlowTesting(
+            [],
+            [new class () {
+                #[CommandHandler]
+                public function hire(HireGuide $command): void
+                {
+                }
+            }],
+            [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+    }
+
+    public function test_an_event_without_any_marker_holding_sensitive_fields_is_encrypted_for_its_event_handler(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+
+        $ecotone->publishEvent($published = new TripBooked(tripId: 'trip-1', traveller: new Traveller(passport: 'AB1234567', country: 'PL')));
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->publishEvent($published);
+
+        self::assertEquals([$published], $travel->handled);
+        self::assertSame([], preg_grep('/AB1234567/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public function test_a_message_whose_handler_names_only_its_interface_is_protected_by_marking_the_property_holding_the_object(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON), classes: [TripCancelled::class]);
+
+        $ecotone->publishEvent($published = new TripCancelled(tripId: 'trip-1', traveller: new Traveller(passport: 'AB1234567', country: 'PL')));
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->publishEvent($published);
+
+        self::assertEquals([$published], $travel->handled);
+        self::assertSame([], preg_grep('/AB1234567|PL/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public static function xmlShapes(): iterable
+    {
+        yield 'nulls and an empty list' => [new TripNotes(note: null, tags: [], traveller: null, title: 'Alps')];
+        yield 'a list of two' => [new TripNotes(note: 'bring boots', tags: ['hiking', 'snow'], traveller: new Traveller(passport: 'AB1234567', country: 'PL'), title: 'Alps')];
+        yield 'a list of one' => [new TripNotes(note: 'bring boots', tags: ['hiking'], traveller: new Traveller(passport: 'AB1234567', country: 'PL'), title: 'Alps')];
+    }
+
+    #[DataProvider('xmlShapes')]
+    public function test_a_message_without_any_marker_serialized_as_xml_is_handled_as_sent_with_its_nulls_and_lists(TripNotes $sent): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $this->channel(MediaType::APPLICATION_XML));
+
+        $ecotone->sendCommand($sent);
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([$sent], $travel->handled);
+    }
+
+    public function test_a_collection_marked_sensitive_as_a_whole_is_handled_as_sent_in_xml_and_unreadable_without_the_key(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_XML));
+        $sent = new GuestList(listId: 'list-1', guests: [new Parcel(recipient: 'Tom & <Jerry>'), new Parcel(recipient: 'Ben')]);
+
+        $ecotone->sendCommand($sent);
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame([], preg_grep('/Jerry|Ben/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
     private function channel(string $mediaType): SimpleMessageChannelBuilder
     {
         return SimpleMessageChannelBuilder::createQueueChannel('travel', conversionMediaType: $mediaType);
     }
 
-    private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel): array
+    private function payloadsSeenWithoutKeysOn(SimpleMessageChannelBuilder $channel, ?int $limit = null): array
     {
         $applicationWithoutKeys = new class () {
             public array $payloads = [];
 
             #[Asynchronous('travel')]
             #[CommandHandler('seen.bookTrip', endpointId: 'bookTrip')]
-            public function seeBookTrip(string $payload): void
-            {
-                $this->payloads[] = $payload;
-            }
-
-            #[Asynchronous('travel')]
             #[CommandHandler('seen.bookTripByRoutingKey', endpointId: 'bookTripByRoutingKey')]
-            public function seeBookTripByRoutingKey(string $payload): void
+            #[CommandHandler('seen.planStopover', endpointId: 'planStopover')]
+            #[CommandHandler('seen.planItinerary', endpointId: 'planItinerary')]
+            #[CommandHandler('seen.inviteGuests', endpointId: 'inviteGuests')]
+            #[CommandHandler('seen.whenTripBooked', endpointId: 'whenTripBooked')]
+            #[CommandHandler('seen.whenTripChanged', endpointId: 'whenTripChanged')]
+            public function see(string $payload): void
             {
                 $this->payloads[] = $payload;
             }
         };
         EcotoneLite::bootstrapFlowTesting([], [$applicationWithoutKeys], [$channel], enabledModules: [])
-            ->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+            ->run('travel', $limit === null ? ExecutionPollingMetadata::createWithFinishWhenNoMessages() : ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: $limit));
 
         return $applicationWithoutKeys->payloads;
     }
@@ -188,6 +288,48 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             }
 
             #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'planStopover')]
+            public function planStopover(Stopover $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'planItinerary')]
+            public function planItinerary(Itinerary $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'inviteGuests')]
+            public function inviteGuests(GuestList $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'noteTrip')]
+            public function noteTrip(TripNotes $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[EventHandler(endpointId: 'whenTripBooked')]
+            public function whenTripBooked(TripBooked $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[Asynchronous('travel')]
+            #[EventHandler(endpointId: 'whenTripChanged')]
+            public function whenTripChanged(TripChange $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[Asynchronous('travel')]
             #[CommandHandler(endpointId: 'shipBasket')]
             public function ship(ShipBasket $command): void
             {
@@ -196,12 +338,12 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         };
     }
 
-    private function bootstrap(object $travel, SimpleMessageChannelBuilder $channel, object ...$dataProtection): FlowTestSupport
+    private function bootstrap(object $travel, SimpleMessageChannelBuilder $channel, ?ChannelProtectionConfiguration $channelProtection = null, array $classes = []): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
-            [],
+            $classes,
             [$travel],
-            [DataProtectionConfiguration::create('primary', Key::createNewRandomKey()), $channel, JMSConverterConfiguration::createWithDefaults(), ...$dataProtection],
+            [DataProtectionConfiguration::create('primary', Key::createNewRandomKey()), $channel, JMSConverterConfiguration::createWithDefaults(), ...($channelProtection === null ? [] : [$channelProtection])],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
@@ -250,5 +392,81 @@ final class Parcel
 {
     public function __construct(#[Sensitive] public string $recipient)
     {
+    }
+}
+
+final class Stopover
+{
+    public function __construct(public string $city, public ?Stopover $next, public ?Traveller $guide)
+    {
+    }
+}
+
+final class Itinerary
+{
+    public function __construct(public ?Leg $leg, public ?Owner $owner)
+    {
+    }
+}
+
+final class Leg
+{
+    public function __construct(public ?Itinerary $itinerary)
+    {
+    }
+}
+
+final class LocalGuide
+{
+    public function __construct(public string $city)
+    {
+    }
+}
+
+final class HireGuide
+{
+    public function __construct(public string $tripId, public Traveller|LocalGuide $guide)
+    {
+    }
+}
+
+final class TripBooked
+{
+    public function __construct(public string $tripId, public Traveller $traveller)
+    {
+    }
+}
+
+interface TripChange
+{
+}
+
+final class TripCancelled implements TripChange
+{
+    public function __construct(public string $tripId, #[Sensitive] public Traveller $traveller)
+    {
+    }
+}
+
+final class TripNotes
+{
+    public function __construct(
+        public ?string $note,
+        /** @var string[] */
+        public array $tags,
+        public ?Traveller $traveller,
+        public string $title,
+    ) {
+    }
+}
+
+final class GuestList
+{
+    public function __construct(
+        public string $listId,
+        /** @var Parcel[] */
+        #[Sensitive]
+        public array $guests,
+    ) {
     }
 }

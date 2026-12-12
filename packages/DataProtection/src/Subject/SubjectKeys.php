@@ -46,7 +46,7 @@ final class SubjectKeys implements DataSubjects
         $key = Key::createNewRandomKey();
         if (! $this->store->isForgotten($subjectId)) {
             $wrappingKeyName = $this->keys->defaultKeyName();
-            $this->store->add($subjectId, SealedValue::seal($key->saveToAsciiSafeString(), $wrappingKeyName, $this->keys->key($wrappingKeyName)));
+            $this->store->add($subjectId, SealedValue::seal(plaintext: $key->saveToAsciiSafeString(), keyName: $wrappingKeyName, key: $this->keys->key($wrappingKeyName)));
         }
 
         return $key;

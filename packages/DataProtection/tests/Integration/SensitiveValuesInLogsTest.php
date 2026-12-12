@@ -8,6 +8,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\LogAfter;
 use Ecotone\Api\Attribute\LogBefore;
 use Ecotone\Api\Attribute\LogError;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataSubjectId;
 use Ecotone\Api\DataProtection\Key;
@@ -74,6 +75,17 @@ final class SensitiveValuesInLogsTest extends TestCase
         self::assertSame([], preg_grep('/7946|ecotone:enc/', $logger->messages));
     }
 
+    public function test_a_logged_query_without_any_marker_shows_the_sensitive_fields_of_the_object_it_holds_redacted(): void
+    {
+        $logger = $this->logger();
+        $ecotone = $this->bootstrap($logger, [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE], JMSConverterConfiguration::createWithDefaults());
+
+        $ecotone->sendQuery(new FindAppointments(city: 'London', contact: new PatientContact(phone: '+44 20 7946 0000', city: 'London')));
+
+        self::assertContains('{"city":"London","contact":{"phone":"[sensitive]","city":"London"}}', $logger->messages);
+        self::assertSame([], preg_grep('/7946|ecotone:enc/', $logger->messages));
+    }
+
     public function test_a_logged_message_serialized_without_fields_is_redacted_as_a_whole(): void
     {
         $logger = $this->logger();
@@ -125,6 +137,13 @@ final class SensitiveValuesInLogsTest extends TestCase
             {
             }
 
+            #[LogBefore]
+            #[QueryHandler]
+            public function find(FindAppointments $query): array
+            {
+                return [];
+            }
+
             #[LogError]
             #[CommandHandler('appointment.cancel')]
             public function cancel(BookAppointment $command): void
@@ -157,6 +176,13 @@ final class BookAppointment
 final class RescheduleAppointment
 {
     public function __construct(public string $appointmentId, public PatientContact $contact)
+    {
+    }
+}
+
+final class FindAppointments
+{
+    public function __construct(public string $city, public PatientContact $contact)
     {
     }
 }

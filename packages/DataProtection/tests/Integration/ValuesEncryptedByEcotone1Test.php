@@ -158,7 +158,7 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
         };
 
         EcotoneLite::bootstrapFlowTesting([], [$sender], [$this->channel()], enabledModules: [])
-            ->sendCommandWithRouting($routingKey, is_array($payload) ? json_encode($payload) : $payload, MediaType::APPLICATION_JSON, $headers);
+            ->sendCommandWithRouting(routingKey: $routingKey, command: is_array($payload) ? json_encode($payload) : $payload, commandMediaType: MediaType::APPLICATION_JSON, metadata: $headers);
     }
 
     private function payments(): object

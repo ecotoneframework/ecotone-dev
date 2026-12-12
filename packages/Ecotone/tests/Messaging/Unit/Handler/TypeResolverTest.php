@@ -7,6 +7,7 @@ use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\TypeResolver;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use stdClass;
 use Test\Ecotone\AnnotationFinder\Fixture\Usage\Attribute\Annotation\ParameterAttribute;
 use Test\Ecotone\AnnotationFinder\Fixture\Usage\Attribute\TestingNamespace\Correct\ClassWithPromotedConstructorParameterAttribute;
 
@@ -68,5 +69,24 @@ class TypeResolverTest extends TestCase
         [$firstParameter] = $typeResolver->getMethodParameters($reflectionClass, '__construct');
 
         self::assertEquals([new ParameterAttribute()], $firstParameter->getAnnotations());
+    }
+
+    public function test_a_property_docblock_with_a_space_between_its_generic_types_is_resolved(): void
+    {
+        $withProperties = new class () {
+            /** @var array<string, stdClass> */
+            public array $keyed = [];
+            /** @var array<string, array<int, stdClass>> the nested ones */
+            public array $nested = [];
+            /** @var stdClass[] the list */
+            public array $listed = [];
+        };
+
+        $types = [];
+        foreach (TypeResolver::create()->getClassProperties($withProperties::class) as $property) {
+            $types[$property->getName()] = $property->getType()->toString();
+        }
+
+        self::assertSame(['keyed' => 'array<string,stdClass>', 'nested' => 'array<string,array<int,stdClass>>', 'listed' => 'array<stdClass>'], $types);
     }
 }

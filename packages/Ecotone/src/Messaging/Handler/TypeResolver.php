@@ -41,7 +41,7 @@ class TypeResolver
 
     private const METHOD_DOC_BLOCK_TYPE_HINT_REGEX = '~@param[\s]*([^\n\$]*?)[\s]*\$([a-zA-Z0-9]*)~';
     private const METHOD_RETURN_TYPE_HINT_REGEX = '~@return[\s]*([^\n]*)~';
-    private const CLASS_PROPERTY_TYPE_HINT_REGEX = "#@var[\s]*([^\n\$\s]*)#";
+    private const CLASS_PROPERTY_TYPE_HINT_REGEX = "#@var[\s]*((?:[^\n\$\s<]+|<(?:[^<>\n]|<[^<>\n]*>)*>)*)#";
 
     private AnnotationResolver $annotationParser;
     /**

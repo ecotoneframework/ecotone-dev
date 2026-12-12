@@ -14,7 +14,7 @@ final class Diagram
     public const THICK = 'thick';
 
     /**
-     * @var array<string, array{service: string, name: string, secondary: ?string, async: ?string, box: ?string, boxId: ?string, label: string, kind: string, state: ?string, greyed: bool, focused: bool, current: bool, href: ?string, title: ?string, peers: list<array{string, ?string}>, step: ?int}>
+     * @var array<string, array{service: string, name: string, secondary: ?string, async: ?string, box: ?string, boxId: ?string, label: string, kind: string, state: ?string, greyed: bool, focused: bool, current: bool, href: ?string, title: ?string, detail: ?string, peers: list<array{string, ?string}>, step: ?int}>
      */
     public array $nodes = [];
 
@@ -89,6 +89,7 @@ final class Diagram
                 'current' => $node->getAttribute('aria-current') === 'true' || ($main->count() === 1 && $main->attr('aria-current') === 'true'),
                 'href' => $node->hasAttribute('href') ? $node->getAttribute('href') : ($main->count() === 0 ? null : $main->attr('href')),
                 'title' => $node->hasAttribute('title') ? $node->getAttribute('title') : ($main->count() === 0 ? null : $main->attr('title')),
+                'detail' => $crawler->filter('[data-diagram-detail]')->count() === 0 ? null : $crawler->filter('[data-diagram-detail]')->text(),
                 'peers' => $crawler->filter('[data-diagram-peer]')->each(static fn (Crawler $peer): array => [$peer->text(), $peer->attr('href')]),
                 'step' => $step->count() === 0 ? null : (int) $step->text(),
             ];

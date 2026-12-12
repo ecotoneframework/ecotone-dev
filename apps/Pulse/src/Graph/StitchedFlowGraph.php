@@ -143,6 +143,7 @@ final class StitchedFlowGraph
                     secondary: $message === null ? null : $handlerLabel,
                     async: $message === null ? null : $asyncVia[$flow->name][$node->id] ?? null,
                     box: $box['id'] ?? null,
+                    detail: $node->kind === FlowNodeKind::INTERNAL_HANDLER && self::channelsHeardBy($flow, $node) !== [] ? 'listens on ' . implode(', ', self::channelsHeardBy($flow, $node)) : null,
                 );
             }
         }
@@ -292,6 +293,22 @@ final class StitchedFlowGraph
         }
 
         return $drawnAs;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function channelsHeardBy(ServiceFlow $flow, FlowNode $handler): array
+    {
+        $channels = [];
+        foreach ($flow->graph->edgesOfKind(FlowEdgeKind::INPUT, to: $handler->id) as $edge) {
+            $channel = $flow->graph->node($edge->from);
+            if ($channel->kind === FlowNodeKind::CHANNEL) {
+                $channels[] = $channel->label;
+            }
+        }
+
+        return $channels;
     }
 
     public static function isPlumbing(FlowNode $node): bool

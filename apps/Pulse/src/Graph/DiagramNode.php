@@ -28,6 +28,7 @@ final readonly class DiagramNode
         public ?string $async = null,
         public ?string $box = null,
         public array $peers = [],
+        public ?string $detail = null,
     ) {
     }
 
@@ -55,6 +56,7 @@ final readonly class DiagramNode
             async: $this->async,
             box: $this->box,
             peers: $this->peers,
+            detail: $this->detail,
         );
     }
 

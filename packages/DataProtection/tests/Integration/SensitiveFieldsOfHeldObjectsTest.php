@@ -208,7 +208,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
-    public function test_the_sensitive_fields_of_objects_in_a_collection_class_or_a_union_documented_on_the_constructor_are_encrypted(): void
+    public function test_the_sensitive_fields_of_objects_in_a_collection_class_are_encrypted_however_its_elements_are_documented(): void
     {
         $travel = $this->travel();
         $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
@@ -216,6 +216,8 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             convoyId: 'convoy-1',
             drivers: new ArrayObject([new Traveller(passport: 'AB1234567', country: 'PL')]),
             guards: [new Traveller(passport: 'CD7654321', country: 'FR')],
+            scouts: new ArrayObject([new Traveller(passport: 'EF1122334', country: 'DE')]),
+            medics: new ArrayObject([new Traveller(passport: 'GH5566778', country: 'IT')]),
         );
 
         $ecotone->sendCommand($sent);
@@ -225,7 +227,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
 
         self::assertEquals([$sent], $travel->handled);
         self::assertSame('PL', json_decode($seenWithoutKeys[0], true)['drivers'][0]['country']);
-        self::assertSame([], preg_grep('/AB1234567|CD7654321/', $seenWithoutKeys));
+        self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334|GH5566778/', $seenWithoutKeys));
     }
 
     public function test_the_sensitive_fields_of_an_object_documented_with_type_arguments_on_the_constructor_are_encrypted(): void
@@ -630,7 +632,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             {
                 $travellers = static fn (iterable $travellers): array => array_map(static fn (Traveller $traveller): array => ['passport' => $traveller->passport, 'country' => $traveller->country], [...$travellers]);
 
-                return ['convoyId' => $convoy->convoyId, 'drivers' => $travellers($convoy->drivers), 'guards' => $travellers($convoy->guards)];
+                return ['convoyId' => $convoy->convoyId, 'drivers' => $travellers($convoy->drivers), 'guards' => $travellers($convoy->guards), 'scouts' => $travellers($convoy->scouts), 'medics' => $travellers($convoy->medics)];
             }
 
             #[Converter]
@@ -638,7 +640,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             {
                 $travellers = static fn (array $travellers): array => array_map(static fn (array $traveller): Traveller => new Traveller(passport: $traveller['passport'], country: $traveller['country']), $travellers);
 
-                return new Convoy(convoyId: $convoy['convoyId'], drivers: new ArrayObject($travellers($convoy['drivers'])), guards: $travellers($convoy['guards']));
+                return new Convoy(convoyId: $convoy['convoyId'], drivers: new ArrayObject($travellers($convoy['drivers'])), guards: $travellers($convoy['guards']), scouts: new ArrayObject($travellers($convoy['scouts'])), medics: new ArrayObject($travellers($convoy['medics'])));
             }
 
             #[Asynchronous('travel')]
@@ -1079,9 +1081,16 @@ final class Convoy
     /**
      * @param ArrayObject<int, Traveller> $drivers
      * @param Traveller[]|string $guards
+     * @param ArrayObject|Traveller[] $scouts
      */
-    public function __construct(public string $convoyId, public ArrayObject $drivers, public array|string $guards)
-    {
+    public function __construct(
+        public string $convoyId,
+        public ArrayObject $drivers,
+        public array|string $guards,
+        public ArrayObject $scouts,
+        /** @var ArrayObject|Traveller[] */
+        public ArrayObject $medics,
+    ) {
     }
 }
 

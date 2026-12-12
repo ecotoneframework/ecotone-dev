@@ -218,6 +218,8 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             guards: [new Traveller(passport: 'CD7654321', country: 'FR')],
             scouts: new ArrayObject([new Traveller(passport: 'EF1122334', country: 'DE')]),
             medics: new ArrayObject([new Traveller(passport: 'GH5566778', country: 'IT')]),
+            cooks: new ArrayObject([new Traveller(passport: 'IJ9900112', country: 'ES')]),
+            pilots: new ArrayObject([new Traveller(passport: 'KL3344556', country: 'NL')]),
         );
 
         $ecotone->sendCommand($sent);
@@ -227,7 +229,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
 
         self::assertEquals([$sent], $travel->handled);
         self::assertSame('PL', json_decode($seenWithoutKeys[0], true)['drivers'][0]['country']);
-        self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334|GH5566778/', $seenWithoutKeys));
+        self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334|GH5566778|IJ9900112|KL3344556/', $seenWithoutKeys));
     }
 
     public function test_the_sensitive_fields_of_an_object_documented_with_type_arguments_on_the_constructor_are_encrypted(): void
@@ -375,6 +377,31 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
 
         self::assertEquals([$sent], $travel->handled);
         self::assertSame([], preg_grep('/Anna Nowak/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public function test_a_docblock_naming_a_class_with_sensitive_fields_in_a_form_that_is_not_read_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(LeadTravellers::class . '::$leads is documented as `ArrayObject|array{first: Traveller}`, which names ' . Traveller::class . ', a class with sensitive fields, in a form that is not read as what the property holds, so those fields would not be encrypted. Document the property as ' . Traveller::class . ', ' . Traveller::class . '[], array<string, ' . Traveller::class . '> or, for a collection class, Collection<int, ' . Traveller::class . '>, or mark ' . LeadTravellers::class . '::$leads with #[Sensitive] to encrypt it as a whole.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function lead(LeadTravellers $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_property_holding_a_data_subject_or_an_array_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(NameOwner::class . '::$owner is typed ');
+        $this->expectExceptionMessage(', and ' . Owner::class . ' has a data subject. A message holding an array there cannot be told from that object once serialized, and would be refused for having no data subject id. Type the property with ' . Owner::class . ' alone.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function name(NameOwner $command): void
+            {
+            }
+        });
     }
 
     public function test_a_union_of_a_collection_class_with_sensitive_fields_and_another_class_is_refused_at_bootstrap(): void
@@ -632,7 +659,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             {
                 $travellers = static fn (iterable $travellers): array => array_map(static fn (Traveller $traveller): array => ['passport' => $traveller->passport, 'country' => $traveller->country], [...$travellers]);
 
-                return ['convoyId' => $convoy->convoyId, 'drivers' => $travellers($convoy->drivers), 'guards' => $travellers($convoy->guards), 'scouts' => $travellers($convoy->scouts), 'medics' => $travellers($convoy->medics)];
+                return ['convoyId' => $convoy->convoyId, 'drivers' => $travellers($convoy->drivers), 'guards' => $travellers($convoy->guards), 'scouts' => $travellers($convoy->scouts), 'medics' => $travellers($convoy->medics), 'cooks' => $travellers($convoy->cooks), 'pilots' => $travellers($convoy->pilots)];
             }
 
             #[Converter]
@@ -640,7 +667,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             {
                 $travellers = static fn (array $travellers): array => array_map(static fn (array $traveller): Traveller => new Traveller(passport: $traveller['passport'], country: $traveller['country']), $travellers);
 
-                return new Convoy(convoyId: $convoy['convoyId'], drivers: new ArrayObject($travellers($convoy['drivers'])), guards: $travellers($convoy['guards']), scouts: new ArrayObject($travellers($convoy['scouts'])), medics: new ArrayObject($travellers($convoy['medics'])));
+                return new Convoy(convoyId: $convoy['convoyId'], drivers: new ArrayObject($travellers($convoy['drivers'])), guards: $travellers($convoy['guards']), scouts: new ArrayObject($travellers($convoy['scouts'])), medics: new ArrayObject($travellers($convoy['medics'])), cooks: new ArrayObject($travellers($convoy['cooks'])), pilots: new ArrayObject($travellers($convoy['pilots'])));
             }
 
             #[Asynchronous('travel')]
@@ -1090,6 +1117,10 @@ final class Convoy
         public ArrayObject $scouts,
         /** @var ArrayObject|Traveller[] */
         public ArrayObject $medics,
+        /** @var Traveller[] the ones cooking */
+        public ArrayObject $cooks,
+        /** @var ArrayObject | Traveller[] */
+        public ArrayObject $pilots,
     ) {
     }
 }
@@ -1194,6 +1225,23 @@ final class InviteGuestsOrAGuide
      * @param Guests<int, string>|LocalGuide $invited
      */
     public function __construct(public string $partyId, public Guests|LocalGuide $invited)
+    {
+    }
+}
+
+final class LeadTravellers
+{
+    public function __construct(
+        public string $tripId,
+        /** @var ArrayObject|array{first: Traveller} */
+        public ArrayObject $leads,
+    ) {
+    }
+}
+
+final class NameOwner
+{
+    public function __construct(public string $accountId, public Owner|array $owner)
     {
     }
 }

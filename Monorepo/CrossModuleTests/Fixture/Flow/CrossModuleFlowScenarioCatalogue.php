@@ -27,6 +27,7 @@ final class CrossModuleFlowScenarioCatalogue
     public static function all(): array
     {
         return [
+            ...DataProtectionFlowScenarios::all(),
             ...DbalFlowScenarios::all(),
             ...EventSourcingFlowScenarios::all(),
             ...MultiTenantFlowScenarios::all(),

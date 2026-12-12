@@ -4712,16 +4712,21 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
 - **Stored format.** An encrypted value is `ecotone:enc:v1:<key name>:<salt and nonce>:<ciphertext and tag>`, each part
   base64url, AES-256-GCM with a key derived per value, and it is decrypted with the key it names. A value without that
   prefix is read as it is, so protection is switched on over plaintext already stored or queued. A value in the
-  Ecotone 1 format is still decrypted, with the key the class names in `#[WithEncryptionKey]`, else the first key of
-  `DataProtectionConfiguration::create()`, or the one named with `withKeyOfEcotone1Values()`. Nothing is rewritten:
-  values are written in the new format from the first deploy on.
+  Ecotone 1 format is still decrypted: a field with the key its class names in `#[WithEncryptionKey]`, a payload or
+  header of a protected channel with the key its `ChannelProtectionConfiguration` names, and otherwise with the key
+  named by `withKeyOfEcotone1Values()`, which is the first key of `DataProtectionConfiguration::create()` when it is
+  not called and the service's default key with `createWithKeysFrom()`. A wrong key fails with a message naming the
+  key tried and where it is chosen. Nothing is rewritten: values are written in the new format from the first deploy
+  on, also a value that itself starts with `ecotone:enc:v1:`.
 - **Rotation.** `DataProtectionConfiguration::create('2026', $old)->withKey('2027', $new, asDefault: true)` encrypts
   new values with `2027` and keeps reading those naming `2026`. A value naming a key that is no longer configured
-  fails with a message naming the key; a class or channel naming a key that is not configured is refused at bootstrap.
+  fails with a message naming the key; a class, a channel or `withKeyOfEcotone1Values()` naming a key that is not
+  configured is refused at bootstrap.
 - **Keys from a service.** `DataProtectionConfiguration::createWithKeysFrom(MyVault::class)` takes the keys from a
   service implementing `Ecotone\Api\DataProtection\EncryptionKeys` (`defaultKeyName()`, `key(string $name)`), asked on
   every encryption and decryption, so keys stay out of the compiled container and the default key is rotated without
-  a deploy.
+  a deploy. A service that is not registered is refused at bootstrap. With keys from a service, name the key of
+  Ecotone 1 values with `withKeyOfEcotone1Values()` before rotating the service's default key.
 - **Protected channels.** A message that is already on a protected channel in plaintext is handled.
   `ChannelProtectionConfiguration::withRequiredEncryption()` refuses a plaintext payload or sensitive header instead,
   for the moment every sender protects the channel.
@@ -4730,9 +4735,15 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   serialization is, is encrypted as a whole. A protected channel needs no serializer.
 - **Markers.** A class marked `#[Sensitive]` may mark its properties too (to name the serialized field or give a
   replacement). A property holding an object, or a collection of objects, of a class with `#[Sensitive]` properties
-  has those encrypted where they sit, when the class holding it is itself known to data protection (it has a
-  `#[Sensitive]` or `#[DataSubjectId]` marker of its own); otherwise mark the property `#[Sensitive]` to encrypt the
-  whole object.
+  has those encrypted where they sit, also when the class holding it has no marker of its own, as long as a handler
+  of the application takes that class (a command, event or query handler, or an `#[Apply]` method) or it is held by
+  such a class. A class no handler of the service takes, such as an event it only publishes for other services, is
+  protected by marking it, or the property, `#[Sensitive]`. A collection of such objects is encrypted in JSON; in XML
+  it is refused when the message is sent, naming JSON or `#[Sensitive]` on the property as the ways out. A property
+  typed as a union of classes is not looked into: mark it `#[Sensitive]`. A `null` in a sensitive field is stored
+  as `null`. Fields are encrypted when an object of the class is serialized: a command
+  sent by routing key as an array or an already serialized string is not, so protect its channel with
+  `ChannelProtectionConfiguration`.
 - **Data subjects.** `#[DataSubjectId]` on one property of a message class names the person its data is about. The
   `#[Sensitive]` fields of that class, and of nested objects without a data subject of their own, are then encrypted
   with a key kept per subject. `Ecotone\Api\DataProtection\DataSubjects::forget($subjectId)`, or
@@ -4740,18 +4751,27 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   store, on a queue or in the dead letter, reads from then on as the `replacement` given in
   `#[Sensitive(replacement: 'unknown')]`, or `null`, and what is recorded for the subject afterwards is stored
   unreadable. Refused at bootstrap: two `#[DataSubjectId]` in one class, one that is also `#[Sensitive]`, a data
-  subject class with no sensitive field, and a sensitive field of a data subject that is not nullable and has no
-  replacement. A data subject class serialized in a format without fields is refused when it is sent.
+  subject class with no sensitive field, a sensitive field of a data subject that is not nullable and has no
+  replacement, a replacement of another type than its scalar property, a replacement on a class marked as a whole,
+  and `#[DataSubjectId]` without a `DataProtectionConfiguration`. A message holding a data subject, its own or of a
+  nested object, is refused when it is sent in a format without fields, and so is one whose data subject id is empty.
+  A class with both `#[WithEncryptionKey]` and `#[DataSubjectId]` reads its Ecotone 1 values with the named key and
+  encrypts new ones with the subject's key.
 - **Where subject keys are kept.** Outside flow testing in the table `ecotone_data_subject_keys` (`ecotone/dbal`),
   each key wrapped with the default encryption key; a class marking `#[DataSubjectId]` without `ecotone/dbal` enabled
   is refused at bootstrap. In `EcotoneLite::bootstrapFlowTesting()` the keys are kept in memory. Two processes
   creating the key of one subject at the same moment: the loser throws `ConcurrencyException`, which the command bus
-  and asynchronous endpoints retry.
+  and asynchronous endpoints retry in their database transaction; a sender without one is told to send again. Subject
+  ids are compared case sensitively on every engine. With multi-tenancy the keys are kept, and forgotten, per tenant.
+  A value of a subject who was not forgotten and whose key is not stored is refused, not read as forgotten: the
+  application reads another database than the sender wrote to.
 - **Logs.** A logged payload shows `[sensitive]` in place of every `#[Sensitive]` field and keeps its other fields; a
   payload without fields is logged as `[sensitive <class>]`.
 
-`DataProtectionConfiguration::keyName()` is replaced by `keyNamed()`, which refuses an unknown name, and
-`ChannelProtectionConfiguration` is `final`.
+`DataProtectionConfiguration::keyName()` is replaced by `keyNamed()`, which refuses an unknown name;
+`DataProtectionConfiguration::$defaultKey` is `null` when the keys come from a service;
+`ChannelProtectionConfiguration` is `final` and its `create()` takes `$isPayloadSensitive` as a `bool`; a `Key` of
+the wrong length throws `BadFormatException`.
 
 ```php
 final class CustomerRegistered
@@ -4768,7 +4788,11 @@ final class CustomerRegistered
 
 **How to adapt:** values encrypted by Ecotone 1 keep decrypting as long as their key stays configured under the name
 it had; if the default key of 1.x was not the first one passed to `DataProtectionConfiguration::create()`, name it with
-`withKeyOfEcotone1Values()`. Every service reading a protected channel or stream has to run 2.0 before one of them
+`withKeyOfEcotone1Values()`. If a `#[WithEncryptionKey]` or a `ChannelProtectionConfiguration` names a key that was
+never configured, 1.x encrypted with the default key: remove the name, or configure that old default key (not a new
+one) under the name, for as long as Ecotone 1 values are stored or queued. If your application uses
+`ecotone/jms-converter` and got it only through `ecotone/data-protection`, run `composer require
+ecotone/jms-converter` before upgrading. Every service reading a protected channel or stream has to run 2.0 before one of them
 writes the new format, as 1.x cannot read it. A consumer outside Ecotone that decrypted the hex format has to read the
 new one. When a class starts using `#[DataSubjectId]`, create the table before the first message:
 `ecotone:migration:database:setup --initialize --feature=data_subject_keys`, or `--sql` for your own migrations, and

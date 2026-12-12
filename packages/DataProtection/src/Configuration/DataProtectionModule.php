@@ -350,7 +350,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             $type = $property->getType()->withoutNull();
             $isCollection = $type instanceof GenericType && $type->isCollection();
             $nestedType = $isCollection ? $type->genericTypes[array_key_last($type->genericTypes)] : $type;
-            if ($nestedType->isClassNotInterface() && self::resolveProtectorConfigOf($nestedType->toString(), $markedClasses, $interfaceToCallRegistry, $resolved, [...$resolving, $class])) {
+            if (! $nestedType->isUnionType() && $nestedType->isClassNotInterface() && self::resolveProtectorConfigOf($nestedType->toString(), $markedClasses, $interfaceToCallRegistry, $resolved, [...$resolving, $class])) {
                 $nestedFields[$property->getName()] = ['class' => $nestedType->toString(), 'isCollection' => $isCollection];
             }
         }

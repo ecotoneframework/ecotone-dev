@@ -8,42 +8,42 @@ use Closure;
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataSubjectId;
 use Ecotone\Api\DataProtection\DataSubjects;
+use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
-use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
-use Ecotone\Api\ExtensionObject\MediaType;
-use Ecotone\Api\ExtensionObject\ModulePackageList;
-use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
-use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
-use Ecotone\Api\Lite\EcotoneLite;
-use Ecotone\Api\Lite\Test\FlowTestSupport;
-use Ecotone\Api\Modelling\WithAggregateVersioning;
-use Ecotone\Api\DataProtection\EncryptionKeys;
+use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
+use Ecotone\Api\ExtensionObject\MediaType;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
+use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConcurrencyException;
-use Fiber;
-use RuntimeException;
-use Throwable;
-use Ecotone\Api\Attribute\EventHandler;
-use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Test\LicenceTesting;
+use Fiber;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -408,7 +408,7 @@ final class DataSubjectKeyStorageTest extends TestCase
         };
     }
 
-    private function vault(): EncryptionKeys
+    private function vault(): object
     {
         return new class (Key::createNewRandomKey()) implements EncryptionKeys {
             public ?Closure $beforeTheDefaultKeyIsNamed = null;
@@ -434,7 +434,7 @@ final class DataSubjectKeyStorageTest extends TestCase
         };
     }
 
-    private function bootstrap(object $members, bool $inTheDatabase, ?EncryptionKeys $vault = null, object ...$extensions): FlowTestSupport
+    private function bootstrap(object $members, bool $inTheDatabase, ?object $vault = null, object ...$extensions): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             [EnrolMember::class, OpenMembership::class, MembershipOpened::class, Membership::class],

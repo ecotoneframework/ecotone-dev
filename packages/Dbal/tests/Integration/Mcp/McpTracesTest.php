@@ -50,7 +50,7 @@ final class McpTracesTest extends DbalMessagingTestCase
 
     public function test_without_recorded_flows_in_memory_says_how_to_record_them(): void
     {
-        $ecotone = $this->application(FlowTrackingConfiguration::createWithDefaults());
+        $ecotone = $this->applicationGiven(FlowTrackingConfiguration::createWithDefaults(), []);
 
         self::assertStringStartsWith('Service `tickets` has no recorded flows yet.', $this->callTool($ecotone, 'ecotone_traces', []));
     }
@@ -73,6 +73,11 @@ final class McpTracesTest extends DbalMessagingTestCase
 
     private function application(FlowTrackingConfiguration $flowTracking): FlowTestSupport
     {
+        return $this->applicationGiven($flowTracking, [DbalConnectionFactory::class => $this->getConnectionFactory()])->setupDatabaseTables();
+    }
+
+    private function applicationGiven(FlowTrackingConfiguration $flowTracking, array $connections): FlowTestSupport
+    {
         $orders = new class () {
             #[CommandHandler('order.place', endpointId: 'order.placement')]
             public function place(string $orderId, EventBus $eventBus): void
@@ -88,12 +93,12 @@ final class McpTracesTest extends DbalMessagingTestCase
 
         return $this->bootstrapFlowTesting(
             classesToResolve: [$orders::class],
-            containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [$orders, ...$connections],
             extensionObjects: [$flowTracking, ServiceConfiguration::createWithDefaults()->withServiceName('tickets')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
-        )->setupDatabaseTables();
+        );
     }
 
     private function callTool(FlowTestSupport $ecotone, string $tool, array $arguments): string

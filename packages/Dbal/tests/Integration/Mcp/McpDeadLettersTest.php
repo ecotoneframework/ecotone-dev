@@ -63,14 +63,16 @@ final class McpDeadLettersTest extends DbalMessagingTestCase
 
     public function test_an_empty_in_memory_dead_letter_says_no_message_failed(): void
     {
-        $ecotone = $this->application(DbalConfiguration::createWithDefaults()->withDeadLetter(true));
+        $ecotone = $this->applicationWithoutConnection();
 
         self::assertSame('The dead letter of service `tickets` is empty: no message failed after its retries.', $this->callTool($ecotone, 'ecotone_dead_letters', []));
     }
 
     public function test_a_failed_message_kept_in_memory_is_listed(): void
     {
-        $ecotone = $this->applicationWithOneFailedOrder(DbalConfiguration::createWithDefaults()->withDeadLetter(true));
+        $ecotone = $this->applicationWithoutConnection();
+        $ecotone->sendCommandWithRouting('order.place', 'order-1');
+        $ecotone->run('orders', ExecutionPollingMetadata::createWithTestingSetup(stopOnError: false));
 
         self::assertStringContainsString('Dead letter of service `tickets`: 1 failed message(s).', $this->callTool($ecotone, 'ecotone_dead_letters', []));
     }
@@ -226,11 +228,21 @@ final class McpDeadLettersTest extends DbalMessagingTestCase
 
     private function application(DbalConfiguration $dbalConfiguration): FlowTestSupport
     {
+        return $this->applicationGiven($dbalConfiguration, [DbalConnectionFactory::class => $this->getConnectionFactory()])->setupDatabaseTables();
+    }
+
+    private function applicationWithoutConnection(): FlowTestSupport
+    {
+        return $this->applicationGiven(DbalConfiguration::createWithDefaults(), []);
+    }
+
+    private function applicationGiven(DbalConfiguration $dbalConfiguration, array $connections): FlowTestSupport
+    {
         $orders = new McpFailingOrderPlacement();
 
         return $this->bootstrapFlowTesting(
             classesToResolve: [$orders::class],
-            containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [$orders, ...$connections],
             extensionObjects: [
                 $dbalConfiguration,
                 SimpleMessageChannelBuilder::createQueueChannel('orders'),
@@ -239,7 +251,7 @@ final class McpDeadLettersTest extends DbalMessagingTestCase
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
-        )->setupDatabaseTables();
+        );
     }
 
     private function callTool(FlowTestSupport $ecotone, string $tool, array $arguments): string

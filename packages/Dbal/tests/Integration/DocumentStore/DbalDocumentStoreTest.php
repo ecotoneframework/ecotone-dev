@@ -2,6 +2,10 @@
 
 namespace Test\Ecotone\Dbal\Integration\DocumentStore;
 
+use Ecotone\Api\Attribute\Aggregate;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -17,9 +21,6 @@ use function json_encode;
 
 use stdClass;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
-use Test\Ecotone\Dbal\Fixture\DocumentStoreAggregate\Person;
-use Test\Ecotone\Dbal\Fixture\DocumentStoreAggregate\PersonJsonConverter;
-use Test\Ecotone\Dbal\Fixture\DocumentStoreAggregate\RegisterPerson;
 
 /**
  * @internal
@@ -425,18 +426,18 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
     {
         $providedDocumentStore = InMemoryDocumentStore::createEmpty();
 
-        $this->applicationKeepingAggregatesIn($providedDocumentStore)->sendCommand(new RegisterPerson(100, 'Johnny'));
+        $this->applicationKeepingAggregatesIn($providedDocumentStore)->sendCommandWithRouting('person.register', 'Johnny');
 
-        self::assertSame('Johnny', $this->applicationKeepingAggregatesIn($providedDocumentStore)->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 100]));
+        self::assertSame('Johnny', $this->applicationKeepingAggregatesIn($providedDocumentStore)->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 'Johnny']));
         $this->expectException(AggregateNotFoundException::class);
-        $this->applicationKeepingAggregatesIn(InMemoryDocumentStore::createEmpty())->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 100]);
+        $this->applicationKeepingAggregatesIn(InMemoryDocumentStore::createEmpty())->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 'Johnny']);
     }
 
     private function applicationKeepingAggregatesIn(DocumentStore $documentStore): FlowTestSupport
     {
         return $this->bootstrapFlowTesting(
-            [Person::class, PersonJsonConverter::class],
-            [new PersonJsonConverter(), DbalConnectionFactory::class => $this->getConnectionFactory(), DocumentStore::class => $documentStore],
+            [PersonKeptInProvidedDocumentStore::class],
+            [DbalConnectionFactory::class => $this->getConnectionFactory(), DocumentStore::class => $documentStore],
             extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
         );
@@ -468,5 +469,27 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
     private function assertJsons(string $expectedJson, string $givenJson): void
     {
         $this->assertEquals($expectedJson, json_encode(json_decode($givenJson, true)));
+    }
+}
+
+#[Aggregate]
+final class PersonKeptInProvidedDocumentStore
+{
+    #[Identifier]
+    public string $name = '';
+
+    #[CommandHandler('person.register')]
+    public static function register(string $name): self
+    {
+        $person = new self();
+        $person->name = $name;
+
+        return $person;
+    }
+
+    #[QueryHandler('person.getName')]
+    public function getName(): string
+    {
+        return $this->name;
     }
 }

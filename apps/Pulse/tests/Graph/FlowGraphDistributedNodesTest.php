@@ -7,6 +7,10 @@ namespace App\Tests\Graph;
 use App\Tests\Support\Diagram;
 use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Attribute\Aggregate;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 /**
@@ -79,10 +83,57 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
 
             self::assertResponseIsSuccessful();
             self::assertSame([], array_values(array_filter(array_column(Diagram::fromPage($page)->nodes, 'kind'), fn (string $kind) => $kind === 'service')));
-            self::assertSame('A service is no longer collapsed into one box here: this address asked for it, and every service is drawn in detail. Use the service overview to see one box per service, or tick the services to draw.', $page->filter('[data-collapse-retired]')->text());
+            self::assertSame('Services are no longer collapsed into one box here. Use the service overview to see one box per service, or tick the services to draw.', $page->filter('[data-collapse-retired]')->text());
         }
         self::assertGreaterThan(1, Diagram::fromPage($client->request('GET', '/flow?collapse[]=billing'))->nodesOf('billing'));
         self::assertCount(0, $client->request('GET', '/flow')->filter('[data-collapse-retired], [data-graph-collapse-line], [data-collapse]'));
+    }
+
+    public function test_following_a_class_while_an_unrelated_service_is_collapsed_answers_with_the_followed_path(): void
+    {
+        $this->configurePulseWithServices('ticketing', 'storefront');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', new DistributedNodesConcert(), DistributedServiceMap::initialize()), 'storefront' => $this->serviceHandlingCommandX('storefront')]);
+
+        foreach (['ticketing:aggregate:' . DistributedNodesConcert::class => 'storefront', 'storefront:handler:x.handler' => 'ticketing'] as $followed => $collapsed) {
+            $page = $client->request('GET', '/flow?' . http_build_query(['focus' => $followed, 'collapse' => [$collapsed]]));
+
+            self::assertResponseIsSuccessful();
+            self::assertSame([explode(':', $followed)[0]], Diagram::fromPage($page)->services);
+            self::assertCount(1, $page->filter('[data-collapse-retired]'));
+        }
+    }
+
+    public function test_an_address_collapsing_most_of_many_services_opens_the_detail_and_not_the_overview(): void
+    {
+        $others = ['svc01', 'svc02', 'svc03', 'svc04', 'svc05'];
+        $this->configurePulseWithServices('orders', 'billing', ...$others);
+        $client = $this->pulseWebClient();
+        $services = ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()];
+        foreach ($others as $other) {
+            $services[$other] = $this->serviceHandlingCommandX($other);
+        }
+        $this->pulseHavingHeardFrom($client, $services);
+        self::assertCount(1, $client->request('GET', '/flow')->filter('[data-flow-overview]'));
+
+        $page = $client->request('GET', '/flow?' . http_build_query(['collapse' => [...$others, 'billing']]));
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $page->filter('[data-flow-overview]'));
+        self::assertCount(1, $page->filter('[data-collapse-retired]'));
+        self::assertGreaterThan(1, Diagram::fromPage($page)->nodesOf('orders'));
+    }
+
+    public function test_the_sentence_above_the_graph_says_which_services_are_drawn(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        self::assertSame('Showing: every service in detail', $client->request('GET', '/flow')->filter('[data-graph-state]')->text());
+        self::assertSame('Showing: billing alone', $client->request('GET', '/flow?service=billing')->filter('[data-graph-state]')->text());
+        self::assertSame('Showing: billing in detail', $client->request('GET', '/flow?services[]=billing')->filter('[data-graph-state]')->text());
+        $followed = $client->request('GET', '/flow?service=billing&focus=' . urlencode('billing:message:invoice.create'));
+        self::assertSame('Showing: the path through invoice.create, across billing and orders', $followed->filter('[data-graph-state]')->text());
+        self::assertSame('Following a node of billing: its path is drawn across every service it crosses, the other services greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
     }
 
     public function test_a_service_of_the_overview_opens_the_view_of_that_service(): void
@@ -111,5 +162,23 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
         return $client;
+    }
+}
+
+#[Aggregate]
+final class DistributedNodesConcert
+{
+    #[Identifier]
+    public string $concertId = '';
+
+    #[CommandHandler('concert.schedule')]
+    public static function schedule(array $payload): self
+    {
+        return new self();
+    }
+
+    #[CommandHandler('concert.cancel')]
+    public function cancel(array $payload): void
+    {
     }
 }

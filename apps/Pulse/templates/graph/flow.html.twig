@@ -78,7 +78,7 @@
     {% endif %}
 
     <div class="flow-toolbar">
-        {% include 'graph/_scope.html.twig' with {scope: scope, alone: true, carry: carried|filter((value, name) => name != 'service')|merge(focus ? {focus: focus.parameter} : {})} only %}
+        {% include 'graph/_scope.html.twig' with {scope: scope, alone: focus is null, following: focus is not null, carry: carried|filter((value, name) => name != 'service')|merge(focus ? {focus: focus.parameter} : {})} only %}
         <form method="get" action="{{ path('flow_graph') }}" class="flow-find" role="search" data-flow-find>
             <label for="flow-find">Find a node</label>
             <input id="flow-find" type="search" name="find" list="flow-node-names" value="{{ find }}" autocomplete="off">
@@ -132,10 +132,10 @@
             · <a href="{{ aloneUrl }}" target="_blank" rel="noopener" data-graph-alone title="Opens only the graph, as it is drawn now, in a new tab">Open the graph alone in a new tab</a>
         </p>
         {% if collapseRetired %}
-            <p class="notice" data-collapse-retired>A service is no longer collapsed into one box here: this address asked for it, and every service is drawn in detail. Use the service overview to see one box per service, or tick the services to draw.</p>
+            <p class="notice" data-collapse-retired>Services are no longer collapsed into one box here. Use the service overview to see one box per service, or tick the services to draw.</p>
         {% endif %}
         {% if not overview %}
-            <p class="graph-state" data-graph-state>Showing: {% if focus %}the path through {{ focus.label }}{% else %}every service in detail{% endif %}{% if channelsAsked %} · <span class="chip">channels shown <a href="{{ channelsUrl }}" data-graph-state-undo="channels">hide</a></span>{% elseif showChannels %} · <span class="chip" data-graph-state-channels>channels shown, because a channel is followed</span>{% endif %}</p>
+            <p class="graph-state" data-graph-state>Showing: {% if focus %}the path through {{ focus.label }}{% if shown|length > 1 %}, across {{ shown|sort|join(' and ') }}{% endif %}{% elseif scope.narrowed %}{{ scope.selected }} alone{% elseif shown|length == services|length %}every service in detail{% else %}{{ shown|join(', ') }} in detail{% endif %}{% if channelsAsked %} · <span class="chip">channels shown <a href="{{ channelsUrl }}" data-graph-state-undo="channels">hide</a></span>{% elseif showChannels %} · <span class="chip" data-graph-state-channels>channels shown, because a channel is followed</span>{% endif %}</p>
         {% endif %}
         {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph'} only %}
         {% if traceSteps and traceSteps.steps is not empty %}

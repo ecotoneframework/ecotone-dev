@@ -36,9 +36,9 @@ final readonly class ServiceFlow
 
         $serviceMaps = $snapshot->snapshot['topology']['serviceMaps'] ?? [];
         $serviceMaps = is_array($serviceMaps) ? array_values($serviceMaps) : [];
-        $graph = self::readGraph($snapshot->snapshot['flowGraph'], $serviceMaps, $snapshot->pulseServiceName);
+        $graph = self::readGraph(flowGraph: $snapshot->snapshot['flowGraph'], serviceMaps: $serviceMaps, pulseServiceName: $snapshot->pulseServiceName);
 
-        return $graph === null ? null : new self($snapshot->service, $snapshot->channel, $graph, $serviceMaps, $snapshot->status, $snapshot->ageSeconds, $snapshot->pulseServiceName);
+        return $graph === null ? null : new self(name: $snapshot->service, channel: $snapshot->channel, graph: $graph, serviceMaps: $serviceMaps, status: $snapshot->status, ageSeconds: $snapshot->ageSeconds, pulseServiceName: $snapshot->pulseServiceName);
     }
 
     /**
@@ -46,7 +46,7 @@ final readonly class ServiceFlow
      */
     public function graphOf(array $flowGraph): ?MessageFlowGraph
     {
-        return self::readGraph($flowGraph, $this->serviceMaps, $this->pulseServiceName);
+        return self::readGraph(flowGraph: $flowGraph, serviceMaps: $this->serviceMaps, pulseServiceName: $this->pulseServiceName);
     }
 
     /**
@@ -56,7 +56,7 @@ final readonly class ServiceFlow
     private static function readGraph(array $flowGraph, array $serviceMaps, string $pulseServiceName): ?MessageFlowGraph
     {
         try {
-            return MessageFlowGraph::fromArray(PulseOwnParts::removedFrom(self::withKnownKinds($flowGraph), PulseOwnParts::replyChannelsOf($serviceMaps, $pulseServiceName), $pulseServiceName));
+            return MessageFlowGraph::fromArray(PulseOwnParts::removedFrom(flowGraph: self::withKnownKinds($flowGraph), replyChannels: PulseOwnParts::replyChannelsOf($serviceMaps, $pulseServiceName), pulseServiceName: $pulseServiceName));
         } catch (Throwable) {
             return null;
         }

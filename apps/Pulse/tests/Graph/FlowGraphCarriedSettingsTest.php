@@ -67,6 +67,16 @@ final class FlowGraphCarriedSettingsTest extends ReleasingWebTestCase
         self::assertStringContainsString('Cannot fold &quot;handlers&quot;: only channels could be folded, and they are hidden without it now. Remove the fold parameter to keep channels hidden, or use channels=show to draw every channel.', (string) $client->getResponse()->getContent());
     }
 
+    public function test_asking_for_channels_with_anything_but_show_is_refused_naming_how_they_are_shown_and_hidden(): void
+    {
+        $client = $this->shippingWorkingAsynchronously();
+
+        $client->request('GET', '/flow?channels=hide');
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertStringContainsString('Cannot draw channels &quot;hide&quot;: channels and the Distributed Bus are hidden unless the address says channels=show. Use channels=show to draw them, or remove the channels parameter to keep them hidden.', (string) $client->getResponse()->getContent());
+    }
+
     private function shippingWorkingAsynchronously(): KernelBrowser
     {
         $this->configurePulseWithServices('shipping');

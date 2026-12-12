@@ -520,7 +520,7 @@ the running application never reaches out to a CDN.
 
 One check needs a browser engine, so it runs on the host (Node 22; 20 or newer works), not in the PHP container.
 
-* `tests/Accessibility` crawls a running Pulse from its navigation, then runs axe-core on every page (two per page kind, plus a followed node, folded channels and a Find result on `/flow`), in light
+* `tests/Accessibility` crawls a running Pulse from its navigation, then runs axe-core on every page (two per page kind, plus a followed node, shown channels and a Find result on `/flow`), in light
   and dark, at 1440px and 390px, and fails on a serious or critical violation or a horizontal page scroll:
   `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary). It also audits the
   first-visit splash. `node intro.mjs http://localhost:8080` checks the splash itself:

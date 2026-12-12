@@ -100,7 +100,7 @@ final readonly class TraceHighlight
             }
         }
 
-        return new self($traceId, $trace->status, $states, $durations, $traversed, array_keys($services), $steps, $rowSteps, $drawnAs);
+        return new self(traceId: $traceId, status: $trace->status, nodeStates: $states, durationsInMicroseconds: $durations, traversedLinks: $traversed, services: array_keys($services), steps: $steps, rowSteps: $rowSteps, drawnAs: $drawnAs);
     }
 
     /**

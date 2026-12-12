@@ -91,7 +91,16 @@ final readonly class FlowFocus
         $downstream = array_values($steps[true]);
         $owner = $class === null ? null : array_find($graph->nodes(), static fn (FlowNode $member): bool => ($member->attributes['class'] ?? null) === $class && in_array($member->kind, self::OWNERS, true));
 
-        return new self($service, $nodeId, $class === null ? $node->label : ($owner?->label ?? ShortLabel::ofClass($class)), $class === null ? $node : $owner, $class, $members, array_reverse($upstream), $downstream);
+        return new self(
+            service: $service,
+            nodeId: $nodeId,
+            label: $class === null ? $node->label : ($owner?->label ?? ShortLabel::ofClass($class)),
+            node: $class === null ? $node : $owner,
+            class: $class,
+            members: $members,
+            upstream: array_reverse($upstream),
+            downstream: $downstream,
+        );
     }
 
     public function isOn(string $service, ?string $nodeId): bool

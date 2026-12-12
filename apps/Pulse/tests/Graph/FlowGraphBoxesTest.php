@@ -8,12 +8,16 @@ use App\Tests\Support\Diagram;
 use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
 use Ecotone\Api\Attribute\Aggregate;
+use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionBackfill;
@@ -81,6 +85,55 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
         $boxes = Diagram::fromPage($client->request('GET', '/flow'))->boxes;
 
         self::assertSame([['projection', 'seat_map', 'on channel seat_map_backfill']], array_map(fn (array $box) => [$box['kind'], $box['title'], $box['note']], $boxes));
+    }
+
+    public function test_an_event_only_the_aggregate_is_known_to_apply_keeps_an_arrow_from_the_box_of_that_aggregate(): void
+    {
+        $this->configurePulseWithServices('ticketing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', new BoxedBasket(), DistributedServiceMap::initialize())]);
+
+        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
+
+        $owner = array_values(array_filter($diagram->nodes, fn (array $node) => $node['kind'] === 'aggregate'));
+        self::assertSame([['BoxedBasket', 'BoxedBasket']], array_map(fn (array $node) => [$node['name'], $node['box']], $owner));
+        self::assertTrue($diagram->hasEdge('ticketing', 'BoxedBasket', 'applies', 'ticketing', 'BoxedBasketStopped'));
+    }
+
+    public function test_the_channel_of_a_projection_is_connected_to_its_box_when_channels_are_shown(): void
+    {
+        $this->configurePulseWithServices('ticketing');
+        $client = $this->pulseWebClient();
+        $handlers = new class () {
+            #[CommandHandler('tickets.hold', endpointId: 'tickets.hold.handler')]
+            public function hold(array $payload): void
+            {
+            }
+        };
+        $projection = new #[Projection('seat_map'), FromStream('seats'), ProjectionBackfill(asyncChannelName: 'seat_map_backfill')] class () {
+            #[EventHandler('seat.held')]
+            public function whenSeatHeld(array $event): void
+            {
+            }
+        };
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('seat_map_backfill')], [$projection])]);
+
+        $diagram = Diagram::fromPage($client->request('GET', '/flow?channels=show'));
+
+        self::assertNotNull($diagram->edgeBetween('ticketing', 'Channel seat_map_backfill', 'ticketing', 'seat_map'));
+        self::assertSame('seat_map', array_values(array_filter($diagram->nodes, fn (array $node) => $node['kind'] === 'projection'))[0]['box']);
+        self::assertSame([], array_values(array_filter($diagram->edges, fn (array $edge) => $edge['label'] === 'projects into')));
+    }
+
+    public function test_a_saga_is_a_box_holding_its_handlers(): void
+    {
+        $this->configurePulseWithServices('ticketing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', new BoxedRefund(), DistributedServiceMap::initialize())]);
+
+        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
+
+        self::assertSame([['kind' => 'saga', 'title' => 'BoxedRefund', 'nodes' => ['refund.start', 'whenPaidBack']]], $this->boxesNamed($diagram, 'BoxedRefund'));
     }
 
     public function test_the_title_of_a_box_follows_the_whole_class(): void
@@ -181,6 +234,57 @@ final class BoxedConcert
 
     #[EventHandler('sales.closed')]
     public function whenSalesClosed(array $event): void
+    {
+    }
+}
+
+#[EventSourcingAggregate]
+final class BoxedBasket
+{
+    use WithAggregateVersioning;
+
+    #[Identifier]
+    private string $id = 'basket';
+
+    #[CommandHandler('basket.stop')]
+    public static function stop(array $payload): array
+    {
+        return BoxedBasketEvents::ofStopping();
+    }
+
+    #[Apply]
+    public function whenStopped(BoxedBasketStopped $event): void
+    {
+        $this->id = 'basket';
+    }
+}
+
+final class BoxedBasketStopped
+{
+}
+
+final class BoxedBasketEvents
+{
+    public static function ofStopping(): array
+    {
+        return [new BoxedBasketStopped()];
+    }
+}
+
+#[Saga]
+final class BoxedRefund
+{
+    #[Identifier]
+    public string $refundId = '';
+
+    #[CommandHandler('refund.start')]
+    public static function start(array $payload): self
+    {
+        return new self();
+    }
+
+    #[EventHandler('refund.paid_back')]
+    public function whenPaidBack(array $event): void
     {
     }
 }

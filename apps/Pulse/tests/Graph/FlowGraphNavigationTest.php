@@ -143,6 +143,9 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
         self::assertStringContainsString('is drawn in one node with the handler that takes it', $reading);
         self::assertStringContainsString('A thick arrow marked async runs over an asynchronous channel, named when you hover it', $reading);
         self::assertStringContainsString('are not drawn until you press "Show channels"', $reading);
+        $thickArrow = trim((string) preg_replace('/\s+/', ' ', $crawler->filter('[data-graph-legend] [data-legend="asynchronous"]')->text()));
+        self::assertStringContainsString('"Show channels" on the flow graph draws the channel as a node', $thickArrow);
+        self::assertStringNotContainsString('Fold asynchronous channels', $thickArrow);
     }
 
     private function fifteenServices(): KernelBrowser

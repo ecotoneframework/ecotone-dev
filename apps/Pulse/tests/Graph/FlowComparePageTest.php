@@ -85,6 +85,27 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('meta[http-equiv="refresh"]'));
     }
 
+    public function test_a_stored_version_that_still_holds_the_way_to_pulse_is_compared_without_it(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $this->ordersPlacingAndAuditing()->runConsoleCommand('ecotone:flow:store', ['label' => '1.0.0']);
+        $stored = (string) glob($this->location . '/*.json')[0];
+        $version = json_decode((string) file_get_contents($stored), true, flags: JSON_THROW_ON_ERROR);
+        $version['graph']['nodes'][] = ['id' => 'channel:' . $this->pulseChannel, 'kind' => 'channel', 'label' => $this->pulseChannel, 'attributes' => ['name' => $this->pulseChannel, 'pollable' => true]];
+        $version['graph']['nodes'][] = ['id' => 'distributed:ecotone.pulse.distributed_bus', 'kind' => 'distributedBus', 'label' => 'Distributed Bus: ecotone.pulse.distributed_bus', 'attributes' => ['reference' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => $this->pulseChannel], 'eventSubscriptions' => []]];
+        $version['graph']['edges'][] = ['from' => 'distributed:ecotone.pulse.distributed_bus', 'to' => 'channel:' . $this->pulseChannel, 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'ecotone_pulse']];
+        file_put_contents($stored, json_encode($version, JSON_THROW_ON_ERROR));
+        $orders = $this->ordersPlacingAndAuditing();
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        $crawler = $this->compared($client, $orders, '/flow/compare?service=orders');
+
+        self::assertSame('From version 1.0.0 to the live flow of orders: nothing changed.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertStringNotContainsString($this->pulseChannel, $crawler->filter('[data-diagram]')->text());
+        self::assertStringNotContainsString('ecotone.pulse', $crawler->filter('[data-diagram]')->text());
+    }
+
     public function test_added_and_removed_nodes_are_marked_on_the_diagram_and_the_rest_is_not(): void
     {
         $crawler = $this->comparedWithStoredAuditingVersion();

@@ -28,7 +28,7 @@ final class FlowGraphPulsePartsTest extends ReleasingWebTestCase
             [['from' => 'distributed:ecotone.pulse.distributed_bus', 'to' => 'channel:monitoring_replies', 'kind' => 'sendsTo', 'attributes' => ['targetService' => 'ecotone_pulse']]],
         );
 
-        self::assertSame(['CommandHandler Orders::place', 'order.place'], $this->labelsOf($client->request('GET', '/flow')));
+        self::assertSame(['CommandHandler order.place Orders::place'], $this->labelsOf($client->request('GET', '/flow')));
     }
 
     public function test_a_bus_of_the_application_stays_drawn_without_its_way_to_pulse(): void
@@ -48,7 +48,7 @@ final class FlowGraphPulsePartsTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow?fold='));
 
-        self::assertSame(['Channel billing_channel', 'CommandHandler Orders::place', 'Distributed Bus', 'order.place'], $this->labelsOf($client->getCrawler()));
+        self::assertSame(['Channel billing_channel', 'CommandHandler order.place Orders::place', 'Distributed Bus'], $this->labelsOf($client->getCrawler()));
         self::assertSame(['to billing'], array_values(array_filter(array_column($diagram->edges, 'label'))));
     }
 

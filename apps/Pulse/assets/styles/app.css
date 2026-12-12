@@ -411,6 +411,7 @@ a.dn:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--k) 40%,transparent)}
 .dn-kind{font-size:.66rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--k);white-space:nowrap}
 .dn-label{font-family:var(--mono);font-size:.82rem;font-weight:600;white-space:nowrap}
 .dn-note{font-size:.74rem;color:var(--muted);white-space:nowrap}
+.dn-secondary{font-family:var(--mono);font-size:.76rem;color:var(--muted);white-space:nowrap}
 .dn-command{--k:var(--k-command)}.dn-event{--k:var(--k-event)}.dn-query{--k:var(--k-query)}.dn-channel{--k:var(--k-channel);border-radius:999px;padding-left:1rem;padding-right:1rem}.dn-service{--k:var(--k-service);padding:.55rem .9rem}.dn-service .dn-label{font-size:.95rem}.dn-owner{--k:var(--k-owner)}.dn-projection{--k:var(--k-projection)}
 .dn[data-greyed]{opacity:.45}
 .dn[data-focused],.dn[aria-current]{box-shadow:0 0 0 3px var(--accent),0 0 16px var(--glow)}

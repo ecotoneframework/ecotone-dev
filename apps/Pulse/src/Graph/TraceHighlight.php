@@ -22,6 +22,7 @@ final readonly class TraceHighlight
      * @param list<string> $services
      * @param array<string, array<string, int>> $steps
      * @param array<int, int> $rowSteps
+     * @param array<string, array<string, ?string>> $drawnAs
      */
     private function __construct(
         public string $traceId,
@@ -32,13 +33,15 @@ final readonly class TraceHighlight
         public array $services,
         private array $steps,
         private array $rowSteps,
+        private array $drawnAs,
     ) {
     }
 
     /**
      * @param list<ServiceFlow> $flows
+     * @param array<string, array<string, ?string>> $drawnAs
      */
-    public static function of(string $traceId, CrossServiceTrace $trace, array $flows): self
+    public static function of(string $traceId, CrossServiceTrace $trace, array $flows, array $drawnAs): self
     {
         $states = [];
         $durations = [];
@@ -62,10 +65,11 @@ final readonly class TraceHighlight
                 $state = $row['failed'] ? self::FAILED : ($row['pending'] ? self::PENDING : self::PASSED);
                 $endpointIsKnown = array_filter($flow->graph->nodes(), fn (FlowNode $node) => self::endpointMatches($row, $node)) !== [];
                 foreach ($flow->graph->nodes() as $node) {
-                    if (self::spanPassesThrough($row, $node, $endpointIsKnown)) {
-                        $states[$flow->name][$node->id] = self::stronger($states[$flow->name][$node->id] ?? null, $state);
-                        $durations[$flow->name][$node->id] = max($durations[$flow->name][$node->id] ?? 0, $row['durationMicro']);
-                        $matched[$rowIndex][] = [$flow->name, $node->id];
+                    $drawn = array_key_exists($node->id, $drawnAs[$flow->name] ?? []) ? $drawnAs[$flow->name][$node->id] : $node->id;
+                    if ($drawn !== null && self::spanPassesThrough($row, $node, $endpointIsKnown)) {
+                        $states[$flow->name][$drawn] = self::stronger($states[$flow->name][$drawn] ?? null, $state);
+                        $durations[$flow->name][$drawn] = max($durations[$flow->name][$drawn] ?? 0, $row['durationMicro']);
+                        $matched[$rowIndex][$flow->name . '|' . $drawn] = [$flow->name, $drawn];
                     }
                 }
             }
@@ -86,13 +90,17 @@ final readonly class TraceHighlight
 
         $traversed = [];
         foreach (DistributedLinks::between($flows) as $link) {
-            if (isset($states[$link->toService][$link->toNodeId]) && self::hopCarries($hops, $link)) {
+            $to = array_key_exists($link->toNodeId, $drawnAs[$link->toService] ?? []) ? $drawnAs[$link->toService][$link->toNodeId] : $link->toNodeId;
+            $from = array_key_exists($link->fromNodeId, $drawnAs[$link->fromService] ?? []) ? $drawnAs[$link->fromService][$link->fromNodeId] : $link->fromNodeId;
+            if ($to !== null && isset($states[$link->toService][$to]) && self::hopCarries($hops, $link)) {
                 $traversed[self::linkKey($link)] = true;
-                $states[$link->fromService][$link->fromNodeId] ??= self::PASSED;
+                if ($from !== null) {
+                    $states[$link->fromService][$from] ??= self::PASSED;
+                }
             }
         }
 
-        return new self($traceId, $trace->status, $states, $durations, $traversed, array_keys($services), $steps, $rowSteps);
+        return new self($traceId, $trace->status, $states, $durations, $traversed, array_keys($services), $steps, $rowSteps, $drawnAs);
     }
 
     /**
@@ -136,7 +144,7 @@ final readonly class TraceHighlight
 
     public function stateOf(string $service, string $nodeId): ?string
     {
-        return $this->nodeStates[$service][$nodeId] ?? null;
+        return $this->nodeStates[$service][$this->drawn($service, $nodeId)] ?? null;
     }
 
     public function stateOfService(string $service): ?string
@@ -167,7 +175,7 @@ final readonly class TraceHighlight
 
     public function durationLabelOf(string $service, string $nodeId): ?string
     {
-        $microseconds = $this->durationsInMicroseconds[$service][$nodeId] ?? null;
+        $microseconds = $this->durationsInMicroseconds[$service][$this->drawn($service, $nodeId)] ?? null;
 
         return $microseconds === null ? null : self::milliseconds($microseconds);
     }
@@ -179,7 +187,7 @@ final readonly class TraceHighlight
 
     public function stepOf(string $service, string $nodeId): ?int
     {
-        return $this->steps[$service][$nodeId] ?? null;
+        return $this->steps[$service][$this->drawn($service, $nodeId)] ?? null;
     }
 
     public function stepOfRow(int $rowIndex): ?int
@@ -189,7 +197,7 @@ final readonly class TraceHighlight
 
     public function passes(string $service, string $fromNodeId, string $toNodeId): bool
     {
-        return isset($this->nodeStates[$service][$fromNodeId], $this->nodeStates[$service][$toNodeId]);
+        return isset($this->nodeStates[$service][$this->drawn($service, $fromNodeId)], $this->nodeStates[$service][$this->drawn($service, $toNodeId)]);
     }
 
     public function traverses(DistributedLink $link): bool
@@ -244,6 +252,11 @@ final readonly class TraceHighlight
         return $row['endpoint'] !== '' && ($node->attributes['endpointId'] ?? null) === $row['endpoint']
             && ($row['function'] === null || ! isset($node->attributes['class'], $node->attributes['method'])
                 || $row['function'] === $node->attributes['class'] . '::' . $node->attributes['method']);
+    }
+
+    private function drawn(string $service, string $nodeId): string
+    {
+        return array_key_exists($nodeId, $this->drawnAs[$service] ?? []) ? (string) $this->drawnAs[$service][$nodeId] : $nodeId;
     }
 
     private static function stronger(?string $current, string $candidate): string

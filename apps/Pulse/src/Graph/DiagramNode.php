@@ -21,6 +21,8 @@ final readonly class DiagramNode
         public bool $current = false,
         public ?string $change = null,
         public ?string $connection = null,
+        public ?string $secondary = null,
+        public ?string $async = null,
     ) {
     }
 
@@ -44,6 +46,8 @@ final readonly class DiagramNode
             current: $link['current'] ?? false,
             change: $this->change,
             connection: $this->connection,
+            secondary: $this->secondary,
+            async: $this->async,
         );
     }
 

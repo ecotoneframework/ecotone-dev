@@ -46,7 +46,7 @@ final class FlowGraphController extends AbstractController
         $serviceFlows = ServiceFlows::of($snapshots);
         $traceId = trim($this->oneOf($request, 'trace'));
         $traceView = $traceId === '' ? null : $this->traces->load($traceId, $snapshots);
-        $highlight = $traceView === null ? null : TraceHighlight::of($traceId, $traceView->trace, $serviceFlows->flows);
+        $highlight = $traceView === null ? null : TraceHighlight::of($traceId, $traceView->trace, $serviceFlows->flows, StitchedFlowGraph::drawnAs($serviceFlows->flows));
         $flows = $serviceFlows->flows;
         $available = array_map(fn (ServiceFlow $flow) => $flow->name, $flows);
         $scope = ServiceScopeFilter::of($flows, $this->oneOf($request, 'service'));

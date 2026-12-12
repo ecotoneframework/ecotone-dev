@@ -108,15 +108,14 @@ final class FlowGraphCollapseTest extends ReleasingWebTestCase
         self::assertGreaterThan(1, $diagram->nodesOf('orders'));
     }
 
-    public function test_folding_channels_draws_an_asynchronous_channel_as_a_labelled_arrow_from_the_message_to_its_handler(): void
+    public function test_folding_channels_names_the_asynchronous_channel_on_the_handler_it_runs(): void
     {
         $client = $this->shippingWorkingAsynchronously();
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow?fold=channels'));
 
         self::assertSame([], array_values(array_filter($diagram->nodes, fn (array $node) => $node['label'] === 'Channel shipping_work')));
-        self::assertTrue($diagram->hasEdge('shipping', 'shipping.pack', 'async: shipping_work', 'shipping', '::pack', Diagram::THICK));
-        self::assertTrue($diagram->hasEdge('shipping', 'shipping.label', 'async: shipping_work', 'shipping', '::label', Diagram::THICK));
+        self::assertSame(['shipping.pack' => 'shipping_work', 'shipping.label' => 'shipping_work'], array_column($diagram->nodes, 'async', 'name'));
     }
 
     public function test_channels_are_folded_and_shown_again_by_a_link(): void

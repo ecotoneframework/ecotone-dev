@@ -37,7 +37,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         self::assertSame([
             'billing' => ['CommandHandler class@anonymous::create', 'Distributed Bus', 'invoice.create', 'invoice.created'],
-            'orders' => ['CommandHandler class@anonymous::place', 'EventHandler class@anonymous::whenInvoiceCreated', 'invoice.create', 'invoice.created', 'order.place'],
+            'orders' => ['CommandHandler order.place class@anonymous::place', 'EventHandler class@anonymous::whenInvoiceCreated', 'invoice.create', 'invoice.created'],
         ], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
@@ -120,7 +120,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         $focused = $this->follow($client, $client->request('GET', '/flow'), 'shipping', '::pack');
 
-        self::assertSame(['shipping' => ['Channel shipping_work', 'CommandHandler class@anonymous::pack', 'shipping.pack']], $this->labelsByService(Diagram::fromPage($focused)));
+        self::assertSame(['shipping' => ['Channel shipping_work', 'CommandHandler shipping.pack class@anonymous::pack']], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
     public function test_a_followed_path_marks_each_step_that_runs_on_an_asynchronous_channel_with_and_without_folding(): void
@@ -128,9 +128,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $client = $this->ticketingHoldingSeatsAsynchronously();
 
         foreach (['', '&fold=channels'] as $fold) {
-            $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:' . $this->nodeIdOf($client, 'ticketing', 'tickets.hold')) . $fold));
+            $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:message:tickets.hold') . $fold));
 
-            self::assertTrue($diagram->hasEdge('ticketing', 'tickets.hold', 'async: ticketing_async', 'ticketing', '::hold', Diagram::THICK));
+            self::assertSame(['ticketing_async'], array_values(array_filter(array_column($diagram->nodes, 'async'))));
             self::assertTrue($diagram->hasEdge('ticketing', 'seat.held', 'async: ticketing_async', 'ticketing', '::whenSeatHeld', Diagram::THICK));
             self::assertSame([], array_values(array_filter($diagram->nodes, fn (array $node) => $node['label'] === 'Channel ticketing_async')));
         }
@@ -193,7 +193,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         $focused = $this->follow($client, $client->request('GET', '/flow'), 'shipping', 'shipping_work');
 
-        self::assertSame(['shipping' => ['Channel shipping_work', 'CommandHandler class@anonymous::pack']], $this->labelsByService(Diagram::fromPage($focused)));
+        self::assertSame(['shipping' => ['Channel shipping_work', 'CommandHandler shipping.pack class@anonymous::pack']], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
     public function test_following_a_node_of_a_service_that_did_not_answer_is_refused_with_the_services_to_choose_from(): void
@@ -336,7 +336,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
     private function nodeIdOf(KernelBrowser $client, string $service, string $title): string
     {
-        $matching = array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow'))->nodes, fn (array $node) => $node['service'] === $service && $node['title'] === $title));
+        $matching = array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow'))->nodes, fn (array $node) => $node['service'] === $service && in_array($title, [$node['title'], $node['name']], true)));
         self::assertCount(1, $matching);
         parse_str((string) parse_url((string) $matching[0]['href'], PHP_URL_QUERY), $query);
 

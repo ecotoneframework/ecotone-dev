@@ -659,10 +659,10 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
 
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [PartitionedOrders::class],
-            containerOrAvailableServices: [$this->orders, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [$this->orders, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('dbal_dead_letter'),
-                DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: $implementation === 'in-memory'),
+                DbalConfiguration::createWithDefaults()->withDeadLetter(true),
                 ...($implementation === 'dbal with a dbal message channel' ? [DbalBackedMessageChannelBuilder::create('partitionDeadLetter.orders')] : []),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],

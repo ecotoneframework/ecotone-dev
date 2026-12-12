@@ -26,6 +26,7 @@ use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\Streaming;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Dbal\Recoverability\AnyDeadLetterReplayOrder;
@@ -122,7 +123,7 @@ final class PartitionDeadLetterRegistration
 
         $configuration->registerServiceDefinition(
             HeldPartitions::class,
-            $dbalConfiguration->deadLetterInMemory
+            StorageKeptInMemory::resolvedFrom($extensionObjects)->deadLetter
                 ? new Definition(InMemoryHeldPartitions::class)
                 : new Definition(DbalHeldPartitions::class, [
                     CachedConnectionFactory::registerIn(configuration: $configuration, connectionKey: $connectionReference, reconnectableConnectionFactory: DbalReconnectableConnectionFactory::definitionFor($connectionReference)),

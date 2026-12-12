@@ -39,6 +39,7 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionFlush;
 use Ecotone\Api\Pulse\PulseConfiguration;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\PulseTrackingTableManager;
 use Ecotone\Dbal\Database\SpansTableManager;
@@ -158,7 +159,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
         $this->refuseSubscribersThatCannotReceiveTheirNotification($interfaceToCallRegistry);
         $connectionReference = self::connectionReferenceOf($extensionObjects);
         $consoleInvocationPrefix = ConsoleInvocationResolver::resolveConsolePrefix(ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
-        $storesOnDatabase = $flowTracking !== null && ! $flowTracking->inMemory;
+        $storesOnDatabase = $flowTracking !== null && ! StorageKeptInMemory::resolvedFrom($extensionObjects)->flowTracking;
         $messagingConfiguration->registerServiceDefinition(
             SpansTableManager::class,
             new Definition(SpansTableManager::class, [SpansTableManager::DEFAULT_TABLE, $storesOnDatabase, $consoleInvocationPrefix, $connectionReference])
@@ -167,7 +168,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
         $serviceName = ExtensionObjectResolver::resolveUnique(ServiceConfiguration::class, $extensionObjects, ServiceConfiguration::createWithDefaults())->serviceName;
         $messagingConfiguration->registerServiceDefinition(
             PulseTrackingTableManager::class,
-            new Definition(PulseTrackingTableManager::class, [PulseTrackingTableManager::DEFAULT_TABLE, $pulseConfigured && ($flowTracking === null || ! $flowTracking->inMemory), $consoleInvocationPrefix, $connectionReference])
+            new Definition(PulseTrackingTableManager::class, [PulseTrackingTableManager::DEFAULT_TABLE, $pulseConfigured && ! StorageKeptInMemory::resolvedFrom($extensionObjects)->flowTracking, $consoleInvocationPrefix, $connectionReference])
         );
         if ($pulseConfigured) {
             $this->registerPulseRebuildTracking($messagingConfiguration, $interfaceToCallRegistry, $extensionObjects, $flowTracking, $serviceName, $connectionReference);
@@ -241,7 +242,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
             $messagingConfiguration->registerMessageChannel(SimpleMessageChannelBuilder::createPublishSubscribeChannel(OnFlowStepCompleted::CHANNEL));
         }
         if ($flowTracking->tracingGateway) {
-            $multiTenancy = $flowTracking->inMemory ? null : self::multiTenancyWithoutDefaultConnectionOf($extensionObjects);
+            $multiTenancy = StorageKeptInMemory::resolvedFrom($extensionObjects)->flowTracking ? null : self::multiTenancyWithoutDefaultConnectionOf($extensionObjects);
             self::registerTracingGateway($messagingConfiguration, StoredTracingGateway::class, new Definition(StoredTracingGateway::class, [
                 new Reference(TraceStore::class),
                 new Reference(EcotoneClockInterface::class),
@@ -255,7 +256,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
         }
         if ($pulseConfigured) {
             $messagingConfiguration->registerServiceDefinition(PulseTracing::class, new Definition(PulseTracing::class, [new Reference(TraceStore::class)]));
-            $messagingConfiguration->registerServiceDefinition(PulseTracingStorage::class, new Definition(PulseTracingStorage::class, [$flowTracking->inMemory, intdiv($flowTracking->retention->inMilliseconds(), 1000)]));
+            $messagingConfiguration->registerServiceDefinition(PulseTracingStorage::class, new Definition(PulseTracingStorage::class, [StorageKeptInMemory::resolvedFrom($extensionObjects)->flowTracking, intdiv($flowTracking->retention->inMilliseconds(), 1000)]));
             $this->registerPulseTraceQueries($messagingConfiguration, $interfaceToCallRegistry, PulseTraceQueries::class, new Definition(PulseTraceQueries::class, [new Reference(TraceStore::class), $serviceName]), 'list', 'trace');
         }
         if ($messagingConfiguration->isRunningForEnterpriseLicence()) {
@@ -275,12 +276,12 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
      */
     private function registerPulseRebuildTracking(Configuration $messagingConfiguration, InterfaceToCallRegistry $interfaceToCallRegistry, array $extensionObjects, ?FlowTrackingConfiguration $flowTracking, string $serviceName, string $connectionReference): void
     {
-        $storesOnDatabase = $flowTracking === null || ! $flowTracking->inMemory;
+        $storesOnDatabase = ! StorageKeptInMemory::resolvedFrom($extensionObjects)->flowTracking;
         $messagingConfiguration->registerServiceDefinition(
             TrackingStore::class,
             $storesOnDatabase
                 ? new Definition(DbalTrackingStore::class, [CachedConnectionFactory::registerIn($messagingConfiguration, $connectionReference, DbalReconnectableConnectionFactory::definitionFor($connectionReference)), new Reference(PulseTrackingTableManager::class)])
-                : new Definition(InMemoryTrackingStore::class, [new Reference($connectionReference)])
+                : new Definition(InMemoryTrackingStore::class)
         );
         $deadLettersReference = PulseTrackings::class . '.dead_letters';
         $dbalConfiguration = ExtensionObjectResolver::resolveUnique(DbalConfiguration::class, $extensionObjects, DbalConfiguration::createWithDefaults());
@@ -348,7 +349,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
         ];
         $flowTracking = self::flowTrackingOf($serviceExtensions);
         if (ExtensionObjectResolver::resolve(PulseConfiguration::class, $serviceExtensions) !== []) {
-            $storage = $flowTracking?->inMemory ? 'in memory' : 'database, connection ' . $connectionReference;
+            $storage = StorageKeptInMemory::resolvedFrom($serviceExtensions)->flowTracking ? 'in memory' : 'database, connection ' . $connectionReference;
             $extensions[] = new PulseFeature(
                 package: ModulePackageList::DBAL_PACKAGE,
                 name: 'Flow tracking',

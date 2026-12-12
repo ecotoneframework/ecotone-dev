@@ -8,6 +8,7 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Messaging\Attribute\IdentifiedAnnotation;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseConsumerFeature;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
@@ -44,7 +45,7 @@ final class DeduplicationPulseFeatures
             return [];
         }
 
-        $storage = $dbalConfiguration->deduplicationInMemory ? 'in memory' : 'database, connection ' . $dbalConfiguration->getDeduplicationConnectionReference();
+        $storage = StorageKeptInMemory::resolvedFrom($serviceExtensions)->deduplication ? 'in memory' : 'database, connection ' . $dbalConfiguration->getDeduplicationConnectionReference();
         $keptFor = PulseFeature::durationOf($dbalConfiguration->minimumTimeToRemoveMessageInMilliseconds);
         $handlers = [];
         foreach ($annotationFinder->findAnnotatedMethods(Deduplicated::class) as $annotatedMethod) {

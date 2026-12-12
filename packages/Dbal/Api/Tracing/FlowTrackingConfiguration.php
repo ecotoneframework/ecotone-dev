@@ -19,14 +19,13 @@ final class FlowTrackingConfiguration
         public readonly bool $everyFlowTracked,
         public readonly bool $notifications,
         public readonly bool $tracingGateway,
-        public readonly bool $inMemory,
         public readonly int $removalBatchSize,
     ) {
     }
 
     public static function createWithDefaults(): self
     {
-        return new self(Duration::minutes(60 * 24 * 7), false, true, true, false, 1000);
+        return new self(Duration::minutes(60 * 24 * 7), false, true, true, 1000);
     }
 
     public function withRetention(Duration $retention): self
@@ -56,10 +55,5 @@ final class FlowTrackingConfiguration
         }
 
         return new self(...[...get_object_vars($this), 'removalBatchSize' => $removalBatchSize]);
-    }
-
-    public function withInMemoryStorage(bool $inMemory): self
-    {
-        return new self(...[...get_object_vars($this), 'inMemory' => $inMemory]);
     }
 }

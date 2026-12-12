@@ -50,7 +50,7 @@ final class McpTracesTest extends DbalMessagingTestCase
 
     public function test_without_recorded_flows_in_memory_says_how_to_record_them(): void
     {
-        $ecotone = $this->application(FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage(true));
+        $ecotone = $this->application(FlowTrackingConfiguration::createWithDefaults());
 
         self::assertStringStartsWith('Service `tickets` has no recorded flows yet.', $this->callTool($ecotone, 'ecotone_traces', []));
     }

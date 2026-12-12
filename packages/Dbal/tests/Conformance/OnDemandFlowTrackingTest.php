@@ -349,11 +349,10 @@ final class OnDemandFlowTrackingTest extends DbalMessagingTestCase
     {
         $steps = $this->stepsRecorder();
         $services = [$steps, ...$services];
-        $extensionObjects = array_map(static fn (object $extensionObject): object => $extensionObject instanceof FlowTrackingConfiguration ? $extensionObject->withInMemoryStorage($implementation === 'in-memory') : $extensionObject, $extensionObjects);
 
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [...array_map(static fn (object $service): string => $service::class, $services), ...$interfaces],
-            containerOrAvailableServices: [...$services, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [...$services, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
             extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -420,8 +419,8 @@ final class OnDemandFlowTrackingTest extends DbalMessagingTestCase
 
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [...array_map(fn (object $service): string => $service::class, $services), OnDemandNotificationGateway::class],
-            containerOrAvailableServices: [...$services, DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [$flowTracking->withInMemoryStorage($implementation === 'in-memory'), SimpleMessageChannelBuilder::createQueueChannel('async_channel')],
+            containerOrAvailableServices: [...$services, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
+            extensionObjects: [$flowTracking, SimpleMessageChannelBuilder::createQueueChannel('async_channel')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),

@@ -63,14 +63,14 @@ final class McpDeadLettersTest extends DbalMessagingTestCase
 
     public function test_an_empty_in_memory_dead_letter_says_no_message_failed(): void
     {
-        $ecotone = $this->application(DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: true));
+        $ecotone = $this->application(DbalConfiguration::createWithDefaults()->withDeadLetter(true));
 
         self::assertSame('The dead letter of service `tickets` is empty: no message failed after its retries.', $this->callTool($ecotone, 'ecotone_dead_letters', []));
     }
 
     public function test_a_failed_message_kept_in_memory_is_listed(): void
     {
-        $ecotone = $this->applicationWithOneFailedOrder(DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: true));
+        $ecotone = $this->applicationWithOneFailedOrder(DbalConfiguration::createWithDefaults()->withDeadLetter(true));
 
         self::assertStringContainsString('Dead letter of service `tickets`: 1 failed message(s).', $this->callTool($ecotone, 'ecotone_dead_letters', []));
     }

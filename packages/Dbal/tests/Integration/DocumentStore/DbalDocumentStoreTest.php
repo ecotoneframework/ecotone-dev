@@ -3,9 +3,12 @@
 namespace Test\Ecotone\Dbal\Integration\DocumentStore;
 
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\InMemoryDocumentStore;
+use Ecotone\Api\Modelling\AggregateNotFoundException;
 use Ecotone\Dbal\DocumentStore\DbalDocumentStore;
 use Ecotone\Messaging\Store\Document\DocumentException;
 
@@ -14,6 +17,9 @@ use function json_encode;
 
 use stdClass;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
+use Test\Ecotone\Dbal\Fixture\DocumentStoreAggregate\Person;
+use Test\Ecotone\Dbal\Fixture\DocumentStoreAggregate\PersonJsonConverter;
+use Test\Ecotone\Dbal\Fixture\DocumentStoreAggregate\RegisterPerson;
 
 /**
  * @internal
@@ -385,6 +391,55 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
 
         $documentStore->addDocument('users', '123', '{"name":"Johny"}');
         $documentStore->addDocument('users', '123', '{"name":"Johny Mac"}');
+    }
+
+    public function test_flow_test_uses_the_document_store_the_application_provides(): void
+    {
+        $providedDocumentStore = InMemoryDocumentStore::createEmpty();
+        $ecotone = $this->bootstrapFlowTesting(
+            containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory(), DocumentStore::class => $providedDocumentStore],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
+
+        $ecotone->getGateway(DocumentStore::class)->addDocument('users', '123', '{"name":"Johny"}');
+
+        self::assertSame(1, $providedDocumentStore->countDocuments('users'));
+        self::assertSame(0, $this->bootstrapEcotone()->getGateway(DocumentStore::class)->countDocuments('users'));
+    }
+
+    public function test_flow_test_uses_the_document_store_provided_under_the_configured_reference(): void
+    {
+        $providedDocumentStore = InMemoryDocumentStore::createEmpty();
+        $ecotone = $this->bootstrapFlowTesting(
+            containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory(), 'archive' => $providedDocumentStore],
+            extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(reference: 'archive')],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
+
+        $ecotone->getGateway('archive')->addDocument('users', '123', '{"name":"Johny"}');
+
+        self::assertSame(1, $providedDocumentStore->countDocuments('users'));
+    }
+
+    public function test_aggregates_are_kept_in_the_document_store_the_application_provides(): void
+    {
+        $providedDocumentStore = InMemoryDocumentStore::createEmpty();
+
+        $this->applicationKeepingAggregatesIn($providedDocumentStore)->sendCommand(new RegisterPerson(100, 'Johnny'));
+
+        self::assertSame('Johnny', $this->applicationKeepingAggregatesIn($providedDocumentStore)->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 100]));
+        $this->expectException(AggregateNotFoundException::class);
+        $this->applicationKeepingAggregatesIn(InMemoryDocumentStore::createEmpty())->sendQueryWithRouting('person.getName', metadata: ['aggregate.id' => 100]);
+    }
+
+    private function applicationKeepingAggregatesIn(DocumentStore $documentStore): FlowTestSupport
+    {
+        return $this->bootstrapFlowTesting(
+            [Person::class, PersonJsonConverter::class],
+            [new PersonJsonConverter(), DbalConnectionFactory::class => $this->getConnectionFactory(), DocumentStore::class => $documentStore],
+            extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true)],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
     }
 
     private function bootstrapEcotone(): FlowTestSupport

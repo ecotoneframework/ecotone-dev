@@ -6,6 +6,8 @@ namespace Ecotone\Dbal\DocumentStore;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
 
 /**
@@ -40,7 +42,11 @@ final class DbalDocumentStorePulseFeatures
             return [];
         }
 
-        $storage = $dbalConfiguration->inMemoryDocumentStore ? 'in memory' : 'database, connection ' . $dbalConfiguration->documentStoreConnectionReference;
+        $storage = match (true) {
+            ExtensionObjectResolver::contains(DocumentStoreProvidedByApplication::class, $serviceExtensions) => 'provided by the application',
+            StorageKeptInMemory::resolvedFrom($serviceExtensions)->documentStore => 'in memory',
+            default => 'database, connection ' . $dbalConfiguration->documentStoreConnectionReference,
+        };
         return [new PulseFeature(
             package: ModulePackageList::DBAL_PACKAGE,
             name: 'Document store',

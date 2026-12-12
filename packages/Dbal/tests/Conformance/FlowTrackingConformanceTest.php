@@ -232,8 +232,8 @@ final class FlowTrackingConformanceTest extends DbalMessagingTestCase
     {
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [$this->users()::class],
-            containerOrAvailableServices: [$this->users(), DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [self::flowTracking($implementation, Duration::minutes(10))->withRemovalBatchSize(2)],
+            containerOrAvailableServices: [$this->users(), ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
+            extensionObjects: [self::flowTracking(Duration::minutes(10))->withRemovalBatchSize(2)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
@@ -775,17 +775,17 @@ final class FlowTrackingConformanceTest extends DbalMessagingTestCase
     {
         return $this->bootstrapFlowTesting(
             classesToResolve: array_map(fn (object $service): string => $service::class, $services),
-            containerOrAvailableServices: [...$services, DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [self::flowTracking($implementation, $retention), ...$extensionObjects],
+            containerOrAvailableServices: [...$services, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
+            extensionObjects: [self::flowTracking($retention), ...$extensionObjects],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         )->setupDatabaseTables();
     }
 
-    private static function flowTracking(string $implementation, ?Duration $retention): FlowTrackingConfiguration
+    private static function flowTracking(?Duration $retention): FlowTrackingConfiguration
     {
-        $flowTracking = FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage($implementation === 'in-memory');
+        $flowTracking = FlowTrackingConfiguration::createWithDefaults();
 
         return $retention === null ? $flowTracking : $flowTracking->withRetention($retention);
     }

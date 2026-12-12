@@ -248,13 +248,13 @@ final class DeadLetterConformanceTest extends DbalMessagingTestCase
             classesToResolve: [$this->replayed::class],
             containerOrAvailableServices: [
                 $this->replayed,
-                DbalConnectionFactory::class => $this->getConnectionFactory(),
-                self::CUSTOM_GATEWAY_CONNECTION => $this->connectionOtherThanThePrimaryOne(),
+                ...match ($implementation) {
+                    'in-memory' => [],
+                    'dbal' => [DbalConnectionFactory::class => $this->getConnectionFactory(), self::CUSTOM_GATEWAY_CONNECTION => $this->connectionOtherThanThePrimaryOne()],
+                },
             ],
             extensionObjects: [
-                DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory:match($implementation) {
-                    'in-memory' => true,'dbal' => false,
-                }),
+                DbalConfiguration::createWithDefaults()->withDeadLetter(true),
                 CustomDeadLetterGateway::createWith(self::CUSTOM_GATEWAY, self::CUSTOM_GATEWAY_CONNECTION),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],

@@ -14,6 +14,7 @@ use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Pulse\PulseConfiguration;
 use Ecotone\Dbal\Configuration\CustomDeadLetterGateway;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
@@ -98,7 +99,7 @@ final class DbalDeadLetterModule implements AnnotationModule
             DeadLetterTableManager::class,
             new Definition(DeadLetterTableManager::class, [
                 DbalDeadLetterStore::DEFAULT_DEAD_LETTER_TABLE,
-                $isDeadLetterEnabled && ! $dbalConfiguration->deadLetterInMemory,
+                $isDeadLetterEnabled && ! StorageKeptInMemory::resolvedFrom($extensionObjects)->deadLetter,
                 $consoleInvocationPrefix,
                 $connectionFactoryReference,
             ])
@@ -182,10 +183,10 @@ final class DbalDeadLetterModule implements AnnotationModule
                     );
             }
         }
-        $this->registerGateway(referenceName: DeadLetterGateway::class, connectionFactoryReference: $connectionFactoryReference, storeChannelName: DbalDeadLetterBuilder::STORE_CHANNEL, isInMemory: $dbalConfiguration->deadLetterInMemory, configuration: $messagingConfiguration, holdsPartitions: $holdsPartitions);
+        $this->registerGateway(referenceName: DeadLetterGateway::class, connectionFactoryReference: $connectionFactoryReference, storeChannelName: DbalDeadLetterBuilder::STORE_CHANNEL, isInMemory: StorageKeptInMemory::resolvedFrom($extensionObjects)->deadLetter, configuration: $messagingConfiguration, holdsPartitions: $holdsPartitions);
         foreach ($customDeadLetterGateways as $customDeadLetterGateway) {
             $referenceName = $customDeadLetterGateway->getGatewayReferenceName();
-            $this->registerGateway(referenceName: $referenceName, connectionFactoryReference: $customDeadLetterGateway->getConnectionReferenceName(), storeChannelName: DbalDeadLetterBuilder::getChannelName($referenceName, DbalDeadLetterBuilder::STORE_CHANNEL), isInMemory: $dbalConfiguration->deadLetterInMemory, configuration: $messagingConfiguration, holdsPartitions: false);
+            $this->registerGateway(referenceName: $referenceName, connectionFactoryReference: $customDeadLetterGateway->getConnectionReferenceName(), storeChannelName: DbalDeadLetterBuilder::getChannelName($referenceName, DbalDeadLetterBuilder::STORE_CHANNEL), isInMemory: StorageKeptInMemory::resolvedFrom($extensionObjects)->deadLetter, configuration: $messagingConfiguration, holdsPartitions: false);
         }
     }
 

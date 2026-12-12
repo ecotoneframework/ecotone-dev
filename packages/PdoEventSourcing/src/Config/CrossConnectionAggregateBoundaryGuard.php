@@ -6,6 +6,7 @@ namespace Ecotone\EventSourcing\Config;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 use function in_array;
@@ -38,6 +39,7 @@ final class CrossConnectionAggregateBoundaryGuard
         array $stateStoredAggregateClasses,
         EventSourcingConfiguration $eventSourcingConfiguration,
         DbalConfiguration $dbalConfiguration,
+        StorageKeptInMemory $storageKeptInMemory,
     ): void {
         if ($eventSourcingConfiguration->isInMemory()) {
             return;
@@ -45,7 +47,7 @@ final class CrossConnectionAggregateBoundaryGuard
 
         $eventStoreConnection = $eventSourcingConfiguration->getConnectionReferenceName();
         foreach ($stateStoredAggregateClasses as $aggregateClass) {
-            $repository = self::dbalRepositoryOf($aggregateClass, $dbalConfiguration);
+            $repository = self::dbalRepositoryOf($aggregateClass, $dbalConfiguration, $storageKeptInMemory);
             if ($repository === null || $repository['connection'] === $eventStoreConnection) {
                 continue;
             }
@@ -65,7 +67,7 @@ final class CrossConnectionAggregateBoundaryGuard
     /**
      * @return array{name: string, connection: string}|null
      */
-    private static function dbalRepositoryOf(string $aggregateClass, DbalConfiguration $dbalConfiguration): ?array
+    private static function dbalRepositoryOf(string $aggregateClass, DbalConfiguration $dbalConfiguration, StorageKeptInMemory $storageKeptInMemory): ?array
     {
         if ($dbalConfiguration->enableDoctrineORMRepositories && in_array($aggregateClass, $dbalConfiguration->doctrineORMClasses ?? [], true)) {
             return ['name' => 'Doctrine ORM repository', 'connection' => $dbalConfiguration->doctrineORMRepositoryConnectionReference];
@@ -73,7 +75,7 @@ final class CrossConnectionAggregateBoundaryGuard
 
         if (
             $dbalConfiguration->enableDocumentStoreStateStoredRepository
-            && ! $dbalConfiguration->inMemoryDocumentStore
+            && ! $storageKeptInMemory->documentStore
             && ($dbalConfiguration->documentStoreRelatedAggregates === null || in_array($aggregateClass, $dbalConfiguration->documentStoreRelatedAggregates, true))
         ) {
             return ['name' => 'document store repository', 'connection' => $dbalConfiguration->documentStoreConnectionReference];

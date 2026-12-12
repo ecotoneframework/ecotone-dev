@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\DataProtection\Integration;
 
+use ArrayObject;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
@@ -202,6 +204,26 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
 
         self::assertEquals([$sent], $travel->handled);
         self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public function test_the_sensitive_fields_of_objects_in_a_collection_class_or_a_union_documented_on_the_constructor_are_encrypted(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+        $sent = new Convoy(
+            convoyId: 'convoy-1',
+            drivers: new ArrayObject([new Traveller(passport: 'AB1234567', country: 'PL')]),
+            guards: [new Traveller(passport: 'CD7654321', country: 'FR')],
+        );
+
+        $ecotone->sendCommand($sent);
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+        $seenWithoutKeys = $this->payloadsSeenWithoutKeysOn($channel);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame('PL', json_decode($seenWithoutKeys[0], true)['drivers'][0]['country']);
+        self::assertSame([], preg_grep('/AB1234567|CD7654321/', $seenWithoutKeys));
     }
 
     public function test_the_sensitive_fields_of_an_object_in_a_property_that_may_also_hold_a_scalar_are_encrypted(): void
@@ -422,6 +444,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[CommandHandler('seen.bookTripByRoutingKey', endpointId: 'bookTripByRoutingKey')]
             #[CommandHandler('seen.planStopover', endpointId: 'planStopover')]
             #[CommandHandler('seen.planSeats', endpointId: 'planSeats')]
+            #[CommandHandler('seen.planConvoy', endpointId: 'planConvoy')]
             #[CommandHandler('seen.planRoster', endpointId: 'planRoster')]
             #[CommandHandler('seen.assignEscort', endpointId: 'assignEscort')]
             #[CommandHandler('seen.planItinerary', endpointId: 'planItinerary')]
@@ -494,6 +517,29 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             }
 
             #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'planConvoy')]
+            public function planConvoy(Convoy $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Converter]
+            public function convoyToArray(Convoy $convoy): array
+            {
+                $travellers = static fn (iterable $travellers): array => array_map(static fn (Traveller $traveller): array => ['passport' => $traveller->passport, 'country' => $traveller->country], [...$travellers]);
+
+                return ['convoyId' => $convoy->convoyId, 'drivers' => $travellers($convoy->drivers), 'guards' => $travellers($convoy->guards)];
+            }
+
+            #[Converter]
+            public function convoyFromArray(array $convoy): Convoy
+            {
+                $travellers = static fn (array $travellers): array => array_map(static fn (array $traveller): Traveller => new Traveller(passport: $traveller['passport'], country: $traveller['country']), $travellers);
+
+                return new Convoy(convoyId: $convoy['convoyId'], drivers: new ArrayObject($travellers($convoy['drivers'])), guards: $travellers($convoy['guards']));
+            }
+
+            #[Asynchronous('travel')]
             #[CommandHandler(endpointId: 'planStopover')]
             public function planStopover(Stopover $command): void
             {
@@ -558,7 +604,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
     private function bootstrap(object $travel, SimpleMessageChannelBuilder $channel, ?ChannelProtectionConfiguration $channelProtection = null, array $classes = []): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
-            $classes,
+            [$travel::class, ...$classes],
             [$travel],
             [DataProtectionConfiguration::create('primary', Key::createNewRandomKey()), $channel, JMSConverterConfiguration::createWithDefaults(), ...($channelProtection === null ? [] : [$channelProtection])],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
@@ -849,5 +895,16 @@ final class SeatTravellers
         /** @var Traveller[][] */
         public array $rows,
     ) {
+    }
+}
+
+final class Convoy
+{
+    /**
+     * @param ArrayObject<int, Traveller> $drivers
+     * @param Traveller[]|string $guards
+     */
+    public function __construct(public string $convoyId, public ArrayObject $drivers, public array|string $guards)
+    {
     }
 }

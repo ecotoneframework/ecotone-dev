@@ -11,13 +11,18 @@ use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
+use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Symfony\SymfonyMessengerMessageChannelBuilder;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * licence Apache-2.0
@@ -52,6 +57,62 @@ final class ProtectedMessagesOnSymfonyMessengerChannelsTest extends TestCase
             DynamicMessageChannelBuilder::createRoundRobin('invoices', ['invoices_of_messenger'])
                 ->withInternalChannels([SymfonyMessengerMessageChannelBuilder::create('invoices_of_messenger')]),
         );
+    }
+
+    public function test_a_message_with_sensitive_fields_handled_on_a_dynamic_channel_sending_to_a_symfony_messenger_channel_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage($this->refusalOf(IssueInvoice::class, 'invoices_of_messenger'));
+
+        $this->bootstrap(
+            $this->invoicing(),
+            DynamicMessageChannelBuilder::createRoundRobinWithDifferentChannels('invoices', ['invoices_of_messenger'], ['queue']),
+            SimpleMessageChannelBuilder::createQueueChannel('queue'),
+            SymfonyMessengerMessageChannelBuilder::create('invoices_of_messenger'),
+        );
+    }
+
+    public function test_a_message_with_sensitive_fields_handled_on_a_dynamic_channel_whose_default_target_is_a_symfony_messenger_channel_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage($this->refusalOf(IssueInvoice::class, 'invoices_of_messenger'));
+
+        $this->bootstrap(
+            $this->invoicing(),
+            DynamicMessageChannelBuilder::createWithHeaderBasedStrategy('invoices', 'region', ['eu' => 'queue'], 'invoices_of_messenger'),
+            SimpleMessageChannelBuilder::createQueueChannel('queue'),
+            SymfonyMessengerMessageChannelBuilder::create('invoices_of_messenger'),
+        );
+    }
+
+    public function test_a_message_with_sensitive_fields_sent_through_an_asynchronous_command_bus_on_a_symfony_messenger_channel_is_refused_when_sent(): void
+    {
+        $ecotone = $this->bootstrapWithATransport([InvoicingBus::class], [new class () {
+            #[CommandHandler]
+            public function issue(IssueInvoice $command): void
+            {
+            }
+        }]);
+
+        $this->expectExceptionMessage($this->refusalWhenSent());
+
+        $ecotone->getGateway(InvoicingBus::class)->send(new IssueInvoice(invoiceId: 'invoice-1', taxNumber: 'PL5260001246'));
+    }
+
+    public function test_a_command_with_sensitive_fields_sent_to_another_service_through_a_symfony_messenger_channel_is_refused_when_sent(): void
+    {
+        $ecotone = $this->bootstrapWithATransport([], [], DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'billing', channelName: 'invoices'));
+
+        $this->expectExceptionMessage($this->refusalWhenSent());
+
+        $ecotone->getDistributedBus()->convertAndSendCommand(targetServiceName: 'billing', routingKey: 'invoice.issue', command: new IssueInvoice(invoiceId: 'invoice-1', taxNumber: 'PL5260001246'));
+    }
+
+    public function test_an_event_with_sensitive_fields_published_to_other_services_through_a_symfony_messenger_channel_is_refused_when_published(): void
+    {
+        $ecotone = $this->bootstrapWithATransport([], [], DistributedServiceMap::initialize()->withEventMapping(channelName: 'invoices', subscriptionKeys: ['invoice.*']));
+
+        $this->expectExceptionMessage($this->refusalWhenSent());
+
+        $ecotone->getDistributedBus()->convertAndPublishEvent(routingKey: 'invoice.issued', event: new IssueInvoice(invoiceId: 'invoice-1', taxNumber: 'PL5260001246'));
     }
 
     public function test_a_message_with_sensitive_fields_handled_on_a_combined_channel_leading_to_a_symfony_messenger_channel_is_refused_at_bootstrap(): void
@@ -90,6 +151,27 @@ final class ProtectedMessagesOnSymfonyMessengerChannelsTest extends TestCase
         return $messageClass . ' has sensitive fields and is handled asynchronously on the Symfony Messenger channel `' . $channel . '`. A Symfony Messenger channel leaves serialization to its Symfony transport, so those fields would be stored unencrypted there and a data subject could not be forgotten. Handle ' . $messageClass . ' on a channel Ecotone serializes, as a DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.';
     }
 
+    private function refusalWhenSent(): string
+    {
+        return IssueInvoice::class . ' has sensitive fields and was sent to the Symfony Messenger channel `invoices`. A Symfony Messenger channel leaves serialization to its Symfony transport, so those fields would be stored unencrypted there and a data subject could not be forgotten. Send ' . IssueInvoice::class . ' through a channel Ecotone serializes, as a DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.';
+    }
+
+    private function bootstrapWithATransport(array $classes, array $services, object ...$extensions): FlowTestSupport
+    {
+        return EcotoneLite::bootstrapFlowTesting(
+            [IssueInvoice::class, ...$classes],
+            [...$services, 'messenger.transport.invoices' => new InMemoryTransport()],
+            [
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
+                SymfonyMessengerMessageChannelBuilder::create('invoices'),
+                ServiceConfiguration::createWithDefaults()->withServiceName('invoicing'),
+                ...$extensions,
+            ],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+    }
+
     private function invoicing(): object
     {
         return new class () {
@@ -111,6 +193,11 @@ final class ProtectedMessagesOnSymfonyMessengerChannelsTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
+}
+
+#[Asynchronous('invoices')]
+interface InvoicingBus extends CommandBus
+{
 }
 
 interface InvoiceChange

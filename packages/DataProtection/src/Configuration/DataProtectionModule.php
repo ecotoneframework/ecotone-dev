@@ -41,6 +41,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\DataProtection\Channel\OutboundDecryptionChannelBuilder;
 use Ecotone\DataProtection\Channel\OutboundEncryptionChannelBuilder;
+use Ecotone\DataProtection\Channel\ProtectedMessagesRefusingChannelBuilder;
 use Ecotone\DataProtection\Conversion\DataProtectionConversionServiceDecorator;
 use Ecotone\DataProtection\Conversion\JsonDecryptionConverter;
 use Ecotone\DataProtection\Conversion\JsonEncryptionConverter;
@@ -78,12 +79,17 @@ use Ecotone\Messaging\Handler\Type\GenericType;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
+use ReflectionClass;
+use ReflectionNamedType;
+use ReflectionUnionType;
 use stdClass;
+use Traversable;
 
 #[ModuleAnnotation]
 final class DataProtectionModule extends NoExternalConfigurationModule
 {
     public const FORGET_SUBJECT_COMMAND_NAME = 'ecotone:data-protection:forget-subject';
+    private const PROPERTY_TYPE_HINT_AS_ECOTONE_1_READ_IT = '#@var[\s]*([^\n\$\s]*)#';
     private const SYMFONY_MESSENGER_CHANNEL_BUILDER = 'Ecotone\\Api\\Symfony\\SymfonyMessengerMessageChannelBuilder';
 
     /**
@@ -228,7 +234,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             static fn (MessageChannelWithSerializationBuilder $channel): string => $channel->getMessageChannelName(),
             array_filter(ExtensionObjectResolver::resolve(MessageChannelWithSerializationBuilder::class, $extensionObjects), static fn (MessageChannelWithSerializationBuilder $channel): bool => $channel->isPollable()),
         );
-        $this->refuseProtectedClassesOnSymfonyMessengerChannels($extensionObjects);
+        $this->refuseProtectedClassesOnSymfonyMessengerChannels($messagingConfiguration, $extensionObjects);
         foreach (ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects) as $channelProtectionConfiguration) {
             $channelName = $channelProtectionConfiguration->channelName;
             Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName));
@@ -296,7 +302,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         return ModulePackageList::DATA_PROTECTION_PACKAGE;
     }
 
-    private function refuseProtectedClassesOnSymfonyMessengerChannels(array $extensionObjects): void
+    private function refuseProtectedClassesOnSymfonyMessengerChannels(Configuration $messagingConfiguration, array $extensionObjects): void
     {
         $channelsReachedThrough = [];
         $symfonyMessengerChannels = [];
@@ -307,6 +313,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             if ($extensionObject instanceof DynamicMessageChannelBuilder) {
                 $channelsReachedThrough[$extensionObject->getMessageChannelName()] = [
                     ...$extensionObject->receivingChannelNames,
+                    ...$extensionObject->sendingChannelNames,
                     ...array_map(static fn (MessageChannelBuilder $channel): string => $channel->getMessageChannelName(), $extensionObject->internalMessageChannels),
                 ];
                 $symfonyMessengerChannels = [
@@ -320,6 +327,10 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             if ($extensionObject instanceof CombinedMessageChannel) {
                 $channelsReachedThrough[$extensionObject->getReferenceName()] = $extensionObject->combinedChannels;
             }
+        }
+
+        foreach (array_unique($symfonyMessengerChannels) as $symfonyMessengerChannel) {
+            $messagingConfiguration->registerChannelInterceptor(new ProtectedMessagesRefusingChannelBuilder($symfonyMessengerChannel));
         }
 
         foreach ($this->channelsOfAsynchronousMessageTypes as $messageType => $channels) {
@@ -455,7 +466,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     self::refuseReplacementOfAnotherType(class: $class, property: $property, replacement: $marker->replacement);
                 }
                 $sensitiveFields[($marker?->sensitiveName ?? '') ?: $property->getName()] = ['isScalar' => $isScalar, 'replacement' => $marker?->replacement];
-                if ($isScalar) {
+                if (self::wasAScalarForEcotone1($class, $property->getName())) {
                     $scalarSensitiveProperties[] = $property->getName();
                 }
                 if ($marker?->replacement === null && ! $property->isNullable()) {
@@ -484,6 +495,26 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         ];
     }
 
+    private static function wasAScalarForEcotone1(string $class, string $property): bool
+    {
+        $declaringClass = new ReflectionClass($class);
+        while (! $declaringClass->hasProperty($property) && $declaringClass->getParentClass() !== false) {
+            $declaringClass = $declaringClass->getParentClass();
+        }
+        $reflection = $declaringClass->getProperty($property);
+        $nativeType = $reflection->getType();
+        preg_match(self::PROPERTY_TYPE_HINT_AS_ECOTONE_1_READ_IT, (string) $reflection->getDocComment(), $typeHint);
+
+        return Type::createWithDocBlock(
+            match (true) {
+                $nativeType instanceof ReflectionUnionType => implode('|', array_map(strval(...), $nativeType->getTypes())),
+                $nativeType instanceof ReflectionNamedType => $nativeType->getName(),
+                default => '',
+            },
+            $typeHint[1] ?? null,
+        )->isScalar();
+    }
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -496,7 +527,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         foreach ($type->isUnionType() ? $type->getUnionTypes() : [$type] as $member) {
             $elementType = $member;
             $depth = 0;
-            while ($elementType instanceof GenericType && $elementType->type->isIterable() && count($elementType->genericTypes) <= 2) {
+            while ($elementType instanceof GenericType && ($elementType->type->isIterable() || is_a($elementType->type->toString(), Traversable::class, true)) && count($elementType->genericTypes) <= 2) {
                 $elementType = $elementType->genericTypes[array_key_last($elementType->genericTypes)];
                 $depth++;
             }

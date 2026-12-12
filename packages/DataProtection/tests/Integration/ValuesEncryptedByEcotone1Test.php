@@ -23,6 +23,7 @@ use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,6 +36,9 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
     private const CARD_NUMBER = 'def502002f6a9c28d04b1fd11359abb917a1b0a5223f1488d991182b7127addf9676f3448be3694682f09a6f650b46740ae5941190b6c9557edb623bd1c78a2351ff9611339402061716ae4e813876ef7e895ec79462daef0f26df759d62f4ed8161613b8616c8';
     private const CARD_NUMBER_OF_A_RENAMED_FIELD = 'def50200b27a80ef9d68e3afe0a251cc9a372ce2d914e2eca1af64e8e7dd87cbcce4e0c0c018f673e623ea871b2976b9e40b5a68801057c1d6a574a2a2fdec7a09c1c25341a17968a5733f2e12b00f1949e96862b5666ae77df01ff1471a54cb5f89da924e974331ea';
     private const WHOLE_PAYLOAD = 'def50200794a69af8c90a5761b802b4434455b13360e5a76a55bb8fb765d8969a4b81efd108b6d6b975764b552b371176fb64170f58fb05c5415c7a69a3da3b56e6e02d24ab1851a2bc8c46d65e46b39a428aaf43a6375a93bc3aaf9fc4faa8a30999d9c91023a88c9a0549fda7b827c7ab12ba3f15667a4f5de019788b9ea3df3f86e5622ef6632688e1d83a148cc9a';
+    private const MAP_OF_DETAILS = 'def502004ddcea05c1103dfbc658d9578b0d56d5e7ee1f1a38641c3533c596b83041dc2a08f9da2f03e826a430a5b8089c582350f58991a95c373bfd50027c23c7bb5d5918d57ffbaa4f7ec0c3ac07596ee9b871d6bacb3ae44d3fd2f0cc089d0949befb3627a571cc4116f50a';
+    private const LIST_OF_LABELS = 'def50200d27c5f72decf4ed021d520ea86a0b16c414cf469ca2ede1b4b49c7429c021edccaa2ebe9c3b382b04e62eaeb04f70a56994b7b9004505ce581cb3e363833f60eda208ffee18e95ce8e8b04fa49ff6bdac108e10f57d53d5685';
+    private const PLAIN_TEXT = 'def5020085f17c65f3cb261bea52cadc0902d598cd242062ba6b296a06c858e88b763aa33ed39644779b50a41e0c1efcac6362af8f652b4e3a5bf9785a6894cb33b58b433ec278d4caa5debf2c7222838559b5f3b991028642de4eabe9bff47d';
     private const EMAIL_HEADER = 'def502003a953cbb4c06550cf1b64f001b337318449a6ad19258e98ed5ae51067539c0a8009093d0ca1fa3e84eed45771a965ebf04ba96c2cd7fea814b9c7204a7dd59b0aa7ec584dbefb457a31b8217ef03d780d6e6b4498623946aed7c553764a156ac';
 
     public function test_a_renamed_sensitive_field_encrypted_by_ecotone_1_is_read_as_it_was_written(): void
@@ -55,6 +59,23 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
         $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertEquals([new ReserveCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+    }
+
+    public static function valuesOfFieldsDocumentedAsACollectionOrAString(): iterable
+    {
+        yield 'collections' => [self::MAP_OF_DETAILS, self::LIST_OF_LABELS, ['street' => 'Baker Street'], ['a', 'b']];
+        yield 'strings' => [self::PLAIN_TEXT, self::PLAIN_TEXT, 'plain text', 'plain text'];
+    }
+
+    #[DataProvider('valuesOfFieldsDocumentedAsACollectionOrAString')]
+    public function test_a_field_documented_as_a_collection_or_a_string_is_read_as_ecotone_1_wrote_it(string $encryptedDetails, string $encryptedLabels, array|string $details, array|string $labels): void
+    {
+        $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()));
+
+        $this->sendWithoutProtection('payment.describe', ['paymentId' => 'payment-1', 'details' => $encryptedDetails, 'labels' => $encryptedLabels]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new DescribeCard(paymentId: 'payment-1', details: $details, labels: $labels)], $payments->handled);
     }
 
     public function test_a_value_encrypted_by_ecotone_1_is_read_with_the_key_named_for_ecotone_1_values_when_that_key_is_not_the_first_one(): void
@@ -155,6 +176,12 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             }
 
             #[Asynchronous('payments')]
+            #[CommandHandler('payment.describe', endpointId: 'describe')]
+            public function describe(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
             #[CommandHandler('payment.capture', endpointId: 'capture')]
             public function capture(string $payload): void
             {
@@ -195,6 +222,19 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             public function reserve(ReserveCard $command): void
             {
                 $this->handled[] = $command;
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.describe', endpointId: 'describe')]
+            public function describe(DescribeCard $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Converter]
+            public function describeCardFrom(array $command): DescribeCard
+            {
+                return new DescribeCard(paymentId: $command['paymentId'], details: $command['details'], labels: $command['labels']);
             }
 
             #[Asynchronous('payments')]
@@ -267,6 +307,20 @@ final class ReserveCard
      */
     public function __construct(public string $paymentId, #[Sensitive] public mixed $cardNumber)
     {
+    }
+}
+
+final class DescribeCard
+{
+    public function __construct(
+        public string $paymentId,
+        /** @var array<string, string>|string */
+        #[Sensitive]
+        public mixed $details,
+        /** @var list<string>|string */
+        #[Sensitive]
+        public mixed $labels,
+    ) {
     }
 }
 

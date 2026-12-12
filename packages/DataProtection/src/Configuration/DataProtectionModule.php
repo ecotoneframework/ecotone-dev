@@ -24,6 +24,7 @@ namespace Ecotone\DataProtection\Configuration;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
@@ -80,11 +81,13 @@ use stdClass;
 final class DataProtectionModule extends NoExternalConfigurationModule
 {
     public const FORGET_SUBJECT_COMMAND_NAME = 'ecotone:data-protection:forget-subject';
+    private const SYMFONY_MESSENGER_CHANNEL_BUILDER = 'Ecotone\\Api\\Symfony\\SymfonyMessengerMessageChannelBuilder';
 
     /**
      * @param array<class-string, DataProtectorConfig> $dataProtectorConfigs
+     * @param array<class-string, string[]> $channelsOfAsynchronousMessageClasses
      */
-    public function __construct(private array $dataProtectorConfigs)
+    public function __construct(private array $dataProtectorConfigs, private array $channelsOfAsynchronousMessageClasses)
     {
     }
 
@@ -95,17 +98,22 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             ...$annotationRegistrationService->findClassesWithAnnotatedProperties(Sensitive::class),
             ...$annotationRegistrationService->findClassesWithAnnotatedProperties(DataSubjectId::class),
         ]));
+        $channelsOfMessageClasses = self::channelsOfMessageClassesOfHandlers($annotationRegistrationService, $interfaceToCallRegistry);
         $described = [];
-        foreach ([...$markedClasses, ...self::messageClassesOfHandlers($annotationRegistrationService, $interfaceToCallRegistry)] as $class) {
+        foreach ([...$markedClasses, ...array_keys($channelsOfMessageClasses)] as $class) {
             $described = self::describedWithTheClassesItHolds(class: $class, interfaceToCallRegistry: $interfaceToCallRegistry, described: $described);
         }
         $protectedClasses = self::classesReachingAMarker($described);
         self::refusePropertiesTypedByAParentOfAProtectedClass($described, $protectedClasses);
+        self::refuseSensitivePropertiesHoldingADataSubject($described);
 
-        return new self(dataProtectorConfigs: array_combine(
-            $protectedClasses,
-            array_map(static fn (string $class): DataProtectorConfig => self::protectorConfigOf(class: $class, described: $described[$class], protectedClasses: $protectedClasses), $protectedClasses),
-        ));
+        return new self(
+            dataProtectorConfigs: array_combine(
+                $protectedClasses,
+                array_map(static fn (string $class): DataProtectorConfig => self::protectorConfigOf(class: $class, described: $described, protectedClasses: $protectedClasses), $protectedClasses),
+            ),
+            channelsOfAsynchronousMessageClasses: array_filter($channelsOfMessageClasses),
+        );
     }
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
@@ -217,6 +225,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             static fn (MessageChannelWithSerializationBuilder $channel): string => $channel->getMessageChannelName(),
             array_filter(ExtensionObjectResolver::resolve(MessageChannelWithSerializationBuilder::class, $extensionObjects), static fn (MessageChannelWithSerializationBuilder $channel): bool => $channel->isPollable()),
         );
+        $this->refuseProtectedClassesOnSymfonyMessengerChannels($extensionObjects);
         foreach (ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects) as $channelProtectionConfiguration) {
             $channelName = $channelProtectionConfiguration->channelName;
             Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName));
@@ -284,28 +293,48 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         return ModulePackageList::DATA_PROTECTION_PACKAGE;
     }
 
-    /**
-     * @return class-string[]
-     */
-    private static function messageClassesOfHandlers(AnnotationFinder $annotationFinder, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    private function refuseProtectedClassesOnSymfonyMessengerChannels(array $extensionObjects): void
     {
-        $messageClasses = [];
+        $symfonyMessengerChannels = array_map(
+            static fn (object $channel): string => $channel->getMessageChannelName(),
+            array_filter($extensionObjects, static fn (mixed $extensionObject): bool => is_object($extensionObject) && $extensionObject::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER),
+        );
+        foreach ($this->channelsOfAsynchronousMessageClasses as $messageClass => $channels) {
+            $messengerChannels = array_values(array_intersect($channels, $symfonyMessengerChannels));
+            if ($messengerChannels !== [] && array_key_exists($messageClass, $this->dataProtectorConfigs)) {
+                throw ConfigurationException::create(sprintf(
+                    '%s has sensitive fields and is handled asynchronously on the Symfony Messenger channel `%s`. A Symfony Messenger channel leaves serialization to its Symfony transport, so those fields would be stored unencrypted there and a data subject could not be forgotten. Handle %s on a channel Ecotone serializes, as a DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.',
+                    $messageClass,
+                    $messengerChannels[0],
+                    $messageClass,
+                ));
+            }
+        }
+    }
+
+    /**
+     * @return array<class-string, string[]>
+     */
+    private static function channelsOfMessageClassesOfHandlers(AnnotationFinder $annotationFinder, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    {
+        $channelsOfMessageClasses = [];
         foreach ([IdentifiedAnnotation::class, Apply::class] as $handlerAttribute) {
             foreach ($annotationFinder->findAnnotatedMethods($handlerAttribute) as $handler) {
                 $method = $interfaceToCallRegistry->getFor($handler->getClassName(), $handler->getMethodName());
                 if (! $method->hasFirstParameter()) {
                     continue;
                 }
+                $channels = array_merge([], ...array_map(static fn (Asynchronous $asynchronous): array => $asynchronous->getChannelName(), $handler->hasAnnotation(Asynchronous::class) ? $handler->getAnnotationsByImportanceOrder(Asynchronous::class) : []));
                 $messageType = $method->getFirstParameter()->getTypeDescriptor()->withoutNull();
                 foreach ($messageType->isUnionType() ? $messageType->getUnionTypes() : [$messageType] as $type) {
                     if ($type->isClassNotInterface()) {
-                        $messageClasses[] = $type->toString();
+                        $channelsOfMessageClasses[$type->toString()] = array_values(array_unique([...($channelsOfMessageClasses[$type->toString()] ?? []), ...$channels]));
                     }
                 }
             }
         }
 
-        return array_values(array_unique($messageClasses));
+        return $channelsOfMessageClasses;
     }
 
     /**
@@ -322,7 +351,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 continue;
             }
             $described[$next] = self::describe($next, $interfaceToCallRegistry);
-            foreach ($described[$next]['held'] as $held) {
+            foreach ([...$described[$next]['held'], ...$described[$next]['sensitiveHeld']] as $held) {
                 $toDescribe = [...$toDescribe, ...$held['classes']];
             }
         }
@@ -368,7 +397,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         }
 
         $subjectField = null;
-        $sensitiveFields = $held = $fieldsWithoutValueOnceForgotten = $scalarSensitiveProperties = [];
+        $sensitiveFields = $held = $sensitiveHeld = $fieldsWithoutValueOnceForgotten = $scalarSensitiveProperties = [];
         foreach ($classDefinition->getProperties() as $property) {
             $marker = $property->findAnnotation($sensitive);
             if ($property->hasAnnotation($dataSubjectId)) {
@@ -388,39 +417,11 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 if ($marker?->replacement === null && ! $property->isNullable()) {
                     $fieldsWithoutValueOnceForgotten[] = $property->getName();
                 }
+                $sensitiveHeld = [...$sensitiveHeld, ...self::whatAPropertyCanHold($property)];
                 continue;
             }
 
-            $type = $property->getType()->withoutNull();
-            $members = $type->isUnionType() ? $type->getUnionTypes() : [$type];
-            $heldClasses = $declaredTypes = [];
-            $isCollection = false;
-            foreach ($members as $member) {
-                $isCollectionMember = $member instanceof GenericType && $member->type->isIterable() && count($member->genericTypes) <= 2;
-                if ($member instanceof GenericType && ! $isCollectionMember) {
-                    continue;
-                }
-                $isCollection = $isCollection || $isCollectionMember;
-                $elementType = $isCollectionMember ? $member->genericTypes[array_key_last($member->genericTypes)] : $member;
-                foreach ($elementType->isUnionType() ? $elementType->getUnionTypes() : [$elementType] as $element) {
-                    if ($element instanceof GenericType || ! $element->isClassOrInterface()) {
-                        continue;
-                    }
-                    $declaredTypes[] = $element->toString();
-                    if ($element->isClassNotInterface()) {
-                        $heldClasses[] = $element->toString();
-                    }
-                }
-            }
-            if ($declaredTypes !== []) {
-                $held[$property->getName()] = [
-                    'classes' => array_values(array_unique($heldClasses)),
-                    'declaredTypes' => array_values(array_unique($declaredTypes)),
-                    'isCollection' => $isCollection,
-                    'isOneOfSeveralTypes' => count($members) > 1 || count(array_unique($declaredTypes)) > 1,
-                    'type' => $property->getType()->toString(),
-                ];
-            }
+            $held = [...$held, ...self::whatAPropertyCanHold($property)];
         }
         foreach ($sensitiveFields as $field => $sensitiveField) {
             $sensitiveFields[$field]['isStoredAsIsByEcotone1'] = in_array($field, $scalarSensitiveProperties, true);
@@ -435,31 +436,139 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             'sensitiveFields' => $sensitiveFields,
             'fieldsWithoutValueOnceForgotten' => $fieldsWithoutValueOnceForgotten,
             'held' => $held,
+            'sensitiveHeld' => $sensitiveHeld,
         ];
     }
 
     /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function whatAPropertyCanHold(ClassPropertyDefinition $property): array
+    {
+        $type = $property->getType()->withoutNull();
+        $heldClasses = $declaredTypes = [];
+        $isCollection = $isCollectionOfCollections = false;
+        $membersHoldingAClass = 0;
+        foreach ($type->isUnionType() ? $type->getUnionTypes() : [$type] as $member) {
+            $elementType = $member;
+            $depth = 0;
+            while ($elementType instanceof GenericType && $elementType->type->isIterable() && count($elementType->genericTypes) <= 2) {
+                $elementType = $elementType->genericTypes[array_key_last($elementType->genericTypes)];
+                $depth++;
+            }
+            $declaredByMember = array_map(
+                static fn (Type $element): string => $element->toString(),
+                array_filter($elementType->isUnionType() ? $elementType->getUnionTypes() : [$elementType], static fn (Type $element): bool => ! $element instanceof GenericType && $element->isClassOrInterface()),
+            );
+            if ($declaredByMember === []) {
+                continue;
+            }
+            $membersHoldingAClass++;
+            $isCollection = $isCollection || $depth > 0;
+            $isCollectionOfCollections = $isCollectionOfCollections || $depth > 1;
+            $declaredTypes = [...$declaredTypes, ...$declaredByMember];
+        }
+        $declaredTypes = array_values(array_unique($declaredTypes));
+
+        return $declaredTypes === [] ? [] : [$property->getName() => [
+            'classes' => array_values(array_filter($declaredTypes, static fn (string $declaredType): bool => Type::create($declaredType)->isClassNotInterface())),
+            'declaredTypes' => $declaredTypes,
+            'isCollection' => $isCollection,
+            'isCollectionOfCollections' => $isCollectionOfCollections,
+            'isOneOfSeveralTypes' => $membersHoldingAClass > 1 || count($declaredTypes) > 1,
+            'type' => $property->getType()->toString(),
+        ]];
+    }
+
+    /**
      * @param class-string $class
-     * @param array<string, mixed> $described
+     * @param array<class-string, array<string, mixed>> $described
+     * @param class-string[] $visited
+     */
+    private static function holdsADataSubject(string $class, array $described, array $visited): bool
+    {
+        if (! array_key_exists($class, $described) || in_array($class, $visited, true)) {
+            return false;
+        }
+        if ($described[$class]['subjectField'] !== null) {
+            return true;
+        }
+        foreach ([...$described[$class]['held'], ...$described[$class]['sensitiveHeld']] as $held) {
+            foreach ($held['classes'] as $heldClass) {
+                if (self::holdsADataSubject(class: $heldClass, described: $described, visited: [...$visited, $class])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<class-string, array<string, mixed>> $described
+     */
+    private static function refuseSensitivePropertiesHoldingADataSubject(array $described): void
+    {
+        foreach ($described as $class => $describedClass) {
+            foreach ($describedClass['sensitiveHeld'] as $property => $held) {
+                foreach ($held['declaredTypes'] as $declaredType) {
+                    foreach (array_keys($described) as $heldClass) {
+                        if (is_a($heldClass, $declaredType, true) && self::holdsADataSubject(class: $heldClass, described: $described, visited: [])) {
+                            throw ConfigurationException::create(sprintf(
+                                '%s::$%s is #[Sensitive], so it is encrypted as a whole with the key of %s, and it can hold %s, which has a data subject of its own: forgetting that data subject would leave it readable. Remove #[Sensitive] from %s::$%s and type the property with %s, so its sensitive fields are encrypted with the key of its data subject, or move #[DataSubjectId] to %s.',
+                                $class,
+                                $property,
+                                $class,
+                                $heldClass,
+                                $class,
+                                $property,
+                                $heldClass,
+                                $class,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @param class-string $class
+     * @param array<class-string, array<string, mixed>> $described
      * @param class-string[] $protectedClasses
      */
     private static function protectorConfigOf(string $class, array $described, array $protectedClasses): DataProtectorConfig
     {
+        $allDescribed = $described;
+        $described = $allDescribed[$class];
         $nestedFields = [];
         foreach ($described['held'] as $property => $held) {
             $protectedHeld = array_values(array_intersect($held['classes'], $protectedClasses));
             if ($protectedHeld === []) {
                 continue;
             }
+            $markerAsAWayOut = self::holdsADataSubject(class: $protectedHeld[0], described: $allDescribed, visited: [])
+                ? 'Type'
+                : sprintf('Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type', $class, $property);
             if ($held['isOneOfSeveralTypes']) {
                 throw ConfigurationException::create(sprintf(
-                    '%s::$%s is typed %s, and %s has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with a single class.',
+                    '%s::$%s is typed %s, and %s has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. %s the property with a single class.',
                     $class,
                     $property,
                     $held['type'],
                     implode(' and ', $protectedHeld),
+                    $markerAsAWayOut,
+                ));
+            }
+            if ($held['isCollectionOfCollections']) {
+                throw ConfigurationException::create(sprintf(
+                    '%s::$%s is typed %s, a collection of collections of %s, whose sensitive fields are encrypted one collection deep only. %s the property as one collection of %s.',
                     $class,
                     $property,
+                    $held['type'],
+                    $protectedHeld[0],
+                    $markerAsAWayOut,
+                    $protectedHeld[0],
                 ));
             }
             $nestedFields[$property] = ['class' => $protectedHeld[0], 'isCollection' => $held['isCollection']];
@@ -488,14 +597,14 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     foreach ($protectedClasses as $protectedClass) {
                         if ($protectedClass !== $declaredType && is_a($protectedClass, $declaredType, true)) {
                             throw ConfigurationException::create(sprintf(
-                                '%s::$%s is typed %s, and %s, which has sensitive fields, is one of the classes it can hold. Those fields cannot be found in the serialized message, as it does not say which class the property holds. Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with %s.',
+                                '%s::$%s is typed %s, and %s, which has sensitive fields, is one of the classes it can hold. Those fields cannot be found in the serialized message, as it does not say which class the property holds. %s',
                                 $class,
                                 $property,
                                 $held['type'],
                                 $protectedClass,
-                                $class,
-                                $property,
-                                $protectedClass,
+                                self::holdsADataSubject(class: $protectedClass, described: $described, visited: [])
+                                    ? sprintf('Type the property with %s.', $protectedClass)
+                                    : sprintf('Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with %s.', $class, $property, $protectedClass),
                             ));
                         }
                     }

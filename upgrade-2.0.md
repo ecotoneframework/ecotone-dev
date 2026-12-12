@@ -4732,7 +4732,8 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   for the moment every sender protects the channel. A `ChannelProtectionConfiguration` on a channel that does not
   serialize its messages itself (a dynamic, coroutine or Symfony Messenger channel) had no effect and is now refused
   at bootstrap. A Symfony Messenger channel leaves serialization to its Symfony transport, so `#[Sensitive]` and
-  `#[DataSubjectId]` are not applied to what is sent through it either, and forgetting a subject has no effect there.
+  `#[DataSubjectId]` are not applied to what is sent through it: an asynchronous handler taking a class with
+  sensitive fields from such a channel is refused at bootstrap.
 - **Without the JMS converter.** `ecotone/jms-converter` is a suggestion. A `#[Sensitive]` class serialized as JSON or
   XML, by any converter, has its marked fields encrypted; one serialized in a format without fields, as PHP
   serialization is, is encrypted as a whole. A protected channel needs no serializer.
@@ -4742,11 +4743,15 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   of the application takes that class (a command, event or query handler, or an `#[Apply]` method) or it is held by
   such a class, also one that holds itself. A class no handler of the service names, such as an event it only
   publishes for other services or one its handler takes by an interface or a parent class, is protected by marking
-  it, or the property holding the object, `#[Sensitive]`. A collection may have keys (`array<string, Address>`). A collection of such objects is encrypted in JSON; in XML
+  it, or the property holding the object, `#[Sensitive]`. A collection is found by the element
+  class its docblock names, on the property or on the constructor (`Address[]`, `list<Address>`,
+  `array<string, Address>`); an `array` that names none is not looked into, so mark it `#[Sensitive]`. A collection of such objects is encrypted in JSON; in XML
   it is refused when the message is sent, naming JSON or `#[Sensitive]` on the property as the ways out. A property
-  that can hold more than one class, one of them with sensitive fields, is refused at bootstrap: a union, a union of
-  collections, or an interface or parent class of a marked class. Mark it `#[Sensitive]`, or type it with that one
-  class. A `null` in a sensitive field is stored as `null`, in XML too. Fields are encrypted when an object of the class is serialized: a command
+  that can hold more than one class, one of them with sensitive fields, is refused at bootstrap: a union of classes
+  or of collections, an interface or parent class of a marked class, and a collection of collections. Mark it
+  `#[Sensitive]`, or type it with that one class. A class and a scalar (`Address|string`) is fine. A `#[Sensitive]`
+  property holding an object with a `#[DataSubjectId]` of its own is refused too, as forgetting that subject would
+  leave it readable. A `null` in a sensitive field is stored as `null`, in XML too. Fields are encrypted when an object of the class is serialized: a command
   sent by routing key as an array or an already serialized string is not, so protect its channel with
   `ChannelProtectionConfiguration`.
 - **Data subjects.** `#[DataSubjectId]` on one property of a message class names the person its data is about. The

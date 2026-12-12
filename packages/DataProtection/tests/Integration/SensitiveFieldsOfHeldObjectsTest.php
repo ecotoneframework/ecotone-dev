@@ -185,6 +185,85 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
+    public function test_the_sensitive_fields_of_objects_in_a_list_typed_on_the_property_or_on_the_constructor_are_encrypted(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+        $sent = new Roster(
+            rosterId: 'roster-1',
+            crew: [new Traveller(passport: 'AB1234567', country: 'PL')],
+            guests: [new Traveller(passport: 'CD7654321', country: 'FR')],
+            staff: [new Traveller(passport: 'EF1122334', country: 'DE')],
+        );
+
+        $ecotone->sendCommand($sent);
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public function test_the_sensitive_fields_of_an_object_in_a_property_that_may_also_hold_a_scalar_are_encrypted(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+
+        $ecotone->sendCommand(new AssignEscort(tripId: 'trip-1', escort: new Traveller(passport: 'AB1234567', country: 'PL')));
+        $seenWithoutKeys = $this->payloadsSeenWithoutKeysOn($channel);
+        $ecotone->sendCommand($withAScalar = new AssignEscort(tripId: 'trip-2', escort: 'none'));
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertSame('PL', json_decode($seenWithoutKeys[0], true)['escort']['country']);
+        self::assertSame([], preg_grep('/AB1234567/', $seenWithoutKeys));
+        self::assertEquals([$withAScalar], $travel->handled);
+    }
+
+    public function test_a_collection_of_collections_of_a_class_with_sensitive_fields_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(' a collection of collections of ' . Traveller::class . ', whose sensitive fields are encrypted one collection deep only. Mark ' . GroupTravellers::class . '::$byCountry with #[Sensitive] to encrypt it as a whole, or type the property as one collection of ' . Traveller::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function group(GroupTravellers $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_sensitive_property_holding_an_object_with_a_data_subject_of_its_own_is_refused_as_the_subject_could_not_be_forgotten(): void
+    {
+        $this->expectExceptionMessage(ShareAccount::class . '::$owner is #[Sensitive], so it is encrypted as a whole with the key of ' . ShareAccount::class . ', and it can hold ' . Owner::class . ', which has a data subject of its own: forgetting that data subject would leave it readable. Remove #[Sensitive] from ' . ShareAccount::class . '::$owner and type the property with ' . Owner::class . ', so its sensitive fields are encrypted with the key of its data subject, or move #[DataSubjectId] to ' . ShareAccount::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function share(ShareAccount $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_union_holding_a_class_with_a_data_subject_is_refused_without_offering_to_encrypt_it_as_a_whole(): void
+    {
+        $this->expectExceptionMessage(' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Type the property with a single class.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function transfer(TransferAccount $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_collection_of_objects_with_a_data_subject_is_refused_in_xml_naming_json_only(): void
+    {
+        $ecotone = $this->bootstrap($this->travel(), $this->channel(MediaType::APPLICATION_XML));
+
+        $this->expectExceptionMessage(FoundClub::class . ' was serialized as XML, and ' . FoundClub::class . '::$owners holds a collection of objects with sensitive fields, which cannot be found in XML to be encrypted. Serialize ' . FoundClub::class . ' as JSON, through a channel whose media type is application/json.');
+
+        $ecotone->sendCommand(new FoundClub(clubId: 'club-1', owners: [new Owner(ownerId: 'owner-7', name: 'Anna')]));
+    }
+
     public function test_a_property_typed_as_a_union_of_collections_holding_a_class_with_sensitive_fields_is_refused_at_bootstrap(): void
     {
         $this->expectExceptionMessage(' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark ' . HireGuides::class . '::$guides with #[Sensitive] to encrypt it as a whole, or type the property with a single class.');
@@ -295,6 +374,8 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[CommandHandler('seen.bookTripByRoutingKey', endpointId: 'bookTripByRoutingKey')]
             #[CommandHandler('seen.planStopover', endpointId: 'planStopover')]
             #[CommandHandler('seen.planSeats', endpointId: 'planSeats')]
+            #[CommandHandler('seen.planRoster', endpointId: 'planRoster')]
+            #[CommandHandler('seen.assignEscort', endpointId: 'assignEscort')]
             #[CommandHandler('seen.planItinerary', endpointId: 'planItinerary')]
             #[CommandHandler('seen.inviteGuests', endpointId: 'inviteGuests')]
             #[CommandHandler('seen.whenTripBooked', endpointId: 'whenTripBooked')]
@@ -339,6 +420,27 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[Asynchronous('travel')]
             #[CommandHandler(endpointId: 'planSeats')]
             public function planSeats(SeatPlan $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'planRoster')]
+            public function planRoster(Roster $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'assignEscort')]
+            public function assignEscort(AssignEscort $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'foundClub')]
+            public function foundClub(FoundClub $command): void
             {
                 $this->handled[] = $command;
             }
@@ -597,5 +699,62 @@ final class RefundTrip
 {
     public function __construct(public string $tripId, public Payment $payment)
     {
+    }
+}
+
+final class Roster
+{
+    /**
+     * @param Traveller[] $crew
+     * @param list<Traveller> $guests the invited ones
+     */
+    public function __construct(
+        public string $rosterId,
+        public array $crew,
+        public array $guests,
+        /** @var list<Traveller> */
+        public array $staff,
+    ) {
+    }
+}
+
+final class AssignEscort
+{
+    public function __construct(public string $tripId, public Traveller|string $escort)
+    {
+    }
+}
+
+final class GroupTravellers
+{
+    public function __construct(
+        public string $tripId,
+        /** @var array<string, array<int, Traveller>> */
+        public array $byCountry,
+    ) {
+    }
+}
+
+final class ShareAccount
+{
+    public function __construct(public string $accountId, #[Sensitive] public Owner $owner)
+    {
+    }
+}
+
+final class TransferAccount
+{
+    public function __construct(public string $accountId, public Owner|LocalGuide $to)
+    {
+    }
+}
+
+final class FoundClub
+{
+    public function __construct(
+        public string $clubId,
+        /** @var Owner[] */
+        public array $owners,
+    ) {
     }
 }

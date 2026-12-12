@@ -33,11 +33,11 @@ class XMLEncryptionConverter extends AbstractEncryptionConverter
         $collection = $this->fieldProtection->collectionOfProtectedObjectsIn($this->supportedType->toString());
         if ($collection !== null) {
             throw InvalidArgumentException::create(sprintf(
-                '%s was serialized as XML, and %s holds a collection of objects with sensitive fields, which cannot be found in XML to be encrypted. Serialize %s as JSON, through a channel whose media type is application/json, or mark %s with #[Sensitive] to encrypt the collection as a whole.',
+                '%s was serialized as XML, and %s holds a collection of objects with sensitive fields, which cannot be found in XML to be encrypted. Serialize %s as JSON, through a channel whose media type is application/json%s.',
                 $this->supportedType->toString(),
                 $collection,
                 $this->supportedType->toString(),
-                $collection,
+                $this->fieldProtection->holdsDataSubject($this->supportedType->toString()) ? '' : sprintf(', or mark %s with #[Sensitive] to encrypt the collection as a whole', $collection),
             ));
         }
 

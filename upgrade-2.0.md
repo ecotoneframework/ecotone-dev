@@ -3712,12 +3712,27 @@ described. A call that uses an old name fails loudly — PHP's `Unknown named pa
 | `EventSourcedRepository::findBy($aggregateClassName, $identifiers, fromAggregateVersion: 3)` | `findBy(…, fromVersion: 3)`; an implementing class keeps working whatever it names the parameter |
 | `DbalDeadLetterBuilder::createList()`, `createShow()`, `createCount()`, `createDelete()`, `createDeleteAll()`, `createReply()`, `createReplyAll()` — each `($referenceName, $connectionReferenceName)` | `createList($referenceName)` and so on, with `createReplay()` / `createReplayAll()` for the last two (§15). The connection is no longer an argument: the builder addresses the dead letter registered under `$referenceName`, which carries its own connection. PHP ignores a surplus positional argument, so a 1.x positional call still runs and its connection argument is dropped; a named `connectionReferenceName:` fails |
 | `DbalDeadLetterBuilder::createStore($connectionReferenceName)` | `createStore($referenceName, $inputChannelName)`; a 1.x one-argument call fails with PHP's `Too few arguments` |
-| `DistributedBus::sendMessage($targetServiceName, targetChannelName: 'ticket.create', …)` | `sendMessage($targetServiceName, routingKey: 'ticket.create', …)`, the name every other `DistributedBus` method gives its routing argument; positional calls are unchanged |
+| `DistributedBus::sendMessage($targetServiceName, targetChannelName: 'ticket.create', …)` | `sendMessage($targetServiceName, routingKey: 'ticket.create', …)`, the name every other `DistributedBus` method gives its routing argument; positional calls are unchanged. `sendMessage()` is `@internal` in 2.0 (see *`DistributedBus::sendMessage()` is for Ecotone's own use* below) |
 
 **How to adapt:** rename the call. `DbalDeadLetterBuilder`'s factories are the dead letter module's own plumbing; an
 application reaches the dead letter through `DeadLetterGateway`, and through the builder only for its channel-name
 constants and `getChannelName()`, which are unchanged — except `REPLAY_CHANNEL` and `REPLAY_ALL_CHANNEL`, whose values
 end in `replay` and `replayAll` (§15).
+
+### `DistributedBus::sendMessage()` is for Ecotone's own use
+
+**Before:** `DistributedBus::sendMessage()` was listed next to `sendCommand()` and `publishEvent()` as a way for one
+service to talk to another.
+
+**Now:** it is marked `@internal`. Ecotone uses it itself (Ecotone Pulse asks a service for its snapshot and its traces
+through it, see *A service answers Ecotone Pulse over the Distributed Bus*), its signature and behaviour are unchanged
+in 2.0, and an application that still calls it does so at its own risk: it may change in any release without an
+upgrade note.
+
+**How to adapt:** send a command with `sendCommand()` or `convertAndSendCommand()` to a `#[Distributed]`
+`#[CommandHandler]`, and let the receiving service answer by publishing an event with `publishEvent()` or
+`convertAndPublishEvent()` that a `#[Distributed]` `#[EventHandler]` of the sender subscribes to, instead of a
+`replyRoutingKey`.
 
 ### A tracer provider that cannot flush no longer breaks the first bus call
 ### Getters that only returned a property are `public readonly` properties
@@ -4171,11 +4186,13 @@ message flow, or how it is wired to other services.
 **Now:** registering `Ecotone\Api\Pulse\PulseConfiguration::createWithDefaults(pulseServiceName: 'ecotone_pulse')` from a
 `#[ServiceContext]` method makes the service answer the routing key `ecotone.pulse.snapshot`. The Pulse service sends
 `DistributedBus::sendMessage($service, 'ecotone.pulse.snapshot', '{}', MediaType::APPLICATION_JSON, replyRoutingKey:
-'ecotone.pulse.snapshot_received')` and receives one JSON reply: `schemaVersion`, `serviceName`, `takenAt`, an
+'ecotone.pulse.snapshot_received')` (an `@internal` method, for Ecotone's own use) and receives one JSON reply: `schemaVersion`, `serviceName`, `takenAt`, an
 `overview` (Ecotone and PHP versions, framework, licence), the `flowGraph`, the distributed `topology` of the
 `DistributedServiceMap`s and the `channels` the service consumes: a list of `{name, kind}` with kind `async` for a
 pollable channel an `#[Asynchronous]` handler consumes and `queue` for a pollable channel no handler is bound to (the
-channels a Service Map only sends to are left out), which is what Pulse offers as a dead letter replay target. The reply also
+channels a Service Map only sends to are left out), which is what Pulse offers as a dead letter replay target. The channel and
+the Distributed Bus the service answers Pulse through are the framework's own plumbing, so they are left out of the
+flow graph: of `getMessageFlowGraph()`, `ecotone:flow:dump`, the stored flow versions and the MCP catalogue. The reply also
 lists the digest of every section in `digests`; a request sent as `{"known": {"flowGraph": "<digest>"}}` leaves out
 each named section whose digest still matches, so a caller that keeps the sections asks again without receiving what
 did not change. Only requests from the configured Pulse service are served; any other source fails the
@@ -4255,7 +4272,7 @@ recorded, so it leaves no span and is never counted. Every `recent` dead letter 
 the message's `traceparent`, else its `tracingId`; `null` for a message that carried none), the id the trace query
 takes.
 
-Pulse reads the traces on demand, with `DistributedBus::sendMessage($service, $routingKey, $payload,
+Pulse reads the traces on demand, with the `@internal` `DistributedBus::sendMessage($service, $routingKey, $payload,
 MediaType::APPLICATION_JSON, metadata: ['ecotone_pulse_query_id' => $queryId], replyRoutingKey:
 'ecotone.pulse.query_result_received')`. The query id must be sent, and is returned in the payload and, as a user
 header, with the reply. `ecotone.pulse.traces.list` takes `{"flowType": "create.ticket", "page": 1, "perPage": 25}`

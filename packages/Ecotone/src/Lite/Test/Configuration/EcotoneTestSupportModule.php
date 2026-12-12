@@ -139,7 +139,7 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
             InMemoryConsumerPositionTracker::class,
             new Definition(InMemoryConsumerPositionTracker::class)
         );
-        if (! ExtensionObjectResolver::contains(ConsumerPositionTrackerConfigured::class, $extensionObjects) && ! ExtensionObjectResolver::contains(ConsumerPositionTrackerProvidedByApplication::class, $extensionObjects)) {
+        if (! ExtensionObjectResolver::contains(ConsumerPositionTrackerProvidedByApplication::class, $extensionObjects)) {
             $messagingConfiguration->registerServiceDefinition(
                 ConsumerPositionTracker::class,
                 new Reference(InMemoryConsumerPositionTracker::class)

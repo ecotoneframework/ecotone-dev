@@ -52,8 +52,9 @@ class AllAggregateRepository implements AggregateRepository
             'There is no repository available for aggregate: ' . $aggregate->getAggregateClassName() . '. '
             . 'No registered repository takes it: either none is registered for this kind of aggregate (state-stored or event-sourced), or several are, so each decides in canHandle() which aggregates it keeps, and none of them took this one. '
             . 'Either register a #[Repository] service whose canHandle() returns true for this class, '
-            . 'or name the class where a repository is configured, as in DbalConfiguration::withDoctrineORMRepositories(true, [' . $aggregate->getAggregateClassName() . '::class]), '
-            . 'or for a state-stored aggregate enable DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true) without documentStoreRelatedAggregates, which keeps every aggregate the other repositories leave.'
+            . 'or for an event-sourced aggregate enable ModulePackageList::EVENT_SOURCING_PACKAGE, whose event store keeps it, '
+            . 'or for a state-stored aggregate name the class where a repository is configured, as in DbalConfiguration::withDoctrineORMRepositories(true, [' . $aggregate->getAggregateClassName() . '::class]), '
+            . 'or enable DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true) without documentStoreRelatedAggregates, which keeps every state-stored aggregate the other repositories leave.'
         );
     }
 }

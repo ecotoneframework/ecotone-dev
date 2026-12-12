@@ -4738,19 +4738,14 @@ rename test-support methods without aliases; the renamed methods are listed in e
   `ecotone:migration:database:setup`.
   Gathering groups (`#[Splitter(gatherChannelName: ...)]`, `#[Collected]`, asynchronous projection runs) follow the
   connection too: a flow test with the DBAL package and no connection used to fail on its first gathering group.
-- **Stream consumer positions are kept in the document store, and a flow test uses the tracker it is given.**
-  **Before:** the DBAL package did not register its position tracker, so an application with a streaming channel
-  outside a flow test failed on `ConsumerPositionTracker was not found`, and a flow test tracked positions in memory
-  even when it had the connection. A `ConsumerPositionTracker` passed to a flow test was used only with
-  `TestConfiguration::withInMemoryConsumerPositionTracker(false)`. **Now:** with the DBAL package, positions are
-  kept in the document store, as in 1.x: in the database when the flow test is given the document store's
-  connection, in the `DocumentStore` the test provides when it provides one, in memory when it has neither. Two flow
-  tests on one connection therefore share positions, and the second resumes where the first stopped. A
-  `ConsumerPositionTracker` service the flow test provides is used as given, with no switch. With
-  `withDocumentStore(false)` or `withConsumerPositionTracking(false)` a flow test tracks positions in memory, and an
-  application outside a flow test registers its own `ConsumerPositionTracker` service. **How to adapt:** drop
-  `withInMemoryConsumerPositionTracker()`. A test that reads one stream from two flow-test applications on the same
-  connection and expects each to start from the beginning gives each its own `messageGroupId` on the channel.
+- **A flow test uses the `ConsumerPositionTracker` it is given.**
+  **Before:** a `ConsumerPositionTracker` service passed to a flow test was used only with
+  `TestConfiguration::withInMemoryConsumerPositionTracker(false)`; otherwise the flow test tracked the positions of
+  stream consumers in its own in-memory tracker. **Now:** a tracker the flow test provides under
+  `ConsumerPositionTracker::class` is used as given, and without one positions are tracked in memory, with or
+  without a connection. **How to adapt:** drop `withInMemoryConsumerPositionTracker()`. Flow-test applications that
+  were passed one tracker without that switch now share it: when they read one stream with the same
+  `messageGroupId` and each should start from the beginning, give each its own tracker or pass none.
 - **A flow test resolves aggregate repositories the way the application does.**
   **Before:** `EcotoneLite::bootstrapFlowTesting()` took `addInMemoryStateStoredRepository` and
   `addInMemoryEventSourcedRepository`, both `true` by default. The in-memory repository stood beside the configured

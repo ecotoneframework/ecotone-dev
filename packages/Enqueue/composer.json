@@ -47,7 +47,7 @@
         }
     },
     "require": {
-        "ecotone/ecotone": "~2.0.0-beta.13",
+        "ecotone/ecotone": "~2.0.0-beta.14",
         "queue-interop/queue-interop": "^0.8",
         "enqueue/dsn": "^0.10.4"
     },
@@ -84,6 +84,6 @@
                 "description": "Allows to use Enterprise features of Ecotone. For more information please write to support@simplycodedsoftware.com"
             }
         },
-        "release-time": "2026-12-02 19:19:30"
+        "release-time": "2026-12-11 19:31:46"
     }
 }

@@ -22,10 +22,10 @@
         }
     },
     "require": {
-        "ecotone/dbal": "~2.0.0-beta.13",
-        "ecotone/jms-converter": "~2.0.0-beta.13",
-        "ecotone/pdo-event-sourcing": "~2.0.0-beta.13",
-        "ecotone/symfony-bundle": "~2.0.0-beta.13",
+        "ecotone/dbal": "~2.0.0-beta.14",
+        "ecotone/jms-converter": "~2.0.0-beta.14",
+        "ecotone/pdo-event-sourcing": "~2.0.0-beta.14",
+        "ecotone/symfony-bundle": "~2.0.0-beta.14",
         "ramsey/uuid": "^4.0",
         "symfony/expression-language": "^6.4|^7.0|^8.0",
         "symfony/framework-bundle": "^6.4|^7.0|^8.0",

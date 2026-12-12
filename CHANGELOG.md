@@ -3,6 +3,24 @@
 All notable changes to Ecotone will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.14] - 2026-12-11
+
+## What's Changed
+* fix: every id Ecotone generates is a UUIDv7, so event and message ids insert in index order by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/797
+* feat(mcp): coding agents read an Ecotone application's flows, failures and traces from the running application by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/798
+* feat(kafka): a Kafka consumer runs on coroutines, with Kafka balancing partitions between them by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/799
+* fix(enqueue): a RabbitMQ, Redis or SQS message consumer handles waiting messages one after another by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/800
+* feat(pulse)!: Pulse stays quiet when all is fine, lists failed messages plainly, and stores its state in PostgreSQL by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/801
+* fix(pulse): the demo smoke test finds the rush's failed messages on the plain failed-messages list by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/802
+* perf(messaging): an idle consumer of an asynchronous channel waits between empty receives instead of polling every millisecond by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/804
+* feat(2.0)!: settings Ecotone silently ignored are honoured or refused, and the remaining breaking changes land before the release by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/803
+* perf(test): the whole test suite runs in parallel in 3.5 minutes by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/805
+* feat(messaging): #[Priority] on an asynchronous handler orders the messages waiting in a DBAL, in-memory or coroutine channel by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/806
+* feat(modelling): event-sourced aggregates and decision models can be readonly classes by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/807
+
+
+**Full Changelog**: https://github.com/ecotoneframework/ecotone-dev/compare/2.0.0-beta.12...2.0.0-beta.14
+
 ## [2.0.0-beta.13] - 2026-12-02
 
 ## What's Changed

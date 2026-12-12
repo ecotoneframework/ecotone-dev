@@ -25,7 +25,7 @@ final class FlowTrackingConfiguration
 
     public static function createWithDefaults(): self
     {
-        return new self(Duration::minutes(60 * 24 * 7), false, true, true, 1000);
+        return new self(retention: Duration::minutes(60 * 24 * 7), everyFlowTracked: false, notifications: true, tracingGateway: true, removalBatchSize: 1000);
     }
 
     public function withRetention(Duration $retention): self

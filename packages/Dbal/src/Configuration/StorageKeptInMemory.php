@@ -22,7 +22,7 @@ final class StorageKeptInMemory
 
     public static function none(): self
     {
-        return new self(false, false, false, false, false);
+        return new self(deduplication: false, deadLetter: false, documentStore: false, flowTracking: false, gathering: false);
     }
 
     /**

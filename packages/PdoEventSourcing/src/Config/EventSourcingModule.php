@@ -168,7 +168,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
         if ($dynamicConsistencyBoundary->isEnabled()) {
-            CrossConnectionAggregateBoundaryGuard::assertEveryStateStoredAggregateSavesOnTheEventStoreConnection($this->stateStoredCountedAggregateClasses, EventStoreKeptInMemory::isDecidedBy($extensionObjects), $eventSourcingConfiguration, $dbalConfiguration, StorageKeptInMemory::resolvedFrom($extensionObjects));
+            CrossConnectionAggregateBoundaryGuard::assertEveryStateStoredAggregateSavesOnTheEventStoreConnection(stateStoredAggregateClasses: $this->stateStoredCountedAggregateClasses, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects), eventSourcingConfiguration: $eventSourcingConfiguration, dbalConfiguration: $dbalConfiguration, storageKeptInMemory: StorageKeptInMemory::resolvedFrom($extensionObjects));
         }
 
         $messagingConfiguration->registerServiceDefinition(EventSourcingConfiguration::class, DefinitionHelper::buildDefinitionFromInstance($eventSourcingConfiguration));

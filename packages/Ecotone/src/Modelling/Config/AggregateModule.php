@@ -25,7 +25,6 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Modelling\EventSourcedRepository;
 use Ecotone\Api\Modelling\StateStoredRepository;
 use Ecotone\EventSourcing\Mapping\EventMapper;
-use Ecotone\Lite\Test\Configuration\InMemoryRepositoryBuilder;
 use Ecotone\Messaging\Attribute\EndpointId;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -80,6 +79,7 @@ use Ecotone\Modelling\FetchAggregate;
 use Ecotone\Modelling\Repository\AggregateRepositoryBuilder;
 use Ecotone\Modelling\Repository\StateStoredRepositoryAdapterBuilder;
 use Ecotone\Modelling\RepositoryBuilder;
+use Ecotone\Modelling\RepositoryUsedWhenNoneIsConfigured;
 use Symfony\Component\Uid\Uuid;
 
 #[ModuleAnnotation]
@@ -288,16 +288,16 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
                 $referenceId = Uuid::v7()->toRfc4122();
                 $moduleReferenceSearchService->store($referenceId, $aggregateRepositoryBuilder);
                 $repositories[$referenceId] = $referenceId;
-                if ($aggregateRepositoryBuilder instanceof InMemoryRepositoryBuilder && $aggregateRepositoryBuilder->usedOnlyWhenNoRepositoryIsConfigured) {
+                if ($aggregateRepositoryBuilder instanceof RepositoryUsedWhenNoneIsConfigured && $aggregateRepositoryBuilder->isUsedOnlyWhenNoRepositoryIsConfigured()) {
                     $flowTestInMemoryRepositories[] = $referenceId;
                 }
             }
         }
 
         $messagingConfiguration->addCompilerPass(new AggregateRepositoriesCompilerPass(
-            $repositories,
-            $aggregateRepositoryBuilders,
-            $flowTestInMemoryRepositories,
+            aggregateRepositoryReferenceNames: $repositories,
+            aggregateRepositoryBuilders: $aggregateRepositoryBuilders,
+            flowTestInMemoryRepositoryReferenceNames: $flowTestInMemoryRepositories,
         ));
 
         $this->registerForDirectLoadAndSaveOfAggregate($interfaceToCallRegistry, $messagingConfiguration);

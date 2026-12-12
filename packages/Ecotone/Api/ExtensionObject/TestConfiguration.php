@@ -28,7 +28,7 @@ final class TestConfiguration
 
     public static function createWithDefaults(): self
     {
-        return new self(true, null, '', [], true, null, true);
+        return new self(failOnNotFoundHandler: true, pollableChannelMediaTypeConversion: null, channelToConvertOn: '', spiedChannelNames: [], databaseTablesSetUpOnBootstrap: true, timeAt: null, defaultInstantRetries: true);
     }
 
     public function withTimeAt(DateTimeImmutable $time): self

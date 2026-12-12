@@ -28,10 +28,10 @@ final class DbalConfigurationCopyTest extends TestCase
             ->withClearAndFlushObjectManagerOnProjectionBatch(false)
             ->withFlushWhenPersisting(false)
             ->withDefaultConnectionReferenceNames(['main_connection'])
-            ->withDeduplication(false, 'deduplication_connection', 1000, 10)
+            ->withDeduplication(isDeduplicatedEnabled: false, connectionReference: 'deduplication_connection', expirationTime: 1000, removalBatchSize: 10)
             ->withDeadLetter(false, 'dead_letter_connection')
             ->withConsumerPositionTracking(false, 'position_connection')
-            ->withDocumentStore(false, 'document_store', true, 'document_store_connection', ['Basket'])
+            ->withDocumentStore(isDocumentStoreEnabled: false, reference: 'document_store', enableDocumentStoreStateStoredRepository: true, connectionReference: 'document_store_connection', documentStoreRelatedAggregates: ['Basket'])
             ->withTransactionReconnectProtection(TransactionReconnectProtection::WHEN_AVAILABLE);
 
         self::assertEqualsCanonicalizing(
@@ -63,7 +63,7 @@ final class DbalConfigurationCopyTest extends TestCase
         self::assertCopyChangesOnly($original, fn (DbalConfiguration $configuration) => $configuration->withDefaultConnectionReferenceNames(['other_connection']), ['defaultConnectionReferenceNames' => ['other_connection']]);
         self::assertCopyChangesOnly(
             $original,
-            fn (DbalConfiguration $configuration) => $configuration->withDeduplication(true, 'other_deduplication_connection', 2000, 20),
+            fn (DbalConfiguration $configuration) => $configuration->withDeduplication(isDeduplicatedEnabled: true, connectionReference: 'other_deduplication_connection', expirationTime: 2000, removalBatchSize: 20),
             ['deduplicatedEnabled' => true, 'deduplicationConnectionReference' => 'other_deduplication_connection', 'minimumTimeToRemoveMessageInMilliseconds' => 2000, 'deduplicationRemovalBatchSize' => 20],
         );
         self::assertCopyChangesOnly(
@@ -78,7 +78,7 @@ final class DbalConfigurationCopyTest extends TestCase
         );
         self::assertCopyChangesOnly(
             $original,
-            fn (DbalConfiguration $configuration) => $configuration->withDocumentStore(true, 'other_document_store', false, 'other_document_store_connection', ['Wallet']),
+            fn (DbalConfiguration $configuration) => $configuration->withDocumentStore(isDocumentStoreEnabled: true, reference: 'other_document_store', enableDocumentStoreStateStoredRepository: false, connectionReference: 'other_document_store_connection', documentStoreRelatedAggregates: ['Wallet']),
             [
                 'enableDbalDocumentStore' => true, 'dbalDocumentStoreReference' => 'other_document_store',
                 'enableDocumentStoreStateStoredRepository' => false, 'documentStoreConnectionReference' => 'other_document_store_connection', 'documentStoreRelatedAggregates' => ['Wallet'],

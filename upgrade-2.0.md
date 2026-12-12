@@ -1508,8 +1508,8 @@ The removed configuration, one by one:
   `ecotone:migration:database:setup` - both the DBAL module's, so neither existed. **Now:** the application refuses to
   start with a `ConfigurationException` that names the module to add. **How to adapt:** add
   `ModulePackageList::DBAL_PACKAGE` (`'dbal'` in `enabledModulePackageNames` — the Symfony bundle option, the
-  `config/ecotone.php` key or the `EcotoneConfig` argument), or register `EventSourcingConfiguration::createInMemory()`
-  to keep the events in memory.
+  `config/ecotone.php` key or the `EcotoneConfig` argument). A flow test given no database connection keeps its
+  events in memory and needs neither.
 - **New: `FlowTestSupport::setupDatabaseTables()`.** **Before:** 1.x had no such method: a flow test got its tables
   the way the application did, created on first use. (Pre-release 2.0 builds called it `initializeDatabase()`, and it
   caught every `InvalidArgumentException` and returned, so a test without the DBAL module, or a setup that failed
@@ -1540,7 +1540,7 @@ The removed configuration, one by one:
   creates, so reaching it is a configuration mistake, refused with a `ConfigurationException` that names the stream,
   the `#[Stream('<name>')]` to add, the setup command and the streams that are declared: **at bootstrap** for a
   projection reading it through `#[FromStream('<name>')]`, and on `EventStore::appendTo()` for a name only known at
-  runtime, once the append finds no table (a table your own migration created keeps working). Both apply to the database event store; `EventSourcingConfiguration::createInMemory()` has no tables, and
+  runtime, once the append finds no table (a table your own migration created keeps working). Both apply to the database event store; the in-memory event store of a flow test has no tables, and
   still opens a stream on its first append. **How to adapt:** add `#[Stream('<name>')]` to the class that owns the
   stream's events — an event-sourced aggregate, the projection that emits into it, or any class Ecotone scans — and
   run the setup.
@@ -3776,7 +3776,7 @@ which were already public and writable. A call to a removed method fails with PH
 | `Ecotone\Api\ExtensionObject\ExecutionPollingMetadata` | `getCron()`, `getHandledMessageLimit()`, `getMemoryLimitInMegabytes()`, `getExecutionTimeLimitInMilliseconds()`, `getStopOnError()`, `getFinishWhenNoMessages()`, `getExecutionAmountLimit()` | `$cron`, `$handledMessageLimit`, `$memoryLimitInMegabytes`, `$executionTimeLimitInMilliseconds`, `$stopOnError`, `$finishWhenNoMessages`, `$executionAmountLimit` |
 | `Ecotone\Api\ExtensionObject\ServiceConfiguration` | `getServiceName()`, `getEnvironment()`, `getNamespaces()`, `getCacheDirectoryPath()`, `getLoadedCatalog()`, `failFast()`, `isFailingFast()`, `getLicenceKey()`, `getConnectionRetryTemplate()`, `getExtensionObjects()`, `getDefaultMemoryLimitInMegabytes()`, `getDefaultErrorChannel()`, `getDefaultSerializationMediaType()`, `getPollableEndpointAnnotations()` | `$serviceName`, `$environment`, `$namespaces`, `$cacheDirectoryPath`, `$loadCatalog`, `$failFast` (both methods), `$licenceKey`, `$connectionRetryTemplate`, `$extensionObjects`, `$defaultMemoryLimitInMegabytes`, `$defaultErrorChannel`, `$defaultSerializationMediaType`, `$pollableEndpointAnnotations` |
 | `Ecotone\Api\ExtensionObject\PollingMetadata` | `getCron()`, `getHandledMessageLimit()`, `getMemoryLimitInMegabytes()`, `getExecutionTimeLimitInMilliseconds()`, `getExecutionAmountLimit()`, `getConnectionRetryTemplate()`, `isErrorChannelEnabled()`, `isStoppedOnError()`, `isWithSignalInterceptors()`, `getMaxMessagePerPoll()`, `getTriggerReferenceName()`, `getTaskExecutorName()`, `getFixedRateInMilliseconds()`, `getInitialDelayInMilliseconds()`, `finishWhenNoMessages()`, `getFixedRateExpression()`, `getCronExpression()`, `getPolledChannelName()` | `$cron`, `$handledMessageLimit`, `$memoryLimitInMegabytes`, `$executionTimeLimitInMilliseconds`, `$executionAmountLimit`, `$connectionRetryTemplate`, `$isErrorChannelEnabled`, `$stopOnError`, `$withSignalInterceptors`, `$maxMessagePerPoll`, `$triggerReferenceName`, `$taskExecutorName`, `$fixedRateInMilliseconds`, `$initialDelayInMilliseconds`, `$finishWhenNoMessages`, `$fixedRateExpression`, `$cronExpression`, `$polledChannelName` |
-| `Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration` | `isDoctrineORMRepositoriesEnabled()`, `getDoctrineORMRepositoryConnectionReference()`, `getDoctrineORMClasses()`, `isDeduplicatedEnabled()`, `minimumTimeToRemoveMessageFromDeduplication()`, `deduplicationRemovalBatchSize()`, `isDeduplicationInMemory()`, `isDeadLetterEnabled()`, `isDeadLetterInMemory()`, `isTransactionOnAsynchronousEndpoints()`, `isTransactionOnCommandBus()`, `isTransactionOnConsoleCommands()`, `getDefaultConnectionReferenceNames()`, `isClearObjectManagerOnAsynchronousEndpoints()`, `isClearAndFlushObjectManagerOnCommandBus()`, `isClearAndFlushObjectManagerOnProjectionBatch()`, `isFlushingDuringPersisting()`, `isEnableDbalDocumentStore()`, `getDbalDocumentStoreReference()`, `getDocumentStoreConnectionReference()`, `isInMemoryDocumentStore()`, `isEnableDocumentStoreStateStoredRepository()`, `getDocumentStoreRelatedAggregates()`, `getDisabledTransactionsOnAsynchronousEndpointNames()`, `isConsumerPositionTrackingEnabled()`, `getConsumerPositionTrackingConnectionReference()` | `$enableDoctrineORMRepositories`, `$doctrineORMRepositoryConnectionReference`, `$doctrineORMClasses`, `$deduplicatedEnabled`, `$minimumTimeToRemoveMessageInMilliseconds`, `$deduplicationRemovalBatchSize`, `$deduplicationInMemory`, `$deadLetterEnabled`, `$deadLetterInMemory`, `$transactionOnAsynchronousEndpoints`, `$transactionOnCommandBus`, `$transactionOnConsoleCommands`, `$defaultConnectionReferenceNames`, `$clearObjectManagerOnAsynchronousEndpoints`, `$clearAndFlushObjectManagerOnCommandBus`, `$clearAndFlushObjectManagerOnProjectionBatch`, `$flushDuringPersisting`, `$enableDbalDocumentStore`, `$dbalDocumentStoreReference`, `$documentStoreConnectionReference`, `$inMemoryDocumentStore`, `$enableDocumentStoreStateStoredRepository`, `$documentStoreRelatedAggregates`, `$disableTransactionsOnAsynchronousEndpointNames`, `$consumerPositionTrackingEnabled`, `$consumerPositionTrackingConnectionReference` |
+| `Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration` | `isDoctrineORMRepositoriesEnabled()`, `getDoctrineORMRepositoryConnectionReference()`, `getDoctrineORMClasses()`, `isDeduplicatedEnabled()`, `minimumTimeToRemoveMessageFromDeduplication()`, `deduplicationRemovalBatchSize()`, `isDeadLetterEnabled()`, `isTransactionOnAsynchronousEndpoints()`, `isTransactionOnCommandBus()`, `isTransactionOnConsoleCommands()`, `getDefaultConnectionReferenceNames()`, `isClearObjectManagerOnAsynchronousEndpoints()`, `isClearAndFlushObjectManagerOnCommandBus()`, `isClearAndFlushObjectManagerOnProjectionBatch()`, `isFlushingDuringPersisting()`, `isEnableDbalDocumentStore()`, `getDbalDocumentStoreReference()`, `getDocumentStoreConnectionReference()`, `isEnableDocumentStoreStateStoredRepository()`, `getDocumentStoreRelatedAggregates()`, `getDisabledTransactionsOnAsynchronousEndpointNames()`, `isConsumerPositionTrackingEnabled()`, `getConsumerPositionTrackingConnectionReference()` | `$enableDoctrineORMRepositories`, `$doctrineORMRepositoryConnectionReference`, `$doctrineORMClasses`, `$deduplicatedEnabled`, `$minimumTimeToRemoveMessageInMilliseconds`, `$deduplicationRemovalBatchSize`, `$deadLetterEnabled`, `$transactionOnAsynchronousEndpoints`, `$transactionOnCommandBus`, `$transactionOnConsoleCommands`, `$defaultConnectionReferenceNames`, `$clearObjectManagerOnAsynchronousEndpoints`, `$clearAndFlushObjectManagerOnCommandBus`, `$clearAndFlushObjectManagerOnProjectionBatch`, `$flushDuringPersisting`, `$enableDbalDocumentStore`, `$dbalDocumentStoreReference`, `$documentStoreConnectionReference`, `$enableDocumentStoreStateStoredRepository`, `$documentStoreRelatedAggregates`, `$disableTransactionsOnAsynchronousEndpointNames`, `$consumerPositionTrackingEnabled`, `$consumerPositionTrackingConnectionReference` |
 
 **How to adapt:** only code that reads these objects is affected — a custom module, an interceptor that inspects the
 attribute instance, or a test. Replace each call with the property in the right column. Constructing these objects is unchanged.
@@ -4682,13 +4682,16 @@ events meanwhile raises `maxPositionsBehind`.
 class declared the stream, so `ecotone:migration:database:setup` created no table for it and the append was refused.
 **Now:** a method-level `#[Stream]` declares the stream too. **How to adapt:** nothing; run the database setup.
 
-### `EventSourcingConfiguration::createInMemory()` runs projections outside a flow test
+### The in-memory event store exists only in a flow test
 
-**Before:** an application booted with `EcotoneLite::bootstrap()` or a framework integration, and
-`EventSourcingConfiguration::createInMemory()`, failed on the first projected event with `No projection state storage
-found for projection`: the in-memory projection state and stream source were registered for flow tests only.
-**Now:** they are registered wherever the in-memory event store is. **How to adapt:** nothing; as with the database,
-initialize projections with `ecotone:projection:init --all` (§8).
+**Before:** `EventSourcingConfiguration::createInMemory()` kept events in memory in any application, a flow test or
+not, whatever connection it had.
+**Now:** `createInMemory()` and `isInMemory()` are removed. Events are kept in memory in one place: a flow test
+(`EcotoneLite::bootstrapFlowTesting()`) that is given no database connection. An application booted with
+`EcotoneLite::bootstrap()` or a framework integration stores its events in the database.
+**How to adapt:** in a flow test drop `EventSourcingConfiguration::createInMemory()` and give the test no connection
+(§15). An application that ran on the in-memory event store outside a flow test needs a database connection and
+`ecotone:migration:database:setup`.
 
 
 ## 15. Testing and developer-experience changes
@@ -4713,27 +4716,41 @@ rename test-support methods without aliases; the renamed methods are listed in e
   `DbalConfiguration::createForTesting()` no longer forces the document store into memory. An application outside a
   flow test behaves as before. **How to adapt:** rename the call to `bootstrapFlowTesting()` and drop
   `runForProductionEventStore:` — giving the test a connection is what keeps it on the database.
-  A test that passed a connection for one feature but wanted another in memory keeps that one in memory explicitly,
-  with `EventSourcingConfiguration::createInMemory()`, `withDocumentStore(inMemoryDocumentStore: true)`,
-  `withDeduplication(inMemory: true)` or `withDeadLetter(true, inMemory: true)`.
-- **A flow test keeps a state-stored aggregate or saga in the repository configured for it.**
-  **Before:** `EcotoneLite::bootstrapFlowTesting()` adds an in-memory repository for state-stored aggregates and
-  sagas (`addInMemoryStateStoredRepository`, `true` by default), and that repository took every aggregate and saga
-  ahead of the configured one. A test with
+  There is no switch that keeps one feature in memory while the test holds its connection:
+  `EventSourcingConfiguration::createInMemory()`, `withDocumentStore(inMemoryDocumentStore: true)`,
+  `withDeduplication(inMemory: true)`, `withDeadLetter(true, inMemory: true)`,
+  `FlowTrackingConfiguration::withInMemoryStorage()` and `TestConfiguration::withInMemoryConsumerPositionTracker()`
+  are removed, with the properties `DbalConfiguration::$inMemoryDocumentStore`, `$deduplicationInMemory`,
+  `$deadLetterInMemory` and `FlowTrackingConfiguration::$inMemory`. A test that passed one of them drops it and
+  either gives the test the connection, which runs every feature on the database as the application does, or gives
+  it no connection, which keeps every feature in memory. Removing `inMemoryDocumentStore` moves the positional
+  arguments of `withDocumentStore()` after the first one place to the left; name them.
+  Outside a flow test these features are always on the database: an application that kept the document store,
+  deduplication, dead letter or flow tracking in memory through one of these switches needs the connection and
+  `ecotone:migration:database:setup`.
+  Gathering groups (`#[Splitter(gatherChannelName: ...)]`, `#[Collected]`, asynchronous projection runs) and the
+  positions of stream consumers follow the connection too: a flow test with the DBAL package and no connection used
+  to fail on its first gathering group, and tracked consumer positions in memory even when it had the connection.
+- **A flow test resolves aggregate repositories the way the application does.**
+  **Before:** `EcotoneLite::bootstrapFlowTesting()` took `addInMemoryStateStoredRepository` and
+  `addInMemoryEventSourcedRepository`, both `true` by default. The in-memory repository stood beside the configured
+  ones and took every state-stored aggregate and saga ahead of them, so a test with
   `DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true)` or
   `->withDoctrineORMRepositories(true, [Order::class])` kept its aggregates in memory, even when it was given the
   connection, unless it passed `addInMemoryStateStoredRepository: false`.
-  **Now:** the in-memory repository is asked last, so it keeps only the aggregates and sagas no other repository
-  takes: the document-store repository, Doctrine ORM for its classes, Eloquent and Tempest models and your own
-  `#[Repository]` services come first. The test above stores its aggregates through the document store (in the
-  database when the connection is provided, §15 above) or through Doctrine ORM, with no extra argument.
-  **How to adapt:** nothing for a test that already passed `addInMemoryStateStoredRepository: false`; the argument
-  can be dropped. A test that relied on the in-memory repository while a document-store or ORM repository was
-  configured now needs what that repository needs: the connection, or `withDocumentStore(inMemoryDocumentStore: true)`,
-  and a converter for the aggregate. To keep such an aggregate in memory, do not enable that repository in the test.
-  The same holds for an Eloquent or Tempest model that is an aggregate: a Laravel or Tempest flow test now saves and
-  loads it through the database instead of handing back the instance kept in memory, so the model needs its table
-  and its casts (a `boolean` column read back as `0`/`1` on MySQL and SQLite without `$casts`).
+  **Now:** both arguments are removed. A flow test keeps state-stored aggregates and sagas in memory only when the
+  application registers no state-stored repository, and event-sourced aggregates in memory only when it registers no
+  event-sourced one. Once a repository of that kind is configured (the document-store repository, Doctrine ORM,
+  Eloquent or Tempest models, a `#[Repository]` service) the in-memory one is left out and the test resolves
+  repositories exactly as the application does: a single repository is the default for every aggregate of its kind,
+  several each take the aggregates they claim, and an aggregate none of them takes fails with
+  `There is no repository available for aggregate`.
+  **How to adapt:** drop both arguments. A test that relied on the in-memory repository standing beside a configured
+  one now needs what that repository needs: the connection (or no connection at all, which keeps the document store
+  in memory) and a converter for the aggregate; an Eloquent or Tempest model that is an aggregate is saved and loaded
+  through the database, so it needs its table and its casts (a `boolean` column is read back as `0`/`1` on MySQL and
+  SQLite without `$casts`). A test with two or more repositories and an aggregate none of them claims registered that
+  aggregate's repository in the application too, or the application fails the same way.
 - **The document-store repository enabled without a list of aggregates takes every state-stored aggregate and saga
   no other repository takes.**
   **Before:** `withDocumentStore(enableDocumentStoreStateStoredRepository: true)` without
@@ -4745,6 +4762,13 @@ rename test-support methods without aliases; the renamed methods are listed in e
   store as its only repository, or with `documentStoreRelatedAggregates` set, behaves as before.
   **How to adapt:** nothing, unless another repository's `canHandle()` wrongly refuses an aggregate it is meant to
   store: that aggregate is now saved in the document store instead of failing.
+- **A flow test uses the `DocumentStore` it is given.**
+  **Before:** a service passed to a flow test under the document store's reference was ignored; Ecotone registered
+  its own.
+  **Now:** when `containerOrAvailableServices` holds a service under the configured reference (`DocumentStore::class`,
+  or the name given to `withDocumentStore(reference: ...)`), the `DocumentStore` gateway and the document-store
+  aggregate repository use it, for example `[DocumentStore::class => InMemoryDocumentStore::createEmpty()]` to keep
+  documents in memory while the rest of the test runs on the database. **How to adapt:** nothing.
 - **A flow test loads every installed module package.** **Before:** `EcotoneLite::bootstrapFlowTesting()` given no
   list of packages loaded only the core package, so a test using event sourcing, DBAL or any other
   module had to name it. **Now:** it loads every installed package, as `EcotoneLite::bootstrap()` and the framework
@@ -4759,8 +4783,8 @@ rename test-support methods without aliases; the renamed methods are listed in e
   converted failed in the test, as it would in production. **Now:** with no connection and no
   `EventSourcingConfiguration`, appends and loads keep the event objects and nothing is converted - the behaviour plain
   `bootstrapFlowTesting()` always had - so an event with no converter can pass a flow test and fail against a database.
-  **How to adapt:** register `EventSourcingConfiguration::createInMemory()` to keep the serializing in-memory store,
-  or give the test a connection to run against the database.
+  The serializing in-memory store is removed with `EventSourcingConfiguration::createInMemory()`.
+  **How to adapt:** give the test a connection, which stores and converts the events as the application does.
 - **A flow test's queue channels serialize to JSON when the JMS converter is installed.** **Before:** a flow test
   that named no packages loaded only the core, so a pollable channel serialized its payloads with the default
   `application/x-php-serialized`, which needs no converter. **Now:** the flow test loads every installed package; with
@@ -4787,10 +4811,9 @@ rename test-support methods without aliases; the renamed methods are listed in e
   `KafkaPublisherConfiguration` is present, and the message names each one. **How to adapt:** nothing.
 - **Dead letter and deduplication have an in-memory implementation.**
   **Before:** both existed only on DBAL, so a flow test using either needed a database connection and its tables.
-  **Now:** each has an in-memory implementation beside the DBAL one, selected on the feature's own
-  `DbalConfiguration` method — `withDeadLetter(true, inMemory: true)`, `withDeduplication(inMemory: true)` — and a
-  flow test that is not given their connection gets both in memory (see the first entry of this section). Every
-  application outside a flow test keeps DBAL. Each `DeadLetterGateway` and `CustomDeadLetterGateway` gets its own in-memory store,
+  **Now:** each has an in-memory implementation beside the DBAL one, and a flow test that is not given their
+  connection gets both in memory (see the first entry of this section). Every application outside a flow test
+  keeps DBAL. Each `DeadLetterGateway` and `CustomDeadLetterGateway` gets its own in-memory store,
   and a custom gateway's `store()` now writes to its own dead letter — on DBAL, its own connection — instead of the
   default gateway's. **How to adapt:** a flow test that asserts on the dead-letter or deduplication *table* rather
   than through `DeadLetterGateway` and its handlers registers `DbalConfiguration::createWithDefaults()` explicitly.

@@ -310,7 +310,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $channelsReachedThrough = [];
         $symfonyMessengerChannels = [];
         foreach (array_filter($extensionObjects, 'is_object') as $extensionObject) {
-            if ($extensionObject::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER) {
+            if ($extensionObject instanceof MessageChannelBuilder && self::isASymfonyMessengerChannel($extensionObject)) {
                 $symfonyMessengerChannels[] = $extensionObject->getMessageChannelName();
             }
             if ($extensionObject instanceof DynamicMessageChannelBuilder) {
@@ -320,7 +320,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     ...array_map(static fn (MessageChannelBuilder $channel): string => $channel->getMessageChannelName(), $extensionObject->internalMessageChannels),
                 ];
                 foreach ($extensionObject->internalMessageChannels as $internalChannel) {
-                    if ($internalChannel::class !== self::SYMFONY_MESSENGER_CHANNEL_BUILDER) {
+                    if (! self::isASymfonyMessengerChannel($internalChannel)) {
                         continue;
                     }
                     if ($internalChannel->getMessageChannelName() === $extensionObject->getMessageChannelName()) {
@@ -358,6 +358,11 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 ));
             }
         }
+    }
+
+    private static function isASymfonyMessengerChannel(MessageChannelBuilder $channel): bool
+    {
+        return get_class($channel) === self::SYMFONY_MESSENGER_CHANNEL_BUILDER;
     }
 
     /**

@@ -74,13 +74,12 @@ class XmlHelper
     {
         foreach ($array as $key => $value) {
             foreach (is_array($value) && $value !== [] && array_is_list($value) ? $value : [$value] as $element) {
-                $child = $xml->addChild((string) $key);
                 if (is_array($element)) {
-                    self::addToXml($element, $child);
+                    self::addToXml($element, $xml->addChild((string) $key));
                 } elseif ($element === null) {
-                    $child->addAttribute(qualifiedName: 'xsi:nil', value: 'true', namespace: self::NIL_NAMESPACE);
+                    $xml->addChild((string) $key)->addAttribute(qualifiedName: 'xsi:nil', value: 'true', namespace: self::NIL_NAMESPACE);
                 } else {
-                    $child[0] = (string) $element;
+                    $xml->addChild((string) $key, htmlspecialchars((string) $element, ENT_XML1));
                 }
             }
         }

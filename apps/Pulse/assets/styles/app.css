@@ -435,6 +435,7 @@ a.dn:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--k) 40%,transparent)}
 .dg-frame{position:absolute;border:1px dashed color-mix(in srgb,var(--c) 60%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--c) 5%,transparent)}
 .dg-frame span{position:absolute;top:-.7rem;left:.9rem;padding:0 .5rem;background:var(--bg);color:var(--c);font-weight:700;font-size:.82rem;border-radius:6px;white-space:nowrap}
 .diagram-arrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:1}
+.diagram-arrows .da-via{pointer-events:stroke;stroke-linecap:round}.diagram-arrows text.da-via{pointer-events:auto;cursor:help}
 .db{border:1px solid color-mix(in srgb,var(--k-owner) 45%,var(--line));border-radius:10px;padding:.4rem .6rem .6rem;margin:0 0 .5rem}
 .db-class{border-color:color-mix(in srgb,var(--k-handler) 45%,var(--line))}
 .db h4{margin:0 0 .4rem;font-size:.8rem;font-weight:600}

@@ -12,6 +12,7 @@ use App\Graph\ServiceScopeFilter;
 use App\Graph\ShortLabel;
 use App\Graph\StitchedFlowGraph;
 use App\Graph\TraceHighlight;
+use App\Graph\UnknownChannelsChoice;
 use App\Graph\UnknownCollapse;
 use App\Graph\UnknownFold;
 use App\Snapshot\Snapshots;
@@ -46,8 +47,12 @@ final class FlowGraphController extends AbstractController
         $serviceFlows = ServiceFlows::of($snapshots);
         $traceId = trim($this->oneOf($request, 'trace'));
         $traceView = $traceId === '' ? null : $this->traces->load($traceId, $snapshots);
-        $highlight = $traceView === null ? null : TraceHighlight::of($traceId, $traceView->trace, $serviceFlows->flows, StitchedFlowGraph::drawnAs($serviceFlows->flows));
         $flows = $serviceFlows->flows;
+        $wholePath = $this->oneOf($request, 'path') === 'whole';
+        $focus = $this->focusOf($flows, $this->oneOf($request, 'focus'), $wholePath);
+        $channelsAsked = $this->asksForChannels($this->oneOf($request, 'channels'), $this->oneOf($request, 'fold'));
+        $showChannels = $channelsAsked || ($focus?->node !== null && StitchedFlowGraph::isPlumbing($focus->node));
+        $highlight = $traceView === null ? null : TraceHighlight::of($traceId, $traceView->trace, $flows, StitchedFlowGraph::drawnAs($flows, $showChannels));
         $available = array_map(fn (ServiceFlow $flow) => $flow->name, $flows);
         $scope = ServiceScopeFilter::of($flows, $this->oneOf($request, 'service'));
         $requested = $scope->isNarrowed() ? $scope->visible() : $this->listOf($request, 'services');
@@ -55,15 +60,12 @@ final class FlowGraphController extends AbstractController
         $crossed = $highlight === null ? [] : array_values(array_intersect($available, $highlight->services));
         $narrowedByTrace = $requested === [] && $crossed !== [];
         $view = $this->oneOf($request, 'view');
-        $wholePath = $this->oneOf($request, 'path') === 'whole';
-        $focus = $this->focusOf($flows, $this->oneOf($request, 'focus'), $wholePath);
         if ($focus !== null && $this->listOf($request, 'services') !== []) {
             throw MalformedFlowParameter::focusOverriding($this->oneOf($request, 'focus'), 'services[]', 'services[]', 'the services');
         }
         if ($focus !== null && $view !== '') {
             throw MalformedFlowParameter::focusOverriding($this->oneOf($request, 'focus'), 'view=' . $view, 'view', 'the view');
         }
-        $foldChannels = $this->foldsChannels($this->oneOf($request, 'fold'));
         $collapsed = $this->collapsedOf($available, $this->listOf($request, 'collapse'));
         $crossedNodes = array_sum(array_map(fn (ServiceFlow $flow) => in_array($flow->name, $crossed, true) ? count($flow->graph->nodes()) : 0, $flows));
         $overview = $focus === null && $collapsed === [] && $requested === [] && $view !== 'detail' && match (true) {
@@ -78,7 +80,7 @@ final class FlowGraphController extends AbstractController
             default => array_values(array_intersect($available, $requested)),
         };
 
-        $carried = array_filter(['trace' => $traceId, 'service' => $scope->selected, 'collapse' => $collapsed, 'fold' => $foldChannels ? 'channels' : '']);
+        $carried = array_filter(['trace' => $traceId, 'service' => $scope->selected, 'collapse' => $collapsed, 'channels' => $channelsAsked ? 'show' : '']);
         $find = trim($this->oneOf($request, 'find'));
         $found = $find === '' ? [] : $this->found($flows, $find, $carried);
         if (count($found) === 1) {
@@ -87,7 +89,7 @@ final class FlowGraphController extends AbstractController
 
         $nodes = $overview ? StitchedFlowGraph::overviewDetails($flows) : StitchedFlowGraph::nodeDetails($flows, $shown, $focus, $collapsed);
         $nodes = array_map(fn (array $node): array => [...$node, 'href' => match (true) {
-            $overview => $this->generateUrl('flow_graph', array_filter(['trace' => $traceId, 'fold' => $foldChannels ? 'channels' : '', 'collapse' => array_values(array_diff($available, [$node['service']]))])),
+            $overview => $this->generateUrl('flow_graph', array_filter(['trace' => $traceId, 'channels' => $channelsAsked ? 'show' : '', 'collapse' => array_values(array_diff($available, [$node['service']]))])),
             isset($node['collapsed']) => $this->collapseUrl($request, $collapsed, $node['service']),
             isset($node['node']) => $this->focusUrl($node['service'], $node['node'], $carried),
             isset($node['class']) => $this->focusUrl($node['service'], FlowFocus::CLASS_PREFIX . $node['class'], $carried),
@@ -110,7 +112,7 @@ final class FlowGraphController extends AbstractController
         $doubts = array_values(array_filter($findings, static fn (array $finding): bool => $finding['status'] === Status::Info));
 
         $collapsible = array_values(array_filter($available, static fn (string $service): bool => in_array($service, $shown, true) || in_array($service, $collapsed, true)));
-        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram($flows, $shown, $highlight, $scope, $focus, $collapsed, $foldChannels))->linked($nodes);
+        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram($flows, $shown, $highlight, $scope, $focus, $collapsed, $showChannels))->linked($nodes);
 
         return $this->render('graph/flow.html.twig', [
             'summary' => $summary,
@@ -131,8 +133,8 @@ final class FlowGraphController extends AbstractController
                 'depth' => self::NEAREST_STEPS,
                 'wholePathUrl' => $this->generateUrl('flow_graph', ['focus' => $focus->service . ':' . $focus->nodeId, 'path' => 'whole', ...$carried]),
                 'nearestStepsUrl' => $this->focusUrl($focus->service, $focus->nodeId, $carried),
-                'upstream' => $this->stepsOf($focus->upstream, $carried),
-                'downstream' => $this->stepsOf($focus->downstream, $carried),
+                'upstream' => $this->stepsOf($this->drawnSteps($focus->upstream, $showChannels), $carried),
+                'downstream' => $this->stepsOf($this->drawnSteps($focus->downstream, $showChannels), $carried),
             ],
             'overview' => $overview,
             'nodes' => $nodes,
@@ -141,8 +143,9 @@ final class FlowGraphController extends AbstractController
             'services' => $available,
             'shown' => $shown,
             'collapsed' => $collapsed,
-            'foldChannels' => $foldChannels,
-            'foldUrl' => $this->generateUrl('flow_graph', array_filter([...$request->query->all(), 'fold' => $foldChannels ? '' : 'channels'])),
+            'showChannels' => $showChannels,
+            'channelsAsked' => $channelsAsked,
+            'channelsUrl' => $this->generateUrl('flow_graph', array_filter([...$request->query->all(), 'fold' => '', 'channels' => $channelsAsked ? '' : 'show'])),
             'collapseUrls' => array_combine($collapsible, array_map(fn (string $service): string => $this->collapseUrl($request, $collapsed, $service), $collapsible)),
             'notices' => $serviceFlows->notices,
             'diagram' => $diagram,
@@ -183,6 +186,15 @@ final class FlowGraphController extends AbstractController
             'service' => $step['service'],
             'href' => $this->focusUrl($step['service'], $step['node']->id, $carried),
         ], $steps);
+    }
+
+    /**
+     * @param list<array{service: string, node: FlowNode}> $steps
+     * @return list<array{service: string, node: FlowNode}>
+     */
+    private function drawnSteps(array $steps, bool $showChannels): array
+    {
+        return $showChannels ? $steps : array_values(array_filter($steps, static fn (array $step): bool => ! StitchedFlowGraph::isPlumbing($step['node'])));
     }
 
     /**
@@ -294,12 +306,15 @@ final class FlowGraphController extends AbstractController
         return $list;
     }
 
-    private function foldsChannels(string $fold): bool
+    private function asksForChannels(string $channels, string $fold): bool
     {
         if ($fold !== '' && $fold !== 'channels') {
             throw new UnknownFold($fold);
         }
+        if ($channels !== '' && $channels !== 'show') {
+            throw new UnknownChannelsChoice($channels);
+        }
 
-        return $fold === 'channels';
+        return $channels === 'show';
     }
 }

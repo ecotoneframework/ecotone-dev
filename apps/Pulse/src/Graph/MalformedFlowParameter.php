@@ -12,7 +12,8 @@ final class MalformedFlowParameter extends InvalidArgumentException
 {
     private const SHAPES = [
         'focus' => ['focus={service}:{node id}', 'to see every service'],
-        'fold' => ['fold=channels', 'to draw every channel'],
+        'fold' => ['fold=channels', 'to keep channels hidden'],
+        'channels' => ['channels=show', 'to keep channels hidden'],
         'find' => ['find={node name}', 'to stop searching'],
         'trace' => ['trace={trace id}', 'to stop highlighting a trace'],
         'service' => ['service={service}', 'to see all services'],

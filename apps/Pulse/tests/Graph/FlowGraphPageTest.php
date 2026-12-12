@@ -48,7 +48,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        $crawler = $client->request('GET', '/flow');
+        $crawler = $client->request('GET', '/flow?channels=show');
 
         self::assertTrue((Diagram::fromPage($crawler))->hasEdge('orders', 'invoice.create', 'sends to billing', 'orders', 'Distributed Bus', Diagram::DASHED));
     }

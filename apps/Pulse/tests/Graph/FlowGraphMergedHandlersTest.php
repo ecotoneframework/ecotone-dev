@@ -82,7 +82,7 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['shipping' => $this->serviceHandlingAsynchronousCommand('shipping')]);
 
-        $diagram = Diagram::fromPage($client->request('GET', '/flow?fold=channels'));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
 
         self::assertSame('slow_work', $this->only($diagram, 'work.do')['async']);
     }

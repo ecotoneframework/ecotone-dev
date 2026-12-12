@@ -67,7 +67,7 @@ final class CatalogueNodeController extends AbstractController
 
         return $this->render('graph/node.html.twig', [
             'node' => CatalogueNode::of($flows, $flow, $flow->graph->node($nodeId), $snapshots, $depths),
-            'diagram' => StitchedFlowGraph::diagram($flows, $shown, focus: $neighbourhood)->linked($links),
+            'diagram' => StitchedFlowGraph::diagram($flows, $shown, focus: $neighbourhood, showChannels: StitchedFlowGraph::isPlumbing($flow->graph->node($nodeId)))->linked($links),
             'hops' => self::NEIGHBOURHOOD_HOPS,
             'notices' => $serviceFlows->notices,
         ]);

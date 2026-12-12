@@ -19,7 +19,7 @@ final class Diagram
     public array $nodes = [];
 
     /**
-     * @var list<array{from: string, to: string, arrow: string, label: string, highlighted: bool}>
+     * @var list<array{from: string, to: string, arrow: string, label: string, via: ?string, highlighted: bool}>
      */
     public array $edges = [];
 
@@ -98,6 +98,7 @@ final class Diagram
                 'to' => $edge->getAttribute('data-to'),
                 'arrow' => $edge->getAttribute('data-arrow'),
                 'label' => $edge->getAttribute('data-label'),
+                'via' => $edge->hasAttribute('data-via') ? $edge->getAttribute('data-via') : null,
                 'highlighted' => $edge->hasAttribute('data-highlighted'),
             ];
         }
@@ -116,6 +117,22 @@ final class Diagram
     public function isEdgeHighlighted(string $fromService, string $fromLabel, string $label, string $toService, string $toLabel): bool
     {
         return $this->edge($fromService, $fromLabel, $label, $toService, $toLabel, null)['highlighted'] ?? false;
+    }
+
+    /**
+     * @return array{from: string, to: string, arrow: string, label: string, via: ?string, highlighted: bool}|null
+     */
+    public function edgeBetween(string $fromService, string $fromLabel, string $toService, string $toLabel): ?array
+    {
+        foreach ($this->edges as $edge) {
+            $from = $this->nodes[$edge['from']] ?? null;
+            $to = $this->nodes[$edge['to']] ?? null;
+            if ($from !== null && $to !== null && $from['service'] === $fromService && str_contains($from['label'], $fromLabel) && $to['service'] === $toService && str_contains($to['label'], $toLabel)) {
+                return $edge;
+            }
+        }
+
+        return null;
     }
 
     public function nodesOf(string $service): int
@@ -159,7 +176,7 @@ final class Diagram
     }
 
     /**
-     * @return array{from: string, to: string, arrow: string, label: string, highlighted: bool}|null
+     * @return array{from: string, to: string, arrow: string, label: string, via: ?string, highlighted: bool}|null
      */
     private function edge(string $fromService, string $fromLabel, string $label, string $toService, string $toLabel, ?string $arrow): ?array
     {

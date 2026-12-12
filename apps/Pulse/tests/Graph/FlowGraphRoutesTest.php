@@ -34,8 +34,11 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['storefront' => $this->storefrontSendingThroughAHelper(), 'ticketing' => $this->ticketingAnsweringHolds()]);
 
-        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
+        $withoutChannels = Diagram::fromPage($client->request('GET', '/flow'));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow?channels=show'));
 
+        self::assertTrue($withoutChannels->hasEdge('storefront', '::holdRequestedSeat', 'distributed message', 'ticketing', 'tickets.hold', Diagram::THICK));
+        self::assertTrue($withoutChannels->hasEdge('ticketing', '::hold', 'reply', 'storefront', '::whenHoldAnswered', Diagram::DASHED));
         self::assertTrue($diagram->hasEdge('storefront', '::holdRequestedSeat', 'distributed message', 'ticketing', 'tickets.hold', Diagram::THICK));
         self::assertTrue($diagram->hasEdge('ticketing', '::hold', 'reply', 'storefront', 'Channel tickets.hold.result', Diagram::DASHED));
         self::assertTrue($diagram->hasEdge('storefront', 'Channel tickets.hold.result', '', 'storefront', '::whenHoldAnswered', Diagram::SOLID));
@@ -59,7 +62,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         };
         $this->pulseHavingHeardFrom($client, ['storefront' => $this->storefrontSendingThroughAHelper(), 'ticketing' => $this->distributedService('ticketing', $ticketing, DistributedServiceMap::initialize())]);
 
-        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow?channels=show'));
 
         self::assertTrue($diagram->hasEdge('ticketing', '::hold', 'reply', 'storefront', 'Channel tickets.hold.result', Diagram::DASHED));
         self::assertFalse($diagram->hasEdge('ticketing', '::hold', 'reply', 'storefront', '::holdRequestedSeat'));
@@ -102,8 +105,8 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         };
         $this->pulseHavingHeardFrom($client, ['storefront' => $this->distributedService('storefront', $storefront, DistributedServiceMap::initialize()->withCommandMapping('ticketing', $this->serviceChannels['ticketing'])), 'ticketing' => $this->ticketingAnsweringHolds()]);
 
-        $diagram = Diagram::fromPage($client->request('GET', '/flow?view=detail'));
-        $focused = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('storefront:handler:hold_requested_seat'))));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow?view=detail&channels=show'));
+        $focused = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?channels=show&focus=' . urlencode('storefront:handler:hold_requested_seat'))));
 
         self::assertTrue($diagram->hasEdge('storefront', '::holdRequestedSeat', 'sends to ticketing', 'storefront', 'Distributed Bus', Diagram::DASHED));
         self::assertFalse($diagram->hasEdge('storefront', '::holdRequestedSeat', 'distributed message', 'ticketing', ''));
@@ -118,7 +121,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['storefront' => $this->storefrontSendingThroughAHelper(), 'ticketing' => $this->ticketingAnsweringHolds()]);
 
-        $labels = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:message:tickets.hold'))));
+        $labels = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?channels=show&focus=' . urlencode('ticketing:message:tickets.hold'))));
 
         self::assertContains('EventHandler class@anonymous::holdRequestedSeat', $labels['storefront']);
         self::assertContains('Channel tickets.hold.result', $labels['storefront']);

@@ -108,51 +108,41 @@ final class FlowGraphCollapseTest extends ReleasingWebTestCase
         self::assertGreaterThan(1, $diagram->nodesOf('orders'));
     }
 
-    public function test_folding_channels_names_the_asynchronous_channel_on_the_handler_it_runs(): void
+    public function test_a_handler_names_the_asynchronous_channel_it_runs_on_while_channels_are_hidden(): void
     {
         $client = $this->shippingWorkingAsynchronously();
 
-        $diagram = Diagram::fromPage($client->request('GET', '/flow?fold=channels'));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
 
         self::assertSame([], array_values(array_filter($diagram->nodes, fn (array $node) => $node['label'] === 'Channel shipping_work')));
         self::assertSame(['shipping.pack' => 'shipping_work', 'shipping.label' => 'shipping_work'], array_column($diagram->nodes, 'async', 'name'));
     }
 
-    public function test_channels_are_folded_and_shown_again_by_a_link(): void
-    {
-        $client = $this->shippingWorkingAsynchronously();
-
-        self::assertSame('/flow?fold=channels', $client->request('GET', '/flow')->filter('[data-fold-channels]')->attr('href'));
-        $folded = $client->request('GET', '/flow?fold=channels');
-        self::assertCount(0, $folded->filter('[data-fold-channels]'));
-        self::assertSame('/flow', $folded->filter('[data-unfold-channels]')->attr('href'));
-    }
-
-    public function test_finding_a_node_keeps_the_collapsed_services_the_folding_and_the_scope(): void
+    public function test_finding_a_node_keeps_the_collapsed_services_the_shown_channels_and_the_scope(): void
     {
         $client = $this->ordersAndBilling();
-        $page = $client->request('GET', '/flow?collapse[]=billing&fold=channels&service=orders');
+        $page = $client->request('GET', '/flow?collapse[]=billing&channels=show&service=orders');
 
         $client->submit($page->filter('[data-flow-find]')->form(['find' => 'order.place']));
 
         self::assertResponseRedirects();
         parse_str((string) parse_url((string) $client->getResponse()->headers->get('Location'), PHP_URL_QUERY), $query);
         self::assertSame(['billing'], $query['collapse']);
-        self::assertSame('channels', $query['fold']);
+        self::assertSame('show', $query['channels']);
         self::assertSame('orders', $query['service']);
         self::assertStringStartsWith('orders:', $query['focus']);
     }
 
-    public function test_choosing_services_or_a_scope_keeps_the_collapsed_services_and_the_folding(): void
+    public function test_choosing_services_or_a_scope_keeps_the_collapsed_services_and_the_shown_channels(): void
     {
         $client = $this->ordersAndBilling();
-        $page = $client->request('GET', '/flow?collapse[]=billing&fold=channels');
+        $page = $client->request('GET', '/flow?collapse[]=billing&channels=show');
 
         foreach (['form.service-toggles', '[data-scope-filter]'] as $form) {
             $client->submit($page->filter($form)->form());
 
             self::assertSame(['billing'], $client->getRequest()->query->all('collapse'));
-            self::assertSame('channels', $client->getRequest()->query->getString('fold'));
+            self::assertSame('show', $client->getRequest()->query->getString('channels'));
         }
     }
 
@@ -166,14 +156,14 @@ final class FlowGraphCollapseTest extends ReleasingWebTestCase
         self::assertStringContainsString('Cannot collapse &quot;ghost&quot;: it is not among the services that answered. Choose one of: billing, orders; or remove collapse[]=ghost from the address to keep the other services as they are.', (string) $client->getResponse()->getContent());
     }
 
-    public function test_folding_anything_but_channels_is_refused_naming_what_can_be_folded(): void
+    public function test_folding_anything_but_channels_is_refused_naming_how_channels_are_shown_now(): void
     {
         $client = $this->shippingWorkingAsynchronously();
 
         $client->request('GET', '/flow?fold=handlers');
 
         self::assertResponseStatusCodeSame(404);
-        self::assertStringContainsString('Cannot fold &quot;handlers&quot;: only channels can be folded into arrows. Use fold=channels, or remove the fold parameter to draw every channel.', (string) $client->getResponse()->getContent());
+        self::assertStringContainsString('Cannot fold &quot;handlers&quot;: only channels could be folded, and they are hidden without it now. Remove the fold parameter to keep channels hidden, or use channels=show to draw every channel.', (string) $client->getResponse()->getContent());
     }
 
     private function shippingWorkingAsynchronously(): KernelBrowser

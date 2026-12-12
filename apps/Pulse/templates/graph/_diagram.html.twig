@@ -27,7 +27,7 @@
             <summary>{{ diagram.edges|length }} {{ diagram.edges|length == 1 ? 'arrow' : 'arrows' }} as a list</summary>
             <ul>
                 {% for edge in diagram.edges %}
-                    <li data-diagram-edge data-from="{{ edge.from }}" data-to="{{ edge.to }}" data-arrow="{{ edge.arrow }}" data-label="{{ edge.label }}"{% if edge.highlighted %} data-highlighted{% endif %}{% if edge.change %} data-change="{{ edge.change }}"{% endif %}>{% if edge.change %}<span class="pill sq cmp-{{ edge.change }}">{{ edge.change }}</span> {% endif %}{{ diagram.node(edge.from).label }} → {{ diagram.node(edge.to).label }}{% if edge.label != '' %} <span class="muted">({{ edge.label }})</span>{% endif %}</li>
+                    <li data-diagram-edge data-from="{{ edge.from }}" data-to="{{ edge.to }}" data-arrow="{{ edge.arrow }}" data-label="{{ edge.label }}"{% if edge.via %} data-via="{{ edge.via }}"{% endif %}{% if edge.highlighted %} data-highlighted{% endif %}{% if edge.change %} data-change="{{ edge.change }}"{% endif %}>{% if edge.change %}<span class="pill sq cmp-{{ edge.change }}">{{ edge.change }}</span> {% endif %}{{ diagram.node(edge.from).label }} → {{ diagram.node(edge.to).label }}{% if edge.label != '' or edge.via %} <span class="muted">({{ [edge.label, edge.via ? 'through channel ' ~ edge.via : '']|filter(part => part != '')|join(', ') }})</span>{% endif %}</li>
                 {% endfor %}
             </ul>
         </details>

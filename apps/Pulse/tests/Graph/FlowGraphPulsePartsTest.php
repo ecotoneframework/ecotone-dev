@@ -46,7 +46,7 @@ final class FlowGraphPulsePartsTest extends ReleasingWebTestCase
             ],
         );
 
-        $diagram = Diagram::fromPage($client->request('GET', '/flow?fold='));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow?channels=show'));
 
         self::assertSame(['Channel billing_channel', 'CommandHandler order.place Orders::place', 'Distributed Bus'], $this->labelsOf($client->getCrawler()));
         self::assertSame(['to billing'], array_values(array_filter(array_column($diagram->edges, 'label'))));

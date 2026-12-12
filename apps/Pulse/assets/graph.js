@@ -153,12 +153,21 @@ const layout = (diagram, onlyTrace = false) => {
         const highlighted = edge.hasAttribute('data-highlighted');
         const change = edge.dataset.change ? ` da-${edge.dataset.change}` : '';
         const path = element('path', {class: `da da-${edge.dataset.arrow}${highlighted ? ' da-crossed' : ''}${change}${extra}`, d: pathThrough(points), 'marker-end': `url(#${marker.id})`, 'data-from': edge.dataset.from, 'data-to': edge.dataset.to});
+        const through = edge.dataset.via ? `Through channel ${edge.dataset.via}` : null;
+        if (through) {
+            path.append(element('title', {}, through));
+            path.classList.add('da-via');
+        }
         svg.append(path);
         if (edge.dataset.label !== '') {
             const middle = points[Math.floor(points.length / 2)];
             const before = points[Math.max(0, Math.floor(points.length / 2) - 1)];
             const at = labelAt || (points.length % 2 === 0 ? {x: (middle.x + before.x) / 2, y: (middle.y + before.y) / 2} : middle);
             svg.append(element('text', {class: 'da-label' + (highlighted ? ' da-crossed' : '') + change + extra, x: at.x, y: labelAt ? at.y + 4 : at.y - 5, 'data-from': edge.dataset.from, 'data-to': edge.dataset.to}, edge.dataset.label));
+            if (through) {
+                svg.lastChild.append(element('title', {}, through));
+                svg.lastChild.classList.add('da-via');
+            }
         }
     };
     graph.edges().forEach((key) => { const placed = graph.edge(key); draw(edges[placed.index], placed.points, '', Number.isFinite(placed.x) && Number.isFinite(placed.y) ? {x: placed.x, y: placed.y} : null); });
@@ -238,7 +247,7 @@ const zoomable = (diagram, firstSize) => {
     };
     reset(size);
     const focusCard = document.querySelector('[data-focus]');
-    const chosenView = /[?&](view|collapse|fold)/.test(window.location.search) && !/[?&]trace=/.test(window.location.search);
+    const chosenView = /[?&](view|channels)/.test(window.location.search) && !/[?&]trace=/.test(window.location.search);
     if (window.scrollY === 0 && !window.location.hash) {
         if (focusCard && stage.querySelector('[data-focused]')) {
             focusCard.scrollIntoView({block: 'start'});

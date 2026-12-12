@@ -304,6 +304,17 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         self::assertMatchesRegularExpression('/^Trace 22222222… passed through \d+ nodes in (orders and billing|billing and orders); green arrows show the way it went\.$/', $verdict->filter('[data-verdict-sentence]')->text());
     }
 
+    public function test_what_the_services_know_stays_visible_beside_the_closed_reading_guide_while_a_trace_is_highlighted(): void
+    {
+        $client = $this->pulseWithAllServices();
+
+        $crawler = $this->traceView($client, '/flow?trace=' . self::INVOICED);
+
+        self::assertMatchesRegularExpression('/ know \d+ message types /', $crawler->filter('p[data-flow-known]')->text());
+        self::assertNull($crawler->filter('details[data-flow-reading]')->attr('open'));
+        self::assertStringNotContainsString('message types', $crawler->filter('details[data-flow-reading]')->text());
+    }
+
     public function test_a_step_sent_but_not_processed_yet_is_marked_pending_on_the_graph(): void
     {
         $client = $this->pulseWithAllServices();

@@ -358,8 +358,8 @@ article.group{margin:0;padding:.75rem 1rem;border:1px solid var(--line);border-l
 .span-more{margin:.5rem 0 0}.span-more>summary{cursor:pointer;color:var(--brand)}
 .step-list-tools{margin:0 0 .5rem;font-size:.88rem}
 [data-list-view]:has([data-more-columns]:checked) .detail-col{display:table-cell}
-.flow-reading{margin:0 0 1rem;max-width:72ch;overflow-wrap:anywhere}
-.flow-more-findings,.flow-doubts{margin:0 0 1rem}.flow-more-findings>summary,.flow-doubts>summary{cursor:pointer;color:var(--brand);padding:.3rem 0}
+.flow-reading,.flow-known{margin:0 0 1rem;max-width:72ch;overflow-wrap:anywhere}.flow-reading p{margin:.3rem 0 0}
+.flow-more-findings,.flow-doubts{margin:0 0 1rem}.flow-more-findings>summary,.flow-doubts>summary,.flow-reading>summary{cursor:pointer;color:var(--brand);padding:.3rem 0}
 .flow-toolbar{display:flex;flex-wrap:wrap;gap:0 1.5rem;align-items:flex-start}.flow-toolbar>form{margin-bottom:.75rem}.flow-toolbar [data-scope-note]{flex-basis:100%;margin:-.25rem 0 .75rem}
 .flow-toolbar .flow-find input{min-width:0;width:16rem;max-width:100%}
 .graph-goto{list-style:none;display:flex;flex-direction:column;gap:.5rem;padding:0;margin:.75rem 0 1rem;font-size:.92rem;overflow-wrap:anywhere}

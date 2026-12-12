@@ -62,15 +62,18 @@
     {% endif %}
 
     {% if services is not empty %}
-        <p class="flow-reading" data-flow-reading>
-            {% if trace %}{{ summary.graphSentence }} {% endif %}
-            {% if overview %}
-            Each box is a service. An arrow counts the {% include '_concept.html.twig' with {term: 'command', text: 'commands'} only %}, {% include '_concept.html.twig' with {term: 'event', text: 'events'} only %} and messages one service sends another across the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}, and a dashed arrow counts the replies. Click a service to draw its handlers with each command, event and {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %}.
-            {% else %}
-            Each box is a {% include '_concept.html.twig' with {term: 'command', text: 'command'} only %}, an {% include '_concept.html.twig' with {term: 'event', text: 'event'} only %} or a {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %}, or the handler that takes it, and an arrow points from what sends to what handles.
-            Thick arrows go through an asynchronous channel or across the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} to another service; dashed arrows are inferred from source code, so a send Pulse cannot read draws none.
-            {% endif %}
-        </p>
+        {% if trace %}<p class="flow-known" data-flow-known>{{ summary.graphSentence }}</p>{% endif %}
+        <details class="flow-reading" data-flow-reading data-disclosure="flow.reading">
+            <summary>How to read this Flow graph</summary>
+            <p>
+                {% if overview %}
+                Each box is a service. An arrow counts the {% include '_concept.html.twig' with {term: 'command', text: 'commands'} only %}, {% include '_concept.html.twig' with {term: 'event', text: 'events'} only %} and messages one service sends another across the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}, and a dashed arrow counts the replies. Click a service to draw its handlers with each command, event and {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %}.
+                {% else %}
+                Each box is a {% include '_concept.html.twig' with {term: 'command', text: 'command'} only %}, an {% include '_concept.html.twig' with {term: 'event', text: 'event'} only %} or a {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %}, or the handler that takes it, and an arrow points from what sends to what handles.
+                Thick arrows go through an asynchronous channel or across the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} to another service; dashed arrows are inferred from source code, so a send Pulse cannot read draws none.
+                {% endif %}
+            </p>
+        </details>
     {% endif %}
 
     <div class="flow-toolbar">

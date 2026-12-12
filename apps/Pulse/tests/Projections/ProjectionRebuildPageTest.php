@@ -272,6 +272,7 @@ final class ProjectionRebuildPageTest extends ReleasingWebTestCase
         $crawler = $this->observe($client);
 
         self::assertSame(['not-initialized', 'waiting-for-first-event', 'single-stream-operation'], $crawler->filter('aside[role="note"][data-hint]')->each(fn (Crawler $hint): string => $hint->attr('data-hint')));
+        self::assertCount(3, $crawler->filter('[data-hint] > details[open]'));
         self::assertStringContainsString('never runs it', $crawler->filter('[data-hint="not-initialized"]')->text());
         self::assertStringContainsString('commits or rolls back as a whole', $crawler->filter('[data-hint="single-stream-operation"]')->text());
         self::assertStringContainsString('Waiting or Unreachable', $crawler->filter('[data-hint="single-stream-operation"]')->text());

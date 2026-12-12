@@ -4731,7 +4731,8 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   `ChannelProtectionConfiguration::withRequiredEncryption()` refuses a plaintext payload or sensitive header instead,
   for the moment every sender protects the channel. A `ChannelProtectionConfiguration` on a channel that does not
   serialize its messages itself (a dynamic, coroutine or Symfony Messenger channel) had no effect and is now refused
-  at bootstrap.
+  at bootstrap. A Symfony Messenger channel leaves serialization to its Symfony transport, so `#[Sensitive]` and
+  `#[DataSubjectId]` are not applied to what is sent through it either, and forgetting a subject has no effect there.
 - **Without the JMS converter.** `ecotone/jms-converter` is a suggestion. A `#[Sensitive]` class serialized as JSON or
   XML, by any converter, has its marked fields encrypted; one serialized in a format without fields, as PHP
   serialization is, is encrypted as a whole. A protected channel needs no serializer.
@@ -4741,10 +4742,11 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   of the application takes that class (a command, event or query handler, or an `#[Apply]` method) or it is held by
   such a class, also one that holds itself. A class no handler of the service names, such as an event it only
   publishes for other services or one its handler takes by an interface or a parent class, is protected by marking
-  it, or the property holding the object, `#[Sensitive]`. A collection of such objects is encrypted in JSON; in XML
+  it, or the property holding the object, `#[Sensitive]`. A collection may have keys (`array<string, Address>`). A collection of such objects is encrypted in JSON; in XML
   it is refused when the message is sent, naming JSON or `#[Sensitive]` on the property as the ways out. A property
-  typed as a union that holds a class with sensitive fields is refused at bootstrap: mark it `#[Sensitive]`, or type
-  it with one class. A `null` in a sensitive field is stored as `null`, in XML too. Fields are encrypted when an object of the class is serialized: a command
+  that can hold more than one class, one of them with sensitive fields, is refused at bootstrap: a union, a union of
+  collections, or an interface or parent class of a marked class. Mark it `#[Sensitive]`, or type it with that one
+  class. A `null` in a sensitive field is stored as `null`, in XML too. Fields are encrypted when an object of the class is serialized: a command
   sent by routing key as an array or an already serialized string is not, so protect its channel with
   `ChannelProtectionConfiguration`.
 - **Data subjects.** `#[DataSubjectId]` on one property of a message class names the person its data is about. The
@@ -4796,8 +4798,10 @@ never configured, 1.x encrypted with the default key: remove the name, or config
 one) under the name, for as long as Ecotone 1 values are stored or queued. If your application uses
 `ecotone/jms-converter` and got it only through `ecotone/data-protection`, run `composer require
 ecotone/jms-converter` before upgrading. If a `ChannelProtectionConfiguration` names a dynamic, coroutine or
-Symfony Messenger channel, what that channel holds was never encrypted: remove the configuration and protect the
-channels a dynamic channel sends to, or mark the message classes `#[Sensitive]`. Every service reading a protected channel or stream has to run 2.0 before one of them
+Symfony Messenger channel, what that channel holds was never encrypted: remove the configuration, and protect the
+channels a dynamic channel sends to. Messages that have to be protected and go through a Symfony Messenger channel
+are moved to a channel Ecotone serializes (DBAL, AMQP, SQS, Redis, Kafka, a Laravel queue), or encrypted in the
+Messenger transport's own serializer. Every service reading a protected channel or stream has to run 2.0 before one of them
 writes the new format, as 1.x cannot read it. A consumer outside Ecotone that decrypted the hex format has to read the
 new one. When a class starts using `#[DataSubjectId]`, create the table before the first message:
 `ecotone:migration:database:setup --initialize --feature=data_subject_keys`, or `--sql` for your own migrations, and

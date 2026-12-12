@@ -78,7 +78,7 @@ class XmlHelper
                 if (is_array($element)) {
                     self::addToXml($element, $child);
                 } elseif ($element === null) {
-                    $child->addAttribute('xsi:nil', 'true', self::NIL_NAMESPACE);
+                    $child->addAttribute(qualifiedName: 'xsi:nil', value: 'true', namespace: self::NIL_NAMESPACE);
                 } else {
                     $child[0] = (string) $element;
                 }

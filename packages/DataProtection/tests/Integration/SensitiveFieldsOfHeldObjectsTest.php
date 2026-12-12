@@ -159,18 +159,66 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
     {
         $this->expectExceptionMessage(HireGuide::class . '::$guide is typed ' . LocalGuide::class . '|' . Traveller::class . ', and ' . Traveller::class . ' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark ' . HireGuide::class . '::$guide with #[Sensitive] to encrypt it as a whole, or type the property with a single class.');
 
-        EcotoneLite::bootstrapFlowTesting(
-            [],
-            [new class () {
-                #[CommandHandler]
-                public function hire(HireGuide $command): void
-                {
-                }
-            }],
-            [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())],
-            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function hire(HireGuide $command): void
+            {
+            }
+        });
+    }
+
+    public function test_the_sensitive_fields_of_objects_in_a_collection_with_keys_are_encrypted(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+        $sent = new SeatPlan(
+            planId: 'plan-1',
+            bySeat: ['12A' => new Traveller(passport: 'AB1234567', country: 'PL'), '12B' => new Traveller(passport: 'CD7654321', country: 'FR')],
+            byRow: [12 => new Traveller(passport: 'EF1122334', country: 'DE')],
         );
+
+        $ecotone->sendCommand($sent);
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame([], preg_grep('/AB1234567|CD7654321|EF1122334/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
+    public function test_a_property_typed_as_a_union_of_collections_holding_a_class_with_sensitive_fields_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark ' . HireGuides::class . '::$guides with #[Sensitive] to encrypt it as a whole, or type the property with a single class.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function hire(HireGuides $command): void
+            {
+            }
+        });
+    }
+
+    public function test_a_property_typed_by_an_interface_of_a_class_with_sensitive_fields_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(PayForTrip::class . '::$payment is typed ' . PaymentMethod::class . ', and ' . CardPayment::class . ', which has sensitive fields, is one of the classes it can hold. Those fields cannot be found in the serialized message, as it does not say which class the property holds. Mark ' . PayForTrip::class . '::$payment with #[Sensitive] to encrypt it as a whole, or type the property with ' . CardPayment::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function pay(PayForTrip $command): void
+            {
+            }
+        }, [CardPayment::class]);
+    }
+
+    public function test_a_property_typed_by_a_parent_of_a_class_with_sensitive_fields_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(RefundTrip::class . '::$payment is typed ' . Payment::class . ', and ' . WirePayment::class . ', which has sensitive fields, is one of the classes it can hold. Those fields cannot be found in the serialized message, as it does not say which class the property holds. Mark ' . RefundTrip::class . '::$payment with #[Sensitive] to encrypt it as a whole, or type the property with ' . WirePayment::class . '.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function refund(RefundTrip $command): void
+            {
+            }
+        }, [WirePayment::class]);
     }
 
     public function test_an_event_without_any_marker_holding_sensitive_fields_is_encrypted_for_its_event_handler(): void
@@ -246,6 +294,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[CommandHandler('seen.bookTrip', endpointId: 'bookTrip')]
             #[CommandHandler('seen.bookTripByRoutingKey', endpointId: 'bookTripByRoutingKey')]
             #[CommandHandler('seen.planStopover', endpointId: 'planStopover')]
+            #[CommandHandler('seen.planSeats', endpointId: 'planSeats')]
             #[CommandHandler('seen.planItinerary', endpointId: 'planItinerary')]
             #[CommandHandler('seen.inviteGuests', endpointId: 'inviteGuests')]
             #[CommandHandler('seen.whenTripBooked', endpointId: 'whenTripBooked')]
@@ -283,6 +332,13 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[Asynchronous('travel')]
             #[CommandHandler(endpointId: 'openAccount')]
             public function open(OpenAccount $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'planSeats')]
+            public function planSeats(SeatPlan $command): void
             {
                 $this->handled[] = $command;
             }
@@ -336,6 +392,17 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
                 $this->handled[] = $command;
             }
         };
+    }
+
+    private function bootstrapHandling(object $handler, array $classes = []): void
+    {
+        EcotoneLite::bootstrapFlowTesting(
+            $classes,
+            [$handler],
+            [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
     }
 
     private function bootstrap(object $travel, SimpleMessageChannelBuilder $channel, ?ChannelProtectionConfiguration $channelProtection = null, array $classes = []): FlowTestSupport
@@ -468,5 +535,67 @@ final class GuestList
         #[Sensitive]
         public array $guests,
     ) {
+    }
+}
+
+final class SeatPlan
+{
+    public function __construct(
+        public string $planId,
+        /** @var array<string, Traveller> */
+        public array $bySeat,
+        /** @var array<int, Traveller> */
+        public array $byRow,
+    ) {
+    }
+}
+
+final class HireGuides
+{
+    public function __construct(
+        public string $tripId,
+        /** @var Traveller[]|LocalGuide[] */
+        public array $guides,
+    ) {
+    }
+}
+
+interface PaymentMethod
+{
+}
+
+final class CardPayment implements PaymentMethod
+{
+    public function __construct(#[Sensitive] public string $cardNumber)
+    {
+    }
+}
+
+final class PayForTrip
+{
+    public function __construct(public string $tripId, public PaymentMethod $payment)
+    {
+    }
+}
+
+class Payment
+{
+    public function __construct(public int $amount)
+    {
+    }
+}
+
+final class WirePayment extends Payment
+{
+    public function __construct(int $amount, #[Sensitive] public string $iban)
+    {
+        parent::__construct($amount);
+    }
+}
+
+final class RefundTrip
+{
+    public function __construct(public string $tripId, public Payment $payment)
+    {
     }
 }

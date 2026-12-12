@@ -24,6 +24,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
+use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\MediaType;
@@ -351,6 +352,7 @@ final class DataSubjectKeyStorageTest extends TestCase
     {
         $dataProtection = DataProtectionConfiguration::create('primary', Key::loadFromAsciiSafeString(self::KEY_OF_THE_PROJECTED_STREAM));
         $ecotone = $this->bootstrapSubscriptions($dataProtection, []);
+        $ecotone->deleteEventStream('subscriptions_of_data_protection_tests')->setupDatabaseTables();
         [$forgotten, $remembered] = [$this->newMemberId(), $this->newMemberId()];
         $ecotone->sendCommand(new Subscribe($forgotten, 'anna@example.com'));
         $ecotone->sendCommand(new Subscribe($remembered, 'ben@example.com'));
@@ -365,7 +367,7 @@ final class DataSubjectKeyStorageTest extends TestCase
                 $this->emails[$event->memberId] = $event->email;
             }
         };
-        $this->bootstrapSubscriptions($dataProtection, [$subscribers::class => $subscribers])->triggerProjection('subscribers');
+        $this->bootstrapSubscriptions($dataProtection, [$subscribers::class => $subscribers])->resetProjection('subscribers')->triggerProjection('subscribers');
 
         self::assertSame('forgotten@example.com', $subscribers->emails[$forgotten]);
         self::assertSame('ben@example.com', $subscribers->emails[$remembered]);
@@ -498,6 +500,7 @@ final class Subscribed
 }
 
 #[EventSourcingAggregate]
+#[Stream('subscriptions_of_data_protection_tests')]
 final class Subscription
 {
     use WithAggregateVersioning;

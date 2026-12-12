@@ -97,13 +97,14 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         ]));
         $described = [];
         foreach ([...$markedClasses, ...self::messageClassesOfHandlers($annotationRegistrationService, $interfaceToCallRegistry)] as $class) {
-            $described = self::describedWithTheClassesItHolds($class, $interfaceToCallRegistry, $described);
+            $described = self::describedWithTheClassesItHolds(class: $class, interfaceToCallRegistry: $interfaceToCallRegistry, described: $described);
         }
         $protectedClasses = self::classesReachingAMarker($described);
+        self::refusePropertiesTypedByAParentOfAProtectedClass($described, $protectedClasses);
 
         return new self(dataProtectorConfigs: array_combine(
             $protectedClasses,
-            array_map(static fn (string $class): DataProtectorConfig => self::protectorConfigOf($class, $described[$class], $protectedClasses), $protectedClasses),
+            array_map(static fn (string $class): DataProtectorConfig => self::protectorConfigOf(class: $class, described: $described[$class], protectedClasses: $protectedClasses), $protectedClasses),
         ));
     }
 
@@ -221,7 +222,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName));
             if (! in_array($channelName, $channelsSerializingTheirMessages, true)) {
                 throw ConfigurationException::create(sprintf(
-                    'ChannelProtectionConfiguration protects channel `%s`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. Otherwise mark the message classes with #[Sensitive], or use a channel that serializes its messages, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel does.',
+                    'ChannelProtectionConfiguration protects channel `%s`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. A Symfony Messenger channel leaves serialization to its Symfony transport, where #[Sensitive] and #[DataSubjectId] are not applied either: send what has to be protected through a channel Ecotone serializes, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.',
                     $channelName,
                 ));
             }
@@ -391,14 +392,34 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             }
 
             $type = $property->getType()->withoutNull();
-            $isCollection = $type instanceof GenericType && $type->isCollection();
-            $heldType = $isCollection ? $type->genericTypes[array_key_last($type->genericTypes)] : $type;
-            $heldClasses = array_values(array_map(
-                static fn (Type $member): string => $member->toString(),
-                array_filter($heldType->isUnionType() ? $heldType->getUnionTypes() : [$heldType], static fn (Type $member): bool => $member->isClassNotInterface()),
-            ));
-            if ($heldClasses !== []) {
-                $held[$property->getName()] = ['classes' => $heldClasses, 'isCollection' => $isCollection, 'type' => $property->getType()->toString()];
+            $members = $type->isUnionType() ? $type->getUnionTypes() : [$type];
+            $heldClasses = $declaredTypes = [];
+            $isCollection = false;
+            foreach ($members as $member) {
+                $isCollectionMember = $member instanceof GenericType && $member->type->isIterable() && count($member->genericTypes) <= 2;
+                if ($member instanceof GenericType && ! $isCollectionMember) {
+                    continue;
+                }
+                $isCollection = $isCollection || $isCollectionMember;
+                $elementType = $isCollectionMember ? $member->genericTypes[array_key_last($member->genericTypes)] : $member;
+                foreach ($elementType->isUnionType() ? $elementType->getUnionTypes() : [$elementType] as $element) {
+                    if ($element instanceof GenericType || ! $element->isClassOrInterface()) {
+                        continue;
+                    }
+                    $declaredTypes[] = $element->toString();
+                    if ($element->isClassNotInterface()) {
+                        $heldClasses[] = $element->toString();
+                    }
+                }
+            }
+            if ($declaredTypes !== []) {
+                $held[$property->getName()] = [
+                    'classes' => array_values(array_unique($heldClasses)),
+                    'declaredTypes' => array_values(array_unique($declaredTypes)),
+                    'isCollection' => $isCollection,
+                    'isOneOfSeveralTypes' => count($members) > 1 || count(array_unique($declaredTypes)) > 1,
+                    'type' => $property->getType()->toString(),
+                ];
             }
         }
         foreach ($sensitiveFields as $field => $sensitiveField) {
@@ -430,7 +451,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             if ($protectedHeld === []) {
                 continue;
             }
-            if (count($held['classes']) > 1) {
+            if ($held['isOneOfSeveralTypes']) {
                 throw ConfigurationException::create(sprintf(
                     '%s::$%s is typed %s, and %s has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with a single class.',
                     $class,
@@ -453,6 +474,34 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             nestedFields: $nestedFields,
             fieldsWithoutValueOnceForgotten: $described['fieldsWithoutValueOnceForgotten'],
         );
+    }
+
+    /**
+     * @param array<class-string, array<string, mixed>> $described
+     * @param class-string[] $protectedClasses
+     */
+    private static function refusePropertiesTypedByAParentOfAProtectedClass(array $described, array $protectedClasses): void
+    {
+        foreach ($described as $class => $describedClass) {
+            foreach ($describedClass['held'] as $property => $held) {
+                foreach ($held['declaredTypes'] as $declaredType) {
+                    foreach ($protectedClasses as $protectedClass) {
+                        if ($protectedClass !== $declaredType && is_a($protectedClass, $declaredType, true)) {
+                            throw ConfigurationException::create(sprintf(
+                                '%s::$%s is typed %s, and %s, which has sensitive fields, is one of the classes it can hold. Those fields cannot be found in the serialized message, as it does not say which class the property holds. Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with %s.',
+                                $class,
+                                $property,
+                                $held['type'],
+                                $protectedClass,
+                                $class,
+                                $property,
+                                $protectedClass,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private static function refuseReplacementOfAnotherType(string $class, ClassPropertyDefinition $property, mixed $replacement): void

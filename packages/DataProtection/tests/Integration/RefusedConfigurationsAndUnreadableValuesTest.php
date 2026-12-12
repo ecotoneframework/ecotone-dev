@@ -88,7 +88,7 @@ final class RefusedConfigurationsAndUnreadableValuesTest extends TestCase
 
     public function test_protecting_a_channel_that_hands_its_messages_on_without_serializing_them_is_refused_at_bootstrap(): void
     {
-        $this->expectExceptionMessage('ChannelProtectionConfiguration protects channel `notes`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. Otherwise mark the message classes with #[Sensitive], or use a channel that serializes its messages, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel does.');
+        $this->expectExceptionMessage('ChannelProtectionConfiguration protects channel `notes`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. A Symfony Messenger channel leaves serialization to its Symfony transport, where #[Sensitive] and #[DataSubjectId] are not applied either: send what has to be protected through a channel Ecotone serializes, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.');
 
         EcotoneLite::bootstrapFlowTesting(
             [],

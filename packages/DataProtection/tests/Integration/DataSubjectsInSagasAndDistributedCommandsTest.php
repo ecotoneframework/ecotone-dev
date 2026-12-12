@@ -66,8 +66,8 @@ final class DataSubjectsInSagasAndDistributedCommandsTest extends TestCase
             DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ward', channelName: 'care'),
         );
 
-        $ecotone->getDistributedBus()->convertAndSendCommand('ward', 'patient.admit', new PatientAdmitted(patientId: 'patient-7', name: 'Anna'));
-        $ecotone->getDistributedBus()->convertAndSendCommand('ward', 'patient.admit', new PatientAdmitted(patientId: 'patient-8', name: 'Ben'));
+        $ecotone->getDistributedBus()->convertAndSendCommand(targetServiceName: 'ward', routingKey: 'patient.admit', command: new PatientAdmitted(patientId: 'patient-7', name: 'Anna'));
+        $ecotone->getDistributedBus()->convertAndSendCommand(targetServiceName: 'ward', routingKey: 'patient.admit', command: new PatientAdmitted(patientId: 'patient-8', name: 'Ben'));
         $ecotone->getGateway(DataSubjects::class)->forget('patient-7');
         $ecotone->run('care', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 

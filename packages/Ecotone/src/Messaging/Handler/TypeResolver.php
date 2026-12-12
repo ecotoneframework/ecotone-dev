@@ -439,22 +439,58 @@ class TypeResolver
             return null;
         }
         $typeHint = preg_replace('/\\b(?:non-empty-)?(?:list|array)</', 'array<', $typeHint);
-        while (preg_match('/([^\\s|<>,\\[\\]]+)\\[\\]\\[\\]/', $typeHint) === 1) {
-            $typeHint = preg_replace('/([^\\s|<>,\\[\\]]+)\\[\\]\\[\\]/', 'array<$1[]>', $typeHint);
+
+        return implode('|', array_map($this->withBracketsOfACollectionOfCollectionsRead(...), $this->membersOfUnion($typeHint)));
+    }
+
+    /**
+     * @return string[]
+     */
+    private function membersOfUnion(string $typeHint): array
+    {
+        $members = [''];
+        $depth = 0;
+        foreach (str_split($typeHint) as $character) {
+            $depth += match ($character) {
+                '<' => 1,
+                '>' => -1,
+                default => 0,
+            };
+            if ($character === '|' && $depth === 0) {
+                $members[] = '';
+                continue;
+            }
+            $members[array_key_last($members)] .= $character;
         }
 
-        return $typeHint;
+        return $members;
+    }
+
+    private function withBracketsOfACollectionOfCollectionsRead(string $member): string
+    {
+        $collectionsAround = 0;
+        while (str_ends_with($member, '[]')) {
+            $member = substr($member, 0, -2);
+            $collectionsAround++;
+        }
+        if ($collectionsAround === 1 && ! str_contains($member, '<')) {
+            return $member . '[]';
+        }
+
+        return str_repeat('array<', $collectionsAround) . $member . str_repeat('>', $collectionsAround);
     }
 
     private function getPromotedPropertyDocblockTypeHint(ReflectionProperty $reflectionProperty): ?string
     {
-        if (! $reflectionProperty->isPromoted() || ! in_array((string) $reflectionProperty->getType(), ['array', '?array', 'iterable', '?iterable'], true)) {
+        if (! $reflectionProperty->isPromoted()) {
             return null;
         }
         preg_match_all(self::METHOD_DOC_BLOCK_TYPE_HINT_REGEX, (string) $reflectionProperty->getDeclaringClass()->getConstructor()?->getDocComment(), $matchedDocBlockParameterTypes);
         $parameterIndex = array_search($reflectionProperty->getName(), $matchedDocBlockParameterTypes[2], true);
 
-        return $parameterIndex === false ? null : $matchedDocBlockParameterTypes[1][$parameterIndex];
+        $typeHint = $parameterIndex === false ? null : $matchedDocBlockParameterTypes[1][$parameterIndex];
+
+        return $typeHint !== null && (str_contains($typeHint, '[]') || str_contains($typeHint, '<')) ? $typeHint : null;
     }
 
     public function getReturnType(ReflectionClass $analyzedClass, string $methodName): Type

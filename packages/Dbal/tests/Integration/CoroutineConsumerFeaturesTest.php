@@ -182,7 +182,6 @@ final class CoroutineConsumerFeaturesTest extends DbalMessagingTestCase
                 PollingMetadata::create('orders')->withErrorChannelName(DbalDeadLetterBuilder::STORE_CHANNEL),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
-            addInMemoryStateStoredRepository: false,
             initialTime: $initialTime,
         );
     }

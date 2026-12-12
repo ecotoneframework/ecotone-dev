@@ -46,7 +46,6 @@ final class DocumentStoreAggregateTest extends DbalMessagingTestCase
             extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository:true, documentStoreRelatedAggregates:[Person::class])],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryStateStoredRepository: true,
         );
 
         $ecotone->sendCommand(new RegisterPerson(100, 'Johnny'));
@@ -115,7 +114,6 @@ final class DocumentStoreAggregateTest extends DbalMessagingTestCase
             [new PersonJsonConverter(), $repositoryOfOtherAggregates, DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
         );
 
         $application()->sendCommand(new RegisterPerson(100, 'Johnny'));
@@ -142,7 +140,6 @@ final class DocumentStoreAggregateTest extends DbalMessagingTestCase
             containerOrAvailableServices: [new PersonJsonConverter(), DbalConnectionFactory::class => $this->getConnectionFactory()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryStateStoredRepository: false,
             namespaces: ['Test\Ecotone\Dbal\Fixture\DocumentStoreAggregate', ],
         );
     }

@@ -516,7 +516,6 @@ final class PulseProjectionsTest extends EventSourcingMessagingTestCase
                 ...($multiTenant ? [DbalConfiguration::createForTesting(), MultiTenantConfiguration::create('tenant', ['tenant_a' => 'tenant_a_connection', 'tenant_b' => 'tenant_b_connection'])] : []),
             ],
             enabledModules: $dbal ? [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE] : [ModulePackageList::EVENT_SOURCING_PACKAGE],
-            addInMemoryEventSourcedRepository: ! $dbal,
             testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap($initializeProjections),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

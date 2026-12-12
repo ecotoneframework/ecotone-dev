@@ -277,7 +277,6 @@ final class SeatStateAnnouncementTest extends KernelTestCase
             ],
             configurationVariables: ['ticketingHoldSeconds' => 600],
             pathToRootCatalog: dirname(__DIR__, 2),
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withTimeAt(new DateTimeImmutable('2026-10-25 12:00:00')),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

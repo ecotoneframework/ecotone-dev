@@ -150,7 +150,6 @@ final class DbalTransactionAttributeTest extends DbalMessagingTestCase
                     ->withDocumentStore(false),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::CORE_PACKAGE],
-            addInMemoryStateStoredRepository: false,
         );
 
         try {
@@ -206,7 +205,6 @@ final class DbalTransactionAttributeTest extends DbalMessagingTestCase
             [$handler, DbalConnectionReference::DEFAULT => $this->getConnectionFactory()],
             extensionObjects: [DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::CORE_PACKAGE],
-            addInMemoryStateStoredRepository: false,
         );
     }
 }

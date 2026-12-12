@@ -675,7 +675,6 @@ class EloquentRepositoryTest extends TestCase
                 DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::LARAVEL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
         );
     }
 
@@ -685,7 +684,6 @@ class EloquentRepositoryTest extends TestCase
             $classes,
             extensionObjects: [new EloquentRepositoryBuilder()],
             enabledModules: [],
-            addInMemoryStateStoredRepository: false,
         );
     }
 }

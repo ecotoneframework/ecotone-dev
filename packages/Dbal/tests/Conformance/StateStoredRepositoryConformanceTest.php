@@ -262,7 +262,6 @@ final class StateStoredRepositoryConformanceTest extends DbalMessagingTestCase
             containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(inMemoryDocumentStore:$implementation === 'document-store-in-memory', enableDocumentStoreStateStoredRepository:true, )],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
     }

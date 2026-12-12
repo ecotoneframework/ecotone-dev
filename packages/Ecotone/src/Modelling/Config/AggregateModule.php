@@ -279,7 +279,8 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
 
         $repositories = $this->aggregateRepositoryReferenceNames;
         $aggregateRepositoryBuilders = [];
-        foreach ($this->withFlowTestInMemoryRepositoriesLast($moduleExtensions) as $aggregateRepositoryBuilder) {
+        $flowTestInMemoryRepositories = [];
+        foreach ($moduleExtensions as $aggregateRepositoryBuilder) {
             if ($aggregateRepositoryBuilder instanceof AggregateRepositoryBuilder) {
                 $aggregateRepositoryBuilders[] = $aggregateRepositoryBuilder;
             }
@@ -287,12 +288,16 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
                 $referenceId = Uuid::v7()->toRfc4122();
                 $moduleReferenceSearchService->store($referenceId, $aggregateRepositoryBuilder);
                 $repositories[$referenceId] = $referenceId;
+                if ($aggregateRepositoryBuilder instanceof InMemoryRepositoryBuilder && $aggregateRepositoryBuilder->usedOnlyWhenNoRepositoryIsConfigured) {
+                    $flowTestInMemoryRepositories[] = $referenceId;
+                }
             }
         }
 
         $messagingConfiguration->addCompilerPass(new AggregateRepositoriesCompilerPass(
             $repositories,
-            $aggregateRepositoryBuilders
+            $aggregateRepositoryBuilders,
+            $flowTestInMemoryRepositories,
         ));
 
         $this->registerForDirectLoadAndSaveOfAggregate($interfaceToCallRegistry, $messagingConfiguration);
@@ -436,18 +441,6 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
         }
 
         return $aggregateCommandOrEventHandlers;
-    }
-
-    /**
-     * @param object[] $moduleExtensions
-     * @return object[]
-     */
-    private function withFlowTestInMemoryRepositoriesLast(array $moduleExtensions): array
-    {
-        return [
-            ...array_filter($moduleExtensions, fn (object $extension): bool => ! $extension instanceof InMemoryRepositoryBuilder),
-            ...array_filter($moduleExtensions, fn (object $extension): bool => $extension instanceof InMemoryRepositoryBuilder),
-        ];
     }
 
     public function registerForDirectLoadAndSaveOfAggregate(InterfaceToCallRegistry $interfaceToCallRegistry, Configuration $messagingConfiguration): void

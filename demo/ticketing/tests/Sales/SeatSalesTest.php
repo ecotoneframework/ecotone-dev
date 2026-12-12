@@ -1005,7 +1005,6 @@ final class SeatSalesTest extends KernelTestCase
             configurationVariables: ['ticketingHoldSeconds' => self::HOLD_SECONDS],
             extensionObjects: [...$this->channels(), SymfonyConnectionReference::defaultManagerRegistry('default')],
             pathToRootCatalog: dirname(__DIR__, 2),
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withTimeAt(new DateTimeImmutable(self::NOW)),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

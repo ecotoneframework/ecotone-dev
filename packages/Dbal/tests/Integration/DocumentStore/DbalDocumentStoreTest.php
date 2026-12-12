@@ -113,7 +113,6 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
             containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory(), $converter],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../..',
-            addInMemoryStateStoredRepository: false,
             namespaces: [],
             environment: 'prod',
         );
@@ -152,7 +151,6 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
             containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory(), $converter],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../..',
-            addInMemoryStateStoredRepository: false,
             namespaces: [],
             environment: 'prod',
         );
@@ -193,7 +191,6 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
             containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory(), $converter],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../..',
-            addInMemoryStateStoredRepository: false,
             namespaces: [],
             environment: 'prod',
         );
@@ -331,7 +328,6 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
             containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory(), $converter],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../..',
-            addInMemoryStateStoredRepository: false,
             namespaces: [],
             environment: 'prod',
         );
@@ -397,7 +393,6 @@ final class DbalDocumentStoreTest extends DbalMessagingTestCase
             containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../..',
-            addInMemoryStateStoredRepository: false,
             namespaces: [],
             environment: 'prod',
         );

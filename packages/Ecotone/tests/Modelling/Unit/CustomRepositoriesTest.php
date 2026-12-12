@@ -6,6 +6,7 @@ namespace Test\Ecotone\Modelling\Unit;
 
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\Messaging\BaseEcotoneTestCase;
@@ -35,7 +36,6 @@ final class CustomRepositoriesTest extends BaseEcotoneTestCase
             [Article::class, ArticleRepository::class, RepositoryBusinessInterface::class, Page::class, Author::class],
             [ArticleRepository::class => $articleRepository],
             enabledModules: [],
-            addInMemoryStateStoredRepository: false,
         );
 
         $this->verify(Article::create('123'), $ecotoneLite, 'create.article', Article::class, $articleRepository);
@@ -57,7 +57,6 @@ final class CustomRepositoriesTest extends BaseEcotoneTestCase
                 PageRepository::class => $pageRepository,
             ],
             enabledModules: [],
-            addInMemoryStateStoredRepository: false,
         );
 
         $this->verify(Article::create('123'), $ecotoneLite, 'create.article', Article::class, $articleRepository);
@@ -72,7 +71,7 @@ final class CustomRepositoriesTest extends BaseEcotoneTestCase
         );
     }
 
-    public function test_default_repository_is_used_when_multiple_repositories_are_registered_for_different_standard_aggregate()
+    public function test_aggregate_is_refused_when_none_of_the_registered_repositories_takes_it()
     {
         $articleRepository = ArticleRepository::createEmpty();
         $pageRepository = PageRepository::createEmpty();
@@ -84,10 +83,11 @@ final class CustomRepositoriesTest extends BaseEcotoneTestCase
                 PageRepository::class => $pageRepository,
             ],
             enabledModules: [],
-            addInMemoryStateStoredRepository: true,
         );
 
-        $this->verify(Author::create('123'), $ecotoneLite, 'create.author', Author::class, null);
+        $this->expectException(InvalidArgumentException::class);
+
+        $ecotoneLite->sendCommandWithRouting('create.author', '123');
     }
 
     #[DataProvider('enterpriseMode')]

@@ -140,8 +140,6 @@ final class EcotoneLiteEventSourcingTest extends EventSourcingMessagingTestCase
             [new TicketEventConverter(), new \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList($connection), DbalConnectionFactory::class => $connectionFactory],
             extensionObjects: [DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
-            addInMemoryEventSourcedRepository: false,
             environment: 'test',
         );
 

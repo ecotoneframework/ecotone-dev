@@ -17,7 +17,7 @@ use Ecotone\Modelling\RepositoryBuilder;
  */
 final class InMemoryRepositoryBuilder implements RepositoryBuilder
 {
-    public function __construct(private ?array $aggregateClassNames, private bool $isEventSourced)
+    public function __construct(private ?array $aggregateClassNames, private bool $isEventSourced, public readonly bool $usedOnlyWhenNoRepositoryIsConfigured = false)
     {
     }
 
@@ -28,7 +28,7 @@ final class InMemoryRepositoryBuilder implements RepositoryBuilder
 
     public static function createDefaultStateStoredRepository(): self
     {
-        return new self([], false);
+        return new self([], false, true);
     }
 
     public static function createForSetOfStateStoredAggregates(array $aggregateClassNames)
@@ -41,9 +41,9 @@ final class InMemoryRepositoryBuilder implements RepositoryBuilder
         return new self([], true);
     }
 
-    public static function createDefaultEventSourcedRepository()
+    public static function createDefaultEventSourcedRepository(): self
     {
-        return new self([], true);
+        return new self([], true, true);
     }
 
     public function canHandle(string $aggregateClassName): bool

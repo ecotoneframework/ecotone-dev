@@ -32,24 +32,26 @@ final class CommitWithoutWaitingForTheBroker implements IntervalCommit
         return method_exists(TopicPartition::class, 'getErr');
     }
 
-    public function commit(KafkaConsumer $consumer, array $nextOffsetsToConsume, BatchCommitCoordinator $handledMessages): void
+    public function commit(KafkaConsumer $consumer, array $nextOffsetsToConsume): array
     {
         $consumer->commitAsync($nextOffsetsToConsume);
+
+        return [];
     }
 
-    public function recordAnswerOfTheBroker(int $error, array $partitions, BatchCommitCoordinator $handledMessages): void
+    public function answerOfTheBroker(int $error, array $partitions): AnswerOfTheBroker
     {
         if ($error !== RD_KAFKA_RESP_ERR_NO_ERROR) {
-            $handledMessages->recordCommitFailure(reason: rd_kafka_err2str($error), context: ['error' => $error, 'topic_partitions' => $partitions]);
-
-            return;
+            return new AnswerOfTheBroker(committed: [], refused: $partitions, error: $error);
         }
 
         $refused = array_values(array_filter($partitions, static fn (TopicPartition $partition): bool => self::errorOf($partition) !== RD_KAFKA_RESP_ERR_NO_ERROR));
-        if ($refused !== []) {
-            $handledMessages->recordCommitFailure(reason: rd_kafka_err2str(self::errorOf($refused[0])), context: ['error' => self::errorOf($refused[0]), 'topic_partitions' => $refused]);
-        }
-        $handledMessages->recordCommitted(array_values(array_filter($partitions, static fn (TopicPartition $partition): bool => self::errorOf($partition) === RD_KAFKA_RESP_ERR_NO_ERROR)));
+
+        return new AnswerOfTheBroker(
+            committed: array_values(array_filter($partitions, static fn (TopicPartition $partition): bool => self::errorOf($partition) === RD_KAFKA_RESP_ERR_NO_ERROR)),
+            refused: $refused,
+            error: $refused === [] ? RD_KAFKA_RESP_ERR_NO_ERROR : self::errorOf($refused[0]),
+        );
     }
 
     private static function errorOf(TopicPartition $partition): int

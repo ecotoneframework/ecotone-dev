@@ -29,11 +29,12 @@ interface IntervalCommit
 {
     /**
      * @param TopicPartition[] $nextOffsetsToConsume
+     * @return TopicPartition[]
      */
-    public function commit(KafkaConsumer $consumer, array $nextOffsetsToConsume, BatchCommitCoordinator $handledMessages): void;
+    public function commit(KafkaConsumer $consumer, array $nextOffsetsToConsume): array;
 
     /**
      * @param TopicPartition[] $partitions
      */
-    public function recordAnswerOfTheBroker(int $error, array $partitions, BatchCommitCoordinator $handledMessages): void;
+    public function answerOfTheBroker(int $error, array $partitions): AnswerOfTheBroker;
 }

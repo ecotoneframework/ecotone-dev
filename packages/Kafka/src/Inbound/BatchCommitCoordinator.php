@@ -74,7 +74,7 @@ class BatchCommitCoordinator
 
         $nextOffsetsToConsume = $this->nextOffsetsToConsume($this->messagesHandledInBatch);
         try {
-            $this->intervalCommit->commit(consumer: $this->consumer, nextOffsetsToConsume: $nextOffsetsToConsume, handledMessages: $this);
+            $this->recordCommitted($this->intervalCommit->commit(consumer: $this->consumer, nextOffsetsToConsume: $nextOffsetsToConsume));
             $this->messagesHandledTotal = 0;
         } catch (\RdKafka\Exception $exception) {
             $this->recordCommitFailure(reason: $exception->getMessage(), context: ['exception' => $exception, 'topic_partitions' => $nextOffsetsToConsume]);
@@ -86,13 +86,17 @@ class BatchCommitCoordinator
      */
     public function recordAnswerOfTheBroker(int $error, array $partitions): void
     {
-        $this->intervalCommit->recordAnswerOfTheBroker(error: $error, partitions: $partitions, handledMessages: $this);
+        $answer = $this->intervalCommit->answerOfTheBroker(error: $error, partitions: $partitions);
+        if ($answer->error !== RD_KAFKA_RESP_ERR_NO_ERROR) {
+            $this->recordCommitFailure(reason: rd_kafka_err2str($answer->error), context: ['error' => $answer->error, 'topic_partitions' => $answer->refused]);
+        }
+        $this->recordCommitted($answer->committed);
     }
 
     /**
      * @param TopicPartition[] $committedPartitions
      */
-    public function recordCommitted(array $committedPartitions): void
+    private function recordCommitted(array $committedPartitions): void
     {
         $committedForTheFirstTime = [];
         foreach ($committedPartitions as $committedPartition) {
@@ -119,7 +123,7 @@ class BatchCommitCoordinator
     /**
      * @param array<string, mixed> $context
      */
-    public function recordCommitFailure(string $reason, array $context): void
+    private function recordCommitFailure(string $reason, array $context): void
     {
         $this->loggingGateway->error('Failed to commit message batch, it is committed with the next commit or when its partitions are taken: ' . $reason, $context);
     }

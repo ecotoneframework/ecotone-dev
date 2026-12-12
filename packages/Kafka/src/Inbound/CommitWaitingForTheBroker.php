@@ -26,13 +26,15 @@ use RdKafka\KafkaConsumer;
  */
 final class CommitWaitingForTheBroker implements IntervalCommit
 {
-    public function commit(KafkaConsumer $consumer, array $nextOffsetsToConsume, BatchCommitCoordinator $handledMessages): void
+    public function commit(KafkaConsumer $consumer, array $nextOffsetsToConsume): array
     {
         $consumer->commit($nextOffsetsToConsume);
-        $handledMessages->recordCommitted($nextOffsetsToConsume);
+
+        return $nextOffsetsToConsume;
     }
 
-    public function recordAnswerOfTheBroker(int $error, array $partitions, BatchCommitCoordinator $handledMessages): void
+    public function answerOfTheBroker(int $error, array $partitions): AnswerOfTheBroker
     {
+        return new AnswerOfTheBroker(committed: [], refused: [], error: RD_KAFKA_RESP_ERR_NO_ERROR);
     }
 }

@@ -143,15 +143,40 @@ final class AmqpConnectionReferenceTest extends AmqpMessagingTestCase
 
     public function test_message_is_delivered_over_a_connection_registered_only_under_the_applications_own_name(): void
     {
-        $ecotone = $this->application(
-            services: ['billing_broker' => new AmqpLibConnectionFactory(['dsn' => self::dsn()])],
+        $notifications = new class () {
+            private array $sent = [];
+
+            #[Asynchronous('default_connection_notifications')]
+            #[CommandHandler('notification.send', endpointId: 'notification.send.endpoint')]
+            public function send(string $notification): void
+            {
+                $this->sent[] = $notification;
+            }
+
+            #[AmqpTransaction(['billing_broker'])]
+            #[CommandHandler('notification.sendInTransaction')]
+            public function sendInTransaction(string $notification, CommandBus $commandBus): void
+            {
+                $commandBus->sendWithRouting('notification.send', $notification);
+            }
+
+            #[QueryHandler('notification.sent')]
+            public function sent(): array
+            {
+                return $this->sent;
+            }
+        };
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [$notifications::class],
+            containerOrAvailableServices: [$notifications, 'billing_broker' => new AmqpLibConnectionFactory(['dsn' => self::dsn()])],
             extensionObjects: [
                 AmqpConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames(['billing_broker']),
-                AmqpBackedMessageChannelBuilder::create('default_connection_notifications', 'billing_broker'),
+                AmqpBackedMessageChannelBuilder::create('default_connection_notifications', 'billing_broker')->withPublisherConfirms(false),
             ],
+            enabledModules: [ModulePackageList::AMQP_PACKAGE],
         );
 
-        $ecotone->sendCommandWithRouting('notification.send', 'welcome');
+        $ecotone->sendCommandWithRouting('notification.sendInTransaction', 'welcome');
 
         self::assertSame(['welcome'], $this->notificationsDeliveredTo($ecotone));
     }

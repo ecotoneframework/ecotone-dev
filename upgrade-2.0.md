@@ -3101,9 +3101,19 @@ public function amqp(): AmqpConfiguration
 }
 ```
 
-Without it the first message sent is refused with `RabbitMQ connection 'Ecotone\Api\Amqp\AmqpConnectionFactory' is
-not registered as a service`, followed by these two ways out. `#[AmqpTransaction]` without an argument opens its
-transaction on the default name too; before this release it failed on every connection.
+Without it the application is refused when it boots, with `RabbitMQ connection
+'Ecotone\Api\Amqp\AmqpConnectionFactory' is not registered as a service` followed by these two ways out; the same
+refusal is given for every connection name a channel, publisher or consumer uses that is not registered. Before, the
+application booted and its first message failed with PHP's `InvalidArgumentException` (`Reference ... was not found in
+definitions`); it is now an `Ecotone\Messaging\Config\ConfigurationException`, at boot and, where the application
+is booted for tests, on first use. The refusal of a stream channel on a connection that is not an
+`AmqpLibConnectionFactory` changed type the same way, from `Ecotone\Messaging\Support\InvalidArgumentException` to
+`ConfigurationException`. A `catch` or `expectException()` on the previous types has to name the new one.
+
+`#[AmqpTransaction]` without an argument opens its transaction on the default name; before this release it failed on
+every connection. With a connection under a name of its own the attribute names it,
+`#[AmqpTransaction(['billing_broker'])]`, and a name that is not in `withDefaultConnectionReferenceNames()` (or, without
+that call, is not the default) is refused when the application boots.
 
 ### Symfony and Laravel `defaultConnectionExceptionRetry` is applied as configured
 

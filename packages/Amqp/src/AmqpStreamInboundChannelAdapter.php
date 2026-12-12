@@ -160,14 +160,14 @@ class AmqpStreamInboundChannelAdapter extends EnqueueInboundChannelAdapter
             /** @var AmqpContext $context */
             $context = $this->cachedConnectionFactory->createContext();
             Assert::isTrue(
-                $context instanceof AmqpContext,
-                sprintf(
+                toCheck: $context instanceof AmqpContext,
+                message: sprintf(
                     "Stream channel '%s' cannot consume over the connection registered as '%s': RabbitMQ Streams work only with %s. Register an AmqpLibConnectionFactory under that name, or pass the name of a connection that is one as amqpConnectionReferenceName to AmqpStreamChannelBuilder::create().",
                     $this->channelName,
                     $this->connectionReferenceName,
                     AmqpLibConnectionFactory::class,
                 ),
-                true,
+                configurationException: true,
             );
             $libChannel = $context->getLibChannel();
 

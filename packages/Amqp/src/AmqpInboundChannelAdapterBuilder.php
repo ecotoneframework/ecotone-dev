@@ -16,7 +16,6 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * Class InboundEnqueueGatewayBuilder
@@ -36,10 +35,7 @@ class AmqpInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapterBuild
     public function compile(MessagingContainerBuilder $builder): Definition
     {
         $connectionFactory = new Definition(CachedConnectionFactory::class, [
-            new Definition(AmqpReconnectableConnectionFactory::class, [
-                new Reference($this->connectionReferenceName),
-                Uuid::v7()->toRfc4122(),
-            ]),
+            AmqpReconnectableConnectionFactory::definitionOfSeparateConnectionFor($this->connectionReferenceName, false),
         ]);
         $inboundMessageConverter = new Definition(InboundMessageConverter::class, [
             $this->endpointId,

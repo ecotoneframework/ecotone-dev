@@ -7,6 +7,7 @@ namespace Ecotone\Amqp;
 use AMQPChannelException;
 use AMQPConnectionException;
 use AMQPException;
+use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
@@ -80,6 +81,7 @@ class AmqpStreamInboundChannelAdapter extends EnqueueInboundChannelAdapter
         private int                     $prefetchCount,
         private int                     $commitInterval,
         private string                  $messageGroupId,
+        private string                  $connectionReferenceName,
     ) {
         parent::__construct(
             $cachedConnectionFactory,
@@ -157,7 +159,16 @@ class AmqpStreamInboundChannelAdapter extends EnqueueInboundChannelAdapter
 
             /** @var AmqpContext $context */
             $context = $this->cachedConnectionFactory->createContext();
-            Assert::isTrue(method_exists($context, 'getLibChannel'), 'Stream consumption requires AMQP library connection.');
+            Assert::isTrue(
+                $context instanceof AmqpContext,
+                sprintf(
+                    "Stream channel '%s' cannot consume over the connection registered as '%s': RabbitMQ Streams work only with %s. Register an AmqpLibConnectionFactory under that name, or pass the name of a connection that is one as amqpConnectionReferenceName to AmqpStreamChannelBuilder::create().",
+                    $this->channelName,
+                    $this->connectionReferenceName,
+                    AmqpLibConnectionFactory::class,
+                ),
+                true,
+            );
             $libChannel = $context->getLibChannel();
 
             $this->startStreamConsuming($context, $pollingMetadata->getEndpointId());

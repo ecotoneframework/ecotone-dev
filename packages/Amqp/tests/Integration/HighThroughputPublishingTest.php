@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Amqp\Integration;
 
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory as AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\Attribute\Asynchronous;
@@ -201,7 +201,6 @@ final class HighThroughputPublishingTest extends AmqpMessagingTestCase
             [],
             [
                 AmqpConnectionFactory::class => $libConnectionFactory,
-                AmqpLibConnection::class => $libConnectionFactory,
                 $orderService,
             ],
             extensionObjects: [AmqpBackedMessageChannelBuilder::create('asyncOrdersChannel', queueName:$channelName)->withHighThroughputPublishing()],

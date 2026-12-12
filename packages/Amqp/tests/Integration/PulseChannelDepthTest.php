@@ -6,7 +6,6 @@ namespace Test\Ecotone\Amqp\Integration;
 
 use Closure;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -84,7 +83,7 @@ final class PulseChannelDepthTest extends AmqpMessagingTestCase
         if (! $this->isAmqpLib()) {
             self::markTestSkipped('RabbitMQ Streams channels run on the AMQP lib implementation only.');
         }
-        $this->bootstrap([AmqpStreamChannelBuilder::create(channelName: 'audit_stream', startPosition: 'first', amqpConnectionReferenceName: AmqpLibConnection::class, queueName: 'pulse_stream_' . Uuid::v7()->toRfc4122())]);
+        $this->bootstrap([AmqpStreamChannelBuilder::create(channelName: 'audit_stream', startPosition: 'first', queueName: 'pulse_stream_' . Uuid::v7()->toRfc4122())]);
 
         $stream = $this->channelsByName($this->requestSnapshot())['audit_stream'];
 

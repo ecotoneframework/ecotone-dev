@@ -7,6 +7,8 @@ use AMQPConnection;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
 use Ecotone\Enqueue\ReconnectableConnectionFactory;
+use Ecotone\Messaging\Config\ConfigurationException;
+use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Execution\ExecutionScope;
@@ -24,6 +26,7 @@ use PhpAmqpLib\Message\AMQPMessage as LibAMQPMessage;
 use PhpAmqpLib\Wire\AMQPTable;
 use ReflectionClass;
 use ReflectionProperty;
+use Symfony\Component\Uid\Uuid;
 use Throwable;
 use WeakMap;
 
@@ -45,7 +48,38 @@ class AmqpReconnectableConnectionFactory implements ReconnectableConnectionFacto
 
     public static function definitionFor(string $connectionReferenceName, bool $publisherConfirms): Definition
     {
-        return new Definition(self::class, [new Reference($connectionReferenceName), null, $publisherConfirms]);
+        return self::definitionWithInstanceId($connectionReferenceName, null, $publisherConfirms);
+    }
+
+    public static function definitionOfSeparateConnectionFor(string $connectionReferenceName, bool $publisherConfirms): Definition
+    {
+        return self::definitionWithInstanceId($connectionReferenceName, Uuid::v7()->toRfc4122(), $publisherConfirms);
+    }
+
+    public static function forRegisteredConnection(AmqpExtConnectionFactory|AmqpLibConnectionFactory|null $connectionFactory, string $connectionReferenceName, ?string $connectionInstanceId, bool $publisherConfirms): self
+    {
+        if ($connectionFactory === null) {
+            throw ConfigurationException::create(sprintf(
+                "RabbitMQ connection '%s' is not registered as a service. Register your AmqpExtConnectionFactory or AmqpLibConnectionFactory under that name. If the connection is registered under a name of your own, pass that name to every channel, publisher and consumer, and to AmqpConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames().",
+                $connectionReferenceName,
+            ));
+        }
+
+        return new self($connectionFactory, $connectionInstanceId, $publisherConfirms);
+    }
+
+    private static function definitionWithInstanceId(string $connectionReferenceName, ?string $connectionInstanceId, bool $publisherConfirms): Definition
+    {
+        return new Definition(
+            self::class,
+            [
+                new Reference($connectionReferenceName, ContainerImplementation::NULL_ON_INVALID_REFERENCE),
+                $connectionReferenceName,
+                $connectionInstanceId,
+                $publisherConfirms,
+            ],
+            'forRegisteredConnection',
+        );
     }
 
     public static function connectionKeyFor(string $connectionReferenceName, bool $publisherConfirms): string

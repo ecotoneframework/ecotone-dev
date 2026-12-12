@@ -4,9 +4,9 @@ namespace Test\Ecotone\Amqp;
 
 use AMQPQueueException;
 use DateTimeInterface;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory as AmqpExtConnection;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
-use Interop\Amqp\AmqpConnectionFactory;
 use Interop\Amqp\Impl\AmqpQueue;
 use PHPUnit\Framework\TestCase;
 use Test\Ecotone\Amqp\Fixture\ErrorChannel\ErrorConfigurationContext;
@@ -32,20 +32,12 @@ abstract class AmqpMessagingTestCase extends TestCase
         return self::getRabbitConnectionFactory($config);
     }
 
-    /**
-     * Get connection factory references for dependency injection container
-     * Returns an array with all possible connection factory class names pointing to the same instance
-     * This ensures compatibility with both AmqpExt and AmqpLib implementations
-     *
-     * @return array<string, AmqpConnectionFactory>
-     */
     public function getConnectionFactoryReferences(array $config = []): array
     {
         $connectionFactory = $this->getCachedConnectionFactory($config);
 
         return [
-            AmqpExtConnection::class => $connectionFactory,
-            AmqpLibConnection::class => $connectionFactory,
+            AmqpConnectionFactory::class => $connectionFactory,
         ];
     }
 

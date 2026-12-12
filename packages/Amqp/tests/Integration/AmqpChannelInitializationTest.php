@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Amqp\Integration;
 
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
+use Ecotone\Api\Amqp\AmqpConnectionReference;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\ExtensionObject\ChannelInitializationConfiguration;
@@ -292,7 +292,7 @@ final class AmqpChannelInitializationTest extends AmqpMessagingTestCase
             extensionObjects: [
                 $config,
                 AmqpQueue::createStreamQueue(self::TEST_STREAM_CHANNEL_NAME),
-                AmqpStreamChannelBuilder::create(self::TEST_STREAM_CHANNEL_NAME, 'first', AmqpLibConnection::class, self::TEST_STREAM_CHANNEL_NAME),
+                AmqpStreamChannelBuilder::create(self::TEST_STREAM_CHANNEL_NAME, 'first', AmqpConnectionReference::DEFAULT, self::TEST_STREAM_CHANNEL_NAME),
             ],
             enabledModules: [\Ecotone\Api\ExtensionObject\ModulePackageList::CORE_PACKAGE, \Ecotone\Api\ExtensionObject\ModulePackageList::AMQP_PACKAGE, ],
             pathToRootCatalog: __DIR__ . '/../../',

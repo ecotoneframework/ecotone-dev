@@ -18,7 +18,6 @@ use Ecotone\Messaging\Consumer\ConsumerPositionTracker;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * AMQP Stream Inbound Channel Adapter Builder
@@ -48,7 +47,7 @@ class AmqpStreamInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapte
     private string $channelName;
     private string $messageGroupId;
 
-    public static function create(string $channelName, string $queueName, string $streamOffset, string $messageGroupId, string $amqpConnectionReferenceName = AmqpConnectionReference::DEFAULT_STREAM): self
+    public static function create(string $channelName, string $queueName, string $streamOffset, string $messageGroupId, string $amqpConnectionReferenceName = AmqpConnectionReference::DEFAULT): self
     {
         $instance = new self($queueName, $channelName, null, $amqpConnectionReferenceName);
         $instance->streamOffset = $streamOffset;
@@ -75,18 +74,11 @@ class AmqpStreamInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapte
     public function compile(MessagingContainerBuilder $builder): Definition
     {
         $connectionFactory = new Definition(CachedConnectionFactory::class, [
-            new Definition(AmqpReconnectableConnectionFactory::class, [
-                new Reference($this->connectionReferenceName),
-                Uuid::v7()->toRfc4122(),
-            ]),
+            AmqpReconnectableConnectionFactory::definitionOfSeparateConnectionFor($this->connectionReferenceName, false),
         ]);
 
         $publisherConnectionFactory = new Definition(CachedConnectionFactory::class, [
-            new Definition(AmqpReconnectableConnectionFactory::class, [
-                new Reference($this->connectionReferenceName),
-                Uuid::v7()->toRfc4122(),
-                true,
-            ]),
+            AmqpReconnectableConnectionFactory::definitionOfSeparateConnectionFor($this->connectionReferenceName, true),
         ]);
 
         $inboundMessageConverter = new Definition(InboundMessageConverter::class, [
@@ -115,6 +107,7 @@ class AmqpStreamInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapte
             $this->prefetchCount,
             $this->commitInterval,
             $this->messageGroupId,
+            $this->connectionReferenceName,
         ]);
     }
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Amqp\Integration;
 
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Attribute\InternalHandler;
@@ -65,34 +64,10 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue('test_queue'),
-                AmqpStreamChannelBuilder::create('test_channel', 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:'test_queue', ),
+                AmqpStreamChannelBuilder::create('test_channel', 'first', queueName:'test_queue', ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
         );
-    }
-
-    public function test_stream_message_is_delivered_when_the_application_registers_only_the_connection_its_stream_channel_names(): void
-    {
-        $queueName = 'stream_queue_lib_only_' . Uuid::v7()->toRfc4122();
-
-        $ecotoneLite = $this->bootstrapFlowTesting(
-            [OrderService::class],
-            [
-                new OrderService(),
-                AmqpLibConnection::class => new AmqpLibConnection(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']),
-            ],
-            extensionObjects: [
-                AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName: 'orders', startPosition: 'first', amqpConnectionReferenceName: AmqpLibConnection::class, queueName: $queueName),
-            ],
-            enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        );
-
-        $ecotoneLite->getCommandBus()->sendWithRouting('order.register', 'milk');
-        $ecotoneLite->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
-
-        $this->assertSame(['milk'], $ecotoneLite->getQueryBus()->sendWithRouting('order.getOrders'));
     }
 
     public function test_consuming_stream_messages_from_first_position()
@@ -108,7 +83,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -146,7 +121,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -173,7 +148,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'last', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, 'last', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -214,7 +189,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, '1', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, '1', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -255,7 +230,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -287,7 +262,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -326,7 +301,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -354,7 +329,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, '100', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, '100', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -391,7 +366,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -425,7 +400,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, '0', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, '0', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -457,7 +432,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -494,7 +469,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -532,7 +507,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RELEASE),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RELEASE),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -567,7 +542,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RELEASE),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RELEASE),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -606,7 +581,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RELEASE),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RELEASE),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -650,7 +625,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create($channelName, 'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RESEND),
+                AmqpStreamChannelBuilder::create($channelName, 'first', queueName:$queueName, )->withFinalFailureStrategy(FinalFailureStrategy::RESEND),
                 InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
@@ -691,7 +666,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withPrefetchCount(1),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withPrefetchCount(1),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -756,7 +731,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, messageGroupId:$messageGroupId = Uuid::v7()->toRfc4122(), )->withPrefetchCount(2)->withCommitInterval(2),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, messageGroupId:$messageGroupId = Uuid::v7()->toRfc4122(), )->withPrefetchCount(2)->withCommitInterval(2),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
@@ -800,7 +775,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withPrefetchCount(1)->withCommitInterval(2),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withPrefetchCount(1)->withCommitInterval(2),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
@@ -841,7 +816,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withCommitInterval(3),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withCommitInterval(3),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
@@ -903,7 +878,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withPrefetchCount(10)->withCommitInterval(100),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withPrefetchCount(10)->withCommitInterval(100),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
@@ -945,7 +920,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withPrefetchCount(10)->withCommitInterval(100),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withPrefetchCount(10)->withCommitInterval(100),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
@@ -1020,7 +995,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, )->withCommitInterval(1),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withCommitInterval(1),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],
             testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
@@ -1124,7 +1099,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
                 \Ecotone\Api\ExtensionObject\DistributedServiceMap::initialize()->withEventMapping(channelName:$channelName, subscriptionKeys:['*']),
                 ServiceConfiguration::createWithDefaults()->withServiceName('publisher-service'),
             ],
@@ -1142,7 +1117,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
                 ServiceConfiguration::createWithDefaults()->withServiceName('service1'),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
@@ -1159,7 +1134,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
                 ServiceConfiguration::createWithDefaults()->withServiceName('service2'),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
@@ -1192,7 +1167,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName)->setArgument('x-max-age', '7D')->setArgument('x-max-length-bytes', 1073741824)->setArgument('x-stream-max-segment-size-bytes', 52428800),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -1235,7 +1210,7 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName)->setArgument('x-max-age', '14D')->setArgument('x-max-length-bytes', 2147483648)->setArgument('x-stream-max-segment-size-bytes', 104857600),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
             licenceKey: LicenceTesting::VALID_LICENCE,

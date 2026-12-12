@@ -1212,13 +1212,13 @@ seam is unchanged and is what lets the underlying transport be replaced later wi
 | Package | Before (Enqueue class you typed) | Now (Ecotone class you type) | Default reference name |
 |---|---|---|---|
 | DBAL | `Enqueue\Dbal\DbalConnectionFactory` | `Ecotone\Api\Dbal\DbalConnectionFactory` | `Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference::DEFAULT` |
-| AMQP (default, `ext-amqp`) | `Enqueue\AmqpExt\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpExtConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT` |
-| AMQP (RabbitMQ Streams, `php-amqplib`) | `Enqueue\AmqpLib\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpLibConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT_STREAM` |
+| AMQP (`ext-amqp`) | `Enqueue\AmqpExt\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpExtConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT` |
+| AMQP (`php-amqplib`, required for RabbitMQ Streams) | `Enqueue\AmqpLib\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpLibConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT` |
 | SQS | `Enqueue\Sqs\SqsConnectionFactory` | `Ecotone\Api\Sqs\SqsConnectionFactory` | `Ecotone\Api\Sqs\SqsConnectionReference::DEFAULT` |
 | Redis | `Enqueue\Redis\RedisConnectionFactory` | `Ecotone\Api\Redis\RedisConnectionFactory` | `Ecotone\Api\Redis\RedisConnectionReference::DEFAULT` |
 
-`DbalConnectionReference::defaultConnection()`, `AmqpConnectionReference::defaultConnection()` /
-`defaultStreamConnection()`, `SqsConnectionReference::defaultConnection()` and `RedisConnectionReference::defaultConnection()`
+`DbalConnectionReference::defaultConnection()`, `AmqpConnectionReference::defaultConnection()`,
+`SqsConnectionReference::defaultConnection()` and `RedisConnectionReference::defaultConnection()`
 each return the reference object, mirroring `SymfonyConnectionReference`, `LaravelConnectionReference` and
 `TempestConnectionReference`. The four transport references are new in 2.0; the three framework ones existed in 1.x.
 There they resolved to `Enqueue\Dbal\DbalConnectionFactory::class`; they now resolve to
@@ -1231,8 +1231,9 @@ below).
   one from the table above. The constructor signature (DSN string, config array, or an already-connected client where
   the transport supports it — e.g. an `Aws\Sqs\SqsClient` or `Enqueue\Redis\Redis` instance) is unchanged.
 - Container service ids / reference names that were the literal string `Enqueue\...\...ConnectionFactory` must be renamed
-  to `<Package>ConnectionReference::DEFAULT` (or `AmqpConnectionReference::DEFAULT_STREAM` for RabbitMQ Streams via
-  `AmqpStreamChannelBuilder` / `AmqpStreamInboundChannelAdapterBuilder`); Ecotone no longer looks up the old id.
+  to `<Package>ConnectionReference::DEFAULT`; Ecotone no longer looks up the old id. For AMQP that name is
+  `Ecotone\Api\Amqp\AmqpConnectionFactory`, the interface both drivers implement, whichever driver the
+  application registers under it (see *One default RabbitMQ connection name for both drivers* in §14).
   ```php
   // 1.x
   [Enqueue\AmqpExt\AmqpConnectionFactory::class => new Enqueue\AmqpExt\AmqpConnectionFactory(['dsn' => $dsn])]
@@ -2571,9 +2572,9 @@ carries its own mapping), and `DbalConnection::resolve()` is removed: call `Dbal
 registered as the connection; an existing EntityManager is wrapped with
 `ManagerRegistryProvider::createEntityManager($entityManager)`.
 
-`DbalConnectionReference::DEFAULT`, `AmqpConnectionReference::DEFAULT` / `DEFAULT_STREAM`,
-`SqsConnectionReference::DEFAULT` and `RedisConnectionReference::DEFAULT` are the factory class names, so their string
-values move with them: `DbalConnectionReference::DEFAULT` is now `'Ecotone\Api\Dbal\DbalConnectionFactory'`. A
+`DbalConnectionReference::DEFAULT`, `SqsConnectionReference::DEFAULT` and `RedisConnectionReference::DEFAULT` are the
+factory class names, so their string values move with them (`AmqpConnectionReference::DEFAULT` is the
+`Ecotone\Api\Amqp\AmqpConnectionFactory` interface instead, see §14): `DbalConnectionReference::DEFAULT` is now `'Ecotone\Api\Dbal\DbalConnectionFactory'`. A
 container that registers the factory under the `::DEFAULT` constant, or that passes the reference object, follows on its
 own. One that registers it under the literal pre-release string has to use the constant.
 
@@ -3042,22 +3043,67 @@ of a channel; a cron set with `withCron()` and a fixed rate expression set with 
 **How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
 down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
 
-### RabbitMQ transactions run on the connections the application's channels name
+### One default RabbitMQ connection name for both drivers
 
-**Before:** unless `AmqpConfiguration::withDefaultConnectionReferenceNames()` named others, a RabbitMQ transaction
-was opened on `Ecotone\Api\Amqp\AmqpExtConnectionFactory`, whichever connection the channels used. An application
-that registered only another connection (`AmqpBackedMessageChannelBuilder::create('orders', AmqpLibConnectionFactory::class)`)
-failed on its first send with `Reference Ecotone\Api\Amqp\AmqpExtConnectionFactory was not found in definitions`,
-also with transactions switched off.
+**Before:** the default RabbitMQ connection was looked up under a driver's class name:
+`AmqpConnectionReference::DEFAULT` was `Ecotone\Api\Amqp\AmqpExtConnectionFactory`, and stream channels had a second
+default, `AmqpConnectionReference::DEFAULT_STREAM` (`Ecotone\Api\Amqp\AmqpLibConnectionFactory`). An application
+running on `php-amqplib` either registered its `AmqpLibConnectionFactory` under the ext class name, or passed its own
+name to every channel and then failed on its first send with
+`Reference Ecotone\Api\Amqp\AmqpExtConnectionFactory was not found in definitions`, because RabbitMQ transactions
+still looked up the default.
 
-**Now:** without `withDefaultConnectionReferenceNames()`, the transaction is opened on the connections named by the
-registered `AmqpBackedMessageChannelBuilder` and `AmqpMessagePublisherConfiguration`; when there are none, on the
-connections of the registered `AmqpStreamChannelBuilder`; and only when there are none either, on
-`AmqpExtConnectionFactory`.
+**Now:** `Ecotone\Api\Amqp\AmqpConnectionFactory` is an interface that `AmqpExtConnectionFactory` and
+`AmqpLibConnectionFactory` both implement, and it is the one default name: `AmqpConnectionReference::DEFAULT`, used by
+queue channels, stream channels, publishers, consumers and transactions alike. `AmqpConnectionReference::DEFAULT_STREAM`
+and `AmqpConnectionReference::defaultStreamConnection()` are removed. A stream channel whose connection is not an
+`AmqpLibConnectionFactory` is refused when it is consumed, with a message naming the connection and the way out.
 
-**How to adapt:** nothing for an application whose channels use the default connection, and the
-`withDefaultConnectionReferenceNames()` workaround can be removed. An application whose channels name another
-connection and which wants its transactions on a different one keeps naming it with `withDefaultConnectionReferenceNames()`.
+**How to adapt:** register the connection under the interface, with the driver you use:
+
+```php
+// before
+[AmqpExtConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => $dsn])]
+
+// now, on the amqp extension
+[AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => $dsn])]
+
+// now, on php-amqplib
+[AmqpConnectionFactory::class => new AmqpLibConnectionFactory(['dsn' => $dsn])]
+```
+
+```yaml
+# Symfony; class is AmqpLibConnectionFactory on php-amqplib
+Ecotone\Api\Amqp\AmqpConnectionFactory:
+    class: Ecotone\Api\Amqp\AmqpExtConnectionFactory
+    arguments: ['%env(AMQP_DSN)%']
+```
+
+```php
+// Laravel; new AmqpLibConnectionFactory(...) on php-amqplib
+$this->app->singleton(AmqpConnectionFactory::class, fn () => new AmqpExtConnectionFactory(config('amqp.dsn')));
+```
+
+Drop `amqpConnectionReferenceName: AmqpLibConnectionFactory::class` from `AmqpStreamChannelBuilder::create()` and replace
+`AmqpConnectionReference::DEFAULT_STREAM` with `AmqpConnectionReference::DEFAULT`. An application that used the ext driver
+for queues and the lib driver for streams either moves both to `AmqpLibConnectionFactory`, or keeps the second
+connection under a name of its own and passes that name to its stream channels.
+
+An application that registers its connection only under a name of its own, and nothing under
+`AmqpConnectionFactory`, passes that name to every channel, publisher and consumer and also names it in
+`AmqpConfiguration`, whether RabbitMQ transactions are on or off:
+
+```php
+#[ServiceContext]
+public function amqp(): AmqpConfiguration
+{
+    return AmqpConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames(['billing_broker']);
+}
+```
+
+Without it the first message sent is refused with `RabbitMQ connection 'Ecotone\Api\Amqp\AmqpConnectionFactory' is
+not registered as a service`, followed by these two ways out. `#[AmqpTransaction]` without an argument opens its
+transaction on the default name too; before this release it failed on every connection.
 
 ### Symfony and Laravel `defaultConnectionExceptionRetry` is applied as configured
 
@@ -5068,7 +5114,9 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 3. `composer require ecotone/ecotone:^2.0` together with every `ecotone/*` package you use.
 4. Replace imports with the namespace map (§13), which also renames `#[EventSourcingHandler]` to `#[Apply]` (§7c). Fetch `ConfiguredMessagingSystem`, `MessagingTestSupport`, `ConsoleWriter` and `InMemoryConsoleWriter` by their new ids, and clear Ecotone's cache on deploy (§13e, §13f).
 5. Replace `withSkippedModulePackageNames` with `EcotoneLite::bootstrap(..., enabledModules: [...])`, and the `skippedModulePackageNames` framework key with `enabledModulePackageNames`, inverting the list into the packages to load; remove `enableAsynchronousProcessing` and add `->run('<channel>')` in tests (§1). Move `serviceName`, `defaultSerializationMediaType`, `defaultErrorChannel`, `defaultMemoryLimit`, `defaultConnectionExceptionRetry` and `headersInLogContext` from the framework configuration to a `#[ServiceContext]` method returning `ServiceConfiguration`, drop `failFast` and `cacheConfiguration`, and replace `EcotoneLite`'s `configuration:` with `extensionObjects:` / `enabledModules:` / `namespaces:` / `licenceKey:` (§12).
-6. Replace `Enqueue\Dbal\DbalConnectionFactory` references (§5).
+6. Replace `Enqueue\Dbal\DbalConnectionFactory` references (§5). Register the RabbitMQ connection under
+   `Ecotone\Api\Amqp\AmqpConnectionFactory`, not under the driver class the namespace map gives for the Enqueue AMQP
+   classes (§14, *One default RabbitMQ connection name for both drivers*).
 7. Replace `AmqpDistributedBusConfiguration` with `DistributedServiceMap` (§6).
 8. Move v1 projections to `#[Projection]` + `#[FromAggregateStream]`/`#[FromStream]`, give `#[ProjectionState]` parameters a default, and run `ecotone:projection:rebuild` for former v1 projections (§3).
 9. Drop the persistence-strategy calls, and decide per aggregate whether it moves to `ecotone_event_stream` or stays on its 1.x table via `#[Stream(legacyStreamName: ...)]`; replace `#[FromStream(Aggregate::class)]` with `#[FromAggregateStream(Aggregate::class)]` (§4).

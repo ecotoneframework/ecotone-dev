@@ -2,11 +2,13 @@
 
 namespace Ecotone\Amqp\Transaction;
 
+use function array_combine;
 use function array_map;
 
 use Ecotone\Amqp\AmqpReconnectableConnectionFactory;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Amqp\AmqpConfiguration;
+use Ecotone\Api\Amqp\AmqpConnectionReference;
 use Ecotone\Api\Amqp\AmqpTransaction;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ConsoleCommand;
@@ -49,9 +51,10 @@ final class AmqpTransactionModule implements AnnotationModule
      */
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
+        $connectionFactories = [AmqpConnectionReference::DEFAULT];
         $pointcut = AmqpTransaction::class;
         $amqpConfiguration = ExtensionObjectResolver::resolveUnique(AmqpConfiguration::class, $extensionObjects, AmqpConfiguration::createWithDefaults());
-        $connectionFactories = AmqpTransactionConnections::referenceNamesFor($amqpConfiguration, $extensionObjects);
+        ;
 
         if ($amqpConfiguration->transactionOnAsynchronousEndpoints) {
             $pointcut .= '||' . AsynchronousRunningEndpoint::class;
@@ -62,16 +65,19 @@ final class AmqpTransactionModule implements AnnotationModule
         if ($amqpConfiguration->transactionOnConsoleCommands) {
             $pointcut .= '||' . ConsoleCommand::class;
         }
+        if ($amqpConfiguration->defaultConnectionReferenceNames) {
+            $connectionFactories = $amqpConfiguration->defaultConnectionReferenceNames;
+        }
 
         $messagingConfiguration->registerServiceDefinition(AmqpTransactionInterceptor::class, [
-            array_map(
+            array_combine($connectionFactories, array_map(
                 fn (string $connectionFactory) => CachedConnectionFactory::registerIn(
                     $messagingConfiguration,
                     AmqpReconnectableConnectionFactory::connectionKeyFor($connectionFactory, false),
                     AmqpReconnectableConnectionFactory::definitionFor($connectionFactory, false),
                 ),
                 $connectionFactories,
-            ),
+            )),
             Reference::to(LoggingGateway::class),
             Reference::to(RetryRunner::class),
         ]);

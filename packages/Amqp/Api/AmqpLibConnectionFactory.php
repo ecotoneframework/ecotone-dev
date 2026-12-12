@@ -9,7 +9,6 @@ use Enqueue\AmqpTools\ConnectionConfig;
 use Enqueue\AmqpTools\DelayStrategyAware;
 use Enqueue\AmqpTools\DelayStrategyAwareTrait;
 use Enqueue\AmqpTools\RabbitMqDlxDelayStrategy;
-use Interop\Amqp\AmqpConnectionFactory as InteropAmqpConnectionFactory;
 use Interop\Queue\Context;
 use LogicException;
 use PhpAmqpLib\Connection\AbstractConnection;
@@ -23,7 +22,7 @@ use PhpAmqpLib\Connection\AMQPStreamConnection;
  * licence MIT
  * code comes from https://github.com/php-enqueue/amqp-lib
  */
-final class AmqpLibConnectionFactory implements InteropAmqpConnectionFactory, DelayStrategyAware
+final class AmqpLibConnectionFactory implements AmqpConnectionFactory, DelayStrategyAware
 {
     use DelayStrategyAwareTrait;
 

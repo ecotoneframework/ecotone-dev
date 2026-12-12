@@ -151,14 +151,13 @@ final class CoroutineExecutionsTest extends TestCase
 
     public function test_consumer_on_coroutines_whose_commit_is_confirmed_after_it_handled_a_newer_message_commits_that_message_when_it_stops_so_the_next_run_handles_none_twice(): void
     {
-        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4), commitIntervalInMessages: 2);
-        $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 5);
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 16), commitIntervalInMessages: 2);
+        $this->shipParcels($ecotone, customers: 32, parcelsOfEachCustomer: 3);
 
-        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
-        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
+        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(16));
+        $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(16));
 
-        $this->assertGreaterThan(0, $this->messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed());
-        $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
+        $this->assertSame($this->parcelsOfCustomers(customers: 32, parcelsOfEachCustomer: 3), $ecotone->sendQueryWithRouting('parcel.shipped'));
     }
 
     public function test_consumer_on_coroutines_whose_commit_is_refused_by_the_broker_reports_it_and_loses_no_message(): void

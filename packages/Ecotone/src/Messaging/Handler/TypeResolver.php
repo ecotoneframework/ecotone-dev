@@ -432,10 +432,21 @@ class TypeResolver
 
     private function getPropertyDocblockTypeHint(ReflectionProperty $reflectionProperty): ?string
     {
-        $docComment = $reflectionProperty->getDocComment();
-        preg_match_all(self::CLASS_PROPERTY_TYPE_HINT_REGEX, $docComment, $matchedDocBlockParameterTypes);
+        preg_match_all(self::CLASS_PROPERTY_TYPE_HINT_REGEX, (string) $reflectionProperty->getDocComment(), $matchedDocBlockParameterTypes);
+        $typeHint = $matchedDocBlockParameterTypes[1][0] ?? $this->getPromotedPropertyDocblockTypeHint($reflectionProperty);
 
-        return $matchedDocBlockParameterTypes[1][0] ?? null;
+        return $typeHint === null ? null : preg_replace('/\\b(?:non-empty-)?(?:list|array)</', 'array<', $typeHint);
+    }
+
+    private function getPromotedPropertyDocblockTypeHint(ReflectionProperty $reflectionProperty): ?string
+    {
+        if (! $reflectionProperty->isPromoted()) {
+            return null;
+        }
+        preg_match_all(self::METHOD_DOC_BLOCK_TYPE_HINT_REGEX, (string) $reflectionProperty->getDeclaringClass()->getConstructor()?->getDocComment(), $matchedDocBlockParameterTypes);
+        $parameterIndex = array_search($reflectionProperty->getName(), $matchedDocBlockParameterTypes[2], true);
+
+        return $parameterIndex === false ? null : $matchedDocBlockParameterTypes[1][$parameterIndex];
     }
 
     public function getReturnType(ReflectionClass $analyzedClass, string $methodName): Type

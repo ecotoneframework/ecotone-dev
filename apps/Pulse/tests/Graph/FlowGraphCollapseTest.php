@@ -68,6 +68,26 @@ final class FlowGraphCollapseTest extends ReleasingWebTestCase
         self::assertSame('/flow', $state->filter('a[data-graph-state-undo="billing"]')->attr('href'));
     }
 
+    public function test_following_a_node_keeps_working_when_a_collapsed_service_is_not_on_its_path(): void
+    {
+        $this->configurePulseWithServices('ticketing', 'storefront');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->serviceHandlingCommandX('ticketing'), 'storefront' => $this->serviceHandlingCommandX('storefront')]);
+
+        foreach (['ticketing' => 'storefront', 'storefront' => 'ticketing'] as $followed => $collapsed) {
+            $nodes = array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow?collapse[]=' . $collapsed))->nodes, fn (array $node) => $node['service'] === $followed && $node['kind'] === 'commandHandler'));
+
+            $page = $client->request('GET', (string) $nodes[0]['href']);
+
+            self::assertResponseIsSuccessful();
+            self::assertSame([$followed], Diagram::fromPage($page)->services);
+            parse_str((string) parse_url((string) $page->filter(sprintf('[data-graph-expand="%s"]', $collapsed))->attr('href'), PHP_URL_QUERY), $expanding);
+            self::assertSame(['focus'], array_keys($expanding));
+            self::assertStringStartsWith($followed . ':', $expanding['focus']);
+            self::assertCount(0, $page->filter(sprintf('[data-graph-state-undo="%s"]', $collapsed)));
+        }
+    }
+
     public function test_collapsing_a_service_opens_the_detail_where_the_service_overview_would_open(): void
     {
         $others = ['svc01', 'svc02', 'svc03', 'svc04', 'svc05'];

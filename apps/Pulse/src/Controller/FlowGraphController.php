@@ -108,6 +108,7 @@ final class FlowGraphController extends AbstractController
 
         $doubts = array_values(array_filter($findings, static fn (array $finding): bool => $finding['status'] === Status::Info));
 
+        $collapsible = array_values(array_filter($available, static fn (string $service): bool => in_array($service, $shown, true) || in_array($service, $collapsed, true)));
         $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram($flows, $shown, $highlight, $scope, $focus, $collapsed, $foldChannels))->linked($nodes);
 
         return $this->render('graph/flow.html.twig', [
@@ -141,7 +142,7 @@ final class FlowGraphController extends AbstractController
             'collapsed' => $collapsed,
             'foldChannels' => $foldChannels,
             'foldUrl' => $this->generateUrl('flow_graph', array_filter([...$request->query->all(), 'fold' => $foldChannels ? '' : 'channels'])),
-            'collapseUrls' => array_combine($shown, array_map(fn (string $service): string => $this->collapseUrl($request, $collapsed, $service), $shown)),
+            'collapseUrls' => array_combine($collapsible, array_map(fn (string $service): string => $this->collapseUrl($request, $collapsed, $service), $collapsible)),
             'notices' => $serviceFlows->notices,
             'diagram' => $diagram,
             'trace' => $highlight,

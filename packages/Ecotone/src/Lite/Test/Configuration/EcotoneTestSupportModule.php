@@ -135,13 +135,11 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
         $testConfiguration = ExtensionObjectResolver::resolveUnique(TestConfiguration::class, $extensionObjects, TestConfiguration::createWithDefaults());
         $bootstrapConfiguration = ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults());
 
-        // In memory consumer position tracker
         $messagingConfiguration->registerServiceDefinition(
             InMemoryConsumerPositionTracker::class,
             new Definition(InMemoryConsumerPositionTracker::class)
         );
-        // Register in-memory consumer position tracker as default one
-        if ($testConfiguration->inMemoryConsumerPositionTracker) {
+        if (! ExtensionObjectResolver::contains(ConsumerPositionTrackerConfigured::class, $extensionObjects)) {
             $messagingConfiguration->registerServiceDefinition(
                 ConsumerPositionTracker::class,
                 new Reference(InMemoryConsumerPositionTracker::class)

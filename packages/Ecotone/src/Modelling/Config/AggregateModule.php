@@ -25,6 +25,7 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Modelling\EventSourcedRepository;
 use Ecotone\Api\Modelling\StateStoredRepository;
 use Ecotone\EventSourcing\Mapping\EventMapper;
+use Ecotone\Lite\Test\Configuration\InMemoryRepositoryBuilder;
 use Ecotone\Messaging\Attribute\EndpointId;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -278,7 +279,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
 
         $repositories = $this->aggregateRepositoryReferenceNames;
         $aggregateRepositoryBuilders = [];
-        foreach ($moduleExtensions as $aggregateRepositoryBuilder) {
+        foreach ($this->withFlowTestInMemoryRepositoriesLast($moduleExtensions) as $aggregateRepositoryBuilder) {
             if ($aggregateRepositoryBuilder instanceof AggregateRepositoryBuilder) {
                 $aggregateRepositoryBuilders[] = $aggregateRepositoryBuilder;
             }
@@ -435,6 +436,18 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
         }
 
         return $aggregateCommandOrEventHandlers;
+    }
+
+    /**
+     * @param object[] $moduleExtensions
+     * @return object[]
+     */
+    private function withFlowTestInMemoryRepositoriesLast(array $moduleExtensions): array
+    {
+        return [
+            ...array_filter($moduleExtensions, fn (object $extension): bool => ! $extension instanceof InMemoryRepositoryBuilder),
+            ...array_filter($moduleExtensions, fn (object $extension): bool => $extension instanceof InMemoryRepositoryBuilder),
+        ];
     }
 
     public function registerForDirectLoadAndSaveOfAggregate(InterfaceToCallRegistry $interfaceToCallRegistry, Configuration $messagingConfiguration): void

@@ -211,10 +211,10 @@ trait TracedServicesTrait
     private function bootstrapService(string $service, object $handler, DistributedServiceMap $serviceMap, bool $tracing): FlowTestSupport
     {
         $asyncChannels = self::ASYNC_CHANNELS;
-        $channelConnection = $this->databasePerService ? 'pulse_shared' : DbalConnectionReference::DEFAULT;
+        $channelConnection = 'pulse_shared';
         $connections = $this->databasePerService
             ? [DbalConnectionFactory::class => OpenedConnections::factory($this->serviceDsn($service)), 'pulse_shared' => OpenedConnections::factory($_SERVER['PULSE_TRANSPORT_DSN'])]
-            : [DbalConnectionFactory::class => OpenedConnections::factory($_SERVER['PULSE_TRANSPORT_DSN'])];
+            : ['pulse_shared' => OpenedConnections::factory($_SERVER['PULSE_TRANSPORT_DSN'])];
         $application = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$handler::class],
             containerOrAvailableServices: [$handler, ...$connections],
@@ -224,7 +224,7 @@ trait TracedServicesTrait
                 DbalBackedMessageChannelBuilder::create($this->pulseChannel, $channelConnection),
                 $serviceMap->withCommandMapping('ecotone_pulse', $this->pulseChannel),
                 ServiceConfiguration::createWithDefaults()->withServiceName($service)->withDefaultErrorChannel('dbal_dead_letter'),
-                DbalConfiguration::createWithDefaults()->withDeadLetter(true),
+                DbalConfiguration::createWithDefaults()->withDeadLetter(true, $this->databasePerService ? DbalConnectionReference::DEFAULT : 'pulse_shared'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
                 ...($tracing ? [FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)] : []),
             ],

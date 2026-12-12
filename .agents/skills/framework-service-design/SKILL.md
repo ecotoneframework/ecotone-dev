@@ -75,6 +75,15 @@ across a package or layer boundary. Test: would removing it force a reference th
   concrete class is used.
 - **Verified by:** `eval:add-dependency`
 
+### 5a. Two classes never depend on each other
+A class that uses a collaborator is never handed back to it: not through the collaborator's constructor, not as an
+argument of one of its methods, and not behind an interface the collaborator implements. The collaborator returns
+what it decided (a value or a value object) and its caller acts on it; state both need moves to a third class both
+use.
+- **Expected:** no new class or interface takes, in a constructor or a method, the class that calls it; a
+  collaborator split out of a class returns its result to that class instead of calling its methods.
+- **Verified by:** `eval:split-out-a-collaborator`
+
 ### 13. Configuration is attributes plus `#[ServiceContext]`
 Compiled into the container via `DefinedObject`/`Definition`. No YAML, no XML.
 - **Expected:** new configuration is an extension object returned from a `#[ServiceContext]` method, and what a
@@ -134,4 +143,4 @@ acknowledging, opening a transaction) breaks the rule even with no `if`.
 
 ## References
 
-- [references/rules.md](references/rules.md) — rules 2–5, 13, 13a, 15, 17, 18, 22 in full.
+- [references/rules.md](references/rules.md) — rules 2–5a, 13, 13a, 15, 17, 18, 22 in full.

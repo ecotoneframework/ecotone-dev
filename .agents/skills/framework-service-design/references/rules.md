@@ -243,20 +243,44 @@ the wrong direction?** If not, it is not this category.
   it needs the pcntl implementation rather than something that can answer `shouldTerminate()`. Collapsed in
   `85ca52eda`, reverted in `2866f6794` once that reached review.
 
-The technique for removing one without reintroducing the construction cycle that motivated it: **pass the concrete
-class as a method argument, not a constructor argument.**
+Removing one must not leave the collaborator calling back into its caller another way: handing it the concrete
+class as a method argument is the same dependency with the interface taken away (rule 5a).
+
+### 5a. Two classes never depend on each other
+
+When class `A` uses `B`, `B` does not know `A`: `A` is not a constructor argument of `B`, not a parameter of one of
+`B`'s methods, and not reached through an interface `B` implements. A cycle of this kind means neither class can be
+read, tested or replaced without the other, and it hides which of the two owns the state. It does not matter that
+the object is passed per call and never stored.
 
 ```
-// wrong: an interface that exists only so a collaborator can call back into its caller
-interface InMemoryStreamAccess { ... }          // one implementation: InMemoryEventStore
+// wrong: the coordinator holds the commit, and hands itself to it so the commit can record the result
+interface IntervalCommit
+{
+    public function commit(KafkaConsumer $consumer, array $offsets, BatchCommitCoordinator $handledMessages): void;
+}
+$handledMessages->recordCommitted($offsets);     // inside the implementation
 
-// right
-public function append(InMemoryEventStore $store, ...): void   // per call, never stored
+// right: the commit returns what the broker confirmed, the coordinator records it
+interface IntervalCommit
+{
+    /** @return TopicPartition[] */
+    public function commit(KafkaConsumer $consumer, array $offsets): array;
+}
+$this->recordCommitted($this->intervalCommit->commit(consumer: $this->consumer, offsets: $offsets));
 ```
 
-Evidence: `84e70e8c4` (drops `InMemoryStreamAccess`), `e15bd042f` (drops `DbalEventRowAccess`), and
-`docs/superpowers/specs/2026-09-28-dcb-readability-review.md` §4, which flags `AppendableStore` as "an interface
-that exists only to let the strategy call back into its caller".
+The ways out, in order of preference: the collaborator **returns** its result (a value, a value object) and the
+caller acts on it; the state both need moves to a **third class** both use; or the split is undone because the
+collaborator was never separate from its caller.
+
+Evidence: pull request 811, where the two ways of committing a Kafka offset were first split into classes that were
+handed the `BatchCommitCoordinator` to call `recordCommitted()` on it, and passed four reviews because no
+requirement spoke about it.
+
+Why no program decides this: the cycle here ran through an interface and a method parameter, so finding it needs the
+types of the whole tree resolved, and which of the two classes stops knowing the other is a design decision. It is
+decided by a reviewer (requirement GL52).
 
 ---
 

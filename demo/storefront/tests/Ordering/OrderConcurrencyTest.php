@@ -131,7 +131,7 @@ final class OrderConcurrencyTest extends StorefrontFlowTestCase
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->app->make($this->anotherConsumer)->commitsWhileSeatIsMarkedHeld = new FailOrder(orderId: $orderId, reason: 'the rush deadline passed');
-        $this->ticketingService->holdReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'holdId' => 'hold-1', 'outcome' => 'held', 'reason' => null, 'expiresAt' => self::EXPIRES_AT];
+        $this->ticketingService->holdAnswers[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'holdId' => 'hold-1', 'outcome' => 'held', 'reason' => null, 'expiresAt' => self::EXPIRES_AT];
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
         $this->ticketingReceives();
 

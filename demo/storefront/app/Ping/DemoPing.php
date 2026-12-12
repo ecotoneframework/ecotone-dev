@@ -41,8 +41,8 @@ final class DemoPing
 
     #[Distributed]
     #[EventHandler('demo.ponged')]
-    public function ponged(string $reply, #[Header(self::PING_ID_HEADER)] string $pingId, #[Reference] PongLog $pongLog): void
+    public function ponged(string $pong, #[Header(self::PING_ID_HEADER)] string $pingId, #[Reference] PongLog $pongLog): void
     {
-        $pongLog->record($pingId, $reply);
+        $pongLog->record($pingId, $pong);
     }
 }

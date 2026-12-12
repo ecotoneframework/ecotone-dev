@@ -100,7 +100,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                     'expiresAt' => '2026-10-25T12:10:00+00:00',
                 ],
             ]],
-            $this->repliesReceivedBy($storefront),
+            $this->eventsReceivedBy($storefront),
         );
     }
 
@@ -113,13 +113,13 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $ticketing->changeTimeTo(new DateTimeImmutable('2026-10-25 12:05:00'));
 
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $replies = $this->repliesReceivedBy($storefront);
+        $replies = $this->eventsReceivedBy($storefront);
         self::assertSame('held', $replies[0]['outcome']);
         self::assertSame('2026-10-25T12:10:00+00:00', $replies[0]['reply']['expiresAt']);
     }
@@ -134,7 +134,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $firstOrder, concertId: $concertId, seatId: $concertId . '/A-1', customerId: Uuid::v7()->toRfc4122());
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
 
         $this->sendHold(storefront: $storefront, orderId: $secondOrder, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
@@ -155,7 +155,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                     'reasonCode' => 'seat_held',
                 ],
             ]],
-            $this->repliesReceivedBy($storefront),
+            $this->eventsReceivedBy($storefront),
         );
     }
 
@@ -190,7 +190,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $this->sendHold(storefront: $storefront, orderId: Uuid::v7()->toRfc4122(), concertId: $concertId, seatId: $concertId . '/A-1', customerId: Uuid::v7()->toRfc4122());
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        self::assertSame('held', $this->repliesReceivedBy($storefront)[0]['outcome']);
+        self::assertSame('held', $this->eventsReceivedBy($storefront)[0]['outcome']);
         self::assertSame(1, $interferer->attempts);
     }
 
@@ -226,7 +226,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $received = $this->repliesReceivedBy($storefront)[0];
+        $received = $this->eventsReceivedBy($storefront)[0];
         $reply = $received['reply'];
         self::assertSame('refused', $received['outcome']);
         self::assertSame("Seat {$concertId}/A-1 cannot be held for order {$orderId}, because the concert changed while ticketing held the seat: its prices or status were saved after ticketing read them, so the hold could not be kept as decided. Pick the seat again to hold it at the concert's current prices, while the concert is on sale.", $reply['reason']);
@@ -235,7 +235,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId, holdId: 'hold-2');
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        self::assertSame('held', $this->repliesReceivedBy($storefront)[0]['outcome']);
+        self::assertSame('held', $this->eventsReceivedBy($storefront)[0]['outcome']);
     }
 
     public function test_a_confirm_racing_a_tier_price_change_of_its_concert_answers_refused_naming_the_concert_and_sells_nothing(): void
@@ -266,14 +266,14 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $interferer->competitor = $competitor;
         $interferer->concertId = $concertId;
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1']);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $received = $this->repliesReceivedBy($storefront)[0];
+        $received = $this->eventsReceivedBy($storefront)[0];
         $reply = $received['reply'];
         self::assertSame('refused', $received['outcome']);
         self::assertSame("Order {$orderId} cannot be confirmed, because the concert changed while ticketing sold its seats: its prices or status were saved after ticketing read them; nothing of the order was sold. Refund payment pay-1; the buyer holds seats again in a new order.", $reply['reason']);
@@ -312,7 +312,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: Uuid::v7()->toRfc4122());
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $received = $this->repliesReceivedBy($storefront)[0];
+        $received = $this->eventsReceivedBy($storefront)[0];
         $reply = $received['reply'];
         self::assertSame('refused', $received['outcome']);
         self::assertStringContainsString("cannot be held for order {$orderId}, because someone was faster", $reply['reason']);
@@ -350,12 +350,12 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: Uuid::v7()->toRfc4122());
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $received = $this->repliesReceivedBy($storefront)[0];
+        $received = $this->eventsReceivedBy($storefront)[0];
         $reply = $received['reply'];
         self::assertSame('refused', $received['outcome']);
         self::assertSame("Seat {$concertId}/A-1 cannot be held for order {$orderId}, because someone was faster: the seat changed each time ticketing tried to hold it. Pick the seat again, or choose another one.", $reply['reason']);
         self::assertSame('lost_the_race', $reply['reasonCode']);
-        self::assertNull($reply['expiresAt']);
+        self::assertArrayNotHasKey('expiresAt', $reply);
     }
 
     public function test_a_release_sent_over_the_distributed_bus_frees_the_seat_for_another_order(): void
@@ -367,14 +367,14 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
 
         $this->sendRelease(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId, holdId: 'hold-1');
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
         $this->sendHold(storefront: $storefront, orderId: Uuid::v7()->toRfc4122(), concertId: $concertId, seatId: $concertId . '/A-1', customerId: Uuid::v7()->toRfc4122());
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        self::assertSame(['held'], array_map(static fn (array $received): string => $received['outcome'], $this->repliesReceivedBy($storefront)));
+        self::assertSame(['held'], array_map(static fn (array $received): string => $received['outcome'], $this->eventsReceivedBy($storefront)));
     }
 
     public function test_a_release_of_a_seat_the_order_no_longer_holds_is_a_no_op(): void
@@ -388,7 +388,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
         self::assertSame([], $ticketing->popRecordedEventsOfType(HoldReleased::class));
-        self::assertSame([], $this->repliesReceivedBy($storefront));
+        self::assertSame([], $this->eventsReceivedBy($storefront));
     }
 
     public function test_a_release_sent_over_the_distributed_bus_for_another_customer_than_the_holding_one_leaves_the_seat_held(): void
@@ -399,7 +399,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $orderId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: Uuid::v7()->toRfc4122());
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $ticketing->discardRecordedMessages();
 
         $this->sendRelease(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: Uuid::v7()->toRfc4122(), holdId: 'hold-1');
@@ -408,7 +408,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
         self::assertSame([], $ticketing->popRecordedEventsOfType(HoldReleased::class));
-        self::assertSame(['refused'], array_map(static fn (array $received): string => $received['outcome'], $this->repliesReceivedBy($storefront)));
+        self::assertSame(['refused'], array_map(static fn (array $received): string => $received['outcome'], $this->eventsReceivedBy($storefront)));
     }
 
     public function test_a_hold_of_a_seat_the_order_holds_under_another_hold_id_answers_held_under_the_new_one_and_a_late_release_of_the_old_one_leaves_it_held(): void
@@ -420,7 +420,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId, holdId: 'hold-1');
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $ticketing->changeTimeTo(new DateTimeImmutable('2026-10-25 12:05:00'));
 
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId, holdId: 'hold-2');
@@ -429,7 +429,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['holdId' => 'hold-2', 'outcome' => 'held', 'expiresAt' => '2026-10-25T12:15:00+00:00']],
-            array_map(static fn (array $received): array => ['holdId' => $received['reply']['holdId'], 'outcome' => $received['outcome'], 'expiresAt' => $received['reply']['expiresAt']], $this->repliesReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['holdId' => $received['reply']['holdId'], 'outcome' => $received['outcome'], 'expiresAt' => $received['reply']['expiresAt']], $this->eventsReceivedBy($storefront)),
         );
         self::assertEquals(['orderId' => $orderId, 'expiresAt' => new DateTimeImmutable('2026-10-25 12:15:00')], $ticketing->sendQuery(new FindSeatHold($concertId . '/A-1')));
     }
@@ -464,7 +464,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
             $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/' . $seatCode, customerId: $customerId);
         }
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1', $concertId . '/A-2']);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
@@ -482,7 +482,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                     'seatIds' => [$concertId . '/A-1', $concertId . '/A-2'],
                 ],
             ]],
-            $this->repliesReceivedBy($storefront),
+            $this->eventsReceivedBy($storefront),
         );
         self::assertCount(2, $ticketing->popRecordedEventsOfType(SeatSold::class));
     }
@@ -529,7 +529,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                 ['refused', 'seat_held'],
                 ['refused', 'sold_with_another_payment'],
             ],
-            array_map(static fn (array $received): array => [$received['outcome'], $received['reply']['reasonCode']], $this->repliesReceivedBy($storefront)),
+            array_map(static fn (array $received): array => [$received['outcome'], $received['reply']['reasonCode']], $this->eventsReceivedBy($storefront)),
         );
     }
 
@@ -542,7 +542,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1', $concertId . '/A-2']);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
@@ -562,7 +562,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
                     'reasonCode' => 'seat_not_held',
                 ],
             ]],
-            $this->repliesReceivedBy($storefront),
+            $this->eventsReceivedBy($storefront),
         );
     }
 
@@ -577,7 +577,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1']);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $ticketing->discardRecordedMessages();
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1']);
@@ -585,7 +585,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'sold', 'reason' => null, 'reasonCode' => null]],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->repliesReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertSame([], $ticketing->popRecordedEventsOfType(SeatsSoldToOrder::class));
         self::assertCount(1, $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
@@ -602,12 +602,12 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1']);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1'], paymentReference: 'pay-2');
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $received = $this->repliesReceivedBy($storefront)[0];
+        $received = $this->eventsReceivedBy($storefront)[0];
         $reply = $received['reply'];
         self::assertSame('refused', $received['outcome']);
         self::assertSame("Order {$orderId} cannot buy seat {$concertId}/A-1 with payment pay-2, because it is already sold to this order with payment pay-1. Refund payment pay-2; the seat stays sold with payment pay-1.", $reply['reason']);
@@ -650,7 +650,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $ticketing->changeTimeTo(new DateTimeImmutable('2026-10-25 12:09:59'));
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1']);
@@ -659,7 +659,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'refused', 'reason' => "Order {$orderId} cannot be confirmed, because someone was faster: its seats changed while ticketing sold them; nothing of the order was sold. Refund payment pay-1; the buyer holds seats again in a new order.", 'reasonCode' => 'lost_the_race']],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->repliesReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertSame(
             [$interferer->reholdingOrder],
@@ -693,7 +693,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $interferer->competitor = $competitor;
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1']);
@@ -702,7 +702,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'sold', 'reason' => null, 'reasonCode' => null], ['outcome' => 'sold', 'reason' => null, 'reasonCode' => null]],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->repliesReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertCount(1, $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
     }
@@ -733,7 +733,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         $customerId = Uuid::v7()->toRfc4122();
         $this->sendHold(storefront: $storefront, orderId: $orderId, concertId: $concertId, seatId: $concertId . '/A-1', customerId: $customerId);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
-        $this->repliesReceivedBy($storefront);
+        $this->eventsReceivedBy($storefront);
         $interferer->competitor = $competitor;
 
         $this->sendConfirm(storefront: $storefront, orderId: $orderId, concertId: $concertId, customerId: $customerId, seatIds: [$concertId . '/A-1']);
@@ -742,7 +742,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
 
         self::assertSame(
             [['outcome' => 'sold', 'reason' => null, 'reasonCode' => null], ['outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat {$concertId}/A-1 with payment pay-1, because it is already sold to this order with payment pay-2. Refund payment pay-1; the seat stays sold with payment pay-2.", 'reasonCode' => 'sold_with_another_payment']],
-            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->repliesReceivedBy($storefront)),
+            array_map(static fn (array $received): array => ['outcome' => $received['outcome'], 'reason' => $received['reply']['reason'] ?? null, 'reasonCode' => $received['reply']['reasonCode'] ?? null], $this->eventsReceivedBy($storefront)),
         );
         self::assertCount(1, $ticketing->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('seat', $concertId . '/A-1')->ofTypes(SeatSold::class))->events);
     }
@@ -867,7 +867,7 @@ final class SeatSalesOverDistributedBusTest extends KernelTestCase
         return $service;
     }
 
-    private function repliesReceivedBy(FlowTestSupport $storefront): array
+    private function eventsReceivedBy(FlowTestSupport $storefront): array
     {
         $storefront->run('storefront', ExecutionPollingMetadata::createWithTestingSetup());
         $received = $this->storefrontListener->received;

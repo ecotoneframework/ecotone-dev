@@ -129,7 +129,7 @@ final class Order extends Model
     public function markSeatHeld(MarkSeatHeld $command): void
     {
         $answersAskedHold = $this->isAskedHold($command->seatId, $command->holdId);
-        $this->applyHeldReply($command);
+        $this->applyHold($command);
         if ($answersAskedHold) {
             $this->askNextHold();
         }
@@ -145,7 +145,7 @@ final class Order extends Model
         }
     }
 
-    private function applyHeldReply(MarkSeatHeld $command): void
+    private function applyHold(MarkSeatHeld $command): void
     {
         $this->assertSeatOfThisConcert($command->seatId, 'MarkSeatHeld');
         if (($this->requested_holds[$command->seatId] ?? null) !== $command->holdId) {

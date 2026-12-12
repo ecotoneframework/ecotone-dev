@@ -95,7 +95,7 @@ abstract class StorefrontFlowTestCase extends TestCase
     protected function seatIsHeld(string $orderId, string $seatId): void
     {
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: $seatId, holdId: 'hold-1'));
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
     }
 
     protected function order(string $orderId): array
@@ -129,7 +129,7 @@ abstract class StorefrontFlowTestCase extends TestCase
         $this->storefront->run('storefront', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
     }
 
-    protected function ticketingReplies(): void
+    protected function ticketingAnswers(): void
     {
         $this->ticketingReceives();
         $this->storefrontConsumes();
@@ -183,9 +183,9 @@ abstract class StorefrontFlowTestCase extends TestCase
         $this->ticketingService = new class () {
             public array $received = [];
 
-            public array $holdReplies = [];
+            public array $holdAnswers = [];
 
-            public array $confirmReplies = [];
+            public array $confirmAnswers = [];
 
             public int $holdsToRefuse = 0;
 
@@ -205,7 +205,7 @@ abstract class StorefrontFlowTestCase extends TestCase
                     return;
                 }
 
-                $this->publish($distributedBus, ['held' => 'tickets.held', 'refused' => 'tickets.hold_refused'], array_shift($this->holdReplies) ?? [...$command, 'outcome' => 'held', 'expiresAt' => '2026-10-25T12:02:00+00:00']);
+                $this->publish($distributedBus, ['held' => 'tickets.held', 'refused' => 'tickets.hold_refused'], array_shift($this->holdAnswers) ?? [...$command, 'outcome' => 'held', 'expiresAt' => '2026-10-25T12:02:00+00:00']);
             }
 
             #[Distributed]
@@ -221,7 +221,7 @@ abstract class StorefrontFlowTestCase extends TestCase
             {
                 $this->received[] = ['tickets.confirm', $command, $concertId, $orderId];
 
-                $this->publish($distributedBus, ['sold' => 'tickets.confirmed', 'refused' => 'tickets.confirmation_refused'], array_shift($this->confirmReplies) ?? [...$command, 'outcome' => 'sold']);
+                $this->publish($distributedBus, ['sold' => 'tickets.confirmed', 'refused' => 'tickets.confirmation_refused'], array_shift($this->confirmAnswers) ?? [...$command, 'outcome' => 'sold']);
             }
 
             private function publish(DistributedBus $distributedBus, array $eventByOutcome, array $answer): void

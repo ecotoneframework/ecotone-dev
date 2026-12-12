@@ -21,9 +21,11 @@ use Error;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
+use ReflectionNamedType;
 use ReflectionProperty;
 use ReflectionType;
 use ReflectionUnionType;
+use Traversable;
 
 /**
  * Class TypeResolver
@@ -440,7 +442,28 @@ class TypeResolver
         }
         $typeHint = preg_replace('/\\b(?:non-empty-)?(?:list|array)</', 'array<', $typeHint);
 
-        return implode('|', array_map($this->withBracketsOfACollectionOfCollectionsRead(...), $this->membersOfUnion($typeHint)));
+        $members = array_map($this->withBracketsOfACollectionOfCollectionsRead(...), $this->membersOfUnion($typeHint));
+
+        return $this->collectionClassHoldingItsElements($reflectionProperty, $members) ?? implode('|', $members);
+    }
+
+    /**
+     * @param string[] $members
+     */
+    private function collectionClassHoldingItsElements(ReflectionProperty $reflectionProperty, array $members): ?string
+    {
+        $nativeType = $reflectionProperty->getType();
+        if (! $nativeType instanceof ReflectionNamedType || $nativeType->isBuiltin() || ! is_a($nativeType->getName(), Traversable::class, true)) {
+            return null;
+        }
+        $withoutNull = array_values(array_filter($members, static fn (string $member): bool => strtolower($member) !== 'null'));
+        $collections = array_values(array_filter($withoutNull, static fn (string $member): bool => str_ends_with($member, '[]') || str_starts_with($member, 'array<')));
+        if (count($collections) !== 1 || count($withoutNull) !== 2) {
+            return null;
+        }
+        $typeArguments = str_ends_with($collections[0], '[]') ? substr($collections[0], 0, -2) : substr($collections[0], strlen('array<'), -1);
+
+        return '\\' . $nativeType->getName() . '<' . $typeArguments . '>' . (count($withoutNull) === count($members) ? '' : '|null');
     }
 
     /**

@@ -28,6 +28,7 @@ use Ecotone\Api\DataProtection\EncryptionKeys;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\DataProtection\Protection\SealedValue;
 use Ecotone\Messaging\DataProtection\SubjectKeyStore;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class SubjectKeys implements DataSubjects
 {
@@ -37,9 +38,9 @@ final class SubjectKeys implements DataSubjects
 
     public function issueKeyOf(string $subjectId): Key
     {
-        $existingKey = $this->keyOf($subjectId);
-        if ($existingKey !== null) {
-            return $existingKey;
+        $wrappedKey = $this->store->wrappedKeyOf($subjectId);
+        if ($wrappedKey !== null) {
+            return $this->unwrap($wrappedKey);
         }
 
         $key = Key::createNewRandomKey();
@@ -54,15 +55,26 @@ final class SubjectKeys implements DataSubjects
     public function keyOf(string $subjectId): ?Key
     {
         $wrappedKey = $this->store->wrappedKeyOf($subjectId);
-        if ($wrappedKey === null) {
+        if ($wrappedKey !== null) {
+            return $this->unwrap($wrappedKey);
+        }
+        if ($this->store->isForgotten($subjectId)) {
             return null;
         }
 
-        return Key::loadFromAsciiSafeString(SealedValue::open($wrappedKey, $this->keys->key(SealedValue::keyNameOf($wrappedKey))));
+        throw InvalidArgumentException::create(sprintf(
+            'A value was encrypted for the data subject `%s`, who was not forgotten and whose key is not among the stored subject keys, so the value cannot be read. Either the key was never stored, because the transaction that created it was rolled back after its message was already sent, or this application reads the subject keys of another database than the sender wrote them to: check the connection, and with multi-tenancy the tenant header of the message.',
+            $subjectId,
+        ));
     }
 
     public function forget(string $subjectId): void
     {
         $this->store->forget($subjectId);
+    }
+
+    private function unwrap(string $wrappedKey): Key
+    {
+        return Key::loadFromAsciiSafeString(SealedValue::open($wrappedKey, $this->keys->key(SealedValue::keyNameOf($wrappedKey))));
     }
 }

@@ -18,6 +18,7 @@
  *
  * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
  */
+declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Channel;
 

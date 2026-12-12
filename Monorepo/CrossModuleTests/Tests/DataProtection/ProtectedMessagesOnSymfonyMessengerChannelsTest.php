@@ -48,14 +48,20 @@ final class ProtectedMessagesOnSymfonyMessengerChannelsTest extends TestCase
         );
     }
 
-    public function test_a_message_with_sensitive_fields_handled_on_a_dynamic_channel_holding_a_symfony_messenger_channel_of_its_own_is_refused_at_bootstrap(): void
+    public function test_a_dynamic_channel_holding_a_symfony_messenger_channel_as_an_internal_channel_is_refused_at_bootstrap_once_a_class_has_sensitive_fields(): void
     {
-        $this->expectExceptionMessage($this->refusalOf(IssueInvoice::class, 'invoices_of_messenger'));
+        $this->expectExceptionMessage('The dynamic channel `invoices` holds the Symfony Messenger channel `invoices_of_messenger` as an internal channel, where a message with sensitive fields cannot be refused, and a Symfony Messenger channel stores such a message unencrypted. Register `invoices_of_messenger` as a channel of its own in a #[ServiceContext] and name it in the dynamic channel, or give the dynamic channel an internal channel Ecotone serializes, as a DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.');
 
-        $this->bootstrap(
-            $this->invoicing(),
-            DynamicMessageChannelBuilder::createRoundRobin('invoices', ['invoices_of_messenger'])
-                ->withInternalChannels([SymfonyMessengerMessageChannelBuilder::create('invoices_of_messenger')]),
+        EcotoneLite::bootstrapFlowTesting(
+            [IssueInvoice::class],
+            [],
+            [
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
+                DynamicMessageChannelBuilder::createRoundRobin('invoices', ['invoices_of_messenger'])
+                    ->withInternalChannels([SymfonyMessengerMessageChannelBuilder::create('invoices_of_messenger')]),
+            ],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 

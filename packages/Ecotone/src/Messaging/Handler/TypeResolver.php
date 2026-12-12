@@ -311,7 +311,7 @@ class TypeResolver
         return (bool)$methodReflection->getAttributes(IgnoreDocblockTypeHint::class) || (bool)$analyzedClass->getAttributes(IgnoreDocblockTypeHint::class);
     }
 
-    private function getTypeContext(ReflectionClass $thisClass, ReflectionClass $analyzedClass, ReflectionClass $declaringClass): TypeContext
+    public function getTypeContext(ReflectionClass $thisClass, ReflectionClass $analyzedClass, ReflectionClass $declaringClass): TypeContext
     {
         $statements = $this->getUseStatements($analyzedClass->getFileName());
         $parentClass = $thisClass->getParentClass() ?: null;

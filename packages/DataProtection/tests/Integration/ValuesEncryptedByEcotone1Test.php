@@ -39,6 +39,8 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
     private const MAP_OF_DETAILS = 'def502004ddcea05c1103dfbc658d9578b0d56d5e7ee1f1a38641c3533c596b83041dc2a08f9da2f03e826a430a5b8089c582350f58991a95c373bfd50027c23c7bb5d5918d57ffbaa4f7ec0c3ac07596ee9b871d6bacb3ae44d3fd2f0cc089d0949befb3627a571cc4116f50a';
     private const LIST_OF_LABELS = 'def50200d27c5f72decf4ed021d520ea86a0b16c414cf469ca2ede1b4b49c7429c021edccaa2ebe9c3b382b04e62eaeb04f70a56994b7b9004505ce581cb3e363833f60eda208ffee18e95ce8e8b04fa49ff6bdac108e10f57d53d5685';
     private const PLAIN_TEXT = 'def5020085f17c65f3cb261bea52cadc0902d598cd242062ba6b296a06c858e88b763aa33ed39644779b50a41e0c1efcac6362af8f652b4e3a5bf9785a6894cb33b58b433ec278d4caa5debf2c7222838559b5f3b991028642de4eabe9bff47d';
+    private const TEXT_STORED_AS_IT_IS = 'def50200542d893dab6b2a88a3f9cc183ad16379a373ac2429181f18a816cf7370ba1b63e6c895d450cfee36d4d28c49dd32d35308c246ce2607abb5c4edc246f4ac1637c1b3a387175bb8d18acb8dd28f60789408809b38fce01cf758908e68';
+    private const NUMERIC_TEXT_STORED_AS_IT_IS = 'def5020046b88c439c97ecb9b13d7e22fe1a83b375cea37eb1d6cf7ed60b2436baa10920b15bb4b97f558021889260c6a4629baa5209237ace29a4ee7535234be37f656bac3a9fe2cfa762eb42327fba8975d9d659c423e3';
     private const EMAIL_HEADER = 'def502003a953cbb4c06550cf1b64f001b337318449a6ad19258e98ed5ae51067539c0a8009093d0ca1fa3e84eed45771a965ebf04ba96c2cd7fea814b9c7204a7dd59b0aa7ec584dbefb457a31b8217ef03d780d6e6b4498623946aed7c553764a156ac';
 
     public function test_a_renamed_sensitive_field_encrypted_by_ecotone_1_is_read_as_it_was_written(): void
@@ -76,6 +78,23 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
         $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertEquals([new DescribeCard(paymentId: 'payment-1', details: $details, labels: $labels)], $payments->handled);
+    }
+
+    public static function textsOfFieldsDocumentedAsAClassOrAString(): iterable
+    {
+        yield 'a text' => [self::TEXT_STORED_AS_IT_IS, 'Baker Street'];
+        yield 'a numeric text' => [self::NUMERIC_TEXT_STORED_AS_IT_IS, '4111'];
+    }
+
+    #[DataProvider('textsOfFieldsDocumentedAsAClassOrAString')]
+    public function test_a_text_in_a_field_documented_as_a_class_or_an_enum_or_a_string_is_read_as_ecotone_1_wrote_it(string $encryptedText, string $text): void
+    {
+        $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()));
+
+        $this->sendWithoutProtection('payment.locate', ['paymentId' => 'payment-1', 'street' => $encryptedText, 'status' => $encryptedText]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new LocateCard(paymentId: 'payment-1', street: $text, status: $text)], $payments->handled);
     }
 
     public function test_a_value_encrypted_by_ecotone_1_is_read_with_the_key_named_for_ecotone_1_values_when_that_key_is_not_the_first_one(): void
@@ -182,6 +201,12 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             }
 
             #[Asynchronous('payments')]
+            #[CommandHandler('payment.locate', endpointId: 'locate')]
+            public function locate(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
             #[CommandHandler('payment.capture', endpointId: 'capture')]
             public function capture(string $payload): void
             {
@@ -235,6 +260,19 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             public function describeCardFrom(array $command): DescribeCard
             {
                 return new DescribeCard(paymentId: $command['paymentId'], details: $command['details'], labels: $command['labels']);
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.locate', endpointId: 'locate')]
+            public function locate(LocateCard $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Converter]
+            public function locateCardFrom(array $command): LocateCard
+            {
+                return new LocateCard(paymentId: $command['paymentId'], street: $command['street'], status: $command['status']);
             }
 
             #[Asynchronous('payments')]
@@ -320,6 +358,32 @@ final class DescribeCard
         /** @var list<string>|string */
         #[Sensitive]
         public mixed $labels,
+    ) {
+    }
+}
+
+final class StreetOfCard
+{
+    public function __construct(public string $name)
+    {
+    }
+}
+
+enum StatusOfCard: string
+{
+    case Paid = 'paid';
+}
+
+final class LocateCard
+{
+    public function __construct(
+        public string $paymentId,
+        /** @var StreetOfCard|string */
+        #[Sensitive]
+        public mixed $street,
+        /** @var StatusOfCard|string */
+        #[Sensitive]
+        public mixed $status,
     ) {
     }
 }

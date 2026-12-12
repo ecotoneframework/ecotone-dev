@@ -76,6 +76,7 @@ use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Logger\LoggedPayloadConversionRegistration;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\Type\GenericType;
+use Ecotone\Messaging\Handler\TypeResolver;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
@@ -316,13 +317,16 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     ...$extensionObject->sendingChannelNames,
                     ...array_map(static fn (MessageChannelBuilder $channel): string => $channel->getMessageChannelName(), $extensionObject->internalMessageChannels),
                 ];
-                $symfonyMessengerChannels = [
-                    ...$symfonyMessengerChannels,
-                    ...array_map(
-                        static fn (MessageChannelBuilder $channel): string => $channel->getMessageChannelName(),
-                        array_filter($extensionObject->internalMessageChannels, static fn (MessageChannelBuilder $channel): bool => $channel::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER),
-                    ),
-                ];
+                foreach ($extensionObject->internalMessageChannels as $internalChannel) {
+                    if ($internalChannel::class === self::SYMFONY_MESSENGER_CHANNEL_BUILDER && $this->dataProtectorConfigs !== []) {
+                        throw ConfigurationException::create(sprintf(
+                            'The dynamic channel `%s` holds the Symfony Messenger channel `%s` as an internal channel, where a message with sensitive fields cannot be refused, and a Symfony Messenger channel stores such a message unencrypted. Register `%s` as a channel of its own in a #[ServiceContext] and name it in the dynamic channel, or give the dynamic channel an internal channel Ecotone serializes, as a DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.',
+                            $extensionObject->getMessageChannelName(),
+                            $internalChannel->getMessageChannelName(),
+                            $internalChannel->getMessageChannelName(),
+                        ));
+                    }
+                }
             }
             if ($extensionObject instanceof CombinedMessageChannel) {
                 $channelsReachedThrough[$extensionObject->getReferenceName()] = $extensionObject->combinedChannels;
@@ -512,6 +516,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 default => '',
             },
             $typeHint[1] ?? null,
+            TypeResolver::create()->getTypeContext(thisClass: new ReflectionClass($class), analyzedClass: new ReflectionClass($class), declaringClass: $declaringClass),
         )->isScalar();
     }
 
@@ -533,7 +538,10 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             }
             $declaredByMember = array_map(
                 static fn (Type $element): string => $element->toString(),
-                array_filter($elementType->isUnionType() ? $elementType->getUnionTypes() : [$elementType], static fn (Type $element): bool => ! $element instanceof GenericType && $element->isClassOrInterface()),
+                array_filter(
+                    array_map(static fn (Type $element): Type => $element instanceof GenericType ? $element->type : $element, $elementType->isUnionType() ? $elementType->getUnionTypes() : [$elementType]),
+                    static fn (Type $element): bool => $element->isClassOrInterface(),
+                ),
             );
             if ($declaredByMember === []) {
                 continue;

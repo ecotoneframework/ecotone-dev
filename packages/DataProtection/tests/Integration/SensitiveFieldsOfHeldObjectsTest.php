@@ -226,6 +226,19 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/AB1234567|CD7654321/', $seenWithoutKeys));
     }
 
+    public function test_the_sensitive_fields_of_an_object_documented_with_type_arguments_on_the_constructor_are_encrypted(): void
+    {
+        $travel = $this->travel();
+        $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
+
+        $ecotone->sendCommand($sent = new CheckBaggage(tripId: 'trip-1', owner: new Traveller(passport: 'AB1234567', country: 'PL')));
+        $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->sendCommand($sent);
+
+        self::assertEquals([$sent], $travel->handled);
+        self::assertSame([], preg_grep('/AB1234567/', $this->payloadsSeenWithoutKeysOn($channel)));
+    }
+
     public function test_the_sensitive_fields_of_an_object_in_a_property_that_may_also_hold_a_scalar_are_encrypted(): void
     {
         $travel = $this->travel();
@@ -444,6 +457,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
             #[CommandHandler('seen.bookTripByRoutingKey', endpointId: 'bookTripByRoutingKey')]
             #[CommandHandler('seen.planStopover', endpointId: 'planStopover')]
             #[CommandHandler('seen.planSeats', endpointId: 'planSeats')]
+            #[CommandHandler('seen.checkBaggage', endpointId: 'checkBaggage')]
             #[CommandHandler('seen.planConvoy', endpointId: 'planConvoy')]
             #[CommandHandler('seen.planRoster', endpointId: 'planRoster')]
             #[CommandHandler('seen.assignEscort', endpointId: 'assignEscort')]
@@ -537,6 +551,13 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
                 $travellers = static fn (array $travellers): array => array_map(static fn (array $traveller): Traveller => new Traveller(passport: $traveller['passport'], country: $traveller['country']), $travellers);
 
                 return new Convoy(convoyId: $convoy['convoyId'], drivers: new ArrayObject($travellers($convoy['drivers'])), guards: $travellers($convoy['guards']));
+            }
+
+            #[Asynchronous('travel')]
+            #[CommandHandler(endpointId: 'checkBaggage')]
+            public function checkBaggage(CheckBaggage $command): void
+            {
+                $this->handled[] = $command;
             }
 
             #[Asynchronous('travel')]
@@ -905,6 +926,16 @@ final class Convoy
      * @param Traveller[]|string $guards
      */
     public function __construct(public string $convoyId, public ArrayObject $drivers, public array|string $guards)
+    {
+    }
+}
+
+final class CheckBaggage
+{
+    /**
+     * @param Traveller<int> $owner
+     */
+    public function __construct(public string $tripId, public Traveller $owner)
     {
     }
 }

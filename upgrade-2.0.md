@@ -4734,8 +4734,10 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   at bootstrap. A Symfony Messenger channel leaves serialization to its Symfony transport, so `#[Sensitive]` and
   `#[DataSubjectId]` are not applied to what is sent through it. An asynchronous handler taking a class with
   sensitive fields from such a channel, directly or through a dynamic or combined channel leading to it, is refused
-  at bootstrap; any other route to it (an asynchronous bus, the distributed bus, a dynamic channel choosing its
-  target while it runs) is refused when the message is sent.
+  at bootstrap; an object with sensitive fields reaching it by any other route (an asynchronous bus, the distributed
+  bus, a dynamic channel choosing its target while it runs) is refused when it is sent. A payload sent as an array
+  or an already serialized string is not recognised there. A dynamic channel holding a Symfony Messenger channel as
+  an internal channel is refused at bootstrap once a class has sensitive fields.
 - **Without the JMS converter.** `ecotone/jms-converter` is a suggestion. A `#[Sensitive]` class serialized as JSON or
   XML, by any converter, has its marked fields encrypted; one serialized in a format without fields, as PHP
   serialization is, is encrypted as a whole. A protected channel needs no serializer.

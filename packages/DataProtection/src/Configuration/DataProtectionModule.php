@@ -568,8 +568,21 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     private static function canAlsoHoldAnArray(Type $type): bool
     {
-        return $type->isUnionType()
-            && array_filter($type->getUnionTypes(), static fn (Type $member): bool => $member->isIterable() && self::classesIn($member, 0) === []) !== [];
+        if ($type->isUnionType()) {
+            $members = $type->getUnionTypes();
+            $holdingAClass = array_filter($members, static fn (Type $member): bool => self::classesIn($member, 0) !== []);
+            $arrays = array_filter($members, static fn (Type $member): bool => self::classesIn($member, 0) === [] && ($member->isIterable() || ($member instanceof GenericType && $member->type->isIterable())));
+
+            return ($holdingAClass !== [] && $arrays !== []) || array_filter($holdingAClass, static fn (Type $member): bool => self::canAlsoHoldAnArray($member)) !== [];
+        }
+        if (! $type instanceof GenericType || count($type->genericTypes) > 2) {
+            return false;
+        }
+        if ($type->type->isClassOrInterface() && ! is_a($type->type->toString(), Traversable::class, true)) {
+            return false;
+        }
+
+        return self::canAlsoHoldAnArray($type->genericTypes[array_key_last($type->genericTypes)]);
     }
 
     private static function isOneOfSeveralClasses(Type $type, string $protectedClass): bool

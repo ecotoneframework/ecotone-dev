@@ -379,17 +379,35 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/Anna Nowak/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
-    public function test_a_property_holding_a_data_subject_or_an_array_is_refused_at_bootstrap(): void
+    public static function handlersOfMessagesHoldingADataSubjectOrAnArray(): iterable
     {
-        $this->expectExceptionMessage(NameOwner::class . '::$owner is typed ');
-        $this->expectExceptionMessage(', and ' . Owner::class . ' has a data subject. A message holding an array there cannot be told from that object once serialized, and would be refused for having no data subject id. Type the property with ' . Owner::class . ' alone.');
-
-        $this->bootstrapHandling(new class () {
+        yield 'the object or an array' => [NameOwner::class, new class () {
             #[CommandHandler]
             public function name(NameOwner $command): void
             {
             }
-        });
+        }];
+        yield 'the object or an iterable' => [NameOwnerOrMany::class, new class () {
+            #[CommandHandler]
+            public function name(NameOwnerOrMany $command): void
+            {
+            }
+        }];
+        yield 'a collection of the object or an array' => [NameOwners::class, new class () {
+            #[CommandHandler]
+            public function name(NameOwners $command): void
+            {
+            }
+        }];
+    }
+
+    #[DataProvider('handlersOfMessagesHoldingADataSubjectOrAnArray')]
+    public function test_a_property_holding_a_data_subject_or_an_array_is_refused_at_bootstrap(string $messageClass, object $handler): void
+    {
+        $this->expectExceptionMessage($messageClass . '::$owner is typed ');
+        $this->expectExceptionMessage(', and ' . Owner::class . ' has a data subject. A message holding an array there cannot be told from that object once serialized, and would be refused for having no data subject id. Type the property with ' . Owner::class . ' alone.');
+
+        $this->bootstrapHandling($handler);
     }
 
     public function test_a_union_of_a_collection_class_with_sensitive_fields_and_another_class_is_refused_at_bootstrap(): void
@@ -1221,5 +1239,25 @@ final class NameOwner
 {
     public function __construct(public string $accountId, public Owner|array $owner)
     {
+    }
+}
+
+final class NameOwnerOrMany
+{
+    public function __construct(
+        public string $accountId,
+        /** @var Owner|iterable */
+        public mixed $owner,
+    ) {
+    }
+}
+
+final class NameOwners
+{
+    public function __construct(
+        public string $accountId,
+        /** @var array<int, Owner|array> */
+        public array $owner,
+    ) {
     }
 }

@@ -4749,11 +4749,13 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   such a class, also one that holds itself. A class no handler of the service names, such as an event it only
   publishes for other services or one its handler takes by an interface or a parent class, is protected by marking
   it, or the property holding the object, `#[Sensitive]`. A collection is found by the element
-  class its docblock names, on the property or on the constructor (`Address[]`, `list<Address>`,
+  class its docblock names, on the property or on the constructor of a promoted property (`Address[]`, `list<Address>`,
   `array<string, Address>`, `Collection<int, Address>`, `Collection|Address[]`); an `array` that names none, and a
-  docblock in any other form (an array shape, `@phpstan-var`, a type written over several lines), is not looked
-  into, so mark that property `#[Sensitive]`. A property holding a
-  class with a data subject or an array is refused at bootstrap. A collection of such objects is encrypted in JSON; in XML
+  docblock in any other form (an array shape, `@phpstan-var`, a type written over several lines, a constructor
+  docblock for a property that is not promoted), is not looked into: mark that property `#[Sensitive]`, or, when
+  the class has a data subject, document it in one of the forms above, as `#[Sensitive]` on the property would
+  encrypt it with the shared key and forgetting the subject would leave it readable. A property holding a
+  class with a data subject or an array, directly or as the elements of a collection, is refused at bootstrap. A collection of such objects is encrypted in JSON; in XML
   it is refused when the message is sent, naming JSON or `#[Sensitive]` on the property as the ways out. A property
   that can hold more than one class, one of them with sensitive fields, is refused at bootstrap: a union of classes
   or of collections, an interface or parent class of a marked class, and a collection of collections. Mark it

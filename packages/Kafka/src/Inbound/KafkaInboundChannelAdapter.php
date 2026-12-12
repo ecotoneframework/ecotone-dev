@@ -61,7 +61,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         $consumption = ExecutionScope::stateOf($this, static fn (): KafkaConsumptionOfExecution => KafkaConsumptionOfExecution::onCoroutines($pollingMetadata->coroutines));
         $consumption->consumes(endpointId: $endpointId, channelName: $channelName);
         $consumer = $this->kafkaAdmin->getConsumer(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, consumersInTheProcess: $consumption->coroutines);
-        $batchCommitCoordinator = $this->kafkaAdmin->getBatchCommitCoordinator(consumer: $consumer, endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, commitIntervalInMessages: $this->commitIntervalInMessages, consumersInTheProcess: $consumption->coroutines);
+        $batchCommitCoordinator = $this->kafkaAdmin->getBatchCommitCoordinator(consumer: $consumer, endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, commitIntervalInMessages: $this->commitIntervalInMessages, intervalCommit: $consumption->intervalCommit);
 
         $timeoutInMilliseconds = $pollingMetadata->executionTimeLimitInMilliseconds > 0
             ? min($pollingMetadata->executionTimeLimitInMilliseconds, $this->receiveTimeoutInMilliseconds)

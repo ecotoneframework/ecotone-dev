@@ -37,6 +37,7 @@ final class KafkaConsumptionOfExecution
     private function __construct(
         public readonly string $groupMember,
         public readonly int $coroutines,
+        public readonly IntervalCommit $intervalCommit,
     ) {
         $this->sharesTheProcessWithOtherCoroutines = $coroutines > 1;
     }
@@ -46,6 +47,7 @@ final class KafkaConsumptionOfExecution
         return new self(
             groupMember: $coroutines > 1 ? Uuid::v7()->toRfc4122() : KafkaAdmin::PROCESS_GROUP_MEMBER,
             coroutines: $coroutines,
+            intervalCommit: $coroutines > 1 && CommitWithoutWaitingForTheBroker::isSupportedByTheExtension() ? new CommitWithoutWaitingForTheBroker() : new CommitWaitingForTheBroker(),
         );
     }
 

@@ -38,6 +38,10 @@ class BatchCommitCoordinator
      * @var array<string, array<int, int>>
      */
     private array $messagesHandledInBatch = [];
+    /**
+     * @var array<string, array<int, int>>
+     */
+    private array $nextOffsetsCommitted = [];
     private int $messagesHandledTotal = 0;
 
     public function __construct(
@@ -45,7 +49,7 @@ class BatchCommitCoordinator
         public readonly KafkaConsumer $consumer,
         private LoggingGateway $loggingGateway,
         private string $endpointId,
-        private bool $sharesTheProcessWithOtherConsumers,
+        private IntervalCommit $intervalCommit,
     ) {
     }
 
@@ -67,12 +71,22 @@ class BatchCommitCoordinator
         if (! $this->shouldCommit()) {
             return;
         }
-        if ($this->sharesTheProcessWithOtherConsumers) {
-            $this->commitWithoutHoldingTheProcess();
 
-            return;
+        $nextOffsetsToConsume = $this->nextOffsetsToConsume($this->messagesHandledInBatch);
+        try {
+            $this->intervalCommit->commit(consumer: $this->consumer, nextOffsetsToConsume: $nextOffsetsToConsume, handledMessages: $this);
+            $this->messagesHandledTotal = 0;
+        } catch (\RdKafka\Exception $exception) {
+            $this->recordCommitFailure(reason: $exception->getMessage(), context: ['exception' => $exception, 'topic_partitions' => $nextOffsetsToConsume]);
         }
-        $this->forceCommitAll();
+    }
+
+    /**
+     * @param TopicPartition[] $partitions
+     */
+    public function recordAnswerOfTheBroker(int $error, array $partitions): void
+    {
+        $this->intervalCommit->recordAnswerOfTheBroker(error: $error, partitions: $partitions, handledMessages: $this);
     }
 
     /**
@@ -80,25 +94,34 @@ class BatchCommitCoordinator
      */
     public function recordCommitted(array $committedPartitions): void
     {
+        $committedForTheFirstTime = [];
         foreach ($committedPartitions as $committedPartition) {
             $topic = $committedPartition->getTopic();
             $partition = $committedPartition->getPartition();
-            if (! isset($this->messagesHandledInBatch[$topic][$partition]) || ! $this->isCommittedWithoutError($committedPartition)) {
-                continue;
-            }
-            if ($this->messagesHandledInBatch[$topic][$partition] < $committedPartition->getOffset()) {
+            if (isset($this->messagesHandledInBatch[$topic][$partition]) && $this->messagesHandledInBatch[$topic][$partition] < $committedPartition->getOffset()) {
                 unset($this->messagesHandledInBatch[$topic][$partition]);
+            }
+            if (($this->nextOffsetsCommitted[$topic][$partition] ?? -1) < $committedPartition->getOffset()) {
+                $this->nextOffsetsCommitted[$topic][$partition] = $committedPartition->getOffset();
+                $committedForTheFirstTime[] = $committedPartition;
             }
         }
         $this->messagesHandledInBatch = array_filter($this->messagesHandledInBatch);
+        if ($committedForTheFirstTime === []) {
+            return;
+        }
+
+        $this->loggingGateway->info('Message batch committed', [
+            'topic_partitions' => $committedForTheFirstTime,
+        ]);
     }
 
     /**
-     * @param TopicPartition[] $partitions
+     * @param array<string, mixed> $context
      */
-    public function recordCommitFailure(int $error, array $partitions): void
+    public function recordCommitFailure(string $reason, array $context): void
     {
-        $this->logFailedCommit(reason: rd_kafka_err2str($error), context: ['error' => $error, 'topic_partitions' => $partitions]);
+        $this->loggingGateway->error('Failed to commit message batch, it is committed with the next commit or when its partitions are taken: ' . $reason, $context);
     }
 
     public function forceCommitAll(): void
@@ -135,30 +158,6 @@ class BatchCommitCoordinator
         $this->commit($handledInRevokedPartitions);
     }
 
-    private function isCommittedWithoutError(TopicPartition $committedPartition): bool
-    {
-        return method_exists($committedPartition, 'getErr') && $committedPartition->getErr() === RD_KAFKA_RESP_ERR_NO_ERROR;
-    }
-
-    private function commitWithoutHoldingTheProcess(): void
-    {
-        $topicPartitions = $this->nextOffsetsToConsume($this->messagesHandledInBatch);
-        try {
-            $this->consumer->commitAsync($topicPartitions);
-            $this->messagesHandledTotal = 0;
-        } catch (\RdKafka\Exception $exception) {
-            $this->logFailedCommit(reason: $exception->getMessage(), context: ['exception' => $exception, 'topic_partitions' => $topicPartitions]);
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $context
-     */
-    private function logFailedCommit(string $reason, array $context): void
-    {
-        $this->loggingGateway->error('Failed to commit message batch, it is committed with the next commit or when its partitions are taken: ' . $reason, $context);
-    }
-
     /**
      * @param array<string, array<int, int>> $handledOffsets
      * @return TopicPartition[]
@@ -188,13 +187,11 @@ class BatchCommitCoordinator
 
         try {
             $this->consumer->commit($topicPartitions);
-            $this->loggingGateway->info('Message batch committed', [
-                'topic_partitions' => $topicPartitions,
-            ]);
+            $this->recordCommitted($topicPartitions);
 
             return true;
         } catch (\RdKafka\Exception $exception) {
-            $this->logFailedCommit(reason: $exception->getMessage(), context: ['exception' => $exception, 'topic_partitions' => $topicPartitions]);
+            $this->recordCommitFailure(reason: $exception->getMessage(), context: ['exception' => $exception, 'topic_partitions' => $topicPartitions]);
 
             return false;
         }

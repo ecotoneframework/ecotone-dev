@@ -10,6 +10,7 @@ use Ecotone\Api\Kafka\KafkaConsumer as KafkaConsumerAttribute;
 use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
 use Ecotone\Kafka\Inbound\BatchCommitCoordinator;
+use Ecotone\Kafka\Inbound\IntervalCommit;
 use Ecotone\Kafka\Outbound\KafkaDeliveryTracker;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -135,9 +136,7 @@ final class KafkaAdmin
             }
             $this->setLoggerCallbacks($conf, $endpointId);
             $this->setRebalanceCallback($conf, $consumerKey);
-            if ($consumersInTheProcess > 1) {
-                $this->setOffsetCommitCallback($conf, $consumerKey);
-            }
+            $this->setOffsetCommitCallback($conf, $consumerKey);
             $consumer = new KafkaConsumer($conf);
 
             $topics = $this->getMappedTopicNames($this->resolveExpressions($kafkaConsumerConfig->getTopics()));
@@ -149,7 +148,7 @@ final class KafkaAdmin
         return $this->initializedConsumers[$consumerKey];
     }
 
-    public function getBatchCommitCoordinator(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember, int $commitIntervalInMessages, int $consumersInTheProcess): BatchCommitCoordinator
+    public function getBatchCommitCoordinator(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember, int $commitIntervalInMessages, IntervalCommit $intervalCommit): BatchCommitCoordinator
     {
         $consumerKey = $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember);
         $batchCommitCoordinator = $this->batchCommitCoordinators[$consumerKey] ?? null;
@@ -159,7 +158,7 @@ final class KafkaAdmin
                 consumer: $consumer,
                 loggingGateway: $this->loggingGateway,
                 endpointId: $endpointId,
-                sharesTheProcessWithOtherConsumers: $consumersInTheProcess > 1,
+                intervalCommit: $intervalCommit,
             );
             $this->batchCommitCoordinators[$consumerKey] = $batchCommitCoordinator;
         }
@@ -313,13 +312,8 @@ final class KafkaAdmin
         if ($batchCommitCoordinator === null || $batchCommitCoordinator->consumer !== $consumer) {
             return;
         }
-        if ($error !== RD_KAFKA_RESP_ERR_NO_ERROR) {
-            $batchCommitCoordinator->recordCommitFailure(error: $error, partitions: $partitions);
 
-            return;
-        }
-
-        $batchCommitCoordinator->recordCommitted($partitions);
+        $batchCommitCoordinator->recordAnswerOfTheBroker(error: $error, partitions: $partitions);
     }
 
     /**

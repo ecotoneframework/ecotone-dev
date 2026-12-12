@@ -540,21 +540,36 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         if ($found === []) {
             return [];
         }
-        $elements = array_values(array_filter($found, static fn (array $class): bool => ! $class['isACollectionItself']));
         $namesOf = static fn (array $classes): array => array_values(array_unique(array_column($classes, 'type')));
         $onlyClasses = static fn (array $types): array => array_values(array_filter($types, static fn (string $type): bool => Type::create($type)->isClassNotInterface()));
 
         return [$property->getName() => [
             'found' => $found,
+            'resolvedType' => $property->getType()->withoutNull(),
             'classes' => $onlyClasses($namesOf($found)),
-            'elementClasses' => $onlyClasses($namesOf($elements)),
-            'collectionClasses' => $namesOf(array_filter($found, static fn (array $class): bool => $class['isACollectionItself'])),
             'declaredTypes' => $namesOf($found),
-            'isCollection' => array_filter($elements, static fn (array $class): bool => $class['depth'] > 0) !== [],
-            'isCollectionOfCollections' => array_filter($elements, static fn (array $class): bool => $class['depth'] > 1) !== [],
-            'isOneOfSeveralTypes' => count(array_unique(array_map(static fn (array $class): string => $class['type'] . '@' . $class['depth'], $elements))) > 1,
             'type' => $property->getType()->toString(),
         ]];
+    }
+
+    private static function isOneOfSeveralClasses(Type $type, string $protectedClass): bool
+    {
+        if ($type->isUnionType()) {
+            $membersHoldingAClass = array_filter($type->getUnionTypes(), static fn (Type $member): bool => self::classesIn($member, 0) !== []);
+            if (count($membersHoldingAClass) > 1 && in_array($protectedClass, array_column(self::classesIn($type, 0), 'type'), true)) {
+                return true;
+            }
+
+            return array_filter($membersHoldingAClass, static fn (Type $member): bool => self::isOneOfSeveralClasses($member, $protectedClass)) !== [];
+        }
+        if (! $type instanceof GenericType || $type->type->toString() === $protectedClass || count($type->genericTypes) > 2) {
+            return false;
+        }
+        if ($type->type->isClassOrInterface() && ! is_a($type->type->toString(), Traversable::class, true)) {
+            return false;
+        }
+
+        return self::isOneOfSeveralClasses($type->genericTypes[array_key_last($type->genericTypes)], $protectedClass);
     }
 
     /**
@@ -685,7 +700,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     $markerAsAWayOut,
                 ));
             }
-            if (count($protectedFound) > 1 || ($held['isOneOfSeveralTypes'] && ! $protectedFound[0]['isACollectionItself'])) {
+            if (count($protectedFound) > 1 || self::isOneOfSeveralClasses($held['resolvedType'], $protectedFound[0]['type'])) {
                 throw ConfigurationException::create(sprintf(
                     '%s::$%s is typed %s, and %s has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. %s the property with a single class.',
                     $class,

@@ -375,6 +375,18 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         self::assertSame([], preg_grep('/Anna Nowak/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
+    public function test_a_union_of_a_collection_class_with_sensitive_fields_and_another_class_is_refused_at_bootstrap(): void
+    {
+        $this->expectExceptionMessage(' and ' . Guests::class . ' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark ' . InviteGuestsOrAGuide::class . '::$invited with #[Sensitive] to encrypt it as a whole, or type the property with a single class.');
+
+        $this->bootstrapHandling(new class () {
+            #[CommandHandler]
+            public function invite(InviteGuestsOrAGuide $command): void
+            {
+            }
+        });
+    }
+
     public function test_a_union_of_two_collection_classes_with_sensitive_fields_is_refused_at_bootstrap(): void
     {
         $this->expectExceptionMessage(' has sensitive fields, which cannot be found in the serialized message, as it does not say which class of the union it holds. Mark ' . InviteGuestsOrHosts::class . '::$invited with #[Sensitive] to encrypt it as a whole, or type the property with a single class.');
@@ -1163,6 +1175,16 @@ final class InviteGuestsOrHosts
      * @param Guests<int, string>|Hosts<int, string> $invited
      */
     public function __construct(public string $partyId, public Guests|Hosts $invited)
+    {
+    }
+}
+
+final class InviteGuestsOrAGuide
+{
+    /**
+     * @param Guests<int, string>|LocalGuide $invited
+     */
+    public function __construct(public string $partyId, public Guests|LocalGuide $invited)
     {
     }
 }

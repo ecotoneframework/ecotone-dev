@@ -39,6 +39,7 @@ final class DbalTagConditionalAppender
         private readonly DbalTagTables $tables,
         private readonly DbalTagVersionRegister $versions,
         private readonly DbalTagIndex $index,
+        private readonly bool $taggedAppendRequiresTransaction,
     ) {
     }
 
@@ -63,7 +64,9 @@ final class DbalTagConditionalAppender
             return;
         }
 
-        TagTransactionRequirement::assertActiveForTaggedAppend($connection);
+        if ($this->taggedAppendRequiresTransaction) {
+            TagTransactionRequirement::assertActiveForTaggedAppend($connection);
+        }
 
         $expected = $this->tables->raisingMissingTablesInstruction($eventStore, fn () => $this->bumpGuarded($connection, $appended));
 
@@ -80,7 +83,9 @@ final class DbalTagConditionalAppender
     {
         $appended = $this->tagResolver->resolveGuardedBump($appendCondition);
 
-        TagTransactionRequirement::assertActiveForTaggedAppend($connection);
+        if ($this->taggedAppendRequiresTransaction) {
+            TagTransactionRequirement::assertActiveForTaggedAppend($connection);
+        }
 
         $this->tables->raisingMissingTablesInstruction($eventStore, fn () => $this->bumpGuarded($connection, $appended));
     }

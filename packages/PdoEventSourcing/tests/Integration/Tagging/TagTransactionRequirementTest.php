@@ -16,7 +16,9 @@ use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 use Ecotone\EventSourcing\Dbal\Tag\TaggedEventSchemaFactory;
@@ -64,27 +66,45 @@ final class TagTransactionRequirementTest extends EventSourcingMessagingTestCase
 
     public function test_tagged_append_from_a_command_handler_without_transactions_explains_how_to_enable_them(): void
     {
-        $ecotone = $this->bootstrapEcotone(DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false));
+        $ecotone = $this->bootstrapEcotoneOutsideOfFlowTesting(DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false));
 
         try {
-            $ecotone->sendCommand(new IssueCouponForTagTransactionTest('SUMMER24'));
+            $ecotone->getCommandBus()->send(new IssueCouponForTagTransactionTest('SUMMER24'));
             self::fail('Expected ConfigurationException');
         } catch (ConfigurationException $exception) {
             self::assertStringContainsString('withTransactionOnCommandBus(true)', $exception->getMessage());
             self::assertStringContainsString('withTransactionOnAsynchronousEndpoints(true)', $exception->getMessage());
         }
 
-        self::assertCount(0, $ecotone->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('coupon', 'SUMMER24'))->events);
+        self::assertCount(0, $ecotone->getGatewayByName(EventStore::class)->loadByCriteria(EventCriteria::tag('coupon', 'SUMMER24'))->events);
     }
 
     public function test_tagged_append_from_a_handler_opting_out_of_transactions_names_the_attribute_as_the_cause(): void
     {
-        $ecotone = $this->bootstrapEcotone(DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true));
+        $ecotone = $this->bootstrapEcotoneOutsideOfFlowTesting(DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true));
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('#[WithoutDatabaseTransaction]');
 
+        $ecotone->getCommandBus()->send(new IssueCouponOutsideTransactionForTagTransactionTest('SUMMER24'));
+    }
+
+    public function test_tagged_append_from_a_command_handler_without_transactions_is_accepted_in_a_flow_test(): void
+    {
+        $ecotone = $this->bootstrapEcotone(DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false));
+
+        $ecotone->sendCommand(new IssueCouponForTagTransactionTest('SUMMER24'));
+
+        self::assertCount(1, $ecotone->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('coupon', 'SUMMER24'))->events);
+    }
+
+    public function test_tagged_append_from_a_handler_opting_out_of_transactions_is_accepted_in_a_flow_test(): void
+    {
+        $ecotone = $this->bootstrapEcotone(DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true));
+
         $ecotone->sendCommand(new IssueCouponOutsideTransactionForTagTransactionTest('SUMMER24'));
+
+        self::assertCount(1, $ecotone->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('coupon', 'SUMMER24'))->events);
     }
 
     public function test_tagged_append_from_a_command_handler_succeeds_with_transactions_on_the_command_bus(): void
@@ -144,7 +164,25 @@ final class TagTransactionRequirementTest extends EventSourcingMessagingTestCase
         );
     }
 
-    private function bootstrapEcotone(DbalConfiguration $dbalConfiguration): FlowTestSupport
+    private function bootstrapEcotoneOutsideOfFlowTesting(DbalConfiguration $dbalConfiguration): ConfiguredMessagingSystem
+    {
+        $this->createTables();
+
+        return EcotoneLite::bootstrap(
+            classesToResolve: [CouponIssuedForTagTransactionTest::class, TagTransactionCommandHandler::class, EventsConverterForTagTransactionTest::class],
+            containerOrAvailableServices: [self::getConnectionFactory(), new TagTransactionCommandHandler(), new EventsConverterForTagTransactionTest()],
+            extensionObjects: [
+                DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
+                $dbalConfiguration,
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            pathToRootCatalog: __DIR__ . '/../../',
+            licenceKey: LicenceTesting::VALID_LICENCE,
+            cacheDirectoryPath: sys_get_temp_dir().'/ecotone-test-'.uniqid(),
+        );
+    }
+
+    private function createTables(): void
     {
         $connection = self::getConnectionFactory()->createContext()->getDbalConnection();
         foreach (EventStreamSchemaFactory::for($connection)->createTableSql(self::STREAM) as $statement) {
@@ -154,6 +192,11 @@ final class TagTransactionRequirementTest extends EventSourcingMessagingTestCase
         foreach ([...$tagSchema->createTaggedEventsTableSql(TagTableManager::TAGGED_EVENTS_TABLE), ...$tagSchema->createTagVersionsTableSql(TagTableManager::TAG_VERSIONS_TABLE)] as $statement) {
             $connection->executeStatement($statement);
         }
+    }
+
+    private function bootstrapEcotone(DbalConfiguration $dbalConfiguration): FlowTestSupport
+    {
+        $this->createTables();
 
         return $this->bootstrapFlowTesting(
             classesToResolve: [CouponIssuedForTagTransactionTest::class, TagTransactionCommandHandler::class, EventsConverterForTagTransactionTest::class],

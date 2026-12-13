@@ -119,9 +119,25 @@ final class FlowGraphQueriesTest extends ReleasingWebTestCase
     {
         $this->configurePulseWithServices('shop');
         $client = $this->pulseWebClient();
-        $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService(service: 'shop', handler: new QueriedStock(), serviceMap: DistributedServiceMap::initialize())]);
+        $stock = new #[Aggregate] class () {
+            #[Identifier]
+            public string $stockId = '';
 
-        $page = $client->request('GET', '/flow?' . http_build_query(['focus' => 'shop:class:' . QueriedStock::class]));
+            #[QueryHandler('stock.level')]
+            public function level(): int
+            {
+                return 0;
+            }
+
+            #[QueryHandler('stock.reserved')]
+            public function reserved(): int
+            {
+                return 0;
+            }
+        };
+        $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService(service: 'shop', handler: $stock, serviceMap: DistributedServiceMap::initialize())]);
+
+        $page = $client->request('GET', '/flow?' . http_build_query(['focus' => 'shop:class:' . $stock::class]));
 
         self::assertResponseIsSuccessful();
         self::assertSame(['stock.level', 'stock.reserved'], $this->namesOf(Diagram::fromPage($page)));
@@ -196,24 +212,5 @@ final class FlowGraphQueriesTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService(service: 'shop', handler: $handlers, serviceMap: DistributedServiceMap::initialize())]);
 
         return $client;
-    }
-}
-
-#[Aggregate]
-final class QueriedStock
-{
-    #[Identifier]
-    public string $stockId = '';
-
-    #[QueryHandler('stock.level')]
-    public function level(): int
-    {
-        return 0;
-    }
-
-    #[QueryHandler('stock.reserved')]
-    public function reserved(): int
-    {
-        return 0;
     }
 }

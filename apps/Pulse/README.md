@@ -185,8 +185,8 @@ The graph draws handlers and what they expose, not the plumbing between them:
   Bus again, and following a channel draws them as well.
 * **Queries and their handlers are hidden** as well, in the graph and in the steps of a followed node. **Show queries**
   (`queries=show`) draws a query with its handler in one node, and following a query draws them as well.
-* A message arriving from another service is a node in its own colour, **Distributed Command** or **Distributed
-  Event**, with a `from {service}` link to that service's graph; a message sent out links `to {service}`. An application
+* A message arriving from another service is a node with a double border, **Distributed Command** or **Distributed
+  Event**, in the colour of the command or event, with a `from {service}` link to that service's graph; a message sent out links `to {service}`. An application
   that still sends a plain message to a routing key is drawn with a **Distributed Message** node and its dashed reply.
 * Choosing one service in **Scope** (`service={service}`) draws that service alone; the other services appear only as
   those links. There are no service nodes outside the service overview.

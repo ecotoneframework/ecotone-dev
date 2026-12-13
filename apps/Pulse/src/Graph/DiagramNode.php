@@ -82,7 +82,7 @@ final readonly class DiagramNode
         };
     }
 
-    public function tone(): ?string
+    public function messageColour(): ?string
     {
         return match ($this->kind) {
             'distributedCommand' => 'command',

@@ -139,6 +139,7 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
                 $crawler->filter('[data-graph-legend] [data-legend-node]')->each(fn (Crawler $item) => trim((string) preg_replace('/\s+/', ' ', $item->text()))),
             ),
         );
+        self::assertCount(1, $crawler->filter('[data-graph-legend] [data-legend-node="distributed"] .kind-command'));
         self::assertStringContainsString('8 kinds of node, 4 kinds of arrow, 4 trace marks', $crawler->filter('[data-graph-legend]')->text());
         $reading = trim((string) preg_replace('/\s+/', ' ', $crawler->filter('details[data-flow-reading]')->text()));
         self::assertStringContainsString('is drawn in one node with the handler that takes it', $reading);

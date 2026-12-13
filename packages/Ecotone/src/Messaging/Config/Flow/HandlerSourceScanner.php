@@ -389,6 +389,8 @@ final class HandlerSourceScanner
         $unresolvable = $this->unresolvableVariablesOf($tokens, $className);
         $returning = false;
         $bodyStart = $this->bodyStartOf($tokens);
+        $wrapperArgumentsEnd = 0;
+        $wrappedEvent = [0, 0];
         foreach ($tokens as $index => $token) {
             $id = $token->id;
             if ($index < $bodyStart) {
@@ -408,7 +410,7 @@ final class HandlerSourceScanner
                     $variables[$token->text] = $this->resolve($tokens[$index + 3], $className, $namespace, $imports);
                 }
             }
-            $insideAnotherArgument = $this->isInsideAnotherArgument($openings);
+            $insideAnotherArgument = $index < $wrapperArgumentsEnd && ! ($index >= $wrappedEvent[0] && $index < $wrappedEvent[1]) || $this->isInsideAnotherArgument($openings);
             if ($id === T_NEW && isset($tokens[$index + 1]) && $this->isName($tokens[$index + 1])) {
                 $resolved = $this->resolve($tokens[$index + 1], $className, $namespace, $imports);
                 if ($resolved !== null && ! $insideAnotherArgument && ! ($tokens[$index - 1] ?? null)?->is(T_THROW) && ! is_a($resolved, Throwable::class, true)) {
@@ -429,6 +431,10 @@ final class HandlerSourceScanner
                     }
                     $calls[] = $call + ['enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'enclosingReceiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null, 'insideAnotherArgument' => $insideAnotherArgument] + $this->argumentsAt($tokens, $index + 1, $unresolvable, $className, $namespace, $imports, $typedReceivers);
                 }
+                if ($wrapsAnEvent && $index >= $wrapperArgumentsEnd) {
+                    $wrapperArgumentsEnd = $this->matchingCloseAt($tokens, $index) ?? $index;
+                    $wrappedEvent = $this->wrappedEventAt($tokens, $index);
+                }
                 $enclosingCalls[] = $call;
                 $openings[] = $wrapsAnEvent ? self::OPENS_EVENT_WRAPPER : $this->openingKindOf($tokens, $index, $call);
             } elseif ($id === 41) {
@@ -444,6 +450,29 @@ final class HandlerSourceScanner
         }
 
         return new MethodSourceFacts($instantiations, $calls, array_values(array_unique($literals)), $this->returnedLiteralIn($tokens, $className, $namespace, $imports));
+    }
+
+    /**
+     * @param list<PhpToken> $tokens
+     * @return array{int, int}
+     */
+    private function wrappedEventAt(array $tokens, int $parenthesisIndex): array
+    {
+        $eventPosition = strtolower($tokens[$parenthesisIndex - 1]->text) === 'createwithtype' ? 1 : 0;
+        $start = $parenthesisIndex + 1;
+        for ($position = 0; isset($tokens[$start]) && $tokens[$start]->text !== ')'; $position++) {
+            $end = $this->argumentEndAt($tokens, $start);
+            if ($end === null) {
+                break;
+            }
+            $name = ($tokens[$start + 1] ?? null)?->text === ':' ? $tokens[$start]->text : null;
+            if ($name === 'event' || $name === null && $position === $eventPosition) {
+                return [$start, $end];
+            }
+            $start = $tokens[$end]->text === ',' ? $end + 1 : $end;
+        }
+
+        return [$parenthesisIndex, $parenthesisIndex];
     }
 
     /**

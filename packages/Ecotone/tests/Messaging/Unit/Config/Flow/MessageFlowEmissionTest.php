@@ -634,6 +634,55 @@ final class MessageFlowEmissionTest extends TestCase
         self::assertSame(['inferred' => true, 'via' => 'return'], $edges[0]->attributes);
         self::assertFalse($graph->hasNode('message:' . Event::class));
     }
+
+    public function test_values_built_for_the_metadata_of_a_wrapped_event_are_not_shown_as_events(): void
+    {
+        $service = new class () {
+            #[DecisionBoundary]
+            public static function boundary(EmissionDecisionCommand $command): EventCriteria
+            {
+                return EventCriteria::tag('order', $command->orderId);
+            }
+
+            #[CommandHandler(endpointId: 'wrapped.create')]
+            public function create(EmissionDecisionCommand $command): array
+            {
+                return [Event::create(new EmissionDecisionEvent(orderId: $command->orderId, codes: [], code: new EmissionCode('A-1')), ['code' => EmissionCode::of('B-2')->value, 'other' => (new EmissionCode('C-3'))->value])];
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [EmissionDecisionEvent::class],
+            containerOrAvailableServices: [$service],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        )->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(kind: FlowEdgeKind::EMITS, from: 'handler:wrapped.create', to: 'message:' . EmissionDecisionEvent::class));
+        self::assertFalse($graph->hasNode('message:' . EmissionCode::class));
+    }
+
+    public function test_event_wrapped_with_an_explicit_type_is_shown_as_recorded_without_its_metadata(): void
+    {
+        $aggregate = new #[Aggregate] class () {
+            use WithEvents;
+
+            #[Identifier]
+            private string $id = 'order';
+
+            #[CommandHandler('record.typed')]
+            public function record(): void
+            {
+                $this->recordThat(Event::createWithType('emission.typed', new EmissionEvent(), ['code' => EmissionCode::of('A-1')->value]));
+                $this->recordThat(Event::create(metadata: ['code' => (new EmissionCode('B-2'))->value], event: new NamedEmissionEvent()));
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting([$aggregate::class], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(kind: FlowEdgeKind::EMITS, from: 'handler:' . $aggregate::class . '::record', to: 'message:' . EmissionEvent::class));
+        self::assertCount(1, $graph->edgesOfKind(kind: FlowEdgeKind::EMITS, from: 'handler:' . $aggregate::class . '::record', to: 'message:' . NamedEmissionEvent::class));
+        self::assertFalse($graph->hasNode('message:' . EmissionCode::class));
+    }
 }
 
 final class EmissionDecisionCommand

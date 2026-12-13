@@ -4658,7 +4658,7 @@ the graph, so a later Ecotone that reads more of the flow reports changes the ap
 version after upgrading Ecotone. A version stored by an earlier 2.0 beta may hold events a handler never emitted (a
 value returned by a closure in a parameter attribute such as `#[Fetch]`, an object built for the constructor or
 static factory of a returned event, an exception a helper returns to be thrown, a command passed straight to another
-handler method of the same class, the `Event` wrapper around an event returned with metadata); they are no longer read
+handler method of the same class, the `Event` wrapper around an event emitted with metadata); they are no longer read
 as emitted, so the first comparison reports them as removed, and `ecotone:flow:dump`, `getMessageFlowGraph()` and the
 MCP catalogue no longer list them. A file stored by a newer Ecotone than the one reading it is refused naming the upgrade. Without the
 configuration the three commands refuse to run and name it, and `ecotone:flow:dump` still works.

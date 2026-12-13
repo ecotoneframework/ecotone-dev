@@ -90,7 +90,9 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
 
         self::assertSame('Distributed command handler', $page->filter('[data-node-page] [data-kind-chip]')->text());
         self::assertStringContainsString('A distributed command handler of billing', $page->text());
-        self::assertSame('Distributed event', $this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.created')->filter('[data-node-page] [data-kind-chip]')->text());
+        $event = $this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.created');
+        self::assertSame('Distributed event', $event->filter('[data-node-page] [data-kind-chip]')->text());
+        self::assertStringContainsString('A distributed event of billing with 1 subscriber', $event->text());
     }
 
     public function test_the_page_of_a_distributed_command_handler_names_the_service_that_sends_the_command(): void

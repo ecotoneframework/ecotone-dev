@@ -71,7 +71,7 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
             }
         };
         $client = $this->pulseWebClient();
-        $orders = $this->tracedService('orders', $handler, DistributedServiceMap::initialize());
+        $orders = $this->tracedService(service: 'orders', handler: $handler, serviceMap: DistributedServiceMap::initialize());
         $orders->sendQueryWithRouting('order.find', '1', metadata: $this->inTrace(self::INVOICED));
         $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
 

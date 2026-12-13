@@ -7,7 +7,9 @@ namespace App\Tests\Graph;
 use App\Tests\Support\Diagram;
 use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\Gateway\QueryBus;
@@ -113,6 +115,20 @@ final class FlowGraphQueriesTest extends ReleasingWebTestCase
         self::assertCount(0, $page->filter('[data-hide-queries]'));
     }
 
+    public function test_following_an_aggregate_that_handles_only_queries_draws_them_and_says_why(): void
+    {
+        $this->configurePulseWithServices('shop');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService(service: 'shop', handler: new QueriedStock(), serviceMap: DistributedServiceMap::initialize())]);
+
+        $page = $client->request('GET', '/flow?' . http_build_query(['focus' => 'shop:class:' . QueriedStock::class]));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['stock.level', 'stock.reserved'], $this->namesOf(Diagram::fromPage($page)));
+        self::assertCount(1, Diagram::fromPage($page)->boxes);
+        self::assertStringContainsString('queries shown, because the followed class handles only queries', $page->filter('[data-graph-state]')->text());
+    }
+
     public function test_the_graph_alone_keeps_the_queries_shown(): void
     {
         $client = $this->shop();
@@ -180,5 +196,24 @@ final class FlowGraphQueriesTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService(service: 'shop', handler: $handlers, serviceMap: DistributedServiceMap::initialize())]);
 
         return $client;
+    }
+}
+
+#[Aggregate]
+final class QueriedStock
+{
+    #[Identifier]
+    public string $stockId = '';
+
+    #[QueryHandler('stock.level')]
+    public function level(): int
+    {
+        return 0;
+    }
+
+    #[QueryHandler('stock.reserved')]
+    public function reserved(): int
+    {
+        return 0;
     }
 }

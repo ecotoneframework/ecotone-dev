@@ -99,10 +99,20 @@ final readonly class FlowFocus
             node: $class === null ? $node : $owner,
             class: $class,
             members: $members,
-            onlyQueries: array_all($seeds, static fn (string $seed): bool => GraphLayers::isQuery($graph->node($seed))),
+            onlyQueries: self::areOnlyQueries(array_map($graph->node(...), $seeds)),
             upstream: array_reverse($upstream),
             downstream: $downstream,
         );
+    }
+
+    /**
+     * @param list<FlowNode> $followed
+     */
+    private static function areOnlyQueries(array $followed): bool
+    {
+        $handled = array_filter($followed, static fn (FlowNode $node): bool => ! in_array($node->kind, self::OWNERS, true));
+
+        return $handled !== [] && array_all($handled, GraphLayers::isQuery(...));
     }
 
     public function isOn(string $service, ?string $nodeId): bool

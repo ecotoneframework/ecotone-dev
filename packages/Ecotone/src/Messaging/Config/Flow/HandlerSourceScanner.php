@@ -29,6 +29,7 @@ use ReflectionClass;
 use ReflectionClassConstant;
 use ReflectionMethod;
 use ReflectionNamedType;
+use Throwable;
 
 final class HandlerSourceScanner
 {
@@ -43,6 +44,7 @@ final class HandlerSourceScanner
     private const OPENS_METHOD_CALL = 'methodCall';
     private const OPENS_PLAIN_CALL = 'plainCall';
     private const OPENS_VALUE = 'value';
+    private const OPENS_OBJECT = 'object';
 
     /**
      * @param array<string, array{string, string}> $targets facts key => [class name, method name]
@@ -384,8 +386,15 @@ final class HandlerSourceScanner
         $variables = [];
         $unresolvable = $this->unresolvableVariablesOf($tokens, $className);
         $returning = false;
+        $bodyStart = $this->bodyStartOf($tokens);
         foreach ($tokens as $index => $token) {
             $id = $token->id;
+            if ($index < $bodyStart) {
+                if ($id === T_CONSTANT_ENCAPSED_STRING) {
+                    $literals[] = $this->literal($token);
+                }
+                continue;
+            }
             if ($id === T_RETURN || $id === T_YIELD) {
                 $returning = true;
             } elseif ($id === 59) {
@@ -400,12 +409,12 @@ final class HandlerSourceScanner
             $insideAnotherArgument = $this->isInsideAnotherArgument($openings);
             if ($id === T_NEW && isset($tokens[$index + 1]) && $this->isName($tokens[$index + 1])) {
                 $resolved = $this->resolve($tokens[$index + 1], $className, $namespace, $imports);
-                if ($resolved !== null && ! $insideAnotherArgument && ! ($tokens[$index - 1] ?? null)?->is(T_THROW)) {
+                if ($resolved !== null && ! $insideAnotherArgument && ! ($tokens[$index - 1] ?? null)?->is(T_THROW) && ! is_a($resolved, Throwable::class, true)) {
                     $instantiations[] = ['class' => $resolved, 'returned' => $returning, 'enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'receiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null];
                 }
             } elseif ($id === T_DOUBLE_COLON && isset($tokens[$index - 1], $tokens[$index + 1], $tokens[$index + 2]) && $this->isName($tokens[$index - 1]) && $tokens[$index + 1]->is(T_STRING) && $tokens[$index + 2]->text === '(') {
                 $resolved = $this->resolve($tokens[$index - 1], $className, $namespace, $imports);
-                if ($resolved !== null && $resolved !== $className && ! $insideAnotherArgument) {
+                if ($resolved !== null && $resolved !== $className && ! $insideAnotherArgument && ! is_a($resolved, Throwable::class, true)) {
                     $instantiations[] = ['class' => $resolved, 'returned' => $returning, 'enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'receiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null];
                 }
             } elseif ($id === 40) {
@@ -432,6 +441,23 @@ final class HandlerSourceScanner
         }
 
         return new MethodSourceFacts($instantiations, $calls, array_values(array_unique($literals)), $this->returnedLiteralIn($tokens, $className, $namespace, $imports));
+    }
+
+    /**
+     * @param list<PhpToken> $tokens
+     */
+    private function bodyStartOf(array $tokens): int
+    {
+        foreach ($tokens as $index => $token) {
+            if (! $token->is(T_FUNCTION)) {
+                continue;
+            }
+            for ($open = $index + 1; isset($tokens[$open]) && $tokens[$open]->text !== '('; $open++);
+
+            return ($this->matchingCloseAt($tokens, $open) ?? $index) + 1;
+        }
+
+        return 0;
     }
 
     /**
@@ -916,14 +942,16 @@ final class HandlerSourceScanner
     private function isInsideAnotherArgument(array $openings): bool
     {
         $buildsValue = false;
+        $buildsObject = false;
         for ($i = count($openings) - 1; $i >= 0; $i--) {
             if ($openings[$i] === self::OPENS_METHOD_CALL) {
                 return $buildsValue;
             }
-            $buildsValue = $buildsValue || $openings[$i] === self::OPENS_VALUE;
+            $buildsObject = $buildsObject || $openings[$i] === self::OPENS_OBJECT;
+            $buildsValue = $buildsValue || $buildsObject || $openings[$i] === self::OPENS_VALUE;
         }
 
-        return false;
+        return $buildsObject;
     }
 
     /**
@@ -934,13 +962,13 @@ final class HandlerSourceScanner
     private function openingKindOf(array $tokens, int $parenthesisIndex, ?array $call): string
     {
         if (($tokens[$parenthesisIndex - 2] ?? null)?->is(T_NEW)) {
-            return self::OPENS_VALUE;
+            return self::OPENS_OBJECT;
         }
         if ($call === null) {
             return self::OPENS_PLAIN_CALL;
         }
         if (($tokens[$parenthesisIndex - 2] ?? null)?->is(T_DOUBLE_COLON) && $call['receiver'] === null) {
-            return self::OPENS_VALUE;
+            return self::OPENS_OBJECT;
         }
 
         return self::OPENS_METHOD_CALL;

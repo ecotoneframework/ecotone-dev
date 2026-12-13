@@ -7,9 +7,13 @@ namespace Test\Ecotone\Messaging\Unit\Config\Flow;
 use DomainException;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\DecisionBoundary;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\EventTag;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\NamedEvent;
+use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
+use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Gateway\QueryBus;
@@ -18,8 +22,13 @@ use Ecotone\Api\Messaging\Flow\FlowEdgeKind;
 use Ecotone\Api\Messaging\Flow\FlowNodeKind;
 use Ecotone\Api\Modelling\WithEvents;
 use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 use SensitiveParameter;
+use Test\Ecotone\Messaging\Fixture\Handler\ClosureInAttribute\FetchClosureDecisionService;
+use Test\Ecotone\Messaging\Fixture\Handler\ClosureInAttribute\FetchClosureOrderWasPlaced;
+use Test\Ecotone\Messaging\Fixture\Handler\ClosureInAttribute\FetchClosureUserOrders;
+use Test\Ecotone\Messaging\Fixture\Handler\ClosureInAttribute\FetchClosureUserScope;
 
 /**
  * licence Apache-2.0
@@ -404,6 +413,130 @@ final class MessageFlowEmissionTest extends TestCase
 
         self::assertCount(1, $graph->edgesOfKind(FlowEdgeKind::EMITS, 'handler:' . $service::class . '::handle', 'message:' . EmissionEvent::class));
         self::assertFalse($graph->hasNode('message:' . EmissionCode::class));
+    }
+
+    #[RequiresPhp('>= 8.5.0')]
+    public function test_value_returned_from_a_closure_in_a_parameter_attribute_is_not_shown_as_event(): void
+    {
+        $graph = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [FetchClosureUserOrders::class, FetchClosureOrderWasPlaced::class],
+            containerOrAvailableServices: [FetchClosureDecisionService::class => new FetchClosureDecisionService()],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        )->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(FlowEdgeKind::EMITS, 'handler:flow.fetchClosure', 'message:' . FetchClosureOrderWasPlaced::class));
+        self::assertFalse($graph->hasNode('message:' . FetchClosureUserScope::class));
+    }
+
+    public function test_value_built_for_a_returned_event_constructor_is_not_shown_as_event(): void
+    {
+        $service = new class () {
+            #[DecisionBoundary]
+            public static function boundary(EmissionDecisionCommand $command): EventCriteria
+            {
+                return EventCriteria::tag('order', $command->orderId);
+            }
+
+            #[CommandHandler(endpointId: 'returned.arguments')]
+            public function handle(EmissionDecisionCommand $command): array
+            {
+                return [
+                    new EmissionDecisionEvent($command->orderId, array_map(static fn (string $code): EmissionCode => new EmissionCode($code), [$command->orderId]), EmissionCode::of('B-2')),
+                ];
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [EmissionDecisionEvent::class],
+            containerOrAvailableServices: [$service],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        )->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(FlowEdgeKind::EMITS, 'handler:returned.arguments', 'message:' . EmissionDecisionEvent::class));
+        self::assertFalse($graph->hasNode('message:' . EmissionCode::class));
+    }
+
+    public function test_exception_returned_from_a_helper_to_be_thrown_is_not_shown_as_event(): void
+    {
+        $service = new class () {
+            #[DecisionBoundary]
+            public static function boundary(EmissionDecisionCommand $command): EventCriteria
+            {
+                return EventCriteria::tag('order', $command->orderId);
+            }
+
+            #[CommandHandler(endpointId: 'returned.refusal')]
+            public function handle(EmissionDecisionCommand $command): array
+            {
+                if ($command->orderId === '') {
+                    throw self::refused($command);
+                }
+
+                return [new EmissionDecisionEvent($command->orderId, [], new EmissionCode('A-1'))];
+            }
+
+            private static function refused(EmissionDecisionCommand $command): EmissionRefusal
+            {
+                return EmissionRefusal::because('Order has no id');
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [EmissionDecisionEvent::class],
+            containerOrAvailableServices: [$service],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        )->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(FlowEdgeKind::EMITS, 'handler:returned.refusal', 'message:' . EmissionDecisionEvent::class));
+        self::assertFalse($graph->hasNode('message:' . EmissionRefusal::class));
+    }
+    public function test_command_handed_to_another_handler_of_the_same_class_is_not_shown_as_sent(): void
+    {
+        $service = new class () {
+            #[CommandHandler]
+            public function refuse(EmissionDecisionCommand $command): void
+            {
+                $this->fail(new EmissionCommand());
+            }
+
+            #[CommandHandler]
+            public function fail(EmissionCommand $command): void
+            {
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting([], [$service], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
+
+        self::assertTrue($graph->hasNode('message:' . EmissionCommand::class));
+        self::assertSame([], $graph->edgesOfKind(FlowEdgeKind::EMITS, to: 'message:' . EmissionCommand::class));
+    }
+}
+
+final class EmissionDecisionCommand
+{
+    public function __construct(public string $orderId)
+    {
+    }
+}
+
+final class EmissionDecisionEvent
+{
+    /**
+     * @param list<EmissionCode> $codes
+     */
+    public function __construct(#[EventTag('order')] public string $orderId, public array $codes, public EmissionCode $code)
+    {
+    }
+}
+
+final class EmissionRefusal extends DomainException
+{
+    public static function because(string $reason): self
+    {
+        return new self($reason);
     }
 }
 

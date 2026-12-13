@@ -118,6 +118,32 @@ final class DataSubjectKeyStorageTest extends TestCase
         self::assertEquals([new EnrolMember($remembered, 'Ben Kowalski')], $members->enrolled);
     }
 
+    public function test_a_flow_test_with_the_database_module_and_no_connection_keeps_subject_keys_in_memory(): void
+    {
+        $members = $this->members();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [EnrolMember::class],
+            [$members],
+            [
+                DataProtectionConfiguration::create('primary', Key::createNewRandomKey()),
+                SimpleMessageChannelBuilder::createQueueChannel('members', conversionMediaType: MediaType::APPLICATION_JSON),
+                SimpleMessageChannelBuilder::createQueueChannel('members_in_the_database'),
+                SimpleMessageChannelBuilder::createQueueChannel('invitations'),
+                JMSConverterConfiguration::createWithDefaults(),
+            ],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE, ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        [$forgotten, $remembered] = [$this->newMemberId(), $this->newMemberId()];
+
+        $ecotone->sendCommand(new EnrolMember($forgotten, 'Anna Nowak'));
+        $ecotone->sendCommand(new EnrolMember($remembered, 'Ben Kowalski'));
+        $ecotone->getGateway(DataSubjects::class)->forget($forgotten);
+        $ecotone->run('members', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new EnrolMember($forgotten, 'forgotten member'), new EnrolMember($remembered, 'Ben Kowalski')], $members->enrolled);
+    }
+
     public function test_the_stored_events_of_a_forgotten_data_subject_rebuild_the_aggregate_with_the_replacement(): void
     {
         $ecotone = $this->bootstrap($this->members(), inTheDatabase: true);

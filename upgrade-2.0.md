@@ -4899,7 +4899,8 @@ a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written t
   encrypts new ones with the subject's key.
 - **Where subject keys are kept.** Outside flow testing in the table `ecotone_data_subject_keys` (`ecotone/dbal`),
   each key wrapped with the default encryption key; a class marking `#[DataSubjectId]` without `ecotone/dbal` enabled
-  is refused at bootstrap. In `EcotoneLite::bootstrapFlowTesting()` the keys are kept in memory. Two processes
+  is refused at bootstrap. In `EcotoneLite::bootstrapFlowTesting()` the keys are kept in the
+  database the test was given a connection to, and in memory when it was given none. Two processes
   creating the key of one subject at the same moment: the loser throws `ConcurrencyException`, which the command bus
   and asynchronous endpoints retry in their database transaction; a sender without one is told to send again. Subject
   ids are compared case sensitively on every engine. With multi-tenancy the keys are kept, and forgotten, per tenant.

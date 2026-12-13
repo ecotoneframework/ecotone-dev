@@ -29,6 +29,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Enqueue\CachedConnectionFactory;
@@ -59,7 +60,7 @@ final class DbalDataProtectionModule extends NoExternalConfigurationModule
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
-        if (! $this->keepsSubjectKeys) {
+        if (! $this->keepsSubjectKeys || StorageKeptInMemory::resolvedFrom($extensionObjects)->subjectKeys) {
             return;
         }
         $connectionReference = self::connectionReferenceOf($extensionObjects);
@@ -76,7 +77,7 @@ final class DbalDataProtectionModule extends NoExternalConfigurationModule
 
     public function getModuleExtensions(ServiceConfiguration $serviceConfiguration, array $serviceExtensions): array
     {
-        return $this->keepsSubjectKeys
+        return $this->keepsSubjectKeys && ! StorageKeptInMemory::resolvedFrom($serviceExtensions)->subjectKeys
             ? [new DbalTableManagerReference(SubjectKeysTableManager::class, self::connectionReferenceOf($serviceExtensions)), new SubjectKeyStoreRegistration(DbalSubjectKeyStore::class)]
             : [];
     }

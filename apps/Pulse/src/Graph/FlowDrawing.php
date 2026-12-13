@@ -23,7 +23,7 @@ final class FlowDrawing
     private array $groups = [];
     /** @var list<DiagramNode> */
     private array $nodes = [];
-    /** @var list<array{id: string, group: string, kind: string, title: string, note: ?string, focused: bool, greyed: bool}> */
+    /** @var list<array{id: string, group: string, kind: string, title: string, note: ?string, focused: bool, greyed: bool, href: ?string, hint: ?string}> */
     private array $boxes = [];
     /** @var array<string, DiagramEdge> */
     private array $edges = [];
@@ -51,7 +51,7 @@ final class FlowDrawing
         $messageOf = array_flip(StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: $this->focus));
         $boxesByClass = StitchedFlowGraph::boxesOf(flow: $flow, focus: $this->focus, group: $group, layers: $this->layers);
         foreach ($boxesByClass as $class => $box) {
-            $this->boxes[] = ['id' => $box['id'], 'group' => $group, 'kind' => $box['kind'], 'title' => $box['title'], 'note' => $box['owner'] === null ? null : StitchedFlowGraph::channelsOf(flow: $flow, ownerId: $box['owner']), 'focused' => $this->focus?->isOnClass($flow->name, $class) === true, 'greyed' => $greyed];
+            $this->boxes[] = ['id' => $box['id'], 'group' => $group, 'kind' => $box['kind'], 'title' => $box['title'], 'note' => $box['owner'] === null ? null : StitchedFlowGraph::channelsOf(flow: $flow, ownerId: $box['owner']), 'focused' => $this->focus?->isOnClass($flow->name, $class) === true, 'greyed' => $greyed, 'href' => null, 'hint' => null];
             if ($box['owner'] !== null) {
                 $this->ownersInBoxes[$flow->name][$box['owner']] = true;
             }

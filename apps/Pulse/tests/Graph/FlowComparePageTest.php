@@ -6,6 +6,8 @@ namespace App\Tests\Graph;
 
 use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
@@ -168,6 +170,37 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         self::assertCount(1, $refund);
         self::assertSame('order.refund', $refund->filter('[data-diagram-label]')->text());
         self::assertSame('class@anonymous::refund', $refund->filter('[data-diagram-secondary]')->text());
+    }
+
+    public function test_an_aggregate_is_compared_as_a_box_of_its_handlers(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $this->orders([FlowVersionsConfiguration::createWithLocation($this->location)])->runConsoleCommand('ecotone:flow:store', ['label' => '1.0.0']);
+        $basket = new #[Aggregate] class () {
+            #[Identifier]
+            public string $basketId = '';
+
+            #[CommandHandler('basket.open', endpointId: 'basket.open.handler')]
+            public static function open(array $payload): static
+            {
+                return new static();
+            }
+
+            #[CommandHandler('basket.close', endpointId: 'basket.close.handler')]
+            public function close(array $payload): void
+            {
+            }
+        };
+        $orders = $this->orders([FlowVersionsConfiguration::createWithLocation($this->location)], $basket);
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        $crawler = $this->compared(client: $client, orders: $orders, url: '/flow/compare?service=orders');
+
+        self::assertCount(1, $crawler->filter('[data-diagram-box][data-kind="aggregate"]'));
+        $inBox = $crawler->filter('[data-diagram-box] [data-diagram-node][data-change="added"] [data-diagram-label]')->each(fn (Crawler $label): string => $label->text());
+        sort($inBox);
+        self::assertSame(['basket.close', 'basket.open'], $inBox);
     }
 
     public function test_asking_the_comparison_for_channels_with_anything_but_show_is_refused(): void

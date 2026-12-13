@@ -176,8 +176,8 @@ The graph draws handlers and what they expose, not the plumbing between them:
 * A command or a query and the handler that takes it are **one node**, the message name on top and the handler below.
   An event is a node of its own with an arrow to each of its handlers, and a command with no single handler here
   stays a node too.
-* An aggregate, saga or projection, and any class that holds several handlers, is a **box** around those handlers, each
-  named by its method. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
+* An aggregate, saga or projection, and any class that holds a handler, is a **box** around its handlers, each
+  named by its method; a class with one handler has a box like any other. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
   the box follows the whole class (`focus={service}:class:{class}`). A projection's box names the channel it runs on.
 * **Channels and the Distributed Bus are hidden**, so arrows go from handler to handler. A hop over an asynchronous
   channel is a thick arrow marked `async` that names its channel on hover and in the list of arrows; a handler merged

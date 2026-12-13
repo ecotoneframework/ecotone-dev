@@ -142,9 +142,7 @@ final class StitchedFlowGraph
         foreach ($handlers as $class => $members) {
             $ownerId = $members[0]->attributes['owner'] ?? null;
             $owner = is_string($ownerId) && $flow->graph->hasNode($ownerId) ? $flow->graph->node($ownerId) : null;
-            if ($owner !== null || count($members) > 1) {
-                $boxes[$class] = ['id' => sprintf('%sb%d', $group, count($boxes)), 'kind' => $owner === null ? 'class' : $owner->kind->value, 'title' => $owner === null ? ShortLabel::ofClass($class) : ShortLabel::of($owner->label), 'owner' => $owner?->id];
-            }
+            $boxes[$class] = ['id' => sprintf('%sb%d', $group, count($boxes)), 'kind' => $owner === null ? 'class' : $owner->kind->value, 'title' => $owner === null ? ShortLabel::ofClass($class) : ShortLabel::of($owner->label), 'owner' => $owner?->id];
         }
 
         return $boxes;

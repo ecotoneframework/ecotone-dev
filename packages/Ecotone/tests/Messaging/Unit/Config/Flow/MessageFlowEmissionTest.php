@@ -6,13 +6,16 @@ namespace Test\Ecotone\Messaging\Unit\Config\Flow;
 
 use DomainException;
 use Ecotone\Api\Attribute\Aggregate;
+use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\DecisionBoundary;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\EventTag;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\NamedEvent;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
+use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\EventBus;
@@ -20,6 +23,7 @@ use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\Flow\FlowEdgeKind;
 use Ecotone\Api\Messaging\Flow\FlowNodeKind;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Api\Modelling\WithEvents;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\RequiresPhp;
@@ -512,6 +516,77 @@ final class MessageFlowEmissionTest extends TestCase
 
         self::assertTrue($graph->hasNode('message:' . EmissionCommand::class));
         self::assertSame([], $graph->edgesOfKind(FlowEdgeKind::EMITS, to: 'message:' . EmissionCommand::class));
+    }
+
+    public function test_event_built_by_a_helper_is_shown_as_published_by_a_handler_named_like_the_bus_method(): void
+    {
+        $service = new class () {
+            #[CommandHandler('named.publish')]
+            public function publish(array $payload, EventBus $bus): void
+            {
+                $bus->publish($this->event());
+            }
+
+            private function event(): EmissionEvent
+            {
+                return new EmissionEvent();
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting([], [$service], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(FlowEdgeKind::EMITS, 'handler:' . $service::class . '::publish', 'message:' . EmissionEvent::class));
+    }
+
+    public function test_command_built_by_a_helper_is_shown_as_sent_by_a_handler_named_like_the_bus_method(): void
+    {
+        $service = new class () {
+            #[CommandHandler('named.send')]
+            public function send(array $payload, CommandBus $bus): void
+            {
+                $bus->send($this->command());
+            }
+
+            #[CommandHandler]
+            public function take(EmissionCommand $command): void
+            {
+            }
+
+            private function command(): EmissionCommand
+            {
+                return new EmissionCommand();
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting([], [$service], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(FlowEdgeKind::EMITS, 'handler:' . $service::class . '::send', 'message:' . EmissionCommand::class));
+    }
+
+    public function test_event_returned_with_metadata_by_an_event_sourced_aggregate_is_shown_as_emitted_without_its_wrapper(): void
+    {
+        $graph = EcotoneLite::bootstrapFlowTesting([EmissionSourcedOrder::class], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
+
+        self::assertCount(1, $graph->edgesOfKind(FlowEdgeKind::EMITS, 'handler:' . EmissionSourcedOrder::class . '::place', 'message:' . EmissionEvent::class));
+        self::assertFalse($graph->hasNode('message:' . Event::class));
+    }
+}
+
+#[EventSourcingAggregate]
+final class EmissionSourcedOrder
+{
+    use WithAggregateVersioning;
+
+    #[Identifier]
+    private string $id = 'order';
+
+    #[CommandHandler('sourced.place')]
+    public static function place(array $payload): array
+    {
+        return [Event::create(new EmissionEvent(), ['source' => 'test'])];
+    }
+
+    #[Apply]
+    public function applyEmission(EmissionEvent $event): void
+    {
     }
 }
 

@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Config\Flow;
 
 use BackedEnum;
+use Ecotone\Api\EventSourcing\Event;
 use Error;
 use PhpToken;
 use ReflectionClass;
@@ -129,7 +130,7 @@ final class HandlerSourceScanner
                 foreach (($call['insideAnotherArgument'] ?? false) ? [] : $helper->instantiations as $instantiation) {
                     if ($instantiation['enclosingCall'] === null) {
                         $instantiation['enclosingCall'] = $call['enclosingCall'];
-                        $instantiation['receiver'] = $call['receiver'];
+                        $instantiation['receiver'] = $call['enclosingCall'] === null ? $call['receiver'] : $call['enclosingReceiver'];
                     } else {
                         $instantiation['receiver'] = $this->boundReceiver($instantiation['receiver'], $bindings);
                     }
@@ -414,7 +415,7 @@ final class HandlerSourceScanner
                 }
             } elseif ($id === T_DOUBLE_COLON && isset($tokens[$index - 1], $tokens[$index + 1], $tokens[$index + 2]) && $this->isName($tokens[$index - 1]) && $tokens[$index + 1]->is(T_STRING) && $tokens[$index + 2]->text === '(') {
                 $resolved = $this->resolve($tokens[$index - 1], $className, $namespace, $imports);
-                if ($resolved !== null && $resolved !== $className && ! $insideAnotherArgument && ! is_a($resolved, Throwable::class, true)) {
+                if ($resolved !== null && $resolved !== $className && $resolved !== Event::class && ! $insideAnotherArgument && ! is_a($resolved, Throwable::class, true)) {
                     $instantiations[] = ['class' => $resolved, 'returned' => $returning, 'enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'receiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null];
                 }
             } elseif ($id === 40) {
@@ -424,10 +425,11 @@ final class HandlerSourceScanner
                     if ($argument?->is(T_VARIABLE) && isset($variables[$argument->text]) && in_array($call['method'], ['publish', 'recordThat', 'send'], true)) {
                         array_unshift($instantiations, ['class' => $variables[$argument->text], 'returned' => false, 'enclosingCall' => $call['method'], 'receiver' => $call['receiver']]);
                     }
-                    $calls[] = $call + ['enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'receiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null, 'insideAnotherArgument' => $insideAnotherArgument] + $this->argumentsAt($tokens, $index + 1, $unresolvable, $className, $namespace, $imports, $typedReceivers);
+                    $calls[] = $call + ['enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'enclosingReceiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null, 'insideAnotherArgument' => $insideAnotherArgument] + $this->argumentsAt($tokens, $index + 1, $unresolvable, $className, $namespace, $imports, $typedReceivers);
                 }
                 $enclosingCalls[] = $call;
-                $openings[] = $this->openingKindOf($tokens, $index, $call);
+                $wrapsAnEvent = ($tokens[$index - 2] ?? null)?->is(T_DOUBLE_COLON) && isset($tokens[$index - 3]) && $this->isName($tokens[$index - 3]) && $this->resolve($tokens[$index - 3], $className, $namespace, $imports) === Event::class;
+                $openings[] = $wrapsAnEvent ? self::OPENS_VALUE : $this->openingKindOf($tokens, $index, $call);
             } elseif ($id === 41) {
                 array_pop($enclosingCalls);
                 array_pop($openings);

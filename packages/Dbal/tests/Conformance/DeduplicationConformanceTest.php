@@ -178,7 +178,7 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
         $this->bootstrapFlowTesting(
             classesToResolve: [$handler::class],
             containerOrAvailableServices: [$handler, DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [DbalConfiguration::createWithDefaults()->withDeduplication(inMemory: true)],
+            extensionObjects: [DbalConfiguration::createWithDefaults()->withDeduplication()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
         );
     }
@@ -276,7 +276,7 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
             classesToResolve: [$handler::class],
             containerOrAvailableServices: [$handler, DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [
-                DbalConfiguration::createWithDefaults()->withDeduplication(inMemory: true),
+                DbalConfiguration::createWithDefaults()->withDeduplication(),
                 SimpleMessageChannelBuilder::createQueueChannel('deduplication.async'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
@@ -384,10 +384,8 @@ final class DeduplicationConformanceTest extends DbalMessagingTestCase
 
         return $this->bootstrapFlowTesting(
             classesToResolve: [$handlers::class],
-            containerOrAvailableServices: [$handlers, DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('deduplication.async'), DbalConfiguration::createWithDefaults()->withDeduplication(expirationTime:self::ONE_HOUR_IN_MILLISECONDS, inMemory:match($implementation) {
-                'in-memory' => true,'dbal' => false,
-            })],
+            containerOrAvailableServices: [$handlers, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
+            extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('deduplication.async'), DbalConfiguration::createWithDefaults()->withDeduplication(expirationTime: self::ONE_HOUR_IN_MILLISECONDS)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
         )->setupDatabaseTables();
     }

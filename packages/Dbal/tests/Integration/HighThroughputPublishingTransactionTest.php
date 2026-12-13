@@ -88,7 +88,6 @@ final class HighThroughputPublishingTransactionTest extends DbalMessagingTestCas
             [new NotificationService(), DbalConnectionFactory::class => $this->getORMConnectionFactory([__DIR__ . '/../Fixture/ORM/Person'])],
             extensionObjects: array_merge($extensionObjects, $channelBuilders, [DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true)->withTransactionOnAsynchronousEndpoints(true)->withDoctrineORMRepositories(true), ]),
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ],
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
     }

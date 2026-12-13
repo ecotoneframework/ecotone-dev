@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Dbal\Integration;
 
-use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\DocumentStore;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
@@ -68,10 +67,9 @@ final class InMemoryDocumentStoreTest extends DbalMessagingTestCase
     private function bootstrapDocumentStore(): DocumentStore
     {
         return ($this->bootstrapFlowTesting(
-            containerOrAvailableServices: [new PersonJsonConverter(), DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [new PersonJsonConverter()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
-            namespaces: ['Test\Ecotone\Dbal\Fixture\InMemoryDocumentStore', ],
             environment: 'prod',
         ))->getGateway(DocumentStore::class)
         ;

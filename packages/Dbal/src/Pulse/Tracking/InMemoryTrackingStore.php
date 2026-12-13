@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse\Tracking;
 
 use Closure;
-use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Messaging\Support\InvalidArgumentException;
-use Interop\Queue\ConnectionFactory;
 use Throwable;
 
 /**
@@ -35,10 +33,6 @@ final class InMemoryTrackingStore implements TrackingStore
     /** @var array<string, Tracking> */
     private array $trackings = [];
 
-    public function __construct(private ConnectionFactory $connectionFactory)
-    {
-    }
-
     public function record(Tracking $tracking): void
     {
         if (isset($this->trackings[$tracking->tracingId])) {
@@ -63,7 +57,7 @@ final class InMemoryTrackingStore implements TrackingStore
 
     public function activeTenant(): ?string
     {
-        return $this->connectionFactory instanceof MultiTenantConnectionFactory && $this->connectionFactory->hasActiveTenant() ? $this->connectionFactory->currentActiveTenant() : null;
+        return null;
     }
 
     public function withinTransaction(Closure $work): mixed

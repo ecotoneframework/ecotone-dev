@@ -33,7 +33,7 @@ final class PartitionDeadLetterClosureTest extends DbalMessagingTestCase
             containerOrAvailableServices: [$handler, DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('dbal_dead_letter'),
-                DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: true),
+                DbalConfiguration::createWithDefaults()->withDeadLetter(true),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

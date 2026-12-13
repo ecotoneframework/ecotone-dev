@@ -483,7 +483,6 @@ final class TicketIssuanceTest extends KernelTestCase
                 SymfonyConnectionReference::defaultManagerRegistry('default'),
             ],
             pathToRootCatalog: dirname(__DIR__, 2),
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withTimeAt(new DateTimeImmutable('2026-10-25 12:00:00')),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

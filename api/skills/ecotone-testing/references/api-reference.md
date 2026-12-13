@@ -15,8 +15,6 @@ public static function bootstrapFlowTesting(
     array                    $configurationVariables = [],
     ?string                  $pathToRootCatalog = null,
     bool                     $allowGatewaysToBeRegisteredInContainer = false,
-    bool                     $addInMemoryStateStoredRepository = true,
-    bool                     $addInMemoryEventSourcedRepository = true,
     ?TestConfiguration       $testConfiguration = null,
     ?DateTimeInterface       $initialTime = null,
     ?string                  $licenceKey = null,

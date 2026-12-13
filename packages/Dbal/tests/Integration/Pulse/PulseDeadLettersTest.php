@@ -1006,14 +1006,14 @@ final class PulseDeadLettersTest extends DbalMessagingTestCase
         $this->channels = $channels = [SimpleMessageChannelBuilder::createQueueChannel('order_channel'), SimpleMessageChannelBuilder::createQueueChannel('pulse_channel')];
         $this->orderService = $this->bootstrapFlowTesting(
             classesToResolve: [$this->handled::class],
-            containerOrAvailableServices: [$this->handled, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [$this->handled, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
             extensionObjects: [
                 ...$channels,
                 SimpleMessageChannelBuilder::createQueueChannel('order_async'),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel'),
                 ServiceConfiguration::createWithDefaults()->withServiceName('order_service'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
-                $dbalConfiguration ?? DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: $implementation === 'in-memory'),
+                $dbalConfiguration ?? DbalConfiguration::createWithDefaults()->withDeadLetter(true),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

@@ -8,7 +8,6 @@ use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
-use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Messaging\Consumer\ConsumerPositionTracker;
 use Ecotone\Messaging\Consumer\InMemory\InMemoryConsumerPositionTracker;
 use Ecotone\Test\LicenceTesting;
@@ -54,7 +53,6 @@ final class AmqpStreamPositionTrackingTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -90,7 +88,6 @@ final class AmqpStreamPositionTrackingTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 

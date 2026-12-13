@@ -23,7 +23,6 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
     private string $defaultEventStreamTableName = self::DEFAULT_EVENT_STREAM_TABLE_NAME;
     public readonly string $eventStoreReferenceName;
     private string $connectionReferenceName;
-    private bool $isInMemory = false;
     private int $gapTrackingMaxPositionsBehind = self::GAP_TRACKING_MAX_POSITIONS_BEHIND;
     private Duration $gapTrackingCutOffAfter;
 
@@ -49,14 +48,6 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
     public static function withDefaults(): static
     {
         return new self();
-    }
-
-    public static function createInMemory(): static
-    {
-        $eventSourcingConfiguration = new self();
-        $eventSourcingConfiguration->isInMemory = true;
-
-        return $eventSourcingConfiguration;
     }
 
     public function withLoadBatchSize(int $loadBatchSize): static
@@ -111,10 +102,5 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
     public function getConnectionReferenceName(): string
     {
         return $this->connectionReferenceName;
-    }
-
-    public function isInMemory(): bool
-    {
-        return $this->isInMemory;
     }
 }

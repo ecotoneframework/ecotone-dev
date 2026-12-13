@@ -20,6 +20,7 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Dbal\Configuration\FlowTestingDbalConnections;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\EventSourcing\AggregateStreamMapping;
 use Ecotone\EventSourcing\AggregateTypeMapping;
@@ -33,7 +34,6 @@ use Ecotone\EventSourcing\Dbal\Tag\DbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\EnterpriseDbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\OpenCoreDbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\TagSchemaVerifier;
-use Ecotone\EventSourcing\DeserializingEventStore;
 use Ecotone\EventSourcing\EventSerializer;
 use Ecotone\EventSourcing\EventSourcingRepositoryBuilder;
 use Ecotone\EventSourcing\EventStore\AppendStrategy\AppendStrategy;
@@ -44,12 +44,12 @@ use Ecotone\EventSourcing\EventStore\RecordedEventFormat;
 use Ecotone\EventSourcing\EventStore\Tag\InMemoryTagCollaborator;
 use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
-use Ecotone\EventSourcing\SerializedRecordedEventFormat;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTags;
 use Ecotone\EventSourcing\Tagging\Config\DynamicConsistencyBoundary;
 use Ecotone\EventSourcing\Tagging\EventTagRegistryBuilder;
 use Ecotone\EventSourcing\Tagging\TagResolver;
+use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
 use Ecotone\Lite\Test\Configuration\ResolvesExtensionObjectsForFlowTesting;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
@@ -165,16 +165,16 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $consoleInvocationPrefix = ConsoleInvocationResolver::resolveConsolePrefix(ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $dynamicConsistencyBoundary = DynamicConsistencyBoundary::resolveFrom($extensionObjects);
 
-        DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled($eventSourcingConfiguration, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
+        DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
         if ($dynamicConsistencyBoundary->isEnabled()) {
-            CrossConnectionAggregateBoundaryGuard::assertEveryStateStoredAggregateSavesOnTheEventStoreConnection($this->stateStoredCountedAggregateClasses, $eventSourcingConfiguration, $dbalConfiguration);
+            CrossConnectionAggregateBoundaryGuard::assertEveryStateStoredAggregateSavesOnTheEventStoreConnection(stateStoredAggregateClasses: $this->stateStoredCountedAggregateClasses, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects), eventSourcingConfiguration: $eventSourcingConfiguration, dbalConfiguration: $dbalConfiguration, storageKeptInMemory: StorageKeptInMemory::resolvedFrom($extensionObjects));
         }
 
         $messagingConfiguration->registerServiceDefinition(EventSourcingConfiguration::class, DefinitionHelper::buildDefinitionFromInstance($eventSourcingConfiguration));
 
         $streamTableRegistry = $this->buildStreamTableRegistry($eventSourcingConfiguration);
-        if (! $eventSourcingConfiguration->isInMemory()) {
+        if (! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $this->refuseProjectionsReadingUndeclaredStreams($streamTableRegistry, new MissingEventStreamTable($consoleInvocationPrefix));
         }
         $messagingConfiguration->registerServiceDefinition(StreamTableRegistry::class, $streamTableRegistry->getDefinition());
@@ -189,7 +189,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 self::eventStreamTableManagerReferenceName($connectionReferenceName, $eventSourcingConfiguration),
                 new Definition(EventStreamTableManager::class, [
                     $tableNames,
-                    ! $eventSourcingConfiguration->isInMemory(),
+                    ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
                     $consoleInvocationPrefix,
                     $connectionReferenceName,
                 ])
@@ -204,7 +204,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $messagingConfiguration->registerServiceDefinition(
             TagTableManager::class,
             new Definition(TagTableManager::class, [
-                $this->declaresEventTagsOrCountedAggregates && $dynamicConsistencyBoundary->isEnabled() && ! $eventSourcingConfiguration->isInMemory(),
+                $this->declaresEventTagsOrCountedAggregates && $dynamicConsistencyBoundary->isEnabled() && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
                 $consoleInvocationPrefix,
             ])
         );
@@ -212,7 +212,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $moduleReferenceSearchService->store(AggregateStreamMapping::class, $this->aggregateToStreamMapping);
         $moduleReferenceSearchService->store(AggregateTypeMapping::class, $this->aggregateTypeMapping);
 
-        $this->registerEventStoreInstance($messagingConfiguration, $eventSourcingConfiguration, $streamTableRegistry, $consoleInvocationPrefix, $interfaceToCallRegistry, $dynamicConsistencyBoundary, ExtensionObjectResolver::contains(InMemoryEventsKeptAsGiven::class, $extensionObjects));
+        $this->registerEventStoreInstance($messagingConfiguration, $eventSourcingConfiguration, $streamTableRegistry, $consoleInvocationPrefix, $interfaceToCallRegistry, $dynamicConsistencyBoundary, EventStoreKeptInMemory::isDecidedBy($extensionObjects));
         $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $this->registerEventStore($messagingConfiguration, $eventSourcingConfiguration);
         $this->registerEventStreamEmitter($messagingConfiguration, $eventSourcingConfiguration);
@@ -255,7 +255,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         ?string $consoleInvocationPrefix,
         InterfaceToCallRegistry $interfaceToCallRegistry,
         DynamicConsistencyBoundary $dynamicConsistencyBoundary,
-        bool $inMemoryEventsKeptAsGiven,
+        bool $eventStoreKeptInMemory,
     ): void {
         $messagingConfiguration->registerServiceDefinition(
             EventSerializer::class,
@@ -267,12 +267,10 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
         $dynamicConsistencyBoundary->registerServicesForInMemoryStore($messagingConfiguration);
 
-        if ($eventSourcingConfiguration->isInMemory()) {
+        if ($eventStoreKeptInMemory) {
             $messagingConfiguration->registerServiceDefinition(
                 RecordedEventFormat::class,
-                $inMemoryEventsKeptAsGiven
-                    ? new Definition(AsGivenRecordedEventFormat::class, [new Reference(ConversionService::REFERENCE_NAME)])
-                    : new Definition(SerializedRecordedEventFormat::class, [new Reference(EventSerializer::class)])
+                new Definition(AsGivenRecordedEventFormat::class, [new Reference(ConversionService::REFERENCE_NAME)])
             );
             $messagingConfiguration->registerServiceDefinition(
                 InMemoryEventStore::class,
@@ -280,12 +278,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             );
             $messagingConfiguration->registerServiceDefinition(
                 EventStoreReference::EVENT_STORE_INSTANCE,
-                $inMemoryEventsKeptAsGiven
-                    ? new Reference(InMemoryEventStore::class)
-                    : new Definition(DeserializingEventStore::class, [
-                        new Reference(InMemoryEventStore::class),
-                        new Reference(EventSerializer::class),
-                    ])
+                new Reference(InMemoryEventStore::class)
             );
             $messagingConfiguration->registerServiceDefinition(
                 GuardedTagBump::class,
@@ -430,10 +423,10 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         if ($eventSourcingConfiguration === null) {
             return $connections->has(DbalConnectionReference::DEFAULT)
                 ? [...$extensionObjects, EventSourcingConfiguration::createWithDefaults()]
-                : [...$extensionObjects, EventSourcingConfiguration::createInMemory(), new InMemoryEventsKeptAsGiven()];
+                : [...$extensionObjects, EventSourcingConfiguration::createWithDefaults(), new EventStoreKeptInMemory()];
         }
 
-        if (! $eventSourcingConfiguration->isInMemory() && ! $connections->has($eventSourcingConfiguration->getConnectionReferenceName())) {
+        if (! $connections->has($eventSourcingConfiguration->getConnectionReferenceName())) {
             throw ConfigurationException::create(
                 "The event store is configured on connection `{$eventSourcingConfiguration->getConnectionReferenceName()}` through EventSourcingConfiguration, but this flow test was given no such connection, so the events would have nowhere to be stored. "
                 . "Either pass the connection: EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: ['{$eventSourcingConfiguration->getConnectionReferenceName()}' => new DbalConnectionFactory(\$dsn)]), "

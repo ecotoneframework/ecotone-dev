@@ -284,7 +284,6 @@ final class StateStoredAggregateCounterDbalTest extends EventSourcingMessagingTe
             extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
             cacheDirectoryPath: sys_get_temp_dir().'/ecotone-test-'.uniqid(),
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),

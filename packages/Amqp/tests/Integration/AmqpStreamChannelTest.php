@@ -13,7 +13,6 @@ use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
-use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Test\ChannelTestSupport;
 use Ecotone\Test\LicenceTesting;
@@ -734,7 +733,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, messageGroupId:$messageGroupId = Uuid::v7()->toRfc4122(), )->withPrefetchCount(2)->withCommitInterval(2),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -778,7 +776,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withPrefetchCount(1)->withCommitInterval(2),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -819,7 +816,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withCommitInterval(3),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -881,7 +877,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withPrefetchCount(10)->withCommitInterval(100),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -923,7 +918,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withPrefetchCount(10)->withCommitInterval(100),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -998,7 +992,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
                 AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, )->withCommitInterval(1),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -1040,7 +1033,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
     public function test_streaming_channel_with_distributed_bus_using_service_map(): void
     {
         $queueName = 'distributed_events_' . Uuid::v7()->toRfc4122();
-        $sharedPositionTracker = new \Ecotone\Messaging\Consumer\InMemory\InMemoryConsumerPositionTracker();
 
         // Publisher service
         $publisher = new class () {
@@ -1094,7 +1086,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             [$publisher::class],
             [
                 $publisher,
-                \Ecotone\Messaging\Consumer\ConsumerPositionTracker::class => $sharedPositionTracker,
                 ...$this->getConnectionFactoryReferences(),
             ],
             extensionObjects: [
@@ -1112,7 +1103,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             [$consumer1::class],
             [
                 $consumer1,
-                \Ecotone\Messaging\Consumer\ConsumerPositionTracker::class => $sharedPositionTracker,
                 ...$this->getConnectionFactoryReferences(),
             ],
             extensionObjects: [
@@ -1129,7 +1119,6 @@ final class AmqpStreamChannelTest extends AmqpMessagingTestCase
             [$consumer2::class],
             [
                 $consumer2,
-                \Ecotone\Messaging\Consumer\ConsumerPositionTracker::class => $sharedPositionTracker,
                 ...$this->getConnectionFactoryReferences(),
             ],
             extensionObjects: [

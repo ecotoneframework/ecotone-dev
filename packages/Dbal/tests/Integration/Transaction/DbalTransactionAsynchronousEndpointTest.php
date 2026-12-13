@@ -57,7 +57,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
                 DbalBackedMessageChannelBuilder::create('async'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
@@ -108,7 +107,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
                 ConnectionBreakingConfiguration::createWithBreakBeforeCommit([false, false, false, true]),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
@@ -152,7 +150,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('dbal_dead_letter'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
@@ -175,7 +172,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('dbal_dead_letter'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
@@ -214,7 +210,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
 
@@ -268,7 +263,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
 
@@ -326,7 +320,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
 
@@ -402,7 +395,6 @@ final class DbalTransactionAsynchronousEndpointTest extends DbalMessagingTestCas
                 DbalBackedMessageChannelBuilder::create('async'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );

@@ -26,6 +26,8 @@ final class Order extends Model
 
     public $fillable = ['user_id', 'id', 'product_ids', 'total_price_amount', 'total_price_currency', 'is_cancelled'];
 
+    protected $casts = ['is_cancelled' => 'boolean'];
+
     protected function __construct()
     {
         parent::__construct();

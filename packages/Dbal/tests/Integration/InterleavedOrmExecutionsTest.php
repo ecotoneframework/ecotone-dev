@@ -90,7 +90,6 @@ final class InterleavedOrmExecutionsTest extends DbalMessagingTestCase
             extensionObjects: [DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true, [Person::class])],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
             namespaces: ['Test\Ecotone\Dbal\Fixture\ORM\Person'],

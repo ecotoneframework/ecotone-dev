@@ -15,6 +15,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Enqueue\CachedConnectionFactory;
@@ -72,7 +73,7 @@ final class DbalGatheringModule extends NoExternalConfigurationModule
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
-        if (! $this->usesGatheringStorage) {
+        if (! $this->usesGatheringStorage || StorageKeptInMemory::resolvedFrom($extensionObjects)->gathering) {
             return;
         }
         $connectionReference = self::connectionReferenceOf($extensionObjects);
@@ -97,7 +98,7 @@ final class DbalGatheringModule extends NoExternalConfigurationModule
 
     public function getModuleExtensions(ServiceConfiguration $serviceConfiguration, array $serviceExtensions): array
     {
-        return $this->usesGatheringStorage ? [new DbalTableManagerReference(GatheringTableManager::class, self::connectionReferenceOf($serviceExtensions)), new GatheredGroupStoreRegistration(DbalGatheredGroupStore::class)] : [];
+        return $this->usesGatheringStorage && ! StorageKeptInMemory::resolvedFrom($serviceExtensions)->gathering ? [new DbalTableManagerReference(GatheringTableManager::class, self::connectionReferenceOf($serviceExtensions)), new GatheredGroupStoreRegistration(DbalGatheredGroupStore::class)] : [];
     }
 
     private static function connectionReferenceOf(array $extensionObjects): string

@@ -6,6 +6,7 @@ namespace Ecotone\EventSourcing\Config;
 
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
 
 /**
@@ -40,7 +41,7 @@ final class EventStorePulseFeatures
             return [];
         }
 
-        $storage = $configuration->isInMemory() ? 'in memory' : 'database, connection ' . $configuration->getConnectionReferenceName();
+        $storage = EventStoreKeptInMemory::isDecidedBy($serviceExtensions) ? 'in memory' : 'database, connection ' . $configuration->getConnectionReferenceName();
         $snapshots = [];
         $snapshotHints = [];
         foreach ($configuration->getSnapshotsConfig() as $aggregateClass => $snapshot) {

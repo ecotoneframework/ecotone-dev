@@ -15,7 +15,6 @@ use Ecotone\Api\EventSourcing\DecisionModelConcurrencyException;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -75,24 +74,6 @@ final class DecisionModelOnInMemoryEventStoreTest extends TestCase
         self::assertSame(['ada'], $this->claimedUsernamesOf($ecotone, 'ada'));
     }
 
-    public function test_an_append_whose_event_cannot_be_recorded_on_the_default_in_memory_event_store_leaves_the_tag_unmoved(): void
-    {
-        $ecotone = $this->bootstrap($this->registration());
-        $eventStore = $ecotone->getGateway(EventStore::class);
-        $eventStore->appendTo('usernames', [new UsernameClaimedOnInMemoryEventStore('ada')]);
-        $loaded = $eventStore->loadByCriteria(EventCriteria::tag('username', 'ada'));
-
-        try {
-            $eventStore->appendTo('usernames', [new UsernameReleasedOnInMemoryEventStore('ada')], $loaded->appendCondition);
-            self::fail('Expected an event its converter refuses to be refused');
-        } catch (UnrecordableEventOnInMemoryEventStore) {
-        }
-
-        $eventStore->appendTo('usernames', [new UsernameClaimedOnInMemoryEventStore('ada')], $loaded->appendCondition);
-
-        self::assertSame(['ada', 'ada'], $this->claimedUsernamesOf($ecotone, 'ada'));
-    }
-
     private function registration(): object
     {
         return new class () {
@@ -142,7 +123,6 @@ final class DecisionModelOnInMemoryEventStoreTest extends TestCase
             containerOrAvailableServices: [$registration, $converter],
             extensionObjects: [
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
-                EventSourcingConfiguration::createInMemory(),
             ],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

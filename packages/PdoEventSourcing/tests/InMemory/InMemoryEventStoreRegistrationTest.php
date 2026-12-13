@@ -8,7 +8,6 @@ use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\EventSourcing\Event;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -40,7 +39,6 @@ class InMemoryEventStoreRegistrationTest extends TestCase
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             [TestEventForInMemoryMode::class],
             [$projection, new TestEventForInMemoryModeConverter()],
-            extensionObjects: [EventSourcingConfiguration::createInMemory()],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

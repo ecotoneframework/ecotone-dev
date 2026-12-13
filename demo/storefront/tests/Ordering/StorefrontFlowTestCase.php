@@ -173,7 +173,6 @@ abstract class StorefrontFlowTestCase extends TestCase
                 LaravelConnectionReference::create('payment_provider', PaymentAttempts::CONNECTION),
             ],
             pathToRootCatalog: dirname(__DIR__, 2),
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }

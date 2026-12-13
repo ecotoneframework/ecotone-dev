@@ -405,7 +405,6 @@ final class ConcertSalesProjectionsTest extends KernelTestCase
                 SymfonyConnectionReference::defaultManagerRegistry('default'),
             ],
             pathToRootCatalog: dirname(__DIR__, 2),
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withTimeAt(new DateTimeImmutable(self::NOW)),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

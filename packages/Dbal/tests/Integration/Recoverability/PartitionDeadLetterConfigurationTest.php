@@ -1149,10 +1149,13 @@ final class PartitionDeadLetterConfigurationTest extends DbalMessagingTestCase
     ): FlowTestSupport {
         return $this->bootstrapFlowTesting(
             classesToResolve: $classesToResolve,
-            containerOrAvailableServices: [...$services, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [
+                ...$services,
+                ...($dbalConfiguration !== null || array_filter($extensionObjects, fn (object $extensionObject): bool => $extensionObject instanceof DbalBackedMessageChannelBuilder) !== [] ? [DbalConnectionFactory::class => $this->getConnectionFactory()] : []),
+            ],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel($errorChannel),
-                $dbalConfiguration ?? DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: true),
+                $dbalConfiguration ?? DbalConfiguration::createWithDefaults()->withDeadLetter(true),
                 ...($instantRetries ? [] : [InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)]),
                 ...$extensionObjects,
             ],

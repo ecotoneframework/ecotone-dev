@@ -117,7 +117,6 @@ final class SingleTenantTest extends TestCase
             [Customer::class, EcotoneConfiguration::class],
             $this->kernel->getContainer(),
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::SYMFONY_PACKAGE, ],
-            addInMemoryStateStoredRepository: false,
         );
 
         $ecotoneLite->sendCommand(new RegisterCustomer(1, 'John Doe'));
@@ -139,7 +138,6 @@ final class SingleTenantTest extends TestCase
             [Customer::class, EcotoneConfiguration::class],
             $this->kernel->getContainer(),
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::SYMFONY_PACKAGE, ],
-            addInMemoryStateStoredRepository: false,
         );
 
         $ecotoneLite->publishEvent(new ExternalRegistrationHappened(1, 'John Doe'));

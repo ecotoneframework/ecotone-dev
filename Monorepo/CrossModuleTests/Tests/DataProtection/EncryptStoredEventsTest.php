@@ -7,19 +7,18 @@ namespace Monorepo\CrossModuleTests\Tests\DataProtection;
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\Key;
+use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
-use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\DataProtection\Encryption\Crypto;
-use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Test\LicenceTesting;
-use PHPUnit\Framework\TestCase;
 use Monorepo\CrossModuleTests\Fixture\DataProtection\PersistingSensitiveEvents\AggregateEvent;
 use Monorepo\CrossModuleTests\Fixture\DataProtection\PersistingSensitiveEvents\SomeAggregate;
 use Monorepo\CrossModuleTests\Fixture\DataProtection\PersistingSensitiveEvents\SomeCommand;
+use PHPUnit\Framework\TestCase;
 use Test\Ecotone\DataProtection\Fixture\TestClass;
 use Test\Ecotone\DataProtection\Fixture\TestEnum;
 
@@ -52,9 +51,8 @@ class EncryptStoredEventsTest extends TestCase
             containerOrAvailableServices: [
                 DbalConnectionFactory::class => $this->connectionFactory,
             ],
-            extensionObjects: array_merge([EventSourcingConfiguration::createWithDefaults(),DataProtectionConfiguration::create('primary',$encryptionKey),JMSConverterConfiguration::createWithDefaults()->withDefaultEnumSupport(true),],),
-            enabledModules: [ModulePackageList::DBAL_PACKAGE,ModulePackageList::EVENT_SOURCING_PACKAGE,ModulePackageList::DATA_PROTECTION_PACKAGE,ModulePackageList::JMS_CONVERTER_PACKAGE],
-            addInMemoryEventSourcedRepository: false,
+            extensionObjects: array_merge([EventSourcingConfiguration::createWithDefaults(), DataProtectionConfiguration::create('primary', $encryptionKey), JMSConverterConfiguration::createWithDefaults()->withDefaultEnumSupport(true), ], ),
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
             namespaces: ['Monorepo\CrossModuleTests\Fixture\DataProtection\PersistingSensitiveEvents'],
         );

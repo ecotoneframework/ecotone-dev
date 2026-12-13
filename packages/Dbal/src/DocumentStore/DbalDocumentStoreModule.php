@@ -9,6 +9,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Messaging\InMemoryDocumentStore;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DocumentStoreTableManager;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -48,7 +49,8 @@ final class DbalDocumentStoreModule implements AnnotationModule
         $dbalConfiguration = ExtensionObjectResolver::resolveUnique(DbalConfiguration::class, $extensionObjects, DbalConfiguration::createWithDefaults());
         $serviceConfiguration = ExtensionObjectResolver::resolveUnique(ServiceConfiguration::class, $extensionObjects, ServiceConfiguration::createWithDefaults());
 
-        $isDocumentStoreActive = $dbalConfiguration->enableDbalDocumentStore && ! $dbalConfiguration->inMemoryDocumentStore;
+        $isProvidedByApplication = ExtensionObjectResolver::contains(DocumentStoreProvidedByApplication::class, $extensionObjects);
+        $isDocumentStoreActive = $dbalConfiguration->enableDbalDocumentStore && ! $isProvidedByApplication && ! StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore;
         $consoleInvocationPrefix = ConsoleInvocationResolver::resolveConsolePrefix(ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
         $messagingConfiguration->registerServiceDefinition(
@@ -61,7 +63,7 @@ final class DbalDocumentStoreModule implements AnnotationModule
             ])
         );
 
-        if (! $dbalConfiguration->enableDbalDocumentStore) {
+        if (! $dbalConfiguration->enableDbalDocumentStore || $isProvidedByApplication) {
             return;
         }
 
@@ -162,27 +164,19 @@ final class DbalDocumentStoreModule implements AnnotationModule
                     )
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::dropCollection($referenceName), 'dropCollection', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::dropCollection($referenceName), 'dropCollection', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::addDocument($referenceName), 'addDocument', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
-                    HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
-                    HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
-                    PayloadBuilder::create(self::DOCUMENT_PARAMETER),
-                ])
-            )
-            ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::updateDocument($referenceName), 'updateDocument', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::addDocument($referenceName), 'addDocument', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                     HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
                     PayloadBuilder::create(self::DOCUMENT_PARAMETER),
-                    HeaderBuilder::create(self::EXPECTED_VERSION_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_EXPECTED_VERSION),
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::upsertDocument($referenceName), 'upsertDocument', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::updateDocument($referenceName), 'updateDocument', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                     HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
                     PayloadBuilder::create(self::DOCUMENT_PARAMETER),
@@ -190,36 +184,44 @@ final class DbalDocumentStoreModule implements AnnotationModule
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::deleteDocument($referenceName), 'deleteDocument', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::upsertDocument($referenceName), 'upsertDocument', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
+                    HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
+                    HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
+                    PayloadBuilder::create(self::DOCUMENT_PARAMETER),
+                    HeaderBuilder::create(self::EXPECTED_VERSION_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_EXPECTED_VERSION),
+                ])
+            )
+            ->registerMessageHandler(
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::deleteDocument($referenceName), 'deleteDocument', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                     HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::getDocument($referenceName), 'getDocument', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::getDocument($referenceName), 'getDocument', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                     HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::findDocument($referenceName), 'findDocument', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::findDocument($referenceName), 'findDocument', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                     HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::getDocumentVersion($referenceName), 'getDocumentVersion', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::getDocumentVersion($referenceName), 'getDocumentVersion', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                     HeaderBuilder::create(self::DOCUMENT_ID_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_DOCUMENT_ID),
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::countDocuments($referenceName), 'countDocuments', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::countDocuments($referenceName), 'countDocuments', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                 ])
             )
             ->registerMessageHandler(
-                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::getAllDocuments($referenceName), 'getAllDocuments', $dbalConfiguration->documentStoreConnectionReference, $dbalConfiguration->inMemoryDocumentStore, $inMemoryDocumentStore, [
+                new DbalDocumentStoreBuilder(DocumentStoreMessageChannel::getAllDocuments($referenceName), 'getAllDocuments', $dbalConfiguration->documentStoreConnectionReference, StorageKeptInMemory::resolvedFrom($extensionObjects)->documentStore, $inMemoryDocumentStore, [
                     HeaderBuilder::create(self::COLLECTION_NAME_PARAMETER, self::ECOTONE_DBAL_DOCUMENT_STORE_COLLECTION_NAME),
                 ])
             );

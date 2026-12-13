@@ -75,7 +75,6 @@ final class MultiTenantTest extends DbalMessagingTestCase
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryStateStoredRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
             namespaces: ['Test\Ecotone\Dbal\Fixture\DbalBusinessInterface', 'Test\Ecotone\Dbal\Fixture\ORM\Person', 'Test\Ecotone\Dbal\Fixture\DbalBusinessInterfaceCommandHandler', ],
         );

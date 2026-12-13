@@ -8,7 +8,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
-use Ecotone\Api\Dbal\Tracing\FlowTrackingConfiguration;
+use Ecotone\Dbal\DocumentStore\DocumentStoreProvidedByApplication;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -51,13 +51,14 @@ final class FlowTestingDbalConnections
 
 
         return [
-            ...array_filter($this->extensionObjects, fn (object $extensionObject) => ! $extensionObject instanceof DbalConfiguration && ! $extensionObject instanceof FlowTrackingConfiguration),
-            $this->inMemoryWhereTheConnectionIsMissing($dbalConfiguration),
-            ...$this->flowTrackingInMemoryWhereTheConnectionIsMissing($dbalConfiguration),
+            ...array_filter($this->extensionObjects, fn (object $extensionObject) => ! $extensionObject instanceof DbalConfiguration),
+            $this->withoutTransactionsWhereTheConnectionIsMissing($dbalConfiguration),
+            $this->storageKeptInMemory($dbalConfiguration),
+            ...($this->providedReferences->has($dbalConfiguration->dbalDocumentStoreReference) ? [new DocumentStoreProvidedByApplication()] : []),
         ];
     }
 
-    private function inMemoryWhereTheConnectionIsMissing(DbalConfiguration $dbalConfiguration): DbalConfiguration
+    private function withoutTransactionsWhereTheConnectionIsMissing(DbalConfiguration $dbalConfiguration): DbalConfiguration
     {
         foreach ($dbalConfiguration->defaultConnectionReferenceNames ?: [DbalConnectionReference::DEFAULT] as $connectionReferenceName) {
             if (! $this->has($connectionReferenceName)) {
@@ -71,50 +72,18 @@ final class FlowTestingDbalConnections
             }
         }
 
-        if (! $dbalConfiguration->deduplicationInMemory && ! $this->has($dbalConfiguration->getDeduplicationConnectionReference())) {
-            $dbalConfiguration = $dbalConfiguration->withDeduplication(
-                $dbalConfiguration->deduplicatedEnabled,
-                $dbalConfiguration->getDeduplicationConnectionReference(),
-                $dbalConfiguration->minimumTimeToRemoveMessageInMilliseconds,
-                $dbalConfiguration->deduplicationRemovalBatchSize,
-                inMemory: true,
-            );
-        }
-
-        if (! $dbalConfiguration->deadLetterInMemory && ! $this->has($dbalConfiguration->getDeadLetterConnectionReference())) {
-            $dbalConfiguration = $dbalConfiguration->withDeadLetter(
-                $dbalConfiguration->deadLetterEnabled,
-                $dbalConfiguration->getDeadLetterConnectionReference(),
-                inMemory: true,
-            );
-        }
-
-        if (! $dbalConfiguration->inMemoryDocumentStore && ! $this->has($dbalConfiguration->documentStoreConnectionReference)) {
-            $dbalConfiguration = $dbalConfiguration->withDocumentStore(
-                $dbalConfiguration->enableDbalDocumentStore,
-                inMemoryDocumentStore: true,
-                reference: $dbalConfiguration->dbalDocumentStoreReference,
-                enableDocumentStoreStateStoredRepository: $dbalConfiguration->enableDocumentStoreStateStoredRepository,
-                connectionReference: $dbalConfiguration->documentStoreConnectionReference,
-                documentStoreRelatedAggregates: $dbalConfiguration->documentStoreRelatedAggregates,
-            );
-        }
-
         return $dbalConfiguration;
     }
 
-    /**
-     * @return FlowTrackingConfiguration[]
-     */
-    private function flowTrackingInMemoryWhereTheConnectionIsMissing(DbalConfiguration $dbalConfiguration): array
+    private function storageKeptInMemory(DbalConfiguration $dbalConfiguration): StorageKeptInMemory
     {
-        $flowTracking = ExtensionObjectResolver::resolve(FlowTrackingConfiguration::class, $this->extensionObjects);
-        if ($flowTracking === []) {
-            return [];
-        }
-        $connectionReferenceName = $dbalConfiguration->defaultConnectionReferenceNames[0] ?? DbalConnectionReference::DEFAULT;
-
-        return array_map(fn (FlowTrackingConfiguration $configuration): FlowTrackingConfiguration => $this->has($connectionReferenceName) ? $configuration : $configuration->withInMemoryStorage(true), $flowTracking);
+        return new StorageKeptInMemory(
+            deduplication: ! $this->has($dbalConfiguration->getDeduplicationConnectionReference()),
+            deadLetter: ! $this->has($dbalConfiguration->getDeadLetterConnectionReference()),
+            documentStore: ! $this->has($dbalConfiguration->documentStoreConnectionReference),
+            flowTracking: ! $this->has($dbalConfiguration->defaultConnectionReferenceNames[0] ?? DbalConnectionReference::DEFAULT),
+            gathering: ! $this->has($dbalConfiguration->defaultConnectionReferenceNames[0] ?? DbalConnectionReference::DEFAULT),
+        );
     }
 
     private function refuseDbalChannelsWithoutTheirConnection(): void

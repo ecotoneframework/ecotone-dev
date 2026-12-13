@@ -12,7 +12,7 @@
     <h1 class="node-title" data-node-page="{{ node.nodeId }}" data-node-kind="{{ node.kind }}">{% include 'graph/_kind.html.twig' with {family: node.family, kind: node.kind, label: node.kindLabel} only %} <span class="mono">{{ node.label }}</span></h1>
     <p class="node-lead" data-node-sentence>{{ node.sentence }}</p>
 
-    {% include 'graph/_notices.html.twig' with {notices: notices} only %}
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: false} only %}
 
     <div class="actions node-actions" data-node-actions>
         <a class="btn" href="{{ path('flow_graph', {focus: node.service ~ ':' ~ node.nodeId}) }}" data-node-flow>Follow the whole flow on the flow graph</a>
@@ -79,4 +79,5 @@
             </ul>
         </section>
     </div>
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: true} only %}
 {% endblock %}

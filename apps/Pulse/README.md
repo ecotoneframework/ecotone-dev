@@ -258,7 +258,7 @@ catalogue, the Service Map, the version comparison, failed messages, traces and 
   **More filters**) keeps one button;
 * what is applied stays named in the bar, with a link that removes it;
 * a summary that says all is well, the explanation of the page and its glossary come after the view, and what Pulse
-  could not confirm comes last. A warning, an error or a critical verdict about the system stays above it.
+  could not confirm comes last. A snapshot that is only being refreshed is said below the view too. A warning, an error or a critical verdict about the system stays above it.
 
 The search page (`/search`) keeps its search field on top, because the search is what that page is for.
 

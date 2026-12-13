@@ -17,7 +17,7 @@
         {% endblock %}
     {% endembed %}
 
-    {% include 'graph/_notices.html.twig' with {notices: notices} only %}
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: false} only %}
 
     {% if report.connections %}
         <ul class="service-connections" data-service-connections>
@@ -106,4 +106,5 @@
             {% endblock %}
         {% endembed %}
     {% endif %}
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: true} only %}
 {% endblock %}

@@ -10,7 +10,6 @@
 </head>
 <body class="graph-alone" data-graph-alone-page>
 <main id="content">
-    {% include 'graph/_notices.html.twig' with {notices: notices} only %}
     {% if services is empty %}
         {% include '_empty.html.twig' with {cause: 'nothing-yet', hook: 'flow-no-services', sentence: 'No service has answered with its flow graph yet: the graph appears once a service running PulseConfiguration answers Pulse.', action: {label: 'See which services Pulse asks and how they answer', href: path('services')}} only %}
     {% else %}
@@ -24,6 +23,7 @@
             {% if focus %}<a class="btn btn-sm" href="{{ focus.clearUrl }}" data-focus-clear>Show everything</a>{% endif %}
             <a class="btn btn-sm" href="{{ withinPulseUrl }}" data-graph-in-pulse title="Opens the Flow graph page of Pulse, with the legend, the steps and Find">Open in Pulse</a>
         </p>
+        {% include 'graph/_notices.html.twig' with {notices: notices} only %}
     </header>
 </main>
 </body>

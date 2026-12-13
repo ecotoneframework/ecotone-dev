@@ -24,7 +24,7 @@
     {% endset %}
     {% if urgent %}{{ verdictOfThePage|raw }}{% endif %}
 
-    {% include 'graph/_notices.html.twig' with {notices: notices} only %}
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: false} only %}
 
 
     {% set scopeNote %}{% if scope.narrowed %}Showing {{ scope.selected }}{% if scope.neighbours %} and the services it talks to directly, greyed: {{ scope.neighbours|join(', ') }}{% else %}, which talks to no other service{% endif %}.{% endif %}{% endset %}
@@ -150,6 +150,7 @@
             {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'Nothing matches: no service here declares a command, event or query handler yet. Messages appear when a service registers handlers with #[CommandHandler], #[EventHandler] or #[QueryHandler].', action: {label: 'Open the flow graph', href: path('flow_graph')}} only %}
         {% endif %}
     {% endif %}
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: true} only %}
     {% if not urgent %}{{ verdictOfThePage|raw }}{% endif %}
     {% if summary.status.value != 'unknown' %}<p class="muted" data-catalogue-kinds-note>Counts are the rows of the lists: a message two services use is listed once in each, so they can add up to more than the message types.</p>{% endif %}
     {% if summary.services is not empty %}

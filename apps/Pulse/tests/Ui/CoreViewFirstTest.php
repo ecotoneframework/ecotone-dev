@@ -103,6 +103,39 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         }
     }
 
+    public function test_a_snapshot_being_refreshed_is_said_below_the_view_and_a_service_that_stopped_answering_above_it(): void
+    {
+        $client = $this->ordersAndBilling();
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/catalogue');
+
+        foreach (['/flow' => 'data-diagram-view', '/catalogue' => 'data-catalogue-service=', '/service-map' => 'data-view-bar'] as $address => $view) {
+            $html = (string) $client->request('GET', $address)->html();
+            self::assertStringContainsString('because the service is waiting', $html);
+            self::assertGreaterThan(strpos($html, $view), strpos($html, 'data-notice="stale"'));
+        }
+        $this->advanceTimeBy(20);
+
+        foreach (['/flow' => 'data-diagram-view', '/catalogue' => 'data-catalogue-service=', '/service-map' => 'data-view-bar'] as $address => $view) {
+            $html = (string) $client->request('GET', $address)->html();
+            self::assertStringContainsString('because the service is unreachable', $html);
+            self::assertLessThan(strpos($html, $view), strpos($html, 'data-notice="stale"'));
+        }
+    }
+
+    public function test_a_notice_never_pushes_the_graph_that_is_opened_alone(): void
+    {
+        $client = $this->ordersAndBilling();
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/flow/graph');
+        $this->advanceTimeBy(20);
+
+        $alone = $client->request('GET', '/flow/graph');
+
+        self::assertNotNull($alone->filter('main > *')->first()->attr('data-diagram'));
+        self::assertCount(2, $alone->filter('[data-graph-overlay] [data-notice="stale"]'));
+    }
+
     /**
      * @return list<string>
      */

@@ -607,3 +607,4 @@ button.link{background:none;border:0;padding:0;color:var(--accent);font:inherit;
 .view-bar .more-filters{flex-basis:auto}
 .view-bar .summary-state{font-size:.8rem}
 .view-bar.compare-form,.view-bar.trace-search{align-items:stretch}
+.graph-alone-bar .notice{flex-basis:100%;margin:0;padding:.2rem .6rem;font-size:.82rem}

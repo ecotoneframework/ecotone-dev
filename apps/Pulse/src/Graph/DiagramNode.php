@@ -82,6 +82,15 @@ final readonly class DiagramNode
         };
     }
 
+    public function tone(): ?string
+    {
+        return match ($this->kind) {
+            'distributedCommand' => 'command',
+            'distributedEvent' => 'event',
+            default => null,
+        };
+    }
+
     public static function kindLabelOf(string $kind): string
     {
         return ucfirst(strtolower(trim((string) preg_replace('/(?<!^)[A-Z]/', ' $0', $kind))));

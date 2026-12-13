@@ -50,6 +50,27 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         self::assertSame([['from billing', '/flow?service=billing']], $received['peers']);
     }
 
+    public function test_a_distributed_command_and_a_distributed_event_have_the_colour_of_their_message(): void
+    {
+        $page = $this->ordersAndBilling()->request('GET', '/flow');
+
+        self::assertStringContainsString('dn-distributed dn-command', (string) $page->filter('[data-diagram-node][data-kind="distributedCommand"]')->attr('class'));
+        self::assertStringContainsString('dn-distributed dn-event', (string) $page->filter('[data-diagram-node][data-kind="distributedEvent"]')->attr('class'));
+    }
+
+    public function test_a_distributed_message_keeps_the_colour_of_its_own(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingMessageToBilling(), 'billing' => $this->billingAnsweringPing()]);
+
+        $plain = (string) $client->request('GET', '/flow')->filter('[data-diagram-node][data-kind="distributedMessage"]')->attr('class');
+
+        self::assertStringContainsString('dn-distributed', $plain);
+        self::assertStringNotContainsString('dn-command', $plain);
+        self::assertStringNotContainsString('dn-event', $plain);
+    }
+
     public function test_a_message_sent_to_another_service_links_to_the_service_it_goes_to(): void
     {
         $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));

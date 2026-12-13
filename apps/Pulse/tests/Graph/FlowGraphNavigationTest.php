@@ -130,7 +130,7 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
                 'event' => 'Event says something happened; each of its handlers is a node of its own',
                 'command' => 'Command a command sent on to another service, or one that has no single handler here',
                 'internal' => 'Internal handler a handler of the application itself that listens on a named channel: no Command, Event or Query Bus reaches it',
-                'distributed' => 'Distributed command a command, event or message arriving from another service, with a link to that service',
+                'distributed' => 'Distributed command a command or event arriving from another service: a double border in the colour of the command or event, with a link to that service; a plain message has a colour of its own',
                 'box' => 'Aggregate a box around the handlers an aggregate, saga, projection or class holds; its title follows the whole class',
                 'channel' => 'Channel where an asynchronous message waits; channels and the Distributed Bus are drawn after "Show channels"',
             ],

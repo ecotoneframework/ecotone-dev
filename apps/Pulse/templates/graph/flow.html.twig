@@ -52,14 +52,6 @@
             {% endif %}
         </div>
     {% endif %}
-    {% if doubts %}
-        <details class="flow-doubts" data-flow-doubts data-disclosure="flow.doubts">
-            <summary>{{ doubts|length }} {{ doubts|length == 1 ? 'thing' : 'things' }} Pulse could not confirm from the source code · info</summary>
-            {% for finding in doubts %}
-                {% include '_problem.html.twig' with finding only %}
-            {% endfor %}
-        </details>
-    {% endif %}
 
     {% if services is not empty %}
         {% if trace %}<p class="flow-known" data-flow-known>{{ summary.graphSentence }}</p>{% endif %}
@@ -217,5 +209,13 @@
                 </ul>
             {% endblock %}
         {% endembed %}
+    {% endif %}
+    {% if doubts %}
+        <details class="flow-doubts" data-flow-doubts data-disclosure="flow.doubts">
+            <summary>{{ doubts|length }} {{ doubts|length == 1 ? 'thing' : 'things' }} Pulse could not confirm from the source code · info</summary>
+            {% for finding in doubts %}
+                {% include '_problem.html.twig' with finding only %}
+            {% endfor %}
+        </details>
     {% endif %}
 {% endblock %}

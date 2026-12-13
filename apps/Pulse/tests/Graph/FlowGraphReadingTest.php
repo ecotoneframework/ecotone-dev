@@ -176,6 +176,19 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('details details'));
     }
 
+    public function test_what_pulse_could_not_confirm_is_the_last_thing_on_the_page(): void
+    {
+        $names = ['s1', 's2', 's3', 's4'];
+        $this->configurePulseWithServices(...$names);
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, array_combine($names, array_map(fn (string $name) => $this->serviceHandlingCommandX($name), $names)));
+
+        $last = $client->request('GET', '/flow')->filter('main > *')->last();
+
+        self::assertSame('details', $last->nodeName());
+        self::assertNotNull($last->attr('data-flow-doubts'));
+    }
+
     private function ordersAndBilling(): KernelBrowser
     {
         $this->configurePulseWithServices('orders', 'billing');

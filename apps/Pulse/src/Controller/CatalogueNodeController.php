@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Graph\FlowFocus;
+use App\Graph\GraphLayers;
 use App\Graph\NodeSearch;
 use App\Graph\ServiceFlow;
 use App\Graph\ServiceFlows;
@@ -49,11 +50,16 @@ final class CatalogueNodeController extends AbstractController
         }
         $neighbourhood = FlowFocus::neighbourhood($flows, $service, $nodeId, self::NEIGHBOURHOOD_HOPS);
         $shown = array_values(array_intersect(array_map(static fn (ServiceFlow $candidate): string => $candidate->name, $flows), $neighbourhood->services()));
+        $layers = new GraphLayers(channels: StitchedFlowGraph::isPlumbing($flow->graph->node($nodeId)), queries: true);
         $links = array_map(fn (array $detail): array => [
             ...$detail,
-            'href' => isset($detail['node']) ? $this->generateUrl('catalogue_node', ['service' => $detail['service'], 'id' => $detail['node']]) : $this->generateUrl('service_hub', ['service' => $detail['service']]),
-            'title' => 'Open the page of ' . $detail['title'],
-        ], StitchedFlowGraph::nodeDetails($flows, $shown, focus: $neighbourhood));
+            'href' => match (true) {
+                isset($detail['node']) => $this->generateUrl('catalogue_node', ['service' => $detail['service'], 'id' => $detail['node']]),
+                isset($detail['class']) => $this->generateUrl('flow_graph', ['focus' => $detail['service'] . ':' . FlowFocus::CLASS_PREFIX . $detail['class']]),
+                default => $this->generateUrl('service_hub', ['service' => $detail['service']]),
+            },
+            'title' => isset($detail['class']) ? $detail['title'] : 'Open the page of ' . $detail['title'],
+        ], StitchedFlowGraph::nodeDetails(flows: $flows, shownServices: $shown, focus: $neighbourhood, layers: $layers));
         $depths = [];
         foreach ($snapshots as $snapshot) {
             if ($snapshot->service === $service) {
@@ -63,7 +69,7 @@ final class CatalogueNodeController extends AbstractController
 
         return $this->render('graph/node.html.twig', [
             'node' => CatalogueNode::of($flows, $flow, $flow->graph->node($nodeId), $snapshots, $depths),
-            'diagram' => StitchedFlowGraph::diagram($flows, $shown, focus: $neighbourhood)->linked($links),
+            'diagram' => StitchedFlowGraph::diagram(flows: $flows, shownServices: $shown, focus: $neighbourhood, layers: $layers)->linked($links),
             'hops' => self::NEIGHBOURHOOD_HOPS,
             'notices' => $serviceFlows->notices,
         ]);

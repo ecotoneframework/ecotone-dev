@@ -10,6 +10,10 @@ use Ecotone\Api\Messaging\Flow\FlowNodeKind;
 
 final readonly class FlowFocus
 {
+    public const CLASS_PREFIX = 'class:';
+
+    private const OWNERS = [FlowNodeKind::AGGREGATE, FlowNodeKind::SAGA, FlowNodeKind::PROJECTION];
+
     /**
      * @param array<string, array<string, true>> $members
      * @param list<array{service: string, node: FlowNode}> $upstream
@@ -17,8 +21,12 @@ final readonly class FlowFocus
      */
     private function __construct(
         public string $service,
-        public FlowNode $node,
+        public string $nodeId,
+        public string $label,
+        public ?FlowNode $node,
+        public ?string $class,
         private array $members,
+        public bool $onlyQueries,
         public array $upstream,
         public array $downstream,
     ) {
@@ -52,20 +60,69 @@ final readonly class FlowFocus
         if (! isset($byName[$service])) {
             throw UnknownFlowFocus::ofService($service . ':' . $nodeId, $service, array_keys($byName));
         }
-        if (! $byName[$service]->graph->hasNode($nodeId)) {
-            throw UnknownFlowFocus::ofNode($service . ':' . $nodeId, $service, $nodeId);
+        $graph = $byName[$service]->graph;
+        $class = str_starts_with($nodeId, self::CLASS_PREFIX) ? substr($nodeId, strlen(self::CLASS_PREFIX)) : null;
+        if ($class === null && ! $graph->hasNode($nodeId)) {
+            throw UnknownFlowFocus::ofNode(requested: $service . ':' . $nodeId, service: $service, nodeId: $nodeId);
         }
-        $node = $byName[$service]->graph->node($nodeId);
+        $node = $class === null ? $graph->node($nodeId) : null;
+        if ($node !== null && in_array($node->kind, self::OWNERS, true) && is_string($node->attributes['class'] ?? null)) {
+            $class = $node->attributes['class'];
+        }
+        $seeds = $class === null ? [$nodeId] : array_values(array_map(static fn (FlowNode $member): string => $member->id, array_filter($graph->nodes(), static fn (FlowNode $member): bool => ($member->attributes['class'] ?? null) === $class && ($member->kind->isHandler() || in_array($member->kind, self::OWNERS, true)))));
+        if ($seeds === []) {
+            throw UnknownFlowFocus::ofNode(requested: $service . ':' . $nodeId, service: $service, nodeId: $nodeId);
+        }
         $links = DistributedLinks::between($flows);
-        $isHub = in_array($node->kind, [FlowNodeKind::CHANNEL, FlowNodeKind::DISTRIBUTED_BUS], true);
-        $upstream = self::walk($byName, $links, $service, $nodeId, downstream: false, oneStep: $isHub, hops: $hops);
-        $downstream = self::walk($byName, $links, $service, $nodeId, downstream: true, oneStep: $isHub, hops: $hops);
-        $members = [$service => [$nodeId => true]];
-        foreach ([...$upstream, ...$downstream] as $step) {
-            $members[$step['service']][$step['node']->id] = true;
+        $members = [$service => array_fill_keys($seeds, true)];
+        $steps = [false => [], true => []];
+        foreach ($seeds as $seed) {
+            $isHub = in_array($graph->node($seed)->kind, [FlowNodeKind::CHANNEL, FlowNodeKind::DISTRIBUTED_BUS], true);
+            foreach ([false, true] as $down) {
+                foreach (self::walk(flows: $byName, links: $links, service: $service, nodeId: $seed, downstream: $down, oneStep: $isHub, hops: $hops) as $step) {
+                    if ($step['service'] === $service && in_array($step['node']->id, $seeds, true)) {
+                        continue;
+                    }
+                    $members[$step['service']][$step['node']->id] = true;
+                    $steps[$down][$step['service'] . '|' . $step['node']->id] ??= $step;
+                }
+            }
         }
+        $upstream = array_values($steps[false]);
+        $downstream = array_values($steps[true]);
+        $owner = $class === null ? null : array_find($graph->nodes(), static fn (FlowNode $member): bool => ($member->attributes['class'] ?? null) === $class && in_array($member->kind, self::OWNERS, true));
 
-        return new self($service, $node, $members, array_reverse($upstream), $downstream);
+        return new self(
+            service: $service,
+            nodeId: $nodeId,
+            label: $class === null ? $node->label : ($owner?->label ?? ShortLabel::ofClass($class)),
+            node: $class === null ? $node : $owner,
+            class: $class,
+            members: $members,
+            onlyQueries: self::areOnlyQueries(array_map($graph->node(...), $seeds)),
+            upstream: array_reverse($upstream),
+            downstream: $downstream,
+        );
+    }
+
+    /**
+     * @param list<FlowNode> $followed
+     */
+    private static function areOnlyQueries(array $followed): bool
+    {
+        $handled = array_filter($followed, static fn (FlowNode $node): bool => ! in_array($node->kind, self::OWNERS, true));
+
+        return $handled !== [] && array_all($handled, GraphLayers::isQuery(...));
+    }
+
+    public function isOn(string $service, ?string $nodeId): bool
+    {
+        return $this->class === null && $this->service === $service && $this->nodeId === $nodeId;
+    }
+
+    public function isOnClass(string $service, string $class): bool
+    {
+        return $this->service === $service && $this->class === $class;
     }
 
     public function includes(string $service, string $nodeId): bool

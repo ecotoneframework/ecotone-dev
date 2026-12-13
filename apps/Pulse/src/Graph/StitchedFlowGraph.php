@@ -14,23 +14,24 @@ final class StitchedFlowGraph
     /**
      * @param list<ServiceFlow> $flows
      * @param list<string> $shownServices
-     * @param list<string> $collapsed
-     * @return array<string, array{title: string, service: string, node?: string, collapsed?: true, current?: true}>
+     * @return array<string, array{title: string, service: string, node?: string, class?: string, current?: true}>
      */
-    public static function nodeDetails(array $flows, array $shownServices, ?FlowFocus $focus = null, array $collapsed = []): array
+    public static function nodeDetails(array $flows, array $shownServices, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers()): array
     {
         $details = [];
         foreach (self::shownOf($flows, $shownServices) as $serviceIndex => $flow) {
             $details[sprintf('s%d', $serviceIndex)] = ['title' => $flow->name, 'service' => $flow->name];
-            if (in_array($flow->name, $collapsed, true)) {
-                $details[sprintf('s%dc', $serviceIndex)] = ['title' => sprintf('%s: %d nodes, collapsed', $flow->name, self::countShown($flow, $focus)), 'service' => $flow->name, 'collapsed' => true];
-                continue;
+            $merged = self::mergedIntoHandlers(flow: $flow, focus: $focus);
+            $messageOf = array_flip($merged);
+            foreach (self::boxesOf(flow: $flow, focus: $focus, group: sprintf('s%d', $serviceIndex), layers: $layers) as $class => $box) {
+                $details[$box['id']] = ['title' => sprintf('Follow everything %s takes and causes', $box['title']), 'service' => $flow->name, 'class' => $class];
             }
             foreach ($flow->graph->nodes() as $nodeIndex => $node) {
-                if ($focus?->includes($flow->name, $node->id) === false) {
+                if ($focus?->includes($flow->name, $node->id) === false || isset($merged[$node->id])) {
                     continue;
                 }
-                $details[sprintf('s%dn%d', $serviceIndex, $nodeIndex)] = ['title' => $node->label, 'service' => $flow->name, 'node' => $node->id, ...($focus?->service === $flow->name && $focus->node->id === $node->id ? ['current' => true] : [])];
+                $current = $focus?->isOn($flow->name, $node->id) === true || $focus?->isOn($flow->name, $messageOf[$node->id] ?? null) === true;
+                $details[sprintf('s%dn%d', $serviceIndex, $nodeIndex)] = ['title' => $node->label, 'service' => $flow->name, 'node' => $node->id, ...($current ? ['current' => true] : [])];
             }
         }
 
@@ -90,115 +91,148 @@ final class StitchedFlowGraph
     /**
      * @param list<ServiceFlow> $flows
      * @param list<string> $shownServices
-     * @param list<string> $collapsed
      */
-    public static function diagram(array $flows, array $shownServices, ?TraceHighlight $highlight = null, ?ServiceScopeFilter $scope = null, ?FlowFocus $focus = null, array $collapsed = [], bool $foldChannels = false): Diagram
+    public static function diagram(array $flows, array $shownServices, ?TraceHighlight $highlight = null, ?ServiceScopeFilter $scope = null, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers()): Diagram
     {
         $shown = self::shownOf($flows, $shownServices);
-        $ids = [];
-        $asyncVia = [];
-        $groups = [];
-        $nodes = [];
+        $drawing = new FlowDrawing(highlight: $highlight, scope: $scope, focus: $focus, layers: $layers);
         foreach ($shown as $serviceIndex => $flow) {
-            $group = sprintf('s%d', $serviceIndex);
-            $groups[] = ['id' => $group, 'title' => $flow->name];
-            $greyed = $scope?->isGreyed($flow->name) === true;
-            if (in_array($flow->name, $collapsed, true)) {
-                $nodes[] = new DiagramNode(id: $group . 'c', group: $group, kind: 'service', label: ShortLabel::of($flow->name), note: sprintf('%d nodes, collapsed', self::countShown($flow, $focus)), state: $highlight?->stateOfService($flow->name), greyed: $greyed, focused: $focus?->service === $flow->name);
-                foreach ($flow->graph->nodes() as $node) {
-                    if ($focus?->includes($flow->name, $node->id) !== false) {
-                        $ids[$flow->name][$node->id] = $group . 'c';
-                    }
-                }
-                continue;
-            }
-            $folded = $foldChannels ? self::foldedChannels($flow, $focus) : [];
-            foreach ($folded as $channelId => $handlers) {
-                foreach ($handlers as $handlerId) {
-                    $asyncVia[$flow->name][$handlerId] = $flow->graph->node($channelId)->label;
-                }
-            }
-            foreach ($flow->graph->nodes() as $nodeIndex => $node) {
-                if ($focus?->includes($flow->name, $node->id) === false || isset($folded[$node->id])) {
-                    continue;
-                }
-                $id = sprintf('s%dn%d', $serviceIndex, $nodeIndex);
-                $ids[$flow->name][$node->id] = $id;
-                $state = $highlight?->stateOf($flow->name, $node->id);
-                $nodes[] = new DiagramNode(
-                    id: $id,
-                    group: $group,
-                    kind: $node->kind->value,
-                    label: ShortLabel::of($node->label),
-                    note: $state === null ? null : $highlight->durationLabelOf($flow->name, $node->id),
-                    state: $state,
-                    greyed: $greyed,
-                    focused: $focus?->service === $flow->name && $focus->node->id === $node->id,
-                    step: $state === null ? null : $highlight->stepOf($flow->name, $node->id),
-                );
-            }
-            foreach ($flow->graph->edgesOfKind(FlowEdgeKind::ASYNCHRONOUS) as $edge) {
-                if (isset($ids[$flow->name][$edge->to]) && ! isset($ids[$flow->name][$edge->from]) && $flow->graph->node($edge->from)->kind === FlowNodeKind::CHANNEL) {
-                    $asyncVia[$flow->name][$edge->to] = $flow->graph->node($edge->from)->label;
-                }
-            }
+            $drawing->drawService(serviceIndex: $serviceIndex, flow: $flow);
         }
-        $edges = [];
         foreach ($shown as $flow) {
-            foreach ($flow->graph->edges() as $edge) {
-                if (in_array($flow->name, $collapsed, true) || ! isset($ids[$flow->name][$edge->from], $ids[$flow->name][$edge->to])) {
-                    continue;
-                }
-                $channel = $edge->kind === FlowEdgeKind::ASYNCHRONOUS ? null : ($asyncVia[$flow->name][$edge->to] ?? null);
-                [$arrow, $label] = $channel === null ? self::arrow($edge, $flow->graph->node($edge->to)) : [DiagramEdge::THICK, 'async: ' . $channel];
-                $drawn = new DiagramEdge($ids[$flow->name][$edge->from], $ids[$flow->name][$edge->to], $arrow, $label);
-                $edges[$drawn->key()] = ($edges[$drawn->key()] ?? $drawn)->orHighlighted($highlight?->passes($flow->name, $edge->from, $edge->to) ?? false);
-            }
+            $drawing->drawArrowsWithin($flow);
+            $drawing->drawArrowsPastHiddenChannels($flow);
         }
-        foreach (DistributedLinks::between($flows) as $link) {
-            if (isset($ids[$link->fromService][$link->fromNodeId], $ids[$link->toService][$link->toNodeId])) {
-                $drawn = new DiagramEdge($ids[$link->fromService][$link->fromNodeId], $ids[$link->toService][$link->toNodeId], $link->kind === 'reply' ? DiagramEdge::DASHED : DiagramEdge::THICK, $link->label());
-                $edges[$drawn->key()] = ($edges[$drawn->key()] ?? $drawn)->orHighlighted($highlight?->traverses($link) ?? false);
+        $drawing->drawArrowsBetweenServices(DistributedLinks::between($flows));
+        foreach ($shown as $flow) {
+            $drawing->nameTheServicesMessagesAreSentTo($flow);
+        }
+
+        return $drawing->diagram();
+    }
+
+    public static function channelsOf(ServiceFlow $flow, string $ownerId): ?string
+    {
+        $channels = [];
+        foreach ([...$flow->graph->edgesFrom($ownerId), ...$flow->graph->edgesTo($ownerId)] as $edge) {
+            $other = $flow->graph->node($edge->from === $ownerId ? $edge->to : $edge->from);
+            if ($other->kind === FlowNodeKind::CHANNEL) {
+                $channels[$other->label] = true;
             }
         }
 
-        return new Diagram($groups, $nodes, array_values($edges));
+        return $channels === [] ? null : sprintf('on %s %s', count($channels) === 1 ? 'channel' : 'channels', implode(', ', array_keys($channels)));
     }
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, array{id: string, kind: string, title: string, owner: ?string}>
      */
-    private static function foldedChannels(ServiceFlow $flow, ?FlowFocus $focus): array
+    public static function boxesOf(ServiceFlow $flow, ?FlowFocus $focus, string $group, GraphLayers $layers): array
     {
-        $shown = fn (string $nodeId): bool => $focus?->includes($flow->name, $nodeId) !== false;
-        $folded = [];
-        foreach ($flow->graph->nodesOfKind(FlowNodeKind::CHANNEL) as $channel) {
-            $outgoing = $flow->graph->edgesFrom($channel->id);
-            if (! $shown($channel->id) || $outgoing === [] || $flow->graph->edgesTo($channel->id) !== []) {
-                continue;
+        $handlers = [];
+        foreach ($flow->graph->nodes() as $node) {
+            $class = $node->attributes['class'] ?? null;
+            if (is_string($class) && $node->kind->isHandler() && $focus?->includes($flow->name, $node->id) !== false && ! $layers->hides($flow, $node)) {
+                $handlers[$class][] = $node;
             }
-            $handlers = [];
-            foreach ($outgoing as $edge) {
-                $fedOtherwise = array_filter($flow->graph->edgesTo($edge->to), fn (FlowEdge $into) => $into->kind !== FlowEdgeKind::ASYNCHRONOUS && $shown($into->from));
-                if ($edge->kind === FlowEdgeKind::ASYNCHRONOUS && ! $shown($edge->to)) {
-                    continue;
-                }
-                if ($edge->kind !== FlowEdgeKind::ASYNCHRONOUS || $fedOtherwise === []) {
-                    continue 2;
-                }
-                $handlers[] = $edge->to;
-            }
-            if ($handlers !== []) {
-                $folded[$channel->id] = $handlers;
+        }
+        $boxes = [];
+        foreach ($handlers as $class => $members) {
+            $ownerId = $members[0]->attributes['owner'] ?? null;
+            $owner = is_string($ownerId) && $flow->graph->hasNode($ownerId) ? $flow->graph->node($ownerId) : null;
+            if ($owner !== null || count($members) > 1) {
+                $boxes[$class] = ['id' => sprintf('%sb%d', $group, count($boxes)), 'kind' => $owner === null ? 'class' : $owner->kind->value, 'title' => $owner === null ? ShortLabel::ofClass($class) : ShortLabel::of($owner->label), 'owner' => $owner?->id];
             }
         }
 
-        return $folded;
+        return $boxes;
     }
 
-    private static function countShown(ServiceFlow $flow, ?FlowFocus $focus): int
+    /**
+     * @param list<ServiceFlow> $flows
+     * @return array<string, array<string, ?string>>
+     */
+    public static function drawnAs(array $flows, GraphLayers $layers): array
     {
-        return count(array_filter($flow->graph->nodes(), fn (FlowNode $node) => $focus?->includes($flow->name, $node->id) !== false));
+        $drawnAs = [];
+        foreach ($flows as $flow) {
+            $drawnAs[$flow->name] = self::mergedIntoHandlers(flow: $flow, focus: null);
+            foreach ($flow->graph->nodes() as $node) {
+                if ($layers->hides($flow, $node)) {
+                    $drawnAs[$flow->name][$node->id] = null;
+                }
+            }
+            foreach ($drawnAs[$flow->name] as $nodeId => $drawn) {
+                if ($drawn !== null && array_key_exists($drawn, $drawnAs[$flow->name]) && $drawnAs[$flow->name][$drawn] === null) {
+                    $drawnAs[$flow->name][$nodeId] = null;
+                }
+            }
+        }
+
+        return $drawnAs;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function channelsHeardBy(ServiceFlow $flow, FlowNode $handler): array
+    {
+        $channels = [];
+        foreach ($flow->graph->edgesOfKind(FlowEdgeKind::INPUT, to: $handler->id) as $edge) {
+            $channel = $flow->graph->node($edge->from);
+            if ($channel->kind === FlowNodeKind::CHANNEL) {
+                $channels[] = $channel->label;
+            }
+        }
+
+        return $channels;
+    }
+
+    public static function isPlumbing(FlowNode $node): bool
+    {
+        return in_array($node->kind, [FlowNodeKind::CHANNEL, FlowNodeKind::DISTRIBUTED_BUS], true);
+    }
+
+    public static function distributedKindOf(ServiceFlow $flow, FlowNode $node): ?string
+    {
+        $kind = match ($node->kind) {
+            FlowNodeKind::COMMAND => 'distributedCommand',
+            FlowNodeKind::EVENT => 'distributedEvent',
+            FlowNodeKind::CHANNEL => 'distributedMessage',
+            default => null,
+        };
+        if ($kind === null) {
+            return null;
+        }
+        foreach ($flow->graph->edgesOfKind(FlowEdgeKind::DISTRIBUTES, to: $node->id) as $edge) {
+            if ($flow->graph->node($edge->from)->kind === FlowNodeKind::DISTRIBUTED_BUS) {
+                return $kind;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function mergedIntoHandlers(ServiceFlow $flow, ?FlowFocus $focus): array
+    {
+        $merged = [];
+        foreach ($flow->graph->nodesOfKind(FlowNodeKind::COMMAND, FlowNodeKind::QUERY) as $message) {
+            $routes = $flow->graph->edgesOfKind(FlowEdgeKind::ROUTED_TO, from: $message->id);
+            if (count($routes) !== 1 || $focus?->includes($flow->name, $routes[0]->to) === false) {
+                continue;
+            }
+            $handler = $flow->graph->node($routes[0]->to);
+            if (in_array($handler->kind, [FlowNodeKind::COMMAND_HANDLER, FlowNodeKind::QUERY_HANDLER], true)
+                && count($flow->graph->edgesOfKind(FlowEdgeKind::ROUTED_TO, to: $handler->id)) === 1
+                && $flow->graph->edgesOfKind(FlowEdgeKind::DISTRIBUTES, to: $message->id) === []) {
+                $merged[$message->id] = $handler->id;
+            }
+        }
+
+        return $merged;
     }
 
     /**

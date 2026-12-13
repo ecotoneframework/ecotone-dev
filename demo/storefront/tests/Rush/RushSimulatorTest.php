@@ -7,7 +7,7 @@ namespace Tests\Rush;
 use App\Concert\ConcertCatalogue;
 use App\Concert\ConcertProjector;
 use App\Ordering\MarkTicketsIssued;
-use App\Ordering\TicketingReplies;
+use App\Ordering\TicketingEvents;
 use App\Payment\Checkout;
 use App\Payment\PaymentAttempts;
 use App\Payment\PaymentProvider;
@@ -77,7 +77,7 @@ final class RushSimulatorTest extends StorefrontFlowTestCase
         };
         $this->rushMessages = $rushMessages::class;
 
-        return [RushSimulator::class, Rushes::class, ConcertProjector::class, ConcertCatalogue::class, TicketingReplies::class, Checkout::class, PaymentProvider::class, PaymentAttempts::class, $tickFailsOnce::class, $rushMessages::class];
+        return [RushSimulator::class, Rushes::class, ConcertProjector::class, ConcertCatalogue::class, TicketingEvents::class, Checkout::class, PaymentProvider::class, PaymentAttempts::class, $tickFailsOnce::class, $rushMessages::class];
     }
 
     public function test_a_rush_registers_its_buyers_and_starts_an_order_for_each_of_them(): void

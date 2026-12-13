@@ -8,6 +8,7 @@ use App\Tests\Support\Diagram;
 use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * @internal
@@ -34,36 +35,20 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
         self::assertNotEmpty(preg_grep('/^\d+ events?$/', $thick));
     }
 
-    public function test_an_overview_node_expands_that_service_and_keeps_every_other_service_one_box(): void
+    public function test_an_overview_node_opens_the_graph_of_that_service_alone(): void
     {
         $client = $this->fifteenServices();
 
         $crawler = $client->request('GET', '/flow');
 
-        $boxes = array_column(Diagram::fromPage($crawler)->nodes, 'href', 'name');
-        $others = array_values(array_diff(array_keys($boxes), ['orders']));
-        self::assertSame('/flow?' . http_build_query(['collapse' => $others]), $boxes['orders']);
-        self::assertStringContainsString('Click a service to expand it; the other services stay one box each', $crawler->filter('main')->text());
-        $expanded = $client->request('GET', $boxes['orders']);
-        $diagram = Diagram::fromPage($expanded);
-        self::assertCount(0, $expanded->filter('[data-flow-overview]'));
+        $services = array_column(Diagram::fromPage($crawler)->nodes, 'href', 'name');
+        self::assertSame('/flow?service=orders', $services['orders']);
+        self::assertStringContainsString('Click a service to open its graph.', $crawler->filter('main')->text());
+        $opened = $client->request('GET', $services['orders']);
+        $diagram = Diagram::fromPage($opened);
+        self::assertCount(0, $opened->filter('[data-flow-overview]'));
+        self::assertSame(['orders'], $diagram->services);
         self::assertGreaterThan(1, $diagram->nodesOf('orders'));
-        self::assertSame(array_fill_keys($others, 1), array_combine($others, array_map(static fn (string $service): int => $diagram->nodesOf($service), $others)));
-    }
-
-    public function test_a_service_box_beside_an_expanded_service_expands_it_too(): void
-    {
-        $client = $this->fifteenServices();
-        $boxes = array_column(Diagram::fromPage($client->request('GET', '/flow'))->nodes, 'href', 'name');
-        $others = array_values(array_diff(array_keys($boxes), ['orders']));
-        $expanded = Diagram::fromPage($client->request('GET', $boxes['orders']));
-
-        $href = array_values(array_filter($expanded->nodes, static fn (array $node): bool => ($node['service'] ?? null) === 'billing'))[0]['href'];
-        $both = Diagram::fromPage($client->request('GET', $href));
-
-        self::assertSame('/flow?' . http_build_query(['collapse' => array_values(array_diff($others, ['billing']))]), $href);
-        self::assertGreaterThan(1, $both->nodesOf('orders'));
-        self::assertGreaterThan(1, $both->nodesOf('billing'));
     }
 
     public function test_the_overview_can_be_asked_for_with_fewer_services_and_the_detail_with_more(): void
@@ -128,6 +113,39 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
         foreach (['passed', 'pending', 'failed', 'asynchronous', 'inferred', 'crossed'] as $entry) {
             self::assertCount(1, $crawler->filter('[data-graph-legend] [data-legend="' . $entry . '"]'));
         }
+    }
+
+    public function test_the_legend_and_the_reading_guide_name_what_the_graph_draws(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
+
+        $crawler = $client->request('GET', '/flow');
+
+        self::assertSame(
+            [
+                'handler' => 'Command handler a command with the handler that takes it: the message on top, the handler below; a query and its handler are drawn the same way after "Show queries"',
+                'event' => 'Event says something happened; each of its handlers is a node of its own',
+                'command' => 'Command a command sent on to another service, or one that has no single handler here',
+                'internal' => 'Internal handler a handler of the application itself that listens on a named channel: no Command, Event or Query Bus reaches it',
+                'distributed' => 'Distributed command a command, event or message arriving from another service, with a link to that service',
+                'box' => 'Aggregate a box around the handlers an aggregate, saga, projection or class holds; its title follows the whole class',
+                'channel' => 'Channel where an asynchronous message waits; channels and the Distributed Bus are drawn after "Show channels"',
+            ],
+            array_combine(
+                $crawler->filter('[data-graph-legend] [data-legend-node]')->each(fn (Crawler $item) => (string) $item->attr('data-legend-node')),
+                $crawler->filter('[data-graph-legend] [data-legend-node]')->each(fn (Crawler $item) => trim((string) preg_replace('/\s+/', ' ', $item->text()))),
+            ),
+        );
+        self::assertStringContainsString('7 kinds of node, 4 kinds of arrow, 4 trace marks', $crawler->filter('[data-graph-legend]')->text());
+        $reading = trim((string) preg_replace('/\s+/', ' ', $crawler->filter('details[data-flow-reading]')->text()));
+        self::assertStringContainsString('is drawn in one node with the handler that takes it', $reading);
+        self::assertStringContainsString('A thick arrow marked async runs over an asynchronous channel, named when you hover it', $reading);
+        self::assertStringContainsString('are not drawn until you press "Show channels"', $reading);
+        $thickArrow = trim((string) preg_replace('/\s+/', ' ', $crawler->filter('[data-graph-legend] [data-legend="asynchronous"]')->text()));
+        self::assertStringContainsString('"Show channels" on the flow graph draws the channel as a node', $thickArrow);
+        self::assertStringNotContainsString('Fold asynchronous channels', $thickArrow);
     }
 
     private function fifteenServices(): KernelBrowser

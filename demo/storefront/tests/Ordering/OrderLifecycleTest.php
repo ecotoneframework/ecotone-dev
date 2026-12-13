@@ -169,7 +169,7 @@ final class OrderLifecycleTest extends TestCase
         );
     }
 
-    public function test_a_held_reply_repeated_for_a_held_seat_keeps_one_hold_with_its_first_expiry(): void
+    public function test_a_held_event_repeated_for_a_held_seat_keeps_one_hold_with_its_first_expiry(): void
     {
         $orderId = $this->startOrder();
         $this->commandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-1', holdId: 'hold-1'));
@@ -195,7 +195,7 @@ final class OrderLifecycleTest extends TestCase
         $orderId = $this->startOrder();
 
         $this->expectException(DomainException::class);
-        $this->expectExceptionMessage(sprintf('MarkSeatHeld for seat %s/A-1 of order %s carries expiresAt "soon", which is not an ISO-8601 date, so the storefront cannot count down the hold. Ticketing sends expiresAt as ISO-8601, like "2026-10-25T12:02:00+00:00": correct the tickets.hold.result reply and replay it from the dbal_dead_letter.', self::CONCERT_ID, $orderId));
+        $this->expectExceptionMessage(sprintf('MarkSeatHeld for seat %s/A-1 of order %s carries expiresAt "soon", which is not an ISO-8601 date, so the storefront cannot count down the hold. Ticketing sends expiresAt as ISO-8601, like "2026-10-25T12:02:00+00:00": correct the tickets.held event and replay it from the dbal_dead_letter.', self::CONCERT_ID, $orderId));
         $this->commandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-1', holdId: 'hold-1'));
 
         $this->commandBus()->send(new MarkSeatHeld(orderId: $orderId, seatId: self::CONCERT_ID . '/A-1', holdId: 'hold-1', expiresAt: 'soon'));

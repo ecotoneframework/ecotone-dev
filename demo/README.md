@@ -27,7 +27,7 @@ services hear each other:
 docker compose -f demo/docker-compose.yml exec storefront php artisan demo:ping
 ```
 
-It prints `Reply arrived: pong from ticketing to storefront` once ticketing's reply reaches the storefront. Stop the demo
+It prints `Reply arrived: pong from ticketing to storefront` once ticketing's `demo.ponged` event reaches the storefront. Stop the demo
 with `docker compose -f demo/docker-compose.yml down`, and add `-v` to drop the Postgres and RabbitMQ volumes as well.
 
 After pulling a change to the messages the two services exchange or store, or to how ticketing indexes them, start
@@ -46,7 +46,7 @@ docker compose -f demo/docker-compose.yml up -d --build --wait
 Ticketing's development cache keeps each event's serialization metadata and does not notice when an event gains a
 field. The `ticketing` container deletes that metadata on each start, and the `rm` clears the rest of the cache, which
 would otherwise fail a fresh database with "Typed property ... must not be accessed before initialization". A
-`tickets.*` reply queued for the storefront before the change fails there with "Undefined array key" until the
+`tickets.*` event queued for the storefront before the change fails there with "Undefined array key" until the
 volumes are dropped.
 
 ## Run it on OpenSwoole
@@ -198,8 +198,8 @@ The status line under the panel counts the buyers as they hold, pay, get their t
   Distributed Bus.
 - **Pulse → Services → ticketing → Projections** shows the seat map and the sales ledger with their positions, and
   **Rebuild** and **Backfill** for each.
-- **Pulse → Flow** draws the graph of the messages each service handles and sends, with the commands, events and
-  replies crossing the Distributed Bus between the storefront and ticketing. A message no watched service is seen
+- **Pulse → Flow** draws the graph of the messages each service handles and sends, with the commands and events
+  crossing the Distributed Bus between the storefront and ticketing. A message no watched service is seen
   sending, such as the `demo.ping` the storefront sends from a console command, is listed as a finding that says why
   its arrow is missing.
 - **Pulse → Flow → Compare versions of storefront** draws the flow version each service stored in its
@@ -215,7 +215,7 @@ The status line under the panel counts the buyers as they hold, pay, get their t
   Models` span per attempt. A payment's trace (`process Checkout::pay` in `storefront`) runs on into ticketing's
   confirm and the issuance orchestrator: `TicketIssuance::allocateNumbers` and `grantVipLoungePasses`, then a
   `receive ticketing_async` hop into `renderTickets` and `registerEntryCodes`, another into `announceIssuedTickets`, and back to the
-  storefront's `TicketingReplies::whenTicketsIssued` and `Order::markTicketsIssued`. A whole rush is one trace, from `RushSimulator::start` through every tick.
+  storefront's `TicketingEvents::whenTicketsIssued` and `Order::markTicketsIssued`. A whole rush is one trace, from `RushSimulator::start` through every tick.
 
 ## Contend for one seat
 
@@ -290,7 +290,7 @@ The storefront talks to no real payment provider or mail server. The checkout as
 | Eloquent aggregates | Customers and orders as Eloquent models; an order is saved under optimistic locking on its `#[Version]`, so two writers that loaded it cannot overwrite each other: the one that saves second is retried against the order as the first left it, on the command bus (two clicks at once) as on the asynchronous endpoints | `storefront/app/Customer/Customer.php`, `storefront/app/Ordering/Order.php`, `OrderRepository.php` |
 | Dynamic Consistency Boundary | Holds, releases, expiries and sales decided on the `SeatAvailability` and `CustomerConcertSeats` decision models, scoped by the `seat` and `customerConcert` tags of their events; a confirm adds the `seat` tags of its seats through a `#[DecisionBoundary]` | `ticketing/src/Sales/SeatSales.php`, `SeatAvailability.php`, `CustomerConcertSeats.php`, `SeatHeld.php` |
 | Outbox | Ticketing's announcements go out from `ticketing_async`, a Doctrine Messenger transport committed with the change; the storefront's requests to ticketing, charges and emails go out from `storefront_async`, a database queue committed with the order | `ticketing/src/Catalogue/ConcertAnnouncements.php`, `storefront/app/Ordering/TicketingRequests.php` |
-| Distributed Bus with replies | `tickets.hold` and `tickets.confirm` sent to ticketing and answered with `tickets.hold.result` and `tickets.confirm.result`; events such as `tickets.issued` published to the storefront | `ticketing/src/Sales/SeatSalesOverDistributedBus.php`, `storefront/app/Ordering/TicketingRequests.php`, `TicketingReplies.php` |
+| Distributed Bus with commands and events | `tickets.hold`, `tickets.confirm` and `tickets.release` sent to ticketing as distributed commands; ticketing publishes the outcome as a distributed event (`tickets.held` or `tickets.hold_refused`, `tickets.confirmed` or `tickets.confirmation_refused`), next to events such as `tickets.issued` | `ticketing/src/Sales/SeatSalesOverDistributedBus.php`, `storefront/app/Ordering/TicketingRequests.php`, `TicketingEvents.php` |
 | Delayed messages | A hold expires through a message delayed until its expiry, which frees only the hold it was scheduled for | `ticketing/src/Sales/HoldExpiry.php` |
 | Projections | The seat map and the sales ledger of each concert, on `ticketing_async`, rebuilt in batches with the sales ledger's batch reports on `ticketing_batch_completions` | `ticketing/src/Sales/ConcertSeatMap.php`, `ConcertSalesLedger.php` |
 | Orchestrator | Ticket issuance as a routing slip built from the order, with an asynchronous hop before the render | `ticketing/src/Issuance/TicketIssuance.php` |
@@ -332,12 +332,14 @@ through a `#[DecisionBoundary]` over the `seat` tag of every seat it sells, on t
 hold of a seat whose hold just expired, appended while the confirm decides, makes the confirm's append conflict, so a
 seat is sold once: the storefront's `tickets.confirm` is refused at once with "someone was faster", and the storefront
 fails the order and refunds it (a command-bus send would retry and refuse naming the order that holds the seat). A
-confirm repeated for an order already sold with the same payment reference replies `sold` again and sells nothing
+confirm repeated for an order already sold with the same payment reference publishes `tickets.confirmed` again and sells nothing
 twice, also when the two copies are handled at once by two consumers, with one window left: a copy that commits
 between the other copy's fresh read of the seat and its append is still refused over the Distributed Bus, because a
 send nested in the consumer's transaction is not retried, and the storefront then fails and refunds that order. The storefront drives it
-with `tickets.hold`, `tickets.release` and `tickets.confirm` over the Distributed Bus, and gets `tickets.hold.result`
-and `tickets.confirm.result` replies; a held reply for a hold id the order no longer awaits releases that hold, and a
+with the distributed commands `tickets.hold`, `tickets.release` and `tickets.confirm`, and ticketing publishes what
+happened as distributed events: `tickets.held` or `tickets.hold_refused` for a hold, `tickets.confirmed` or
+`tickets.confirmation_refused` for a confirm, nothing for a release. A `tickets.held` for a hold id the order no longer
+awaits releases that hold, and a
 `tickets.hold_expired` drops a seat only when it names the order's current hold. Each concert has a seat map at
 `/concerts/{concertId}/seats` on the ticketing URL, linked from its admin page next to its sales ledger; both are
 projections on `ticketing_async`. `demo:seed` sells all but the last three seats of Neon Harbour, and selling those
@@ -345,12 +347,13 @@ marks it sold out (`concert.sold_out`); `demo:seed --catalogueOnly` seeds the ve
 The seed confirms its orders with `ConfirmSeedOrder`, which records their `SeatSold` events without `SeatsSoldToOrder`:
 those orders exist only in ticketing, so they get no tickets and the storefront is never told about them.
 
-Both replies carry an `outcome` (`held` or `refused` for `tickets.hold.result`, `sold` or `refused` for
-`tickets.confirm.result`), a `reason`, the text the storefront shows, and a `reasonCode`, which names the refusal so
-that nothing has to parse that text: `unknown_concert`, `unknown_seat`, `concert_not_on_sale`, `concert_changed`,
+Each event carries the fields of the command it answers, and the `concertId` and `orderId` as message headers;
+`tickets.held` adds `expiresAt`. The two refusals carry a `reason`, the text the storefront shows, and a `reasonCode`,
+which names the refusal so that nothing has to parse that text: `unknown_concert`, `unknown_seat`, `concert_not_on_sale`, `concert_changed`,
 `lost_the_race`, `seat_held`, `seat_sold`, `seat_not_held`, `hold_expired`, `seat_limit_reached`, `no_seats` or
-`sold_with_another_payment` (`ReasonCode` in ticketing). Both are `null` when nothing was refused. The storefront tells
-a contention's refusals apart by `reasonCode`, and refuses a refused `tickets.hold.result` that comes without one.
+`sold_with_another_payment` (`ReasonCode` in ticketing). The storefront tells
+a contention's refusals apart by `reasonCode`, and refuses a `tickets.hold_refused` that comes without one. `demo:ping`
+works the same way: the command `demo.ping` is answered with the event `demo.ponged`.
 
 ### Partitioned seat map and sales ledger
 

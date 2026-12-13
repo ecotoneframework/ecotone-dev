@@ -62,7 +62,7 @@ final class ContentionSimulatorTest extends StorefrontFlowTestCase
         $this->ticketingService->refusalReason = 'Seat A-3 is held by another order';
 
         $this->contend(buyers: 5);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         $buyers = $this->contentionState()['buyers'];
         self::assertSame(['refused', 'refused', 'refused', 'refused', 'held'], array_column($buyers, 'state'));
@@ -86,7 +86,7 @@ final class ContentionSimulatorTest extends StorefrontFlowTestCase
         $this->ticketingService->refusalReason = 'Seat A-3 is held by another order';
 
         $this->contend(buyers: 3);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         $buyers = $this->contentionState()['buyers'];
         self::assertSame(['refused', 'refused', 'refused'], array_column($buyers, 'state'));
@@ -144,7 +144,7 @@ final class ContentionSimulatorTest extends StorefrontFlowTestCase
         $this->ticketingService->holdsToRefuse = 4;
 
         $this->contend(buyers: 5);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         self::assertSame(['headline' => 'Contending buyer 5 holds seat A-3; ticketing refused every other buyer', 'reason' => null], $this->contentionState()['outcome']);
     }
@@ -154,7 +154,7 @@ final class ContentionSimulatorTest extends StorefrontFlowTestCase
         $this->concertOnSale();
         $this->ticketingService->holdsToRefuse = 1;
         $this->contend(buyers: 2);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $winner = $this->contentionState()['buyers'][1];
 
         $this->ticketing->getGateway(DistributedBus::class)->convertAndPublishEvent('tickets.hold_expired', ['orderId' => $winner['orderId'], 'concertId' => self::CONCERT_ID, 'seatId' => self::SEAT_ID, 'customerId' => $winner['customerId'], 'holdId' => $winner['holdId']], metadata: ['concertId' => self::CONCERT_ID]);
@@ -170,7 +170,7 @@ final class ContentionSimulatorTest extends StorefrontFlowTestCase
         $this->ticketingService->holdsToRefuse = 1;
         $this->ticketingService->refusalReason = 'Seat A-3 is held by another order';
         $this->contend(buyers: 2);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $refused = $this->contentionState()['buyers'][0];
 
         $this->storefront->getCommandBus()->send(new RecordSeatRefusal(orderId: $refused['orderId'], seatId: self::SEAT_ID, holdId: $refused['holdId'], reason: 'Seat A-3 is held by yet another order', reasonCode: 'seat_held'));
@@ -193,7 +193,7 @@ final class ContentionSimulatorTest extends StorefrontFlowTestCase
         $this->ticketingService->refusalReasonCode = $reasonCode;
 
         $this->contend(buyers: 3);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         self::assertSame(['refused', 'refused', 'refused'], array_column($this->contentionState()['buyers'], 'state'));
         self::assertSame(['headline' => $headline, 'reason' => $reason], $this->contentionState()['outcome']);
@@ -227,7 +227,7 @@ final class ContentionSimulatorTest extends StorefrontFlowTestCase
         $this->ticketingService->refusalReasonCode = $reasonCode;
 
         $this->contend(buyers: 2);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         $buyers = $this->contentionState()['buyers'];
         self::assertSame(['refused', 'held'], array_column($buyers, 'state'));

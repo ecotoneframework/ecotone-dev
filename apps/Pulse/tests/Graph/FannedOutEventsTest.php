@@ -24,7 +24,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
         $diagram = $this->diagramWithFanOut('/flow?services[]=orders&services[]=billing&services[]=shipping&services[]=audit');
 
         foreach (['billing', 'shipping', 'audit'] as $subscriber) {
-            self::assertTrue($diagram->hasEdge('orders', 'order.placed', 'distributed event', $subscriber, 'order.placed'));
+            self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: 'order.placed', label: 'distributed event', toService: $subscriber, toLabel: 'order.placed'));
         }
     }
 
@@ -50,7 +50,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($crawler);
         self::assertSame(['orders', 'shipping'], array_column($diagram->nodes, 'name'));
-        self::assertSame([['from' => 't0', 'to' => 't1', 'arrow' => Diagram::DASHED, 'label' => 'events matching order.*', 'highlighted' => false]], $diagram->edges);
+        self::assertSame([['from' => 't0', 'to' => 't1', 'arrow' => Diagram::DASHED, 'label' => 'events matching order.*', 'via' => null, 'highlighted' => false]], $diagram->edges);
     }
 
     public function test_an_event_mapping_excluding_the_publisher_draws_no_edge_and_is_reported_in_both_rules(): void
@@ -103,7 +103,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
             }
         };
 
-        return $this->distributedService('orders', $orders, $map);
+        return $this->distributedService(service: 'orders', handler: $orders, serviceMap: $map);
     }
 
     private function diagramWithFanOut(string $uri): Diagram
@@ -118,7 +118,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
             }
         };
         $services = [
-            'orders' => $this->distributedService('orders', $orders, DistributedServiceMap::initialize()
+            'orders' => $this->distributedService(service: 'orders', handler: $orders, serviceMap: DistributedServiceMap::initialize()
                 ->withCommandMapping('billing', $this->serviceChannels['billing'])
                 ->withEventMapping($this->serviceChannels['billing'], ['order.*'])
                 ->withEventMapping($this->serviceChannels['shipping'], ['order.*'])
@@ -145,6 +145,6 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
             }
         };
 
-        return $this->distributedService($service, $handler, DistributedServiceMap::initialize());
+        return $this->distributedService(service: $service, handler: $handler, serviceMap: DistributedServiceMap::initialize());
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Snapshot;
 
+use App\Graph\PulseOwnParts;
 use DateTimeImmutable;
 
 final readonly class ServiceSnapshot
@@ -18,6 +19,7 @@ final readonly class ServiceSnapshot
     public function __construct(
         public string $service,
         public string $channel,
+        public string $pulseServiceName,
         public ServiceStatus $status,
         public ?DateTimeImmutable $lastSeenAt,
         public ?int $ageSeconds,
@@ -40,6 +42,14 @@ final readonly class ServiceSnapshot
     public function scope(): string
     {
         return ($this->tenant === null ? ServiceScope::ofService($this->service) : ServiceScope::ofTenant($this->service, $this->tenant))->key();
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function pulseReplyChannels(): array
+    {
+        return PulseOwnParts::replyChannelsOf($this->snapshot['topology']['serviceMaps'] ?? [], $this->pulseServiceName);
     }
 
     public function refusalOf(string $requestKind): ?string

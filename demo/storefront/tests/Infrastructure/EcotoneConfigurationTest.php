@@ -11,11 +11,13 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
@@ -41,7 +43,7 @@ final class EcotoneConfigurationTest extends TestCase
         ];
     }
 
-    public function test_demo_ping_records_the_reply_of_ticketing_in_the_pong_log(): void
+    public function test_demo_ping_records_the_ponged_event_of_ticketing_in_the_pong_log(): void
     {
         $storefront = $this->storefront();
         $ticketing = $this->ticketing();
@@ -78,9 +80,9 @@ final class EcotoneConfigurationTest extends TestCase
         $ticketing = new class () {
             #[Distributed]
             #[CommandHandler('demo.ping')]
-            public function ping(string $sender): string
+            public function ping(string $sender, #[Header('demo_ping_id')] string $pingId, DistributedBus $distributedBus): void
             {
-                return 'pong from ticketing to ' . $sender;
+                $distributedBus->publishEvent('demo.ponged', 'pong from ticketing to ' . $sender, metadata: ['demo_ping_id' => $pingId]);
             }
         };
 
@@ -90,7 +92,7 @@ final class EcotoneConfigurationTest extends TestCase
             extensionObjects: [
                 ...$this->channels,
                 ServiceConfiguration::createWithDefaults()->withServiceName('ticketing'),
-                DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'storefront', channelName: 'storefront'),
+                DistributedServiceMap::initialize()->withEventMapping(channelName: 'storefront', subscriptionKeys: ['demo.*']),
             ],
             enabledModules: [],
             pathToRootCatalog: dirname(__DIR__, 2),

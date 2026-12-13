@@ -7,7 +7,6 @@ namespace App\Ordering;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Reference;
-use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Gateway\DistributedBus;
 
 final class TicketingRequests
@@ -22,7 +21,7 @@ final class TicketingRequests
             'seatId' => $event->seatId,
             'customerId' => $event->customerId,
             'holdId' => $event->holdId,
-        ], replyRoutingKey: 'tickets.hold.result');
+        ]);
     }
 
     #[Asynchronous('storefront_async')]
@@ -51,7 +50,7 @@ final class TicketingRequests
             'customerId' => $event->customerId,
             'seatIds' => $event->seatIds,
             'paymentReference' => $event->paymentReference,
-        ], replyRoutingKey: 'tickets.confirm.result');
+        ]);
     }
 
     private function sendRelease(DistributedBus $distributedBus, string $orderId, string $concertId, string $customerId, string $seatId, string $holdId): void
@@ -62,18 +61,16 @@ final class TicketingRequests
             'seatId' => $seatId,
             'customerId' => $customerId,
             'holdId' => $holdId,
-        ], replyRoutingKey: null);
+        ]);
     }
 
-    private function send(DistributedBus $distributedBus, string $routingKey, string $orderId, string $concertId, array $payload, ?string $replyRoutingKey): void
+    private function send(DistributedBus $distributedBus, string $routingKey, string $orderId, string $concertId, array $payload): void
     {
-        $distributedBus->sendMessage(
+        $distributedBus->convertAndSendCommand(
             targetServiceName: 'ticketing',
             routingKey: $routingKey,
-            payload: json_encode($payload, JSON_THROW_ON_ERROR),
-            sourceMediaType: MediaType::APPLICATION_JSON,
+            command: $payload,
             metadata: ['concertId' => $concertId, 'orderId' => $orderId],
-            replyRoutingKey: $replyRoutingKey,
         );
     }
 }

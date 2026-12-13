@@ -12,6 +12,6 @@ final class UnknownFold extends InvalidArgumentException
 {
     public function __construct(string $requested)
     {
-        parent::__construct(sprintf('Cannot fold "%s": only channels can be folded into arrows. Use fold=channels, or remove the fold parameter to draw every channel.', $requested));
+        parent::__construct(sprintf('Cannot fold "%s": only channels could be folded, and they are hidden without it now. Remove the fold parameter to keep channels hidden, or use channels=show to draw every channel.', $requested));
     }
 }

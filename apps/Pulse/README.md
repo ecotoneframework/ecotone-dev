@@ -124,6 +124,7 @@ trace whether or not the service tracks its own flows.
 * A request Pulse sent that the service refuses or fails (an unknown projection, an unadvertised tenant, a missing table) is never retried as a message or written to the service's dead letters: the service answers it with a failure reply, and Pulse shows the service's message as an error notice on the page where the action was taken (projections, dead letters, traces), or on the home board and the service page when a snapshot request failed; the last good snapshot stays. A refused request is answered after the endpoint's instant retries: an asynchronous endpoint tries the message again a few times before the failure reply is sent, and a refusal fails the same way each time, so the answer only arrives later.
 * A replay sends one more snapshot request about 5 seconds later (the replayed message may fail again): the next page view at or after that time sends it even when the last snapshot is younger than 60 seconds, and the page keeps refreshing until it is answered.
 * The **replay target** of a dead letter is a `<select>` of the asynchronous channels the service reports in its snapshot's `channels`: each one is `{name, kind}`, kind `async` for a channel an `#[Asynchronous]` handler consumes and `queue` for a pollable channel no handler is bound to. The message goes through that channel with its routing slip, so once the channel is consumed the original handler runs; empty means the channel it was polled from. A filter replay offers the select only when a single service is chosen; a channel the service does not report is refused.
+* The channel a service answers Pulse through is left out of that service's channel list, its channel counts and the home board while Pulse reads it. It is listed, with the reason, only when no consumer reads it or its answers pile up past a queue threshold, because that is why a service stops reporting; Pulse finds the channel in the service's own Service Map, so a channel renamed with `PulseConfiguration::withReplyChannel()` is treated the same.
 * Every `PULSE_REFRESH_INTERVAL` seconds (default 20) `ecotone:pulse:refresh` requests a snapshot from every service, so pages normally open on a snapshot younger than the 60 second freshness limit without a page view triggering a request. A tick skips a service whose request is outstanding and has not yet passed `PULSE_REPLY_TIMEOUT`; it goes through the same transactional bookkeeping as page views, so the refresh and the web never double-request. A service whose request timed out is requested again by the first tick after the timeout and stays Unreachable (shown as "Unreachable — retrying", with its last seen time and last snapshot) until a reply arrives, so a dead service does not flip between Waiting and Unreachable.
   The refresh is a plain console loop rather than an Ecotone `#[Scheduled]` endpoint, because `ecotone:run` consumes one endpoint per process; its tick (`ecotone:pulse:refresh --ticks=1`) runs in tests on the pinned clock. Ticks are scheduled on a deadline, so the cadence is `PULSE_REFRESH_INTERVAL` seconds, not the interval plus the tick's own run time.
 * The container entrypoint is a **bash** script (`#!/bin/bash`; the image is Debian based and ships bash) that supervises the three processes with `wait -n`. The reply consumer stops at `PULSE_WORKER_TIME_LIMIT_MS` (default one hour) or `PULSE_WORKER_MEMORY_LIMIT` megabytes (default 256); the supervisor starts it again in the same container, and so it does the refresh loop, so the internal database is not lost at a limit. A process that exits cleanly within `PULSE_RESTART_MIN_UPTIME_SECONDS` (default 10) of starting is restarted after 1, 2, 4 ... up to 30 seconds, and after `PULSE_RESTART_MAX_RAPID` (default 5) such exits in a row the container stops with a log line naming the process. The container also exits when the web server stops or the consumer or the refresh exits with an error (non-zero), with that exit code, so run it with `restart: unless-stopped` or `always`. SIGTERM (`docker stop`) stops all three and exits 0.
@@ -167,14 +168,41 @@ The **Refresh** button on the Services page requests new snapshots regardless of
 ## Flow graph
 
 `/flow` joins every service's message flow along the distributed commands, events and messages between them. Above six
-services, or above 150 nodes, it opens as the service overview, one node per service; a click on a service shows its flow.
+services, or above 150 nodes, it opens as the service overview, one node per service; a click on a service opens the graph of that service.
 Drag to pan, and zoom with the buttons, Ctrl and the mouse wheel, or `+` and `-` once the graph has keyboard focus.
 
-Every node is a card with its kind (command, event, query, handler, channel, projection) and its name, laid out in the
-browser; without JavaScript the same nodes are listed per service, and **arrows as a list** under the graph names every
-arrow in words. Above 40 nodes a channel or Distributed Bus with more than four arrows is placed beside the flows instead of
-inside them, with its arrows drawn faint until the node is hovered or focused, so one shared channel does not stretch every
-flow into a single line.
+The graph draws handlers and what they expose, not the plumbing between them:
+
+* A command or a query and the handler that takes it are **one node**, the message name on top and the handler below.
+  An event is a node of its own with an arrow to each of its handlers, and a command sent on to another service, or one
+  with no single handler here, stays a node too.
+* An aggregate, saga or projection, and any class that holds several handlers, is a **box** around those handlers, each
+  named by its method. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
+  the box follows the whole class (`focus={service}:class:{class}`). A projection's box names the channel it runs on.
+* **Channels and the Distributed Bus are hidden**, so arrows go from handler to handler. A hop over an asynchronous
+  channel is a thick arrow marked `async` that names its channel on hover and in the list of arrows; a handler merged
+  with its command says `async` on the node. **Show channels** (`channels=show`) draws channels and the Distributed
+  Bus again, and following a channel draws them as well.
+* **Queries and their handlers are hidden** as well, in the graph and in the steps of a followed node. **Show queries**
+  (`queries=show`) draws a query with its handler in one node, and following a query draws them as well.
+* A message arriving from another service is a node in its own colour, **Distributed Command** or **Distributed
+  Event**, with a `from {service}` link to that service's graph; a message sent out links `to {service}`. An application
+  that still sends a plain message to a routing key is drawn with a **Distributed Message** node and its dashed reply.
+* Choosing one service in **Scope** (`service={service}`) draws that service alone; the other services appear only as
+  those links. There are no service nodes outside the service overview.
+* An **Internal handler** is a handler of the application itself that listens on a named channel, which its node
+  names (`listens on {channel}`); no Command, Event or Query Bus reaches it.
+* **Open the graph alone in a new tab** opens `/flow/graph` with the same address parameters: only the graph, as it is
+  drawn now (services, followed node, trace, channels), without the rest of the page. Its nodes stay in that tab, and
+  **Open in Pulse** goes back to the full page.
+* The channel and the Distributed Bus a service answers Pulse through are never drawn or searched, whatever the channel
+  is called.
+
+Every node is a card with its kind and its name, laid out in the browser; without JavaScript the same nodes are listed
+per service and box, and **arrows as a list** under the graph names every arrow in words. With channels shown, above 40
+nodes a channel or Distributed Bus with more than four arrows is placed beside the flows instead of inside them, with its
+arrows drawn faint until the node is hovered or focused, so one shared channel does not stretch every flow into a single
+line.
 
 `/flow?trace={traceId}` draws a trace on the graph: the nodes it passed are numbered in the order of the **Trace step by
 step** list under the graph, green arrows show the way it went, and above 40 nodes only the nodes the trace passed are
@@ -188,14 +216,15 @@ that re-centre the flow on them. The path
 never runs through a Distributed Bus, an interceptor, or an asynchronous channel into the other handlers it runs, which
 many unrelated flows share; following a channel or a Distributed
 Bus itself shows only what feeds it and what it feeds. A step that runs on an asynchronous channel is drawn as an
-`async: {channel}` arrow into its handler, so the path shows where it crosses an asynchronous boundary. An exact name, ignoring case, wins over names that only contain it;
+`async` arrow into its handler that names the channel, so the path shows where it crosses an asynchronous boundary.
+The steps listed under the graph leave out the channels that are not drawn. An exact name, ignoring case, wins over names that only contain it;
 a name matching several nodes lists them to choose from.
 
-**collapse** next to a service draws it as one node carrying its distributed arrows, and **expand** brings its detail back
-(`collapse[]={service}`). **Fold asynchronous channels into arrows** (`fold=channels`) drops an asynchronous channel and
-labels the arrow from the message to its handler with the channel instead. Following a node, finding one, choosing the
-services and changing the scope all keep the highlighted trace, the service scope, the collapsed services and the folding.
-A parameter Pulse cannot read, such as `collapse=ticketing` for `collapse[]=ticketing` or a `focus` without a colon, is
+Following a node, finding one, choosing the services and changing the scope all keep the highlighted trace, the service
+scope and whether channels are shown. Two older parameters still answer: `fold=channels` now means the default, and an
+address with `collapse[]={service}` draws every service in detail and says that collapsing was replaced by the service
+overview and the choice of services. A parameter Pulse cannot read, such as `services=ticketing` for
+`services[]=ticketing` or a `focus` without a colon, is
 refused with the shape it takes; an empty single value counts as absent. `focus` decides the services itself, so it is
 refused together with `services[]` or `view`.
 
@@ -218,16 +247,23 @@ bin/console ecotone:flow:versions        # lists the stored versions, earliest f
 bin/console ecotone:flow:compare         # the version stored most recently against the current code
 bin/console ecotone:flow:store next --replace   # keeps one rolling version up to date
 bin/console ecotone:flow:compare --from=1.3.0 --to=1.4.0 --format=mermaid
+bin/console ecotone:flow:compare --showChannels --showQueries   # lists channels and queries as well
 ```
 
 Commit the directory with the application, so the deployed service can list what it holds. In CI,
 `ecotone:flow:compare` prints the added, removed and changed nodes and arrows as text, as JSON (`--format=json`) or as a
 Mermaid flowchart with the changes coloured (`--format=mermaid`), ready for a pull request comment; `--failOnChange`
-makes the command fail when anything differs, until the new flow is stored. The framework derives the graph, so store a
+makes the command fail when anything differs, until the new flow is stored. Like the flow graph, the report leaves out
+channels, the Distributed Bus and queries with their handlers, and says how many changes it left out
+(`Not listed: 2 changes in channels (--showChannels lists them).` as the last line of the text, the key `notListed` in
+the JSON, a node of its own in the Mermaid flowchart); `--showChannels` and `--showQueries` list them, and
+`--failOnChange` fails on a change in them whether or not they are listed. The framework derives the graph, so store a
 new version after upgrading Ecotone too: a release that reads more of the flow shows as changes the application did not make.
 
 `/flow/compare?service={service}` (**Compare versions of {service}** under the flow graph) draws two versions as one
-graph: the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
+graph, the way the flow graph draws a service (a command with its handler in one node, boxes, no channels and no queries
+until **Show channels** (`channels=show`) or **Show queries** (`queries=show`); the summary counts the changes that are
+not drawn): the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
 the later version has is marked **added**, a part only the earlier one has is marked **removed** and stays drawn where it
 sat, and a part whose attributes differ is marked **changed**. The **Changes** list under the graph names every one of
 them with the attributes that differ, and pressing an entry brings its node into view. A node is matched by its id (the
@@ -493,7 +529,7 @@ the running application never reaches out to a CDN.
 
 One check needs a browser engine, so it runs on the host (Node 22; 20 or newer works), not in the PHP container.
 
-* `tests/Accessibility` crawls a running Pulse from its navigation, then runs axe-core on every page (two per page kind, plus a followed node, folded channels and a Find result on `/flow`), in light
+* `tests/Accessibility` crawls a running Pulse from its navigation, then runs axe-core on every page (two per page kind, plus a followed node, shown channels and a Find result on `/flow`), in light
   and dark, at 1440px and 390px, and fails on a serious or critical violation or a horizontal page scroll:
   `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary). It also audits the
   first-visit splash. `node intro.mjs http://localhost:8080` checks the splash itself:

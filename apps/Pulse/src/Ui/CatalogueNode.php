@@ -215,6 +215,7 @@ final readonly class CatalogueNode
             $node->kind->isMessage() => ($handlers === []
                 ? sprintf('A %s that %s sends and no handler in the services Pulse knows takes.', $kind, $flow->name)
                 : sprintf('A %s handled by %s.', $kind, implode('; ', array_map($named, $handlers)))) . $received,
+            $node->kind === FlowNodeKind::INTERNAL_HANDLER && StitchedFlowGraph::channelsHeardBy($flow, $node) !== [] => sprintf('An internal handler of %s: a handler of the application itself that listens on channel %s. No Command, Event or Query Bus reaches it, a message gets to it only through that channel. It runs %s.', $flow->name, implode(' and ', StitchedFlowGraph::channelsHeardBy($flow, $node)), self::runsOf($flow, $node)),
             $node->kind->isHandler() => sprintf('A %s of %s that runs %s.', $kind, $flow->name, self::runsOf($flow, $node)),
             $node->kind === FlowNodeKind::CHANNEL => sprintf('A channel of %s where messages wait for a consumer: %d %s from it.', $flow->name, count($handlers), count($handlers) === 1 ? 'handler runs' : 'handlers run'),
             default => sprintf('%s of %s.', ucfirst($kind), $flow->name),

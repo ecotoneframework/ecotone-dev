@@ -26,8 +26,9 @@ final readonly class Consumer
     public static function allOf(ServiceSnapshot $service): array
     {
         $consumers = [];
+        $pulseReplyChannels = $service->pulseReplyChannels();
         foreach (is_array($service->snapshot['consumers'] ?? null) ? $service->snapshot['consumers'] : [] as $consumer) {
-            if (! is_array($consumer) || ! is_string($consumer['name'] ?? null)) {
+            if (! is_array($consumer) || ! is_string($consumer['name'] ?? null) || in_array($consumer['name'], $pulseReplyChannels, true)) {
                 continue;
             }
             $consumers[] = new self(

@@ -77,8 +77,8 @@ final class ComparedFlowLayers
     public function notListedIn(FlowComparison $comparison, MessageFlowGraph $from, MessageFlowGraph $to): array
     {
         return [
-            'channels' => $this->showChannels ? 0 : $this->changesIn($comparison, $from, $to, self::CHANNELS),
-            'queries' => $this->showQueries ? 0 : $this->changesIn($comparison, $from, $to, self::QUERIES),
+            'channels' => $this->showChannels ? 0 : $this->changesIn(comparison: $comparison, from: $from, to: $to, kinds: self::CHANNELS),
+            'queries' => $this->showQueries ? 0 : $this->changesIn(comparison: $comparison, from: $from, to: $to, kinds: self::QUERIES),
         ];
     }
 

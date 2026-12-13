@@ -4538,8 +4538,10 @@ label again. `ecotone:flow:versions` lists them from the earliest stored. `ecoto
 removed and changed nodes and edges between the version stored most recently (or
 `--from`) and the current code (or the stored version `--to`), as text, `--format=json` or `--format=mermaid` with the
 changes coloured; `--failOnChange` makes it fail when anything differs. Channels, the Distributed Bus and queries with
-their handlers are left out of the report, which ends by counting the changes it left out; `--showChannels` and
-`--showQueries` list them, and `--failOnChange` fails on a change in them whether or not they are listed. A handler on
+their handlers are left out of the report, which says how many changes it left out (a last line `Not listed: ...` as
+text, the key `notListed` as JSON, a node `notListed` in the Mermaid flowchart); `--showChannels` and `--showQueries`
+list them, so `--showChannels --showQueries` reports every change, and `--failOnChange` fails on a change in them
+whether or not they are listed. A handler on
 an asynchronous channel carries `asynchronousChannels` while channels are left out, so moving it to another channel
 shows as a changed handler. `MessageFlowGraph::compareTo()` returns the whole comparison as a `FlowComparison` in code. A node is matched by its id and an edge by its kind, ends and target.
 

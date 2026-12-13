@@ -208,6 +208,8 @@ final class MessageFlowCompareLayersTest extends TestCase
         self::assertStringNotContainsString('slow_lane', $hidden->getInMemoryConsoleWriter()->getWrittenContent());
         self::assertStringNotContainsString('flow.find', $hidden->getInMemoryConsoleWriter()->getWrittenContent());
         self::assertStringContainsString('flow.placed', $hidden->getInMemoryConsoleWriter()->getWrittenContent());
+        self::assertStringEndsWith("    notListed[\"Not listed: 2 changes in channels (--showChannels lists them), 3 changes in queries (--showQueries lists them).\"]\n", $hidden->getInMemoryConsoleWriter()->getWrittenContent());
+        self::assertStringNotContainsString('notListed', $shown->getInMemoryConsoleWriter()->getWrittenContent());
         self::assertStringContainsString('slow_lane', $shown->getInMemoryConsoleWriter()->getWrittenContent());
         self::assertStringContainsString('flow.find', $shown->getInMemoryConsoleWriter()->getWrittenContent());
     }

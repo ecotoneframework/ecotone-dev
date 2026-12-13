@@ -73,7 +73,7 @@ final class FlowVersionConsoleCommands
         $writer->write(match ($format) {
             'text' => "Message flow {$sides}\n" . ($comparison->hasChanges() || array_sum($notListed) === 0 ? $comparison->toText() : "No changes in commands, events and their handlers.\n") . $this->notListedLine($notListed),
             'json' => json_encode(['from' => $fromVersion->label, 'to' => $toVersion?->label, ...$comparison->toArray(), 'notListed' => $notListed], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n",
-            'mermaid' => $comparison->toMermaid(),
+            'mermaid' => $comparison->toMermaid() . ($this->notListedLine($notListed) === '' ? '' : sprintf("    notListed[\"%s\"]\n", trim($this->notListedLine($notListed)))),
         });
 
         if ($failOnChange && $whole->hasChanges()) {

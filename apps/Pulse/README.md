@@ -544,6 +544,8 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary). It also audits the
   first-visit splash. `node intro.mjs http://localhost:8080` checks the splash itself:
   shown on the first visit of the day, gone on reload, shown again on the next day, skippable, reduced motion and unavailable storage respected.
-  `node warning-boxes.mjs http://localhost:8080` checks the warning boxes: each one closes, the top bar's **Warning boxes** toggle
+  `node warning-boxes.mjs http://localhost:8080` checks the warning, note and info boxes: each one closes, a closed box stays
+  closed after a reload, the top bar's **Warning boxes** toggle brings the closed ones back (it then says how many are closed),
   hides them all from the first paint of every page and remembers the choice, and the toggle still works without web storage.
+  A warning, error or critical verdict about the state of the system has no close button.
   CI runs none of these browser scripts: run them against a local Pulse before changing a page, the splash or the boxes.

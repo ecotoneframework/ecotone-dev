@@ -76,24 +76,68 @@ const explainConcepts = () => {
 
 const warningBoxes = () => {
     const root = document.documentElement;
-    const boxes = '.notice, aside.hint';
+    const local = storageOf('localStorage');
+    const boxes = '.notice, aside.hint, [data-closable-box]';
+    const closedForGood = () => { const keys = local ? stored(local, 'pulse-closed-boxes') : null; return Array.isArray(keys) ? keys : []; };
+    const keyOf = (box) => {
+        if (box.dataset.closableBox) {
+            return box.dataset.closableBox;
+        }
+        if (box.dataset.hint) {
+            return 'hint.' + box.dataset.hint;
+        }
+
+        return box.hasAttribute('role') || box.classList.contains('toast') || box.classList.contains('failure') ? null : 'notice.' + location.pathname + '.' + box.textContent.trim().slice(0, 120);
+    };
+    const toggle = document.querySelector('[data-warning-boxes-toggle]');
+    const name = toggle ? toggle.textContent : '';
+    const closedHere = new Set();
+    const label = () => {
+        if (!toggle) {
+            return;
+        }
+        toggle.setAttribute('aria-pressed', root.dataset.warningBoxes === 'hidden' ? 'false' : 'true');
+        toggle.textContent = closedHere.size > 0 && root.dataset.warningBoxes !== 'hidden' ? `${name} · ${closedHere.size} closed` : name;
+    };
     document.querySelectorAll(boxes).forEach((box) => {
+        const key = keyOf(box);
+        if (key !== null && closedForGood().includes(key)) {
+            box.hidden = true;
+            closedHere.add(box);
+        }
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'box-close';
         close.dataset.closeBox = '';
-        close.setAttribute('aria-label', 'Close this box');
+        close.setAttribute('aria-label', key === null ? 'Close this box' : 'Close this box for good');
         close.textContent = '×';
-        close.addEventListener('click', () => { box.hidden = true; });
+        close.addEventListener('click', () => {
+            box.hidden = true;
+            if (key !== null) {
+                closedHere.add(box);
+                if (local) {
+                    store(local, 'pulse-closed-boxes', [...new Set([...closedForGood(), key])]);
+                }
+                label();
+            }
+        });
         box.prepend(close);
     });
-    const toggle = document.querySelector('[data-warning-boxes-toggle]');
     if (!toggle) {
         return;
     }
-    const label = () => { toggle.setAttribute('aria-pressed', root.dataset.warningBoxes === 'hidden' ? 'false' : 'true'); };
     label();
     toggle.addEventListener('click', () => {
+        if (closedHere.size > 0 && root.dataset.warningBoxes !== 'hidden') {
+            closedHere.forEach((box) => { box.hidden = false; });
+            closedHere.clear();
+            if (local) {
+                forget(local, 'pulse-closed-boxes');
+            }
+            label();
+
+            return;
+        }
         const next = root.dataset.warningBoxes === 'hidden' ? 'shown' : 'hidden';
         if (next === 'hidden') {
             root.dataset.warningBoxes = 'hidden';

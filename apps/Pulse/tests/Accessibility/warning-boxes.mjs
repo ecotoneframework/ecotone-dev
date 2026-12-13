@@ -66,6 +66,29 @@ const visible = (page, selector) => page.$eval(selector, (element) => element.ch
 }
 
 {
+    const {context, page} = await open();
+    await page.goto(base + '/flow');
+    const info = '[data-verdict="info"][data-closable-box]';
+    check('an info box is shown by default', await visible(page, info));
+    check('an info box has a close button', await page.$(`${info} [data-close-box]`) !== null);
+    await tap(page, `${info} [data-close-box]`);
+    check('closing an info box hides it', !(await visible(page, info)));
+    await page.reload();
+    check('a closed info box stays closed after a reload', !(await visible(page, info)));
+    check('the toggle says a box is closed', ((await page.$eval('[data-warning-boxes-toggle]', (toggle) => toggle.textContent)) ?? '').includes('1 closed'));
+    await tap(page, '[data-warning-boxes-toggle]');
+    check('the toggle brings a closed info box back', await visible(page, info));
+    check('bringing closed boxes back leaves the other boxes shown', (await page.$eval('[data-warning-boxes-toggle]', (toggle) => toggle.getAttribute('aria-pressed'))) === 'true');
+    await page.reload();
+    check('a box that was brought back stays shown after a reload', await visible(page, info));
+    await page.goto(pageWithANotice);
+    await tap(page, '.notice[data-find-none] [data-close-box]');
+    await page.reload();
+    check('a closed warning box stays closed after a reload', !(await visible(page, '.notice[data-find-none]')));
+    await context.close();
+}
+
+{
     const {context, page} = await open(() => {
         Object.defineProperty(window, 'localStorage', {get() { throw new Error('storage blocked'); }});
     });

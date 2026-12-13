@@ -17,9 +17,13 @@
         <h1>Failed messages</h1>
     {% endif %}
 
+    {% set urgent = status_view(list.verdictStatus, list.verdictReason).status.value not in ['info', 'ok'] %}
+    {% set verdictOfThePage %}
     {% embed '_verdict.html.twig' with {status: list.verdictStatus, reason: list.verdictReason, parts: list.verdictParts} only %}
         {% block sentence %}{% for part in parts %}{% if part.service is defined %}<a href="{{ path('dead_letters', {service: part.service}) }}">{{ part.text }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}{% endblock %}
     {% endembed %}
+    {% endset %}
+    {% if urgent %}{{ verdictOfThePage|raw }}{% endif %}
 
     {% if notice and notice.parameters.replayed is defined %}
         {% set replayedIds = notice.parameters.replayed|split(',') %}
@@ -30,16 +34,11 @@
     {% if notice %}{% include 'dead_letters/_notice.html.twig' with {notice: notice, refusals: refusals} only %}{% endif %}
 
     {% if grouped %}
-        <p class="view-switch" data-view-switch><a href="{{ path('dead_letters', filter.service ? {service: filter.service} : {}) }}" data-view-list>Back to the list of failed messages</a></p>
-    <p class="concept-legend" data-concept-legend>What the words mean:
-        {% include '_concept.html.twig' with {term: 'dead-letter', text: 'failed message'} only %},
-        {% include '_concept.html.twig' with {term: 'failure', text: 'failure group'} only %},
-        {% include '_concept.html.twig' with {term: 'replay', text: 'replay'} only %},
-        {% include '_concept.html.twig' with {term: 'delete', text: 'delete'} only %}
-    </p>
 
     {% set conditions = [filter.messageName, filter.exceptionClass, filter.failureId, filter.failedFrom, filter.failedTo]|filter(value => value != '')|length %}
-    <form method="get" action="{{ path('dead_letters') }}" class="filters card" data-filter-form>
+    <form method="get" action="{{ path('dead_letters') }}" class="view-bar" role="search" aria-label="Which failed messages are listed" data-view-bar data-filter-form>
+        <div class="view-bar-row">
+        <a class="btn" href="{{ path('dead_letters', filter.service ? {service: filter.service} : {}) }}" data-view-switch data-view-list>Back to the list</a>
         {% if filter.service %}
             <input type="hidden" name="service" value="{{ filter.service }}">
             <span class="chip scope-chip" data-scope-chip>service: {{ filter.service|replace({'@': ' · tenant '}) }} <a href="{{ path('dead_letters', filter.toQuery|filter((value, name) => name != 'service')) }}" aria-label="Show the failed messages of every service" title="Show the failed messages of every service">✕</a></span>
@@ -47,9 +46,9 @@
         <label for="f-search">Search message id or payload <input id="f-search" type="search" name="search" value="{{ filter.search }}"></label>
         <button type="submit" class="pri">Search</button>
         {% if filter.toQuery %}<a class="btn" href="{{ path('dead_letters') }}">Clear all filters</a>{% endif %}
-        <details class="more-filters" data-more-filters data-disclosure="dead-letters.more-filters"{% if list.filtersOpen %} open{% endif %}>
-            <summary>More filters <span class="summary-state" data-summary-state>{{ conditions ? conditions ~ ' set' : 'none set' }} · {{ filter.service ? '' : 'service, ' }}message name, exception, failure group, time range</span></summary>
-            <div class="filters">
+        <details class="view-menu more-filters" data-view-menu data-more-filters>
+            <summary title="{{ filter.service ? '' : 'Service, ' }}message name, exception, failure group, time range">More filters <span class="summary-state" data-summary-state>{{ conditions ? conditions ~ ' set' : 'none set' }}</span></summary>
+            <div class="view-menu-body"><div class="filters">
                 <input type="hidden" name="view" value="groups">
                 {% if not filter.service %}
                     <label for="f-service">Service
@@ -68,11 +67,19 @@
                 <button type="submit">Apply filters</button>
             </div>
             <p class="muted" data-list-note>The list shows the latest 100 failed messages of each service and is filtered on that snapshot. Actions on a filter apply to all stored failed messages of the service, including those beyond the 100 listed.</p>
+            </div>
         </details>
+        </div>
+        {% set applied = {messageName: 'message name', exceptionClass: 'exception', failureId: 'failure group', failedFrom: 'failed from', failedTo: 'failed to', search: 'search'}|filter((label, name) => (filter.toQuery[name] ?? '') != '') %}
+        {% if applied %}
+            <div class="view-bar-active" data-view-active>
+                <p>Applied: {% for name, label in applied %}<span class="chip" data-filter-chip="{{ name }}">{{ label }}: {{ filter.toQuery[name] }} <a href="{{ path('dead_letters', filter.toQuery|filter((value, key) => key != name)|merge({view: 'groups'})) }}" aria-label="Remove the filter on {{ label }}" title="Remove the filter on {{ label }}">✕</a></span> {% endfor %}</p>
+            </div>
+        {% endif %}
     </form>
 
     {% else %}
-        <p class="view-switch" data-view-switch><a href="{{ path('dead_letters', (filter.service ? {service: filter.service} : {})|merge({view: 'groups'})) }}" data-view-groups>Group by failure, filter, and replay or delete many at once</a></p>
+        <div class="view-bar" role="group" aria-label="How the failed messages are listed" data-view-bar><div class="view-bar-row"><a class="btn" href="{{ path('dead_letters', (filter.service ? {service: filter.service} : {})|merge({view: 'groups'})) }}" data-view-switch data-view-groups>Group by failure, filter, and replay or delete many at once</a></div></div>
     {% endif %}
 
     {% for group in sharedStores %}
@@ -113,6 +120,7 @@
 
     {% endif %}
 
+    <div data-dead-letter-core>
     {% for service in list.services %}
         {% set state = service.state %}
         {% set connection = service.status.status.value|replace({'_': ' '}) %}
@@ -255,6 +263,14 @@
         {% endif %}
     {% endfor %}
 
+    </div>
+    {% if not urgent %}{{ verdictOfThePage|raw }}{% endif %}
+    <p class="concept-legend" data-concept-legend>What the words mean:
+        {% include '_concept.html.twig' with {term: 'dead-letter', text: 'failed message'} only %},
+        {% include '_concept.html.twig' with {term: 'failure', text: 'failure group'} only %},
+        {% include '_concept.html.twig' with {term: 'replay', text: 'replay'} only %},
+        {% include '_concept.html.twig' with {term: 'delete', text: 'delete'} only %}
+    </p>
     {% if grouped %}
     <div class="bar" data-selection-bar>
         <span class="count"><span data-selected-count>0</span> selected</span>

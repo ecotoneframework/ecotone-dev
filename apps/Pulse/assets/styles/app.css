@@ -557,7 +557,7 @@ button.link{background:none;border:0;padding:0;color:var(--accent);font:inherit;
 .view-bar form{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin:0}
 .view-bar .btn,.view-bar button,.view-menu>summary{padding:.2rem .65rem;font-size:.88rem}
 .view-bar input[type=search],.view-bar input[type=text],.view-bar select{padding:.2rem .5rem;font-size:.88rem;min-width:0;max-width:100%}
-.view-bar input[type=search]{width:14rem}
+.view-bar input[type=search]{width:min(20rem,100%)}.view-bar .flow-find input[type=search]{width:14rem}
 .view-bar label{font-size:.82rem;color:var(--muted)}
 .view-menu{position:relative}
 .view-menu>summary{display:inline-block;cursor:pointer;list-style:none;border:1px solid var(--line);background:var(--surface-2);border-radius:8px;white-space:nowrap}
@@ -599,3 +599,11 @@ button.link{background:none;border:0;padding:0;color:var(--accent);font:inherit;
 .graph-alone .diagram-ready .diagram-edges{position:absolute;z-index:6;right:.5rem;bottom:.5rem;margin:0;padding:.15rem .6rem;max-width:min(44rem,calc(100vw - 1rem));max-height:60vh;overflow:auto;font-size:.82rem;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .graph-alone .diagram-ready .diagram-edges ul{columns:auto}
 @media (max-width:40rem){.view-bar input[type=search]{width:100%}.view-menu-end{margin-left:0}.view-menu-body{max-width:calc(100vw - 2rem)}.graph-alone:has(.diagram-ready) .graph-alone-bar{left:.5rem;right:.5rem;top:3rem;transform:none;max-width:none}.diagram-ready .diagram-corner{top:auto;bottom:.5rem}.diagram-ready .graph-cropped{display:none}}
+.view-bar .legend-items{margin:0;padding:0;display:inline-flex;flex-wrap:wrap;gap:.3rem .8rem;font-size:.82rem}
+.view-bar .catalogue-kinds{margin:0}
+.view-bar:has(+.view-bar){margin-bottom:0;border-bottom:0;border-radius:var(--r) var(--r) 0 0}
+.view-bar+.view-bar{border-top:0;border-radius:0}
+.view-bar+.view-bar:not(:has(+.diagram)){border-radius:0 0 var(--r) var(--r)}
+.view-bar .more-filters{flex-basis:auto}
+.view-bar .summary-state{font-size:.8rem}
+.view-bar.compare-form,.view-bar.trace-search{align-items:stretch}

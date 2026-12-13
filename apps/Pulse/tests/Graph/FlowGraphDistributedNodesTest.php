@@ -15,7 +15,6 @@ use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * @internal

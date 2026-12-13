@@ -169,7 +169,15 @@ The **Refresh** button on the Services page requests new snapshots regardless of
 
 `/flow` joins every service's message flow along the distributed commands, events and messages between them. Above six
 services, or above 150 nodes, it opens as the service overview, one node per service; a click on a service opens the graph of that service.
-Drag to pan, and zoom with the buttons, Ctrl and the mouse wheel, or `+` and `-` once the graph has keyboard focus.
+Drag to pan, and zoom with the buttons over the graph, Ctrl and the mouse wheel, or `+` and `-` once the graph has keyboard focus.
+
+The page is its heading, one bar of options joined to the graph, and the graph, which takes the rest of the window;
+the summary, the reading guide and the legend follow it. The bar holds **Services** (all services, one alone with
+`service={service}`, or several ticked with `services[]=` once there are more than two), **Find a node**, **Show
+channels**, **Show queries**, the switch between the overview and the detail, and **More** with the dead letters,
+traces and version comparison of each service. Every choice is a link or a small form, so it applies at once and
+works without JavaScript; the bar names what is drawn with a link that undoes it, and the scroll position, and the
+zoom when only a layer changed, are kept. The other pages with options use the same bar: see [One bar of options](#one-bar-of-options).
 
 The graph draws handlers and what they expose, not the plumbing between them:
 
@@ -198,13 +206,13 @@ The graph draws handlers and what they expose, not the plumbing between them:
       the Distributed Bus it goes through.
   An application that still sends a plain message to a routing key is drawn with a **Distributed Message** node and
   its dashed reply.
-* Choosing one service in **Scope** (`service={service}`) draws that service alone. There are no service nodes outside
-  the service overview.
+* Choosing one service in **Services** (`service={service}`) draws that service alone. There are no service nodes
+  outside the service overview.
 * An **Internal handler** is a handler of the application itself that listens on a named channel, which its node
   names (`listens on {channel}`); no Command, Event or Query Bus reaches it.
-* **Open the graph alone in a new tab** opens `/flow/graph` with the same address parameters: only the graph, as it is
-  drawn now (services, followed node, trace, channels), without the rest of the page. Its nodes stay in that tab, and
-  **Open in Pulse** goes back to the full page.
+* **Open in a new window**, over the top right corner of the graph, opens `/flow/graph` with the same address
+  parameters: only the graph, as it is drawn now (services, followed node, trace, channels), filling the window, with
+  zoom, what is shown and **Open in Pulse** over it. Its nodes stay in that window.
 * The channel and the Distributed Bus a service answers Pulse through are never drawn or searched, whatever the channel
   is called.
 
@@ -237,6 +245,22 @@ overview and the choice of services. A parameter Pulse cannot read, such as `ser
 `services[]=ticketing` or a `focus` without a colon, is
 refused with the shape it takes; an empty single value counts as absent. `focus` decides the services itself, so it is
 refused together with `services[]` or `view`.
+
+### One bar of options
+
+A page shows what it is for first. Its options are one compact bar joined to that view, on the Flow graph, the
+catalogue, the version comparison, failed messages, traces and message groups:
+
+* the options used most are in the bar, and a choice between a few values is a link that applies at once;
+* rarely used options are behind one control in it (**More**, **More filters**), which opens over the page
+  and never pushes the view down;
+* a form whose fields are filled together (a search text, the two versions to compare, the conditions of
+  **More filters**) keeps one button;
+* what is applied stays named in the bar, with a link that removes it;
+* a summary that says all is well, the explanation of the page and its glossary come after the view, and what Pulse
+  could not confirm comes last. A warning, an error or a critical verdict about the system stays above it.
+
+The search page (`/search`) keeps its search field on top, because the search is what that page is for.
 
 ## Comparing flow versions
 
@@ -548,4 +572,8 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   closed after a reload, the top bar's **Warning boxes** toggle brings the closed ones back (it then says how many are closed),
   hides them all from the first paint of every page and remembers the choice, and the toggle still works without web storage.
   A warning, error or critical verdict about the state of the system has no close button.
+  `node core-view.mjs http://localhost:8080` checks, at 1440x900 against a Pulse with two services, that the Flow graph is in
+  view without scrolling and stays so after choosing a service, channels, queries or a node, that scroll and zoom are kept, that
+  the graph alone fills the window, and that the lists of the catalogue, traces, failed messages, projections, message groups
+  and the version comparison start in the upper half of the window.
   CI runs none of these browser scripts: run them against a local Pulse before changing a page, the splash or the boxes.

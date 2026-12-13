@@ -28,7 +28,7 @@ const graphInView = async () => {
 
     const whole = await page.$eval('[data-diagram-stage]', (stage) => stage.getBoundingClientRect().height).catch(() => 0);
 
-    return view !== null && view.scrollY === 0 && view.top >= 0 && view.top < 340 && (Math.min(view.bottom, 900) - view.top >= 500 || view.bottom <= 900 && view.height >= Math.min(whole, 140));
+    return view !== null && view.scrollY === 0 && view.top >= 0 && view.top < 450 && (Math.min(view.bottom, 900) - view.top >= 400 || view.bottom <= 900 && view.height >= Math.min(whole, 140));
 };
 const follow = async (selector) => {
     await Promise.all([page.waitForNavigation({waitUntil: 'networkidle'}), page.click(selector)]);
@@ -88,7 +88,7 @@ for (const [path, core] of Object.entries(pages)) {
     check(`${path}: its options are one bar`, (await page.$$('[data-view-bar]')).length === 1);
 }
 const service = await page.$eval('[data-nav-service]', (link) => link.dataset.navService);
-for (const [path, core] of Object.entries({[`/services/${service}/projections`]: '[data-projections-core]', [`/services/${service}/message-groups`]: '[data-message-groups-core]', [`/flow/compare?service=${service}`]: '[data-compare-core]'})) {
+for (const [path, core] of Object.entries({[`/services/${service}/projections`]: '[data-projections-core]', [`/services/${service}/message-groups`]: '[data-message-groups-core]', [`/flow/compare?service=${service}`]: '[data-compare-graph] [data-diagram-view]'})) {
     await page.goto(base + path, {waitUntil: 'networkidle'});
     const first = await box(core);
     check(`${path}: what the page is for starts in the upper half of the window`, first !== null && first.top < 450);

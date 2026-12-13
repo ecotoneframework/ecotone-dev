@@ -11,6 +11,8 @@
     {% set catalogueBase = (scope.narrowed ? {service: scope.selected} : {})|merge(query != '' ? {q: query} : {}) %}
     <h1>Message catalogue</h1>
 
+    {% set urgent = summary.status.value not in ['info', 'ok'] %}
+    {% set verdictOfThePage %}
     {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, serviceCounts: summary.serviceCounts, inferred: summary.inferred, narrowed: scope.narrowed} only %}
         {% block meta %}
             {% if serviceCounts|length > 1 or (serviceCounts|length == 1 and not narrowed) %}
@@ -19,39 +21,37 @@
             {% if inferred > 0 %}<p class="verdict-meta" data-verdict-meta>{{ inferred }} inferred from handler source code.</p>{% endif %}
         {% endblock %}
     {% endembed %}
+    {% endset %}
+    {% if urgent %}{{ verdictOfThePage|raw }}{% endif %}
 
     {% include 'graph/_notices.html.twig' with {notices: notices} only %}
 
-    {% if summary.services is not empty %}
-        <details class="flow-reading" data-catalogue-reading data-disclosure="catalogue.reading">
-            <summary>How to read this catalogue</summary>
-            <p>
-                A {% include '_concept.html.twig' with {term: 'command', text: 'command'} only %} asks one {% include '_concept.html.twig' with {term: 'handler', text: 'handler'} only %} to do something, an {% include '_concept.html.twig' with {term: 'event', text: 'event'} only %} tells every subscriber that something happened, and a {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %} asks one handler for data.
-                Messages that cross to another service go over the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}. Each service lists its messages by aggregate, then by kind, alphabetically.
-            </p>
-        </details>
-    {% endif %}
 
-    <div class="flow-toolbar catalogue-toolbar">
-        {% include 'graph/_scope.html.twig' with {scope: scope, carry: catalogueCarry} only %}
-        <form method="get" role="search" class="catalogue-search" data-catalogue-search>
-            {% if scope.narrowed %}<input type="hidden" name="service" value="{{ scope.selected }}">{% endif %}
-            {% if summary.kind %}<input type="hidden" name="kind" value="{{ summary.kind }}">{% endif %}
-            <input type="search" name="q" aria-label="Search the catalogue" value="{{ query }}" placeholder="Class name, routing key, handler, aggregate or service">
-            <button type="submit">Search</button>
-            <button type="button" class="concept-toggle" popovertarget="catalogue-search-help" aria-label="How does the search match?" title="How does the search match?">?</button>
-            <span popover id="catalogue-search-help" class="concept-body" role="note" aria-label="How the search matches" data-search-help>A message is listed when its service, class name, routing key, aggregate, handler, endpoint id, asynchronous channel, emitting handler or subscriber contains the whole text, ignoring case. The text is not split into words.</span>
-        </form>
-    </div>
-
-    {% if summary.status.value != 'unknown' %}
-        <nav class="catalogue-kinds" aria-label="Show one kind of message" data-catalogue-kinds>
-            {% for chip in summary.kinds %}
-                <a class="chip" href="{{ path('catalogue', catalogueBase|merge(chip.kind ? {kind: chip.kind} : {})) }}" data-catalogue-kind-filter="{{ chip.kind }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }} · {{ chip.count }}</a>
-            {% endfor %}
-            <span class="muted" data-catalogue-kinds-note>Counts are the rows below: a message two services use is listed once in each, so they can add up to more than the message types above.</span>
-        </nav>
-    {% endif %}
+    {% set scopeNote %}{% if scope.narrowed %}Showing {{ scope.selected }}{% if scope.neighbours %} and the services it talks to directly, greyed: {{ scope.neighbours|join(', ') }}{% else %}, which talks to no other service{% endif %}.{% endif %}{% endset %}
+    {% embed '_view_bar.html.twig' with {label: 'What the catalogue lists'} %}
+        {% block controls %}
+            {% include '_view_services.html.twig' with {scope: scope, route: 'catalogue', carry: catalogueCarry, note: scopeNote|trim} only %}
+            <form method="get" role="search" class="catalogue-search" data-catalogue-search>
+                {% if scope.narrowed %}<input type="hidden" name="service" value="{{ scope.selected }}">{% endif %}
+                {% if summary.kind %}<input type="hidden" name="kind" value="{{ summary.kind }}">{% endif %}
+                <input type="search" name="q" aria-label="Search the catalogue" value="{{ query }}" placeholder="Class name, routing key, handler, aggregate or service">
+                <button type="submit">Search</button>
+                <button type="button" class="concept-toggle" popovertarget="catalogue-search-help" aria-label="How does the search match?" title="How does the search match?">?</button>
+                <span popover id="catalogue-search-help" class="concept-body" role="note" aria-label="How the search matches" data-search-help>A message is listed when its service, class name, routing key, aggregate, handler, endpoint id, asynchronous channel, emitting handler or subscriber contains the whole text, ignoring case. The text is not split into words.</span>
+            </form>
+        {% endblock %}
+        {% block more %}{% if summary.services is not empty %}<ul class="view-choices"><li><a href="#catalogue-reading" data-jump-reading>How to read this catalogue</a></li></ul>{% endif %}{% endblock %}
+        {% block active %}
+            {% if summary.status.value != 'unknown' %}
+                <nav class="catalogue-kinds" aria-label="Show one kind of message" data-catalogue-kinds>
+                    {% for chip in summary.kinds %}
+                        <a class="chip" href="{{ path('catalogue', catalogueBase|merge(chip.kind ? {kind: chip.kind} : {})) }}" data-catalogue-kind-filter="{{ chip.kind }}"{% if chip.current %} aria-current="true"{% endif %}>{{ chip.label }} · {{ chip.count }}</a>
+                    {% endfor %}
+                    {% if query != '' %}<span class="chip" data-catalogue-search-active>search: {{ query }} <a href="{{ path('catalogue', (scope.narrowed ? {service: scope.selected} : {})|merge(summary.kind ? {kind: summary.kind} : {})) }}" aria-label="Clear the search" title="Clear the search">✕</a></span>{% endif %}
+                </nav>
+            {% endif %}
+        {% endblock %}
+    {% endembed %}
 
     {% for service in summary.services %}
         <section class="catalogue-service{% if service.greyed %} greyed{% endif %}" id="catalogue-{{ service.service }}" aria-labelledby="catalogue-{{ service.service }}-heading" data-catalogue-service="{{ service.service }}">
@@ -149,5 +149,16 @@
         {% else %}
             {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'Nothing matches: no service here declares a command, event or query handler yet. Messages appear when a service registers handlers with #[CommandHandler], #[EventHandler] or #[QueryHandler].', action: {label: 'Open the flow graph', href: path('flow_graph')}} only %}
         {% endif %}
+    {% endif %}
+    {% if not urgent %}{{ verdictOfThePage|raw }}{% endif %}
+    {% if summary.status.value != 'unknown' %}<p class="muted" data-catalogue-kinds-note>Counts are the rows of the lists: a message two services use is listed once in each, so they can add up to more than the message types.</p>{% endif %}
+    {% if summary.services is not empty %}
+        <details class="flow-reading" id="catalogue-reading" data-catalogue-reading data-disclosure="catalogue.reading">
+            <summary>How to read this catalogue</summary>
+            <p>
+                A {% include '_concept.html.twig' with {term: 'command', text: 'command'} only %} asks one {% include '_concept.html.twig' with {term: 'handler', text: 'handler'} only %} to do something, an {% include '_concept.html.twig' with {term: 'event', text: 'event'} only %} tells every subscriber that something happened, and a {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %} asks one handler for data.
+                Messages that cross to another service go over the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}. Each service lists its messages by aggregate, then by kind, alphabetically.
+            </p>
+        </details>
     {% endif %}
 {% endblock %}

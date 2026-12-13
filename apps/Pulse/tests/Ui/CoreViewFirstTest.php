@@ -54,6 +54,55 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         }
     }
 
+    public function test_the_catalogue_follows_its_heading_with_one_bar_of_options_and_then_the_messages(): void
+    {
+        $page = $this->ordersAndBilling()->request('GET', '/catalogue');
+
+        self::assertSame(['h1', 'view-bar', 'core'], array_slice($this->partsOf($page), 0, 3));
+        self::assertCount(1, $page->filter('[data-view-bar] [data-view-services]'));
+        self::assertCount(1, $page->filter('[data-view-bar] [data-catalogue-search] input[name="q"]'));
+        self::assertCount(1, $page->filter('[data-view-bar] [data-catalogue-kinds]'));
+        $parts = $this->partsOf($page);
+        self::assertGreaterThan(array_search('core', $parts, true), array_search('verdict', $parts, true));
+        self::assertGreaterThan(array_search('core', $parts, true), array_search('reading', $parts, true));
+    }
+
+    public function test_the_traces_page_keeps_its_glossary_after_the_trace_search_and_a_calm_verdict_after_the_list(): void
+    {
+        $page = $this->ordersAndBilling()->request('GET', '/traces');
+
+        self::assertCount(1, $page->filter('[data-view-bar] input[name="traceId"]'));
+        $html = (string) $page->html();
+        self::assertGreaterThan(strpos($html, 'data-view-bar'), strpos($html, 'data-concept-legend'));
+        self::assertSame($page->filter('[data-verdict]')->attr('data-verdict') === 'ok', strpos($html, 'data-verdict=') > strpos($html, 'data-view-bar'));
+    }
+
+    public function test_the_failed_messages_page_follows_its_heading_with_one_bar_and_then_the_failed_messages(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        foreach (['/dead-letters', '/dead-letters?view=groups'] as $address) {
+            $page = $client->request('GET', $address);
+
+            self::assertSame(['h1', 'view-bar'], array_slice($this->partsOf($page), 0, 2), $address);
+            $html = (string) $page->html();
+            self::assertGreaterThan(strpos($html, 'data-dead-letter-core'), strpos($html, 'data-concept-legend'), $address);
+        }
+        self::assertCount(1, $client->request('GET', '/dead-letters?view=groups')->filter('[data-view-bar] details[data-view-menu][data-more-filters]'));
+    }
+
+    public function test_the_service_map_and_the_catalogue_choose_services_with_the_menu_of_the_flow_graph(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        foreach (['/flow', '/catalogue', '/service-map'] as $address) {
+            $page = $client->request('GET', $address);
+
+            self::assertCount(1, $page->filter('[data-view-bar] details[data-view-services]'), $address);
+            self::assertCount(0, $page->filter('select[name="service"]'), $address);
+        }
+    }
+
     /**
      * @return list<string>
      */
@@ -63,6 +112,7 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
             $part->nodeName() === 'h1' => 'h1',
             $part->attr('data-view-bar') !== null => 'view-bar',
             $part->attr('data-diagram') !== null => 'diagram',
+            $part->attr('data-catalogue-service') !== null => 'core',
             $part->attr('data-verdict') !== null => 'verdict',
             $part->attr('data-flow-reading') !== null, $part->attr('data-catalogue-reading') !== null => 'reading',
             $part->attr('data-graph-legend') !== null => 'legend',

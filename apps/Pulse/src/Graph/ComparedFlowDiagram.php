@@ -22,7 +22,7 @@ final readonly class ComparedFlowDiagram
     public static function of(ServiceFlow $live, FlowComparison $comparison, GraphLayers $layers): self
     {
         $flow = $live->withGraph($comparison->combinedGraph());
-        $drawing = new FlowDrawing(highlight: null, scope: null, focus: null, layers: $layers, comparison: $comparison);
+        $drawing = new FlowDrawing(highlight: null, scope: null, focus: null, layers: $layers, distributed: DistributedMessages::of(flows: [$flow], shownServices: [$flow->name], layers: $layers), comparison: $comparison);
         $drawing->drawService(serviceIndex: 0, flow: $flow);
         $drawing->drawArrowsWithin($flow);
         $drawing->drawArrowsPastHiddenChannels($flow);

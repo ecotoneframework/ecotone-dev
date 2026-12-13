@@ -127,7 +127,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         self::assertContains('EventHandler class@anonymous::holdRequestedSeat', $labels['storefront']);
         self::assertContains('Channel tickets.hold.result', $labels['storefront']);
         self::assertContains('InternalHandler class@anonymous::whenHoldAnswered', $labels['storefront']);
-        self::assertContains('CommandHandler class@anonymous::hold', $labels['ticketing']);
+        self::assertContains('DistributedCommandHandler tickets.hold class@anonymous::hold', $labels['ticketing']);
         self::assertNotContains('EventHandler class@anonymous::releaseSeat', $labels['storefront']);
         self::assertNotContains('CommandHandler class@anonymous::release', $labels['ticketing']);
     }

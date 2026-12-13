@@ -19,6 +19,7 @@ final class StitchedFlowGraph
     public static function nodeDetails(array $flows, array $shownServices, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers()): array
     {
         $details = [];
+        $distributed = DistributedMessages::of(flows: $flows, shownServices: $shownServices, layers: $layers, focus: $focus);
         foreach (self::shownOf($flows, $shownServices) as $serviceIndex => $flow) {
             $details[sprintf('s%d', $serviceIndex)] = ['title' => $flow->name, 'service' => $flow->name];
             $merged = self::mergedIntoHandlers(flow: $flow, focus: $focus);
@@ -30,8 +31,9 @@ final class StitchedFlowGraph
                 if ($focus?->includes($flow->name, $node->id) === false || isset($merged[$node->id])) {
                     continue;
                 }
-                $current = $focus?->isOn($flow->name, $node->id) === true || $focus?->isOn($flow->name, $messageOf[$node->id] ?? null) === true;
-                $details[sprintf('s%dn%d', $serviceIndex, $nodeIndex)] = ['title' => $node->label, 'service' => $flow->name, 'node' => $node->id, ...($current ? ['current' => true] : [])];
+                $current = $focus?->isOn($flow->name, $node->id) === true || $focus?->isOn($flow->name, $messageOf[$node->id] ?? null) === true || array_any($distributed->receivedMessagesOf($flow->name, $node->id), static fn (string $messageId): bool => $focus?->isOn($flow->name, $messageId) === true);
+                $hover = $distributed->hoverOf($flow, $node);
+                $details[sprintf('s%dn%d', $serviceIndex, $nodeIndex)] = ['title' => $hover === null ? $node->label : $hover . ': ' . $node->label, 'service' => $flow->name, 'node' => $node->id, ...($current ? ['current' => true] : [])];
             }
         }
 
@@ -95,7 +97,7 @@ final class StitchedFlowGraph
     public static function diagram(array $flows, array $shownServices, ?TraceHighlight $highlight = null, ?ServiceScopeFilter $scope = null, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers()): Diagram
     {
         $shown = self::shownOf($flows, $shownServices);
-        $drawing = new FlowDrawing(highlight: $highlight, scope: $scope, focus: $focus, layers: $layers);
+        $drawing = new FlowDrawing(highlight: $highlight, scope: $scope, focus: $focus, layers: $layers, distributed: DistributedMessages::of(flows: $flows, shownServices: $shownServices, layers: $layers, focus: $focus));
         foreach ($shown as $serviceIndex => $flow) {
             $drawing->drawService(serviceIndex: $serviceIndex, flow: $flow);
         }
@@ -150,15 +152,17 @@ final class StitchedFlowGraph
 
     /**
      * @param list<ServiceFlow> $flows
+     * @param list<string> $shownServices
      * @return array<string, array<string, ?string>>
      */
-    public static function drawnAs(array $flows, GraphLayers $layers): array
+    public static function drawnAs(array $flows, GraphLayers $layers, array $shownServices): array
     {
         $drawnAs = [];
+        $distributed = DistributedMessages::of(flows: $flows, shownServices: $shownServices, layers: $layers);
         foreach ($flows as $flow) {
             $drawnAs[$flow->name] = self::mergedIntoHandlers(flow: $flow, focus: null);
             foreach ($flow->graph->nodes() as $node) {
-                if ($layers->hides($flow, $node)) {
+                if ($layers->hides($flow, $node) || $distributed->isSentStraightToItsHandler($flow->name, $node->id)) {
                     $drawnAs[$flow->name][$node->id] = null;
                 }
             }
@@ -219,15 +223,16 @@ final class StitchedFlowGraph
     public static function mergedIntoHandlers(ServiceFlow $flow, ?FlowFocus $focus): array
     {
         $merged = [];
-        foreach ($flow->graph->nodesOfKind(FlowNodeKind::COMMAND, FlowNodeKind::QUERY) as $message) {
+        $received = DistributedMessages::receivedOnlyOf($flow);
+        foreach ($flow->graph->nodesOfKind(FlowNodeKind::COMMAND, FlowNodeKind::QUERY, FlowNodeKind::EVENT) as $message) {
             $routes = $flow->graph->edgesOfKind(FlowEdgeKind::ROUTED_TO, from: $message->id);
-            if (count($routes) !== 1 || $focus?->includes($flow->name, $routes[0]->to) === false) {
+            if (count($routes) !== 1 || $focus?->includes($flow->name, $routes[0]->to) === false || ($message->kind === FlowNodeKind::EVENT && ! isset($received[$message->id]))) {
                 continue;
             }
             $handler = $flow->graph->node($routes[0]->to);
-            if (in_array($handler->kind, [FlowNodeKind::COMMAND_HANDLER, FlowNodeKind::QUERY_HANDLER], true)
+            if (in_array($handler->kind, $message->kind === FlowNodeKind::EVENT ? [FlowNodeKind::EVENT_HANDLER] : [FlowNodeKind::COMMAND_HANDLER, FlowNodeKind::QUERY_HANDLER], true)
                 && count($flow->graph->edgesOfKind(FlowEdgeKind::ROUTED_TO, to: $handler->id)) === 1
-                && $flow->graph->edgesOfKind(FlowEdgeKind::DISTRIBUTES, to: $message->id) === []) {
+                && (isset($received[$message->id]) || $flow->graph->edgesOfKind(FlowEdgeKind::DISTRIBUTES, to: $message->id) === [])) {
                 $merged[$message->id] = $handler->id;
             }
         }

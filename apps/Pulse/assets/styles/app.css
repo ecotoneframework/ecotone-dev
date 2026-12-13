@@ -412,6 +412,7 @@ a.dn:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--k) 40%,transparent)}
 .dn-label{font-family:var(--mono);font-size:.82rem;font-weight:600;white-space:nowrap}
 .dn-note{font-size:.74rem;color:var(--muted);white-space:nowrap}
 .dn-distributed{--k:var(--k-distributed);border-style:double;border-width:3px;border-left-width:3px}
+.dn[data-kind=distributedCommandHandler],.dn[data-kind=distributedEventHandler]{border-style:double;border-width:3px;border-left-width:4px}
 .dn-main{display:flex;flex-direction:column;align-items:flex-start;color:inherit;text-decoration:none}
 .dn-peers{font-size:.72rem;color:var(--muted);white-space:nowrap}.dn-peers a{color:var(--k);font-weight:600}
 .dn-secondary{font-family:var(--mono);font-size:.76rem;color:var(--muted);white-space:nowrap}

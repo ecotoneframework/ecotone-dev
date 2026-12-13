@@ -174,8 +174,8 @@ Drag to pan, and zoom with the buttons, Ctrl and the mouse wheel, or `+` and `-`
 The graph draws handlers and what they expose, not the plumbing between them:
 
 * A command or a query and the handler that takes it are **one node**, the message name on top and the handler below.
-  An event is a node of its own with an arrow to each of its handlers, and a command sent on to another service, or one
-  with no single handler here, stays a node too.
+  An event is a node of its own with an arrow to each of its handlers, and a command with no single handler here
+  stays a node too.
 * An aggregate, saga or projection, and any class that holds several handlers, is a **box** around those handlers, each
   named by its method. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
   the box follows the whole class (`focus={service}:class:{class}`). A projection's box names the channel it runs on.
@@ -185,11 +185,21 @@ The graph draws handlers and what they expose, not the plumbing between them:
   Bus again, and following a channel draws them as well.
 * **Queries and their handlers are hidden** as well, in the graph and in the steps of a followed node. **Show queries**
   (`queries=show`) draws a query with its handler in one node, and following a query draws them as well.
-* A message arriving from another service is a node with a double border, **Distributed Command** or **Distributed
-  Event**, in the colour of the command or event, with a `from {service}` link to that service's graph; a message sent out links `to {service}`. An application
-  that still sends a plain message to a routing key is drawn with a **Distributed Message** node and its dashed reply.
-* Choosing one service in **Scope** (`service={service}`) draws that service alone; the other services appear only as
-  those links. There are no service nodes outside the service overview.
+* A message that crosses the Distributed Bus is named distributed and has a double border, and is never drawn twice:
+    * With both services drawn, a command's sender points straight at the **Distributed Command Handler** in the
+      target, one node holding the command and its handler. An event is one **Distributed Event** node in the service
+      that publishes it, with an arrow to each **Distributed Event Handler**.
+    * With only the sender drawn, the **Distributed Command** or **Distributed Event** it sends is a node that links
+      `to {service}`.
+    * With only the receiver drawn, the incoming message is not a node: its handler is a Distributed Command Handler
+      or Distributed Event Handler that carries the name of the message, and its hover text names the service that
+      sends it.
+    * With three or more services the same holds for each pair. **Show channels** draws the sent command again, beside
+      the Distributed Bus it goes through.
+  An application that still sends a plain message to a routing key is drawn with a **Distributed Message** node and
+  its dashed reply.
+* Choosing one service in **Scope** (`service={service}`) draws that service alone. There are no service nodes outside
+  the service overview.
 * An **Internal handler** is a handler of the application itself that listens on a named channel, which its node
   names (`listens on {channel}`); no Command, Event or Query Bus reaches it.
 * **Open the graph alone in a new tab** opens `/flow/graph` with the same address parameters: only the graph, as it is

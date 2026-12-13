@@ -81,9 +81,13 @@ final readonly class CatalogueNode
         foreach ($flows as $other) {
             $byName[$other->name] = $other;
         }
+        $taken = $node->kind->isHandler() ? array_map(static fn (FlowEdge $route): string => $route->from, $flow->graph->edgesOfKind(FlowEdgeKind::ROUTED_TO, to: $node->id)) : [];
         foreach (DistributedLinks::between($flows) as $link) {
             if ($link->toService === $flow->name && $link->toNodeId === $node->id && isset($byName[$link->fromService]) && $byName[$link->fromService]->graph->hasNode($link->fromNodeId)) {
                 $incoming[] = self::related($byName[$link->fromService], $byName[$link->fromService]->graph->node($link->fromNodeId), $link->label());
+            }
+            if ($link->toService === $flow->name && in_array($link->toNodeId, $taken, true) && in_array($link->kind, ['command', 'event'], true) && isset($byName[$link->fromService]) && $byName[$link->fromService]->graph->hasNode($link->fromNodeId)) {
+                $incoming[] = self::related($byName[$link->fromService], $byName[$link->fromService]->graph->node($link->fromNodeId), sprintf('%s by %s', $link->kind === 'event' ? 'published' : 'sent', $link->fromService));
             }
             if ($link->fromService === $flow->name && $link->fromNodeId === $node->id && isset($byName[$link->toService]) && $byName[$link->toService]->graph->hasNode($link->toNodeId)) {
                 $receiver = $byName[$link->toService];

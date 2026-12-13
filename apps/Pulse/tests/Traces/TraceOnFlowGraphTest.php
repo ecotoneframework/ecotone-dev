@@ -258,7 +258,7 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
 
         $graph = Diagram::fromPage($this->traceView($client, '/flow?trace=' . self::INVOICED));
 
-        self::assertTrue($graph->isEdgeHighlighted('orders', 'invoice.create', 'distributed command', 'billing', 'invoice.create'));
+        self::assertTrue($graph->isEdgeHighlighted('orders', 'order.invoice', 'distributed command', 'billing', 'invoice.create'));
         $highlighted = array_map(fn (array $edge) => implode('|', [$edge['from'], $edge['arrow'], $edge['label'], $edge['to']]), array_filter($graph->edges, fn (array $edge) => $edge['highlighted']));
         self::assertCount(count(array_unique($highlighted)), $highlighted);
     }
@@ -269,9 +269,9 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
 
         $graph = Diagram::fromPage($this->traceView($client, '/flow?view=detail&trace=' . self::ANNOUNCED));
 
-        self::assertTrue($graph->isEdgeHighlighted('orders', 'order.announced', 'distributed event', 'billing', 'order.announced'));
-        self::assertTrue($graph->isEdgeHighlighted('orders', 'order.announced', 'distributed event', 'shipping', 'order.announced'));
-        self::assertFalse($graph->isEdgeHighlighted('orders', 'invoice.create', 'distributed command', 'billing', 'invoice.create'));
+        self::assertTrue($graph->isEdgeHighlighted('orders', 'order.announced', 'distributed event', 'billing', 'whenAnnounced'));
+        self::assertTrue($graph->isEdgeHighlighted('orders', 'order.announced', 'distributed event', 'shipping', 'whenAnnounced'));
+        self::assertFalse($graph->isEdgeHighlighted('orders', 'order.invoice', 'distributed command', 'billing', 'invoice.create'));
     }
 
     public function test_only_the_command_edge_is_highlighted_when_the_trace_took_the_command(): void
@@ -280,7 +280,7 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
 
         $graph = Diagram::fromPage($this->traceView($client, '/flow?trace=' . self::SYNCED_BY_COMMAND));
 
-        self::assertTrue($graph->isEdgeHighlighted('orders', 'invoice.sync', 'distributed command', 'billing', 'invoice.sync'));
+        self::assertTrue($graph->isEdgeHighlighted('orders', 'order.sync', 'distributed command', 'billing', 'invoice.sync'));
         self::assertFalse($graph->isEdgeHighlighted('orders', 'invoice.sync', 'distributed event', 'billing', 'invoice.synced'));
     }
 
@@ -291,7 +291,7 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         $graph = Diagram::fromPage($this->traceView($client, '/flow?trace=' . self::SYNCED_BY_EVENT));
 
         self::assertTrue($graph->isEdgeHighlighted('orders', 'invoice.sync', 'distributed event', 'billing', 'invoice.synced'));
-        self::assertFalse($graph->isEdgeHighlighted('orders', 'invoice.sync', 'distributed command', 'billing', 'invoice.sync'));
+        self::assertFalse($graph->isEdgeHighlighted('orders', 'order.sync', 'distributed command', 'billing', 'invoice.sync'));
     }
 
     public function test_a_failed_asynchronous_step_is_marked_failed_on_the_graph(): void
@@ -397,14 +397,14 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
     {
         $client = $this->pulseWithAllServices();
         $page = $this->traceView($client, '/flow?trace=' . self::INVOICED);
-        $invoice = array_values(array_filter(Diagram::fromPage($page)->nodes, fn (array $node) => $node['service'] === 'billing' && $node['title'] === 'invoice.create'));
+        $invoice = array_values(array_filter(Diagram::fromPage($page)->nodes, fn (array $node) => $node['service'] === 'billing' && $node['name'] === 'invoice.create'));
 
         $focused = $this->traceView($client, (string) $invoice[0]['href']);
 
         self::assertCount(1, $focused->filter('[data-focus]'));
         $graph = Diagram::fromPage($focused);
         self::assertTrue($graph->hasNodeInState('tracePassed', 'orders', '::invoice'));
-        self::assertTrue($graph->isEdgeHighlighted('orders', 'invoice.create', 'distributed command', 'billing', 'invoice.create'));
+        self::assertTrue($graph->isEdgeHighlighted('orders', 'order.invoice', 'distributed command', 'billing', 'invoice.create'));
         foreach ($focused->filter('[data-focus-upstream] a, [data-focus-downstream] a') as $link) {
             self::assertStringContainsString('trace=' . self::INVOICED, (string) $link->getAttribute('href'));
         }

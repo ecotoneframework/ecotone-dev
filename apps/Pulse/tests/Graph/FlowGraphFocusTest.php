@@ -36,8 +36,8 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         self::assertSame([
-            'billing' => ['CommandHandler class@anonymous::create', 'invoice.create', 'invoice.created'],
-            'orders' => ['CommandHandler order.place class@anonymous::place', 'EventHandler class@anonymous::whenInvoiceCreated', 'invoice.create', 'invoice.created'],
+            'billing' => ['DistributedCommandHandler invoice.create class@anonymous::create', 'invoice.created'],
+            'orders' => ['CommandHandler order.place class@anonymous::place', 'DistributedEventHandler class@anonymous::whenInvoiceCreated'],
         ], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
@@ -49,9 +49,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         self::assertStringContainsString('class@anonymous::create', $focused->filter('[data-focus] h2')->text());
         $diagram = Diagram::fromPage($focused);
-        self::assertSame(['CommandHandler class@anonymous::create'], array_map(fn (string $id) => $diagram->nodes[$id]['label'], $diagram->focused()));
-        self::assertSame(['order.place', 'class@anonymous::place', 'invoice.create', 'invoice.create'], $focused->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
-        self::assertSame(['invoice.created', 'invoice.created', 'class@anonymous::whenInvoiceCreated'], $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
+        self::assertSame(['DistributedCommandHandler invoice.create class@anonymous::create'], array_map(fn (string $id) => $diagram->nodes[$id]['label'], $diagram->focused()));
+        self::assertSame(['order.place', 'class@anonymous::place'], $focused->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
+        self::assertSame(['invoice.created', 'class@anonymous::whenInvoiceCreated'], $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
         $refocused = $client->request('GET', $focused->filter('[data-focus-upstream] a')->first()->attr('href'));
         self::assertStringContainsString('order.place', $refocused->filter('[data-focus] h2')->text());
     }
@@ -65,7 +65,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $steps = $focused->filter('[data-diagram] ~ details[data-focus-steps]');
         self::assertCount(1, $steps);
         self::assertSame('', $steps->attr('open'));
-        self::assertSame('Steps: 4 before, 3 after', $steps->filter('summary')->text());
+        self::assertSame('Steps: 2 before, 2 after', $steps->filter('summary')->text());
         self::assertCount(0, $focused->filter('[data-focus] [data-focus-upstream]'));
     }
 

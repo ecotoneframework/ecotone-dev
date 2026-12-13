@@ -149,6 +149,40 @@ const warningBoxes = () => {
     });
 };
 
+const viewMenus = () => {
+    const menus = [...document.querySelectorAll('[data-view-menu]')];
+    if (menus.length === 0) {
+        return;
+    }
+    const closeOthers = (kept) => menus.forEach((menu) => { if (menu !== kept) { menu.open = false; } });
+    menus.forEach((menu) => menu.addEventListener('toggle', () => { if (menu.open) { closeOthers(menu); } }));
+    document.addEventListener('click', (event) => { if (!event.target.closest('[data-view-menu]')) { closeOthers(null); } });
+    document.addEventListener('keydown', (event) => {
+        const open = menus.find((menu) => menu.open);
+        if (event.key === 'Escape' && open) {
+            open.open = false;
+            open.querySelector('summary').focus();
+        }
+    });
+};
+
+const keepScrollPosition = () => {
+    const session = storageOf('sessionStorage');
+    if (!session) {
+        return;
+    }
+    const before = stored(session, 'pulse-scroll');
+    forget(session, 'pulse-scroll');
+    if (before && before.path === location.pathname && Date.now() - before.savedAt < 20000 && !location.hash) {
+        requestAnimationFrame(() => window.scrollTo(0, before.scrollY));
+    }
+    document.querySelectorAll('[data-view-bar], [data-diagram-stage], [data-graph-overlay]').forEach((options) => {
+        const remember = () => store(session, 'pulse-scroll', {path: location.pathname, scrollY: window.scrollY, savedAt: Date.now()});
+        options.addEventListener('click', (event) => { if (event.target.closest('a[href]')) { remember(); } });
+        options.addEventListener('submit', remember);
+    });
+};
+
 const showIntro = () => {
     const root = document.documentElement;
     const intro = document.querySelector('[data-intro]');
@@ -186,6 +220,8 @@ ready(() => {
     rememberDisclosures();
     explainConcepts();
     warningBoxes();
+    viewMenus();
+    keepScrollPosition();
     const themeToggle = document.querySelector('[data-theme-toggle]');
     if (themeToggle) {
         const current = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');

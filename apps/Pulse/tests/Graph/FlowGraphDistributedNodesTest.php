@@ -80,6 +80,7 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
 
         $event = $this->only(diagram: $diagram, service: 'billing', name: 'invoice.created');
         self::assertSame('distributedEvent', $event['kind']);
+        self::assertSame([], $event['peers']);
         self::assertSame([], array_values(array_filter($diagram->nodes, static fn (array $node): bool => $node['service'] === 'orders' && $node['name'] === 'invoice.created')));
         $handlers = array_values(array_filter($diagram->nodes, static fn (array $node): bool => $node['kind'] === 'distributedEventHandler'));
         self::assertCount(1, $handlers);
@@ -152,7 +153,7 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
 
             self::assertResponseIsSuccessful();
             self::assertSame([], array_values(array_filter(array_column(Diagram::fromPage($page)->nodes, 'kind'), fn (string $kind) => $kind === 'service')));
-            self::assertSame('Services are no longer collapsed into one box here. Use the service overview to see one box per service, or tick the services to draw.', $page->filter('[data-collapse-retired]')->text());
+            self::assertSame('Services are no longer collapsed into one box here. Use the service overview to see one box per service, or choose the services to draw.', $page->filter('[data-collapse-retired]')->text());
         }
         self::assertGreaterThan(1, Diagram::fromPage($client->request('GET', '/flow?collapse[]=billing'))->nodesOf('billing'));
         self::assertCount(0, $client->request('GET', '/flow')->filter('[data-collapse-retired], [data-graph-collapse-line], [data-collapse]'));
@@ -217,13 +218,13 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         $client = $this->ordersAndBilling();
 
         self::assertSame('Showing: every service in detail', $client->request('GET', '/flow')->filter('[data-graph-state]')->text());
-        self::assertSame('Showing: billing alone', $client->request('GET', '/flow?service=billing')->filter('[data-graph-state]')->text());
-        self::assertSame('Showing: billing in detail', $client->request('GET', '/flow?services[]=billing')->filter('[data-graph-state]')->text());
+        self::assertSame('Showing: billing alone · show all services', $client->request('GET', '/flow?service=billing')->filter('[data-graph-state]')->text());
+        self::assertSame('Showing: billing in detail · show all services', $client->request('GET', '/flow?services[]=billing')->filter('[data-graph-state]')->text());
         $followed = $client->request('GET', '/flow?service=billing&focus=' . urlencode('billing:message:invoice.create'));
-        self::assertSame('Showing: the path through invoice.create, across billing and orders', $followed->filter('[data-graph-state]')->text());
-        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
+        self::assertSame('Showing: the path through invoice.create, across billing and orders · show all services', $followed->filter('[data-graph-state]')->text());
+        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed.', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
         $ofAnotherService = $client->request('GET', '/flow?service=billing&focus=' . urlencode('orders:message:order.place'));
-        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $ofAnotherService->filter('[data-scope-note]')->text())));
+        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed.', trim((string) preg_replace('/\s+/', ' ', $ofAnotherService->filter('[data-scope-note]')->text())));
     }
 
     public function test_a_service_of_the_overview_opens_the_view_of_that_service(): void

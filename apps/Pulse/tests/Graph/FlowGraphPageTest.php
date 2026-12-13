@@ -66,7 +66,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         self::assertStringNotContainsString('invoice.create.handler', $diagram->text);
         self::assertStringNotContainsString('distributed command', $diagram->text);
         self::assertNotContains('distributed command', array_column($diagram->edges, 'label'));
-        self::assertCount(1, $crawler->filter('input[name="services[]"]:checked'));
+        self::assertSame('Services: orders', $crawler->filter('[data-view-services] summary')->text());
     }
 
     public function test_hostile_labels_from_a_snapshot_cannot_inject_markup_or_break_the_diagram(): void

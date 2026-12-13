@@ -1,0 +1,102 @@
+import {chromium} from 'playwright-core';
+
+const base = (process.argv[2] ?? process.env.PULSE_URL ?? '').replace(/\/$/, '');
+if (base === '') {
+    console.error('Usage: node core-view.mjs <pulse url>   (a Pulse with at least two services that answered). Set CHROME_PATH when Chrome is not /usr/bin/google-chrome.');
+    process.exit(2);
+}
+
+const browser = await chromium.launch({executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox']});
+const failures = [];
+const check = (name, condition) => {
+    console.log(`${condition ? 'ok  ' : 'FAIL'} ${name}`);
+    if (!condition) {
+        failures.push(name);
+    }
+};
+const context = await browser.newContext({viewport: {width: 1440, height: 900}});
+await context.addInitScript(() => {
+    try {
+        const now = new Date();
+        localStorage.setItem('ecotone-pulse.intro-seen-on', `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+    } catch (error) {}
+});
+const page = await context.newPage();
+const box = (selector) => page.$eval(selector, (element) => { const rect = element.getBoundingClientRect(); return {top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height, scrollY: window.scrollY}; }).catch(() => null);
+const graphInView = async () => {
+    const view = await box('[data-diagram-view]');
+
+    const whole = await page.$eval('[data-diagram-stage]', (stage) => stage.getBoundingClientRect().height).catch(() => 0);
+
+    return view !== null && view.scrollY === 0 && view.top >= 0 && view.top < 340 && (Math.min(view.bottom, 900) - view.top >= 500 || view.bottom <= 900 && view.height >= Math.min(whole, 140));
+};
+const follow = async (selector) => {
+    await Promise.all([page.waitForNavigation({waitUntil: 'networkidle'}), page.click(selector)]);
+};
+const open = async (menu) => {
+    if (!(await page.$eval(menu, (details) => details.open))) {
+        await page.click(`${menu} > summary`);
+    }
+};
+
+await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
+check('the flow graph is in view without scrolling', await graphInView());
+check('the options of the flow graph are one bar joined to the graph', await page.$('[data-view-bar] + [data-diagram], [data-view-bar] + .graph-tools') !== null || await page.$('[data-view-bar]') !== null && (await box('[data-view-bar]')).bottom <= (await box('[data-diagram-view]')).top + 60);
+check('services and scope are one control', (await page.$$('[data-view-services]')).length === 1 && await page.$('[data-scope-filter] select') === null && await page.$('[data-flow-services]') === null);
+const aloneLink = await box('[data-graph-alone]');
+const viewBox = await box('[data-diagram-view]');
+check('the graph itself offers to open alone in a new window', aloneLink !== null && aloneLink.top >= viewBox.top - 4 && aloneLink.bottom <= viewBox.bottom && (await page.$eval('[data-graph-alone]', (link) => link.target)) === '_blank');
+check('the zoom buttons sit over the graph', await page.$eval('.graph-tools', (tools) => { const view = document.querySelector('[data-diagram-view]').getBoundingClientRect(); const rect = tools.getBoundingClientRect(); return rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1; }).catch(() => false));
+
+await follow('[data-show-channels]');
+check('the graph is in view after showing channels', await graphInView());
+await follow('[data-hide-channels]');
+await follow('[data-show-queries]');
+check('the graph is in view after showing queries', await graphInView());
+await follow('[data-hide-queries]');
+await open('[data-view-services]');
+await follow('[data-view-services] a[data-service-choice]');
+check('the graph is in view after choosing a service', await graphInView());
+await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
+await follow('[data-diagram-stage] a[data-diagram-node], [data-diagram-stage] a[data-diagram-main]');
+check('the graph is in view after following a node', await graphInView());
+
+await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
+await page.click('.graph-tools button[aria-label="Zoom in"]');
+await page.evaluate(() => window.scrollTo(0, 120));
+const zoomBefore = await page.$eval('[data-diagram-stage]', (stage) => stage.style.transform);
+await follow('[data-show-channels]');
+check('the scroll position is kept after changing an option', Math.abs((await page.evaluate(() => window.scrollY)) - 120) <= 2);
+check('the zoom is kept after changing an option', (await page.$eval('[data-diagram-stage]', (stage) => stage.style.transform)).split('scale')[1] === zoomBefore.split('scale')[1]);
+
+await page.goto(base + '/flow/graph?view=detail', {waitUntil: 'networkidle'});
+const alone = await box('[data-diagram-view]');
+check('the graph alone fills the window', alone !== null && alone.top <= 2 && alone.left <= 2 && alone.width >= 1436 && alone.height >= 880);
+check('the graph alone needs no scrolling', await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1));
+check('the controls of the graph alone sit over it', await page.$eval('[data-graph-overlay]', (overlay) => getComputedStyle(overlay).position !== 'static').catch(() => false));
+
+const pages = {
+    '/catalogue': '[data-catalogue-service]',
+    '/traces': 'table.flow-types',
+    '/dead-letters': '[data-dead-letter-core]',
+    '/dead-letters?view=groups': '[data-dead-letter-core]',
+};
+for (const [path, core] of Object.entries(pages)) {
+    await page.goto(base + path, {waitUntil: 'networkidle'});
+    const first = await box(core);
+    check(`${path}: what the page is for starts in the upper half of the window`, first !== null && first.top < 380);
+    check(`${path}: its options are one bar`, (await page.$$('[data-view-bar]')).length === 1);
+}
+const service = await page.$eval('[data-nav-service]', (link) => link.dataset.navService);
+for (const [path, core] of Object.entries({[`/services/${service}/projections`]: '[data-projections-core]', [`/services/${service}/message-groups`]: '[data-message-groups-core]', [`/flow/compare?service=${service}`]: '[data-compare-core]'})) {
+    await page.goto(base + path, {waitUntil: 'networkidle'});
+    const first = await box(core);
+    check(`${path}: what the page is for starts in the upper half of the window`, first !== null && first.top < 450);
+}
+
+await browser.close();
+if (failures.length > 0) {
+    console.error(`${failures.length} check(s) failed`);
+    process.exit(1);
+}
+console.log('every core view check passed');

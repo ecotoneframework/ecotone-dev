@@ -73,9 +73,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
     {
         $client = $this->ordersAndBilling();
 
-        self::assertStringContainsString('Click a node to follow it: only what led to it and everything it causes stays drawn.', $client->request('GET', '/flow?view=detail')->filter('.graph-view')->text());
+        self::assertStringContainsString('Click a node to follow it: only what led to it and everything it causes stays drawn.', $client->request('GET', '/flow?view=detail')->filter('[data-flow-reading]')->text());
         $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
-        self::assertStringContainsString('Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there.', $focused->filter('[data-focus]')->text());
+        self::assertStringContainsString('Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there.', $focused->filter('[data-focus-steps] [data-focus-how]')->text());
         self::assertSame('Both lists are ordered by distance from class@anonymous::create, nearest last before it and nearest first after it; parallel branches at the same distance sit together, not in the order they run.', $focused->filter('[data-focus-steps] [data-focus-order]')->text());
     }
 

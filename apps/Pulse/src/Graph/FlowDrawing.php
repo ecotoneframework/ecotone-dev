@@ -154,7 +154,7 @@ final class FlowDrawing
             $toNodeId = $link->kind === 'message' && isset($this->ids[$link->toService][$entry]) ? $entry : $link->toNodeId;
             $senders = $this->drawnEnds(service: $link->fromService, nodeId: $link->fromNodeId, sending: true);
             $receivers = $this->drawnEnds(service: $link->toService, nodeId: $toNodeId, sending: false);
-            if ($link->kind !== 'reply' && isset($this->ids[$link->fromService][$link->fromNodeId])) {
+            if ($link->kind !== 'reply' && isset($this->ids[$link->fromService][$link->fromNodeId]) && ($receivers === [] || $link->kind === 'message')) {
                 $this->peers[$this->ids[$link->fromService][$link->fromNodeId]]['to ' . $link->toService] = $link->toService;
             }
             if ($link->kind !== 'reply' && isset($this->ids[$link->toService][$toNodeId]) && ! isset($this->merged[$link->toService][$toNodeId])) {

@@ -195,26 +195,6 @@ final class StitchedFlowGraph
         return in_array($node->kind, [FlowNodeKind::CHANNEL, FlowNodeKind::DISTRIBUTED_BUS], true);
     }
 
-    public static function distributedKindOf(ServiceFlow $flow, FlowNode $node): ?string
-    {
-        $kind = match ($node->kind) {
-            FlowNodeKind::COMMAND => 'distributedCommand',
-            FlowNodeKind::EVENT => 'distributedEvent',
-            FlowNodeKind::CHANNEL => 'distributedMessage',
-            default => null,
-        };
-        if ($kind === null) {
-            return null;
-        }
-        foreach ($flow->graph->edgesOfKind(FlowEdgeKind::DISTRIBUTES, to: $node->id) as $edge) {
-            if ($flow->graph->node($edge->from)->kind === FlowNodeKind::DISTRIBUTED_BUS) {
-                return $kind;
-            }
-        }
-
-        return null;
-    }
-
     /**
      * @return array<string, string>
      */

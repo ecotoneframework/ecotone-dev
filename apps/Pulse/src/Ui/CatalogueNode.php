@@ -8,6 +8,7 @@ use App\DeadLetter\DeadLetterFilter;
 use App\DeadLetter\DeadLetterOverview;
 use App\Graph\DiagramNode;
 use App\Graph\DistributedLinks;
+use App\Graph\DistributedMessages;
 use App\Graph\ServiceFlow;
 use App\Graph\ShortLabel;
 use App\Graph\StitchedFlowGraph;
@@ -87,7 +88,7 @@ final readonly class CatalogueNode
                 $incoming[] = self::related($byName[$link->fromService], $byName[$link->fromService]->graph->node($link->fromNodeId), $link->label());
             }
             if ($link->toService === $flow->name && in_array($link->toNodeId, $taken, true) && in_array($link->kind, ['command', 'event'], true) && isset($byName[$link->fromService]) && $byName[$link->fromService]->graph->hasNode($link->fromNodeId)) {
-                $incoming[] = self::related($byName[$link->fromService], $byName[$link->fromService]->graph->node($link->fromNodeId), sprintf('%s by %s', $link->kind === 'event' ? 'published' : 'sent', $link->fromService));
+                $incoming[] = self::related(flow: $byName[$link->fromService], node: $byName[$link->fromService]->graph->node($link->fromNodeId), relation: sprintf('%s by %s', $link->kind === 'event' ? 'published' : 'sent', $link->fromService));
             }
             if ($link->fromService === $flow->name && $link->fromNodeId === $node->id && isset($byName[$link->toService]) && $byName[$link->toService]->graph->hasNode($link->toNodeId)) {
                 $receiver = $byName[$link->toService];
@@ -111,7 +112,7 @@ final readonly class CatalogueNode
             $flow->name,
             $node->id,
             $node->kind->value,
-            DiagramNode::kindLabelOf($node->kind->value),
+            DiagramNode::kindLabelOf(self::drawnKindOf($flow, $node)),
             DiagramNode::familyOf($node->kind->value),
             ShortLabel::of($node->label),
             $node->label,
@@ -130,7 +131,12 @@ final readonly class CatalogueNode
      */
     private static function related(ServiceFlow $flow, FlowNode $node, string $relation): array
     {
-        return ['service' => $flow->name, 'nodeId' => $node->id, 'kind' => $node->kind->value, 'kindLabel' => DiagramNode::kindLabelOf($node->kind->value), 'family' => DiagramNode::familyOf($node->kind->value), 'label' => ShortLabel::of($node->label), 'relation' => $relation, 'runs' => $node->kind->isHandler() ? self::runsOf($flow, $node) : null];
+        return ['service' => $flow->name, 'nodeId' => $node->id, 'kind' => $node->kind->value, 'kindLabel' => DiagramNode::kindLabelOf(self::drawnKindOf($flow, $node)), 'family' => DiagramNode::familyOf($node->kind->value), 'label' => ShortLabel::of($node->label), 'relation' => $relation, 'runs' => $node->kind->isHandler() ? self::runsOf($flow, $node) : null];
+    }
+
+    private static function drawnKindOf(ServiceFlow $flow, FlowNode $node): string
+    {
+        return DistributedMessages::kindOf($flow, $node) ?? $node->kind->value;
     }
 
     private static function runsOf(ServiceFlow $flow, FlowNode $handler): string
@@ -210,7 +216,7 @@ final readonly class CatalogueNode
         $senders = array_values(array_unique(array_map(static fn (array $one): string => $one['service'], array_filter($incoming, static fn (array $one): bool => $one['service'] !== $flow->name))));
         $received = $node->kind->isMessage() && $senders !== [] ? sprintf(' %s receives it from %s over the Distributed Bus.', ucfirst($flow->name), implode(' and ', $senders)) : '';
         $named = static fn (array $one): string => sprintf('%s in %s, which %s', $one['label'], $one['service'], $runs($one));
-        $kind = strtolower(DiagramNode::kindLabelOf($node->kind->value));
+        $kind = strtolower(DiagramNode::kindLabelOf(self::drawnKindOf($flow, $node)));
 
         return match (true) {
             $node->kind === FlowNodeKind::EVENT => ($handlers === []

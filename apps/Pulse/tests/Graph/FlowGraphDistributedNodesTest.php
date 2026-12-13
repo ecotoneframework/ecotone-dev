@@ -105,6 +105,41 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         self::assertEqualsCanonicalizing(['archive', 'notify'], array_column($named, 'secondary'));
     }
 
+    public function test_with_some_of_three_services_drawn_an_event_points_to_the_drawn_handler_and_links_to_the_service_that_is_not_drawn(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, [
+            'orders' => $this->ordersHandlingInvoiceCreatedTwice(),
+            'billing' => $this->billingCreatingInvoices(DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['orders'], ['invoice.*'])->withEventMapping($this->serviceChannels['shipping'], ['invoice.*'])),
+            'shipping' => $this->shippingHandlingInvoiceCreatedAndCancelled(),
+        ]);
+
+        $publisherAndOne = Diagram::fromPage($client->request('GET', '/flow?services[]=billing&services[]=orders'));
+        $event = $this->only(diagram: $publisherAndOne, service: 'billing', name: 'invoice.created');
+        self::assertSame('distributedEvent', $event['kind']);
+        self::assertSame([['to shipping', '/flow?service=shipping']], $event['peers']);
+        self::assertTrue($publisherAndOne->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'archive', arrow: Diagram::THICK));
+
+        $receiversOnly = Diagram::fromPage($client->request('GET', '/flow?services[]=orders&services[]=shipping'));
+        self::assertSame([], array_values(array_filter(array_column($receiversOnly->nodes, 'kind'), static fn (string $kind): bool => $kind === 'distributedEvent')));
+        self::assertCount(2, array_filter($receiversOnly->nodes, static fn (array $node): bool => $node['service'] === 'orders' && $node['name'] === 'invoice.created' && $node['kind'] === 'distributedEventHandler'));
+    }
+
+    public function test_a_handler_of_several_distributed_events_lists_them_while_their_publisher_is_not_drawn(): void
+    {
+        $this->configurePulseWithServices('billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['billing' => $this->billingCreatingInvoices(DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['shipping'], ['invoice.*'])), 'shipping' => $this->shippingHandlingInvoiceCreatedAndCancelled()]);
+
+        $alone = array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow?service=shipping'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedEventHandler'));
+
+        self::assertCount(1, $alone);
+        self::assertStringEndsWith('track', $alone[0]['name']);
+        self::assertNull($alone[0]['secondary']);
+        self::assertSame('handles invoice.cancelled, invoice.created', $alone[0]['detail']);
+    }
+
     public function test_a_distributed_command_handler_and_a_distributed_event_have_the_colour_of_their_message(): void
     {
         $page = $this->ordersAndBilling()->request('GET', '/flow');
@@ -261,7 +296,21 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
             }
         };
 
-        return $this->distributedService('orders', $orders, DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['orders'], ['invoice.*']));
+        return $this->distributedService(service: 'orders', handler: $orders, serviceMap: DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['orders'], ['invoice.*']));
+    }
+
+    private function shippingHandlingInvoiceCreatedAndCancelled(): FlowTestSupport
+    {
+        $shipping = new class () {
+            #[Distributed]
+            #[EventHandler('invoice.cancelled')]
+            #[EventHandler('invoice.created')]
+            public function track(array $payload): void
+            {
+            }
+        };
+
+        return $this->distributedService(service: 'shipping', handler: $shipping, serviceMap: DistributedServiceMap::initialize());
     }
 
     private function ordersAndBilling(): KernelBrowser

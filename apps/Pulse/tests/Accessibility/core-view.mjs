@@ -69,6 +69,9 @@ await follow('[data-show-channels]');
 check('the scroll position is kept after changing an option', Math.abs((await page.evaluate(() => window.scrollY)) - 120) <= 2);
 check('the zoom is kept after changing an option', (await page.$eval('[data-diagram-stage]', (stage) => stage.style.transform)).split('scale')[1] === zoomBefore.split('scale')[1]);
 
+await page.goto(base + '/flow?view=detail&channels=show', {waitUntil: 'networkidle'});
+check('every service with its channels is laid out as a graph, not listed', await page.$eval('[data-diagram]', (diagram) => diagram.classList.contains('diagram-ready') && diagram.querySelector('svg.diagram-arrows') !== null).catch(() => false));
+
 await page.goto(base + '/flow/graph?view=detail', {waitUntil: 'networkidle'});
 const alone = await box('[data-diagram-view]');
 check('the graph alone fills the window', alone !== null && alone.top <= 2 && alone.left <= 2 && alone.width >= 1436 && alone.height >= 880);

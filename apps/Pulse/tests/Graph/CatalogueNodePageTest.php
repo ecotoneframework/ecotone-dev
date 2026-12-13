@@ -35,7 +35,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
 
         $page = $this->nodePage($client, 'billing', 'invoice.create');
 
-        self::assertMatchesRegularExpression('/^A command handled by \\S+::create in billing, which runs /', $page->filter('[data-node-sentence]')->text());
+        self::assertMatchesRegularExpression('/^A distributed command handled by \\S+::create in billing, which runs /', $page->filter('[data-node-sentence]')->text());
         self::assertStringContainsString('::create', $page->filter('[data-node-outgoing]')->text());
         self::assertStringContainsString('orders', $page->filter('[data-node-incoming]')->text());
         self::assertSame('invoice.create', $page->filter('[data-node-fact="Routing key"]')->text());
@@ -71,7 +71,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
     public function test_a_handler_page_says_how_it_runs_and_links_the_message_it_handles(): void
     {
         $client = $this->pulseWithOrdersAndBilling();
-        $handler = array_values(array_filter(Diagram::fromPage($this->nodePage($client, 'billing', 'invoice.create'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedCommandHandler' && $node['name'] === 'invoice.create'))[0];
+        $handler = array_values(array_filter(Diagram::fromPage($this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.create'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedCommandHandler' && $node['name'] === 'invoice.create'))[0];
 
         $page = $client->request('GET', (string) $handler['href']);
 
@@ -81,10 +81,22 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         self::assertCount(1, $page->filter('[data-node-fact="Method"]'));
     }
 
+    public function test_the_page_of_a_distributed_node_names_it_as_the_graph_does(): void
+    {
+        $client = $this->pulseWithOrdersAndBilling();
+        $handler = array_values(array_filter(Diagram::fromPage($this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.create'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedCommandHandler'))[0];
+
+        $page = $client->request('GET', (string) $handler['href']);
+
+        self::assertSame('Distributed command handler', $page->filter('[data-node-page] [data-kind-chip]')->text());
+        self::assertStringContainsString('A distributed command handler of billing', $page->text());
+        self::assertSame('Distributed event', $this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.created')->filter('[data-node-page] [data-kind-chip]')->text());
+    }
+
     public function test_the_page_of_a_distributed_command_handler_names_the_service_that_sends_the_command(): void
     {
         $client = $this->pulseWithOrdersAndBilling();
-        $handler = array_values(array_filter(Diagram::fromPage($this->nodePage($client, 'billing', 'invoice.create'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedCommandHandler'))[0];
+        $handler = array_values(array_filter(Diagram::fromPage($this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.create'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedCommandHandler'))[0];
 
         $senders = $client->request('GET', (string) $handler['href'])->filter('[data-node-incoming] li')->reduce(static fn (Crawler $related): bool => str_contains($related->text(), 'sent by orders'));
 

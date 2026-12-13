@@ -16,7 +16,6 @@ final readonly class DistributedMessages
      * @param array<string, array<string, true>> $sentStraight service => sent command that is not drawn
      * @param array<string, array<string, true>> $reached service => received message a drawn service sends
      * @param array<string, array<string, list<string>>> $senders service => received message => services sending it
-     * @param array<string, array<string, string>> $sent service => sent message => distributedCommand|distributedEvent
      */
     private function __construct(
         private array $receivedBy,
@@ -24,7 +23,6 @@ final readonly class DistributedMessages
         private array $sentStraight,
         private array $reached,
         private array $senders,
-        private array $sent,
     ) {
     }
 
@@ -36,19 +34,12 @@ final readonly class DistributedMessages
     {
         $receivedBy = [];
         $receivedOf = [];
-        $sent = [];
         foreach ($flows as $flow) {
             $receivedBy[$flow->name] = self::receivedOnlyOf($flow);
             foreach ($receivedBy[$flow->name] as $messageId => $handlers) {
                 foreach ($handlers as $handlerId) {
                     $receivedOf[$flow->name][$handlerId][] = $messageId;
                 }
-            }
-            foreach ($flow->sentCommands() as $command) {
-                $sent[$flow->name][$command['node']->id] = 'distributedCommand';
-            }
-            foreach ($flow->publishedEvents() as $event) {
-                $sent[$flow->name][$event['node']->id] = 'distributedEvent';
             }
         }
         $byName = [];
@@ -82,7 +73,6 @@ final readonly class DistributedMessages
             sentStraight: $sentStraight,
             reached: $reached,
             senders: array_map(static fn (array $messages): array => array_map(array_values(...), $messages), $senders),
-            sent: $sent,
         );
     }
 
@@ -143,18 +133,32 @@ final readonly class DistributedMessages
         return $this->senders[$service][$messageId] ?? [];
     }
 
-    public function kindOf(ServiceFlow $flow, FlowNode $node): ?string
+    public static function kindOf(ServiceFlow $flow, FlowNode $node): ?string
     {
         if ($node->kind->isHandler()) {
             return match (true) {
-                $this->receivedMessagesOf($flow->name, $node->id) === [] && ! self::takesADistributedMessage($flow, $node) => null,
+                ! self::takesADistributedMessage($flow, $node) => null,
                 $node->kind === FlowNodeKind::COMMAND_HANDLER => 'distributedCommandHandler',
                 $node->kind === FlowNodeKind::EVENT_HANDLER => 'distributedEventHandler',
                 default => null,
             };
         }
+        $received = $flow->distributedKindOf($node);
+        if ($received !== null) {
+            return $received;
+        }
+        foreach ($flow->sentCommands() as $command) {
+            if ($command['node']->id === $node->id) {
+                return 'distributedCommand';
+            }
+        }
+        foreach ($flow->publishedEvents() as $event) {
+            if ($event['node']->id === $node->id) {
+                return 'distributedEvent';
+            }
+        }
 
-        return StitchedFlowGraph::distributedKindOf(flow: $flow, node: $node) ?? $this->sent[$flow->name][$node->id] ?? null;
+        return null;
     }
 
     public function hoverOf(ServiceFlow $flow, FlowNode $handler): ?string
@@ -173,7 +177,7 @@ final readonly class DistributedMessages
     private static function takesADistributedMessage(ServiceFlow $flow, FlowNode $handler): bool
     {
         foreach ($flow->graph->edgesOfKind(FlowEdgeKind::ROUTED_TO, to: $handler->id) as $route) {
-            if (StitchedFlowGraph::distributedKindOf(flow: $flow, node: $flow->graph->node($route->from)) !== null) {
+            if ($flow->distributedKindOf($flow->graph->node($route->from)) !== null) {
                 return true;
             }
         }

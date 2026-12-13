@@ -84,7 +84,9 @@ const visible = (page, selector) => page.$eval(selector, (element) => element.ch
     await page.goto(pageWithANotice);
     await tap(page, '.notice[data-find-none] [data-close-box]');
     await page.reload();
-    check('a closed warning box stays closed after a reload', !(await visible(page, '.notice[data-find-none]')));
+    check('a closed warning box is shown again on the next request', await visible(page, '.notice[data-find-none]'));
+    check('a warning box does not offer to close for good', (await page.$eval('.notice[data-find-none] [data-close-box]', (button) => button.getAttribute('aria-label'))) === 'Close this box');
+    check('an info box offers to close for good', (await page.$eval('[data-closable-box] [data-close-box]', (button) => button.getAttribute('aria-label')).catch(() => null)) === 'Close this box for good' || await page.$('[data-closable-box]') === null);
     await context.close();
 }
 

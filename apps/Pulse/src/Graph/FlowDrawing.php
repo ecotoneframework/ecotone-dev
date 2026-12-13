@@ -79,7 +79,7 @@ final class FlowDrawing
             $this->nodes[] = new DiagramNode(
                 id: $id,
                 group: $group,
-                kind: $this->distributed->kindOf($flow, $node) ?? $node->kind->value,
+                kind: DistributedMessages::kindOf($flow, $node) ?? $node->kind->value,
                 label: $message === null ? $handlerLabel : ShortLabel::of($message->label),
                 note: $state === null ? null : $this->highlight->durationLabelOf($flow->name, $node->id),
                 state: $state,

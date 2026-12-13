@@ -87,7 +87,7 @@ const warningBoxes = () => {
             return 'hint.' + box.dataset.hint;
         }
 
-        return box.hasAttribute('role') || box.classList.contains('toast') || box.classList.contains('failure') ? null : 'notice.' + location.pathname + '.' + box.textContent.trim().slice(0, 120);
+        return null;
     };
     const toggle = document.querySelector('[data-warning-boxes-toggle]');
     const name = toggle ? toggle.textContent : '';

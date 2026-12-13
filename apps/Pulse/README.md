@@ -249,7 +249,7 @@ refused together with `services[]` or `view`.
 ### One bar of options
 
 A page shows what it is for first. Its options are one compact bar joined to that view, on the Flow graph, the
-catalogue, the version comparison, failed messages, traces and message groups:
+catalogue, the Service Map, the version comparison, failed messages, traces and message groups:
 
 * the options used most are in the bar, and a choice between a few values is a link that applies at once;
 * rarely used options are behind one control in it (**More**, **More filters**), which opens over the page
@@ -568,8 +568,9 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary). It also audits the
   first-visit splash. `node intro.mjs http://localhost:8080` checks the splash itself:
   shown on the first visit of the day, gone on reload, shown again on the next day, skippable, reduced motion and unavailable storage respected.
-  `node warning-boxes.mjs http://localhost:8080` checks the warning, note and info boxes: each one closes, a closed box stays
-  closed after a reload, the top bar's **Warning boxes** toggle brings the closed ones back (it then says how many are closed),
+  `node warning-boxes.mjs http://localhost:8080` checks the warning, note and info boxes: each one closes, a closed info box or
+  page note stays closed after a reload while a warning box is shown again on the next request, the top bar's **Warning boxes**
+  toggle brings the closed ones back (it then says how many are closed),
   hides them all from the first paint of every page and remembers the choice, and the toggle still works without web storage.
   A warning, error or critical verdict about the state of the system has no close button.
   `node core-view.mjs http://localhost:8080` checks, at 1440x900 against a Pulse with two services, that the Flow graph is in

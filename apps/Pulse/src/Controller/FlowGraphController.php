@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Graph\DiagramNode;
 use App\Graph\DistributedMessages;
 use App\Graph\FlowFocus;
 use App\Graph\GraphLayers;
@@ -151,8 +152,8 @@ final class FlowGraphController extends AbstractController
                 'depth' => self::NEAREST_STEPS,
                 'wholePathUrl' => $this->generateUrl($route, ['focus' => $focus->service . ':' . $focus->nodeId, 'path' => 'whole', ...$carried]),
                 'nearestStepsUrl' => $this->focusUrl(service: $focus->service, nodeId: $focus->nodeId, carried: $carried, route: $route),
-                'upstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->upstream, flows: $flows, layers: $layers, shown: $shown), carried: $carried, route: $route),
-                'downstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->downstream, flows: $flows, layers: $layers, shown: $shown), carried: $carried, route: $route),
+                'upstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->upstream, flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route),
+                'downstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->downstream, flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route),
             ],
             'overview' => $overview,
             'nodes' => $nodes,
@@ -198,14 +199,20 @@ final class FlowGraphController extends AbstractController
 
     /**
      * @param list<array{service: string, node: FlowNode}> $steps
+     * @param list<ServiceFlow> $flows
      * @param array<string, string|list<string>> $carried
      * @return list<array{label: string, kind: string, service: string, href: string}>
      */
-    private function stepsOf(array $steps, array $carried, string $route): array
+    private function stepsOf(array $steps, array $flows, array $carried, string $route): array
     {
+        $byName = [];
+        foreach ($flows as $flow) {
+            $byName[$flow->name] = $flow;
+        }
+
         return array_map(fn (array $step): array => [
             'label' => ShortLabel::of($step['node']->label),
-            'kind' => $step['node']->kind->value,
+            'kind' => DiagramNode::kindLabelOf(DistributedMessages::kindOf($byName[$step['service']], $step['node']) ?? $step['node']->kind->value),
             'service' => $step['service'],
             'href' => $this->focusUrl(service: $step['service'], nodeId: $step['node']->id, carried: $carried, route: $route),
         ], $steps);
@@ -255,7 +262,7 @@ final class FlowGraphController extends AbstractController
                 }
             }
         }
-        $steps = $this->stepsOf(steps: $exact === [] ? $containing : $exact, carried: $carried, route: $route);
+        $steps = $this->stepsOf(steps: $exact === [] ? $containing : $exact, flows: $flows, carried: $carried, route: $route);
         usort($steps, fn (array $one, array $other): int => [$one['label'], $one['service']] <=> [$other['label'], $other['service']]);
 
         return $steps;

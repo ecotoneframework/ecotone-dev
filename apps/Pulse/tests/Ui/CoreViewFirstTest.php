@@ -41,7 +41,7 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         $parts = $this->partsOf($this->ordersAndBilling()->request('GET', '/flow'));
 
         foreach (['verdict', 'reading', 'legend'] as $explanation) {
-            self::assertGreaterThan(array_search('diagram', $parts, true), array_search($explanation, $parts, true), $explanation);
+            self::assertGreaterThan(array_search('diagram', $parts, true), array_search($explanation, $parts, true));
         }
     }
 
@@ -50,7 +50,7 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         $client = $this->ordersAndBilling();
 
         foreach (['/flow?service=billing', '/flow?channels=show&queries=show', '/flow?focus=' . urlencode('billing:message:invoice.create'), '/flow?find=invoice'] as $address) {
-            self::assertSame(['h1', 'view-bar', 'diagram'], array_slice($this->partsOf($client->request('GET', $address)), 0, 3), $address);
+            self::assertSame(['h1', 'view-bar', 'diagram'], array_slice($this->partsOf($client->request('GET', $address)), 0, 3));
         }
     }
 
@@ -84,9 +84,9 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         foreach (['/dead-letters', '/dead-letters?view=groups'] as $address) {
             $page = $client->request('GET', $address);
 
-            self::assertSame(['h1', 'view-bar'], array_slice($this->partsOf($page), 0, 2), $address);
+            self::assertSame(['h1', 'view-bar'], array_slice($this->partsOf($page), 0, 2));
             $html = (string) $page->html();
-            self::assertGreaterThan(strpos($html, 'data-dead-letter-core'), strpos($html, 'data-concept-legend'), $address);
+            self::assertGreaterThan(strpos($html, 'data-dead-letter-core'), strpos($html, 'data-concept-legend'));
         }
         self::assertCount(1, $client->request('GET', '/dead-letters?view=groups')->filter('[data-view-bar] details[data-view-menu][data-more-filters]'));
     }
@@ -98,8 +98,8 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         foreach (['/flow', '/catalogue', '/service-map'] as $address) {
             $page = $client->request('GET', $address);
 
-            self::assertCount(1, $page->filter('[data-view-bar] details[data-view-services]'), $address);
-            self::assertCount(0, $page->filter('select[name="service"]'), $address);
+            self::assertCount(1, $page->filter('[data-view-bar] details[data-view-services]'));
+            self::assertCount(0, $page->filter('select[name="service"]'));
         }
     }
 

@@ -98,6 +98,26 @@ final readonly class ServiceFlow
         return $this->status !== ServiceStatus::Connected;
     }
 
+    public function distributedKindOf(FlowNode $node): ?string
+    {
+        $kind = match ($node->kind) {
+            FlowNodeKind::COMMAND => 'distributedCommand',
+            FlowNodeKind::EVENT => 'distributedEvent',
+            FlowNodeKind::CHANNEL => 'distributedMessage',
+            default => null,
+        };
+        if ($kind === null) {
+            return null;
+        }
+        foreach ($this->graph->edgesOfKind(FlowEdgeKind::DISTRIBUTES, to: $node->id) as $edge) {
+            if ($this->graph->node($edge->from)->kind === FlowNodeKind::DISTRIBUTED_BUS) {
+                return $kind;
+            }
+        }
+
+        return null;
+    }
+
     public static function routingKeyOf(FlowNode $message): string
     {
         $routingKey = $message->attributes['routingKey'] ?? null;

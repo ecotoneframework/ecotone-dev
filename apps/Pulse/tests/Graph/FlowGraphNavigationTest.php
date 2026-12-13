@@ -125,7 +125,7 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
 
         self::assertSame(
             [
-                'handler' => 'Command handler a command with the handler that takes it: the message on top, the handler below; a query and its handler are drawn the same way after "Show queries"',
+                'handler' => 'Command handler a command with the handler that takes it, in the colour of the command: the message on top, the handler below; a query and its handler are drawn the same way, in the colour of the query, after "Show queries"',
                 'event' => 'Event says something happened; each of its handlers is a node of its own',
                 'command' => 'Command a command sent on to another service, or one that has no single handler here',
                 'internal' => 'Internal handler a handler of the application itself that listens on a named channel: no Command, Event or Query Bus reaches it',

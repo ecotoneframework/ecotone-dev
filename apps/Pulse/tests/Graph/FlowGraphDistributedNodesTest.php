@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * @internal
@@ -28,6 +29,16 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         self::assertSame('distributedCommand', $received['kind']);
         self::assertSame([['from orders', '/flow?service=orders']], $received['peers']);
         self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: 'invoice.create', label: '', toService: 'billing', toLabel: '::create'));
+    }
+
+    public function test_the_handler_of_a_distributed_command_is_drawn_alone_in_the_handler_colour(): void
+    {
+        $page = $this->ordersAndBilling()->request('GET', '/flow');
+
+        $create = $page->filter('[data-diagram-node][data-kind="commandHandler"]')->reduce(fn (Crawler $node): bool => str_ends_with($node->filter('[data-diagram-label]')->text(), '::create'));
+        self::assertCount(1, $create);
+        self::assertStringContainsString('dn-handler', (string) $create->attr('class'));
+        self::assertStringNotContainsString('dn-command', (string) $create->attr('class'));
     }
 
     public function test_an_event_arriving_from_another_service_is_a_distributed_event_node_linking_to_the_service_it_comes_from(): void

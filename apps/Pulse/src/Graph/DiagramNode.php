@@ -75,7 +75,20 @@ final readonly class DiagramNode
 
     public function family(): string
     {
-        return self::familyOf($this->kind);
+        return match (true) {
+            $this->secondary !== null && $this->kind === 'commandHandler' => 'command',
+            $this->secondary !== null && $this->kind === 'queryHandler' => 'query',
+            default => self::familyOf($this->kind),
+        };
+    }
+
+    public function messageColour(): ?string
+    {
+        return match ($this->kind) {
+            'distributedCommand' => 'command',
+            'distributedEvent' => 'event',
+            default => null,
+        };
     }
 
     public static function kindLabelOf(string $kind): string

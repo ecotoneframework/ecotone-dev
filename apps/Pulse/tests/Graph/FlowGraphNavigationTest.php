@@ -125,11 +125,12 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
 
         self::assertSame(
             [
-                'handler' => 'Command handler a command with the handler that takes it: the message on top, the handler below; a query and its handler are drawn the same way after "Show queries"',
+                'handler' => 'Command handler a command with the handler that takes it, in the colour of the command: the message on top, the handler below; a query and its handler are drawn the same way, in the colour of the query, after "Show queries"',
+                'alone' => 'Event handler a handler drawn apart from its message, in grey: the handler of an event or of a Distributed Command',
                 'event' => 'Event says something happened; each of its handlers is a node of its own',
                 'command' => 'Command a command sent on to another service, or one that has no single handler here',
                 'internal' => 'Internal handler a handler of the application itself that listens on a named channel: no Command, Event or Query Bus reaches it',
-                'distributed' => 'Distributed command a command, event or message arriving from another service, with a link to that service',
+                'distributed' => 'Distributed command a command or event arriving from another service: a double border in the colour of the command or event, with a link to that service; a plain message has a colour of its own',
                 'box' => 'Aggregate a box around the handlers an aggregate, saga, projection or class holds; its title follows the whole class',
                 'channel' => 'Channel where an asynchronous message waits; channels and the Distributed Bus are drawn after "Show channels"',
             ],
@@ -138,7 +139,8 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
                 $crawler->filter('[data-graph-legend] [data-legend-node]')->each(fn (Crawler $item) => trim((string) preg_replace('/\s+/', ' ', $item->text()))),
             ),
         );
-        self::assertStringContainsString('7 kinds of node, 4 kinds of arrow, 4 trace marks', $crawler->filter('[data-graph-legend]')->text());
+        self::assertCount(1, $crawler->filter('[data-graph-legend] [data-legend-node="distributed"] .kind-command'));
+        self::assertStringContainsString('8 kinds of node, 4 kinds of arrow, 4 trace marks', $crawler->filter('[data-graph-legend]')->text());
         $reading = trim((string) preg_replace('/\s+/', ' ', $crawler->filter('details[data-flow-reading]')->text()));
         self::assertStringContainsString('is drawn in one node with the handler that takes it', $reading);
         self::assertStringContainsString('A thick arrow marked async runs over an asynchronous channel, named when you hover it', $reading);

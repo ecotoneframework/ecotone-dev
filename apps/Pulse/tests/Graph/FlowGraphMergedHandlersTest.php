@@ -13,6 +13,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\Gateway\EventBus;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * @internal
@@ -39,6 +40,19 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
         $find = $this->only($diagram, 'order.find');
         self::assertSame('queryHandler', $find['kind']);
         self::assertSame('find', $find['secondary']);
+    }
+
+    public function test_a_merged_node_has_the_colour_of_its_message_and_a_handler_alone_keeps_the_handler_colour(): void
+    {
+        $page = $this->shop()->request('GET', '/flow?queries=show');
+
+        $coloured = fn (string $label): string => (string) $page->filter('[data-diagram-node]')->reduce(fn (Crawler $node): bool => $node->filter('[data-diagram-label]')->text() === $label)->attr('class');
+        self::assertStringContainsString('dn-command', $coloured('order.place'));
+        self::assertStringNotContainsString('dn-handler', $coloured('order.place'));
+        self::assertStringContainsString('dn-query', $coloured('order.find'));
+        self::assertStringContainsString('dn-event', $coloured('order.placed'));
+        self::assertCount(2, $page->filter('[data-diagram-node][data-kind="eventHandler"].dn-handler'));
+        self::assertCount(1, $page->filter('[data-graph-legend] [data-legend-node="handler"] .kind-command'));
     }
 
     public function test_an_event_stays_a_node_of_its_own_pointing_at_each_of_its_handlers(): void

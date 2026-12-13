@@ -28,7 +28,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/flow');
 
         self::assertResponseIsSuccessful();
-        self::assertTrue(Diagram::fromPage($crawler)->hasEdge('orders', 'invoice.create', 'distributed command', 'billing', 'invoice.create'));
+        self::assertTrue(Diagram::fromPage($crawler)->hasEdge(fromService: 'orders', fromLabel: 'invoice.create', label: 'distributed command', toService: 'billing', toLabel: 'invoice.create'));
     }
 
     public function test_flow_graph_links_a_published_event_to_the_subscribing_service(): void
@@ -39,7 +39,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/flow');
 
-        self::assertTrue((Diagram::fromPage($crawler))->hasEdge('billing', 'invoice.created', 'distributed event', 'orders', 'invoice.created'));
+        self::assertTrue((Diagram::fromPage($crawler))->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'invoice.created'));
     }
 
     public function test_flow_graph_keeps_inferred_edges_dashed(): void
@@ -48,9 +48,9 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        $crawler = $client->request('GET', '/flow');
+        $crawler = $client->request('GET', '/flow?channels=show');
 
-        self::assertTrue((Diagram::fromPage($crawler))->hasEdge('orders', 'invoice.create', 'sends to billing', 'orders', 'Distributed Bus', Diagram::DASHED));
+        self::assertTrue((Diagram::fromPage($crawler))->hasEdge(fromService: 'orders', fromLabel: 'invoice.create', label: 'sends to billing', toService: 'orders', toLabel: 'Distributed Bus', arrow: Diagram::DASHED));
     }
 
     public function test_flow_graph_hides_services_that_are_toggled_off(): void
@@ -112,7 +112,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         self::assertCount(count($diagram->nodes), $crawler->filter('[data-diagram-node]'));
     }
 
-    public function test_flow_graph_links_a_sent_message_to_the_channel_handler_and_its_reply_back(): void
+    public function test_flow_graph_links_a_sent_message_to_the_distributed_message_of_the_receiver_and_its_reply_back(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
@@ -121,8 +121,9 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/flow');
 
         $diagram = Diagram::fromPage($crawler);
-        self::assertTrue($diagram->hasEdge('orders', '::place', 'distributed message', 'billing', '::ping', Diagram::THICK));
-        self::assertTrue($diagram->hasEdge('billing', '::ping', 'reply', 'orders', '::place', Diagram::DASHED));
+        self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: '::place', label: 'distributed message', toService: 'billing', toLabel: 'billing.ping', arrow: Diagram::THICK));
+        self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: 'billing.ping', label: '', toService: 'billing', toLabel: '::ping', arrow: Diagram::SOLID));
+        self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: '::ping', label: 'reply', toService: 'orders', toLabel: '::place', arrow: Diagram::DASHED));
     }
 
     public function test_flow_graph_draws_no_reply_for_a_message_sent_without_a_reply_routing_key(): void
@@ -140,12 +141,12 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
                 $this->distributedBus->sendMessage('billing', 'billing.ping', '{}');
             }
         };
-        $this->pulseHavingHeardFrom($client, ['orders' => $this->distributedService('orders', $orders, DistributedServiceMap::initialize()->withCommandMapping('billing', $this->serviceChannels['billing'])), 'billing' => $this->billingAnsweringPing()]);
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->distributedService(service: 'orders', handler: $orders, serviceMap: DistributedServiceMap::initialize()->withCommandMapping('billing', $this->serviceChannels['billing'])), 'billing' => $this->billingAnsweringPing()]);
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow'));
 
-        self::assertTrue($diagram->hasEdge('orders', '::place', 'distributed message', 'billing', '::ping', Diagram::THICK));
-        self::assertFalse($diagram->hasEdge('billing', '::ping', 'reply', 'orders', ''));
+        self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: '::place', label: 'distributed message', toService: 'billing', toLabel: 'billing.ping', arrow: Diagram::THICK));
+        self::assertFalse($diagram->hasEdge(fromService: 'billing', fromLabel: '::ping', label: 'reply', toService: 'orders', toLabel: ''));
     }
 
     public function test_event_subscription_with_a_wildcard_links_the_published_event(): void
@@ -157,7 +158,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/flow');
 
-        self::assertTrue(Diagram::fromPage($crawler)->hasEdge('billing', 'invoice.created', 'distributed event', 'orders', 'invoice.created'));
+        self::assertTrue(Diagram::fromPage($crawler)->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'invoice.created'));
     }
 
     public function test_event_subscription_keys_match_published_routing_keys_ignoring_case(): void
@@ -169,7 +170,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/flow');
 
-        self::assertTrue(Diagram::fromPage($crawler)->hasEdge('billing', 'invoice.created', 'distributed event', 'orders', 'invoice.created'));
+        self::assertTrue(Diagram::fromPage($crawler)->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'invoice.created'));
     }
 
     public function test_event_is_not_linked_when_the_event_mapping_excludes_the_publishing_service(): void
@@ -181,7 +182,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/flow');
 
-        self::assertFalse(Diagram::fromPage($crawler)->hasEdge('billing', 'invoice.created', 'distributed event', 'orders', 'invoice.created'));
+        self::assertFalse(Diagram::fromPage($crawler)->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'invoice.created'));
     }
 
     public function test_event_is_linked_only_when_the_event_mapping_includes_the_publishing_service(): void
@@ -191,7 +192,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         $orders = $this->ordersSendingInvoiceCommandToBilling();
         $this->pulseHavingHeardFrom($client, ['orders' => $orders, 'billing' => $this->billingCreatingInvoices(DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['orders'], ['invoice.*'], includePublishingServices: ['shipping']))]);
 
-        self::assertFalse(Diagram::fromPage($client->request('GET', '/flow'))->hasEdge('billing', 'invoice.created', 'distributed event', 'orders', 'invoice.created'));
+        self::assertFalse(Diagram::fromPage($client->request('GET', '/flow'))->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'invoice.created'));
     }
 
     public function test_event_is_linked_when_the_event_mapping_includes_the_publishing_service(): void
@@ -201,7 +202,7 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         $orders = $this->ordersSendingInvoiceCommandToBilling();
         $this->pulseHavingHeardFrom($client, ['orders' => $orders, 'billing' => $this->billingCreatingInvoices(DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['orders'], ['invoice.*'], includePublishingServices: ['billing']))]);
 
-        self::assertTrue(Diagram::fromPage($client->request('GET', '/flow'))->hasEdge('billing', 'invoice.created', 'distributed event', 'orders', 'invoice.created'));
+        self::assertTrue(Diagram::fromPage($client->request('GET', '/flow'))->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'invoice.created'));
     }
 
     public function test_services_beyond_the_node_limit_open_as_the_service_overview(): void

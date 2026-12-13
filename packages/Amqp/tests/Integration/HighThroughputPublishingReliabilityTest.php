@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Test\Ecotone\Amqp\Integration;
 
 use Ecotone\Amqp\AmqpPublisherConfirmations;
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory as AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -41,7 +42,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
 
     public function test_nacked_message_fails_delivery_confirmation_over_amqp_ext(): void
     {
-        $extConnectionFactory = new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
+        $extConnectionFactory = new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
         $queueName = $this->declareQueueRejectingOverflow($extConnectionFactory);
         $publisher = $this->bootstrapPublisher($extConnectionFactory, $queueName);
 
@@ -96,7 +97,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
 
     public function test_unroutable_message_fails_delivery_confirmation_over_amqp_ext(): void
     {
-        $extConnectionFactory = new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
+        $extConnectionFactory = new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
         $publisher = $this->bootstrapPublisher($extConnectionFactory, Uuid::v7()->toRfc4122());
 
         $this->expectException(PublishingFailedException::class);
@@ -122,7 +123,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
 
     public function test_each_future_reports_outcome_of_its_own_message_when_sharing_channel_over_amqp_ext(): void
     {
-        $extConnectionFactory = new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
+        $extConnectionFactory = new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
         $queueName = $this->declareQueue($extConnectionFactory);
         $publisher = $this->bootstrapPublisherWithRoutingKeyFromHeader($extConnectionFactory);
 
@@ -157,7 +158,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
 
     public function test_nack_arriving_during_other_future_await_fails_only_nacked_future_over_amqp_ext(): void
     {
-        $extConnectionFactory = new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
+        $extConnectionFactory = new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ?: 'amqp://guest:guest@localhost:5672/%2f']);
         $normalQueue = $this->declareQueue($extConnectionFactory);
         $overflowQueue = $this->declareQueueRejectingOverflow($extConnectionFactory);
         $publisher = $this->bootstrapPublisherWithRoutingKeyFromHeader($extConnectionFactory);
@@ -215,7 +216,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
         $this->assertFalse($confirmations->hasOutstandingConfirmations());
     }
 
-    private function declareQueue(AmqpLibConnection|AmqpConnectionFactory $connectionFactory): string
+    private function declareQueue(AmqpConnectionFactory $connectionFactory): string
     {
         $queueName = Uuid::v7()->toRfc4122();
         $context = $connectionFactory->createContext();
@@ -226,7 +227,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
         return $queueName;
     }
 
-    private function bootstrapPublisherWithRoutingKeyFromHeader(AmqpLibConnection|AmqpConnectionFactory $connectionFactory): MessagePublisher
+    private function bootstrapPublisherWithRoutingKeyFromHeader(AmqpConnectionFactory $connectionFactory): MessagePublisher
     {
         $messaging = EcotoneLite::bootstrapFlowTesting(
             [],
@@ -241,7 +242,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
         return $messaging->getGateway(MessagePublisher::class);
     }
 
-    private function declareQueueRejectingOverflow(AmqpLibConnection|AmqpConnectionFactory $connectionFactory): string
+    private function declareQueueRejectingOverflow(AmqpConnectionFactory $connectionFactory): string
     {
         $queueName = Uuid::v7()->toRfc4122();
         $context = $connectionFactory->createContext();
@@ -253,7 +254,7 @@ final class HighThroughputPublishingReliabilityTest extends AmqpMessagingTestCas
         return $queueName;
     }
 
-    private function bootstrapPublisher(AmqpLibConnection|AmqpConnectionFactory $connectionFactory, string $queueName): MessagePublisher
+    private function bootstrapPublisher(AmqpConnectionFactory $connectionFactory, string $queueName): MessagePublisher
     {
         $messaging = EcotoneLite::bootstrapFlowTesting(
             [],

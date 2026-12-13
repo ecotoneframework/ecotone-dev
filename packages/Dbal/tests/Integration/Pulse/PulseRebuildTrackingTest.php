@@ -465,14 +465,14 @@ final class PulseRebuildTrackingTest extends DbalMessagingTestCase
         ];
         $this->orderService = $this->bootstrapFlowTesting(
             classesToResolve: [$asyncOrders::class, $syncOrders::class, $failingOrders::class, $failingSyncOrders::class, $recordedOrders::class, $this->recordingFailure::class],
-            containerOrAvailableServices: [$asyncOrders, $syncOrders, $failingOrders, $failingSyncOrders, $recordedOrders, $this->recordingFailure, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [$asyncOrders, $syncOrders, $failingOrders, $failingSyncOrders, $recordedOrders, $this->recordingFailure, ...($inMemory ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
             extensionObjects: [
                 ...$channels,
-                ...($traces ? [FlowTrackingConfiguration::createWithDefaults()->withInMemoryStorage($inMemory)] : []),
+                ...($traces ? [FlowTrackingConfiguration::createWithDefaults()] : []),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel'),
                 ServiceConfiguration::createWithDefaults()->withServiceName('order_service')->withDefaultErrorChannel('dbal_dead_letter'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
-                DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: $inMemory)->withDeduplication($tablesSetUp),
+                DbalConfiguration::createWithDefaults()->withDeadLetter(true)->withDeduplication($tablesSetUp),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

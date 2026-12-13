@@ -23,8 +23,8 @@
     },
     "require": {
         "doctrine/orm": "^3.3",
-        "ecotone/dbal": "~2.0.0-beta.14",
-        "ecotone/jms-converter": "~2.0.0-beta.14"
+        "ecotone/dbal": "~2.0.0-beta.15",
+        "ecotone/jms-converter": "~2.0.0-beta.15"
     },
     "require-dev": {
         "phpunit/phpunit": "^9.6|^10.5|^11.0"

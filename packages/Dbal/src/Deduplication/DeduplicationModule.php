@@ -15,6 +15,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Interceptor\Precedence;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DeduplicationTableManager;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
@@ -86,7 +87,7 @@ final class DeduplicationModule implements AnnotationModule
             DeduplicationTableManager::class,
             new Definition(DeduplicationTableManager::class, [
                 DbalHandledMessages::DEFAULT_DEDUPLICATION_TABLE,
-                ($isDeduplicatedEnabled || $hasDeduplicatedHandlers) && ! $dbalConfiguration->deduplicationInMemory,
+                ($isDeduplicatedEnabled || $hasDeduplicatedHandlers) && ! StorageKeptInMemory::resolvedFrom($extensionObjects)->deduplication,
                 $consoleInvocationPrefix,
                 $connectionFactory,
             ])
@@ -94,7 +95,7 @@ final class DeduplicationModule implements AnnotationModule
 
         $messagingConfiguration->registerServiceDefinition(
             HandledMessages::class,
-            $dbalConfiguration->deduplicationInMemory
+            StorageKeptInMemory::resolvedFrom($extensionObjects)->deduplication
                 ? new Definition(InMemoryHandledMessages::class)
                 : new Definition(DbalHandledMessages::class, [
                     CachedConnectionFactory::registerIn($messagingConfiguration, $connectionFactory, DbalReconnectableConnectionFactory::definitionFor($connectionFactory)),

@@ -7,7 +7,8 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\QueryBus;
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory as AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
+use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use PHPUnit\Framework\Assert;
 
 require __DIR__ . "/vendor/autoload.php";
@@ -16,7 +17,7 @@ require __DIR__ . "/vendor/autoload.php";
 $receiver = EcotoneLite::bootstrap(
     containerOrAvailableServices: [
         new OrderServiceReceiver(),
-        AmqpConnectionFactory::class => new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"]),
+        AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"]),
     ],
     extensionObjects: [ServiceConfiguration::createWithDefaults()->withServiceName(MessagingConfiguration::SERVICE_NAME)],
     pathToRootCatalog: __DIR__,
@@ -29,7 +30,7 @@ $queryBus = $receiver->getQueryBus();
 
 // Publisher
 $publisher = EcotoneLite::bootstrap(
-    containerOrAvailableServices: [AmqpConnectionFactory::class => new AmqpConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"])],
+    containerOrAvailableServices: [AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => getenv('RABBIT_HOST') ? getenv('RABBIT_HOST') : "amqp://guest:guest@localhost:5672/%2f"])],
     extensionObjects: [ServiceConfiguration::createWithDefaults()->withServiceName(\App\Microservices\Publisher\MessagingConfiguration::SERVICE_NAME)],
     pathToRootCatalog: __DIR__,
     licenceKey: getenv('ECOTONE_LICENSE_KEY') ?: null,

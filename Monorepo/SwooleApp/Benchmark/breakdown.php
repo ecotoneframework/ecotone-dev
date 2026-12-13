@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -96,7 +97,7 @@ $processorSeconds = static function (): float {
 };
 
 $handler = new ($handlerClass ?? HandlerDoingNothing::class)();
-$services = [$handler, AmqpExtConnectionFactory::class => $brokerFactory];
+$services = [$handler, AmqpConnectionFactory::class => $brokerFactory];
 $extensionObjects = [AmqpBackedMessageChannelBuilder::create('breakdown_orders')];
 $modules = [ModulePackageList::AMQP_PACKAGE];
 if ($withDatabase) {

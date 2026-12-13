@@ -33,11 +33,11 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
     {
         $client = $this->ordersAndBilling();
 
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'billing', '::create');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         self::assertSame([
-            'billing' => ['CommandHandler class@anonymous::create', 'Distributed Bus', 'invoice.create', 'invoice.created'],
-            'orders' => ['CommandHandler class@anonymous::place', 'EventHandler class@anonymous::whenInvoiceCreated', 'invoice.create', 'invoice.created', 'order.place'],
+            'billing' => ['CommandHandler class@anonymous::create', 'invoice.create', 'invoice.created'],
+            'orders' => ['CommandHandler order.place class@anonymous::place', 'EventHandler class@anonymous::whenInvoiceCreated', 'invoice.create', 'invoice.created'],
         ], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
@@ -45,13 +45,13 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
     {
         $client = $this->ordersAndBilling();
 
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'billing', '::create');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         self::assertStringContainsString('class@anonymous::create', $focused->filter('[data-focus] h2')->text());
         $diagram = Diagram::fromPage($focused);
         self::assertSame(['CommandHandler class@anonymous::create'], array_map(fn (string $id) => $diagram->nodes[$id]['label'], $diagram->focused()));
-        self::assertSame(['order.place', 'class@anonymous::place', 'invoice.create', 'Distributed Bus', 'invoice.create'], $focused->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
-        self::assertSame(['invoice.created', 'Distributed Bus', 'invoice.created', 'class@anonymous::whenInvoiceCreated'], $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
+        self::assertSame(['order.place', 'class@anonymous::place', 'invoice.create', 'invoice.create'], $focused->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
+        self::assertSame(['invoice.created', 'invoice.created', 'class@anonymous::whenInvoiceCreated'], $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
         $refocused = $client->request('GET', $focused->filter('[data-focus-upstream] a')->first()->attr('href'));
         self::assertStringContainsString('order.place', $refocused->filter('[data-focus] h2')->text());
     }
@@ -60,12 +60,12 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
     {
         $client = $this->ordersAndBilling();
 
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'billing', '::create');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         $steps = $focused->filter('[data-diagram] ~ details[data-focus-steps]');
         self::assertCount(1, $steps);
         self::assertSame('', $steps->attr('open'));
-        self::assertSame('Steps: 5 before, 4 after', $steps->filter('summary')->text());
+        self::assertSame('Steps: 4 before, 3 after', $steps->filter('summary')->text());
         self::assertCount(0, $focused->filter('[data-focus] [data-focus-upstream]'));
     }
 
@@ -74,7 +74,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $client = $this->ordersAndBilling();
 
         self::assertStringContainsString('Click a node to follow it: only what led to it and everything it causes stays drawn.', $client->request('GET', '/flow?view=detail')->filter('.graph-view')->text());
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'billing', '::create');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
         self::assertStringContainsString('Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there.', $focused->filter('[data-focus]')->text());
         self::assertSame('Both lists are ordered by distance from class@anonymous::create, nearest last before it and nearest first after it; parallel branches at the same distance sit together, not in the order they run.', $focused->filter('[data-focus-steps] [data-focus-order]')->text());
     }
@@ -83,7 +83,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
     {
         $client = $this->ordersAndBilling();
 
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'billing', '::create');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         $current = array_values(array_filter(Diagram::fromPage($focused)->nodes, fn (array $node) => $node['current']));
         self::assertCount(1, $current);
@@ -116,24 +116,22 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
                 return $invocation->proceed();
             }
         };
-        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService('shipping', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('shipping_work')], [$interceptor])]);
+        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService(service: 'shipping', handler: $handlers, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('shipping_work')], otherHandlers: [$interceptor])]);
 
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'shipping', '::pack');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'shipping', titleEnding: '::pack');
 
-        self::assertSame(['shipping' => ['Channel shipping_work', 'CommandHandler class@anonymous::pack', 'shipping.pack']], $this->labelsByService(Diagram::fromPage($focused)));
+        self::assertSame(['shipping' => ['CommandHandler shipping.pack class@anonymous::pack']], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
-    public function test_a_followed_path_marks_each_step_that_runs_on_an_asynchronous_channel_with_and_without_folding(): void
+    public function test_a_followed_path_marks_each_step_that_runs_on_an_asynchronous_channel(): void
     {
         $client = $this->ticketingHoldingSeatsAsynchronously();
 
-        foreach (['', '&fold=channels'] as $fold) {
-            $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:' . $this->nodeIdOf($client, 'ticketing', 'tickets.hold')) . $fold));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:message:tickets.hold')));
 
-            self::assertTrue($diagram->hasEdge('ticketing', 'tickets.hold', 'async: ticketing_async', 'ticketing', '::hold', Diagram::THICK));
-            self::assertTrue($diagram->hasEdge('ticketing', 'seat.held', 'async: ticketing_async', 'ticketing', '::whenSeatHeld', Diagram::THICK));
-            self::assertSame([], array_values(array_filter($diagram->nodes, fn (array $node) => $node['label'] === 'Channel ticketing_async')));
-        }
+        self::assertSame(['ticketing_async'], array_values(array_filter(array_column($diagram->nodes, 'async'))));
+        self::assertSame(['async', Diagram::THICK, 'ticketing_async'], array_map(fn (string $field) => $diagram->edgeBetween(fromService: 'ticketing', fromLabel: 'seat.held', toService: 'ticketing', toLabel: '::whenSeatHeld')[$field] ?? null, ['label', 'arrow', 'via']));
+        self::assertSame([], array_values(array_filter($diagram->nodes, fn (array $node) => $node['label'] === 'Channel ticketing_async')));
     }
 
     public function test_a_channel_a_projection_backfills_through_does_not_join_the_projection_to_the_handlers_running_on_it(): void
@@ -153,9 +151,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('ticketing_async')], [$projection])]);
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: $handlers, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('ticketing_async')], otherHandlers: [$projection])]);
 
-        $projectionFlow = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:' . $this->nodeIdOf($client, 'ticketing', 'seat_map')))))['ticketing'];
+        $projectionFlow = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?channels=show&focus=' . urlencode('ticketing:projection:seat_map'))))['ticketing'];
         $holdFlow = $this->labelsByService(Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:' . $this->nodeIdOf($client, 'ticketing', 'tickets.hold')))))['ticketing'];
 
         self::assertContains('Channel ticketing_async', $projectionFlow);
@@ -167,9 +165,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
     {
         $client = $this->ordersAndBilling();
 
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'billing', 'Distributed Bus');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow?channels=show'), service: 'billing', titleEnding: 'Distributed Bus');
 
-        self::assertSame(['billing' => ['Channel orders', 'Channel pulse', 'Distributed Bus', 'invoice.create', 'invoice.created']], $this->labelsByService(Diagram::fromPage($focused)));
+        self::assertSame(['billing' => ['Channel orders', 'Distributed Bus', 'invoice.create', 'invoice.created']], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
     public function test_following_a_channel_shows_only_the_handlers_it_feeds(): void
@@ -189,11 +187,11 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService('shipping', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('shipping_work')])]);
+        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService(service: 'shipping', handler: $handlers, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('shipping_work')])]);
 
-        $focused = $this->follow($client, $client->request('GET', '/flow'), 'shipping', 'shipping_work');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow?channels=show'), service: 'shipping', titleEnding: 'shipping_work');
 
-        self::assertSame(['shipping' => ['Channel shipping_work', 'CommandHandler class@anonymous::pack']], $this->labelsByService(Diagram::fromPage($focused)));
+        self::assertSame(['shipping' => ['Channel shipping_work', 'CommandHandler shipping.pack class@anonymous::pack']], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
     public function test_following_a_node_of_a_service_that_did_not_answer_is_refused_with_the_services_to_choose_from(): void
@@ -243,7 +241,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService('shipping', $handlers, DistributedServiceMap::initialize())]);
+        $this->pulseHavingHeardFrom($client, ['shipping' => $this->distributedService(service: 'shipping', handler: $handlers, serviceMap: DistributedServiceMap::initialize())]);
 
         $client->request('GET', '/flow?find=Shipping.Pack');
 
@@ -329,14 +327,14 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService('ticketing', $handlers, DistributedServiceMap::initialize(), [SimpleMessageChannelBuilder::createQueueChannel('ticketing_async')])]);
+        $this->pulseHavingHeardFrom($client, ['ticketing' => $this->distributedService(service: 'ticketing', handler: $handlers, serviceMap: DistributedServiceMap::initialize(), extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('ticketing_async')])]);
 
         return $client;
     }
 
     private function nodeIdOf(KernelBrowser $client, string $service, string $title): string
     {
-        $matching = array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow'))->nodes, fn (array $node) => $node['service'] === $service && $node['title'] === $title));
+        $matching = array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow'))->nodes, fn (array $node) => $node['service'] === $service && in_array($title, [$node['title'], $node['name']], true)));
         self::assertCount(1, $matching);
         parse_str((string) parse_url((string) $matching[0]['href'], PHP_URL_QUERY), $query);
 
@@ -395,9 +393,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
             {
             }
         };
-        $this->pulseHavingHeardFrom($client, ['orders' => $this->distributedService('orders', $chain, DistributedServiceMap::initialize()), 'billing' => $this->billingCreatingInvoices()]);
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->distributedService(service: 'orders', handler: $chain, serviceMap: DistributedServiceMap::initialize()), 'billing' => $this->billingCreatingInvoices()]);
 
-        $focused = $this->follow($client, $client->request('GET', '/flow?services[]=orders'), 'orders', '::start');
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow?services[]=orders'), service: 'orders', titleEnding: '::start');
 
         $nearest = count($focused->filter('[data-focus-downstream] li'));
         $whole = $focused->filter('a[data-focus-whole-path]');

@@ -25,7 +25,6 @@ use Ecotone\Api\EventSourcing\DecisionModelConcurrencyException;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\LoadedEvents;
 use Ecotone\Api\EventSourcing\Stream;
@@ -729,12 +728,9 @@ final class TaggedEventStoreConformanceTest extends EventSourcingMessagingTestCa
 
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [StudentEnrolledForTaggedConformance::class, CourseCapacityChangedForTaggedConformance::class, $secondStream::class],
-            containerOrAvailableServices: [$converter, DbalConnectionFactory::class => self::getConnectionFactory()],
+            containerOrAvailableServices: [$converter, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => self::getConnectionFactory()])],
             extensionObjects: [
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
-                match($implementation) {
-                    'in-memory' => EventSourcingConfiguration::createInMemory(),'dbal' => EventSourcingConfiguration::createWithDefaults(),
-                },
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -899,12 +895,9 @@ final class TaggedEventStoreConformanceTest extends EventSourcingMessagingTestCa
 
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: $classesToResolve,
-            containerOrAvailableServices: [$converter, $seats, DbalConnectionFactory::class => $connectionFactory],
+            containerOrAvailableServices: [$converter, $seats, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $connectionFactory])],
             extensionObjects: [
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
-                match($implementation) {
-                    'in-memory' => EventSourcingConfiguration::createInMemory(),'dbal' => EventSourcingConfiguration::createWithDefaults(),
-                },
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

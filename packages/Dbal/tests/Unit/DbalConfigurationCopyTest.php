@@ -28,19 +28,19 @@ final class DbalConfigurationCopyTest extends TestCase
             ->withClearAndFlushObjectManagerOnProjectionBatch(false)
             ->withFlushWhenPersisting(false)
             ->withDefaultConnectionReferenceNames(['main_connection'])
-            ->withDeduplication(false, 'deduplication_connection', 1000, 10, true)
-            ->withDeadLetter(false, 'dead_letter_connection', true)
+            ->withDeduplication(isDeduplicatedEnabled: false, connectionReference: 'deduplication_connection', expirationTime: 1000, removalBatchSize: 10)
+            ->withDeadLetter(false, 'dead_letter_connection')
             ->withConsumerPositionTracking(false, 'position_connection')
-            ->withDocumentStore(false, true, 'document_store', true, 'document_store_connection', ['Basket'])
+            ->withDocumentStore(isDocumentStoreEnabled: false, reference: 'document_store', enableDocumentStoreStateStoredRepository: true, connectionReference: 'document_store_connection', documentStoreRelatedAggregates: ['Basket'])
             ->withTransactionReconnectProtection(TransactionReconnectProtection::WHEN_AVAILABLE);
 
         self::assertEqualsCanonicalizing(
             [
                 'transactionOnAsynchronousEndpoints', 'disableTransactionsOnAsynchronousEndpointNames', 'transactionOnCommandBus', 'transactionOnConsoleCommands',
                 'clearObjectManagerOnAsynchronousEndpoints', 'clearAndFlushObjectManagerOnCommandBus', 'clearAndFlushObjectManagerOnProjectionBatch', 'flushDuringPersisting',
-                'defaultConnectionReferenceNames', 'deduplicatedEnabled', 'deduplicationInMemory', 'deadLetterEnabled', 'deadLetterInMemory',
+                'defaultConnectionReferenceNames', 'deduplicatedEnabled', 'deadLetterEnabled',
                 'consumerPositionTrackingEnabled', 'consumerPositionTrackingConnectionReference', 'enableDoctrineORMRepositories', 'doctrineORMRepositoryConnectionReference',
-                'doctrineORMClasses', 'enableDbalDocumentStore', 'dbalDocumentStoreReference', 'documentStoreConnectionReference', 'inMemoryDocumentStore',
+                'doctrineORMClasses', 'enableDbalDocumentStore', 'dbalDocumentStoreReference', 'documentStoreConnectionReference',
                 'documentStoreRelatedAggregates', 'enableDocumentStoreStateStoredRepository', 'minimumTimeToRemoveMessageInMilliseconds', 'deduplicationRemovalBatchSize',
                 'transactionReconnectProtection',
             ],
@@ -63,13 +63,13 @@ final class DbalConfigurationCopyTest extends TestCase
         self::assertCopyChangesOnly($original, fn (DbalConfiguration $configuration) => $configuration->withDefaultConnectionReferenceNames(['other_connection']), ['defaultConnectionReferenceNames' => ['other_connection']]);
         self::assertCopyChangesOnly(
             $original,
-            fn (DbalConfiguration $configuration) => $configuration->withDeduplication(true, 'other_deduplication_connection', 2000, 20, false),
-            ['deduplicatedEnabled' => true, 'deduplicationConnectionReference' => 'other_deduplication_connection', 'minimumTimeToRemoveMessageInMilliseconds' => 2000, 'deduplicationRemovalBatchSize' => 20, 'deduplicationInMemory' => false],
+            fn (DbalConfiguration $configuration) => $configuration->withDeduplication(isDeduplicatedEnabled: true, connectionReference: 'other_deduplication_connection', expirationTime: 2000, removalBatchSize: 20),
+            ['deduplicatedEnabled' => true, 'deduplicationConnectionReference' => 'other_deduplication_connection', 'minimumTimeToRemoveMessageInMilliseconds' => 2000, 'deduplicationRemovalBatchSize' => 20],
         );
         self::assertCopyChangesOnly(
             $original,
-            fn (DbalConfiguration $configuration) => $configuration->withDeadLetter(true, 'other_dead_letter_connection', false),
-            ['deadLetterEnabled' => true, 'deadLetterConnectionReference' => 'other_dead_letter_connection', 'deadLetterInMemory' => false],
+            fn (DbalConfiguration $configuration) => $configuration->withDeadLetter(true, 'other_dead_letter_connection'),
+            ['deadLetterEnabled' => true, 'deadLetterConnectionReference' => 'other_dead_letter_connection'],
         );
         self::assertCopyChangesOnly(
             $original,
@@ -78,9 +78,9 @@ final class DbalConfigurationCopyTest extends TestCase
         );
         self::assertCopyChangesOnly(
             $original,
-            fn (DbalConfiguration $configuration) => $configuration->withDocumentStore(true, false, 'other_document_store', false, 'other_document_store_connection', ['Wallet']),
+            fn (DbalConfiguration $configuration) => $configuration->withDocumentStore(isDocumentStoreEnabled: true, reference: 'other_document_store', enableDocumentStoreStateStoredRepository: false, connectionReference: 'other_document_store_connection', documentStoreRelatedAggregates: ['Wallet']),
             [
-                'enableDbalDocumentStore' => true, 'inMemoryDocumentStore' => false, 'dbalDocumentStoreReference' => 'other_document_store',
+                'enableDbalDocumentStore' => true, 'dbalDocumentStoreReference' => 'other_document_store',
                 'enableDocumentStoreStateStoredRepository' => false, 'documentStoreConnectionReference' => 'other_document_store_connection', 'documentStoreRelatedAggregates' => ['Wallet'],
             ],
         );

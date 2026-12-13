@@ -6,6 +6,9 @@ namespace App\Graph;
 
 final readonly class DiagramNode
 {
+    /**
+     * @param list<array{label: string, service: string, href: ?string}> $peers
+     */
     public function __construct(
         public string $id,
         public ?string $group,
@@ -21,6 +24,11 @@ final readonly class DiagramNode
         public bool $current = false,
         public ?string $change = null,
         public ?string $connection = null,
+        public ?string $secondary = null,
+        public ?string $async = null,
+        public ?string $box = null,
+        public array $peers = [],
+        public ?string $detail = null,
     ) {
     }
 
@@ -44,7 +52,20 @@ final readonly class DiagramNode
             current: $link['current'] ?? false,
             change: $this->change,
             connection: $this->connection,
+            secondary: $this->secondary,
+            async: $this->async,
+            box: $this->box,
+            peers: $this->peers,
+            detail: $this->detail,
         );
+    }
+
+    /**
+     * @param list<array{label: string, service: string, href: ?string}> $peers
+     */
+    public function withPeers(array $peers): self
+    {
+        return new self(...[...get_object_vars($this), 'peers' => $peers]);
     }
 
     public function kindLabel(): string
@@ -54,7 +75,20 @@ final readonly class DiagramNode
 
     public function family(): string
     {
-        return self::familyOf($this->kind);
+        return match (true) {
+            $this->secondary !== null && $this->kind === 'commandHandler' => 'command',
+            $this->secondary !== null && $this->kind === 'queryHandler' => 'query',
+            default => self::familyOf($this->kind),
+        };
+    }
+
+    public function messageColour(): ?string
+    {
+        return match ($this->kind) {
+            'distributedCommand' => 'command',
+            'distributedEvent' => 'event',
+            default => null,
+        };
     }
 
     public static function kindLabelOf(string $kind): string
@@ -67,6 +101,7 @@ final readonly class DiagramNode
         return match (true) {
             in_array($kind, ['command', 'event', 'query', 'channel', 'projection', 'service'], true) => $kind,
             in_array($kind, ['aggregate', 'saga'], true) => 'owner',
+            in_array($kind, ['distributedCommand', 'distributedEvent', 'distributedMessage'], true) => 'distributed',
             $kind === 'distributedBus' => 'channel',
             default => 'handler',
         };

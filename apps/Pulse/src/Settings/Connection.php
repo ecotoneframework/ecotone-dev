@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Settings;
 
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Redis\RedisConnectionFactory;
 use Ecotone\Api\Sqs\SqsConnectionFactory;
 
@@ -33,7 +33,7 @@ final readonly class Connection
         }
 
         return match ($this->transport) {
-            Transport::Amqp => AmqpExtConnectionFactory::class,
+            Transport::Amqp => AmqpConnectionFactory::class,
             Transport::Redis => RedisConnectionFactory::class,
             Transport::Sqs => SqsConnectionFactory::class,
             Transport::Dbal => PulseSettings::TRANSPORT_CONNECTION_REFERENCE,

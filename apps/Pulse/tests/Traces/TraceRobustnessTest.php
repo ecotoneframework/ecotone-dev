@@ -144,7 +144,7 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         $this->configurePulseWithServices('orders', 'billing', 'shipping');
         $client = $this->pulseWebClient();
         $traceId = bin2hex(random_bytes(16));
-        $orders = $this->tracedService('orders', $this->ordersHandler(), \Ecotone\Api\ExtensionObject\DistributedServiceMap::initialize(), inMemory: false);
+        $orders = $this->tracedService('orders', $this->ordersHandler(), \Ecotone\Api\ExtensionObject\DistributedServiceMap::initialize());
         $orders->sendCommandWithRouting('order.persisted', ['orderId' => 1], metadata: [MessageHeaders::TRACEPARENT => (new SpanContext($traceId, 'aaaaaaaaaaaaaaaa'))->toTraceparent()]);
         $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
 

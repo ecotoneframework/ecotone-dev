@@ -276,9 +276,9 @@ final class ConceptGlossary
         'asynchronous-arrow' => [
             'name' => 'Asynchronous arrow',
             'question' => 'What does a thick arrow mean?',
-            'what' => 'A thick arrow (==>) leads from an asynchronous channel, named in #[Asynchronous(\'name\')], to the handler it feeds, or from one service to another across the Distributed Bus.',
+            'what' => 'A thick arrow (==>) runs over an asynchronous channel, named in #[Asynchronous(\'name\')]: it is marked async and names the channel when you hover it. A thick arrow between services crosses the Distributed Bus. With channels shown, it leads from the channel to the handler the channel feeds.',
             'why' => 'The sender does not wait: the message is queued and handled later, in another process, only while a consumer runs that channel, so a failure there becomes a retry or a dead letter rather than an error for the sender.',
-            'todo' => 'Check the channel and its consumer on the service page; "Fold asynchronous channels into arrows" draws the channel as a label on the arrow.',
+            'todo' => 'Check the channel and its consumer on the service page; "Show channels" on the flow graph draws the channel as a node.',
             'docs' => self::DOCS . '/modelling/asynchronous-handling',
         ],
         'inferred-arrow' => [

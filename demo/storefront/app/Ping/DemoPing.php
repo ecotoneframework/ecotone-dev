@@ -6,8 +6,9 @@ namespace App\Ping;
 
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ConsoleParameterOption;
+use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Header;
-use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Console\ConsoleWriter;
 use Ecotone\Api\Gateway\DistributedBus;
@@ -21,7 +22,7 @@ final class DemoPing
     public function ping(ConsoleWriter $writer, #[Reference] DistributedBus $distributedBus, #[Reference] PongLog $pongLog, #[ConsoleParameterOption] int $waitSeconds = 5): void
     {
         $pingId = Uuid::v7()->toRfc4122();
-        $distributedBus->sendMessage('ticketing', 'demo.ping', 'storefront', metadata: [self::PING_ID_HEADER => $pingId], replyRoutingKey: 'demo.pong');
+        $distributedBus->sendCommand(targetServiceName: 'ticketing', routingKey: 'demo.ping', command: 'storefront', metadata: [self::PING_ID_HEADER => $pingId]);
         $writer->info(sprintf('Sent demo.ping %s to ticketing, waiting up to %d seconds for the reply.', $pingId, $waitSeconds));
 
         $deadline = microtime(true) + $waitSeconds;
@@ -38,9 +39,10 @@ final class DemoPing
         $writer->error(sprintf('No reply from ticketing within %d seconds. Check that ticketing-worker consumes channel "ticketing" and storefront-worker consumes channel "storefront" (docker compose -f demo/docker-compose.yml ps), and look for the message in Pulse\'s dead letters.', $waitSeconds));
     }
 
-    #[InternalHandler('demo.pong')]
-    public function pong(string $reply, #[Header(self::PING_ID_HEADER)] string $pingId, #[Reference] PongLog $pongLog): void
+    #[Distributed]
+    #[EventHandler('demo.ponged')]
+    public function ponged(string $pong, #[Header(self::PING_ID_HEADER)] string $pingId, #[Reference] PongLog $pongLog): void
     {
-        $pongLog->record($pingId, $reply);
+        $pongLog->record($pingId, $pong);
     }
 }

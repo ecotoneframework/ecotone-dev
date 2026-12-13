@@ -33,6 +33,7 @@ use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreAggregateStreamSource;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreGlobalStreamSource;
 use Ecotone\EventSourcing\StreamTableRegistry;
+use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
@@ -290,12 +291,12 @@ final class EventSourcingProjectingModule implements AnnotationModule
             ProjectionStateTableManager::class,
             new Definition(ProjectionStateTableManager::class, [
                 ProjectionStateTableManager::DEFAULT_TABLE_NAME,
-                $hasProjections && ! $eventSourcingConfiguration->isInMemory(),
+                $hasProjections && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
                 $consoleInvocationPrefix,
             ])
         );
 
-        if ($this->partitionedProjectionNames !== [] && ! $eventSourcingConfiguration->isInMemory()) {
+        if ($this->partitionedProjectionNames !== [] && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $messagingConfiguration->registerServiceDefinition(
                 AggregateIdPartitionProvider::class,
                 new Definition(AggregateIdPartitionProvider::class, [
@@ -307,7 +308,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             );
         }
 
-        if ($this->tagPartitionedProjectionNames !== [] && ! $eventSourcingConfiguration->isInMemory()) {
+        if ($this->tagPartitionedProjectionNames !== [] && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $messagingConfiguration->registerServiceDefinition(
                 DbalTagPartitionProvider::class,
                 new Definition(DbalTagPartitionProvider::class, [
@@ -319,7 +320,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             );
         }
 
-        if ($eventSourcingConfiguration->isInMemory()) {
+        if (EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $messagingConfiguration->registerServiceDefinition(
                 InMemoryEventStoreStreamSource::class,
                 new Definition(InMemoryEventStoreStreamSource::class, [
@@ -340,7 +341,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             );
         }
 
-        if (! $eventSourcingConfiguration->isInMemory()) {
+        if (! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $this->registerGlobalStreamSource($messagingConfiguration, $eventSourcingConfiguration);
             $this->registerAggregateStreamSource($messagingConfiguration);
             $this->registerDbalProjectionStateStorage($messagingConfiguration);
@@ -480,19 +481,19 @@ final class EventSourcingProjectingModule implements AnnotationModule
 
         $eventStreamingChannelAdapters = ExtensionObjectResolver::resolve(EventStreamingChannelAdapter::class, $serviceExtensions);
 
-        if (($this->projectionNames || $eventStreamingChannelAdapters) && ! $eventSourcingConfiguration->isInMemory()) {
+        if (($this->projectionNames || $eventStreamingChannelAdapters) && ! EventStoreKeptInMemory::isDecidedBy($serviceExtensions)) {
             $extensions[] = new ProjectionStateStorageReference(DbalProjectionStateStorage::class);
         }
 
-        if ($this->partitionedProjectionNames !== [] && ! $eventSourcingConfiguration->isInMemory()) {
+        if ($this->partitionedProjectionNames !== [] && ! EventStoreKeptInMemory::isDecidedBy($serviceExtensions)) {
             $extensions[] = new PartitionProviderReference(AggregateIdPartitionProvider::class, $this->partitionedProjectionNames);
         }
 
-        if ($this->tagPartitionedProjectionNames !== [] && ! $eventSourcingConfiguration->isInMemory()) {
+        if ($this->tagPartitionedProjectionNames !== [] && ! EventStoreKeptInMemory::isDecidedBy($serviceExtensions)) {
             $extensions[] = new PartitionProviderReference(DbalTagPartitionProvider::class, $this->tagPartitionedProjectionNames);
         }
 
-        if ($eventSourcingConfiguration->isInMemory()) {
+        if (EventStoreKeptInMemory::isDecidedBy($serviceExtensions)) {
             $extensions[] = new StreamSourceReference(InMemoryEventStoreStreamSource::class);
             $extensions[] = new ProjectionStateStorageReference(InMemoryProjectionStateStorage::class);
             if ($this->tagPartitionedProjectionNames !== []) {
@@ -500,7 +501,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             }
         }
 
-        if (! $eventSourcingConfiguration->isInMemory()) {
+        if (! EventStoreKeptInMemory::isDecidedBy($serviceExtensions)) {
             $globalStreamProjectionNames = array_unique([
                 ...$this->globalStreamProjectionNames,
                 ...array_map(fn (EventStreamingChannelAdapter $adapter) => $adapter->getProjectionName(), $eventStreamingChannelAdapters),

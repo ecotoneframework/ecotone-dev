@@ -63,7 +63,21 @@ final class ServiceMapReadingTest extends ReleasingWebTestCase
         foreach (['distributed-bus', 'service-map', 'request-channel'] as $term) {
             self::assertGreaterThan(0, $crawler->filter("main [data-concept=\"{$term}\"]")->count(), $term);
         }
-        self::assertStringContainsString('Flow graph', $crawler->filter('[data-service-map-reading]')->text());
+    }
+
+    public function test_the_explanation_of_the_service_map_waits_closed_behind_its_summary(): void
+    {
+        $crawler = $this->serviceMapOfOrdersAndBilling();
+
+        $reading = $crawler->filter('details[data-service-map-reading]');
+        self::assertCount(1, $reading);
+        self::assertNull($reading->attr('open'));
+        self::assertSame('service-map.reading', $reading->attr('data-disclosure'));
+        self::assertSame('How to read this Service Map', $reading->filter('summary')->text());
+        self::assertStringContainsString('The Service Map is the routing configuration of the Distributed Bus', $reading->filter('summary + p')->text());
+        self::assertSame(['service-map', 'distributed-bus', 'request-channel'], $reading->filter('summary + p [data-concept]')->each(static fn (Crawler $concept): string => (string) $concept->attr('data-concept')));
+        self::assertSame('/flow', $reading->filter('a[href="/flow"]')->attr('href'));
+        self::assertCount(0, $crawler->filter('main details details'));
     }
 
     public function test_mismatches_come_first_as_problem_cards_saying_where_why_and_what_to_change(): void

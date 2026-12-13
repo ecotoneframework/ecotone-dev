@@ -11,14 +11,13 @@ use Enqueue\AmqpTools\ConnectionConfig;
 use Enqueue\AmqpTools\DelayStrategyAware;
 use Enqueue\AmqpTools\DelayStrategyAwareTrait;
 use Enqueue\AmqpTools\RabbitMqDlxDelayStrategy;
-use Interop\Amqp\AmqpConnectionFactory as InteropAmqpConnectionFactory;
 use Interop\Queue\Context;
 
 /**
  * licence MIT
  * code comes from https://github.com/php-enqueue/amqp-ext
  */
-final class AmqpExtConnectionFactory implements InteropAmqpConnectionFactory, DelayStrategyAware
+final class AmqpExtConnectionFactory implements AmqpConnectionFactory, DelayStrategyAware
 {
     use DelayStrategyAwareTrait;
 

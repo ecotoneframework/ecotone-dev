@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Amqp\Integration;
 
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
+use Ecotone\Api\Amqp\AmqpConnectionReference;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\Attribute\Asynchronous;
@@ -69,9 +69,9 @@ final class MultiTenantDynamicStreamChannelConsumptionTest extends AmqpMessaging
             [$handler, ...$this->getConnectionFactoryReferences()],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($tenantAChannel),
-                AmqpStreamChannelBuilder::create($tenantAChannel, 'first', AmqpLibConnection::class, $tenantAChannel),
+                AmqpStreamChannelBuilder::create($tenantAChannel, 'first', AmqpConnectionReference::DEFAULT, $tenantAChannel),
                 AmqpQueue::createStreamQueue($tenantBChannel),
-                AmqpStreamChannelBuilder::create($tenantBChannel, 'first', AmqpLibConnection::class, $tenantBChannel),
+                AmqpStreamChannelBuilder::create($tenantBChannel, 'first', AmqpConnectionReference::DEFAULT, $tenantBChannel),
                 DynamicMessageChannelBuilder::createWithHeaderBasedStrategy(thisMessageChannelName:'channel_owner_creation', headerName:'tenant', headerMapping:['tenant_a' => $tenantAChannel, 'tenant_b' => $tenantBChannel, ], ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],

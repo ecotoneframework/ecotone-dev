@@ -76,7 +76,6 @@ final class SensitiveEventsInTheEventStoreTest extends TestCase
             [DbalConnectionFactory::class => new DbalConnectionFactory(getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@127.0.0.1:5432/ecotone')],
             [...$dataProtection, EventSourcingConfiguration::createWithDefaults(), JMSConverterConfiguration::createWithDefaults()->withDefaultEnumSupport(true)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
-            addInMemoryEventSourcedRepository: false,
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }

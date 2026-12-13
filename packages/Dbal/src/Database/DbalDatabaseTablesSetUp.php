@@ -57,9 +57,7 @@ final class DbalDatabaseTablesSetUp implements DatabaseTablesSetUp
             if ($connectionFactory === null) {
                 throw ConfigurationException::create(sprintf(
                     "setupDatabaseTables() cannot create the tables of %s: they live on connection '%s', and the test registers no service under that reference. "
-                    . "Register the connection factory the test uses - for example containerOrAvailableServices: ['%s' => new DbalConnectionFactory(\$dsn)] - "
-                    . 'or keep those features off the database: DbalConfiguration::createWithDefaults()->withDocumentStore(inMemoryDocumentStore: true), '
-                    . 'withDeduplication(inMemory: true), withDeadLetter(true, inMemory: true), or EventSourcingConfiguration::createInMemory().',
+                    . "Register the connection factory the test uses, for example containerOrAvailableServices: ['%s' => new DbalConnectionFactory(\$dsn)].",
                     implode(', ', array_map(fn (DbalTableManager $tableManager): string => "'{$tableManager->getFeatureName()}'", $tableManagers)),
                     $connectionReferenceName,
                     $connectionReferenceName,

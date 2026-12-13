@@ -64,7 +64,7 @@ class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements T
     public static function create(
         string  $channelName,
         string  $startPosition = 'first',
-        string  $amqpConnectionReferenceName = AmqpConnectionReference::DEFAULT_STREAM,
+        string  $amqpConnectionReferenceName = AmqpConnectionReference::DEFAULT,
         ?string $queueName = null,
         ?string $messageGroupId = null
     ): self {

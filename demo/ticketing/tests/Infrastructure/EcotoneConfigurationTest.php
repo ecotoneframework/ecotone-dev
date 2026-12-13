@@ -10,7 +10,9 @@ use App\Sales\HoldExpired;
 use App\Sales\HoldReleased;
 use App\Sales\SeatHeld;
 use App\Sales\SeatSold;
-use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -25,7 +27,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class EcotoneConfigurationTest extends TestCase
 {
-    public function test_ticketing_answers_a_distributed_ping_on_the_reply_routing_key_of_the_sender(): void
+    public function test_ticketing_answers_a_distributed_ping_command_with_a_ponged_event_carrying_the_id_of_the_ping(): void
     {
         $channels = [
             SimpleMessageChannelBuilder::createQueueChannel('ticketing'),
@@ -36,10 +38,11 @@ final class EcotoneConfigurationTest extends TestCase
         $storefront = new class () {
             public array $pongs = [];
 
-            #[InternalHandler('demo.pong')]
-            public function pong(string $reply): void
+            #[Distributed]
+            #[EventHandler('demo.ponged')]
+            public function ponged(string $pong, #[Header('demo_ping_id')] string $pingId): void
             {
-                $this->pongs[] = $reply;
+                $this->pongs[] = [$pingId, $pong];
             }
         };
         $ticketing = EcotoneLite::bootstrapFlowTesting(
@@ -62,10 +65,10 @@ final class EcotoneConfigurationTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $storefrontService->getDistributedBus()->sendMessage('ticketing', 'demo.ping', 'storefront', replyRoutingKey: 'demo.pong');
+        $storefrontService->getDistributedBus()->sendCommand(targetServiceName: 'ticketing', routingKey: 'demo.ping', command: 'storefront', metadata: ['demo_ping_id' => 'ping-1']);
         $ticketing->run('ticketing', ExecutionPollingMetadata::createWithTestingSetup());
         $storefrontService->run('storefront', ExecutionPollingMetadata::createWithTestingSetup());
 
-        self::assertSame(['pong from ticketing to storefront'], $storefront->pongs);
+        self::assertSame([['ping-1', 'pong from ticketing to storefront']], $storefront->pongs);
     }
 }

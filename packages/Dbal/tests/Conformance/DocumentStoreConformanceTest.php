@@ -10,7 +10,6 @@ use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
-use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Messaging\ConcurrencyException;
@@ -577,10 +576,10 @@ final class DocumentStoreConformanceTest extends DbalMessagingTestCase
     private function bootstrap(string $implementation): DocumentStore
     {
         return $this->bootstrapFlowTesting(
-            containerOrAvailableServices: [DbalConnectionFactory::class => $this->getConnectionFactory()],
-            extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(inMemoryDocumentStore:match($implementation) {
-                'in-memory' => true,'dbal' => false,
-            })],
+            containerOrAvailableServices: match ($implementation) {
+                'in-memory' => [],
+                'dbal' => [DbalConnectionFactory::class => $this->getConnectionFactory()],
+            },
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
         )->getGateway(DocumentStore::class);
     }

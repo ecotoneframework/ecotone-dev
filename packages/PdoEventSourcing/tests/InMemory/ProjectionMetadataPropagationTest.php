@@ -95,7 +95,6 @@ final class ProjectionMetadataPropagationTest extends EventSourcingMessagingTest
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE],
             namespaces: ['Test\Ecotone\EventSourcing\Fixture\MetadataPropagationWithAsyncProjection'],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryEventSourcedRepository: false
         );
     }
 }

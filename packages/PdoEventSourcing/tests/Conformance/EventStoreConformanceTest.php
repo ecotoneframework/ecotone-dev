@@ -13,7 +13,6 @@ use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\Event;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\FieldType;
 use Ecotone\Api\EventSourcing\MetadataMatcher;
@@ -754,10 +753,7 @@ final class EventStoreConformanceTest extends EventSourcingMessagingTestCase
 
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$secondStream::class],
-            containerOrAvailableServices: [$converter, DbalConnectionFactory::class => self::getConnectionFactory()],
-            extensionObjects: [match($implementation) {
-                'in-memory' => EventSourcingConfiguration::createInMemory(),'dbal' => EventSourcingConfiguration::createWithDefaults(),
-            }],
+            containerOrAvailableServices: [$converter, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => self::getConnectionFactory()])],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
         );
 

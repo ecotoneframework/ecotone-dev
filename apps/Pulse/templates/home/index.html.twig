@@ -45,7 +45,7 @@
         </div>
     {% endif %}
 
-    {% embed '_hint.html.twig' with {name: 'home-introduction', title: 'New to Pulse? How this page works'} only %}
+    {% embed '_hint.html.twig' with {name: 'home-introduction', title: 'New to Pulse? How this page works', open: false} only %}
         {% block body %}
             <p>Pulse watches the {% include '_concept.html.twig' with {term: 'service', text: 'services'} only %} listed in <code>PULSE_SERVICES</code>. It asks each one for a snapshot of its channels, failed messages and projections.</p>
             <p>The verdict above says whether anything needs you, the cards show the worst problems first, and each service below links to its details. Close this note once you know your way around.</p>

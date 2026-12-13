@@ -466,7 +466,6 @@ final class DataSubjectKeyStorageTest extends TestCase
                 ModulePackageList::JMS_CONVERTER_PACKAGE,
                 ...($inTheDatabase ? [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE] : []),
             ],
-            addInMemoryEventSourcedRepository: ! $inTheDatabase,
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }

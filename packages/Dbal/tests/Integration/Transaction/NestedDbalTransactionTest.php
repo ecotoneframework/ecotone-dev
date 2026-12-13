@@ -30,7 +30,6 @@ final class NestedDbalTransactionTest extends DbalMessagingTestCase
             extensionObjects: [DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::CORE_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryStateStoredRepository: false,
             environment: 'prod',
         );
 

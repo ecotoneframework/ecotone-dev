@@ -4,7 +4,6 @@ namespace Test\Ecotone\EventSourcing\InMemory;
 
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -31,7 +30,6 @@ final class EcotoneLiteEventSourcingTest extends EventSourcingMessagingTestCase
             [Ticket::class, TicketEventConverter::class, InProgressTicketList::class],
             [new TicketEventConverter(), new InProgressTicketList()],
             extensionObjects: [
-                EventSourcingConfiguration::createInMemory(),
                 SimpleMessageChannelBuilder::createQueueChannel('asynchronous_projections'),
             ],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE],
@@ -51,7 +49,6 @@ final class EcotoneLiteEventSourcingTest extends EventSourcingMessagingTestCase
         $ecotoneTestSupport = $this->bootstrapFlowTesting(
             [Ticket::class, TicketEventConverter::class, InProgressTicketList::class, ProjectionConfiguration::class],
             [new TicketEventConverter(), new InProgressTicketList()],
-            extensionObjects: [EventSourcingConfiguration::createInMemory()],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ],
             environment: 'test',
         );
@@ -71,8 +68,7 @@ final class EcotoneLiteEventSourcingTest extends EventSourcingMessagingTestCase
 
         $ecotoneTestSupport = $this->bootstrapFlowTesting(
             [Ticket::class, TicketEventConverter::class, \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList::class],
-            [new TicketEventConverter(), new \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList($connectionFactory->createContext()->getDbalConnection()), DbalConnectionFactory::class => $connectionFactory],
-            extensionObjects: [EventSourcingConfiguration::createInMemory()],
+            [new TicketEventConverter(), new \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList($connectionFactory->createContext()->getDbalConnection())],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE],
             environment: 'test',
         );
@@ -103,8 +99,7 @@ final class EcotoneLiteEventSourcingTest extends EventSourcingMessagingTestCase
 
         $ecotoneTestSupport = $this->bootstrapFlowTesting(
             [Ticket::class, TicketEventConverter::class, \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList::class],
-            [new TicketEventConverter(), new \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList($connectionFactory->createContext()->getDbalConnection()), DbalConnectionFactory::class => $connectionFactory],
-            extensionObjects: [EventSourcingConfiguration::createInMemory()],
+            [new TicketEventConverter(), new \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList($connectionFactory->createContext()->getDbalConnection())],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE],
             environment: 'test',
         );
@@ -140,8 +135,6 @@ final class EcotoneLiteEventSourcingTest extends EventSourcingMessagingTestCase
             [new TicketEventConverter(), new \Test\Ecotone\EventSourcing\Fixture\TicketWithSynchronousEventDrivenProjection\InProgressTicketList($connection), DbalConnectionFactory::class => $connectionFactory],
             extensionObjects: [DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE],
-            addInMemoryStateStoredRepository: false,
-            addInMemoryEventSourcedRepository: false,
             environment: 'test',
         );
 

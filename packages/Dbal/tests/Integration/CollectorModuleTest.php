@@ -151,7 +151,6 @@ final class CollectorModuleTest extends DbalMessagingTestCase
             $services,
             extensionObjects: array_merge($extensionObjects, $channelBuilders, [DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true)->withTransactionOnAsynchronousEndpoints(true)->withDoctrineORMRepositories(true), ]),
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ],
-            addInMemoryStateStoredRepository: false,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         );
     }

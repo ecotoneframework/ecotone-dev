@@ -11,17 +11,10 @@ use Ecotone\Api\ExtensionObject\ConnectionReference;
  */
 final class AmqpConnectionReference extends ConnectionReference
 {
-    public const DEFAULT = AmqpExtConnectionFactory::class;
-
-    public const DEFAULT_STREAM = AmqpLibConnectionFactory::class;
+    public const DEFAULT = AmqpConnectionFactory::class;
 
     public static function defaultConnection(): self
     {
         return new self(self::DEFAULT, null);
-    }
-
-    public static function defaultStreamConnection(): self
-    {
-        return new self(self::DEFAULT_STREAM, null);
     }
 }

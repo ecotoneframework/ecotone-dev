@@ -29,9 +29,7 @@ final class DbalConfiguration
         public readonly bool $flushDuringPersisting = true,
         public readonly array $defaultConnectionReferenceNames = [DbalConnectionReference::DEFAULT],
         public readonly bool $deduplicatedEnabled = self::DEFAULT_DEDUPLICATION_ENABLED,
-        public readonly bool $deduplicationInMemory = false,
         public readonly bool $deadLetterEnabled = self::DEFAULT_DEAD_LETTER_ENABLED,
-        public readonly bool $deadLetterInMemory = false,
         private readonly ?string $deduplicationConnectionReference = null,
         private readonly ?string $deadLetterConnectionReference = null,
         public readonly bool $consumerPositionTrackingEnabled = true,
@@ -42,7 +40,6 @@ final class DbalConfiguration
         public readonly bool $enableDbalDocumentStore = true,
         public readonly string $dbalDocumentStoreReference = DocumentStore::class,
         public readonly string $documentStoreConnectionReference = DbalConnectionReference::DEFAULT,
-        public readonly bool $inMemoryDocumentStore = false,
         public readonly ?array $documentStoreRelatedAggregates = null,
         public readonly bool $enableDocumentStoreStateStoredRepository = false,
         public readonly int $minimumTimeToRemoveMessageInMilliseconds = DeduplicationModule::REMOVE_MESSAGE_AFTER_7_DAYS,
@@ -150,9 +147,9 @@ final class DbalConfiguration
     /**
      * @link https://docs.ecotone.tech/modelling/recovering-tracing-and-monitoring/resiliency/idempotent-consumer-deduplication#deduplication-clean-up
      */
-    public function withDeduplication(bool $isDeduplicatedEnabled = true, string $connectionReference = DbalConnectionReference::DEFAULT, int $expirationTime = DeduplicationModule::REMOVE_MESSAGE_AFTER_7_DAYS, int $removalBatchSize = 1000, bool $inMemory = false): self
+    public function withDeduplication(bool $isDeduplicatedEnabled = true, string $connectionReference = DbalConnectionReference::DEFAULT, int $expirationTime = DeduplicationModule::REMOVE_MESSAGE_AFTER_7_DAYS, int $removalBatchSize = 1000): self
     {
-        return new self(...[...get_object_vars($this), 'deduplicatedEnabled' => $isDeduplicatedEnabled, 'deduplicationInMemory' => $inMemory, 'deduplicationConnectionReference' => $connectionReference, 'minimumTimeToRemoveMessageInMilliseconds' => $expirationTime, 'deduplicationRemovalBatchSize' => $removalBatchSize]);
+        return new self(...[...get_object_vars($this), 'deduplicatedEnabled' => $isDeduplicatedEnabled, 'deduplicationConnectionReference' => $connectionReference, 'minimumTimeToRemoveMessageInMilliseconds' => $expirationTime, 'deduplicationRemovalBatchSize' => $removalBatchSize]);
     }
 
     public function withTransactionReconnectProtection(TransactionReconnectProtection $transactionReconnectProtection): self
@@ -160,9 +157,9 @@ final class DbalConfiguration
         return new self(...[...get_object_vars($this), 'transactionReconnectProtection' => $transactionReconnectProtection]);
     }
 
-    public function withDeadLetter(bool $isDeadLetterEnabled, string $connectionReference = DbalConnectionReference::DEFAULT, bool $inMemory = false): self
+    public function withDeadLetter(bool $isDeadLetterEnabled, string $connectionReference = DbalConnectionReference::DEFAULT): self
     {
-        return new self(...[...get_object_vars($this), 'deadLetterEnabled' => $isDeadLetterEnabled, 'deadLetterInMemory' => $inMemory, 'deadLetterConnectionReference' => $connectionReference]);
+        return new self(...[...get_object_vars($this), 'deadLetterEnabled' => $isDeadLetterEnabled, 'deadLetterConnectionReference' => $connectionReference]);
     }
 
     public function withConsumerPositionTracking(
@@ -172,8 +169,8 @@ final class DbalConfiguration
         return new self(...[...get_object_vars($this), 'consumerPositionTrackingEnabled' => $enabled, 'consumerPositionTrackingConnectionReference' => $connectionReference]);
     }
 
-    public function withDocumentStore(bool $isDocumentStoreEnabled = true, bool $inMemoryDocumentStore = false, string $reference = DocumentStore::class, bool $enableDocumentStoreStateStoredRepository = false, string $connectionReference = DbalConnectionReference::DEFAULT, ?array $documentStoreRelatedAggregates = null): self
+    public function withDocumentStore(bool $isDocumentStoreEnabled = true, string $reference = DocumentStore::class, bool $enableDocumentStoreStateStoredRepository = false, string $connectionReference = DbalConnectionReference::DEFAULT, ?array $documentStoreRelatedAggregates = null): self
     {
-        return new self(...[...get_object_vars($this), 'enableDbalDocumentStore' => $isDocumentStoreEnabled, 'inMemoryDocumentStore' => $inMemoryDocumentStore, 'dbalDocumentStoreReference' => $reference, 'documentStoreConnectionReference' => $connectionReference, 'enableDocumentStoreStateStoredRepository' => $enableDocumentStoreStateStoredRepository, 'documentStoreRelatedAggregates' => $documentStoreRelatedAggregates]);
+        return new self(...[...get_object_vars($this), 'enableDbalDocumentStore' => $isDocumentStoreEnabled, 'dbalDocumentStoreReference' => $reference, 'documentStoreConnectionReference' => $connectionReference, 'enableDocumentStoreStateStoredRepository' => $enableDocumentStoreStateStoredRepository, 'documentStoreRelatedAggregates' => $documentStoreRelatedAggregates]);
     }
 }

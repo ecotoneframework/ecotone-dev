@@ -40,7 +40,7 @@ final class EcotoneConfiguration
     {
         return DistributedServiceMap::initialize()
             ->withCommandMapping(targetServiceName: 'storefront', channelName: 'storefront')
-            ->withEventMapping(channelName: 'storefront', subscriptionKeys: ['concert.*', 'tickets.*']);
+            ->withEventMapping(channelName: 'storefront', subscriptionKeys: ['concert.*', 'tickets.*', 'demo.*']);
     }
 
     #[ServiceContext]

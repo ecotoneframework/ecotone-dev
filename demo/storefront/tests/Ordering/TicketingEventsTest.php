@@ -10,7 +10,7 @@ use App\Ordering\MarkPaid;
 use App\Ordering\MarkSeatHeld;
 use App\Ordering\ReleaseSeat;
 use App\Ordering\RequestSeat;
-use App\Ordering\TicketingReplies;
+use App\Ordering\TicketingEvents;
 use App\Payment\Checkout;
 use App\Payment\Pay;
 use App\Payment\PaymentAttempts;
@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * @internal
  */
-final class TicketingRepliesTest extends StorefrontFlowTestCase
+final class TicketingEventsTest extends StorefrontFlowTestCase
 {
     protected function setUp(): void
     {
@@ -35,28 +35,28 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
 
     protected function storefrontServices(): array
     {
-        return [TicketingReplies::class, Checkout::class, PaymentProvider::class, PaymentAttempts::class];
+        return [TicketingEvents::class, Checkout::class, PaymentProvider::class, PaymentAttempts::class];
     }
 
-    public function test_a_held_reply_marks_the_requested_seat_held_until_its_expiry(): void
+    public function test_a_held_event_marks_the_requested_seat_held_until_its_expiry(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
 
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         $order = $this->order($orderId);
         self::assertSame('seats_held', $order['status']);
         self::assertSame([['seatId' => self::CONCERT_ID . '/A-12', 'expiresAt' => self::EXPIRES_AT]], $order['heldSeats']);
     }
 
-    public function test_a_refused_reply_records_the_reason_for_the_requested_seat(): void
+    public function test_a_refused_event_records_the_reason_for_the_requested_seat(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingService->holdReplies[] = $this->holdReply($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: 'seat_held', expiresAt: null);
+        $this->ticketingService->holdAnswers[] = $this->holdAnswer($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: 'seat_held', expiresAt: null);
 
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         $order = $this->order($orderId);
         self::assertSame('started', $order['status']);
@@ -64,37 +64,14 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         self::assertSame(['seatId' => self::CONCERT_ID . '/A-12', 'reason' => 'someone was faster: seat A-12', 'reasonCode' => 'seat_held'], $order['lastRefusal']);
     }
 
-    public function test_a_hold_reply_with_an_outcome_outside_the_contract_is_refused_naming_the_outcomes_it_has(): void
+    public function test_a_refused_hold_event_without_a_reason_code_is_refused_naming_where_the_codes_are_listed(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingService->holdReplies[] = $this->holdReply($orderId, outcome: 'pending', reason: null, reasonCode: null, expiresAt: null);
+        $this->ticketingService->holdAnswers[] = $this->holdAnswer($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: null, expiresAt: null);
         $this->ticketingReceives();
 
-        $this->expectExceptionMessage(sprintf('tickets.hold.result for seat %s/A-12 of order %s has outcome "pending", but the contract has only "held" and "refused", so the storefront cannot tell whether the seat is the customer\'s. Correct the reply in ticketing and replay this message from the dead letters in Ecotone Pulse or with php artisan ecotone:deadletter:replay <messageId>.', self::CONCERT_ID, $orderId));
-
-        $this->storefrontConsumes();
-    }
-
-    public function test_a_refused_hold_reply_without_a_reason_code_is_refused_naming_where_the_codes_are_listed(): void
-    {
-        $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
-        $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingService->holdReplies[] = $this->holdReply($orderId, outcome: 'refused', reason: 'someone was faster: seat A-12', reasonCode: null, expiresAt: null);
-        $this->ticketingReceives();
-
-        $this->expectExceptionMessage(sprintf('tickets.hold.result for seat %s/A-12 of order %s is refused without a reasonCode, so the storefront cannot tell why ticketing refused the seat. Send the reasonCode of the refusal next to its reason, one of the codes the service contract in demo/README.md lists, and replay this message from the dead letters in Ecotone Pulse or with php artisan ecotone:deadletter:replay <messageId>.', self::CONCERT_ID, $orderId));
-
-        $this->storefrontConsumes();
-    }
-
-    public function test_a_confirmation_reply_with_an_outcome_outside_the_contract_is_refused_naming_the_outcomes_it_has(): void
-    {
-        $orderId = $this->paidOrder();
-        $this->ticketingService->confirmReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'pending', 'reason' => null, 'reasonCode' => null, 'seatIds' => [self::CONCERT_ID . '/A-12']];
-        $this->ticketingReceives();
-
-        $this->expectExceptionMessage(sprintf('tickets.confirm.result for order %s has outcome "pending", but the contract has only "sold" and "refused", so the storefront cannot tell whether the seats are sold. Correct the reply in ticketing and replay this message from the dead letters in Ecotone Pulse or with php artisan ecotone:deadletter:replay <messageId>.', $orderId));
+        $this->expectExceptionMessage(sprintf('tickets.hold_refused for seat %s/A-12 of order %s carries no reasonCode, so the storefront cannot tell why ticketing refused the seat. Publish the reasonCode of the refusal next to its reason, one of the codes the service contract in demo/README.md lists, and replay this message from the dead letters in Ecotone Pulse or with php artisan ecotone:deadletter:replay <messageId>.', self::CONCERT_ID, $orderId));
 
         $this->storefrontConsumes();
     }
@@ -103,7 +80,7 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
     {
         $orderId = $this->paidOrder();
 
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         self::assertSame('paid', $this->order($orderId)['status']);
     }
@@ -114,9 +91,9 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         $this->seatIsHeld($orderId, self::CONCERT_ID . '/A-12');
         $this->storefront->getCommandBus()->send(new Pay(orderId: $orderId, outcome: PaymentOutcome::SUCCEEDS, confirmationEmailBounces: false));
         $this->storefront->run('storefront_async', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
-        $this->ticketingService->confirmReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => 'the hold of seat A-12 expired.', 'reasonCode' => 'hold_expired', 'seatIds' => [self::CONCERT_ID . '/A-12']];
+        $this->ticketingService->confirmAnswers[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => 'the hold of seat A-12 expired.', 'reasonCode' => 'hold_expired', 'seatIds' => [self::CONCERT_ID . '/A-12']];
 
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefrontAsyncRuns();
 
         $order = $this->order($orderId);
@@ -126,20 +103,20 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         self::assertSame([['tickets.release', self::CONCERT_ID . '/A-12']], array_map(fn (array $request) => [$request[0], $request[1]['seatId']], $this->ticketingReceives()));
     }
 
-    public function test_a_refused_confirm_result_delivered_again_keeps_the_order_failed_with_its_reason_and_dead_letters_nothing(): void
+    public function test_a_refused_confirmation_event_delivered_again_keeps_the_order_failed_with_its_reason_and_dead_letters_nothing(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->seatIsHeld($orderId, self::CONCERT_ID . '/A-12');
         $this->storefront->getCommandBus()->send(new Pay(orderId: $orderId, outcome: PaymentOutcome::SUCCEEDS, confirmationEmailBounces: false));
         $this->storefront->run('storefront_async', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $refused = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => 'the hold of seat A-12 expired.', 'reasonCode' => 'hold_expired', 'seatIds' => [self::CONCERT_ID . '/A-12']];
-        $this->ticketingService->confirmReplies[] = $refused;
-        $this->ticketingReplies();
+        $this->ticketingService->confirmAnswers[] = $refused;
+        $this->ticketingAnswers();
         $this->ticketingReceives();
-        $this->ticketingService->confirmReplies[] = $refused;
+        $this->ticketingService->confirmAnswers[] = $refused;
 
         $this->confirmationIsSentAgain($orderId);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefrontAsyncRuns();
 
         $order = $this->order($orderId);
@@ -150,14 +127,14 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         self::assertSame(0, $this->storefront->getGateway(DeadLetterGateway::class)->count());
     }
 
-    public function test_a_refused_confirm_result_after_the_sold_one_does_not_fail_or_refund_the_order(): void
+    public function test_a_refused_confirmation_event_after_the_sold_one_does_not_fail_or_refund_the_order(): void
     {
         $orderId = $this->orderPaidWithACard();
-        $this->ticketingReplies();
-        $this->ticketingService->confirmReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat A-12, because it is already sold to order {$orderId}.", 'reasonCode' => 'seat_sold', 'seatIds' => [self::CONCERT_ID . '/A-12']];
+        $this->ticketingAnswers();
+        $this->ticketingService->confirmAnswers[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat A-12, because it is already sold to order {$orderId}.", 'reasonCode' => 'seat_sold', 'seatIds' => [self::CONCERT_ID . '/A-12']];
 
         $this->confirmationIsSentAgain($orderId);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefrontAsyncRuns();
 
         $order = $this->order($orderId);
@@ -168,16 +145,16 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         self::assertSame(0, $this->storefront->getGateway(DeadLetterGateway::class)->count());
     }
 
-    public function test_a_refused_confirm_result_arriving_after_the_tickets_were_issued_keeps_the_tickets_and_the_payment(): void
+    public function test_a_refused_confirmation_event_arriving_after_the_tickets_were_issued_keeps_the_tickets_and_the_payment(): void
     {
         $orderId = $this->orderPaidWithACard();
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $tickets = [['ticketNumber' => 'T-0001', 'seatId' => self::CONCERT_ID . '/A-12', 'tier' => 'vip', 'entryCode' => 'ENTRY-7F3A']];
         $this->publishFromTicketing('tickets.issued', ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'tickets' => $tickets]);
-        $this->ticketingService->confirmReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat A-12, because it is already sold to order {$orderId}.", 'reasonCode' => 'seat_sold', 'seatIds' => [self::CONCERT_ID . '/A-12']];
+        $this->ticketingService->confirmAnswers[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat A-12, because it is already sold to order {$orderId}.", 'reasonCode' => 'seat_sold', 'seatIds' => [self::CONCERT_ID . '/A-12']];
 
         $this->confirmationIsSentAgain($orderId);
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefrontAsyncRuns();
 
         $order = $this->order($orderId);
@@ -187,16 +164,16 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         self::assertSame(0, $this->storefront->getGateway(DeadLetterGateway::class)->count());
     }
 
-    public function test_a_late_held_reply_after_a_release_does_not_restore_the_seat_and_releases_it_in_ticketing(): void
+    public function test_a_late_held_event_after_a_release_does_not_restore_the_seat_and_releases_it_in_ticketing(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefront->getCommandBus()->send(new ReleaseSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12'));
         $this->ticketingReceives();
 
         $this->holdRequestIsSentAgain(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1');
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefrontAsyncRuns();
 
         $order = $this->order($orderId);
@@ -225,10 +202,10 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefront->getCommandBus()->send(new ReleaseSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12'));
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-2'));
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
 
         $this->publishFromTicketing('tickets.hold_expired', ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'customerId' => $this->order($orderId)['customerId'], 'holdId' => 'hold-1']);
 
@@ -257,11 +234,11 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         $this->storefront->getCommandBus()->send(new Pay(orderId: $orderId, outcome: PaymentOutcome::PROVIDER_OUTAGE, confirmationEmailBounces: false));
         $this->storefront->run('storefront_async', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
         $this->publishFromTicketing('tickets.hold_expired', ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'customerId' => $this->order($orderId)['customerId'], 'holdId' => 'hold-1']);
-        $this->ticketingService->confirmReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat A-12, because its hold expired at 2026-10-25T12:02:00+00:00.", 'reasonCode' => 'hold_expired', 'seatIds' => [self::CONCERT_ID . '/A-12']];
+        $this->ticketingService->confirmAnswers[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $this->order($orderId)['customerId'], 'outcome' => 'refused', 'reason' => "Order {$orderId} cannot buy seat A-12, because its hold expired at 2026-10-25T12:02:00+00:00.", 'reasonCode' => 'hold_expired', 'seatIds' => [self::CONCERT_ID . '/A-12']];
 
         $this->storefront->getGateway(DeadLetterGateway::class)->replayAll();
         $this->storefrontAsyncRuns();
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefrontAsyncRuns();
 
         $order = $this->order($orderId);
@@ -347,7 +324,7 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         $this->publishFromTicketing('tickets.issued', ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $customerId, 'tickets' => [['ticketNumber' => 'T-0001', 'seatId' => self::CONCERT_ID . '/A-12', 'tier' => 'vip', 'entryCode' => 'ENTRY-7F3A']]]);
     }
 
-    public function test_a_held_reply_arriving_after_payment_began_releases_the_seat_in_ticketing(): void
+    public function test_a_held_event_arriving_after_payment_began_releases_the_seat_in_ticketing(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->seatIsHeld($orderId, self::CONCERT_ID . '/A-12');
@@ -363,11 +340,11 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         self::assertSame([['tickets.release', self::CONCERT_ID . '/A-11']], array_map(fn (array $request) => [$request[0], $request[1]['seatId']], $this->ticketingReceives()));
     }
 
-    public function test_a_held_reply_repeated_for_a_seat_the_paying_order_holds_keeps_it_and_releases_nothing(): void
+    public function test_a_held_event_repeated_for_a_seat_the_paying_order_holds_keeps_it_and_releases_nothing(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
-        $this->ticketingReplies();
+        $this->ticketingAnswers();
         $this->storefront->getCommandBus()->send(new BeginPayment(orderId: $orderId, confirmationEmailBounces: false));
 
         $this->storefront->getCommandBus()->send(new MarkSeatHeld(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1', expiresAt: self::EXPIRES_AT));
@@ -378,12 +355,12 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         self::assertSame([], $this->ticketingReceives());
     }
 
-    public function test_a_refused_reply_arriving_after_payment_began_changes_nothing(): void
+    public function test_a_refused_event_arriving_after_payment_began_changes_nothing(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->seatIsHeld($orderId, self::CONCERT_ID . '/A-12');
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-11', holdId: 'hold-1'));
-        $this->ticketingService->holdReplies[] = [...$this->holdReply($orderId, outcome: 'refused', reason: 'someone was faster: seat A-11', reasonCode: 'seat_held', expiresAt: null), 'seatId' => self::CONCERT_ID . '/A-11'];
+        $this->ticketingService->holdAnswers[] = [...$this->holdAnswer($orderId, outcome: 'refused', reason: 'someone was faster: seat A-11', reasonCode: 'seat_held', expiresAt: null), 'seatId' => self::CONCERT_ID . '/A-11'];
         $this->ticketingReceives();
         $this->storefront->getCommandBus()->send(new BeginPayment(orderId: $orderId, confirmationEmailBounces: false));
 
@@ -422,26 +399,24 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
 
     private function holdRequestIsSentAgain(string $orderId, string $seatId, string $holdId): void
     {
-        $this->storefront->getGateway(DistributedBus::class)->sendMessage(
+        $this->storefront->getGateway(DistributedBus::class)->sendCommand(
             targetServiceName: 'ticketing',
             routingKey: 'tickets.hold',
-            payload: json_encode(['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => $seatId, 'customerId' => $this->order($orderId)['customerId'], 'holdId' => $holdId], JSON_THROW_ON_ERROR),
+            command: json_encode(['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => $seatId, 'customerId' => $this->order($orderId)['customerId'], 'holdId' => $holdId], JSON_THROW_ON_ERROR),
             sourceMediaType: MediaType::APPLICATION_JSON,
             metadata: ['concertId' => self::CONCERT_ID, 'orderId' => $orderId],
-            replyRoutingKey: 'tickets.hold.result',
         );
     }
 
     private function confirmationIsSentAgain(string $orderId): void
     {
         $order = $this->order($orderId);
-        $this->storefront->getGateway(DistributedBus::class)->sendMessage(
+        $this->storefront->getGateway(DistributedBus::class)->sendCommand(
             targetServiceName: 'ticketing',
             routingKey: 'tickets.confirm',
-            payload: json_encode(['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $order['customerId'], 'seatIds' => [self::CONCERT_ID . '/A-12'], 'paymentReference' => $order['paymentReference']], JSON_THROW_ON_ERROR),
+            command: json_encode(['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'customerId' => $order['customerId'], 'seatIds' => [self::CONCERT_ID . '/A-12'], 'paymentReference' => $order['paymentReference']], JSON_THROW_ON_ERROR),
             sourceMediaType: MediaType::APPLICATION_JSON,
             metadata: ['concertId' => self::CONCERT_ID, 'orderId' => $orderId],
-            replyRoutingKey: 'tickets.confirm.result',
         );
     }
 
@@ -455,7 +430,7 @@ final class TicketingRepliesTest extends StorefrontFlowTestCase
         return $orderId;
     }
 
-    private function holdReply(string $orderId, string $outcome, ?string $reason, ?string $reasonCode, ?string $expiresAt): array
+    private function holdAnswer(string $orderId, string $outcome, ?string $reason, ?string $reasonCode, ?string $expiresAt): array
     {
         return [
             'orderId' => $orderId,

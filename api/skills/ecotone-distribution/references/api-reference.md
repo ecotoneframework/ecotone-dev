@@ -35,14 +35,6 @@ interface DistributedBus
         object|array $event,
         array $metadata = []
     ): void;
-
-    public function sendMessage(
-        string $targetServiceName,
-        string $targetChannelName,
-        string $payload,
-        string $sourceMediaType = MediaType::TEXT_PLAIN,
-        array $metadata = []
-    ): void;
 }
 ```
 
@@ -54,7 +46,6 @@ interface DistributedBus
 | `convertAndSendCommand` | Specific service | Object/array (auto-converted) |
 | `publishEvent` | All subscribers | Raw string |
 | `convertAndPublishEvent` | All subscribers | Object/array (auto-converted) |
-| `sendMessage` | Specific service + channel | Raw string |
 
 ## MessagePublisher Interface
 

@@ -6,6 +6,7 @@ namespace Test\Ecotone\Amqp\Integration;
 
 use DateTimeImmutable;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\Gathered;
@@ -53,7 +54,7 @@ final class GatheringTimeoutTest extends TestCase
 
 
         $ecotone = EcotoneLite::bootstrapFlowTesting(
-            containerOrAvailableServices: [$handler, AmqpExtConnectionFactory::class => new AmqpExtConnectionFactory(getenv('RABBIT_HOST'))],
+            containerOrAvailableServices: [$handler, AmqpConnectionFactory::class => new AmqpExtConnectionFactory(getenv('RABBIT_HOST'))],
             extensionObjects: [AmqpBackedMessageChannelBuilder::create('summaries')],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],
             licenceKey: self::ENTERPRISE_LICENCE,
@@ -89,7 +90,7 @@ final class GatheringTimeoutTest extends TestCase
 
 
         $ecotone = EcotoneLite::bootstrapFlowTesting(
-            containerOrAvailableServices: [$handler, AmqpExtConnectionFactory::class => new AmqpExtConnectionFactory(getenv('RABBIT_HOST')), 'custom.delay' => new RabbitMqDlxDelayStrategy()],
+            containerOrAvailableServices: [$handler, AmqpConnectionFactory::class => new AmqpExtConnectionFactory(getenv('RABBIT_HOST')), 'custom.delay' => new RabbitMqDlxDelayStrategy()],
             extensionObjects: [AmqpBackedMessageChannelBuilder::create('summaries')->withDelayStrategy('custom.delay')],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],
             licenceKey: self::ENTERPRISE_LICENCE,

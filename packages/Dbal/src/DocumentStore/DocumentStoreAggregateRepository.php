@@ -5,6 +5,7 @@ namespace Ecotone\Dbal\DocumentStore;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Modelling\StateStoredRepository;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 
 /**
  * licence Apache-2.0
@@ -13,14 +14,21 @@ final class DocumentStoreAggregateRepository implements StateStoredRepository
 {
     private const COLLECTION_NAME = 'aggregates_';
 
-    public function __construct(private DocumentStore $documentStore, private ?array $relatedAggregates = null)
-    {
+    /**
+     * @param class-string[]|null $relatedAggregates
+     */
+    public function __construct(
+        private DocumentStore $documentStore,
+        private AggregateDefinitionRegistry $aggregateDefinitionRegistry,
+        private ?array $relatedAggregates,
+    ) {
     }
 
     public function canHandle(string $aggregateClassName): bool
     {
-        if (is_null($this->relatedAggregates)) {
-            return false;
+        if ($this->relatedAggregates === null) {
+            return $this->aggregateDefinitionRegistry->has($aggregateClassName)
+                && ! $this->aggregateDefinitionRegistry->getFor($aggregateClassName)->isEventSourced();
         }
 
         return in_array($aggregateClassName, $this->relatedAggregates);

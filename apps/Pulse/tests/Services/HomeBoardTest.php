@@ -193,7 +193,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
         ], $tile->filter('[data-tile-fact]')->each(static fn (Crawler $fact): array => [$fact->attr('data-tile-fact'), trim($fact->filter('a')->text()), $fact->filter('a')->attr('href')]));
     }
 
-    public function test_a_first_visit_introduction_explains_what_pulse_watches_and_stays_closed_once_dismissed(): void
+    public function test_an_introduction_waiting_closed_explains_what_pulse_watches(): void
     {
         $client = $this->boardWith(['orders' => null]);
 
@@ -202,7 +202,8 @@ final class HomeBoardTest extends ReleasingWebTestCase
         $introduction = $crawler->filter('[data-hint="home-introduction"]');
         self::assertCount(1, $introduction);
         self::assertSame('hint.home-introduction', $introduction->filter('details')->attr('data-disclosure'));
-        self::assertNotNull($introduction->filter('details')->attr('open'));
+        self::assertNull($introduction->filter('details')->attr('open'));
+        self::assertSame('New to Pulse? How this page works', $introduction->filter('summary')->text());
         self::assertCount(1, $introduction->filter('[data-concept="service"]'));
         self::assertCount(1, $crawler->filter('[data-updated] [data-concept="snapshot"]'));
         self::assertCount(1, $crawler->filter('[data-intro]'));

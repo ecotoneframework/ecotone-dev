@@ -24,7 +24,13 @@ final readonly class ServiceFlow
         public array $serviceMaps,
         public ServiceStatus $status,
         public ?int $ageSeconds,
+        private string $pulseServiceName,
     ) {
+    }
+
+    public function withGraph(MessageFlowGraph $graph): self
+    {
+        return new self(...[...get_object_vars($this), 'graph' => $graph]);
     }
 
     public static function fromSnapshot(ServiceSnapshot $snapshot): ?self
@@ -33,24 +39,29 @@ final readonly class ServiceFlow
             return null;
         }
 
-        try {
-            $graph = MessageFlowGraph::fromArray(self::withKnownKinds($snapshot->snapshot['flowGraph']));
-        } catch (Throwable) {
-            return null;
-        }
-
         $serviceMaps = $snapshot->snapshot['topology']['serviceMaps'] ?? [];
+        $serviceMaps = is_array($serviceMaps) ? array_values($serviceMaps) : [];
+        $graph = self::readGraph(flowGraph: $snapshot->snapshot['flowGraph'], serviceMaps: $serviceMaps, pulseServiceName: $snapshot->pulseServiceName);
 
-        return new self($snapshot->service, $snapshot->channel, $graph, is_array($serviceMaps) ? array_values($serviceMaps) : [], $snapshot->status, $snapshot->ageSeconds);
+        return $graph === null ? null : new self(name: $snapshot->service, channel: $snapshot->channel, graph: $graph, serviceMaps: $serviceMaps, status: $snapshot->status, ageSeconds: $snapshot->ageSeconds, pulseServiceName: $snapshot->pulseServiceName);
     }
 
     /**
      * @param array<string, mixed> $flowGraph
      */
-    public static function graphOf(array $flowGraph): ?MessageFlowGraph
+    public function graphOf(array $flowGraph): ?MessageFlowGraph
+    {
+        return self::readGraph(flowGraph: $flowGraph, serviceMaps: $this->serviceMaps, pulseServiceName: $this->pulseServiceName);
+    }
+
+    /**
+     * @param array<string, mixed> $flowGraph
+     * @param list<array<string, mixed>> $serviceMaps
+     */
+    private static function readGraph(array $flowGraph, array $serviceMaps, string $pulseServiceName): ?MessageFlowGraph
     {
         try {
-            return MessageFlowGraph::fromArray(self::withKnownKinds($flowGraph));
+            return MessageFlowGraph::fromArray(PulseOwnParts::removedFrom(flowGraph: self::withKnownKinds($flowGraph), replyChannels: PulseOwnParts::replyChannelsOf($serviceMaps, $pulseServiceName), pulseServiceName: $pulseServiceName));
         } catch (Throwable) {
             return null;
         }

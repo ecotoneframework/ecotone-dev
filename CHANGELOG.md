@@ -3,6 +3,19 @@
 All notable changes to Ecotone will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.15] - 2026-12-13
+
+## What's Changed
+* fix(event-sourcing): a flow test application does not require a transaction for tagged appends by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/808
+* feat(pulse): the explanations of what a page shows start closed by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/812
+* fix(amqp): RabbitMQ transactions use the connections the registered channels name by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/809
+* perf(kafka): a Kafka consumer on coroutines commits offsets without holding the process by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/811
+* fix(modelling): a flow test keeps a state-stored aggregate in the repository configured for it by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/810
+* feat(pulse): the flow graph draws handlers and what they expose, without the plumbing by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/814
+
+
+**Full Changelog**: https://github.com/ecotoneframework/ecotone-dev/compare/2.0.0-beta.14...2.0.0-beta.15
+
 ## [2.0.0-beta.14] - 2026-12-11
 
 ## What's Changed

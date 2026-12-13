@@ -17,21 +17,22 @@ final readonly class DiagramEdge
         public string $label = '',
         public bool $highlighted = false,
         public ?string $change = null,
+        public ?string $via = null,
     ) {
     }
 
     public function key(): string
     {
-        return implode('|', [$this->from, $this->arrow, $this->label, $this->to]);
+        return implode('|', [$this->from, $this->arrow, $this->label, $this->to, (string) $this->via]);
     }
 
     public function orHighlighted(bool $highlighted): self
     {
-        return new self($this->from, $this->to, $this->arrow, $this->label, $this->highlighted || $highlighted, $this->change);
+        return new self(...[...get_object_vars($this), 'highlighted' => $this->highlighted || $highlighted]);
     }
 
     public function orChanged(?string $change): self
     {
-        return new self($this->from, $this->to, $this->arrow, $this->label, $this->highlighted, $this->change ?? $change);
+        return new self(...[...get_object_vars($this), 'change' => $this->change ?? $change]);
     }
 }

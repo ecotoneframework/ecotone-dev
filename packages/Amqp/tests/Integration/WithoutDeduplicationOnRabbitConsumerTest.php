@@ -83,7 +83,7 @@ final class WithoutDeduplicationOnRabbitConsumerTest extends AmqpMessagingTestCa
                 DbalConfiguration::createWithDefaults()
                     ->withTransactionOnAsynchronousEndpoints(false)
                     ->withTransactionOnCommandBus(false)
-                    ->withDeduplication(inMemory: true),
+                    ->withDeduplication(),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

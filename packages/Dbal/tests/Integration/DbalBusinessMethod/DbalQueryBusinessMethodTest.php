@@ -181,7 +181,6 @@ final class DbalQueryBusinessMethodTest extends DbalMessagingTestCase
             extensionObjects: [DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true, [Person::class])],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
-            addInMemoryStateStoredRepository: false,
             namespaces: ['Test\Ecotone\Dbal\Fixture\DbalBusinessInterface', 'Test\Ecotone\Dbal\Fixture\ORM\Person', ],
         );
     }

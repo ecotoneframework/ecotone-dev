@@ -12,7 +12,7 @@ use App\Ordering\MarkSeatHeld;
 use App\Ordering\Order;
 use App\Ordering\RequestSeat;
 use App\Ordering\StartOrder;
-use App\Ordering\TicketingReplies;
+use App\Ordering\TicketingEvents;
 use App\Payment\Checkout;
 use App\Payment\PaymentAttempts;
 use App\Payment\PaymentProvider;
@@ -109,7 +109,7 @@ final class OrderConcurrencyTest extends StorefrontFlowTestCase
         };
         $this->anotherConsumer = $anotherConsumer::class;
 
-        return [$this->anotherConsumer, TicketingReplies::class, RushSimulator::class, Rushes::class, ConcertProjector::class, ConcertCatalogue::class, Checkout::class, PaymentProvider::class, PaymentAttempts::class];
+        return [$this->anotherConsumer, TicketingEvents::class, RushSimulator::class, Rushes::class, ConcertProjector::class, ConcertCatalogue::class, Checkout::class, PaymentProvider::class, PaymentAttempts::class];
     }
 
     public function test_a_held_seat_marked_on_the_command_bus_while_another_consumer_fails_the_same_order_is_retried_and_releases_the_seat(): void
@@ -127,11 +127,11 @@ final class OrderConcurrencyTest extends StorefrontFlowTestCase
         self::assertContains(['tickets.release', self::CONCERT_ID . '/A-12'], array_map(fn (array $request) => [$request[0], $request[1]['seatId']], $this->ticketingReceives()));
     }
 
-    public function test_a_held_reply_that_loses_to_a_failure_of_its_order_is_retried_and_releases_the_seat(): void
+    public function test_a_held_event_that_loses_to_a_failure_of_its_order_is_retried_and_releases_the_seat(): void
     {
         $orderId = $this->startOrderOf('Ada Lovelace', 'ada@example.com');
         $this->app->make($this->anotherConsumer)->commitsWhileSeatIsMarkedHeld = new FailOrder(orderId: $orderId, reason: 'the rush deadline passed');
-        $this->ticketingService->holdReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'holdId' => 'hold-1', 'outcome' => 'held', 'reason' => null, 'expiresAt' => self::EXPIRES_AT];
+        $this->ticketingService->holdAnswers[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'holdId' => 'hold-1', 'outcome' => 'held', 'reason' => null, 'expiresAt' => self::EXPIRES_AT];
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-1'));
         $this->ticketingReceives();
 
@@ -142,7 +142,7 @@ final class OrderConcurrencyTest extends StorefrontFlowTestCase
         self::assertContains(['tickets.release', self::CONCERT_ID . '/A-12'], array_map(fn (array $request) => [$request[0], $request[1]['seatId']], $this->ticketingReceives()));
     }
 
-    public function test_a_rush_tick_whose_failure_of_an_order_loses_to_a_held_reply_is_retried_and_the_rush_still_advances(): void
+    public function test_a_rush_tick_whose_failure_of_an_order_loses_to_a_held_event_is_retried_and_the_rush_still_advances(): void
     {
         $this->concertOnSale(seats: 12);
         $this->ticketingService->holdsToRefuse = 3;

@@ -7,6 +7,7 @@ namespace Ecotone\Dbal\Recoverability;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
 
 /**
@@ -41,7 +42,7 @@ final class DbalDeadLetterPulseFeatures
             return [];
         }
 
-        $storage = $dbalConfiguration->deadLetterInMemory ? 'in memory' : 'database, connection ' . $dbalConfiguration->getDeadLetterConnectionReference();
+        $storage = StorageKeptInMemory::resolvedFrom($serviceExtensions)->deadLetter ? 'in memory' : 'database, connection ' . $dbalConfiguration->getDeadLetterConnectionReference();
         return [new PulseFeature(
             package: ModulePackageList::DBAL_PACKAGE,
             name: 'Dead letter',

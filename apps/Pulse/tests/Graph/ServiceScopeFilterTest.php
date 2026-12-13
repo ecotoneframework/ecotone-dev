@@ -16,7 +16,7 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
 {
     use DistributedServicesTrait;
 
-    public function test_the_flow_graph_of_one_service_shows_it_with_the_services_it_talks_to_greyed_and_leaves_the_others_out(): void
+    public function test_the_flow_graph_of_one_service_shows_that_service_alone(): void
     {
         $client = $this->pulseWithOrdersBillingAndShipping();
 
@@ -24,10 +24,9 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($crawler);
         self::assertGreaterThan(0, $diagram->nodesOf('orders'));
-        self::assertGreaterThan(0, $diagram->nodesOf('billing'));
-        self::assertSame(0, $diagram->nodesOf('shipping'));
-        self::assertSame(['billing'], array_values(array_unique(array_map(fn (string $id) => $diagram->nodes[$id]['service'], $diagram->greyed()))));
-        self::assertStringContainsString('greyed: billing', $crawler->filter('[data-scope-note]')->text());
+        self::assertSame(['orders'], $diagram->services);
+        self::assertSame([], $diagram->greyed());
+        self::assertStringContainsString('Showing orders alone', $crawler->filter('[data-scope-note]')->text());
         self::assertSame('orders', $crawler->filter('[data-scope-filter] option[selected]')->attr('value'));
     }
 

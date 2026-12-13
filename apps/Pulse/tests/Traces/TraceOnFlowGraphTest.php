@@ -9,6 +9,7 @@ use App\Tests\Support\ReleasingWebTestCase;
 use App\Tests\Support\TracedServicesTrait;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Tracing\SpanContext;
@@ -52,6 +53,34 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         self::assertCount(1, $second);
         self::assertSame('tracePassed', $second->attr('data-trace-state'));
         self::assertNull($first->attr('data-trace-state'));
+    }
+
+    public function test_a_trace_of_a_query_draws_the_queries_and_marks_the_one_it_passed(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $handler = new class () {
+            #[CommandHandler('order.place', endpointId: 'order.place.handler')]
+            public function place(string $orderId): void
+            {
+            }
+
+            #[QueryHandler('order.find', endpointId: 'order.find.handler')]
+            public function find(string $orderId): string
+            {
+                return $orderId;
+            }
+        };
+        $client = $this->pulseWebClient();
+        $orders = $this->tracedService(service: 'orders', handler: $handler, serviceMap: DistributedServiceMap::initialize());
+        $orders->sendQueryWithRouting('order.find', '1', metadata: $this->inTrace(self::INVOICED));
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        $crawler = $this->traceView($client, '/flow?trace=' . self::INVOICED);
+
+        $find = $crawler->filter('[data-diagram-node][href*="order.find.handler"]');
+        self::assertCount(1, $find);
+        self::assertSame('tracePassed', $find->attr('data-trace-state'));
+        self::assertStringContainsString('queries shown, because the trace passed a query', $crawler->filter('[data-graph-state]')->text());
     }
 
     public function test_a_trace_highlights_the_first_endpoint_on_a_shared_method(): void
@@ -304,6 +333,17 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         self::assertMatchesRegularExpression('/^Trace 22222222… passed through \d+ nodes in (orders and billing|billing and orders); green arrows show the way it went\.$/', $verdict->filter('[data-verdict-sentence]')->text());
     }
 
+    public function test_what_the_services_know_stays_visible_beside_the_closed_reading_guide_while_a_trace_is_highlighted(): void
+    {
+        $client = $this->pulseWithAllServices();
+
+        $crawler = $this->traceView($client, '/flow?trace=' . self::INVOICED);
+
+        self::assertMatchesRegularExpression('/ know \d+ message types /', $crawler->filter('p[data-flow-known]')->text());
+        self::assertNull($crawler->filter('details[data-flow-reading]')->attr('open'));
+        self::assertStringNotContainsString('message types', $crawler->filter('details[data-flow-reading]')->text());
+    }
+
     public function test_a_step_sent_but_not_processed_yet_is_marked_pending_on_the_graph(): void
     {
         $client = $this->pulseWithAllServices();
@@ -351,17 +391,6 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
 
         self::assertCount(0, $crawler->filter('[data-flow-overview]'));
         self::assertNotSame([], Diagram::fromPage($crawler)->services);
-    }
-
-    public function test_a_collapsed_service_takes_the_trace_state_of_the_service_and_the_arrow_the_trace_crossed_stays_highlighted(): void
-    {
-        $client = $this->pulseWithAllServices();
-
-        $graph = Diagram::fromPage($this->traceView($client, '/flow?trace=' . self::INVOICED . '&collapse[]=billing'));
-
-        self::assertTrue($graph->hasNodeInState('tracePassed', 'billing', 'collapsed'));
-        self::assertTrue($graph->hasNodeInState('tracePassed', 'orders', '::invoice'));
-        self::assertTrue($graph->isEdgeHighlighted('orders', 'invoice.create', 'distributed command', 'billing', 'collapsed'));
     }
 
     public function test_following_a_node_of_a_highlighted_trace_keeps_the_highlight_on_its_flow(): void

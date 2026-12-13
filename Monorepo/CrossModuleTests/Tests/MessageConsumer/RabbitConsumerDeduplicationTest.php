@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Monorepo\CrossModuleTests\Tests\MessageConsumer;
 
 use Ecotone\Api\Amqp\AmqpQueue;
-use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 
@@ -52,8 +51,7 @@ final class RabbitConsumerDeduplicationTest extends TestCase
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
             [],
             [
-                AmqpExtConnectionFactory::class => $connectionFactory,
-                AmqpLibConnectionFactory::class => $connectionFactory,
+                AmqpConnectionFactory::class => $connectionFactory,
                 new RabbitConsumerWithCustomDeduplicationExample(),
                 DbalConnectionFactory::class => DbalMessagingTestCase::prepareConnection(),
             ],
@@ -117,8 +115,7 @@ final class RabbitConsumerDeduplicationTest extends TestCase
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
             [],
             [
-                AmqpExtConnectionFactory::class => $connectionFactory,
-                AmqpLibConnectionFactory::class => $connectionFactory,
+                AmqpConnectionFactory::class => $connectionFactory,
                 new RabbitConsumerWithDefaultDeduplicationExample2(),
                 DbalConnectionFactory::class => DbalMessagingTestCase::prepareConnection(),
             ],
@@ -183,8 +180,7 @@ final class RabbitConsumerDeduplicationTest extends TestCase
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
             [],
             [
-                AmqpExtConnectionFactory::class => $connectionFactory,
-                AmqpLibConnectionFactory::class => $connectionFactory,
+                AmqpConnectionFactory::class => $connectionFactory,
                 new RabbitConsumerWithIndependentDeduplicationExample(),
                 DbalConnectionFactory::class => DbalMessagingTestCase::prepareConnection(),
             ],

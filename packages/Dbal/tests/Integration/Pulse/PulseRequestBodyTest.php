@@ -204,11 +204,11 @@ final class PulseRequestBodyTest extends DbalMessagingTestCase
             containerOrAvailableServices: [$this->handled, $orders, DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [
                 ...$channels,
-                FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true)->withInMemoryStorage(true),
+                FlowTrackingConfiguration::createWithDefaults()->withEveryFlowTracked(true),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel'),
                 ServiceConfiguration::createWithDefaults()->withServiceName('order_service'),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
-                DbalConfiguration::createWithDefaults()->withDeadLetter(true, inMemory: true),
+                DbalConfiguration::createWithDefaults()->withDeadLetter(true),
             ],
             enabledModules: $enabledModules,
             licenceKey: LicenceTesting::VALID_LICENCE,

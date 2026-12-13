@@ -59,6 +59,20 @@ final class ServiceConsumersTest extends ReleasingWebTestCase
         self::assertSame('2 handlers it runs', $crawler->filter('[data-consumer="orders_async"] details summary')->text());
     }
 
+    public function test_the_channel_a_service_answers_pulse_through_is_not_listed_among_its_consumers(): void
+    {
+        $crawler = $this->pageOfSnapshot([
+            'topology' => ['serviceMaps' => [['referenceName' => 'ecotone.pulse.distributed_bus', 'commandMapping' => ['ecotone_pulse' => 'monitoring_replies'], 'eventSubscriptions' => [], 'asynchronousChannel' => null]]],
+            'consumers' => [
+                ['name' => 'orders', 'kind' => 'polling', 'handlers' => ['order.place.endpoint'], 'features' => []],
+                ['name' => 'monitoring_replies', 'kind' => 'inbound', 'handlers' => [], 'features' => []],
+            ],
+        ]);
+
+        self::assertSame(['orders'], $crawler->filter('[data-hub-consumers] [data-consumer]')->each(static fn (Crawler $consumer): string => (string) $consumer->attr('data-consumer')));
+        self::assertSame('1 · 1 polling, 0 inbound', $crawler->filter('[data-hub-consumers] h2 [data-summary-state]')->text());
+    }
+
     public function test_a_service_that_reports_no_consumers_says_so(): void
     {
         $crawler = $this->pageOfSnapshot([]);

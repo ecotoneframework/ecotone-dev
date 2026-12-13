@@ -40,14 +40,17 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-flow-checked]'));
     }
 
-    public function test_a_reading_guide_explains_the_shapes_and_arrows_with_concept_hints(): void
+    public function test_a_reading_guide_waiting_closed_explains_the_shapes_and_arrows_with_concept_hints(): void
     {
         $client = $this->ordersAndBilling();
 
         $crawler = $client->request('GET', '/flow');
 
-        $reading = $crawler->filter('[data-flow-reading]');
+        $reading = $crawler->filter('details[data-flow-reading]');
         self::assertCount(1, $reading);
+        self::assertNull($reading->attr('open'));
+        self::assertSame('flow.reading', $reading->attr('data-disclosure'));
+        self::assertSame('How to read this Flow graph', $reading->filter('summary')->text());
         foreach (['command', 'event', 'query', 'distributed-bus'] as $term) {
             self::assertCount(1, $reading->filter('[data-concept="' . $term . '"]'), $term);
         }

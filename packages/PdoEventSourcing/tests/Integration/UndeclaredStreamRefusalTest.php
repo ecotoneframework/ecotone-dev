@@ -83,7 +83,6 @@ final class UndeclaredStreamRefusalTest extends EventSourcingMessagingTestCase
         };
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             containerOrAvailableServices: [$projection],
-            extensionObjects: [EventSourcingConfiguration::createInMemory()],
             enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE],
         );
 

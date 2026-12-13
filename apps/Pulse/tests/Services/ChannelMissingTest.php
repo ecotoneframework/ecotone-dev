@@ -8,8 +8,8 @@ use App\Tests\Support\Brokers;
 use App\Tests\Support\PulseServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
 use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Amqp\AmqpConnectionFactory;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -128,7 +128,7 @@ final class ChannelMissingTest extends ReleasingWebTestCase
         $connection = new AmqpExtConnectionFactory(['dsn' => Brokers::amqpDsn()]);
 
         return EcotoneLite::bootstrapFlowTesting(
-            containerOrAvailableServices: [AmqpExtConnectionFactory::class => $connection, AmqpLibConnectionFactory::class => $connection],
+            containerOrAvailableServices: [AmqpConnectionFactory::class => $connection],
             extensionObjects: [
                 AmqpBackedMessageChannelBuilder::create($this->serviceChannels[$service])->withReceiveTimeout(1),
                 AmqpBackedMessageChannelBuilder::create($this->pulseChannel),

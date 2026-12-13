@@ -189,7 +189,7 @@ final class TicketingRequestsTest extends StorefrontFlowTestCase
         $customerId = $this->order($orderId)['customerId'];
         $this->seatIsHeld($orderId, self::CONCERT_ID . '/A-12');
         Carbon::setTestNow('2026-10-25 12:03:00');
-        $this->ticketingService->holdReplies[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'customerId' => $customerId, 'holdId' => 'hold-2', 'outcome' => 'held', 'reason' => null, 'reasonCode' => null, 'expiresAt' => '2026-10-25T12:05:00+00:00'];
+        $this->ticketingService->holdAnswers[] = ['orderId' => $orderId, 'concertId' => self::CONCERT_ID, 'seatId' => self::CONCERT_ID . '/A-12', 'customerId' => $customerId, 'holdId' => 'hold-2', 'outcome' => 'held', 'reason' => null, 'reasonCode' => null, 'expiresAt' => '2026-10-25T12:05:00+00:00'];
 
         $this->storefront->getCommandBus()->send(new RequestSeat(orderId: $orderId, seatId: self::CONCERT_ID . '/A-12', holdId: 'hold-2'));
 

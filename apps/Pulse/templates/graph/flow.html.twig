@@ -62,19 +62,23 @@
     {% endif %}
 
     {% if services is not empty %}
-        <p class="flow-reading" data-flow-reading>
-            {% if trace %}{{ summary.graphSentence }} {% endif %}
-            {% if overview %}
-            Each box is a service. An arrow counts the {% include '_concept.html.twig' with {term: 'command', text: 'commands'} only %}, {% include '_concept.html.twig' with {term: 'event', text: 'events'} only %} and messages one service sends another across the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}, and a dashed arrow counts the replies. Click a service to draw its handlers with each command, event and {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %}.
-            {% else %}
-            Each box is a {% include '_concept.html.twig' with {term: 'command', text: 'command'} only %}, an {% include '_concept.html.twig' with {term: 'event', text: 'event'} only %} or a {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %}, or the handler that takes it, and an arrow points from what sends to what handles.
-            Thick arrows go through an asynchronous channel or across the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} to another service; dashed arrows are inferred from source code, so a send Pulse cannot read draws none.
-            {% endif %}
-        </p>
+        {% if trace %}<p class="flow-known" data-flow-known>{{ summary.graphSentence }}</p>{% endif %}
+        <details class="flow-reading" data-flow-reading data-disclosure="flow.reading">
+            <summary>How to read this Flow graph</summary>
+            <p>
+                {% if overview %}
+                Each box is a service. An arrow counts the {% include '_concept.html.twig' with {term: 'command', text: 'commands'} only %}, {% include '_concept.html.twig' with {term: 'event', text: 'events'} only %} and messages one service sends another across the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}, and a dashed arrow counts the replies. Click a service to open its graph, with its handlers and each command, event and {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %}.
+                {% else %}
+                A {% include '_concept.html.twig' with {term: 'command', text: 'command'} only %} is drawn in one node with the handler that takes it, and so is a {% include '_concept.html.twig' with {term: 'query', text: 'query'} only %} once you press "Show queries"; an {% include '_concept.html.twig' with {term: 'event', text: 'event'} only %} is a node of its own, with an arrow to each of its handlers. A box around handlers is the aggregate, saga, projection or class that holds them, and an arrow points from what sends to what handles.
+                A thick arrow marked async runs over an asynchronous channel, named when you hover it; a thick arrow between services crosses the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}, and the message is drawn in the receiving service as a Distributed Command or Distributed Event that links to the service it comes from. Dashed arrows are inferred from source code, so a send Pulse cannot read draws none.
+                Channels and the Distributed Bus are not drawn until you press "Show channels", and queries with their handlers are not drawn until you press "Show queries".
+                {% endif %}
+            </p>
+        </details>
     {% endif %}
 
     <div class="flow-toolbar">
-        {% include 'graph/_scope.html.twig' with {scope: scope, carry: carried|filter((value, name) => name != 'service')|merge(focus ? {focus: focus.parameter} : {})} only %}
+        {% include 'graph/_scope.html.twig' with {scope: scope, alone: focus is null, following: focus is not null, carry: carried|filter((value, name) => name != 'service')|merge(focus ? {focus: focus.parameter} : {})} only %}
         <form method="get" action="{{ path('flow_graph') }}" class="flow-find" role="search" data-flow-find>
             <label for="flow-find">Find a node</label>
             <input id="flow-find" type="search" name="find" list="flow-node-names" value="{{ find }}" autocomplete="off">
@@ -102,32 +106,36 @@
             {% else %}
                 <p data-focus-depth>Showing the steps up to {{ focus.depth }} away from {{ focus.label }}, before and after it. <a class="btn" href="{{ focus.wholePathUrl }}" data-focus-whole-path>Show the whole path</a></p>
             {% endif %}
-            <p><a class="btn" href="{{ path('catalogue_node', {service: focus.service, id: focus.node}) }}" data-focus-page>Open the page of {{ focus.label }}</a></p>
+            {% if focus.node %}<p><a class="btn" href="{{ path('catalogue_node', {service: focus.service, id: focus.node}) }}" data-focus-page>Open the page of {{ focus.label }}</a></p>{% endif %}
         </section>
     {% endif %}
 
     {% if services is empty %}
         {% include '_empty.html.twig' with {cause: 'nothing-yet', hook: 'flow-no-services', sentence: 'No service has answered with its flow graph yet: the graph appears once a service running PulseConfiguration answers Pulse.', action: {label: 'See which services Pulse asks and how they answer', href: path('services')}} only %}
     {% else %}
-        {% embed '_section.html.twig' with {key: 'flow.services', hook: 'flow-services', title: 'Services', summary: shown|length ~ ' of ' ~ services|length ~ ' shown' ~ (collapsed ? ' · ' ~ collapsed|length ~ ' collapsed' : ''), status: 'ok', open: false, services: services, shown: shown, collapsed: collapsed, collapseUrls: collapseUrls, carried: carried} only %}
+        {% embed '_section.html.twig' with {key: 'flow.services', hook: 'flow-services', title: 'Services', summary: shown|length ~ ' of ' ~ services|length ~ ' shown', status: 'ok', open: false, services: services, shown: shown, carried: carried} only %}
             {% block body %}
                 <form method="get" class="service-toggles">
                     {% include 'graph/_carried.html.twig' with {carry: carried|filter((value, name) => name != 'service')} only %}
                     {% for service in services %}
-                        <label><input type="checkbox" name="services[]" value="{{ service }}"{% if service in shown %} checked{% endif %}> {{ service }}</label>{% if collapseUrls[service] is defined %} <a class="collapse-link" href="{{ collapseUrls[service] }}" {% if service in collapsed %}data-expand="{{ service }}" aria-label="Expand {{ service }}">expand{% else %}data-collapse="{{ service }}" aria-label="Collapse {{ service }}">collapse{% endif %}</a>{% endif %}
+                        <label><input type="checkbox" name="services[]" value="{{ service }}"{% if service in shown %} checked{% endif %}> {{ service }}</label>
                     {% endfor %}
                     <button type="submit">Show</button>
                 </form>
-                <p class="muted">Tick the services to draw. Collapse draws a service as one box, so the arrows into and out of it stay readable.</p>
+                <p class="muted">Tick the services to draw.</p>
             {% endblock %}
         {% endembed %}
         <p class="muted graph-view">
-            {% if overview %}<span data-flow-overview>Service overview: one node per service, arrows are distributed commands, events and messages.</span> Click a service to expand it; the other services stay one box each, and clicking one of them expands it too. Or <a href="{{ detailUrl }}">show every service in detail</a>.
+            {% if overview %}<span data-flow-overview>Service overview: one node per service, arrows are distributed commands, events and messages.</span> Click a service to open its graph. Or <a href="{{ detailUrl }}">show every service in detail</a>.
             {% elseif services|length > 1 %}<a href="{{ overviewUrl }}">Show the service overview</a>{% endif %}
-            {% if not overview %}{% if services|length > 1 %} · {% endif %}{% if not focus %}Click a node to follow it: only what led to it and everything it causes stays drawn. {% endif %}{% if foldChannels %}<a href="{{ foldUrl }}" data-unfold-channels>Show channels</a>{% else %}<a href="{{ foldUrl }}" data-fold-channels>Fold asynchronous channels into arrows</a>{% endif %}{% if collapseUrls|length > 1 %} · <span data-graph-collapse-line>Collapse a service into one box: {% for service, url in collapseUrls %}{% if service in collapsed %}<a class="btn" href="{{ url }}" data-graph-expand="{{ service }}" aria-label="Expand {{ service }}">Expand {{ service }}</a>{% else %}<a class="btn" href="{{ url }}" data-graph-collapse="{{ service }}" aria-label="Collapse {{ service }}">{{ service }}</a>{% endif %}{{ not loop.last ? ', ' }}{% endfor %}</span>{% endif %}{% endif %}
+            {% if not overview %}{% if services|length > 1 %} · {% endif %}{% if not focus %}Click a node to follow it: only what led to it and everything it causes stays drawn. {% endif %}{% if channelsAsked %}<a class="btn" href="{{ channelsUrl }}" data-hide-channels>Hide channels</a>{% else %}<a class="btn" href="{{ channelsUrl }}" data-show-channels>Show channels</a>{% endif %} {% if queriesAsked %}<a class="btn" href="{{ queriesUrl }}" data-hide-queries>Hide queries</a>{% else %}<a class="btn" href="{{ queriesUrl }}" data-show-queries>Show queries</a>{% endif %}{% endif %}
+            · <a href="{{ aloneUrl }}" target="_blank" rel="noopener" data-graph-alone title="Opens only the graph, as it is drawn now, in a new tab">Open the graph alone in a new tab</a>
         </p>
+        {% if collapseRetired %}
+            <p class="notice" data-collapse-retired>Services are no longer collapsed into one box here. Use the service overview to see one box per service, or tick the services to draw.</p>
+        {% endif %}
         {% if not overview %}
-            <p class="graph-state" data-graph-state>Showing: {% if focus %}the path through {{ focus.label }}{% else %}every service in detail{% endif %}{% if foldChannels %} · <span class="chip">asynchronous channels folded into arrows <a href="{{ foldUrl }}" data-graph-state-undo="fold">show channels</a></span>{% endif %}{% for service in collapsed %} · <span class="chip">{{ service }} collapsed into one box <a href="{{ collapseUrls[service] }}" data-graph-state-undo="{{ service }}">expand</a></span>{% endfor %}</p>
+            <p class="graph-state" data-graph-state>Showing: {% if focus %}the path through {{ focus.label }}{% if shown|length > 1 %}, across {{ shown|sort|join(' and ') }}{% endif %}{% elseif scope.narrowed %}{{ scope.selected }} alone{% elseif shown|length == services|length %}every service in detail{% else %}{{ shown|join(', ') }} in detail{% endif %}{% if channelsAsked %} · <span class="chip">channels shown <a href="{{ channelsUrl }}" data-graph-state-undo="channels">hide</a></span>{% elseif showChannels %} · <span class="chip" data-graph-state-channels>channels shown, because a channel is followed</span>{% endif %}{% if queriesAsked %} · <span class="chip">queries shown <a href="{{ queriesUrl }}" data-graph-state-undo="queries">hide</a></span>{% elseif queriesReason %} · <span class="chip" data-graph-state-queries>queries shown, because {{ queriesReason }}</span>{% endif %}</p>
         {% endif %}
         {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph'} only %}
         {% if traceSteps and traceSteps.steps is not empty %}
@@ -182,18 +190,21 @@
                 <li data-service-link="{{ service }}"><b>{{ service }}</b> <a class="btn btn-sm" data-dead-letters href="{{ path('dead_letters', {service: service}) }}">Dead letters of {{ service }}</a> <a class="btn btn-sm" data-traces href="{{ path('traces', {service: service}) }}">Traces of {{ service }}</a> <a class="btn btn-sm" data-compare-versions="{{ service }}" href="{{ path('flow_compare', {service: service}) }}">Compare versions of {{ service }}</a></li>
             {% endfor %}
         </ul>
-        {% embed '_section.html.twig' with {key: 'flow.legend', hook: 'graph-legend', title: 'Legend', summary: '5 kinds of node, 4 kinds of arrow, 4 trace marks', status: 'ok', open: trace is not null} only %}
+        {% embed '_section.html.twig' with {key: 'flow.legend', hook: 'graph-legend', title: 'Legend', summary: '8 kinds of node, 4 kinds of arrow, 4 trace marks', status: 'ok', open: trace is not null} only %}
             {% block body %}
                 <ul class="legend-items">
-                    <li data-legend="command">{% include 'graph/_kind.html.twig' with {family: 'command', kind: 'command', label: 'Command'} only %} asks for one thing to be done</li>
-                    <li data-legend="event">{% include 'graph/_kind.html.twig' with {family: 'event', kind: 'event', label: 'Event'} only %} says something happened</li>
-                    <li data-legend="query">{% include 'graph/_kind.html.twig' with {family: 'query', kind: 'query', label: 'Query'} only %} asks for data</li>
-                    <li data-legend="handler">{% include 'graph/_kind.html.twig' with {family: 'handler', kind: 'commandHandler', label: 'Command handler'} only %} the code that takes a message, named Class::method</li>
-                    <li data-legend="channel">{% include 'graph/_kind.html.twig' with {family: 'channel', kind: 'channel', label: 'Channel'} only %} where an asynchronous message waits</li>
+                    <li data-legend="handler" data-legend-node="handler">{% include 'graph/_kind.html.twig' with {family: 'command', kind: 'commandHandler', label: 'Command handler'} only %} a command with the handler that takes it, in the colour of the command: the message on top, the handler below; a query and its handler are drawn the same way, in the colour of the query, after "Show queries"</li>
+                    <li data-legend="alone" data-legend-node="alone">{% include 'graph/_kind.html.twig' with {family: 'handler', kind: 'eventHandler', label: 'Event handler'} only %} a handler drawn apart from its message, in grey: the handler of an event or of a Distributed Command</li>
+                    <li data-legend="event" data-legend-node="event">{% include 'graph/_kind.html.twig' with {family: 'event', kind: 'event', label: 'Event'} only %} says something happened; each of its handlers is a node of its own</li>
+                    <li data-legend="command" data-legend-node="command">{% include 'graph/_kind.html.twig' with {family: 'command', kind: 'command', label: 'Command'} only %} a command sent on to another service, or one that has no single handler here</li>
+                    <li data-legend="internal" data-legend-node="internal">{% include 'graph/_kind.html.twig' with {family: 'handler', kind: 'internalHandler', label: 'Internal handler'} only %} a handler of the application itself that listens on a named channel: no Command, Event or Query Bus reaches it</li>
+                    <li data-legend="distributed" data-legend-node="distributed">{% include 'graph/_kind.html.twig' with {family: 'command', kind: 'distributedCommand', label: 'Distributed command'} only %} a command or event arriving from another service: a double border in the colour of the command or event, with a link to that service; a plain message has a colour of its own</li>
+                    <li data-legend="box" data-legend-node="box">{% include 'graph/_kind.html.twig' with {family: 'owner', kind: 'aggregate', label: 'Aggregate'} only %} a box around the handlers an aggregate, saga, projection or class holds; its title follows the whole class</li>
+                    <li data-legend="channel" data-legend-node="channel">{% include 'graph/_kind.html.twig' with {family: 'channel', kind: 'channel', label: 'Channel'} only %} where an asynchronous message waits; channels and the Distributed Bus are drawn after "Show channels"</li>
                 </ul>
                 <ul class="legend-items">
                     <li data-legend="declared"><b>→</b> thin: declared by an attribute or the Service Map</li>
-                    <li data-legend="asynchronous"><b>⟹</b> thick: {% include '_concept.html.twig' with {term: 'asynchronous-arrow', text: 'asynchronous or distributed'} only %}</li>
+                    <li data-legend="asynchronous"><b>⟹</b> thick: {% include '_concept.html.twig' with {term: 'asynchronous-arrow', text: 'asynchronous or distributed'} only %}; marked async, it names its channel when you hover it</li>
                     <li data-legend="inferred"><b>⇢</b> dashed: {% include '_concept.html.twig' with {term: 'inferred-arrow', text: 'inferred from source code'} only %}</li>
                     <li data-legend="reply"><b>⇢</b> labelled reply: the answer of a distributed message going back</li>
                 </ul>

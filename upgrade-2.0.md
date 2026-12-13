@@ -1218,13 +1218,13 @@ seam is unchanged and is what lets the underlying transport be replaced later wi
 | Package | Before (Enqueue class you typed) | Now (Ecotone class you type) | Default reference name |
 |---|---|---|---|
 | DBAL | `Enqueue\Dbal\DbalConnectionFactory` | `Ecotone\Api\Dbal\DbalConnectionFactory` | `Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference::DEFAULT` |
-| AMQP (default, `ext-amqp`) | `Enqueue\AmqpExt\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpExtConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT` |
-| AMQP (RabbitMQ Streams, `php-amqplib`) | `Enqueue\AmqpLib\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpLibConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT_STREAM` |
+| AMQP (`ext-amqp`) | `Enqueue\AmqpExt\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpExtConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT` |
+| AMQP (`php-amqplib`, required for RabbitMQ Streams) | `Enqueue\AmqpLib\AmqpConnectionFactory` | `Ecotone\Api\Amqp\AmqpLibConnectionFactory` | `Ecotone\Api\Amqp\AmqpConnectionReference::DEFAULT` |
 | SQS | `Enqueue\Sqs\SqsConnectionFactory` | `Ecotone\Api\Sqs\SqsConnectionFactory` | `Ecotone\Api\Sqs\SqsConnectionReference::DEFAULT` |
 | Redis | `Enqueue\Redis\RedisConnectionFactory` | `Ecotone\Api\Redis\RedisConnectionFactory` | `Ecotone\Api\Redis\RedisConnectionReference::DEFAULT` |
 
-`DbalConnectionReference::defaultConnection()`, `AmqpConnectionReference::defaultConnection()` /
-`defaultStreamConnection()`, `SqsConnectionReference::defaultConnection()` and `RedisConnectionReference::defaultConnection()`
+`DbalConnectionReference::defaultConnection()`, `AmqpConnectionReference::defaultConnection()`,
+`SqsConnectionReference::defaultConnection()` and `RedisConnectionReference::defaultConnection()`
 each return the reference object, mirroring `SymfonyConnectionReference`, `LaravelConnectionReference` and
 `TempestConnectionReference`. The four transport references are new in 2.0; the three framework ones existed in 1.x.
 There they resolved to `Enqueue\Dbal\DbalConnectionFactory::class`; they now resolve to
@@ -1237,8 +1237,9 @@ below).
   one from the table above. The constructor signature (DSN string, config array, or an already-connected client where
   the transport supports it — e.g. an `Aws\Sqs\SqsClient` or `Enqueue\Redis\Redis` instance) is unchanged.
 - Container service ids / reference names that were the literal string `Enqueue\...\...ConnectionFactory` must be renamed
-  to `<Package>ConnectionReference::DEFAULT` (or `AmqpConnectionReference::DEFAULT_STREAM` for RabbitMQ Streams via
-  `AmqpStreamChannelBuilder` / `AmqpStreamInboundChannelAdapterBuilder`); Ecotone no longer looks up the old id.
+  to `<Package>ConnectionReference::DEFAULT`; Ecotone no longer looks up the old id. For AMQP that name is
+  `Ecotone\Api\Amqp\AmqpConnectionFactory`, the interface both drivers implement, whichever driver the
+  application registers under it (see *One default RabbitMQ connection name for both drivers* in §14).
   ```php
   // 1.x
   [Enqueue\AmqpExt\AmqpConnectionFactory::class => new Enqueue\AmqpExt\AmqpConnectionFactory(['dsn' => $dsn])]
@@ -1514,16 +1515,16 @@ The removed configuration, one by one:
   `ecotone:migration:database:setup` - both the DBAL module's, so neither existed. **Now:** the application refuses to
   start with a `ConfigurationException` that names the module to add. **How to adapt:** add
   `ModulePackageList::DBAL_PACKAGE` (`'dbal'` in `enabledModulePackageNames` — the Symfony bundle option, the
-  `config/ecotone.php` key or the `EcotoneConfig` argument), or register `EventSourcingConfiguration::createInMemory()`
-  to keep the events in memory.
+  `config/ecotone.php` key or the `EcotoneConfig` argument). A flow test given no database connection keeps its
+  events in memory and needs neither.
 - **New: `FlowTestSupport::setupDatabaseTables()`.** **Before:** 1.x had no such method: a flow test got its tables
   the way the application did, created on first use. (Pre-release 2.0 builds called it `initializeDatabase()`, and it
   caught every `InvalidArgumentException` and returned, so a test without the DBAL module, or a setup that failed
   half-way, carried on and failed later on a confusing missing-table error.) **Now:** it creates every
   table the test uses, on every connection that holds one, and refuses with what to do instead: with no module that
   keeps tables, it says to enable `ModulePackageList::DBAL_PACKAGE` or remove the call; with a used feature on a
-  connection the test does not register, it names the feature and the connection reference to register, or the
-  in-memory option for that feature. **How to adapt:** from 1.x, nothing — the bootstrap makes the call itself, so a
+  connection the test does not register, it names the feature and the connection reference to register.
+  **How to adapt:** from 1.x, nothing — the bootstrap makes the call itself, so a
   test needs it only after opting out with `withDatabaseTablesSetUpOnBootstrap(false)`. Code written against a
   pre-release build renames `initializeDatabase()` to `setupDatabaseTables()`, and most such calls can go.
 
@@ -1546,7 +1547,7 @@ The removed configuration, one by one:
   creates, so reaching it is a configuration mistake, refused with a `ConfigurationException` that names the stream,
   the `#[Stream('<name>')]` to add, the setup command and the streams that are declared: **at bootstrap** for a
   projection reading it through `#[FromStream('<name>')]`, and on `EventStore::appendTo()` for a name only known at
-  runtime, once the append finds no table (a table your own migration created keeps working). Both apply to the database event store; `EventSourcingConfiguration::createInMemory()` has no tables, and
+  runtime, once the append finds no table (a table your own migration created keeps working). Both apply to the database event store; the in-memory event store of a flow test has no tables, and
   still opens a stream on its first append. **How to adapt:** add `#[Stream('<name>')]` to the class that owns the
   stream's events — an event-sourced aggregate, the projection that emits into it, or any class Ecotone scans — and
   run the setup.
@@ -2577,9 +2578,9 @@ carries its own mapping), and `DbalConnection::resolve()` is removed: call `Dbal
 registered as the connection; an existing EntityManager is wrapped with
 `ManagerRegistryProvider::createEntityManager($entityManager)`.
 
-`DbalConnectionReference::DEFAULT`, `AmqpConnectionReference::DEFAULT` / `DEFAULT_STREAM`,
-`SqsConnectionReference::DEFAULT` and `RedisConnectionReference::DEFAULT` are the factory class names, so their string
-values move with them: `DbalConnectionReference::DEFAULT` is now `'Ecotone\Api\Dbal\DbalConnectionFactory'`. A
+`DbalConnectionReference::DEFAULT`, `SqsConnectionReference::DEFAULT` and `RedisConnectionReference::DEFAULT` are the
+factory class names, so their string values move with them (`AmqpConnectionReference::DEFAULT` is the
+`Ecotone\Api\Amqp\AmqpConnectionFactory` interface instead, see §14): `DbalConnectionReference::DEFAULT` is now `'Ecotone\Api\Dbal\DbalConnectionFactory'`. A
 container that registers the factory under the `::DEFAULT` constant, or that passes the reference object, follows on its
 own. One that registers it under the literal pre-release string has to use the constant.
 
@@ -3048,6 +3049,81 @@ of a channel; a cron set with `withCron()` and a fixed rate expression set with 
 **How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
 down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
 
+### One default RabbitMQ connection name for both drivers
+
+**Before:** the default RabbitMQ connection was looked up under a driver's class name:
+`AmqpConnectionReference::DEFAULT` was `Ecotone\Api\Amqp\AmqpExtConnectionFactory`, and stream channels had a second
+default, `AmqpConnectionReference::DEFAULT_STREAM` (`Ecotone\Api\Amqp\AmqpLibConnectionFactory`). An application
+running on `php-amqplib` either registered its `AmqpLibConnectionFactory` under the ext class name, or passed its own
+name to every channel and then failed on its first send with
+`Reference Ecotone\Api\Amqp\AmqpExtConnectionFactory was not found in definitions`, because RabbitMQ transactions
+still looked up the default.
+
+**Now:** `Ecotone\Api\Amqp\AmqpConnectionFactory` is an interface that `AmqpExtConnectionFactory` and
+`AmqpLibConnectionFactory` both implement, and it is the one default name: `AmqpConnectionReference::DEFAULT`, used by
+queue channels, stream channels, publishers, consumers and transactions alike. `AmqpConnectionReference::DEFAULT_STREAM`
+and `AmqpConnectionReference::defaultStreamConnection()` are removed. A stream channel whose connection is not an
+`AmqpLibConnectionFactory` is refused when it is consumed, with a message naming the connection and the way out.
+
+**How to adapt:** register the connection under the interface, with the driver you use:
+
+```php
+// before
+[AmqpExtConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => $dsn])]
+
+// now, on the amqp extension
+[AmqpConnectionFactory::class => new AmqpExtConnectionFactory(['dsn' => $dsn])]
+
+// now, on php-amqplib
+[AmqpConnectionFactory::class => new AmqpLibConnectionFactory(['dsn' => $dsn])]
+```
+
+```yaml
+# Symfony; class is AmqpLibConnectionFactory on php-amqplib
+Ecotone\Api\Amqp\AmqpConnectionFactory:
+    class: Ecotone\Api\Amqp\AmqpExtConnectionFactory
+    arguments: ['%env(AMQP_DSN)%']
+```
+
+```php
+// Laravel; new AmqpLibConnectionFactory(...) on php-amqplib
+$this->app->singleton(AmqpConnectionFactory::class, fn () => new AmqpExtConnectionFactory(config('amqp.dsn')));
+```
+
+Drop `amqpConnectionReferenceName: AmqpLibConnectionFactory::class` from `AmqpStreamChannelBuilder::create()` and replace
+`AmqpConnectionReference::DEFAULT_STREAM` with `AmqpConnectionReference::DEFAULT`. An application that used the ext driver
+for queues and the lib driver for streams either moves both to `AmqpLibConnectionFactory`, or keeps the second
+connection under a name of its own and passes that name to its stream channels.
+
+An application that registers its connection only under a name of its own, and nothing under
+`AmqpConnectionFactory`, passes that name to every channel, publisher and consumer and also names it in
+`AmqpConfiguration`, whether RabbitMQ transactions are on or off:
+
+```php
+#[ServiceContext]
+public function amqp(): AmqpConfiguration
+{
+    return AmqpConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames(['billing_broker']);
+}
+```
+
+Without it the application is refused with `RabbitMQ connection 'Ecotone\Api\Amqp\AmqpConnectionFactory' is not
+registered as a service` followed by these two ways out; the same refusal is given for every connection name a
+channel (also one inside a dynamic channel), publisher or consumer uses that is not registered. When it comes depends
+on how the application is booted: Symfony and `EcotoneLite::bootstrap()` refuse the application while it boots;
+Laravel, Tempest and an application booted with `EcotoneLite::bootstrapFlowTesting()` boot and are refused on the first
+message sent or consumed. Before, every application booted and its first message failed with PHP's
+`InvalidArgumentException` (`Reference ... was not found in definitions`); it is now an
+`Ecotone\Messaging\Config\ConfigurationException`. The refusal of a stream channel on a connection that is not an
+`AmqpLibConnectionFactory` changed type the same way, from `Ecotone\Messaging\Support\InvalidArgumentException` to
+`ConfigurationException`, and still comes when the channel is consumed. A `catch` or `expectException()` on the
+previous types has to name the new one.
+
+`#[AmqpTransaction]` without an argument opens its transaction on the default name; before this release it failed on
+every connection. With a connection under a name of its own the attribute names it,
+`#[AmqpTransaction(['billing_broker'])]`, and a name that is not in `withDefaultConnectionReferenceNames()` (or, without
+that call, is not the default) is refused when the application boots.
+
 ### Symfony and Laravel `defaultConnectionExceptionRetry` is applied as configured
 
 **Before:** both integrations passed `maxAttempts` as the back-off multiplier and `multiplier` as a maximum delay in
@@ -3220,7 +3296,25 @@ The consumer of a Kafka channel and a `#[KafkaConsumer]` run on coroutines: ever
 as a member of its own, so Kafka gives each coroutine its own partitions, and a partition's messages are still
 handled one after another, in order, and committed by the one coroutine holding it. More coroutines than the topic's
 partitions (across all processes of the consumer) leave the extra ones idle. A coroutine leaves the group when its
-consumer stops, and the messages it handled are committed then. Each coroutine keeps its own connections and
+consumer stops, and the messages it handled are committed then.
+
+**Before (2.0.0-beta.14, and a consumer run without coroutines):** the consumer waited for the broker to confirm
+the commit of a handled message before it took the next one. On coroutines that wait stopped every coroutine of the
+process for one round trip to the broker per message, so 64 coroutines handled about half of what 64 processes do.
+
+**Now:** a consumer run on more than one coroutine sends the commit and takes its next message without waiting for
+the broker's answer. A commit the broker refuses is logged as an error and sent again with the next commit. The
+commits made when partitions are taken in a rebalance, when the consumer stops and before a message is released
+still wait for the broker, so a consumer that stops normally handles no message twice. A process that is killed
+(SIGKILL, out of memory) can have the messages it handled since the last confirmed commit delivered again: with a
+handler taking 50 ms that is about one message per coroutine, with a handler that does no work it can be many. A
+consumer without coroutines still waits for every commit, as does one on an rdkafka extension that cannot report the commit error of a partition (`TopicPartition::getErr()`).
+
+**How to adapt:** nothing for a handler that is safe to run twice for the same message, which at-least-once delivery
+already asks for. Where one more delivery after a crash is not acceptable, deduplicate in the handler, or run the
+consumer without `--coroutines` in more processes.
+
+Each coroutine keeps its own connections and
 prefetched messages: when `queued.max.messages.kbytes` is not set, a consumer run on coroutines splits librdkafka's
 default of 64 MB between them (at least 1 MB each); set it with `KafkaConsumerConfiguration::setConfiguration()` to
 choose another size. `partition.assignment.strategy` set to `cooperative-sticky` hands over only the
@@ -3712,12 +3806,28 @@ described. A call that uses an old name fails loudly — PHP's `Unknown named pa
 | `EventSourcedRepository::findBy($aggregateClassName, $identifiers, fromAggregateVersion: 3)` | `findBy(…, fromVersion: 3)`; an implementing class keeps working whatever it names the parameter |
 | `DbalDeadLetterBuilder::createList()`, `createShow()`, `createCount()`, `createDelete()`, `createDeleteAll()`, `createReply()`, `createReplyAll()` — each `($referenceName, $connectionReferenceName)` | `createList($referenceName)` and so on, with `createReplay()` / `createReplayAll()` for the last two (§15). The connection is no longer an argument: the builder addresses the dead letter registered under `$referenceName`, which carries its own connection. PHP ignores a surplus positional argument, so a 1.x positional call still runs and its connection argument is dropped; a named `connectionReferenceName:` fails |
 | `DbalDeadLetterBuilder::createStore($connectionReferenceName)` | `createStore($referenceName, $inputChannelName)`; a 1.x one-argument call fails with PHP's `Too few arguments` |
-| `DistributedBus::sendMessage($targetServiceName, targetChannelName: 'ticket.create', …)` | `sendMessage($targetServiceName, routingKey: 'ticket.create', …)`, the name every other `DistributedBus` method gives its routing argument; positional calls are unchanged |
+| `DistributedBus::sendMessage($targetServiceName, targetChannelName: 'ticket.create', …)` | `sendMessage($targetServiceName, routingKey: 'ticket.create', …)`, the name every other `DistributedBus` method gives its routing argument; positional calls are unchanged. `sendMessage()` is `@internal` in 2.0 (see *`DistributedBus::sendMessage()` is for Ecotone's own use* below) |
 
 **How to adapt:** rename the call. `DbalDeadLetterBuilder`'s factories are the dead letter module's own plumbing; an
 application reaches the dead letter through `DeadLetterGateway`, and through the builder only for its channel-name
 constants and `getChannelName()`, which are unchanged — except `REPLAY_CHANNEL` and `REPLAY_ALL_CHANNEL`, whose values
 end in `replay` and `replayAll` (§15).
+
+### `DistributedBus::sendMessage()` is for Ecotone's own use
+
+**Before:** `DistributedBus::sendMessage()` was listed next to `sendCommand()` and `publishEvent()` as a way for one
+service to talk to another.
+
+**Now:** it is marked `@internal`. Ecotone uses it itself (Ecotone Pulse asks a service for its snapshot and its traces
+through it, see *A service answers Ecotone Pulse over the Distributed Bus*). Marking it `@internal` changes neither
+its signature nor its behaviour (the rename of its routing argument is the row in *Renamed parameters and methods that
+have no entry of their own* above), and an application that still calls it does so at its own risk: it may change in
+any release without an upgrade note.
+
+**How to adapt:** send a command with `sendCommand()` or `convertAndSendCommand()` to a `#[Distributed]`
+`#[CommandHandler]`, and let the receiving service answer by publishing an event with `publishEvent()` or
+`convertAndPublishEvent()` that a `#[Distributed]` `#[EventHandler]` of the sender subscribes to, instead of a
+`replyRoutingKey`.
 
 ### A tracer provider that cannot flush no longer breaks the first bus call
 ### Getters that only returned a property are `public readonly` properties
@@ -3778,11 +3888,11 @@ which were already public and writable. A call to a removed method fails with PH
 | `Ecotone\Api\Messaging\BatchMessage` | `getEntries()` | `$entries` |
 | `Ecotone\Api\ExtensionObject\DistributedServiceMap` | `getCommandMapping()`, `getDistributedBusAnnotations()` | `$commandMapping`, `$distributedBusAnnotations` |
 | `Ecotone\Api\DataProtection\DataProtectionConfiguration` | `keys()` | `$keys` |
-| `Ecotone\Api\ExtensionObject\TestConfiguration` | `isFailingOnCommandHandlerNotFound()`, `isFailingOnQueryHandlerNotFound()` (merged into one flag, see §7), `getPollableChannelMediaTypeConversion()`, `getChannelToConvertOn()`, `getSpiedChannels()`, `isInMemoryConsumerPositionTrackerEnabled()`, `isSettingUpDatabaseTablesOnBootstrap()` | `$failOnNotFoundHandler`, `$pollableChannelMediaTypeConversion`, `$channelToConvertOn`, `$spiedChannelNames`, `$inMemoryConsumerPositionTracker`, `$databaseTablesSetUpOnBootstrap` |
+| `Ecotone\Api\ExtensionObject\TestConfiguration` | `isFailingOnCommandHandlerNotFound()`, `isFailingOnQueryHandlerNotFound()` (merged into one flag, see §7), `getPollableChannelMediaTypeConversion()`, `getChannelToConvertOn()`, `getSpiedChannels()`, `isSettingUpDatabaseTablesOnBootstrap()` | `$failOnNotFoundHandler`, `$pollableChannelMediaTypeConversion`, `$channelToConvertOn`, `$spiedChannelNames`, `$databaseTablesSetUpOnBootstrap` |
 | `Ecotone\Api\ExtensionObject\ExecutionPollingMetadata` | `getCron()`, `getHandledMessageLimit()`, `getMemoryLimitInMegabytes()`, `getExecutionTimeLimitInMilliseconds()`, `getStopOnError()`, `getFinishWhenNoMessages()`, `getExecutionAmountLimit()` | `$cron`, `$handledMessageLimit`, `$memoryLimitInMegabytes`, `$executionTimeLimitInMilliseconds`, `$stopOnError`, `$finishWhenNoMessages`, `$executionAmountLimit` |
 | `Ecotone\Api\ExtensionObject\ServiceConfiguration` | `getServiceName()`, `getEnvironment()`, `getNamespaces()`, `getCacheDirectoryPath()`, `getLoadedCatalog()`, `failFast()`, `isFailingFast()`, `getLicenceKey()`, `getConnectionRetryTemplate()`, `getExtensionObjects()`, `getDefaultMemoryLimitInMegabytes()`, `getDefaultErrorChannel()`, `getDefaultSerializationMediaType()`, `getPollableEndpointAnnotations()` | `$serviceName`, `$environment`, `$namespaces`, `$cacheDirectoryPath`, `$loadCatalog`, `$failFast` (both methods), `$licenceKey`, `$connectionRetryTemplate`, `$extensionObjects`, `$defaultMemoryLimitInMegabytes`, `$defaultErrorChannel`, `$defaultSerializationMediaType`, `$pollableEndpointAnnotations` |
 | `Ecotone\Api\ExtensionObject\PollingMetadata` | `getCron()`, `getHandledMessageLimit()`, `getMemoryLimitInMegabytes()`, `getExecutionTimeLimitInMilliseconds()`, `getExecutionAmountLimit()`, `getConnectionRetryTemplate()`, `isErrorChannelEnabled()`, `isStoppedOnError()`, `isWithSignalInterceptors()`, `getMaxMessagePerPoll()`, `getTriggerReferenceName()`, `getTaskExecutorName()`, `getFixedRateInMilliseconds()`, `getInitialDelayInMilliseconds()`, `finishWhenNoMessages()`, `getFixedRateExpression()`, `getCronExpression()`, `getPolledChannelName()` | `$cron`, `$handledMessageLimit`, `$memoryLimitInMegabytes`, `$executionTimeLimitInMilliseconds`, `$executionAmountLimit`, `$connectionRetryTemplate`, `$isErrorChannelEnabled`, `$stopOnError`, `$withSignalInterceptors`, `$maxMessagePerPoll`, `$triggerReferenceName`, `$taskExecutorName`, `$fixedRateInMilliseconds`, `$initialDelayInMilliseconds`, `$finishWhenNoMessages`, `$fixedRateExpression`, `$cronExpression`, `$polledChannelName` |
-| `Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration` | `isDoctrineORMRepositoriesEnabled()`, `getDoctrineORMRepositoryConnectionReference()`, `getDoctrineORMClasses()`, `isDeduplicatedEnabled()`, `minimumTimeToRemoveMessageFromDeduplication()`, `deduplicationRemovalBatchSize()`, `isDeduplicationInMemory()`, `isDeadLetterEnabled()`, `isDeadLetterInMemory()`, `isTransactionOnAsynchronousEndpoints()`, `isTransactionOnCommandBus()`, `isTransactionOnConsoleCommands()`, `getDefaultConnectionReferenceNames()`, `isClearObjectManagerOnAsynchronousEndpoints()`, `isClearAndFlushObjectManagerOnCommandBus()`, `isClearAndFlushObjectManagerOnProjectionBatch()`, `isFlushingDuringPersisting()`, `isEnableDbalDocumentStore()`, `getDbalDocumentStoreReference()`, `getDocumentStoreConnectionReference()`, `isInMemoryDocumentStore()`, `isEnableDocumentStoreStateStoredRepository()`, `getDocumentStoreRelatedAggregates()`, `getDisabledTransactionsOnAsynchronousEndpointNames()`, `isConsumerPositionTrackingEnabled()`, `getConsumerPositionTrackingConnectionReference()` | `$enableDoctrineORMRepositories`, `$doctrineORMRepositoryConnectionReference`, `$doctrineORMClasses`, `$deduplicatedEnabled`, `$minimumTimeToRemoveMessageInMilliseconds`, `$deduplicationRemovalBatchSize`, `$deduplicationInMemory`, `$deadLetterEnabled`, `$deadLetterInMemory`, `$transactionOnAsynchronousEndpoints`, `$transactionOnCommandBus`, `$transactionOnConsoleCommands`, `$defaultConnectionReferenceNames`, `$clearObjectManagerOnAsynchronousEndpoints`, `$clearAndFlushObjectManagerOnCommandBus`, `$clearAndFlushObjectManagerOnProjectionBatch`, `$flushDuringPersisting`, `$enableDbalDocumentStore`, `$dbalDocumentStoreReference`, `$documentStoreConnectionReference`, `$inMemoryDocumentStore`, `$enableDocumentStoreStateStoredRepository`, `$documentStoreRelatedAggregates`, `$disableTransactionsOnAsynchronousEndpointNames`, `$consumerPositionTrackingEnabled`, `$consumerPositionTrackingConnectionReference` |
+| `Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration` | `isDoctrineORMRepositoriesEnabled()`, `getDoctrineORMRepositoryConnectionReference()`, `getDoctrineORMClasses()`, `isDeduplicatedEnabled()`, `minimumTimeToRemoveMessageFromDeduplication()`, `deduplicationRemovalBatchSize()`, `isDeadLetterEnabled()`, `isTransactionOnAsynchronousEndpoints()`, `isTransactionOnCommandBus()`, `isTransactionOnConsoleCommands()`, `getDefaultConnectionReferenceNames()`, `isClearObjectManagerOnAsynchronousEndpoints()`, `isClearAndFlushObjectManagerOnCommandBus()`, `isClearAndFlushObjectManagerOnProjectionBatch()`, `isFlushingDuringPersisting()`, `isEnableDbalDocumentStore()`, `getDbalDocumentStoreReference()`, `getDocumentStoreConnectionReference()`, `isEnableDocumentStoreStateStoredRepository()`, `getDocumentStoreRelatedAggregates()`, `getDisabledTransactionsOnAsynchronousEndpointNames()`, `isConsumerPositionTrackingEnabled()`, `getConsumerPositionTrackingConnectionReference()` | `$enableDoctrineORMRepositories`, `$doctrineORMRepositoryConnectionReference`, `$doctrineORMClasses`, `$deduplicatedEnabled`, `$minimumTimeToRemoveMessageInMilliseconds`, `$deduplicationRemovalBatchSize`, `$deadLetterEnabled`, `$transactionOnAsynchronousEndpoints`, `$transactionOnCommandBus`, `$transactionOnConsoleCommands`, `$defaultConnectionReferenceNames`, `$clearObjectManagerOnAsynchronousEndpoints`, `$clearAndFlushObjectManagerOnCommandBus`, `$clearAndFlushObjectManagerOnProjectionBatch`, `$flushDuringPersisting`, `$enableDbalDocumentStore`, `$dbalDocumentStoreReference`, `$documentStoreConnectionReference`, `$enableDocumentStoreStateStoredRepository`, `$documentStoreRelatedAggregates`, `$disableTransactionsOnAsynchronousEndpointNames`, `$consumerPositionTrackingEnabled`, `$consumerPositionTrackingConnectionReference` |
 
 **How to adapt:** only code that reads these objects is affected — a custom module, an interceptor that inspects the
 attribute instance, or a test. Replace each call with the property in the right column. Constructing these objects is unchanged.
@@ -4171,11 +4281,13 @@ message flow, or how it is wired to other services.
 **Now:** registering `Ecotone\Api\Pulse\PulseConfiguration::createWithDefaults(pulseServiceName: 'ecotone_pulse')` from a
 `#[ServiceContext]` method makes the service answer the routing key `ecotone.pulse.snapshot`. The Pulse service sends
 `DistributedBus::sendMessage($service, 'ecotone.pulse.snapshot', '{}', MediaType::APPLICATION_JSON, replyRoutingKey:
-'ecotone.pulse.snapshot_received')` and receives one JSON reply: `schemaVersion`, `serviceName`, `takenAt`, an
+'ecotone.pulse.snapshot_received')` (an `@internal` method, for Ecotone's own use) and receives one JSON reply: `schemaVersion`, `serviceName`, `takenAt`, an
 `overview` (Ecotone and PHP versions, framework, licence), the `flowGraph`, the distributed `topology` of the
 `DistributedServiceMap`s and the `channels` the service consumes: a list of `{name, kind}` with kind `async` for a
 pollable channel an `#[Asynchronous]` handler consumes and `queue` for a pollable channel no handler is bound to (the
-channels a Service Map only sends to are left out), which is what Pulse offers as a dead letter replay target. The reply also
+channels a Service Map only sends to are left out), which is what Pulse offers as a dead letter replay target. The channel and
+the Distributed Bus the service answers Pulse through are the framework's own plumbing, so they are left out of the
+flow graph: of `getMessageFlowGraph()`, `ecotone:flow:dump`, the stored flow versions and the MCP catalogue. The reply also
 lists the digest of every section in `digests`; a request sent as `{"known": {"flowGraph": "<digest>"}}` leaves out
 each named section whose digest still matches, so a caller that keeps the sections asks again without receiving what
 did not change. Only requests from the configured Pulse service are served; any other source fails the
@@ -4255,7 +4367,7 @@ recorded, so it leaves no span and is never counted. Every `recent` dead letter 
 the message's `traceparent`, else its `tracingId`; `null` for a message that carried none), the id the trace query
 takes.
 
-Pulse reads the traces on demand, with `DistributedBus::sendMessage($service, $routingKey, $payload,
+Pulse reads the traces on demand, with the `@internal` `DistributedBus::sendMessage($service, $routingKey, $payload,
 MediaType::APPLICATION_JSON, metadata: ['ecotone_pulse_query_id' => $queryId], replyRoutingKey:
 'ecotone.pulse.query_result_received')`. The query id must be sent, and is returned in the payload and, as a user
 header, with the reply. `ecotone.pulse.traces.list` takes `{"flowType": "create.ticket", "page": 1, "perPage": 25}`
@@ -4519,8 +4631,13 @@ sorted, so the same code always stores the same graph (only `storedAt`, kept in 
 label again. `ecotone:flow:versions` lists them from the earliest stored. `ecotone:flow:compare` reports the added,
 removed and changed nodes and edges between the version stored most recently (or
 `--from`) and the current code (or the stored version `--to`), as text, `--format=json` or `--format=mermaid` with the
-changes coloured; `--failOnChange` makes it fail when anything differs. `MessageFlowGraph::compareTo()` returns the
-same comparison as a `FlowComparison` in code. A node is matched by its id and an edge by its kind, ends and target.
+changes coloured; `--failOnChange` makes it fail when anything differs. Channels, the Distributed Bus and queries with
+their handlers are left out of the report, which says how many changes it left out (a last line `Not listed: ...` as
+text, the key `notListed` as JSON, a node `notListed` in the Mermaid flowchart); `--showChannels` and `--showQueries`
+list them, so `--showChannels --showQueries` reports every change, and `--failOnChange` fails on a change in them
+whether or not they are listed. A handler on
+an asynchronous channel carries `asynchronousChannels` while channels are left out, so moving it to another channel
+shows as a changed handler. `MessageFlowGraph::compareTo()` returns the whole comparison as a `FlowComparison` in code. A node is matched by its id and an edge by its kind, ends and target.
 
 An explicit `endpointId`, for example `#[CommandHandler(endpointId: 'order.place')]`, gives a handler the node id
 `handler:{endpointId}` and a scheduled method `scheduled:{endpointId}`. Keeping that id when renaming the class or
@@ -4688,13 +4805,16 @@ events meanwhile raises `maxPositionsBehind`.
 class declared the stream, so `ecotone:migration:database:setup` created no table for it and the append was refused.
 **Now:** a method-level `#[Stream]` declares the stream too. **How to adapt:** nothing; run the database setup.
 
-### `EventSourcingConfiguration::createInMemory()` runs projections outside a flow test
+### The in-memory event store exists only in a flow test
 
-**Before:** an application booted with `EcotoneLite::bootstrap()` or a framework integration, and
-`EventSourcingConfiguration::createInMemory()`, failed on the first projected event with `No projection state storage
-found for projection`: the in-memory projection state and stream source were registered for flow tests only.
-**Now:** they are registered wherever the in-memory event store is. **How to adapt:** nothing; as with the database,
-initialize projections with `ecotone:projection:init --all` (§8).
+**Before:** `EventSourcingConfiguration::createInMemory()` kept events in memory in any application, a flow test or
+not, whatever connection it had.
+**Now:** `createInMemory()` and `isInMemory()` are removed. Events are kept in memory in one place: a flow test
+(`EcotoneLite::bootstrapFlowTesting()`) that is given no database connection. An application booted with
+`EcotoneLite::bootstrap()` or a framework integration stores its events in the database.
+**How to adapt:** in a flow test drop `EventSourcingConfiguration::createInMemory()` and give the test no connection
+(§15). An application that ran on the in-memory event store outside a flow test needs a database connection and
+`ecotone:migration:database:setup`.
 
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
@@ -4845,11 +4965,70 @@ rename test-support methods without aliases; the renamed methods are listed in e
   not given is refused at bootstrap with a `ConfigurationException` naming the services entry to add, or the
   in-memory alternative. `DbalConfiguration::createDefaultFor()` is removed, and
   `DbalConfiguration::createForTesting()` no longer forces the document store into memory. An application outside a
-  flow test behaves as before. **How to adapt:** rename the call to `bootstrapFlowTesting()` and drop
+  flow test keeps its storage on the database. **How to adapt:** rename the call to `bootstrapFlowTesting()` and drop
   `runForProductionEventStore:` — giving the test a connection is what keeps it on the database.
-  A test that passed a connection for one feature but wanted another in memory keeps that one in memory explicitly,
-  with `EventSourcingConfiguration::createInMemory()`, `withDocumentStore(inMemoryDocumentStore: true)`,
-  `withDeduplication(inMemory: true)` or `withDeadLetter(true, inMemory: true)`.
+  There is no switch that keeps one feature in memory while the test holds its connection:
+  `EventSourcingConfiguration::createInMemory()`, `withDocumentStore(inMemoryDocumentStore: true)`,
+  `withDeduplication(inMemory: true)`, `withDeadLetter(true, inMemory: true)`,
+  `FlowTrackingConfiguration::withInMemoryStorage()` and `TestConfiguration::withInMemoryConsumerPositionTracker()`
+  are removed, with the properties `DbalConfiguration::$inMemoryDocumentStore`, `$deduplicationInMemory`,
+  `$deadLetterInMemory` and `FlowTrackingConfiguration::$inMemory`. The 1.x getters
+  `DbalConfiguration::isInMemoryDocumentStore()` and `TestConfiguration::isInMemoryConsumerPositionTrackerEnabled()`
+  are removed without a property in their place. A test that passed one of them drops it and
+  either gives the test the connection, which runs these features on the database as the application does, or gives
+  it no connection, which keeps them in memory. Removing `inMemoryDocumentStore` moves the positional
+  arguments of `withDocumentStore()` after the first one place to the left; name them.
+  Outside a flow test these features are always on the database: an application that kept the document store,
+  deduplication, dead letter or flow tracking in memory through one of these switches needs the connection and
+  `ecotone:migration:database:setup`.
+  Gathering groups (`#[Splitter(gatherChannelName: ...)]`, `#[Collected]`, asynchronous projection runs) follow the
+  connection too: a flow test with the DBAL package and no connection used to fail on its first gathering group.
+- **A flow test uses the `ConsumerPositionTracker` it is given.**
+  **Before:** a `ConsumerPositionTracker` service passed to a flow test was used only with
+  `TestConfiguration::withInMemoryConsumerPositionTracker(false)`; otherwise the flow test tracked the positions of
+  stream consumers in its own in-memory tracker. **Now:** a tracker the flow test provides under
+  `ConsumerPositionTracker::class` is used as given, and without one positions are tracked in memory, with or
+  without a connection. **How to adapt:** drop `withInMemoryConsumerPositionTracker()`. Flow-test applications that
+  were passed one tracker without that switch now share it: when they read one stream with the same
+  `messageGroupId` and each should start from the beginning, give each its own tracker or pass none.
+- **A flow test resolves aggregate repositories the way the application does.**
+  **Before:** `EcotoneLite::bootstrapFlowTesting()` took `addInMemoryStateStoredRepository` and
+  `addInMemoryEventSourcedRepository`, both `true` by default. The in-memory repository stood beside the configured
+  ones and took every state-stored aggregate and saga ahead of them, so a test with
+  `DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true)` or
+  `->withDoctrineORMRepositories(true, [Order::class])` kept its aggregates in memory, even when it was given the
+  connection, unless it passed `addInMemoryStateStoredRepository: false`.
+  **Now:** both arguments are removed. A flow test keeps state-stored aggregates and sagas in memory only when the
+  application registers no state-stored repository, and event-sourced aggregates in memory only when it registers no
+  event-sourced one. Once a repository of that kind is configured (the document-store repository, Doctrine ORM,
+  Eloquent or Tempest models, a `#[Repository]` service) the in-memory one is left out and the test resolves
+  repositories exactly as the application does: a single repository is the default for every aggregate of its kind,
+  several each take the aggregates they claim, and an aggregate none of them takes fails with
+  `There is no repository available for aggregate`.
+  **How to adapt:** drop both arguments. A test that relied on the in-memory repository standing beside a configured
+  one now needs what that repository needs: the connection (or no connection at all, which keeps the document store
+  in memory) and a converter for the aggregate; an Eloquent or Tempest model that is an aggregate is saved and loaded
+  through the database, so it needs its table and its casts (a `boolean` column is read back as `0`/`1` on MySQL and
+  SQLite without `$casts`). A test with two or more repositories and an aggregate none of them claims registered that
+  aggregate's repository in the application too, or the application fails the same way.
+- **The document-store repository enabled without a list of aggregates takes every state-stored aggregate and saga
+  no other repository takes.**
+  **Before:** `withDocumentStore(enableDocumentStoreStateStoredRepository: true)` without
+  `documentStoreRelatedAggregates` stored aggregates only when it was the application's single state-stored
+  repository. Beside another one (a `#[Repository]` service, Doctrine ORM, Eloquent, Tempest) it took none, and an
+  aggregate the other repository did not take failed with `There is no repository available for aggregate`.
+  **Now:** it takes the state-stored aggregates and sagas the repositories before it leave: your `#[Repository]`
+  services, Eloquent and Tempest models and Doctrine ORM classes are asked first. An application with the document
+  store as its only repository, or with `documentStoreRelatedAggregates` set, behaves as before.
+  **How to adapt:** nothing, unless another repository's `canHandle()` wrongly refuses an aggregate it is meant to
+  store: that aggregate is now saved in the document store instead of failing.
+- **A flow test uses the `DocumentStore` it is given.**
+  **Before:** a service passed to a flow test under the document store's reference was ignored; Ecotone registered
+  its own.
+  **Now:** when `containerOrAvailableServices` holds a service under the configured reference (`DocumentStore::class`,
+  or the name given to `withDocumentStore(reference: ...)`), the `DocumentStore` gateway and the document-store
+  aggregate repository use it, for example `[DocumentStore::class => InMemoryDocumentStore::createEmpty()]` to keep
+  documents in memory while the rest of the test runs on the database. **How to adapt:** nothing.
 - **A flow test loads every installed module package.** **Before:** `EcotoneLite::bootstrapFlowTesting()` given no
   list of packages loaded only the core package, so a test using event sourcing, DBAL or any other
   module had to name it. **Now:** it loads every installed package, as `EcotoneLite::bootstrap()` and the framework
@@ -4864,8 +5043,8 @@ rename test-support methods without aliases; the renamed methods are listed in e
   converted failed in the test, as it would in production. **Now:** with no connection and no
   `EventSourcingConfiguration`, appends and loads keep the event objects and nothing is converted - the behaviour plain
   `bootstrapFlowTesting()` always had - so an event with no converter can pass a flow test and fail against a database.
-  **How to adapt:** register `EventSourcingConfiguration::createInMemory()` to keep the serializing in-memory store,
-  or give the test a connection to run against the database.
+  The serializing in-memory store is removed with `EventSourcingConfiguration::createInMemory()`.
+  **How to adapt:** give the test a connection, which stores and converts the events as the application does.
 - **A flow test's queue channels serialize to JSON when the JMS converter is installed.** **Before:** a flow test
   that named no packages loaded only the core, so a pollable channel serialized its payloads with the default
   `application/x-php-serialized`, which needs no converter. **Now:** the flow test loads every installed package; with
@@ -4892,13 +5071,12 @@ rename test-support methods without aliases; the renamed methods are listed in e
   `KafkaPublisherConfiguration` is present, and the message names each one. **How to adapt:** nothing.
 - **Dead letter and deduplication have an in-memory implementation.**
   **Before:** both existed only on DBAL, so a flow test using either needed a database connection and its tables.
-  **Now:** each has an in-memory implementation beside the DBAL one, selected on the feature's own
-  `DbalConfiguration` method — `withDeadLetter(true, inMemory: true)`, `withDeduplication(inMemory: true)` — and a
-  flow test that is not given their connection gets both in memory (see the first entry of this section). Every
-  application outside a flow test keeps DBAL. Each `DeadLetterGateway` and `CustomDeadLetterGateway` gets its own in-memory store,
+  **Now:** each has an in-memory implementation beside the DBAL one, and a flow test that is not given their
+  connection gets both in memory (see the first entry of this section). Every application outside a flow test
+  keeps DBAL. Each `DeadLetterGateway` and `CustomDeadLetterGateway` gets its own in-memory store,
   and a custom gateway's `store()` now writes to its own dead letter — on DBAL, its own connection — instead of the
   default gateway's. **How to adapt:** a flow test that asserts on the dead-letter or deduplication *table* rather
-  than through `DeadLetterGateway` and its handlers registers `DbalConfiguration::createWithDefaults()` explicitly.
+  than through `DeadLetterGateway` and its handlers is given the connection those features are configured on.
   `DbalConfiguration::createForTesting()` is unchanged and still turns both off.
 - **A `TestConfiguration` given as an extension object is refused.** **Before:**
   `EcotoneLite::bootstrapFlowTesting()` and the since-removed `bootstrapFlowTestingWithEventStore()` removed every `TestConfiguration`
@@ -5185,7 +5363,9 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 3. `composer require ecotone/ecotone:^2.0` together with every `ecotone/*` package you use.
 4. Replace imports with the namespace map (§13), which also renames `#[EventSourcingHandler]` to `#[Apply]` (§7c). Fetch `ConfiguredMessagingSystem`, `MessagingTestSupport`, `ConsoleWriter` and `InMemoryConsoleWriter` by their new ids, and clear Ecotone's cache on deploy (§13e, §13f).
 5. Replace `withSkippedModulePackageNames` with `EcotoneLite::bootstrap(..., enabledModules: [...])`, and the `skippedModulePackageNames` framework key with `enabledModulePackageNames`, inverting the list into the packages to load; remove `enableAsynchronousProcessing` and add `->run('<channel>')` in tests (§1). Move `serviceName`, `defaultSerializationMediaType`, `defaultErrorChannel`, `defaultMemoryLimit`, `defaultConnectionExceptionRetry` and `headersInLogContext` from the framework configuration to a `#[ServiceContext]` method returning `ServiceConfiguration`, drop `failFast` and `cacheConfiguration`, and replace `EcotoneLite`'s `configuration:` with `extensionObjects:` / `enabledModules:` / `namespaces:` / `licenceKey:` (§12).
-6. Replace `Enqueue\Dbal\DbalConnectionFactory` references (§5).
+6. Replace `Enqueue\Dbal\DbalConnectionFactory` references (§5). Register the RabbitMQ connection under
+   `Ecotone\Api\Amqp\AmqpConnectionFactory`, not under the driver class the namespace map gives for the Enqueue AMQP
+   classes (§14, *One default RabbitMQ connection name for both drivers*).
 7. Replace `AmqpDistributedBusConfiguration` with `DistributedServiceMap` (§6).
 8. Move v1 projections to `#[Projection]` + `#[FromAggregateStream]`/`#[FromStream]`, give `#[ProjectionState]` parameters a default, and run `ecotone:projection:rebuild` for former v1 projections (§3).
 9. Drop the persistence-strategy calls, and decide per aggregate whether it moves to `ecotone_event_stream` or stays on its 1.x table via `#[Stream(legacyStreamName: ...)]`; replace `#[FromStream(Aggregate::class)]` with `#[FromAggregateStream(Aggregate::class)]` (§4).

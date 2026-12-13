@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Amqp\Integration;
 
-use Ecotone\Api\Amqp\AmqpLibConnectionFactory as AmqpLibConnection;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
-use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Messaging\Consumer\ConsumerPositionTracker;
 use Ecotone\Messaging\Consumer\InMemory\InMemoryConsumerPositionTracker;
 use Ecotone\Test\LicenceTesting;
@@ -52,10 +50,9 @@ final class AmqpStreamPositionTrackingTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -88,10 +85,9 @@ final class AmqpStreamPositionTrackingTest extends AmqpMessagingTestCase
             ],
             extensionObjects: [
                 AmqpQueue::createStreamQueue($queueName),
-                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', amqpConnectionReferenceName:AmqpLibConnection::class, queueName:$queueName, ),
+                AmqpStreamChannelBuilder::create(channelName:$channelName, startPosition:'first', queueName:$queueName, ),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE, ],
-            testConfiguration: TestConfiguration::createWithDefaults()->withInMemoryConsumerPositionTracker(false),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 

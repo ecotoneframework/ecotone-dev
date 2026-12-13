@@ -20,6 +20,11 @@ final class ShortLabel
         return self::truncated($label);
     }
 
+    public static function ofClass(string $class): string
+    {
+        return self::truncated(str_contains($class, '@anonymous') ? 'class@anonymous' : (string) preg_replace('#^.*[\\\\/]#', '', $class));
+    }
+
     private static function truncated(string $label): string
     {
         return mb_strlen($label) <= self::MAX_LENGTH ? $label : mb_substr($label, 0, self::MAX_LENGTH - 1) . '…';

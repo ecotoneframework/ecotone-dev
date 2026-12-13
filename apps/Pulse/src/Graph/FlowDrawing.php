@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Graph;
 
+use Ecotone\Api\Messaging\Flow\FlowChange;
+use Ecotone\Api\Messaging\Flow\FlowComparison;
 use Ecotone\Api\Messaging\Flow\FlowEdge;
 use Ecotone\Api\Messaging\Flow\FlowEdgeKind;
 use Ecotone\Api\Messaging\Flow\FlowNode;
@@ -34,7 +36,8 @@ final class FlowDrawing
         private readonly ?TraceHighlight $highlight,
         private readonly ?ServiceScopeFilter $scope,
         private readonly ?FlowFocus $focus,
-        private readonly bool $showChannels,
+        private readonly GraphLayers $layers,
+        private readonly ?FlowComparison $comparison = null,
     ) {
     }
 
@@ -46,7 +49,7 @@ final class FlowDrawing
         $greyed = $this->scope?->isGreyed($flow->name) === true;
         $this->noteChannelsThatAreNotDrawn($flow);
         $messageOf = array_flip(StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: $this->focus));
-        $boxesByClass = StitchedFlowGraph::boxesOf(flow: $flow, focus: $this->focus, group: $group);
+        $boxesByClass = StitchedFlowGraph::boxesOf(flow: $flow, focus: $this->focus, group: $group, layers: $this->layers);
         foreach ($boxesByClass as $class => $box) {
             $this->boxes[] = ['id' => $box['id'], 'group' => $group, 'kind' => $box['kind'], 'title' => $box['title'], 'note' => $box['owner'] === null ? null : StitchedFlowGraph::channelsOf(flow: $flow, ownerId: $box['owner']), 'focused' => $this->focus?->isOnClass($flow->name, $class) === true, 'greyed' => $greyed];
             if ($box['owner'] !== null) {
@@ -79,6 +82,7 @@ final class FlowDrawing
                 secondary: $message === null ? null : $handlerLabel,
                 async: $message === null ? null : $this->asyncVia[$flow->name][$node->id] ?? null,
                 box: $box['id'] ?? null,
+                change: $this->changeOf($this->comparison?->changeOfNode($node->id), $message === null ? null : $this->comparison?->changeOfNode($message->id)),
                 detail: $node->kind === FlowNodeKind::INTERNAL_HANDLER && StitchedFlowGraph::channelsHeardBy($flow, $node) !== [] ? 'listens on ' . implode(', ', StitchedFlowGraph::channelsHeardBy($flow, $node)) : null,
             );
         }
@@ -93,7 +97,7 @@ final class FlowDrawing
             $channel = $edge->kind === FlowEdgeKind::ASYNCHRONOUS ? null : ($this->asyncVia[$flow->name][$edge->to] ?? null);
             [$arrow, $label] = $channel === null ? StitchedFlowGraph::arrow($edge, $flow->graph->node($edge->to)) : [DiagramEdge::THICK, 'async'];
             $this->draw(
-                edge: new DiagramEdge(from: $this->ids[$flow->name][$edge->from], to: $this->ids[$flow->name][$edge->to], arrow: $arrow, label: $label, via: $channel),
+                edge: new DiagramEdge(from: $this->ids[$flow->name][$edge->from], to: $this->ids[$flow->name][$edge->to], arrow: $arrow, label: $label, change: $this->changeOf($this->comparison?->changeOfEdge($edge), ...($channel === null ? [] : $this->changesOfHiddenChannelInto(flow: $flow, handlerId: $edge->to))), via: $channel),
                 highlighted: $this->highlight?->passes(service: $flow->name, fromNodeId: $edge->from, toNodeId: $edge->to) ?? false,
             );
         }
@@ -101,7 +105,7 @@ final class FlowDrawing
 
     public function drawArrowsPastHiddenChannels(ServiceFlow $flow): void
     {
-        foreach ($this->showChannels ? [] : $flow->graph->nodesOfKind(FlowNodeKind::CHANNEL) as $channel) {
+        foreach ($this->layers->channels ? [] : $flow->graph->nodesOfKind(FlowNodeKind::CHANNEL) as $channel) {
             if ($this->focus?->includes($flow->name, $channel->id) === false || isset($this->ids[$flow->name][$channel->id])) {
                 continue;
             }
@@ -117,6 +121,7 @@ final class FlowDrawing
                             to: $this->ids[$flow->name][$out->to],
                             arrow: $waits ? DiagramEdge::THICK : ($into->isInferred() || $out->isInferred() ? DiagramEdge::DASHED : DiagramEdge::SOLID),
                             label: $waits ? 'async' : '',
+                            change: $this->changeOf($this->comparison?->changeOfEdge($into), $this->comparison?->changeOfEdge($out), $this->comparison?->changeOfNode($channel->id)),
                             via: $channel->label,
                         ),
                         highlighted: $this->highlight?->passes(service: $flow->name, fromNodeId: $into->from, toNodeId: $out->to) ?? false,
@@ -176,11 +181,38 @@ final class FlowDrawing
         return new Diagram(groups: $this->groups, nodes: $nodes, edges: array_values($this->edges), boxes: $this->boxes);
     }
 
+    public function idOf(string $service, string $nodeId): ?string
+    {
+        return $this->ids[$service][$nodeId] ?? null;
+    }
+
+    /**
+     * @return list<FlowChange>
+     */
+    private function changesOfHiddenChannelInto(ServiceFlow $flow, string $handlerId): array
+    {
+        return $this->comparison === null ? [] : array_map($this->comparison->changeOfEdge(...), $flow->graph->edgesOfKind(FlowEdgeKind::ASYNCHRONOUS, to: $handlerId));
+    }
+
+    private function changeOf(?FlowChange ...$changes): ?string
+    {
+        $marks = array_values(array_unique(array_map(
+            static fn (FlowChange $change): string => $change->value,
+            array_filter($changes, static fn (?FlowChange $change): bool => $change !== null && $change !== FlowChange::UNCHANGED),
+        )));
+
+        return match (count($marks)) {
+            0 => null,
+            1 => $marks[0],
+            default => FlowChange::CHANGED->value,
+        };
+    }
+
     private function noteChannelsThatAreNotDrawn(ServiceFlow $flow): void
     {
         foreach ($flow->graph->edgesOfKind(FlowEdgeKind::ASYNCHRONOUS) as $edge) {
             $channel = $flow->graph->node($edge->from);
-            if ($channel->kind === FlowNodeKind::CHANNEL && $this->focus?->includes($flow->name, $edge->to) !== false && ($this->focus?->includes($flow->name, $channel->id) === false || ! $this->showChannels)) {
+            if ($channel->kind === FlowNodeKind::CHANNEL && $this->focus?->includes($flow->name, $edge->to) !== false && ($this->focus?->includes($flow->name, $channel->id) === false || ! $this->layers->channels)) {
                 $this->asyncVia[$flow->name][$edge->to] = $channel->label;
             }
         }
@@ -188,7 +220,7 @@ final class FlowDrawing
 
     private function isDrawn(ServiceFlow $flow, FlowNode $node): bool
     {
-        if ($this->focus?->includes($flow->name, $node->id) === false || StitchedFlowGraph::isHidden(flow: $flow, node: $node, showChannels: $this->showChannels)) {
+        if ($this->focus?->includes($flow->name, $node->id) === false || $this->layers->hides($flow, $node)) {
             return false;
         }
         if (isset(StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: $this->focus)[$node->id])) {
@@ -228,7 +260,7 @@ final class FlowDrawing
         $kept = [];
         foreach ([...$flow->graph->edgesFrom($ownerId), ...$flow->graph->edgesTo($ownerId)] as $edge) {
             $other = $flow->graph->node($edge->from === $ownerId ? $edge->to : $edge->from);
-            $drawn = $this->focus?->includes($flow->name, $other->id) !== false && ! StitchedFlowGraph::isHidden(flow: $flow, node: $other, showChannels: $this->showChannels);
+            $drawn = $this->focus?->includes($flow->name, $other->id) !== false && ! $this->layers->hides($flow, $other);
             $knownOtherwise = $edge->kind === FlowEdgeKind::APPLIES && array_any($flow->graph->edgesOfKind(FlowEdgeKind::EMITS, to: $other->id), static fn (FlowEdge $emits): bool => ($flow->graph->node($emits->from)->attributes['owner'] ?? null) === $ownerId);
             if ($drawn && $edge->kind !== FlowEdgeKind::PROJECTS_INTO && ! $knownOtherwise) {
                 $kept[] = $edge;
@@ -241,7 +273,7 @@ final class FlowDrawing
     private function draw(DiagramEdge $edge, bool $highlighted): void
     {
         if ($edge->from !== $edge->to) {
-            $this->edges[$edge->key()] = ($this->edges[$edge->key()] ?? $edge)->orHighlighted($highlighted);
+            $this->edges[$edge->key()] = ($this->edges[$edge->key()] ?? $edge)->orHighlighted($highlighted)->orChanged($edge->change);
         }
     }
 

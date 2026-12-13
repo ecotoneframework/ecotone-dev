@@ -14,6 +14,7 @@ final class MalformedFlowParameter extends InvalidArgumentException
         'focus' => ['focus={service}:{node id}', 'to see every service'],
         'fold' => ['fold=channels', 'to keep channels hidden'],
         'channels' => ['channels=show', 'to keep channels hidden'],
+        'queries' => ['queries=show', 'to keep queries hidden'],
         'find' => ['find={node name}', 'to stop searching'],
         'trace' => ['trace={trace id}', 'to stop highlighting a trace'],
         'service' => ['service={service}', 'to see all services'],

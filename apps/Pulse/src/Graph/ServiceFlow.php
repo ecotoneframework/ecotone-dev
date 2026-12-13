@@ -28,6 +28,11 @@ final readonly class ServiceFlow
     ) {
     }
 
+    public function withGraph(MessageFlowGraph $graph): self
+    {
+        return new self(...[...get_object_vars($this), 'graph' => $graph]);
+    }
+
     public static function fromSnapshot(ServiceSnapshot $snapshot): ?self
     {
         if (! is_array($snapshot->snapshot['flowGraph'] ?? null)) {

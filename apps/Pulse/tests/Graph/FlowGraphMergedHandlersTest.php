@@ -34,7 +34,7 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
 
     public function test_a_query_and_its_handler_are_one_node(): void
     {
-        $diagram = Diagram::fromPage($this->shop()->request('GET', '/flow'));
+        $diagram = Diagram::fromPage($this->shop()->request('GET', '/flow?queries=show'));
 
         $find = $this->only($diagram, 'order.find');
         self::assertSame('queryHandler', $find['kind']);

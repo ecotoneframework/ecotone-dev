@@ -33,7 +33,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
 
     public function test_an_aggregate_is_a_box_holding_every_handler_it_exposes(): void
     {
-        $diagram = Diagram::fromPage($this->ticketing()->request('GET', '/flow'));
+        $diagram = Diagram::fromPage($this->ticketing()->request('GET', '/flow?queries=show'));
 
         self::assertSame([['kind' => 'aggregate', 'title' => 'BoxedConcert', 'nodes' => ['concert.cancel', 'concert.schedule', 'concert.seats', 'whenSalesClosed']]], $this->boxesNamed($diagram, 'BoxedConcert'));
         self::assertSame([], array_values(array_filter($diagram->nodes, fn (array $node) => $node['kind'] === 'aggregate')));
@@ -168,7 +168,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame('Following BoxedConcert in ticketing', $followed->filter('[data-focus] h2')->text());
         $diagram = Diagram::fromPage($followed);
-        self::assertSame(['concert.cancel', 'concert.schedule', 'concert.seats', 'sales.closed', 'whenSalesClosed'], $this->sorted(array_column($diagram->nodes, 'name')));
+        self::assertSame(['concert.cancel', 'concert.schedule', 'sales.closed', 'whenSalesClosed'], $this->sorted(array_column($diagram->nodes, 'name')));
         self::assertTrue(array_values(array_filter($diagram->boxes, fn (array $box) => $box['title'] === 'BoxedConcert'))[0]['focused']);
     }
 
@@ -179,7 +179,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
         $followed = $client->request('GET', '/flow?focus=' . urlencode('ticketing:aggregate:' . BoxedConcert::class));
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['concert.cancel', 'concert.schedule', 'concert.seats', 'sales.closed', 'whenSalesClosed'], $this->sorted(array_column(Diagram::fromPage($followed)->nodes, 'name')));
+        self::assertSame(['concert.cancel', 'concert.schedule', 'sales.closed', 'whenSalesClosed'], $this->sorted(array_column(Diagram::fromPage($followed)->nodes, 'name')));
     }
 
     /**

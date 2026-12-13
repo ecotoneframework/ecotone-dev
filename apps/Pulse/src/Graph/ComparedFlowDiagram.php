@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Graph;
 
-use Ecotone\Api\Messaging\Flow\FlowChange;
 use Ecotone\Api\Messaging\Flow\FlowComparison;
 use Ecotone\Api\Messaging\Flow\FlowEdge;
 use Ecotone\Api\Messaging\Flow\FlowEdgeChange;
@@ -13,57 +12,70 @@ use Ecotone\Api\Messaging\Flow\FlowNodeChange;
 
 final readonly class ComparedFlowDiagram
 {
-    private const GROUP = 's0';
-
     /**
      * @param list<array{change: string, kind: string, label: string, title: string, show: ?string, differences: list<string>}> $changes
+     * @param array{channels: int, queries: int} $notDrawn
      */
-    private function __construct(public Diagram $diagram, public array $changes, public int $added, public int $removed, public int $changed)
+    private function __construct(public Diagram $diagram, public array $changes, public int $added, public int $removed, public int $changed, public array $notDrawn)
     {
     }
 
-    public static function of(string $service, FlowComparison $comparison): self
+    public static function of(ServiceFlow $live, FlowComparison $comparison, GraphLayers $layers): self
     {
         $graph = $comparison->combinedGraph();
-        $ids = [];
-        $nodes = [];
-        foreach ($graph->nodes() as $index => $node) {
-            $ids[$node->id] = sprintf('%sn%d', self::GROUP, $index);
-            $nodes[] = new DiagramNode(
-                id: $ids[$node->id],
-                group: self::GROUP,
-                kind: $node->kind->value,
-                label: ShortLabel::of($node->label),
-                title: $node->label,
-                change: self::markOf($comparison->changeOfNode($node->id)),
-            );
-        }
-        $edges = [];
-        foreach ($graph->edges() as $edge) {
-            [$arrow, $label] = StitchedFlowGraph::arrow($edge, $graph->node($edge->to));
-            $drawn = new DiagramEdge(from: $ids[$edge->from], to: $ids[$edge->to], arrow: $arrow, label: $label, change: self::markOf($comparison->changeOfEdge($edge)));
-            $edges[$drawn->key()] = isset($edges[$drawn->key()]) ? $edges[$drawn->key()]->orChanged($drawn->change) : $drawn;
-        }
+        $flow = $live->withGraph($graph);
+        $drawing = new FlowDrawing(highlight: null, scope: null, focus: null, layers: $layers, comparison: $comparison);
+        $drawing->drawService(serviceIndex: 0, flow: $flow);
+        $drawing->drawArrowsWithin($flow);
+        $drawing->drawArrowsPastHiddenChannels($flow);
+        $idOf = static fn (string $nodeId): ?string => $drawing->idOf($flow->name, $nodeId);
+        $drawn = static fn (FlowNode $node): bool => ! $layers->hides($flow, $node);
+        $drawnEdge = static fn (FlowEdge $edge): bool => $drawn($graph->node($edge->from)) && $drawn($graph->node($edge->to));
 
-        $changes = [
-            ...array_map(fn (FlowNode $node): array => self::nodeChange('added', $node, $ids), $comparison->addedNodes),
-            ...array_map(fn (FlowEdge $edge): array => self::edgeChange('added', $edge, $graph->node($edge->from), $graph->node($edge->to), $ids), $comparison->addedEdges),
-            ...array_map(fn (FlowNode $node): array => self::nodeChange('removed', $node, $ids), $comparison->removedNodes),
-            ...array_map(fn (FlowEdge $edge): array => self::edgeChange('removed', $edge, $graph->node($edge->from), $graph->node($edge->to), $ids), $comparison->removedEdges),
-            ...array_map(fn (FlowNodeChange $change): array => self::nodeChange('changed', $change->after, $ids, self::differences(
+        $changes = [];
+        $counts = ['added' => 0, 'removed' => 0, 'changed' => 0];
+        $notDrawn = ['channels' => 0, 'queries' => 0];
+        $nodeChanges = [
+            ...array_map(static fn (FlowNode $node): array => ['added', $node, []], $comparison->addedNodes),
+            ...array_map(static fn (FlowNode $node): array => ['removed', $node, []], $comparison->removedNodes),
+            ...array_map(static fn (FlowNodeChange $change): array => ['changed', $change->after, self::differences(
                 ['kind' => $change->before->kind->value, 'label' => $change->before->label, ...$change->before->attributes],
                 ['kind' => $change->after->kind->value, 'label' => $change->after->label, ...$change->after->attributes],
-            )), $comparison->changedNodes),
-            ...array_map(fn (FlowEdgeChange $change): array => self::edgeChange('changed', $change->after, $graph->node($change->after->from), $graph->node($change->after->to), $ids, self::differences($change->before->attributes, $change->after->attributes)), $comparison->changedEdges),
+            )], $comparison->changedNodes),
         ];
+        $edgeChanges = [
+            ...array_map(static fn (FlowEdge $edge): array => ['added', $edge, []], $comparison->addedEdges),
+            ...array_map(static fn (FlowEdge $edge): array => ['removed', $edge, []], $comparison->removedEdges),
+            ...array_map(static fn (FlowEdgeChange $change): array => ['changed', $change->after, self::differences($change->before->attributes, $change->after->attributes)], $comparison->changedEdges),
+        ];
+        foreach (['added', 'removed', 'changed'] as $kind) {
+            foreach ($nodeChanges as [$change, $node, $differences]) {
+                if ($change !== $kind) {
+                    continue;
+                }
+                if (! $drawn($node)) {
+                    $notDrawn[GraphLayers::isQuery($node) ? 'queries' : 'channels']++;
+                    continue;
+                }
+                $counts[$change]++;
+                $changes[] = self::nodeChange($change, $node, $idOf($node->id), $differences);
+            }
+            foreach ($edgeChanges as [$change, $edge, $differences]) {
+                if ($change !== $kind) {
+                    continue;
+                }
+                $from = $graph->node($edge->from);
+                $to = $graph->node($edge->to);
+                if (! $drawnEdge($edge)) {
+                    $notDrawn[GraphLayers::isQuery($from) || GraphLayers::isQuery($to) ? 'queries' : 'channels']++;
+                    continue;
+                }
+                $counts[$change]++;
+                $changes[] = self::edgeChange($change, $edge, $from, $to, $idOf($edge->to), $differences);
+            }
+        }
 
-        return new self(
-            diagram: new Diagram(groups: [['id' => self::GROUP, 'title' => $service]], nodes: $nodes, edges: array_values($edges)),
-            changes: $changes,
-            added: count($comparison->addedNodes) + count($comparison->addedEdges),
-            removed: count($comparison->removedNodes) + count($comparison->removedEdges),
-            changed: count($comparison->changedNodes) + count($comparison->changedEdges),
-        );
+        return new self(diagram: $drawing->diagram(), changes: $changes, added: $counts['added'], removed: $counts['removed'], changed: $counts['changed'], notDrawn: $notDrawn);
     }
 
     public function hasChanges(): bool
@@ -71,27 +83,32 @@ final readonly class ComparedFlowDiagram
         return $this->changes !== [];
     }
 
-    private static function markOf(FlowChange $change): ?string
+    public function notDrawnSentence(): string
     {
-        return $change === FlowChange::UNCHANGED ? null : $change->value;
+        $parts = [];
+        foreach ($this->notDrawn as $layer => $count) {
+            if ($count > 0) {
+                $parts[] = sprintf('%d %s in %s', $count, $count === 1 ? 'change' : 'changes', $layer);
+            }
+        }
+
+        return $parts === [] ? '' : 'Not drawn: ' . implode(', ', $parts) . '.';
     }
 
     /**
-     * @param array<string, string> $ids
      * @param list<string> $differences
      * @return array{change: string, kind: string, label: string, title: string, show: ?string, differences: list<string>}
      */
-    private static function nodeChange(string $change, FlowNode $node, array $ids, array $differences = []): array
+    private static function nodeChange(string $change, FlowNode $node, ?string $show, array $differences): array
     {
-        return ['change' => $change, 'kind' => DiagramNode::kindLabelOf($node->kind->value), 'label' => ShortLabel::of($node->label), 'title' => $node->label, 'show' => $ids[$node->id] ?? null, 'differences' => $differences];
+        return ['change' => $change, 'kind' => DiagramNode::kindLabelOf($node->kind->value), 'label' => ShortLabel::of($node->label), 'title' => $node->label, 'show' => $show, 'differences' => $differences];
     }
 
     /**
-     * @param array<string, string> $ids
      * @param list<string> $differences
      * @return array{change: string, kind: string, label: string, title: string, show: ?string, differences: list<string>}
      */
-    private static function edgeChange(string $change, FlowEdge $edge, FlowNode $from, FlowNode $to, array $ids, array $differences = []): array
+    private static function edgeChange(string $change, FlowEdge $edge, FlowNode $from, FlowNode $to, ?string $show, array $differences): array
     {
         $label = StitchedFlowGraph::arrow($edge, $to)[1];
 
@@ -100,7 +117,7 @@ final readonly class ComparedFlowDiagram
             'kind' => 'Arrow',
             'label' => ShortLabel::of($from->label) . ' → ' . ShortLabel::of($to->label) . ($label === '' ? '' : ' (' . $label . ')'),
             'title' => $from->label . ' → ' . $to->label,
-            'show' => $ids[$edge->to] ?? null,
+            'show' => $show,
             'differences' => $differences,
         ];
     }

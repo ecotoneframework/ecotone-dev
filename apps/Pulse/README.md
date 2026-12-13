@@ -183,6 +183,8 @@ The graph draws handlers and what they expose, not the plumbing between them:
   channel is a thick arrow marked `async` that names its channel on hover and in the list of arrows; a handler merged
   with its command says `async` on the node. **Show channels** (`channels=show`) draws channels and the Distributed
   Bus again, and following a channel draws them as well.
+* **Queries and their handlers are hidden** as well, in the graph and in the steps of a followed node. **Show queries**
+  (`queries=show`) draws a query with its handler in one node, and following a query draws them as well.
 * A message arriving from another service is a node in its own colour, **Distributed Command** or **Distributed
   Event**, with a `from {service}` link to that service's graph; a message sent out links `to {service}`. An application
   that still sends a plain message to a routing key is drawn with a **Distributed Message** node and its dashed reply.
@@ -245,16 +247,22 @@ bin/console ecotone:flow:versions        # lists the stored versions, earliest f
 bin/console ecotone:flow:compare         # the version stored most recently against the current code
 bin/console ecotone:flow:store next --replace   # keeps one rolling version up to date
 bin/console ecotone:flow:compare --from=1.3.0 --to=1.4.0 --format=mermaid
+bin/console ecotone:flow:compare --showChannels --showQueries   # lists channels and queries as well
 ```
 
 Commit the directory with the application, so the deployed service can list what it holds. In CI,
 `ecotone:flow:compare` prints the added, removed and changed nodes and arrows as text, as JSON (`--format=json`) or as a
 Mermaid flowchart with the changes coloured (`--format=mermaid`), ready for a pull request comment; `--failOnChange`
-makes the command fail when anything differs, until the new flow is stored. The framework derives the graph, so store a
+makes the command fail when anything differs, until the new flow is stored. Like the flow graph, the report leaves out
+channels, the Distributed Bus and queries with their handlers, and ends with how many changes it left out
+(`Not listed: 2 changes in channels (--showChannels lists them).`); `--showChannels` and `--showQueries` list them, and
+`--failOnChange` fails on a change in them whether or not they are listed. The framework derives the graph, so store a
 new version after upgrading Ecotone too: a release that reads more of the flow shows as changes the application did not make.
 
 `/flow/compare?service={service}` (**Compare versions of {service}** under the flow graph) draws two versions as one
-graph: the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
+graph, the way the flow graph draws a service (a command with its handler in one node, boxes, no channels and no queries
+until **Show channels** (`channels=show`) or **Show queries** (`queries=show`); the summary counts the changes that are
+not drawn): the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
 the later version has is marked **added**, a part only the earlier one has is marked **removed** and stays drawn where it
 sat, and a part whose attributes differ is marked **changed**. The **Changes** list under the graph names every one of
 them with the attributes that differ, and pressing an entry brings its node into view. A node is matched by its id (the

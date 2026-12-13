@@ -6,11 +6,14 @@ namespace App\Tests\Graph;
 
 use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\Flow\FlowVersionsConfiguration;
 use FilesystemIterator;
@@ -106,11 +109,87 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         self::assertStringNotContainsString('ecotone.pulse', $crawler->filter('[data-diagram]')->text());
     }
 
+    public function test_the_comparison_draws_no_channel_and_no_query_and_says_how_many_changes_it_left_out(): void
+    {
+        $crawler = $this->comparedWithAuditingOnAChannelAndFinding('/flow/compare?service=orders');
+
+        $labels = $crawler->filter('[data-diagram-node] [data-diagram-label]')->each(fn (Crawler $label): string => $label->text());
+        sort($labels);
+        self::assertSame(['class@anonymous::record', 'order.place', 'order.placed'], $labels);
+        self::assertSame('From version 1.0.0 to the live flow of orders: 3 added, 0 removed, 0 changed. Not drawn: 2 changes in channels, 3 changes in queries.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertSame(['added', 'added', 'added'], $crawler->filter('[data-compare-change]')->each(fn (Crawler $change): string => (string) $change->attr('data-compare-change')));
+        self::assertSame('/flow/compare?service=orders&channels=show', $crawler->filter('[data-show-channels]')->attr('href'));
+        self::assertSame('/flow/compare?service=orders&queries=show', $crawler->filter('[data-show-queries]')->attr('href'));
+    }
+
+    public function test_the_comparison_draws_channels_and_queries_when_asked(): void
+    {
+        $crawler = $this->comparedWithAuditingOnAChannelAndFinding('/flow/compare?service=orders&channels=show&queries=show');
+
+        $labels = $crawler->filter('[data-diagram-node] [data-diagram-label]')->each(fn (Crawler $label): string => $label->text());
+        sort($labels);
+        self::assertSame(['audit_lane', 'class@anonymous::record', 'order.find', 'order.place', 'order.placed'], $labels);
+        self::assertSame('From version 1.0.0 to the live flow of orders: 8 added, 0 removed, 0 changed.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertSame('/flow/compare?service=orders&queries=show', $crawler->filter('[data-hide-channels]')->attr('href'));
+        self::assertSame('/flow/compare?service=orders&channels=show', $crawler->filter('[data-hide-queries]')->attr('href'));
+        self::assertSame('show', $crawler->filter('[data-compare-form] input[name="channels"]')->attr('value'));
+        self::assertSame('show', $crawler->filter('[data-compare-form] input[name="queries"]')->attr('value'));
+    }
+
+    public function test_a_handler_working_on_a_channel_that_is_not_drawn_is_marked_async(): void
+    {
+        $crawler = $this->comparedWithAuditingOnAChannelAndFinding('/flow/compare?service=orders');
+
+        $arrow = $crawler->filter('[data-diagram-edge][data-change="added"]');
+        self::assertCount(1, $arrow);
+        self::assertSame('async', $arrow->attr('data-label'));
+        self::assertSame('audit_lane', $arrow->attr('data-via'));
+    }
+
+    public function test_changes_only_in_what_is_not_drawn_are_counted_and_not_called_no_change(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $this->orders([FlowVersionsConfiguration::createWithLocation($this->location)])->runConsoleCommand('ecotone:flow:store', ['label' => '1.0.0']);
+        $orders = $this->orders([FlowVersionsConfiguration::createWithLocation($this->location)], $this->finding());
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        $crawler = $this->compared(client: $client, orders: $orders, url: '/flow/compare?service=orders');
+
+        self::assertSame('From version 1.0.0 to the live flow of orders: nothing changed in what is drawn. Not drawn: 3 changes in queries.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertCount(0, $crawler->filter('[data-compare-change]'));
+    }
+
+    public function test_a_command_and_its_handler_are_compared_as_one_node(): void
+    {
+        $crawler = $this->comparedWithStoredAuditingVersion();
+
+        $refund = $crawler->filter('[data-diagram-node][data-change="added"]');
+        self::assertCount(1, $refund);
+        self::assertSame('order.refund', $refund->filter('[data-diagram-label]')->text());
+        self::assertSame('class@anonymous::refund', $refund->filter('[data-diagram-secondary]')->text());
+    }
+
+    public function test_asking_the_comparison_for_channels_with_anything_but_show_is_refused(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersPlacingAndRefunding()]);
+
+        $client->request('GET', '/flow/compare?service=orders&channels=hide');
+        self::assertResponseStatusCodeSame(404);
+        self::assertStringContainsString('Cannot draw channels &quot;hide&quot;', (string) $client->getResponse()->getContent());
+
+        $client->request('GET', '/flow/compare?service=orders&queries=all');
+        self::assertResponseStatusCodeSame(404);
+        self::assertStringContainsString('Cannot draw queries &quot;all&quot;', (string) $client->getResponse()->getContent());
+    }
+
     public function test_added_and_removed_nodes_are_marked_on_the_diagram_and_the_rest_is_not(): void
     {
         $crawler = $this->comparedWithStoredAuditingVersion();
 
-        self::assertSame(['Command handler · added', 'Command · added'], $this->nodesMarked($crawler, 'added'));
+        self::assertSame(['Command handler · added'], $this->nodesMarked($crawler, 'added'));
         self::assertSame(['Event handler · removed', 'Event · removed'], $this->nodesMarked($crawler, 'removed'));
         self::assertCount(1, $crawler->filter('[data-diagram-node][data-change="added"] [data-diagram-label]')->reduce(fn (Crawler $label): bool => $label->text() === 'order.refund'));
         self::assertCount(1, $crawler->filter('[data-diagram-node][data-change="removed"] [data-diagram-label]')->reduce(fn (Crawler $label): bool => $label->text() === 'order.placed'));
@@ -118,12 +197,11 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         self::assertCount(1, $crawler->filter('[data-diagram-node]:not([data-change]) [data-diagram-label]')->reduce(fn (Crawler $label): bool => $label->text() === 'order.place'));
     }
 
-    public function test_added_and_removed_arrows_are_marked_on_the_diagram(): void
+    public function test_a_removed_arrow_is_marked_on_the_diagram_and_the_arrow_inside_a_merged_node_is_not_drawn(): void
     {
         $crawler = $this->comparedWithStoredAuditingVersion();
 
-        self::assertCount(1, $crawler->filter('[data-diagram-edge][data-change="added"]'));
-        self::assertStringStartsWith('added order.refund → ', trim($crawler->filter('[data-diagram-edge][data-change="added"]')->text()));
+        self::assertCount(0, $crawler->filter('[data-diagram-edge][data-change="added"]'));
         self::assertCount(1, $crawler->filter('[data-diagram-edge][data-change="removed"]'));
         self::assertStringStartsWith('removed order.placed → ', trim($crawler->filter('[data-diagram-edge][data-change="removed"]')->text()));
     }
@@ -193,7 +271,6 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         self::assertSame([], $this->nodesMarked($crawler, 'removed'));
         self::assertCount(1, $crawler->filter('[data-compare-change]'));
         self::assertStringContainsString('method: "place" → "renamed"', $crawler->filter('[data-compare-change="changed"]')->text());
-        self::assertCount(1, $crawler->filter('[data-diagram-edge]'));
         self::assertCount(0, $crawler->filter('[data-diagram-edge][data-change]'));
     }
 
@@ -367,6 +444,35 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
 
         return $this->compared(client: $client, orders: $orders, url: '/flow/compare?service=orders');
+    }
+
+    private function comparedWithAuditingOnAChannelAndFinding(string $url): Crawler
+    {
+        $this->configurePulseWithServices('orders');
+        $this->orders([FlowVersionsConfiguration::createWithLocation($this->location)])->runConsoleCommand('ecotone:flow:store', ['label' => '1.0.0']);
+        $auditing = new class () {
+            #[Asynchronous('audit_lane')]
+            #[EventHandler('order.placed', endpointId: 'order.placed.audit')]
+            public function record(array $payload): void
+            {
+            }
+        };
+        $orders = $this->orders([FlowVersionsConfiguration::createWithLocation($this->location), SimpleMessageChannelBuilder::createQueueChannel('audit_lane')], $auditing, $this->finding());
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        return $this->compared(client: $client, orders: $orders, url: $url);
+    }
+
+    private function finding(): object
+    {
+        return new class () {
+            #[QueryHandler('order.find', endpointId: 'order.find.handler')]
+            public function find(array $payload): array
+            {
+                return [];
+            }
+        };
     }
 
     private function compared(KernelBrowser $client, FlowTestSupport $orders, string $url): Crawler

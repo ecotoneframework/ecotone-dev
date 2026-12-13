@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Graph\ComparedFlowDiagram;
+use App\Graph\GraphLayers;
 use App\Graph\ServiceFlow;
 use App\Graph\ServiceFlows;
 use App\Snapshot\ServiceScope;
@@ -27,6 +28,7 @@ final class FlowCompareController extends AbstractController
     #[Route('/flow/compare', name: 'flow_compare', methods: ['GET'])]
     public function compare(Request $request): Response
     {
+        $layers = GraphLayers::asked(channels: trim((string) $request->query->get('channels', '')), queries: trim((string) $request->query->get('queries', '')));
         $flows = ServiceFlows::of($this->snapshots->viewAndRequestStale())->flows;
         $services = array_map(fn (ServiceFlow $flow): string => $flow->name, $flows);
         $service = trim((string) $request->query->get('service', ''));
@@ -44,7 +46,11 @@ final class FlowCompareController extends AbstractController
         $scope = ServiceScope::fromKey($service);
         $list = $this->queries->askAll([$scope], TraceQuery::flowVersions())[0];
         $versions = array_values(array_filter($list->result['versions'] ?? [], 'is_array'));
+        $address = array_filter(['service' => $service, 'from' => trim((string) $request->query->get('from', '')), 'to' => trim((string) $request->query->get('to', '')), 'channels' => $layers->channels ? 'show' : '', 'queries' => $layers->queries ? 'show' : '']);
         $view = [
+            'layers' => $layers,
+            'channelsUrl' => $this->generateUrl('flow_compare', array_filter([...$address, 'channels' => $layers->channels ? '' : 'show'])),
+            'queriesUrl' => $this->generateUrl('flow_compare', array_filter([...$address, 'queries' => $layers->queries ? '' : 'show'])),
             'services' => $services,
             'service' => $service,
             'list' => $list,
@@ -83,7 +89,7 @@ final class FlowCompareController extends AbstractController
             return $this->render('graph/compare.html.twig', $view);
         }
 
-        return $this->render('graph/compare.html.twig', [...$view, 'compared' => ComparedFlowDiagram::of(service: $service, comparison: $fromGraph->compareTo($toGraph)), 'waiting' => false]);
+        return $this->render('graph/compare.html.twig', [...$view, 'compared' => ComparedFlowDiagram::of(live: $live, comparison: $fromGraph->compareTo($toGraph), layers: $layers), 'waiting' => false]);
     }
 
     private static function isWaiting(TraceAnswer $answer): bool

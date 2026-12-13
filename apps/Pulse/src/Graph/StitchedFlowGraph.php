@@ -16,14 +16,14 @@ final class StitchedFlowGraph
      * @param list<string> $shownServices
      * @return array<string, array{title: string, service: string, node?: string, class?: string, current?: true}>
      */
-    public static function nodeDetails(array $flows, array $shownServices, ?FlowFocus $focus = null): array
+    public static function nodeDetails(array $flows, array $shownServices, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers()): array
     {
         $details = [];
         foreach (self::shownOf($flows, $shownServices) as $serviceIndex => $flow) {
             $details[sprintf('s%d', $serviceIndex)] = ['title' => $flow->name, 'service' => $flow->name];
             $merged = self::mergedIntoHandlers(flow: $flow, focus: $focus);
             $messageOf = array_flip($merged);
-            foreach (self::boxesOf(flow: $flow, focus: $focus, group: sprintf('s%d', $serviceIndex)) as $class => $box) {
+            foreach (self::boxesOf(flow: $flow, focus: $focus, group: sprintf('s%d', $serviceIndex), layers: $layers) as $class => $box) {
                 $details[$box['id']] = ['title' => sprintf('Follow everything %s takes and causes', $box['title']), 'service' => $flow->name, 'class' => $class];
             }
             foreach ($flow->graph->nodes() as $nodeIndex => $node) {
@@ -92,10 +92,10 @@ final class StitchedFlowGraph
      * @param list<ServiceFlow> $flows
      * @param list<string> $shownServices
      */
-    public static function diagram(array $flows, array $shownServices, ?TraceHighlight $highlight = null, ?ServiceScopeFilter $scope = null, ?FlowFocus $focus = null, bool $showChannels = false): Diagram
+    public static function diagram(array $flows, array $shownServices, ?TraceHighlight $highlight = null, ?ServiceScopeFilter $scope = null, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers()): Diagram
     {
         $shown = self::shownOf($flows, $shownServices);
-        $drawing = new FlowDrawing(highlight: $highlight, scope: $scope, focus: $focus, showChannels: $showChannels);
+        $drawing = new FlowDrawing(highlight: $highlight, scope: $scope, focus: $focus, layers: $layers);
         foreach ($shown as $serviceIndex => $flow) {
             $drawing->drawService(serviceIndex: $serviceIndex, flow: $flow);
         }
@@ -127,12 +127,12 @@ final class StitchedFlowGraph
     /**
      * @return array<string, array{id: string, kind: string, title: string, owner: ?string}>
      */
-    public static function boxesOf(ServiceFlow $flow, ?FlowFocus $focus, string $group): array
+    public static function boxesOf(ServiceFlow $flow, ?FlowFocus $focus, string $group, GraphLayers $layers): array
     {
         $handlers = [];
         foreach ($flow->graph->nodes() as $node) {
             $class = $node->attributes['class'] ?? null;
-            if (is_string($class) && $node->kind->isHandler() && $focus?->includes($flow->name, $node->id) !== false) {
+            if (is_string($class) && $node->kind->isHandler() && $focus?->includes($flow->name, $node->id) !== false && ! $layers->hides($flow, $node)) {
                 $handlers[$class][] = $node;
             }
         }
@@ -152,14 +152,19 @@ final class StitchedFlowGraph
      * @param list<ServiceFlow> $flows
      * @return array<string, array<string, ?string>>
      */
-    public static function drawnAs(array $flows, bool $showChannels): array
+    public static function drawnAs(array $flows, GraphLayers $layers): array
     {
         $drawnAs = [];
         foreach ($flows as $flow) {
             $drawnAs[$flow->name] = self::mergedIntoHandlers(flow: $flow, focus: null);
             foreach ($flow->graph->nodes() as $node) {
-                if (self::isHidden(flow: $flow, node: $node, showChannels: $showChannels)) {
+                if ($layers->hides($flow, $node)) {
                     $drawnAs[$flow->name][$node->id] = null;
+                }
+            }
+            foreach ($drawnAs[$flow->name] as $nodeId => $drawn) {
+                if ($drawn !== null && array_key_exists($drawn, $drawnAs[$flow->name]) && $drawnAs[$flow->name][$drawn] === null) {
+                    $drawnAs[$flow->name][$nodeId] = null;
                 }
             }
         }
@@ -186,11 +191,6 @@ final class StitchedFlowGraph
     public static function isPlumbing(FlowNode $node): bool
     {
         return in_array($node->kind, [FlowNodeKind::CHANNEL, FlowNodeKind::DISTRIBUTED_BUS], true);
-    }
-
-    public static function isHidden(ServiceFlow $flow, FlowNode $node, bool $showChannels): bool
-    {
-        return ! $showChannels && self::isPlumbing($node) && self::distributedKindOf($flow, $node) === null;
     }
 
     public static function distributedKindOf(ServiceFlow $flow, FlowNode $node): ?string

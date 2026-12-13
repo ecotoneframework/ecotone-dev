@@ -4661,7 +4661,7 @@ static factory of a returned event, an exception a helper returns to be thrown, 
 handler method of the same class, the `Event` wrapper around an event returned with metadata); they are no longer read
 as emitted, so the first comparison reports them as removed, and `ecotone:flow:dump`, `getMessageFlowGraph()` and the
 MCP catalogue no longer list them. A file stored by a newer Ecotone than the one reading it is refused naming the upgrade. Without the
-configuration the three commands refuse to run and name it, and `ecotone:flow:dump` is unchanged.
+configuration the three commands refuse to run and name it, and `ecotone:flow:dump` still works.
 
 
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute

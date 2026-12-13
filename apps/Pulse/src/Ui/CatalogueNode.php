@@ -220,8 +220,8 @@ final readonly class CatalogueNode
 
         return match (true) {
             $node->kind === FlowNodeKind::EVENT => ($handlers === []
-                ? sprintf('An event of %s that no handler in the services Pulse knows subscribes to.', $flow->name)
-                : sprintf('An event of %s with %d %s: %s.', $flow->name, count($handlers), count($handlers) === 1 ? 'subscriber' : 'subscribers', implode('; ', array_map($named, $handlers)))) . $received,
+                ? sprintf('%s %s of %s that no handler in the services Pulse knows subscribes to.', $kind === 'event' ? 'An' : 'A', $kind, $flow->name)
+                : sprintf('%s %s of %s with %d %s: %s.', $kind === 'event' ? 'An' : 'A', $kind, $flow->name, count($handlers), count($handlers) === 1 ? 'subscriber' : 'subscribers', implode('; ', array_map($named, $handlers)))) . $received,
             $node->kind->isMessage() => ($handlers === []
                 ? sprintf('A %s that %s sends and no handler in the services Pulse knows takes.', $kind, $flow->name)
                 : sprintf('A %s handled by %s.', $kind, implode('; ', array_map($named, $handlers)))) . $received,

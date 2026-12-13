@@ -46,6 +46,7 @@ final class HandlerSourceScanner
     private const OPENS_PLAIN_CALL = 'plainCall';
     private const OPENS_VALUE = 'value';
     private const OPENS_OBJECT = 'object';
+    private const OPENS_EVENT_WRAPPER = 'eventWrapper';
 
     /**
      * @param array<string, array{string, string}> $targets facts key => [class name, method name]
@@ -419,7 +420,8 @@ final class HandlerSourceScanner
                     $instantiations[] = ['class' => $resolved, 'returned' => $returning, 'enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'receiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null];
                 }
             } elseif ($id === 40) {
-                $call = $this->callBefore($tokens, $index);
+                $wrapsAnEvent = ($tokens[$index - 2] ?? null)?->is(T_DOUBLE_COLON) && isset($tokens[$index - 3]) && $this->isName($tokens[$index - 3]) && $this->resolve(token: $tokens[$index - 3], className: $className, namespace: $namespace, imports: $imports) === Event::class;
+                $call = $wrapsAnEvent ? null : $this->callBefore($tokens, $index);
                 if ($call !== null) {
                     $argument = $tokens[$index + 1] ?? null;
                     if ($argument?->is(T_VARIABLE) && isset($variables[$argument->text]) && in_array($call['method'], ['publish', 'recordThat', 'send'], true)) {
@@ -428,8 +430,7 @@ final class HandlerSourceScanner
                     $calls[] = $call + ['enclosingCall' => $this->innermostCall($enclosingCalls)['method'] ?? null, 'enclosingReceiver' => $this->innermostCall($enclosingCalls)['receiver'] ?? null, 'insideAnotherArgument' => $insideAnotherArgument] + $this->argumentsAt($tokens, $index + 1, $unresolvable, $className, $namespace, $imports, $typedReceivers);
                 }
                 $enclosingCalls[] = $call;
-                $wrapsAnEvent = ($tokens[$index - 2] ?? null)?->is(T_DOUBLE_COLON) && isset($tokens[$index - 3]) && $this->isName($tokens[$index - 3]) && $this->resolve($tokens[$index - 3], $className, $namespace, $imports) === Event::class;
-                $openings[] = $wrapsAnEvent ? self::OPENS_VALUE : $this->openingKindOf($tokens, $index, $call);
+                $openings[] = $wrapsAnEvent ? self::OPENS_EVENT_WRAPPER : $this->openingKindOf($tokens, $index, $call);
             } elseif ($id === 41) {
                 array_pop($enclosingCalls);
                 array_pop($openings);
@@ -946,6 +947,9 @@ final class HandlerSourceScanner
         $buildsValue = false;
         $buildsObject = false;
         for ($i = count($openings) - 1; $i >= 0; $i--) {
+            if ($openings[$i] === self::OPENS_EVENT_WRAPPER) {
+                continue;
+            }
             if ($openings[$i] === self::OPENS_METHOD_CALL) {
                 return $buildsValue;
             }

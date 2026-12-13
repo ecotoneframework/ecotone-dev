@@ -82,7 +82,7 @@ final class FlowDrawing
                 secondary: $message === null ? null : $handlerLabel,
                 async: $message === null ? null : $this->asyncVia[$flow->name][$node->id] ?? null,
                 box: $box['id'] ?? null,
-                change: $this->changeOf($this->comparison?->changeOfNode($node->id), $message === null ? null : $this->comparison?->changeOfNode($message->id)),
+                change: $this->changeOf($this->comparison?->changeOfNode($node->id), $message === null ? null : $this->comparison?->changeOfNode($message->id), $this->moveOf(flow: $flow, handlerId: $node->id)),
                 detail: $node->kind === FlowNodeKind::INTERNAL_HANDLER && StitchedFlowGraph::channelsHeardBy($flow, $node) !== [] ? 'listens on ' . implode(', ', StitchedFlowGraph::channelsHeardBy($flow, $node)) : null,
             );
         }
@@ -97,7 +97,7 @@ final class FlowDrawing
             $channel = $edge->kind === FlowEdgeKind::ASYNCHRONOUS ? null : ($this->asyncVia[$flow->name][$edge->to] ?? null);
             [$arrow, $label] = $channel === null ? StitchedFlowGraph::arrow($edge, $flow->graph->node($edge->to)) : [DiagramEdge::THICK, 'async'];
             $this->draw(
-                edge: new DiagramEdge(from: $this->ids[$flow->name][$edge->from], to: $this->ids[$flow->name][$edge->to], arrow: $arrow, label: $label, change: $this->changeOf($this->comparison?->changeOfEdge($edge), ...($channel === null ? [] : $this->changesOfHiddenChannelInto(flow: $flow, handlerId: $edge->to))), via: $channel),
+                edge: new DiagramEdge(from: $this->ids[$flow->name][$edge->from], to: $this->ids[$flow->name][$edge->to], arrow: $arrow, label: $label, change: $this->changeOf($this->comparison?->changeOfEdge($edge), $this->moveOf(flow: $flow, handlerId: $edge->to)), via: $channel),
                 highlighted: $this->highlight?->passes(service: $flow->name, fromNodeId: $edge->from, toNodeId: $edge->to) ?? false,
             );
         }
@@ -186,12 +186,14 @@ final class FlowDrawing
         return $this->ids[$service][$nodeId] ?? null;
     }
 
-    /**
-     * @return list<FlowChange>
-     */
-    private function changesOfHiddenChannelInto(ServiceFlow $flow, string $handlerId): array
+    private function channelsComparedIn(ServiceFlow $flow): ?ComparedChannels
     {
-        return $this->comparison === null ? [] : array_map($this->comparison->changeOfEdge(...), $flow->graph->edgesOfKind(FlowEdgeKind::ASYNCHRONOUS, to: $handlerId));
+        return $this->comparison === null || $this->layers->channels ? null : new ComparedChannels($flow->graph, $this->comparison);
+    }
+
+    private function moveOf(ServiceFlow $flow, string $handlerId): ?FlowChange
+    {
+        return $this->channelsComparedIn($flow)?->isMoved($handlerId) === true ? FlowChange::CHANGED : null;
     }
 
     private function changeOf(?FlowChange ...$changes): ?string
@@ -212,6 +214,9 @@ final class FlowDrawing
     {
         foreach ($flow->graph->edgesOfKind(FlowEdgeKind::ASYNCHRONOUS) as $edge) {
             $channel = $flow->graph->node($edge->from);
+            if ($this->channelsComparedIn($flow)?->isLeftBy($edge) === true) {
+                continue;
+            }
             if ($channel->kind === FlowNodeKind::CHANNEL && $this->focus?->includes($flow->name, $edge->to) !== false && ($this->focus?->includes($flow->name, $channel->id) === false || ! $this->layers->channels)) {
                 $this->asyncVia[$flow->name][$edge->to] = $channel->label;
             }

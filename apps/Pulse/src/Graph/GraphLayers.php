@@ -33,11 +33,6 @@ final readonly class GraphLayers
         return new self(channels: $this->channels || $channels, queries: $this->queries || $queries);
     }
 
-    public static function isChannel(FlowNode $node): bool
-    {
-        return StitchedFlowGraph::isPlumbing($node);
-    }
-
     public function hides(ServiceFlow $flow, FlowNode $node): bool
     {
         if (! $this->queries && self::isQuery($node)) {

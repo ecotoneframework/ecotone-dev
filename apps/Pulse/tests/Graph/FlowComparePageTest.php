@@ -6,13 +6,13 @@ namespace App\Tests\Graph;
 
 use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
-use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -146,6 +146,39 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         self::assertCount(1, $arrow);
         self::assertSame('async', $arrow->attr('data-label'));
         self::assertSame('audit_lane', $arrow->attr('data-via'));
+    }
+
+    public function test_a_handler_moved_to_another_channel_is_a_changed_handler_whose_arrow_names_the_channel_it_is_on_now(): void
+    {
+        $crawler = $this->comparedAuditing(before: $this->auditingOn('slow_lane'), after: $this->auditingOn('fast_lane'));
+
+        $arrows = $crawler->filter('[data-diagram-edge]');
+        self::assertCount(1, $arrows);
+        self::assertSame(['changed', 'async', 'fast_lane'], [$arrows->attr('data-change'), $arrows->attr('data-label'), $arrows->attr('data-via')]);
+        self::assertStringContainsString('asynchronousChannels: ["slow_lane"] → ["fast_lane"]', $crawler->filter('[data-compare-change="changed"]')->text());
+        self::assertStringNotContainsString('nothing changed', $crawler->filter('[data-compare-summary]')->text());
+    }
+
+    public function test_a_handler_taken_off_its_channel_keeps_its_arrow_which_is_no_longer_async(): void
+    {
+        $crawler = $this->comparedAuditing(before: $this->auditingOn('slow_lane'), after: $this->auditingOn(null));
+
+        $arrows = $crawler->filter('[data-diagram-edge]');
+        self::assertCount(1, $arrows);
+        self::assertSame(['changed', '', null], [$arrows->attr('data-change'), $arrows->attr('data-label'), $arrows->attr('data-via')]);
+        self::assertStringContainsString('asynchronousChannels: ["slow_lane"] → []', $crawler->filter('[data-compare-change="changed"]')->text());
+        self::assertCount(0, $crawler->filter('[data-diagram-edge][data-change="removed"], [data-diagram-node][data-change="removed"]'));
+    }
+
+    public function test_a_handler_put_on_a_channel_keeps_its_arrow_which_becomes_async(): void
+    {
+        $crawler = $this->comparedAuditing(before: $this->auditingOn(null), after: $this->auditingOn('fast_lane'));
+
+        $arrows = $crawler->filter('[data-diagram-edge]');
+        self::assertCount(1, $arrows);
+        self::assertSame(['changed', 'async', 'fast_lane'], [$arrows->attr('data-change'), $arrows->attr('data-label'), $arrows->attr('data-via')]);
+        self::assertStringContainsString('asynchronousChannels: [] → ["fast_lane"]', $crawler->filter('[data-compare-change="changed"]')->text());
+        self::assertCount(0, $crawler->filter('[data-diagram-edge][data-change="added"], [data-diagram-node][data-change="added"]'));
     }
 
     public function test_changes_only_in_what_is_not_drawn_are_counted_and_not_called_no_change(): void
@@ -495,6 +528,44 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
 
         return $this->compared(client: $client, orders: $orders, url: $url);
+    }
+
+    private function comparedAuditing(object $before, object $after): Crawler
+    {
+        $this->configurePulseWithServices('orders');
+        $extensions = [FlowVersionsConfiguration::createWithLocation($this->location), SimpleMessageChannelBuilder::createQueueChannel('slow_lane'), SimpleMessageChannelBuilder::createQueueChannel('fast_lane')];
+        $this->orders($extensions, $before)->runConsoleCommand('ecotone:flow:store', ['label' => '1.0.0']);
+        $orders = $this->orders($extensions, $after);
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        return $this->compared(client: $client, orders: $orders, url: '/flow/compare?service=orders');
+    }
+
+    private function auditingOn(?string $channel): object
+    {
+        return match ($channel) {
+            'slow_lane' => new class () {
+                #[Asynchronous('slow_lane')]
+                #[EventHandler('order.placed', endpointId: 'order.placed.audit')]
+                public function record(array $payload): void
+                {
+                }
+            },
+            'fast_lane' => new class () {
+                #[Asynchronous('fast_lane')]
+                #[EventHandler('order.placed', endpointId: 'order.placed.audit')]
+                public function record(array $payload): void
+                {
+                }
+            },
+            null => new class () {
+                #[EventHandler('order.placed', endpointId: 'order.placed.audit')]
+                public function record(array $payload): void
+                {
+                }
+            },
+        };
     }
 
     private function finding(): object

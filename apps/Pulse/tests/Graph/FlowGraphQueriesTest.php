@@ -86,6 +86,33 @@ final class FlowGraphQueriesTest extends ReleasingWebTestCase
         self::assertStringContainsString('queries shown, because a query is followed', $page->filter('[data-graph-state]')->text());
     }
 
+    public function test_following_a_class_that_handles_only_queries_draws_them_and_says_why(): void
+    {
+        $this->configurePulseWithServices('shop');
+        $client = $this->pulseWebClient();
+        $finder = new class () {
+            #[QueryHandler('stock.level', endpointId: 'stock.level.handler')]
+            public function level(array $payload): int
+            {
+                return 0;
+            }
+
+            #[QueryHandler('stock.reserved', endpointId: 'stock.reserved.handler')]
+            public function reserved(array $payload): int
+            {
+                return 0;
+            }
+        };
+        $this->pulseHavingHeardFrom($client, ['shop' => $this->distributedService(service: 'shop', handler: $finder, serviceMap: DistributedServiceMap::initialize())]);
+
+        $page = $client->request('GET', '/flow?' . http_build_query(['focus' => 'shop:class:' . $finder::class]));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['stock.level', 'stock.reserved'], $this->namesOf(Diagram::fromPage($page)));
+        self::assertStringContainsString('queries shown, because the followed class handles only queries', $page->filter('[data-graph-state]')->text());
+        self::assertCount(0, $page->filter('[data-hide-queries]'));
+    }
+
     public function test_the_graph_alone_keeps_the_queries_shown(): void
     {
         $client = $this->shop();

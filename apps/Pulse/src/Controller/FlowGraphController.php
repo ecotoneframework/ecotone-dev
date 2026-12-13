@@ -62,8 +62,15 @@ final class FlowGraphController extends AbstractController
         $asked = GraphLayers::asked(channels: $this->oneOf($request, 'channels'), queries: $this->oneOf($request, 'queries'), fold: $this->oneOf($request, 'fold'));
         $channelsAsked = $asked->channels;
         $queriesAsked = $asked->queries;
-        $layers = $asked->orShowing(channels: $focus?->node !== null && GraphLayers::isChannel($focus->node), queries: $focus?->node !== null && GraphLayers::isQuery($focus->node));
-        $highlight = $traceView === null ? null : TraceHighlight::of(traceId: $traceId, trace: $traceView->trace, flows: $flows, drawnAs: StitchedFlowGraph::drawnAs(flows: $flows, layers: $layers));
+        $traceOf = static fn (GraphLayers $drawn): ?TraceHighlight => $traceView === null ? null : TraceHighlight::of(traceId: $traceId, trace: $traceView->trace, flows: $flows, drawnAs: StitchedFlowGraph::drawnAs(flows: $flows, layers: $drawn));
+        $queriesReason = match (true) {
+            $queriesAsked => null,
+            $focus?->onlyQueries === true => $focus->class === null ? 'a query is followed' : 'the followed class handles only queries',
+            $traceOf($asked->orShowing(channels: false, queries: true))?->passesAQuery($flows) === true => 'the trace passed a query',
+            default => null,
+        };
+        $layers = $asked->orShowing(channels: $focus?->node !== null && StitchedFlowGraph::isPlumbing($focus->node), queries: $queriesReason !== null);
+        $highlight = $traceOf($layers);
         $available = array_map(fn (ServiceFlow $flow) => $flow->name, $flows);
         $scope = ServiceScopeFilter::of($flows, $this->oneOf($request, 'service'));
         $requested = $scope->isNarrowed() ? [$scope->selected] : $this->listOf($request, 'services');
@@ -155,6 +162,7 @@ final class FlowGraphController extends AbstractController
             'showChannels' => $layers->channels,
             'showQueries' => $layers->queries,
             'queriesAsked' => $queriesAsked,
+            'queriesReason' => $queriesReason,
             'queriesUrl' => $this->generateUrl($route, array_filter([...$request->query->all(), 'queries' => $queriesAsked ? '' : 'show'])),
             'channelsAsked' => $channelsAsked,
             'aloneUrl' => $this->generateUrl('flow_graph_alone', $request->query->all()),

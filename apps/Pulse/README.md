@@ -254,8 +254,9 @@ Commit the directory with the application, so the deployed service can list what
 `ecotone:flow:compare` prints the added, removed and changed nodes and arrows as text, as JSON (`--format=json`) or as a
 Mermaid flowchart with the changes coloured (`--format=mermaid`), ready for a pull request comment; `--failOnChange`
 makes the command fail when anything differs, until the new flow is stored. Like the flow graph, the report leaves out
-channels, the Distributed Bus and queries with their handlers, and ends with how many changes it left out
-(`Not listed: 2 changes in channels (--showChannels lists them).`); `--showChannels` and `--showQueries` list them, and
+channels, the Distributed Bus and queries with their handlers, and says how many changes it left out
+(`Not listed: 2 changes in channels (--showChannels lists them).` as the last line of the text, the key `notListed` in
+the JSON, a node of its own in the Mermaid flowchart); `--showChannels` and `--showQueries` list them, and
 `--failOnChange` fails on a change in them whether or not they are listed. The framework derives the graph, so store a
 new version after upgrading Ecotone too: a release that reads more of the flow shows as changes the application did not make.
 

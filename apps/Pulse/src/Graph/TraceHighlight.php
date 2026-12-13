@@ -158,6 +158,22 @@ final readonly class TraceHighlight
     }
 
     /**
+     * @param list<ServiceFlow> $flows
+     */
+    public function passesAQuery(array $flows): bool
+    {
+        foreach ($flows as $flow) {
+            foreach (array_keys($this->nodeStates[$flow->name] ?? []) as $nodeId) {
+                if ($flow->graph->hasNode((string) $nodeId) && GraphLayers::isQuery($flow->graph->node((string) $nodeId))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @return array<string, list<string>>
      */
     public function nodesInState(string $state): array

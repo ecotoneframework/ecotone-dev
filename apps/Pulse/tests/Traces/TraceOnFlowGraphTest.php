@@ -9,6 +9,7 @@ use App\Tests\Support\ReleasingWebTestCase;
 use App\Tests\Support\TracedServicesTrait;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Tracing\SpanContext;
@@ -52,6 +53,34 @@ final class TraceOnFlowGraphTest extends ReleasingWebTestCase
         self::assertCount(1, $second);
         self::assertSame('tracePassed', $second->attr('data-trace-state'));
         self::assertNull($first->attr('data-trace-state'));
+    }
+
+    public function test_a_trace_of_a_query_draws_the_queries_and_marks_the_one_it_passed(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $handler = new class () {
+            #[CommandHandler('order.place', endpointId: 'order.place.handler')]
+            public function place(string $orderId): void
+            {
+            }
+
+            #[QueryHandler('order.find', endpointId: 'order.find.handler')]
+            public function find(string $orderId): string
+            {
+                return $orderId;
+            }
+        };
+        $client = $this->pulseWebClient();
+        $orders = $this->tracedService('orders', $handler, DistributedServiceMap::initialize());
+        $orders->sendQueryWithRouting('order.find', '1', metadata: $this->inTrace(self::INVOICED));
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        $crawler = $this->traceView($client, '/flow?trace=' . self::INVOICED);
+
+        $find = $crawler->filter('[data-diagram-node][href*="order.find.handler"]');
+        self::assertCount(1, $find);
+        self::assertSame('tracePassed', $find->attr('data-trace-state'));
+        self::assertStringContainsString('queries shown, because the trace passed a query', $crawler->filter('[data-graph-state]')->text());
     }
 
     public function test_a_trace_highlights_the_first_endpoint_on_a_shared_method(): void

@@ -26,6 +26,7 @@ final readonly class FlowFocus
         public ?FlowNode $node,
         public ?string $class,
         private array $members,
+        public bool $onlyQueries,
         public array $upstream,
         public array $downstream,
     ) {
@@ -98,6 +99,7 @@ final readonly class FlowFocus
             node: $class === null ? $node : $owner,
             class: $class,
             members: $members,
+            onlyQueries: array_all($seeds, static fn (string $seed): bool => GraphLayers::isQuery($graph->node($seed))),
             upstream: array_reverse($upstream),
             downstream: $downstream,
         );

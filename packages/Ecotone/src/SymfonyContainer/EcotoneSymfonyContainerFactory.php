@@ -36,7 +36,7 @@ final class EcotoneSymfonyContainerFactory
         $runtimeServices = self::defaultRuntimeServices($serviceCacheConfiguration, $configurationVariableService) + $additionalRuntimeServices;
 
         if ($serviceCacheConfiguration->shouldUseCache()) {
-            $container = self::loadDumped($serviceCacheConfiguration, $externalContainer, $runtimeServices, isRebuiltOnBoot: true);
+            $container = self::loadDumped(serviceCacheConfiguration: $serviceCacheConfiguration, externalContainer: $externalContainer, runtimeServices: $runtimeServices, isRebuiltOnBoot: true);
             if ($container) {
                 return $container;
             }
@@ -66,7 +66,7 @@ final class EcotoneSymfonyContainerFactory
         return self::whileNoOtherProcessDumps(
             $serviceCacheConfiguration,
             static function () use ($buildFromConfiguration, $serviceCacheConfiguration, $externalContainer, $runtimeServices): EcotoneContainer {
-                $loadDumped = static fn (): ?EcotoneContainer => self::loadDumped($serviceCacheConfiguration, $externalContainer, $runtimeServices, isRebuiltOnBoot: true);
+                $loadDumped = static fn (): ?EcotoneContainer => self::loadDumped(serviceCacheConfiguration: $serviceCacheConfiguration, externalContainer: $externalContainer, runtimeServices: $runtimeServices, isRebuiltOnBoot: true);
                 $alreadyDumped = $loadDumped();
                 if ($alreadyDumped !== null) {
                     return $alreadyDumped;
@@ -105,11 +105,11 @@ final class EcotoneSymfonyContainerFactory
         if ($serviceCacheConfiguration->shouldUseCache()) {
             $symfonyBuilder->compile();
             (new DumpedContainerDirectory($serviceCacheConfiguration->getPath()))->dump($symfonyBuilder);
-            return self::loadCached($serviceCacheConfiguration, $externalContainer, $runtimeServices)
+            return self::loadCached(serviceCacheConfiguration: $serviceCacheConfiguration, externalContainer: $externalContainer, runtimeServices: $runtimeServices)
                 ?? throw ConfigurationException::create("Failed to load dumped Ecotone container from {$serviceCacheConfiguration->getPath()}");
         }
 
-        return self::wrapWithExternalFallback($symfonyBuilder, $externalContainer, $runtimeServices);
+        return self::wrapWithExternalFallback(symfonyContainer: $symfonyBuilder, externalContainer: $externalContainer, runtimeServices: $runtimeServices);
     }
 
     public static function loadCachedWithDefaults(
@@ -118,9 +118,9 @@ final class EcotoneSymfonyContainerFactory
         ?ContainerInterface $externalContainer = null,
     ): ?EcotoneContainer {
         return self::loadDumped(
-            $serviceCacheConfiguration,
-            $externalContainer,
-            self::defaultRuntimeServices($serviceCacheConfiguration, $configurationVariableService),
+            serviceCacheConfiguration: $serviceCacheConfiguration,
+            externalContainer: $externalContainer,
+            runtimeServices: self::defaultRuntimeServices($serviceCacheConfiguration, $configurationVariableService),
             isRebuiltOnBoot: true,
         );
     }
@@ -150,7 +150,7 @@ final class EcotoneSymfonyContainerFactory
         ?ContainerInterface $externalContainer = null,
         array $runtimeServices = [],
     ): ?EcotoneContainer {
-        return self::loadDumped($serviceCacheConfiguration, $externalContainer, $runtimeServices, isRebuiltOnBoot: false);
+        return self::loadDumped(serviceCacheConfiguration: $serviceCacheConfiguration, externalContainer: $externalContainer, runtimeServices: $runtimeServices, isRebuiltOnBoot: false);
     }
 
     /**
@@ -169,7 +169,13 @@ final class EcotoneSymfonyContainerFactory
 
         $runtimeServices = [ServiceCacheConfiguration::REFERENCE_NAME => $serviceCacheConfiguration] + $runtimeServices;
 
-        return self::wrapWithExternalFallback($container, $externalContainer, $runtimeServices, $serviceCacheConfiguration->getPath(), $isRebuiltOnBoot);
+        return self::wrapWithExternalFallback(
+            symfonyContainer: $container,
+            externalContainer: $externalContainer,
+            runtimeServices: $runtimeServices,
+            loadedFromCachePath: $serviceCacheConfiguration->getPath(),
+            isRebuiltOnBoot: $isRebuiltOnBoot,
+        );
     }
 
     /**
@@ -212,7 +218,12 @@ final class EcotoneSymfonyContainerFactory
         bool $isRebuiltOnBoot = false,
     ): EcotoneContainer {
         $externalContainer ??= InMemoryPSRContainer::createEmpty();
-        $container = new EcotoneContainer($symfonyContainer, $externalContainer, $loadedFromCachePath, $isRebuiltOnBoot);
+        $container = new EcotoneContainer(
+            container: $symfonyContainer,
+            externalContainer: $externalContainer,
+            loadedFromCachePath: $loadedFromCachePath,
+            isRebuiltOnBoot: $isRebuiltOnBoot,
+        );
         $container->set(SymfonyContainerImplementation::EXTERNAL_CONTAINER_ID, $externalContainer);
         $container->set(ContainerInterface::class, $container);
         foreach ($runtimeServices as $id => $service) {

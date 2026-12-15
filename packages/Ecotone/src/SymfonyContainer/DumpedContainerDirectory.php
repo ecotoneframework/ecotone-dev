@@ -23,6 +23,7 @@ final class DumpedContainerDirectory
     private const REPLACED_CONTAINER_MARKER = '.replaced';
     private const UNFINISHED_COPY_PREFIX = 'copied_';
     private const REPLACED_CONTAINER_KEPT_FOR_SECONDS = 86400;
+    private const REPLACED_CONTAINERS_KEPT = 10;
     private const LONGEST_SERVICE_FILE_NAME = 200;
 
     public function __construct(private readonly string $path)
@@ -118,19 +119,44 @@ final class DumpedContainerDirectory
 
     private function retireUnusedContainers(): void
     {
+        $this->markReplacedContainers();
+
+        $replacedContainers = [];
+        foreach ($this->containerFolders() as $containerFolder) {
+            $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
+            if (is_file($replacedMarker)) {
+                $replacedContainers[$containerFolder] = (int) @filemtime($replacedMarker);
+            }
+        }
+        arsort($replacedContainers);
+
+        $mostRecentlyReplaced = array_slice($replacedContainers, 0, self::REPLACED_CONTAINERS_KEPT);
+        foreach ($replacedContainers as $containerFolder => $replacedAt) {
+            if (! isset($mostRecentlyReplaced[$containerFolder]) || $replacedAt < time() - self::REPLACED_CONTAINER_KEPT_FOR_SECONDS) {
+                $this->removeContainer($containerFolder);
+            }
+        }
+    }
+
+    private function markReplacedContainers(): void
+    {
         $currentContainer = $this->currentContainer();
         foreach ($this->containerFolders() as $containerFolder) {
             $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
-            if ($containerFolder === $currentContainer) {
-                is_file($replacedMarker) && @unlink($replacedMarker);
-            } elseif (! is_file($replacedMarker)) {
-                @touch($replacedMarker);
-            } elseif (filemtime($replacedMarker) < time() - self::REPLACED_CONTAINER_KEPT_FOR_SECONDS) {
-                array_map(static fn (string $file): bool => @unlink($file), glob($containerFolder . DIRECTORY_SEPARATOR . '*') ?: []);
-                @rmdir($containerFolder);
+            $isMarked = is_file($replacedMarker);
+            if ($containerFolder === $currentContainer && $isMarked) {
                 @unlink($replacedMarker);
+            } elseif ($containerFolder !== $currentContainer && ! $isMarked) {
+                @touch($replacedMarker);
             }
         }
+    }
+
+    private function removeContainer(string $containerFolder): void
+    {
+        array_map(static fn (string $file): bool => @unlink($file), glob($containerFolder . DIRECTORY_SEPARATOR . '*') ?: []);
+        @rmdir($containerFolder);
+        @unlink($containerFolder . self::REPLACED_CONTAINER_MARKER);
     }
 
     private function currentContainer(): ?string

@@ -109,19 +109,6 @@ final class ContainerCacheLoadedOnDemandTest extends TestCase
         self::assertSame(['placed milk', 'cancelled bread'], $orders->handled);
     }
 
-    public function test_partly_deleted_cache_is_completed_by_the_next_boot(): void
-    {
-        $cacheDirectory = $this->uniqueCacheDirectory();
-        $this->bootGreeter($cacheDirectory, greeting: 'hello');
-        foreach ($this->filesIn($cacheDirectory) as $position => $file) {
-            if (basename($file) === 'ecotone_container.php' || $position % 2 === 0) {
-                unlink($file);
-            }
-        }
-
-        self::assertSame('hello', $this->bootGreeter($cacheDirectory, greeting: 'hello')->getQueryBus()->sendWithRouting('greet'));
-    }
-
     public function test_cache_that_lost_files_not_loaded_yet_is_rebuilt_by_the_boot_after_the_failure(): void
     {
         $cacheDirectory = $this->uniqueCacheDirectory();

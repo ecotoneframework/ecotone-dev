@@ -36,7 +36,13 @@ final class EcotoneContainer implements ContainerInterface
             try {
                 return $this->container->get($normalizedId);
             } catch (Error|ErrorException $failure) {
-                throw $this->attributeDeletedCacheFailure($this->attributeStaleCacheFailure($failure));
+                $deletedContainerFolder = $this->deletedContainerFolder($failure);
+                if ($deletedContainerFolder === null) {
+                    throw $this->attributeStaleCacheFailure($failure);
+                }
+                $this->rebuildOnNextBoot($deletedContainerFolder);
+
+                throw $this->deletedCacheFailure($failure);
             }
         }
 
@@ -69,7 +75,7 @@ final class EcotoneContainer implements ContainerInterface
         );
     }
 
-    private function attributeDeletedCacheFailure(Throwable $failure): Throwable
+    private function deletedContainerFolder(Throwable $failure): ?string
     {
         if (
             $this->loadedFromCachePath === null
@@ -77,13 +83,21 @@ final class EcotoneContainer implements ContainerInterface
             || $this->cachedContainerFolder() !== $missing['container']
             || is_file($missing['container'] . DIRECTORY_SEPARATOR . $missing['file'])
         ) {
-            return $failure;
+            return null;
         }
 
-        if ($this->isRebuiltOnBoot) {
-            (new DumpedContainerDirectory($this->loadedFromCachePath))->rebuildContainerOnNextBoot(basename($missing['container']));
-        }
+        return basename($missing['container']);
+    }
 
+    private function rebuildOnNextBoot(string $deletedContainerFolder): void
+    {
+        if ($this->isRebuiltOnBoot && $this->loadedFromCachePath !== null) {
+            (new DumpedContainerDirectory($this->loadedFromCachePath))->rebuildContainerOnNextBoot($deletedContainerFolder);
+        }
+    }
+
+    private function deletedCacheFailure(Throwable $failure): ConfigurationException
+    {
         return ConfigurationException::createFromPreviousException(
             "Ecotone's cached container at \"{$this->loadedFromCachePath}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, run bin/console cache:clear before restarting it.",
             $failure,

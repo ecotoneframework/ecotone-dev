@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace Test\Ecotone\Tempest\Application;
 
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\DestinationResolutionException;
 use Ecotone\Tempest\EcotoneConfig;
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use Test\Ecotone\Tempest\EcotoneIntegrationTestCase;
 use Test\Ecotone\Tempest\TempestTestModulePackages;
 
@@ -53,6 +58,28 @@ final class CacheClearedUnderRunningApplicationTest extends EcotoneIntegrationTe
         self::assertSame('pong', $running->getCommandBus()->sendWithRouting('hardening.cache.ping'));
         $this->expectException(DestinationResolutionException::class);
         $reconfigured->getCommandBus()->sendWithRouting('hardening.cache.ping');
+    }
+
+    public function test_cache_that_lost_files_not_loaded_yet_is_rebuilt_by_the_boot_after_the_failure(): void
+    {
+        $this->bootedWithHandlers('CachePing');
+        $running = $this->bootedWithHandlers('CachePing');
+        $cachedFiles = array_map(
+            static fn (SplFileInfo $file): string => $file->getPathname(),
+            array_values(iterator_to_array(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(sys_get_temp_dir() . '/ecotone_tempest', FilesystemIterator::SKIP_DOTS)))),
+        );
+        array_map(unlink(...), array_diff($cachedFiles, get_included_files()));
+
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $running->getCommandBus()->sendWithRouting('hardening.cache.ping');
+            self::fail();
+        } catch (ConfigurationException) {
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame('pong', $this->bootedWithHandlers('CachePing')->getCommandBus()->sendWithRouting('hardening.cache.ping'));
     }
 
     private function bootedWithHandlers(string $handlers): ConfiguredMessagingSystem

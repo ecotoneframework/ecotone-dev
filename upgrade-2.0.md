@@ -5228,7 +5228,8 @@ rename test-support methods without aliases; the renamed methods are listed in e
 - **A replaced container stays on disk for a day, for the processes still running on it.** *Before:* the next build after
   the replacement removed it, which was harmless because a running process held all of it in memory.
   *Now:* a process loads services from its container's folder while it runs, so a folder that was replaced or cleared is
-  removed by the first build or clear more than a day later. Clear with `php artisan optimize:clear`,
+  removed by the first build or clear more than a day later, or sooner once ten others were replaced after it, so a
+  directory never holds more than ten of them. Clear with `php artisan optimize:clear`,
   `ecotone:cache:clear` in Tempest, or `bin/console cache:clear` in Symfony: running consumers keep working, on the
   configuration they booted with. Two limits apply. In Symfony a consumer survives one `cache:clear` only, because
   Symfony removes its own previous container on the next one, and a service requested while the command swaps the build

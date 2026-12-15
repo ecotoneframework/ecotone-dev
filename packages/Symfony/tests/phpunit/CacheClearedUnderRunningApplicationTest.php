@@ -70,6 +70,7 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
     public function test_cleared_cache_serves_the_changed_configuration_while_the_running_application_keeps_its_own(array $cacheClear): void
     {
         $running = $this->bootedOnWarmCache('hello');
+        $running->getContainer()->get(CommandBus::class)->sendWithRouting('greeter.wakeUp');
 
         $this->runConsole('welcome', $cacheClear);
         $redeployed = $this->bootedOnWarmCache('welcome');

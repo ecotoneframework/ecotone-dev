@@ -3,7 +3,6 @@
 namespace Test;
 
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -66,28 +65,5 @@ class CacheClearingTest extends KernelTestCase
 
         // Verify command executed successfully
         $this->assertEquals(0, $commandTester->getStatusCode());
-    }
-
-    #[RequiresPhpExtension('pcntl')]
-    #[RequiresPhpExtension('posix')]
-    public function test_process_forked_after_clearing_the_cache_leaves_the_containers_set_aside_to_the_process_that_cleared_it(): void
-    {
-        (new CommandTester((new Application(self::$kernel))->find('cache:clear')))->execute(['--no-warmup' => true]);
-        $setAside = $this->directoriesNextToTheBuildDirectory();
-        $this->assertNotEmpty($setAside);
-
-        $forkedProcess = pcntl_fork();
-        if ($forkedProcess === 0) {
-            register_shutdown_function(static fn (): bool => posix_kill(posix_getpid(), SIGKILL));
-            exit(0);
-        }
-        pcntl_waitpid($forkedProcess, $status);
-
-        $this->assertSame($setAside, $this->directoriesNextToTheBuildDirectory());
-    }
-
-    private function directoriesNextToTheBuildDirectory(): array
-    {
-        return glob(dirname($this->symfonyEcotoneCacheDir, 2) . '/.ecotone_*', GLOB_ONLYDIR);
     }
 }

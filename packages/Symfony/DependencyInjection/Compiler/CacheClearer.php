@@ -26,7 +26,9 @@ class CacheClearer implements CacheClearerInterface
      */
     public function clear(string $cacheDir): void
     {
-        (new DumpedContainerDirectory($this->serviceCacheConfiguration->getPath()))->clearKeepingContainerLoadable();
+        $ecotoneDirectory = $this->serviceCacheConfiguration->getPath();
+        (new DumpedContainerDirectory($ecotoneDirectory))->clearKeepingContainerLoadable();
+        RunningContainersKeeper::putBackWhenProcessEnds($ecotoneDirectory);
         (new DumpedContainerDirectory(ServiceCacheConfiguration::defaultCachePath() . DIRECTORY_SEPARATOR . 'ecotone'))->clear();
     }
 }

@@ -127,7 +127,7 @@ final class MissingReferenceRuntimeFailureTest extends TestCase
     private function clearEcotoneCache(): void
     {
         EcotoneCacheClear::clearEcotoneCacheDirectories(
-            __DIR__ . '/storage/framework/cache/data',
+            __DIR__ . '/storage/framework/cache',
         );
     }
 }

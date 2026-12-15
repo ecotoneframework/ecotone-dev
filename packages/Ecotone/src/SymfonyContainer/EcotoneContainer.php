@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Ecotone\SymfonyContainer;
 
+use const DIRECTORY_SEPARATOR;
+
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
 use Error;
 use ErrorException;
 use Psr\Container\ContainerInterface;
+use ReflectionClass;
 use Symfony\Component\DependencyInjection\ContainerInterface as SymfonyContainerInterface;
 use Throwable;
 
@@ -22,6 +25,7 @@ final class EcotoneContainer implements ContainerInterface
         private SymfonyContainerInterface $container,
         private ContainerInterface $externalContainer,
         private ?string $loadedFromCachePath = null,
+        private bool $isRebuiltOnBoot = false,
     ) {
     }
 
@@ -69,16 +73,26 @@ final class EcotoneContainer implements ContainerInterface
     {
         if (
             $this->loadedFromCachePath === null
-            || ! str_contains($failure->getMessage(), $this->loadedFromCachePath)
-            || preg_match('/^(?:Failed opening required|require\(.*Failed to open stream)/i', $failure->getMessage()) !== 1
+            || preg_match('/^(?:Failed opening required \'|require\()(?<container>.+[\\\\\/]Container\w+)[\\\\\/](?<file>\w+\.php)/', $failure->getMessage(), $missing) !== 1
+            || $this->cachedContainerFolder() !== $missing['container']
+            || is_file($missing['container'] . DIRECTORY_SEPARATOR . $missing['file'])
         ) {
             return $failure;
         }
 
+        if ($this->isRebuiltOnBoot) {
+            (new DumpedContainerDirectory($this->loadedFromCachePath))->rebuildContainerOnNextBoot(basename($missing['container']));
+        }
+
         return ConfigurationException::createFromPreviousException(
-            "Ecotone's cached container at \"{$this->loadedFromCachePath}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots, except in Symfony, where bin/console cache:warmup has to be run first.",
+            "Ecotone's cached container at \"{$this->loadedFromCachePath}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, run bin/console cache:clear before restarting it.",
             $failure,
         );
+    }
+
+    private function cachedContainerFolder(): string
+    {
+        return dirname((string) (new ReflectionClass($this->container))->getFileName());
     }
 
     public function has(string $id): bool

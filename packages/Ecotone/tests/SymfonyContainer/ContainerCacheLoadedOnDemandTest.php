@@ -14,6 +14,7 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\DestinationResolutionException;
+use ErrorException;
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -70,24 +71,11 @@ final class ContainerCacheLoadedOnDemandTest extends TestCase
     public function test_handler_class_removed_from_the_configuration_is_no_longer_known(): void
     {
         $cacheDirectory = $this->uniqueCacheDirectory();
-        $first = new class () {
-            #[QueryHandler('first')]
-            public function handle(): string
-            {
-                return 'first';
-            }
-        };
-        self::assertSame('hello', $this->bootGreeter($cacheDirectory, greeting: 'hello')->getQueryBus()->sendWithRouting('greet'));
+        $withGreeter = $this->bootGreeter($cacheDirectory, greeting: 'hello');
+        $this->bootOrders(cacheDirectory: $cacheDirectory, orders: new CountedOrders(), handledMessageLimit: 1);
+        $withoutGreeter = $this->bootOrders(cacheDirectory: $cacheDirectory, orders: new CountedOrders(), handledMessageLimit: 1);
 
-        $withoutGreeter = EcotoneLite::bootstrap(
-            classesToResolve: [$first::class],
-            containerOrAvailableServices: [$first],
-            enabledModules: [],
-            useCachedVersion: true,
-            cacheDirectoryPath: $cacheDirectory,
-        );
-
-        self::assertSame('first', $withoutGreeter->getQueryBus()->sendWithRouting('first'));
+        self::assertSame('hello', $withGreeter->getQueryBus()->sendWithRouting('greet'));
         $this->expectException(DestinationResolutionException::class);
         $withoutGreeter->getQueryBus()->sendWithRouting('greet');
     }
@@ -134,19 +122,81 @@ final class ContainerCacheLoadedOnDemandTest extends TestCase
         self::assertSame('hello', $this->bootGreeter($cacheDirectory, greeting: 'hello')->getQueryBus()->sendWithRouting('greet'));
     }
 
+    public function test_cache_that_lost_files_not_loaded_yet_is_rebuilt_by_the_boot_after_the_failure(): void
+    {
+        $cacheDirectory = $this->uniqueCacheDirectory();
+        $running = $this->bootGreeter($cacheDirectory, greeting: 'hello');
+        array_map(unlink(...), array_diff($this->filesIn($cacheDirectory), get_included_files()));
+
+        try {
+            $this->withoutWarnings(fn (): mixed => $running->getQueryBus()->sendWithRouting('greet'));
+            self::fail();
+        } catch (ConfigurationException) {
+        }
+
+        self::assertSame('hello', $this->bootGreeter($cacheDirectory, greeting: 'hello')->getQueryBus()->sendWithRouting('greet'));
+    }
+
     public function test_cache_deleted_under_a_running_application_is_reported_with_the_way_out(): void
     {
         $cacheDirectory = $this->uniqueCacheDirectory();
-        $running = $this->bootOrders($cacheDirectory, new CountedOrders(), handledMessageLimit: 1);
-        array_map('unlink', $this->filesIn($cacheDirectory));
+        $running = $this->bootGreeter($cacheDirectory, greeting: 'hello');
         [$containerDirectory] = glob($cacheDirectory . '/ecotone/*');
+        array_map(unlink(...), $this->filesIn($cacheDirectory));
 
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage("Ecotone's cached container at \"{$containerDirectory}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots, except in Symfony, where bin/console cache:warmup has to be run first.");
+        $this->expectExceptionMessage($this->deletedCacheMessage($containerDirectory));
 
-        set_error_handler(static fn (): bool => true, E_WARNING);
+        $this->withoutWarnings(fn (): mixed => $running->getQueryBus()->sendWithRouting('greet'));
+    }
+
+    public function test_deleted_cache_is_reported_with_the_way_out_when_the_application_turns_warnings_into_exceptions(): void
+    {
+        $cacheDirectory = $this->uniqueCacheDirectory();
+        $running = $this->bootGreeter($cacheDirectory, greeting: 'hello');
+        [$containerDirectory] = glob($cacheDirectory . '/ecotone/*');
+        array_map(unlink(...), $this->filesIn($cacheDirectory));
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($this->deletedCacheMessage($containerDirectory));
+
+        $this->withErrorHandler(
+            static fn (int $severity, string $message, string $file, int $line): bool => throw new ErrorException($message, 0, $severity, $file, $line),
+            fn (): mixed => $running->getQueryBus()->sendWithRouting('greet'),
+        );
+    }
+
+    public function test_deleted_cache_is_reported_with_the_way_out_when_its_directory_is_reached_through_a_symlink(): void
+    {
+        $cacheDirectory = $this->uniqueCacheDirectory();
+        mkdir($cacheDirectory, 0777, true);
+        $symlink = $this->uniqueCacheDirectory();
+        symlink($cacheDirectory, $symlink);
+        $running = $this->bootGreeter($symlink, greeting: 'hello');
+        [$containerDirectory] = glob($symlink . '/ecotone/*');
+        array_map(unlink(...), $this->filesIn($cacheDirectory));
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($this->deletedCacheMessage($containerDirectory));
+
+        $this->withoutWarnings(fn (): mixed => $running->getQueryBus()->sendWithRouting('greet'));
+    }
+
+    private function deletedCacheMessage(string $containerDirectory): string
+    {
+        return "Ecotone's cached container at \"{$containerDirectory}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, run bin/console cache:clear before restarting it.";
+    }
+
+    private function withoutWarnings(callable $action): mixed
+    {
+        return $this->withErrorHandler(static fn (): bool => true, $action);
+    }
+
+    private function withErrorHandler(callable $errorHandler, callable $action): mixed
+    {
+        set_error_handler($errorHandler, E_WARNING);
         try {
-            $running->run('orders');
+            return $action();
         } finally {
             restore_error_handler();
         }
@@ -155,7 +205,7 @@ final class ContainerCacheLoadedOnDemandTest extends TestCase
     private function ordersHandledInOneRun(string $cacheDirectory, int $handledMessageLimit): int
     {
         $orders = new CountedOrders();
-        $messagingSystem = $this->bootOrders($cacheDirectory, $orders, $handledMessageLimit);
+        $messagingSystem = $this->bootOrders(cacheDirectory: $cacheDirectory, orders: $orders, handledMessageLimit: $handledMessageLimit);
         foreach (['milk', 'bread', 'eggs'] as $order) {
             $messagingSystem->getCommandBus()->sendWithRouting('order.count', $order);
         }

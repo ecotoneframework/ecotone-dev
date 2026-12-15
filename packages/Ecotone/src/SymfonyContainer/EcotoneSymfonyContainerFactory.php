@@ -36,7 +36,7 @@ final class EcotoneSymfonyContainerFactory
         $runtimeServices = self::defaultRuntimeServices($serviceCacheConfiguration, $configurationVariableService) + $additionalRuntimeServices;
 
         if ($serviceCacheConfiguration->shouldUseCache()) {
-            $container = self::loadCached($serviceCacheConfiguration, $externalContainer, $runtimeServices);
+            $container = self::loadDumped($serviceCacheConfiguration, $externalContainer, $runtimeServices, isRebuiltOnBoot: true);
             if ($container) {
                 return $container;
             }
@@ -65,7 +65,16 @@ final class EcotoneSymfonyContainerFactory
 
         return self::whileNoOtherProcessDumps(
             $serviceCacheConfiguration,
-            static fn (): EcotoneContainer => self::loadCached($serviceCacheConfiguration, $externalContainer, $runtimeServices) ?? $buildFromConfiguration(),
+            static function () use ($buildFromConfiguration, $serviceCacheConfiguration, $externalContainer, $runtimeServices): EcotoneContainer {
+                $loadDumped = static fn (): ?EcotoneContainer => self::loadDumped($serviceCacheConfiguration, $externalContainer, $runtimeServices, isRebuiltOnBoot: true);
+                $alreadyDumped = $loadDumped();
+                if ($alreadyDumped !== null) {
+                    return $alreadyDumped;
+                }
+                $built = $buildFromConfiguration();
+
+                return $loadDumped() ?? $built;
+            },
         );
     }
 
@@ -108,10 +117,11 @@ final class EcotoneSymfonyContainerFactory
         ConfigurationVariableService $configurationVariableService,
         ?ContainerInterface $externalContainer = null,
     ): ?EcotoneContainer {
-        return self::loadCached(
+        return self::loadDumped(
             $serviceCacheConfiguration,
             $externalContainer,
             self::defaultRuntimeServices($serviceCacheConfiguration, $configurationVariableService),
+            isRebuiltOnBoot: true,
         );
     }
 
@@ -140,6 +150,18 @@ final class EcotoneSymfonyContainerFactory
         ?ContainerInterface $externalContainer = null,
         array $runtimeServices = [],
     ): ?EcotoneContainer {
+        return self::loadDumped($serviceCacheConfiguration, $externalContainer, $runtimeServices, isRebuiltOnBoot: false);
+    }
+
+    /**
+     * @param array<string, object> $runtimeServices
+     */
+    private static function loadDumped(
+        ServiceCacheConfiguration $serviceCacheConfiguration,
+        ?ContainerInterface $externalContainer,
+        array $runtimeServices,
+        bool $isRebuiltOnBoot,
+    ): ?EcotoneContainer {
         $container = (new DumpedContainerDirectory($serviceCacheConfiguration->getPath()))->load();
         if ($container === null) {
             return null;
@@ -147,7 +169,7 @@ final class EcotoneSymfonyContainerFactory
 
         $runtimeServices = [ServiceCacheConfiguration::REFERENCE_NAME => $serviceCacheConfiguration] + $runtimeServices;
 
-        return self::wrapWithExternalFallback($container, $externalContainer, $runtimeServices, $serviceCacheConfiguration->getPath());
+        return self::wrapWithExternalFallback($container, $externalContainer, $runtimeServices, $serviceCacheConfiguration->getPath(), $isRebuiltOnBoot);
     }
 
     /**
@@ -187,9 +209,10 @@ final class EcotoneSymfonyContainerFactory
         ?ContainerInterface $externalContainer,
         array $runtimeServices = [],
         ?string $loadedFromCachePath = null,
+        bool $isRebuiltOnBoot = false,
     ): EcotoneContainer {
         $externalContainer ??= InMemoryPSRContainer::createEmpty();
-        $container = new EcotoneContainer($symfonyContainer, $externalContainer, $loadedFromCachePath);
+        $container = new EcotoneContainer($symfonyContainer, $externalContainer, $loadedFromCachePath, $isRebuiltOnBoot);
         $container->set(SymfonyContainerImplementation::EXTERNAL_CONTAINER_ID, $externalContainer);
         $container->set(ContainerInterface::class, $container);
         foreach ($runtimeServices as $id => $service) {

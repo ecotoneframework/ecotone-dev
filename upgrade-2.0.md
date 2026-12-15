@@ -2266,7 +2266,7 @@ new id, or use `::class`.
 **Clear Ecotone's cache when deploying the upgrade.** A container compiled before it holds the old ids, and the
 gateway proxies generated with it take the old `ConfiguredMessagingSystem` in their constructor. Delete Ecotone's cache
 directory before the first request: `ecotone/` under the kernel's build directory in Symfony (`var/cache/<env>/ecotone`
-by default), `storage/framework/cache/data/ecotone` in Laravel, and the `ServiceConfiguration::withCacheDirectoryPath()`
+by default), `storage/framework/cache/ecotone` in Laravel, and the `ServiceConfiguration::withCacheDirectoryPath()`
 directory in Ecotone Lite.
 
 **What is still internal**, and why each one is not a reason to keep the old imports:
@@ -5219,13 +5219,29 @@ rename test-support methods without aliases; the renamed methods are listed in e
   so every process compiled all of it, even a consumer resolving a few services. Without opcache, which PHP leaves off
   for the command line, that cost every consumer of a large application up to 200 MB.
   *Now:* it is a `Container<hash>` folder with one file per service next to `ecotone_container.php`. With 1,000 handler
-  classes a consumer's peak memory went from 176 MB to 60 MB, and loading the container from about 150 ms to 4 ms.
-  A container replaced by a new one stays on disk until the dump after that, and clearing the cache leaves the
-  container in place for the processes still running on it, so neither breaks a running consumer. Deleting the cache
-  directory by hand does: the process then fails with a message asking to restart it.
-  **How to adapt:** clear Ecotone's cache on deploy as before. Copy the cache directory with its sub-folders if your
-  image build lists files by name, and clear the cache with the framework's command instead of deleting the directory
-  while consumers run.
+  classes a consumer handling one message went from 126 MB to 55 MB of memory, and its boot from about 150 ms to 40 ms.
+  The folder takes more disk space: 26 MB in about 6,100 files instead of 10 MB in 4. With `opcache.preload`, Symfony
+  preloads only the main container class of it; service files are compiled on first use. Each service file a process
+  uses takes one opcache entry.
+  **How to adapt:** nothing in code. If your image build lists cache files by name, copy the cache directory with its
+  sub-folders. If a large application is close to `opcache.max_accelerated_files` (10,000 by default), raise it.
+- **A replaced container stays on disk for a day, for the processes still running on it.** *Before:* the next build after
+  the replacement removed it, which was harmless because a running process held all of it in memory.
+  *Now:* a process loads services from its container's folder while it runs, so a folder that was replaced or cleared is
+  removed by the first build or clear more than a day later. Clear with `php artisan optimize:clear`,
+  `ecotone:cache:clear` in Tempest, or `bin/console cache:clear` in Symfony: running consumers keep working, on the
+  configuration they booted with. Two limits apply. In Symfony a consumer survives one `cache:clear` only, because
+  Symfony removes its own previous container on the next one, and a service requested while the command swaps the build
+  directory can still fail. And a process that loses its folder, after a day or because the directory was deleted by
+  hand, fails with a message asking to restart it.
+  **How to adapt:** restart consumers on every deploy, as before. Ecotone Lite has no clear command: when you delete its
+  cache directory, stop the consumers first or restart them afterwards.
+- **Laravel keeps the cached container in `storage/framework/cache/ecotone`.** *Before:*
+  `storage/framework/cache/data/ecotone`, inside the directory of Laravel's file cache store, so `cache:clear` and every
+  `Cache::flush()` of the application deleted it. *Now:* it is next to that directory and flushing the cache store leaves
+  it alone; `cache:clear` and `optimize:clear` still clear it.
+  **How to adapt:** update a deploy script, image build or volume that names the old path. The old directory is no longer
+  read and can be deleted.
 
 ## 16. Work planned after 2.0
 

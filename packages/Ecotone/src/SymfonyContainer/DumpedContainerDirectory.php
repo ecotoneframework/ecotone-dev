@@ -21,6 +21,8 @@ final class DumpedContainerDirectory
     private const CONTAINER_CLASS = 'EcotoneCachedContainer';
     private const CONTAINER_FOLDER_PREFIX = 'Container';
     private const REPLACED_CONTAINER_MARKER = '.replaced';
+    private const UNFINISHED_COPY_PREFIX = 'copied_';
+    private const REPLACED_CONTAINER_KEPT_FOR_SECONDS = 86400;
     private const LONGEST_SERVICE_FILE_NAME = 200;
 
     public function __construct(private readonly string $path)
@@ -29,7 +31,7 @@ final class DumpedContainerDirectory
 
     public function load(): ?Container
     {
-        $loaderFile = $this->path . DIRECTORY_SEPARATOR . self::LOADER_FILE;
+        $loaderFile = $this->loaderFile();
         if (! is_file($loaderFile)) {
             return null;
         }
@@ -50,11 +52,9 @@ final class DumpedContainerDirectory
                 AtomicFile::write($filePath, $code);
             }
         }
-        AtomicFile::write($this->path . DIRECTORY_SEPARATOR . self::LOADER_FILE, self::loaderOf($containerFolder));
+        AtomicFile::write($this->loaderFile(), self::loaderOf($containerFolder));
 
-        $currentContainer = $this->path . DIRECTORY_SEPARATOR . $containerFolder;
-        @unlink($currentContainer . self::REPLACED_CONTAINER_MARKER);
-        $this->removeContainersReplacedBeforeAndMarkTheOnesReplacedNow($currentContainer);
+        $this->retireUnusedContainers();
     }
 
     /**
@@ -62,59 +62,89 @@ final class DumpedContainerDirectory
      */
     public function containerClassFiles(): array
     {
-        $containerClassFiles = [];
-        foreach ($this->containerFolders() as $containerFolder) {
-            if (! is_file($containerFolder . self::REPLACED_CONTAINER_MARKER)) {
-                $containerClassFiles[] = $containerFolder . DIRECTORY_SEPARATOR . self::CONTAINER_CLASS . '.php';
-            }
-        }
+        $currentContainer = $this->currentContainer();
 
-        return $containerClassFiles;
+        return $currentContainer === null ? [] : [$currentContainer . DIRECTORY_SEPARATOR . self::CONTAINER_CLASS . '.php'];
     }
 
     public function clear(): void
     {
-        $this->removeAllExcept($this->containerFiles());
+        is_file($this->loaderFile()) && @unlink($this->loaderFile());
+        $this->clearKeepingContainerLoadable();
     }
 
     public function clearKeepingContainerLoadable(): void
     {
-        $this->removeAllExcept([...$this->containerFiles(), $this->path . DIRECTORY_SEPARATOR . self::LOADER_FILE]);
-    }
-
-    /**
-     * @param string[] $keptPaths
-     */
-    private function removeAllExcept(array $keptPaths): void
-    {
-        foreach (array_diff($this->storedPaths(), $keptPaths) as $storedPath) {
+        $this->retireUnusedContainers();
+        foreach (array_diff($this->storedPaths(), [...$this->containerFiles(), $this->loaderFile()]) as $storedPath) {
             if (is_dir($storedPath) && ! is_link($storedPath)) {
-                (new self($storedPath))->clearContainersOfOneConfiguration();
+                (new self($storedPath))->clear();
+                @rmdir($storedPath);
             } else {
                 @unlink($storedPath);
             }
         }
     }
 
-    private function clearContainersOfOneConfiguration(): void
+    public function rebuildContainerOnNextBoot(string $incompleteContainerFolder): void
     {
-        $this->removeContainersReplacedBeforeAndMarkTheOnesReplacedNow(currentContainer: null);
-        $this->clear();
-        @rmdir($this->path);
+        $currentContainer = $this->currentContainer();
+        if ($currentContainer !== null && basename($currentContainer) === $incompleteContainerFolder) {
+            @unlink($this->loaderFile());
+        }
     }
 
-    private function removeContainersReplacedBeforeAndMarkTheOnesReplacedNow(?string $currentContainer): void
+    public function copyContainersTo(string $path): void
     {
-        foreach (array_diff($this->containerFolders(), [$currentContainer]) as $containerFolder) {
-            $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
-            if (! is_file($replacedMarker)) {
-                @touch($replacedMarker);
+        foreach ($this->containerFolders() as $containerFolder) {
+            $copiedContainer = $path . DIRECTORY_SEPARATOR . basename($containerFolder);
+            if (is_dir($copiedContainer)) {
                 continue;
             }
-            array_map(unlink(...), glob($containerFolder . DIRECTORY_SEPARATOR . '*') ?: []);
-            @rmdir($containerFolder);
-            @unlink($replacedMarker);
+            $unfinishedCopy = $path . DIRECTORY_SEPARATOR . self::UNFINISHED_COPY_PREFIX . basename($containerFolder);
+            @mkdir($unfinishedCopy, 0775, true);
+            foreach (glob($containerFolder . DIRECTORY_SEPARATOR . '*.php') ?: [] as $serviceFile) {
+                $copiedFile = $unfinishedCopy . DIRECTORY_SEPARATOR . basename($serviceFile);
+                @link($serviceFile, $copiedFile) || @copy($serviceFile, $copiedFile);
+            }
+            @rename($unfinishedCopy, $copiedContainer);
+            $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
+            if (is_file($replacedMarker)) {
+                @touch($copiedContainer . self::REPLACED_CONTAINER_MARKER, (int) filemtime($replacedMarker));
+            }
         }
+        (new self($path))->retireUnusedContainers();
+    }
+
+    private function retireUnusedContainers(): void
+    {
+        $currentContainer = $this->currentContainer();
+        foreach ($this->containerFolders() as $containerFolder) {
+            $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
+            if ($containerFolder === $currentContainer) {
+                is_file($replacedMarker) && @unlink($replacedMarker);
+            } elseif (! is_file($replacedMarker)) {
+                @touch($replacedMarker);
+            } elseif (filemtime($replacedMarker) < time() - self::REPLACED_CONTAINER_KEPT_FOR_SECONDS) {
+                array_map(static fn (string $file): bool => @unlink($file), glob($containerFolder . DIRECTORY_SEPARATOR . '*') ?: []);
+                @rmdir($containerFolder);
+                @unlink($replacedMarker);
+            }
+        }
+    }
+
+    private function currentContainer(): ?string
+    {
+        $loader = is_file($this->loaderFile()) ? (string) @file_get_contents($this->loaderFile()) : '';
+
+        return preg_match('/\b' . self::CONTAINER_FOLDER_PREFIX . '\w+(?=\/' . self::CONTAINER_CLASS . ')/', $loader, $match) === 1
+            ? $this->path . DIRECTORY_SEPARATOR . $match[0]
+            : null;
+    }
+
+    private function loaderFile(): string
+    {
+        return $this->path . DIRECTORY_SEPARATOR . self::LOADER_FILE;
     }
 
     /**

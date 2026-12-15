@@ -170,7 +170,7 @@ class EcotoneProvider extends ServiceProvider
 
     public static function getCacheDirectoryPath(): string
     {
-        return App::storagePath() . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'data';
+        return App::storagePath() . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'cache';
     }
 
     public function prepareFromCache(mixed $useProductionCache, string $rootCatalog, BootstrapConfiguration $applicationConfiguration, mixed $enableTesting, string $cacheDirectory): array

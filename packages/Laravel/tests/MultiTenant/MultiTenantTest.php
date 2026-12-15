@@ -52,8 +52,8 @@ final class MultiTenantTest extends TestCase
 
     public function test_optimize_clear_triggers_ecotone_cache_clear_via_event(): void
     {
-        $laravelCacheDirectory = storage_path('framework/cache/data/ecotone');
-        $liteCacheDirectory = storage_path('framework/cache/data/ecotone');
+        $laravelCacheDirectory = storage_path('framework/cache/ecotone');
+        $liteCacheDirectory = storage_path('framework/cache/ecotone');
 
         // Create cache directories and test files
         if (! File::exists($laravelCacheDirectory)) {

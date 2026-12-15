@@ -15,7 +15,6 @@ use Ecotone\Messaging\InMemoryConfigurationVariableService;
 use Ecotone\SymfonyContainer\EcotoneSymfonyContainerFactory;
 use Ecotone\Test\StubLogger;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * licence Apache-2.0
@@ -43,7 +42,8 @@ class EcotoneSymfonyContainerFactoryCacheTest extends TestCase
         $builder->replace('aService', new Definition(ACachedService::class, ['first']));
         EcotoneSymfonyContainerFactory::build($builder, $cacheConfiguration);
 
-        (new Filesystem())->remove($cacheConfiguration->getPath());
+        $cachePath = $cacheConfiguration->getPath();
+        array_map(unlink(...), array_filter([...glob($cachePath . '/*'), ...glob($cachePath . '/*/*')], is_file(...)));
 
         self::assertNull(EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration));
 

@@ -24,6 +24,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresMethod;
 use Swoole\Coroutine;
@@ -183,6 +184,7 @@ final class CoroutineConsumerFeaturesTest extends DbalMessagingTestCase
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             initialTime: $initialTime,
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 }

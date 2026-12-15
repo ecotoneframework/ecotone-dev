@@ -18,6 +18,7 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\CoroutineTesting;
+use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\TestCase;
 use Swoole\Coroutine;
@@ -94,6 +95,7 @@ final class CoroutineManagerRegistryTest extends TestCase
                 SimpleMessageChannelBuilder::createQueueChannel('enrolments'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 }

@@ -46,6 +46,7 @@ You don't need Enterprise on day one. These are the growth signals that tell you
 **"We need high-throughput event streaming"**
 - Native Kafka integration with Ecotone's attribute-driven model -- no separate boilerplate
 - RabbitMQ Streaming Channels give Kafka-like semantics on existing RabbitMQ infrastructure
+- Consumers on coroutines handle many slow messages at once in one process instead of one process per message
 
 **"Our production system needs to be resilient"**
 - Command Bus Instant Retries recover from transient failures (deadlocks, network blips) with a single attribute
@@ -86,6 +87,7 @@ You don't need Enterprise on day one. These are the growth signals that tell you
 
 | Feature | What It Does |
 |---------|-------------|
+| **Consumers on Coroutines** | `ecotone:run <channel> --coroutines=N` or `PollingMetadata::withCoroutines()`: one Swoole or OpenSwoole process handles N messages at once. HTTP requests on coroutines are free |
 | **Command Bus Instant Retries** | `#[InstantRetry]` attribute to recover from transient failures without manual retry loops |
 | **Command Bus Error Channel** | `#[ErrorChannel]` attribute to route failed commands to dedicated error handling |
 | **Gateway-Level Deduplication** | Prevent duplicate command processing at the bus level |

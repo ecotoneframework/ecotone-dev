@@ -3281,7 +3281,13 @@ once. A process handling one message at a time uses one connection, as before.
 
 A consumer handles several messages at once with `ecotone:run <channel> --coroutines=8`, or with
 `PollingMetadata::create('<channel>')->withCoroutines(8)` registered for it (the command option replaces the
-configured number). It needs the `openswoole` or `swoole` extension and refuses to start without one; the runtime
+configured number). More than one coroutine is part of Ecotone Enterprise: without a licence key
+`PollingMetadata::withCoroutines(8)` is refused with a `LicensingException` when the application boots, and
+`--coroutines=8` or `ExecutionPollingMetadata::withCoroutines(8)` when the consumer starts. Up to 2.0.0-beta.15 it
+needed no licence: provide a licence key (https://ecotone.tech/pricing), or leave the option out and start more
+processes of the consumer. Handling HTTP requests on Swoole or OpenSwoole coroutines, with a connection and a state
+for each request, needs no licence.
+A consumer on coroutines needs the `openswoole` or `swoole` extension and refuses to start without one; the runtime
 hooks are enabled for the consumer when the application has not set any (OpenSwoole switches them off again when
 the consumer ends, Swoole leaves them on, as each does after its own `run()`). The limits (`--handledMessageLimit`,
 `--executionTimeLimit`, `--memoryLimit`) are those of every coroutine, so `--handledMessageLimit=100 --coroutines=8`
@@ -5248,7 +5254,7 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 9. Drop the persistence-strategy calls, and decide per aggregate whether it moves to `ecotone_event_stream` or stays on its 1.x table via `#[Stream(legacyStreamName: ...)]`; replace `#[FromStream(Aggregate::class)]` with `#[FromAggregateStream(Aggregate::class)]` (§4).
 10. Rename `#[ServiceActivator]` to `#[InternalHandler]`, checking positional arguments (§7a). Add an explicit `endpointId` to every `#[Asynchronous]` `#[InternalHandler]` (§14).
 11. Review changed defaults (§9) and set explicit values where the old behaviour is required.
-12. Provide an Enterprise licence key if you use multi-tenancy (§2), `EventStreamEmitter::emit()` into a projection's own `#[Stream]` (§3), `changingHeaders: true` on internal handlers, `#[ChannelInterceptor]` or `#[Fetch]` (§14).
+12. Provide an Enterprise licence key if you use multi-tenancy (§2), `EventStreamEmitter::emit()` into a projection's own `#[Stream]` (§3), `changingHeaders: true` on internal handlers, `#[ChannelInterceptor]`, `#[Fetch]` or consumers on more than one coroutine (`ecotone:run --coroutines`) (§14).
 13. Adopting DCB decision models: create the `event_tags` tables and, only for a 1.x table a model writes into,
     relax its aggregate `NOT NULL` constraints — while still on 1.x; deploy 2.0 to every node; release `#[EventTag]`;
     run `ecotone:event-store:backfill-tags` and wait for it to finish; only then release `#[DecisionModel]` (§4).

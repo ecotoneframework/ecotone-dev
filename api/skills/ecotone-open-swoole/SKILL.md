@@ -39,6 +39,11 @@ bin/console ecotone:run notifications --coroutines=8      # Symfony
 php artisan ecotone:run notifications --coroutines=8      # Laravel
 ```
 
+Consuming on more than one coroutine is part of **Ecotone Enterprise** and needs a licence key (`licenceKey`, read from
+an environment variable). Without one `--coroutines` is refused with a `LicensingException` when the consumer starts,
+and `PollingMetadata::withCoroutines()` when the application boots; start more processes of the consumer instead.
+Handling HTTP requests on coroutines needs no licence.
+
 One process then handles up to eight messages of the `notifications` channel at once. The same number can be set
 for the consumer in configuration, and the command option replaces it:
 
@@ -463,3 +468,9 @@ A console command is a release boundary and its send still needs an active corou
 Its channel handles one message at a time; the handlers doing the work stay on another channel.
 - **Expected:** the answer registers one `CoroutineMessageChannelBuilder` for the handlers working the parts and a separate one for the `#[Gathered]` (or `#[Collected]`) handler, leaves `withCoroutines()` out of the latter or passes 1, and says that channel handles one message at a time while the parts still run at once.
 - **Verified by:** `eval:gather-in-process`
+
+### 14. Consumers on coroutines need an Ecotone Enterprise licence, HTTP requests on coroutines do not
+`ecotone:run --coroutines` and `withCoroutines()` above one throw a `LicensingException` without a licence key. More
+processes of the consumer need no licence, and neither does an HTTP server that runs its requests in coroutines.
+- **Expected:** the answer states that consuming on more than one coroutine needs an Ecotone Enterprise licence key, read from configuration or an environment variable rather than committed to source code.
+- **Verified by:** `eval:consume-on-coroutines`

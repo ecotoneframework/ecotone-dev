@@ -86,6 +86,21 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
         self::assertSame([$this->cacheDirectory], glob(dirname($this->cacheDirectory) . '/{,.}[!.]*', GLOB_BRACE));
     }
 
+    public function test_cached_container_replaced_more_than_a_day_ago_is_removed_although_each_clear_carries_it_over(): void
+    {
+        $replacedContainer = $this->cachedContainerFiles();
+        $this->runConsole('welcome', ['cache:clear']);
+
+        $this->ageCacheBy(seconds: 86000);
+        $this->runConsole('welcome', ['cache:clear']);
+        self::assertNotSame([], $replacedContainer);
+        self::assertSame([], array_diff($replacedContainer, $this->cachedContainerFiles()));
+
+        $this->ageCacheBy(seconds: 1000);
+        $this->runConsole('welcome', ['cache:clear']);
+        self::assertSame([], array_intersect($replacedContainer, $this->cachedContainerFiles()));
+    }
+
     public function test_deleted_ecotone_cache_is_repaired_by_the_command_the_failure_names(): void
     {
         $running = $this->bootedOnWarmCache('hello');
@@ -119,6 +134,19 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
     {
         (new Filesystem())->touch(Finder::create()->files()->in($this->cacheDirectory), time() - 3600);
         clearstatcache();
+    }
+
+    private function cachedContainerFiles(): array
+    {
+        return array_keys(iterator_to_array(Finder::create()->files()->in($this->cacheDirectory . '/ecotone')->path('/^Container/')));
+    }
+
+    private function ageCacheBy(int $seconds): void
+    {
+        clearstatcache();
+        foreach (Finder::create()->files()->in($this->cacheDirectory) as $file) {
+            touch($file->getPathname(), $file->getMTime() - $seconds);
+        }
     }
 
     private function runConsole(string $greeting, array $command): void

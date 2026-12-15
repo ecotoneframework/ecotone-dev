@@ -111,6 +111,9 @@ final class McpServerProcessTest extends TestCase
     public function test_the_server_process_starts_and_answers_when_a_directory_of_the_application_cannot_be_read(): void
     {
         $this->writeApplication(composerName: 'ecotone/mcp-process-test');
+        mkdir($this->applicationDirectory . '/orders');
+        file_put_contents($this->applicationDirectory . '/orders/OrderStore.php', "<?php return ['CREATE TABLE orders (id INT NOT NULL)', 'INSERT INTO orders VALUES (1)'];");
+        file_put_contents($this->applicationDirectory . '/orders/OrderCheckout.php', '<?php return OrderStore::class;');
         mkdir($this->applicationDirectory . '/database-volume', 0000);
 
         try {
@@ -118,7 +121,9 @@ final class McpServerProcessTest extends TestCase
             $this->send(self::call(tool: 'ecotone_api', arguments: ['name' => 'EventHandler']));
             self::assertStringContainsString('src/OrderConfirmation.php', self::textOf($this->receive()));
             $this->send(self::call(tool: 'ecotone_catalogue', arguments: []));
-            self::assertStringContainsString('confirmOrder', self::textOf($this->receive()));
+            $catalogue = self::textOf($this->receive());
+            self::assertStringContainsString('confirmOrder', $catalogue);
+            self::assertStringContainsString('OrderStore is used in orders/OrderCheckout.php', $catalogue);
             $this->stopServerProcess();
         } finally {
             rmdir($this->applicationDirectory . '/database-volume');

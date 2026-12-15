@@ -2,6 +2,7 @@
 
 namespace Test;
 
+use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -65,5 +66,12 @@ class CacheClearingTest extends KernelTestCase
 
         // Verify command executed successfully
         $this->assertEquals(0, $commandTester->getStatusCode());
+    }
+
+    public function test_application_keeps_working_after_the_cache_is_cleared_under_it(): void
+    {
+        (new CommandTester((new Application(self::$kernel))->find('cache:clear')))->execute(['--no-warmup' => true]);
+
+        $this->assertInstanceOf(QueryBus::class, self::getContainer()->get(QueryBus::class));
     }
 }

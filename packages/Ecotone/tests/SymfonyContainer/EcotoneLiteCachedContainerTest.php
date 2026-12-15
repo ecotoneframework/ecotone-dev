@@ -70,7 +70,7 @@ class EcotoneLiteCachedContainerTest extends TestCase
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessageMatches(
-            '#^Ecotone cache file ' . preg_quote($containerDirectory, '#') . '/EcotoneCachedContainer_[0-9a-f]{32}\.php could not be written\. Make the directory ' . preg_quote($containerDirectory, '#') . ' writable for the user running the application and check that the disk is not full, ' . self::ANOTHER_CACHE_DIRECTORY . '$#',
+            '#^Ecotone cache directory ' . preg_quote($containerDirectory, '#') . '/Container[0-9A-Za-z]+ could not be created\. Create it, make its parent directory writable for the user running the application, ' . self::ANOTHER_CACHE_DIRECTORY . '$#',
         );
 
         $this->bootWithCacheIn($cacheDirectory, new CachedCommandHandlerService());

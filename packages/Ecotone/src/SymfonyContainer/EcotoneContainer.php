@@ -8,6 +8,7 @@ use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
 use Error;
+use ErrorException;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface as SymfonyContainerInterface;
 use Throwable;
@@ -30,8 +31,8 @@ final class EcotoneContainer implements ContainerInterface
         if ($this->container->has($normalizedId)) {
             try {
                 return $this->container->get($normalizedId);
-            } catch (Error $failure) {
-                throw $this->attributeStaleCacheFailure($failure);
+            } catch (Error|ErrorException $failure) {
+                throw $this->attributeDeletedCacheFailure($this->attributeStaleCacheFailure($failure));
             }
         }
 
@@ -44,7 +45,7 @@ final class EcotoneContainer implements ContainerInterface
      * The resulting load failure must say so — a bare "Class not found" gives
      * no hint that clearing the Ecotone cache is the fix.
      */
-    private function attributeStaleCacheFailure(Error $failure): Throwable
+    private function attributeStaleCacheFailure(Error|ErrorException $failure): Throwable
     {
         if (
             $this->loadedFromCachePath === null
@@ -60,6 +61,22 @@ final class EcotoneContainer implements ContainerInterface
                 $this->loadedFromCachePath,
                 $failure->getMessage(),
             ),
+            $failure,
+        );
+    }
+
+    private function attributeDeletedCacheFailure(Throwable $failure): Throwable
+    {
+        if (
+            $this->loadedFromCachePath === null
+            || ! str_contains($failure->getMessage(), $this->loadedFromCachePath)
+            || preg_match('/^(?:Failed opening required|require\(.*Failed to open stream)/i', $failure->getMessage()) !== 1
+        ) {
+            return $failure;
+        }
+
+        return ConfigurationException::createFromPreviousException(
+            "Ecotone's cached container at \"{$this->loadedFromCachePath}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots, except in Symfony, where bin/console cache:warmup has to be run first.",
             $failure,
         );
     }

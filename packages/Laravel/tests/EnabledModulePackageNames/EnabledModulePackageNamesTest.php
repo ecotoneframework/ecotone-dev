@@ -104,6 +104,19 @@ final class EnabledModulePackageNamesTest extends TestCase
         self::bootWith(['enabledModulePackages' => [ModulePackageList::LARAVEL_PACKAGE]]);
     }
 
+    public function test_production_cache_cleared_under_a_running_application_is_rebuilt_for_the_changed_configuration(): void
+    {
+        putenv('APP_ENV=production');
+        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'production';
+        $running = self::bootWith(['enabledModulePackageNames' => [ModulePackageList::LARAVEL_PACKAGE, ModulePackageList::DBAL_PACKAGE]]);
+        $reconfigured = self::bootWith(['enabledModulePackageNames' => [ModulePackageList::LARAVEL_PACKAGE]]);
+
+        self::assertTrue($running->environment('production'));
+        self::assertInstanceOf(DeadLetterGateway::class, $running->get(DeadLetterGateway::class));
+        self::assertFalse($reconfigured->bound(DeadLetterGateway::class));
+        self::assertInstanceOf(CommandBus::class, $reconfigured->get(CommandBus::class));
+    }
+
     private static function bootWith(array $ecotoneConfiguration): Application
     {
         $app = require __DIR__ . '/bootstrap/app.php';

@@ -13,20 +13,14 @@ use Ecotone\Messaging\Config\Container\ContainerBuilder;
 use Ecotone\Messaging\Config\MessagingSystemConfiguration;
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Ecotone\Messaging\ConfigurationVariableService;
-use Ecotone\Messaging\Support\AtomicFile;
 use Psr\Container\ContainerInterface;
-use Symfony\Component\DependencyInjection\Container as SymfonyBaseContainer;
-use Symfony\Component\DependencyInjection\ContainerBuilder as SymfonyContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface as SymfonyContainerInterface;
-use Symfony\Component\DependencyInjection\Dumper\PhpDumper;
 
 /**
  * licence Apache-2.0
  */
 final class EcotoneSymfonyContainerFactory
 {
-    private const REPLACED_CONTAINER_MARKER = '.replaced';
-
     /**
      * @param callable(): CompilerPass $messagingConfigurationFactory invoked only on cache miss
      * @param array<string, object> $additionalRuntimeServices
@@ -101,7 +95,7 @@ final class EcotoneSymfonyContainerFactory
 
         if ($serviceCacheConfiguration->shouldUseCache()) {
             $symfonyBuilder->compile();
-            self::dumpToCache($symfonyBuilder, $serviceCacheConfiguration);
+            (new DumpedContainerDirectory($serviceCacheConfiguration->getPath()))->dump($symfonyBuilder);
             return self::loadCached($serviceCacheConfiguration, $externalContainer, $runtimeServices)
                 ?? throw ConfigurationException::create("Failed to load dumped Ecotone container from {$serviceCacheConfiguration->getPath()}");
         }
@@ -146,13 +140,8 @@ final class EcotoneSymfonyContainerFactory
         ?ContainerInterface $externalContainer = null,
         array $runtimeServices = [],
     ): ?EcotoneContainer {
-        $containerFile = self::containerFilePath($serviceCacheConfiguration);
-        if (! is_file($containerFile)) {
-            return null;
-        }
-
-        $container = require $containerFile;
-        if (! $container instanceof SymfonyBaseContainer) {
+        $container = (new DumpedContainerDirectory($serviceCacheConfiguration->getPath()))->load();
+        if ($container === null) {
             return null;
         }
 
@@ -166,18 +155,7 @@ final class EcotoneSymfonyContainerFactory
      */
     public static function dumpedContainerFiles(ServiceCacheConfiguration $serviceCacheConfiguration): array
     {
-        return array_values(array_filter(
-            self::containerClassFiles($serviceCacheConfiguration),
-            static fn (string $containerClassFile): bool => ! is_file($containerClassFile . self::REPLACED_CONTAINER_MARKER),
-        ));
-    }
-
-    /**
-     * @return string[]
-     */
-    private static function containerClassFiles(ServiceCacheConfiguration $serviceCacheConfiguration): array
-    {
-        return glob($serviceCacheConfiguration->getPath() . DIRECTORY_SEPARATOR . 'EcotoneCachedContainer_*.php') ?: [];
+        return (new DumpedContainerDirectory($serviceCacheConfiguration->getPath()))->containerClassFiles();
     }
 
     /**
@@ -199,65 +177,6 @@ final class EcotoneSymfonyContainerFactory
                 fclose($lock);
             }
         }
-    }
-
-    private static function dumpToCache(
-        SymfonyContainerBuilder $symfonyBuilder,
-        ServiceCacheConfiguration $serviceCacheConfiguration,
-    ): void {
-        $cacheDirectory = $serviceCacheConfiguration->getPath();
-        $dumper = new PhpDumper($symfonyBuilder);
-        $placeholderClassName = 'EcotoneCachedContainerPlaceholder';
-        $containerCode = $dumper->dump([
-            'class' => $placeholderClassName,
-            'base_class' => '\\' . ResilientDumpedContainer::class,
-        ]);
-        $className = 'EcotoneCachedContainer_' . md5($containerCode);
-        $containerCode = str_replace($placeholderClassName, $className, $containerCode);
-
-        $containerClassFile = $cacheDirectory . DIRECTORY_SEPARATOR . $className . '.php';
-
-        AtomicFile::write($containerClassFile, $containerCode);
-        AtomicFile::write(self::containerFilePath($serviceCacheConfiguration), self::loaderStub($className));
-        self::removeContainersReplacedBeforeAndMarkTheOnesReplacedNow($serviceCacheConfiguration, $containerClassFile);
-    }
-
-    private static function removeContainersReplacedBeforeAndMarkTheOnesReplacedNow(
-        ServiceCacheConfiguration $serviceCacheConfiguration,
-        string $currentContainerClassFile,
-    ): void {
-        foreach (self::containerClassFiles($serviceCacheConfiguration) as $containerClassFile) {
-            $replacedMarker = $containerClassFile . self::REPLACED_CONTAINER_MARKER;
-            if ($containerClassFile === $currentContainerClassFile) {
-                @unlink($replacedMarker);
-            } elseif (is_file($replacedMarker)) {
-                @unlink($containerClassFile);
-                @unlink($replacedMarker);
-            } else {
-                @touch($replacedMarker);
-            }
-        }
-    }
-
-    private static function loaderStub(string $className): string
-    {
-        return <<<PHP
-            <?php
-
-            if (! class_exists('{$className}', false)) {
-                if (! is_file(__DIR__ . '/{$className}.php')) {
-                    return null;
-                }
-                require_once __DIR__ . '/{$className}.php';
-            }
-
-            return new {$className}();
-            PHP;
-    }
-
-    private static function containerFilePath(ServiceCacheConfiguration $serviceCacheConfiguration): string
-    {
-        return $serviceCacheConfiguration->getPath() . DIRECTORY_SEPARATOR . 'ecotone_container.php';
     }
 
     /**

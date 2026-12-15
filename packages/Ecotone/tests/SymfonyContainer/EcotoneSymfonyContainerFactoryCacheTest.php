@@ -12,9 +12,11 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Ecotone\Messaging\ConfigurationVariableService;
 use Ecotone\Messaging\InMemoryConfigurationVariableService;
+use Ecotone\SymfonyContainer\DumpedContainerDirectory;
 use Ecotone\SymfonyContainer\EcotoneSymfonyContainerFactory;
 use Ecotone\Test\StubLogger;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * licence Apache-2.0
@@ -42,9 +44,7 @@ class EcotoneSymfonyContainerFactoryCacheTest extends TestCase
         $builder->replace('aService', new Definition(ACachedService::class, ['first']));
         EcotoneSymfonyContainerFactory::build($builder, $cacheConfiguration);
 
-        foreach (glob($cacheConfiguration->getPath() . '/*') as $file) {
-            unlink($file);
-        }
+        (new Filesystem())->remove($cacheConfiguration->getPath());
 
         self::assertNull(EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration));
 
@@ -180,6 +180,36 @@ class EcotoneSymfonyContainerFactoryCacheTest extends TestCase
         self::assertFileExists($containerFilesAfterSecondDump[0]);
         self::assertCount(1, EcotoneSymfonyContainerFactory::dumpedContainerFiles($cacheConfiguration));
         self::assertSame('third', EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration)->get('aService')->name);
+    }
+
+    public function test_running_container_loads_the_rest_of_its_services_after_the_cache_is_cleared_repeatedly_and_dumped_anew(): void
+    {
+        $cacheConfiguration = new ServiceCacheConfiguration(path: $this->uniqueCacheDirectory(), shouldUseCache: true, rebuiltOnCodeChange: false);
+        $this->dumpContainerWithService('running', $cacheConfiguration);
+        $running = EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration);
+
+        (new DumpedContainerDirectory($cacheConfiguration->getPath()))->clear();
+        (new DumpedContainerDirectory($cacheConfiguration->getPath()))->clear();
+        self::assertNull(EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration));
+        $this->dumpContainerWithService('redeployed', $cacheConfiguration);
+
+        self::assertSame('running', $running->get('aService')->name);
+        self::assertSame('redeployed', EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration)->get('aService')->name);
+    }
+
+    public function test_container_of_one_configuration_survives_the_first_clear_and_is_removed_by_the_next(): void
+    {
+        $cacheDirectory = $this->uniqueCacheDirectory();
+        $cacheConfiguration = new ServiceCacheConfiguration(path: $cacheDirectory . '/configurationHash', shouldUseCache: true, rebuiltOnCodeChange: true);
+        $this->dumpContainerWithService('running', $cacheConfiguration);
+        $running = EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration);
+
+        (new DumpedContainerDirectory($cacheDirectory))->clear();
+        self::assertNull(EcotoneSymfonyContainerFactory::loadCached($cacheConfiguration));
+        self::assertSame('running', $running->get('aService')->name);
+
+        (new DumpedContainerDirectory($cacheDirectory))->clear();
+        self::assertDirectoryDoesNotExist($cacheConfiguration->getPath());
     }
 
     private function dumpContainerWithService(string $name, ServiceCacheConfiguration $cacheConfiguration): void

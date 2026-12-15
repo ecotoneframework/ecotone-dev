@@ -7,6 +7,7 @@ namespace Test\Ecotone\Tempest\Hardening;
 use const DIRECTORY_SEPARATOR;
 
 use Ecotone\Messaging\Handler\DestinationResolutionException;
+use Ecotone\Tempest\EcotoneCacheClearCommand;
 use Ecotone\Tempest\EcotoneConfig;
 use Ecotone\Tempest\EcotoneServiceInitializer;
 use Ecotone\Tempest\MessagingSystemInitializer;
@@ -14,6 +15,7 @@ use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use Tempest\Console\Console;
 use Tempest\Container\GenericContainer;
 
 /**
@@ -104,6 +106,24 @@ final class ProductionCacheInvalidationTest extends TestCase
         }
 
         $this->fail('After clearing the cache the rebuilt messaging system must reflect the new configuration, which no longer knows this routing');
+    }
+
+    public function test_running_application_survives_the_cache_being_cleared_and_rebuilt_for_a_changed_configuration(): void
+    {
+        putenv('APP_ENV=production');
+        $runningSystem = (new MessagingSystemInitializer())->initialize(
+            $this->containerWithNamespaces(['Test\\Ecotone\\Tempest\\Hardening\\Fixture\\CachePing\\']),
+        );
+
+        (new EcotoneCacheClearCommand($this->createStub(Console::class)))();
+        MessagingSystemInitializer::clearDefinitionHolder();
+        $reconfiguredSystem = (new MessagingSystemInitializer())->initialize(
+            $this->containerWithNamespaces(['Test\\Ecotone\\Tempest\\Hardening\\Fixture\\NoHandlers\\']),
+        );
+
+        $this->assertSame('pong', $runningSystem->getCommandBus()->sendWithRouting('hardening.cache.ping'));
+        $this->expectException(DestinationResolutionException::class);
+        $reconfiguredSystem->getCommandBus()->sendWithRouting('hardening.cache.ping');
     }
 
     public function test_tempest_environment_variable_disables_production_caching(): void

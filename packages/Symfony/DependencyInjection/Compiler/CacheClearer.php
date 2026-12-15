@@ -3,6 +3,7 @@
 namespace Ecotone\SymfonyBundle\DependencyInjection\Compiler;
 
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
+use Ecotone\SymfonyContainer\DumpedContainerDirectory;
 use Symfony\Component\HttpKernel\CacheClearer\CacheClearerInterface;
 
 /**
@@ -25,27 +26,7 @@ class CacheClearer implements CacheClearerInterface
      */
     public function clear(string $cacheDir): void
     {
-        $this->deleteDirectory($this->serviceCacheConfiguration->getPath());
-        $this->deleteDirectory(ServiceCacheConfiguration::defaultCachePath() . DIRECTORY_SEPARATOR . 'ecotone');
-    }
-
-    private function deleteDirectory(string $directory): void
-    {
-        if (! is_dir($directory)) {
-            return;
-        }
-
-        $files = array_diff(scandir($directory), ['.', '..']);
-
-        foreach ($files as $file) {
-            $filePath = $directory . DIRECTORY_SEPARATOR . $file;
-
-            if (is_dir($filePath)) {
-                $this->deleteDirectory($filePath);
-                rmdir($filePath);
-            } elseif ($file !== 'ecotone_container.php' && ! str_starts_with($file, 'EcotoneCachedContainer_')) {
-                unlink($filePath);
-            }
-        }
+        (new DumpedContainerDirectory($this->serviceCacheConfiguration->getPath()))->clearKeepingContainerLoadable();
+        (new DumpedContainerDirectory(ServiceCacheConfiguration::defaultCachePath() . DIRECTORY_SEPARATOR . 'ecotone'))->clear();
     }
 }

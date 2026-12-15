@@ -5215,6 +5215,17 @@ rename test-support methods without aliases; the renamed methods are listed in e
   The only visible effect is that the hashed sub-directory name under the Lite cache directory changes once, so the
   first 2.0 bootstrap rebuilds the container and the directory written by the previous version is left unused.
   **How to adapt:** nothing. Optionally delete old `ecotone/<hash>` directories from the Lite cache directory once.
+- **A process loads only the part of the cached container it uses.** *Before:* the cached container was one PHP class,
+  so every process compiled all of it, even a consumer resolving a few services. Without opcache, which PHP leaves off
+  for the command line, that cost every consumer of a large application up to 200 MB.
+  *Now:* it is a `Container<hash>` folder with one file per service next to `ecotone_container.php`. With 1,000 handler
+  classes a consumer's peak memory went from 176 MB to 60 MB, and loading the container from about 150 ms to 4 ms.
+  A container replaced by a new one stays on disk until the dump after that, and clearing the cache leaves the
+  container in place for the processes still running on it, so neither breaks a running consumer. Deleting the cache
+  directory by hand does: the process then fails with a message asking to restart it.
+  **How to adapt:** clear Ecotone's cache on deploy as before. Copy the cache directory with its sub-folders if your
+  image build lists files by name, and clear the cache with the framework's command instead of deleting the directory
+  while consumers run.
 
 ## 16. Work planned after 2.0
 

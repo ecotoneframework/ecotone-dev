@@ -21,7 +21,7 @@ final class OpenCoreConsumerCoroutines implements ConsumerCoroutines
     {
         return LicensingException::create(
             "Consumer `{$endpointId}` is set to consume on {$coroutines} coroutines, which is available only with an Ecotone Enterprise licence, and this application runs without one. "
-            . 'Either provide a licence key (licenceKey in the Ecotone configuration of your framework, the licenceKey: argument of EcotoneLite, or ServiceConfiguration::withLicenceKey(); see https://docs.ecotone.tech/enterprise), '
+            . 'Either provide a licence key (see https://docs.ecotone.tech/enterprise), '
             . 'or consume one message at a time: leave out the `coroutines` option of ecotone:run, ExecutionPollingMetadata::withCoroutines() and PollingMetadata::withCoroutines(). '
             . 'To handle more messages at once without a licence, start more processes of this consumer.'
         );

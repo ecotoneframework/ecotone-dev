@@ -20,8 +20,9 @@ On OpenSwoole or Swoole one PHP process stays booted and can handle several mess
 coroutine. Ecotone keeps the state of every message (propagated headers, the transaction, the database connection,
 the active tenant) per coroutine, so messages handled at once do not see each other's state. A coroutine only helps
 while it waits on something the runtime can wait on: MySQL, MariaDB, `php-amqplib` and Redis are, and SQS on Swoole;
-the `amqp` extension is not, and PostgreSQL only on Swoole built with `--enable-swoole-pgsql` (never on OpenSwoole). A Kafka topic or a
-RabbitMQ stream is consumed one message at a time: Ecotone refuses its consumer on coroutines.
+the `amqp` extension is not, and PostgreSQL only on Swoole built with `--enable-swoole-pgsql` (never on OpenSwoole). A Kafka
+topic is consumed on coroutines with each coroutine holding its own partitions; a RabbitMQ stream is consumed one
+message at a time, and Ecotone refuses its consumer on coroutines.
 
 ## Applies when
 
@@ -70,10 +71,12 @@ final class ConsumerConfiguration
   coroutine's consumer stops with an exception (`--stopOnFailure`, a lost connection), the others stop and the
   consumer exits with that failure, so a supervisor restarts it
 - A `#[Scheduled]` endpoint is refused on coroutines: each coroutine would run every scheduled execution again
-- A consumer of a Kafka topic or a RabbitMQ stream is refused on coroutines: a message finished out of turn would
-  commit its position past one still being handled, also when it is read through a dynamic channel. For Kafka start
-  more processes (with at least as many partitions); for a RabbitMQ stream, which one consumer reads in order, let
-  the handler send the work to a queue channel and consume that channel on coroutines
+- The consumer of a Kafka channel or a `#[KafkaConsumer]` runs on coroutines: each joins the consumer group and gets
+  its own partitions, whose messages it handles in order. Coroutines beyond the topic's partitions (across all
+  processes of the consumer) stay idle. Read through a dynamic channel, a Kafka topic is refused on coroutines
+- A consumer of a RabbitMQ stream is refused on coroutines, also through a dynamic channel: a message finished out of
+  turn would commit its position past one still being handled. One consumer reads the stream in order, so let the
+  handler send the work to a queue channel and consume that channel on coroutines
 - A consumer of a Laravel queue channel (`LaravelQueueMessageChannelBuilder`) or a Symfony Messenger channel
   (`SymfonyMessengerMessageChannelBuilder`) is refused on coroutines, also behind a dynamic channel: the framework
   keeps one connection for the process. Start more processes, or move the handlers to a channel Ecotone connects to
@@ -127,7 +130,8 @@ new DbalConnectionFactory(['dsn' => 'mysql://user:secret@database/app', 'connect
 | RabbitMQ with `Ecotone\Api\Amqp\AmqpLibConnectionFactory` (`php-amqplib`) | waits | waits |
 | RabbitMQ with `Ecotone\Api\Amqp\AmqpExtConnectionFactory` (the `amqp` extension) | stops every coroutine during the call | same |
 | SQLite | stops every coroutine during the call; a second writer fails with `database is locked` | waits when Swoole is built with `--enable-swoole-sqlite` (`SWOOLE_HOOK_PDO_SQLITE`): writers take turns; like OpenSwoole otherwise |
-| Kafka topic, RabbitMQ stream (consuming) | consumer refused on coroutines | same |
+| Kafka topic (consuming, its own channel or `#[KafkaConsumer]`) | runs on coroutines, each with its own partitions | same |
+| RabbitMQ stream (consuming) | consumer refused on coroutines | same |
 | Kafka (`rdkafka`), sending from a handler | stops every coroutine during the call | same |
 | Redis with `new RedisConnectionFactory($dsn)` (predis, or `redis+phpredis:`) | waits, a connection per coroutine | same |
 | Redis with a client the application connected (`new RedisConnectionFactory($redis)`) | refused by Ecotone inside a coroutine | same |

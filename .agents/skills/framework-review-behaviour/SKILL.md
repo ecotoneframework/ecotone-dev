@@ -112,7 +112,7 @@ wait, no consumer) is *unrelated*, which the report says in one line.
   already in the tree are decided and are not a finding: `ConnectionPool`, for one, refuses PostgreSQL where a
   coroutine cannot wait on it.
 - **A consumer.** A new endpoint or inbound adapter that cannot be consumed by several coroutines (it commits a
-  position, it runs on a schedule) is refused by `ConsumerCoroutines`: an adapter reading a stream names it in
+  position, it runs on a schedule) is refused by `ConsumerCoroutinesGuard`: an adapter reading a stream names it in
   `streamsConsumed()`, and a test asserts the refusal.
 - **State copied into a coroutine a handler starts.** Only read-only context implements `CopiedToChildExecution`;
   a transaction flag, a collector or a connection copied to the child is a finding.

@@ -49,7 +49,7 @@ final class ConsumerCoroutinesRefusedTest extends TestCase
         . 'To handle more messages at once, keep handlers that should run at once on another channel and consume that channel on coroutines.';
 
     private const WITHOUT_LICENCE_REFUSAL = 'Consumer `shipments` is set to consume on 3 coroutines, which is available only with an Ecotone Enterprise licence, and this application runs without one. '
-        . 'Either provide a licence key (licenceKey in the Ecotone configuration of your framework, the licenceKey: argument of EcotoneLite, or ServiceConfiguration::withLicenceKey(); see https://docs.ecotone.tech/enterprise), '
+        . 'Either provide a licence key (see https://docs.ecotone.tech/enterprise), '
         . 'or consume one message at a time: leave out the `coroutines` option of ecotone:run, ExecutionPollingMetadata::withCoroutines() and PollingMetadata::withCoroutines(). '
         . 'To handle more messages at once without a licence, start more processes of this consumer.';
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Graph\DiagramNode;
+use App\Graph\DistributedMessages;
 use App\Graph\FlowFocus;
 use App\Graph\GraphLayers;
 use App\Graph\MalformedFlowParameter;
@@ -62,16 +64,16 @@ final class FlowGraphController extends AbstractController
         $asked = GraphLayers::asked(channels: $this->oneOf($request, 'channels'), queries: $this->oneOf($request, 'queries'), fold: $this->oneOf($request, 'fold'));
         $channelsAsked = $asked->channels;
         $queriesAsked = $asked->queries;
-        $traceOf = static fn (GraphLayers $drawn): ?TraceHighlight => $traceView === null ? null : TraceHighlight::of(traceId: $traceId, trace: $traceView->trace, flows: $flows, drawnAs: StitchedFlowGraph::drawnAs(flows: $flows, layers: $drawn));
+        $available = array_map(fn (ServiceFlow $flow) => $flow->name, $flows);
+        $traceOf = static fn (GraphLayers $drawn, array $drawnServices): ?TraceHighlight => $traceView === null ? null : TraceHighlight::of(traceId: $traceId, trace: $traceView->trace, flows: $flows, drawnAs: StitchedFlowGraph::drawnAs(flows: $flows, layers: $drawn, shownServices: $drawnServices));
         $queriesReason = match (true) {
             $queriesAsked => null,
             $focus?->onlyQueries === true => $focus->class === null ? 'a query is followed' : 'the followed class handles only queries',
-            $traceOf($asked->orShowing(channels: false, queries: true))?->passesAQuery($flows) === true => 'the trace passed a query',
+            $traceOf($asked->orShowing(channels: false, queries: true), $available)?->passesAQuery($flows) === true => 'the trace passed a query',
             default => null,
         };
         $layers = $asked->orShowing(channels: $focus?->node !== null && StitchedFlowGraph::isPlumbing($focus->node), queries: $queriesReason !== null);
-        $highlight = $traceOf($layers);
-        $available = array_map(fn (ServiceFlow $flow) => $flow->name, $flows);
+        $highlight = $traceOf($layers, $available);
         $scope = ServiceScopeFilter::of($flows, $this->oneOf($request, 'service'));
         $requested = $scope->isNarrowed() ? [$scope->selected] : $this->listOf($request, 'services');
         $totalNodes = array_sum(array_map(fn (ServiceFlow $flow) => count($flow->graph->nodes()), $flows));
@@ -97,6 +99,7 @@ final class FlowGraphController extends AbstractController
             $requested === [] => $available,
             default => array_values(array_intersect($available, $requested)),
         };
+        $highlight = $traceOf($layers, $shown);
 
         $carried = array_filter(['trace' => $traceId, 'service' => $scope->selected, 'channels' => $channelsAsked ? 'show' : '', 'queries' => $queriesAsked ? 'show' : '']);
         $find = trim($this->oneOf($request, 'find'));
@@ -149,8 +152,8 @@ final class FlowGraphController extends AbstractController
                 'depth' => self::NEAREST_STEPS,
                 'wholePathUrl' => $this->generateUrl($route, ['focus' => $focus->service . ':' . $focus->nodeId, 'path' => 'whole', ...$carried]),
                 'nearestStepsUrl' => $this->focusUrl(service: $focus->service, nodeId: $focus->nodeId, carried: $carried, route: $route),
-                'upstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->upstream, flows: $flows, layers: $layers), carried: $carried, route: $route),
-                'downstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->downstream, flows: $flows, layers: $layers), carried: $carried, route: $route),
+                'upstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->upstream, flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route),
+                'downstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->downstream, flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route),
             ],
             'overview' => $overview,
             'nodes' => $nodes,
@@ -196,14 +199,20 @@ final class FlowGraphController extends AbstractController
 
     /**
      * @param list<array{service: string, node: FlowNode}> $steps
+     * @param list<ServiceFlow> $flows
      * @param array<string, string|list<string>> $carried
      * @return list<array{label: string, kind: string, service: string, href: string}>
      */
-    private function stepsOf(array $steps, array $carried, string $route): array
+    private function stepsOf(array $steps, array $flows, array $carried, string $route): array
     {
+        $byName = [];
+        foreach ($flows as $flow) {
+            $byName[$flow->name] = $flow;
+        }
+
         return array_map(fn (array $step): array => [
             'label' => ShortLabel::of($step['node']->label),
-            'kind' => $step['node']->kind->value,
+            'kind' => DiagramNode::kindLabelOf(DistributedMessages::kindOf($byName[$step['service']], $step['node']) ?? $step['node']->kind->value),
             'service' => $step['service'],
             'href' => $this->focusUrl(service: $step['service'], nodeId: $step['node']->id, carried: $carried, route: $route),
         ], $steps);
@@ -212,16 +221,19 @@ final class FlowGraphController extends AbstractController
     /**
      * @param list<array{service: string, node: FlowNode}> $steps
      * @param list<ServiceFlow> $flows
+     * @param list<string> $shown
      * @return list<array{service: string, node: FlowNode}>
      */
-    private function drawnSteps(array $steps, array $flows, GraphLayers $layers): array
+    private function drawnSteps(array $steps, array $flows, GraphLayers $layers, array $shown): array
     {
         $byName = [];
         foreach ($flows as $flow) {
             $byName[$flow->name] = $flow;
         }
 
-        return array_values(array_filter($steps, static fn (array $step): bool => ! $layers->hides($byName[$step['service']], $step['node'])));
+        $distributed = DistributedMessages::of(flows: $flows, shownServices: $shown, layers: $layers);
+
+        return array_values(array_filter($steps, static fn (array $step): bool => ! $layers->hides($byName[$step['service']], $step['node']) && ! $distributed->isDrawnThroughAnotherNode($step['service'], $step['node']->id)));
     }
 
     /**
@@ -250,7 +262,7 @@ final class FlowGraphController extends AbstractController
                 }
             }
         }
-        $steps = $this->stepsOf(steps: $exact === [] ? $containing : $exact, carried: $carried, route: $route);
+        $steps = $this->stepsOf(steps: $exact === [] ? $containing : $exact, flows: $flows, carried: $carried, route: $route);
         usort($steps, fn (array $one, array $other): int => [$one['label'], $one['service']] <=> [$other['label'], $other['service']]);
 
         return $steps;

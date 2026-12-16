@@ -22,6 +22,7 @@ use Ecotone\Api\Kafka\KafkaMessageChannelBuilder;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Kafka\Configuration\TopicConfiguration;
 use Ecotone\Test\CoroutineTesting;
 use Ecotone\Test\LicenceTesting;
@@ -127,25 +128,25 @@ final class CoroutineExecutionsTest extends TestCase
         $this->assertSame([], $this->offsetsLoggedAsCommittedMoreThanOnce());
     }
 
-    public function test_consumer_on_coroutines_takes_the_next_message_of_a_partition_without_waiting_for_the_broker_to_confirm_the_commit_of_the_handled_one(): void
+    public function test_consumer_on_coroutines_finishes_every_message_without_waiting_for_the_broker_to_confirm_its_commit(): void
     {
         $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 4));
         $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 5);
 
         $ecotone->run('shipments', $this->untilEveryMessageIsHandled()->withCoroutines(4));
 
-        $this->assertGreaterThan(0, $this->messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed());
+        $this->assertSame(40, $this->messagesFinishedBeforeTheirCommitWasConfirmed());
         $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
     }
 
-    public function test_consumer_alone_in_its_process_takes_the_next_message_of_a_partition_only_after_the_broker_confirmed_the_commit_of_the_handled_one(): void
+    public function test_consumer_alone_in_its_process_finishes_every_message_only_after_the_broker_confirmed_its_commit(): void
     {
         $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 2));
         $this->shipParcels($ecotone, customers: 4, parcelsOfEachCustomer: 3);
 
         $ecotone->run('shipments', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 12, executionTimeLimitInMilliseconds: 30000));
 
-        $this->assertSame(0, $this->messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed());
+        $this->assertSame(0, $this->messagesFinishedBeforeTheirCommitWasConfirmed());
         $this->assertSame($this->parcelsOfCustomers(customers: 4, parcelsOfEachCustomer: 3), $ecotone->sendQueryWithRouting('parcel.shipped'));
     }
 
@@ -306,6 +307,9 @@ final class CoroutineExecutionsTest extends TestCase
                 if (str_starts_with((string) $message, 'Failed to commit message batch') && array_key_exists('error', $context)) {
                     $this->takenAndCommitted->append(['commit refused in the answer of the broker']);
                 }
+                if (preg_match('/^Message with id `(.+)` was acknowledged in Message Channel/', (string) $message, $acknowledged) === 1) {
+                    $this->takenAndCommitted->append(['finished', $acknowledged[1]]);
+                }
                 if ((string) $message !== 'Message batch committed') {
                     return;
                 }
@@ -317,20 +321,25 @@ final class CoroutineExecutionsTest extends TestCase
         };
     }
 
-    private function messagesTakenBeforeTheCommitOfTheOneBeforeWasConfirmed(): int
+    private function messagesFinishedBeforeTheirCommitWasConfirmed(): int
     {
         $taken = [];
-        $takenBeforeTheCommit = 0;
+        $nextOffsetsConfirmed = [];
+        $finishedBeforeTheCommit = 0;
         foreach ($this->takenAndCommitted as $entry) {
             if ($entry[0] === 'taken') {
-                $taken[$entry[1]] = $entry[2];
+                $taken[$entry[3]] = [$entry[1], $entry[2]];
             }
-            if ($entry[0] === 'committed' && ($taken[$entry[1]] ?? -1) >= $entry[2]) {
-                $takenBeforeTheCommit++;
+            if ($entry[0] === 'committed') {
+                $nextOffsetsConfirmed[$entry[1]] = $entry[2];
+            }
+            if ($entry[0] === 'finished') {
+                [$partition, $offset] = $taken[$entry[1]];
+                $finishedBeforeTheCommit += ($nextOffsetsConfirmed[$partition] ?? 0) <= $offset ? 1 : 0;
             }
         }
 
-        return $takenBeforeTheCommit;
+        return $finishedBeforeTheCommit;
     }
 
     private function commitsRefusedInTheAnswerOfTheBroker(): int
@@ -447,9 +456,9 @@ final class CoroutineExecutionsTest extends TestCase
 
             #[Asynchronous('shipments')]
             #[CommandHandler('parcel.ship', endpointId: 'parcel.ship.endpoint')]
-            public function ship(string $parcel, #[Header('customer')] string $customer, #[Header(KafkaHeader::PARTITION_HEADER_NAME)] int $partition, #[Header(KafkaHeader::OFFSET_HEADER_NAME)] int $offset): void
+            public function ship(string $parcel, #[Header('customer')] string $customer, #[Header(KafkaHeader::PARTITION_HEADER_NAME)] int $partition, #[Header(KafkaHeader::OFFSET_HEADER_NAME)] int $offset, #[Header(MessageHeaders::MESSAGE_ID)] string $messageId): void
             {
-                $this->takenAndCommitted->append(['taken', $partition, $offset]);
+                $this->takenAndCommitted->append(['taken', $partition, $offset, $messageId]);
                 $this->shippingAtOnce++;
                 $this->mostShippedAtOnce = max($this->mostShippedAtOnce, $this->shippingAtOnce);
                 usleep(150_000);

@@ -1,5 +1,5 @@
 {% set view = status_view(status, reason ?? null) %}
-<article class="problem sev-{{ view.status.value }}" data-problem="{{ kind ?? view.status.value }}" data-problem-severity="{{ view.status.value }}">
+<article class="problem sev-{{ view.status.value }}" data-problem="{{ kind ?? view.status.value }}" data-problem-severity="{{ view.status.value }}"{% if view.status.value == 'info' %} data-closable-box="problem.{{ kind ?? 'info' }}.{{ (text ?? '')|slice(0, 80) }}"{% endif %}>
     {% include '_status.html.twig' with {status: view, inline_reason: false} only %}
     <div class="problem-body">
         <p class="problem-text" data-problem-text>{% block text %}{{ text }}{% endblock %}</p>

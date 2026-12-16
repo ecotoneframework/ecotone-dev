@@ -27,7 +27,8 @@ final class ServiceScopeFilterTest extends ReleasingWebTestCase
         self::assertSame(['orders'], $diagram->services);
         self::assertSame([], $diagram->greyed());
         self::assertStringContainsString('Showing orders alone', $crawler->filter('[data-scope-note]')->text());
-        self::assertSame('orders', $crawler->filter('[data-scope-filter] option[selected]')->attr('value'));
+        self::assertSame('orders alone', $crawler->filter('[data-view-services] a[aria-current]')->text());
+        self::assertSame('Services: orders', $crawler->filter('[data-view-services] summary')->text());
     }
 
     public function test_the_flow_graph_keeps_the_full_graph_one_click_away(): void

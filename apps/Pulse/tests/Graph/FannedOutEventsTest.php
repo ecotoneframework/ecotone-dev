@@ -24,7 +24,7 @@ final class FannedOutEventsTest extends ReleasingWebTestCase
         $diagram = $this->diagramWithFanOut('/flow?services[]=orders&services[]=billing&services[]=shipping&services[]=audit');
 
         foreach (['billing', 'shipping', 'audit'] as $subscriber) {
-            self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: 'order.placed', label: 'distributed event', toService: $subscriber, toLabel: 'order.placed'));
+            self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: 'order.placed', label: 'distributed event', toService: $subscriber, toLabel: 'whenPlaced'));
         }
     }
 

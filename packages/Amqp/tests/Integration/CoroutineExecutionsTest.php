@@ -248,6 +248,7 @@ final class CoroutineExecutionsTest extends AmqpMessagingTestCase
                 AmqpBackedMessageChannelBuilder::create('coroutine_shipments')->withPublisherConfirms($publisherConfirms)->withReceiveTimeout(50),
             ],
             [ModulePackageList::AMQP_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 }

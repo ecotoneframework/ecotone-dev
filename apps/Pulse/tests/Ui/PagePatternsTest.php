@@ -44,6 +44,18 @@ final class PagePatternsTest extends KernelTestCase
         self::assertCount(0, $page->filter('[data-verdict-meta]'));
     }
 
+    public function test_an_info_verdict_and_an_info_problem_can_be_closed_and_a_warning_or_an_error_cannot(): void
+    {
+        $info = $this->rendered("{% include '_verdict.html.twig' with {status: 'info', sentence: 'orders knows 3 message types.'} %}{% include '_problem.html.twig' with {status: 'info', kind: 'unknown-sender', text: 'orders receives 1 message no service is seen sending.', action: {label: 'Follow it', href: '/flow'}} %}");
+        $urgent = $this->rendered("{% for status in ['warning', 'error', 'critical'] %}{% include '_verdict.html.twig' with {status: status, sentence: 'orders is behind.'} %}{% include '_problem.html.twig' with {status: status, kind: 'behind', text: 'orders is behind.', action: {label: 'Open orders', href: '/services/orders'}} %}{% endfor %}{% include '_verdict.html.twig' with {status: 'unknown', reason: 'orders has not answered yet', sentence: 'Nothing is known about orders.'} %}");
+
+        self::assertCount(1, $info->filter('[data-verdict="info"][data-closable-box]'));
+        self::assertCount(1, $info->filter('[data-problem][data-closable-box]'));
+        self::assertNotSame($info->filter('[data-verdict]')->attr('data-closable-box'), $info->filter('[data-problem]')->attr('data-closable-box'));
+        self::assertCount(7, $urgent->filter('[data-verdict], [data-problem]'));
+        self::assertCount(0, $urgent->filter('[data-closable-box]'));
+    }
+
     public function test_an_ok_verdict_keeps_the_action_the_page_offers(): void
     {
         $page = $this->rendered("{% include '_verdict.html.twig' with {status: 'ok', sentence: 'orders is connected.', action: {label: 'Open orders', href: '/services/orders'}} %}");

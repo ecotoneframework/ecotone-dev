@@ -104,7 +104,8 @@ final class CatalogueReadingTest extends ReleasingWebTestCase
         self::assertSame('/catalogue?service=orders&q=order&kind=command', $chips->filter('[data-catalogue-kind-filter="command"]')->attr('href'));
         self::assertSame('/catalogue?service=orders&q=order', $chips->filter('[data-catalogue-kind-filter=""]')->attr('href'));
         self::assertSame('event', $crawler->filter('[data-catalogue-search] input[name="kind"]')->attr('value'));
-        self::assertSame('event', $crawler->filter('[data-scope-filter] input[name="kind"]')->attr('value'));
+        self::assertSame('/catalogue?q=order&kind=event&service=orders', $crawler->filter('[data-view-services] a[aria-current]')->attr('href'));
+        self::assertSame('/catalogue?service=orders&kind=event', $crawler->filter('[data-catalogue-search-active] a')->attr('href'));
     }
 
     public function test_each_message_links_to_where_the_flow_graph_follows_it(): void

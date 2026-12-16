@@ -119,15 +119,14 @@ nothing else, and `ff8dab584` strips a tracked 177-line log out of three fixture
 
 ### What `composer tests:ci` runs
 
-It is not the same script in every package. Four of them do something extra:
+It is not the same script in every package. Three of them do something extra:
 
 | Package | `tests:ci` |
 |---|---|
 | Amqp | phpstan, then phpunit **twice** — `AMQP_IMPLEMENTATION=ext`, then `AMQP_IMPLEMENTATION=lib` |
-| DataProtection | phpstan, then `tests/before-tests.sh` (generates a 200 MB fixture), then phpunit |
 | Symfony | phpstan, phpunit, then `bin/console ecotone:list` as a smoke test |
 | all others | phpstan, then phpunit |
-| **monorepo root** | `bin/check-suite-parity.php`, phpstan, `packages/DataProtection/tests/before-tests.sh`, phpunit, then `quickstart-examples` |
+| **monorepo root** | `bin/check-suite-parity.php`, phpstan, phpunit, then `quickstart-examples` |
 
 `composer tests:local` at the root is the same as the root `tests:ci` without the quickstart examples.
 

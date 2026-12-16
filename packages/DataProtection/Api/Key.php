@@ -2,8 +2,8 @@
 
 namespace Ecotone\Api\DataProtection;
 
-use Ecotone\DataProtection\Encryption\Core;
 use Ecotone\DataProtection\Encryption\Encoding;
+use Ecotone\DataProtection\Encryption\Exception\BadFormatException;
 use SensitiveParameter;
 
 /**
@@ -18,14 +18,16 @@ final class Key
 
     private function __construct(#[SensitiveParameter] string $bytes)
     {
-        Core::ensureTrue(Core::strlen($bytes) === self::KEY_BYTE_SIZE, 'Bad key length.');
+        if (strlen($bytes) !== self::KEY_BYTE_SIZE) {
+            throw new BadFormatException('Bad key length.');
+        }
 
         $this->key_bytes = $bytes;
     }
 
     public static function createNewRandomKey(): self
     {
-        return new Key(Core::secureRandom(self::KEY_BYTE_SIZE));
+        return new Key(random_bytes(self::KEY_BYTE_SIZE));
     }
 
     public static function loadFromAsciiSafeString(#[SensitiveParameter] string $saved_key_string, bool $do_not_trim = false): self

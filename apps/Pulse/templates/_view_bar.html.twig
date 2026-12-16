@@ -1,0 +1,14 @@
+<div class="view-bar" data-view-bar role="group" aria-label="{{ label }}">
+    <div class="view-bar-row">
+        {% block controls %}{% endblock %}
+        {% set rarelyUsed %}{% block more %}{% endblock %}{% endset %}
+        {% if rarelyUsed|trim != '' %}
+            <details class="view-menu view-menu-end" data-view-menu data-view-more>
+                <summary>{{ moreLabel ?? 'More' }}</summary>
+                <div class="view-menu-body">{{ rarelyUsed|raw }}</div>
+            </details>
+        {% endif %}
+    </div>
+    {% set applied %}{% block active %}{% endblock %}{% endset %}
+    {% if applied|trim != '' %}<div class="view-bar-active" data-view-active>{{ applied|raw }}</div>{% endif %}
+</div>

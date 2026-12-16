@@ -265,6 +265,9 @@ in `test-monorepo.yml`, but nothing sets that locally.
 
 ## 8. `packages/DataProtection/tests/before-tests.sh`: a silent, cwd-dependent fixture failure
 
+**No longer applies:** `before-tests.sh`, its 200 MiB fixture and the `FileTest` that read it were removed with the
+unused file and password encryption of the Ecotone 1 cipher.
+
 Found by the maintainer's own gate run on this branch: a genuinely fresh checkout (no worktree
 has ever run this before) hits a real failure that every *already-used* worktree masks, because
 each one already has the 200MB fixture file from a prior run.
@@ -364,6 +367,9 @@ references, to prove the *bootstrap* fixes are sufficient once this orthogonal i
 apply — see the Acceptance section below for the full transcript.
 
 ## 10. The `DataProtection` testsuite run on its own errors four times in a fresh worktree — recorded, not fixed
+
+**No longer applies:** `before-tests.sh`, its 200 MiB fixture and the `FileTest` that read it were removed with the
+unused file and password encryption of the Ecotone 1 cipher.
 
 Gap 8 made `before-tests.sh` safe to call from anywhere, but only the two `composer tests:phpunit` scripts call it.
 Running the root testsuites one at a time — the gate every unit runs — goes straight to PHPUnit and never does.

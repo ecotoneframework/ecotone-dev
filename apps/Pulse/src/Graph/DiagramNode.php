@@ -76,7 +76,8 @@ final readonly class DiagramNode
     public function family(): string
     {
         return match (true) {
-            $this->secondary !== null && $this->kind === 'commandHandler' => 'command',
+            $this->secondary !== null && in_array($this->kind, ['commandHandler', 'distributedCommandHandler'], true) => 'command',
+            $this->secondary !== null && $this->kind === 'distributedEventHandler' => 'event',
             $this->secondary !== null && $this->kind === 'queryHandler' => 'query',
             default => self::familyOf($this->kind),
         };

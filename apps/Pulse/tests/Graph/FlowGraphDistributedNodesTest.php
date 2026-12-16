@@ -9,10 +9,12 @@ use App\Tests\Support\DistributedServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * @internal
@@ -21,41 +23,130 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
 {
     use DistributedServicesTrait;
 
-    public function test_a_command_arriving_from_another_service_is_a_distributed_command_node_linking_to_the_service_it_comes_from(): void
+    public function test_a_command_or_event_sent_to_another_service_is_named_distributed_when_only_the_sender_is_drawn(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        $command = $this->only(diagram: Diagram::fromPage($client->request('GET', '/flow?service=orders')), service: 'orders', name: 'invoice.create');
+        self::assertSame('distributedCommand', $command['kind']);
+        self::assertSame([['to billing', '/flow?service=billing']], $command['peers']);
+        $page = $client->request('GET', '/flow?service=billing');
+        $event = $this->only(diagram: Diagram::fromPage($page), service: 'billing', name: 'invoice.created');
+        self::assertSame('distributedEvent', $event['kind']);
+        self::assertSame([['to orders', '/flow?service=orders']], $event['peers']);
+        self::assertSame('Distributed event', $page->filter('[data-diagram-node][data-kind="distributedEvent"] .dn-kind')->text());
+    }
+
+    public function test_a_command_arriving_from_a_service_that_is_not_drawn_is_one_node_with_its_distributed_command_handler(): void
+    {
+        $page = $this->ordersAndBilling()->request('GET', '/flow?service=billing');
+
+        $diagram = Diagram::fromPage($page);
+        $handler = $this->only(diagram: $diagram, service: 'billing', name: 'invoice.create');
+        self::assertSame('distributedCommandHandler', $handler['kind']);
+        self::assertStringEndsWith('create', (string) $handler['secondary']);
+        self::assertSame([], $handler['peers']);
+        self::assertStringContainsString('sent by orders', (string) $handler['title']);
+        self::assertSame('Distributed command handler', $page->filter('[data-diagram-node][data-kind="distributedCommandHandler"] .dn-kind')->text());
+        self::assertSame([], array_values(array_filter(array_column($diagram->nodes, 'kind'), static fn (string $kind): bool => $kind === 'distributedCommand')));
+    }
+
+    public function test_an_event_arriving_from_a_service_that_is_not_drawn_is_one_node_with_its_distributed_event_handler(): void
+    {
+        $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow?service=orders'));
+
+        $handler = $this->only(diagram: $diagram, service: 'orders', name: 'invoice.created');
+        self::assertSame('distributedEventHandler', $handler['kind']);
+        self::assertStringEndsWith('whenInvoiceCreated', (string) $handler['secondary']);
+        self::assertSame([], $handler['peers']);
+        self::assertStringContainsString('published by billing', (string) $handler['title']);
+        self::assertSame([], array_values(array_filter(array_column($diagram->nodes, 'kind'), static fn (string $kind): bool => $kind === 'distributedEvent')));
+    }
+
+    public function test_a_command_sent_to_a_drawn_service_points_straight_to_its_distributed_command_handler(): void
     {
         $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
 
-        $received = $this->only(diagram: $diagram, service: 'billing', name: 'invoice.create');
-        self::assertSame('distributedCommand', $received['kind']);
-        self::assertSame([['from orders', '/flow?service=orders']], $received['peers']);
-        self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: 'invoice.create', label: '', toService: 'billing', toLabel: '::create'));
+        $handler = $this->only(diagram: $diagram, service: 'billing', name: 'invoice.create');
+        self::assertSame('distributedCommandHandler', $handler['kind']);
+        self::assertSame([], array_values(array_filter($diagram->nodes, static fn (array $node): bool => $node['service'] === 'orders' && $node['name'] === 'invoice.create')));
+        self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: 'order.place', label: 'distributed command', toService: 'billing', toLabel: 'invoice.create', arrow: Diagram::THICK));
     }
 
-    public function test_the_handler_of_a_distributed_command_is_drawn_alone_in_the_handler_colour(): void
-    {
-        $page = $this->ordersAndBilling()->request('GET', '/flow');
-
-        $create = $page->filter('[data-diagram-node][data-kind="commandHandler"]')->reduce(fn (Crawler $node): bool => str_ends_with($node->filter('[data-diagram-label]')->text(), '::create'));
-        self::assertCount(1, $create);
-        self::assertStringContainsString('dn-handler', (string) $create->attr('class'));
-        self::assertStringNotContainsString('dn-command', (string) $create->attr('class'));
-    }
-
-    public function test_an_event_arriving_from_another_service_is_a_distributed_event_node_linking_to_the_service_it_comes_from(): void
+    public function test_an_event_published_to_a_drawn_service_is_one_distributed_event_node_pointing_to_its_distributed_event_handlers(): void
     {
         $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
 
-        $received = $this->only(diagram: $diagram, service: 'orders', name: 'invoice.created');
-        self::assertSame('distributedEvent', $received['kind']);
-        self::assertSame([['from billing', '/flow?service=billing']], $received['peers']);
+        $event = $this->only(diagram: $diagram, service: 'billing', name: 'invoice.created');
+        self::assertSame('distributedEvent', $event['kind']);
+        self::assertSame([], $event['peers']);
+        self::assertSame([], array_values(array_filter($diagram->nodes, static fn (array $node): bool => $node['service'] === 'orders' && $node['name'] === 'invoice.created')));
+        $handlers = array_values(array_filter($diagram->nodes, static fn (array $node): bool => $node['kind'] === 'distributedEventHandler'));
+        self::assertCount(1, $handlers);
+        self::assertStringEndsWith('whenInvoiceCreated', $handlers[0]['name']);
+        self::assertNull($handlers[0]['secondary']);
+        self::assertTrue($diagram->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'whenInvoiceCreated', arrow: Diagram::THICK));
     }
 
-    public function test_a_distributed_command_and_a_distributed_event_have_the_colour_of_their_message(): void
+    public function test_an_event_with_several_handlers_in_one_service_is_still_drawn_once(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersHandlingInvoiceCreatedTwice(), 'billing' => $this->billingCreatingInvoices()]);
+
+        $both = Diagram::fromPage($client->request('GET', '/flow'));
+        self::assertCount(1, array_filter($both->nodes, static fn (array $node): bool => $node['name'] === 'invoice.created'));
+        self::assertTrue($both->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'archive', arrow: Diagram::THICK));
+        self::assertTrue($both->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'notify', arrow: Diagram::THICK));
+
+        $alone = Diagram::fromPage($client->request('GET', '/flow?service=orders'));
+        $named = array_values(array_filter($alone->nodes, static fn (array $node): bool => $node['name'] === 'invoice.created'));
+        self::assertSame(['distributedEventHandler', 'distributedEventHandler'], array_column($named, 'kind'));
+        self::assertEqualsCanonicalizing(['archive', 'notify'], array_column($named, 'secondary'));
+    }
+
+    public function test_with_some_of_three_services_drawn_an_event_points_to_the_drawn_handler_and_links_to_the_service_that_is_not_drawn(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, [
+            'orders' => $this->ordersHandlingInvoiceCreatedTwice(),
+            'billing' => $this->billingCreatingInvoices(DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['orders'], ['invoice.*'])->withEventMapping($this->serviceChannels['shipping'], ['invoice.*'])),
+            'shipping' => $this->shippingHandlingInvoiceCreatedAndCancelled(),
+        ]);
+
+        $publisherAndOne = Diagram::fromPage($client->request('GET', '/flow?services[]=billing&services[]=orders'));
+        $event = $this->only(diagram: $publisherAndOne, service: 'billing', name: 'invoice.created');
+        self::assertSame('distributedEvent', $event['kind']);
+        self::assertSame([['to shipping', '/flow?service=shipping']], $event['peers']);
+        self::assertTrue($publisherAndOne->hasEdge(fromService: 'billing', fromLabel: 'invoice.created', label: 'distributed event', toService: 'orders', toLabel: 'archive', arrow: Diagram::THICK));
+
+        $receiversOnly = Diagram::fromPage($client->request('GET', '/flow?services[]=orders&services[]=shipping'));
+        self::assertSame([], array_values(array_filter(array_column($receiversOnly->nodes, 'kind'), static fn (string $kind): bool => $kind === 'distributedEvent')));
+        self::assertCount(2, array_filter($receiversOnly->nodes, static fn (array $node): bool => $node['service'] === 'orders' && $node['name'] === 'invoice.created' && $node['kind'] === 'distributedEventHandler'));
+    }
+
+    public function test_a_handler_of_several_distributed_events_lists_them_while_their_publisher_is_not_drawn(): void
+    {
+        $this->configurePulseWithServices('billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['billing' => $this->billingCreatingInvoices(DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['shipping'], ['invoice.*'])), 'shipping' => $this->shippingHandlingInvoiceCreatedAndCancelled()]);
+
+        $alone = array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow?service=shipping'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedEventHandler'));
+
+        self::assertCount(1, $alone);
+        self::assertStringEndsWith('track', $alone[0]['name']);
+        self::assertNull($alone[0]['secondary']);
+        self::assertSame('handles invoice.cancelled, invoice.created', $alone[0]['detail']);
+    }
+
+    public function test_a_distributed_command_handler_and_a_distributed_event_have_the_colour_of_their_message(): void
     {
         $page = $this->ordersAndBilling()->request('GET', '/flow');
 
-        self::assertStringContainsString('dn-distributed dn-command', (string) $page->filter('[data-diagram-node][data-kind="distributedCommand"]')->attr('class'));
+        self::assertStringContainsString('dn-command', (string) $page->filter('[data-diagram-node][data-kind="distributedCommandHandler"]')->attr('class'));
         self::assertStringContainsString('dn-distributed dn-event', (string) $page->filter('[data-diagram-node][data-kind="distributedEvent"]')->attr('class'));
+        self::assertStringContainsString('dn-handler', (string) $page->filter('[data-diagram-node][data-kind="distributedEventHandler"]')->attr('class'));
     }
 
     public function test_a_distributed_message_keeps_the_colour_of_its_own(): void
@@ -69,25 +160,6 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         self::assertStringContainsString('dn-distributed', $plain);
         self::assertStringNotContainsString('dn-command', $plain);
         self::assertStringNotContainsString('dn-event', $plain);
-    }
-
-    public function test_a_message_sent_to_another_service_links_to_the_service_it_goes_to(): void
-    {
-        $diagram = Diagram::fromPage($this->ordersAndBilling()->request('GET', '/flow'));
-
-        self::assertSame([['to billing', '/flow?service=billing']], $this->only(diagram: $diagram, service: 'orders', name: 'invoice.create')['peers']);
-        self::assertSame([['to orders', '/flow?service=orders']], $this->only(diagram: $diagram, service: 'billing', name: 'invoice.created')['peers']);
-    }
-
-    public function test_the_view_of_one_service_draws_that_service_alone_with_the_messages_of_other_services_as_distributed_nodes(): void
-    {
-        $page = $this->ordersAndBilling()->request('GET', '/flow?service=billing');
-
-        $diagram = Diagram::fromPage($page);
-        self::assertSame(['billing'], $diagram->services);
-        self::assertSame([], array_values(array_filter(array_column($diagram->nodes, 'kind'), fn (string $kind) => $kind === 'service')));
-        self::assertSame([['from orders', '/flow?service=orders']], $this->only(diagram: $diagram, service: 'billing', name: 'invoice.create')['peers']);
-        self::assertSame('Showing billing alone. A message of another service is drawn as a Distributed Command or Distributed Event that links to the service it comes from or goes to: orders. Show all services', trim((string) preg_replace('/\s+/', ' ', $page->filter('[data-scope-note]')->text())));
     }
 
     public function test_an_application_sending_a_plain_message_is_drawn_with_a_distributed_message_node_and_its_dashed_reply(): void
@@ -115,7 +187,7 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
 
             self::assertResponseIsSuccessful();
             self::assertSame([], array_values(array_filter(array_column(Diagram::fromPage($page)->nodes, 'kind'), fn (string $kind) => $kind === 'service')));
-            self::assertSame('Services are no longer collapsed into one box here. Use the service overview to see one box per service, or tick the services to draw.', $page->filter('[data-collapse-retired]')->text());
+            self::assertSame('Services are no longer collapsed into one box here. Use the service overview to see one box per service, or choose the services to draw.', $page->filter('[data-collapse-retired]')->text());
         }
         self::assertGreaterThan(1, Diagram::fromPage($client->request('GET', '/flow?collapse[]=billing'))->nodesOf('billing'));
         self::assertCount(0, $client->request('GET', '/flow')->filter('[data-collapse-retired], [data-graph-collapse-line], [data-collapse]'));
@@ -180,13 +252,13 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         $client = $this->ordersAndBilling();
 
         self::assertSame('Showing: every service in detail', $client->request('GET', '/flow')->filter('[data-graph-state]')->text());
-        self::assertSame('Showing: billing alone', $client->request('GET', '/flow?service=billing')->filter('[data-graph-state]')->text());
-        self::assertSame('Showing: billing in detail', $client->request('GET', '/flow?services[]=billing')->filter('[data-graph-state]')->text());
+        self::assertSame('Showing: billing alone · show all services', $client->request('GET', '/flow?service=billing')->filter('[data-graph-state]')->text());
+        self::assertSame('Showing: billing in detail · show all services', $client->request('GET', '/flow?services[]=billing')->filter('[data-graph-state]')->text());
         $followed = $client->request('GET', '/flow?service=billing&focus=' . urlencode('billing:message:invoice.create'));
-        self::assertSame('Showing: the path through invoice.create, across billing and orders', $followed->filter('[data-graph-state]')->text());
-        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
+        self::assertSame('Showing: the path through invoice.create, across billing and orders · show all services', $followed->filter('[data-graph-state]')->text());
+        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed.', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
         $ofAnotherService = $client->request('GET', '/flow?service=billing&focus=' . urlencode('orders:message:order.place'));
-        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed. Show all services', trim((string) preg_replace('/\s+/', ' ', $ofAnotherService->filter('[data-scope-note]')->text())));
+        self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed.', trim((string) preg_replace('/\s+/', ' ', $ofAnotherService->filter('[data-scope-note]')->text())));
     }
 
     public function test_a_service_of_the_overview_opens_the_view_of_that_service(): void
@@ -206,6 +278,39 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         self::assertCount(1, $matching);
 
         return $matching[0];
+    }
+
+    private function ordersHandlingInvoiceCreatedTwice(): FlowTestSupport
+    {
+        $orders = new class () {
+            #[Distributed]
+            #[EventHandler('invoice.created', endpointId: 'invoice.created.archive')]
+            public function archive(array $payload): void
+            {
+            }
+
+            #[Distributed]
+            #[EventHandler('invoice.created', endpointId: 'invoice.created.notify')]
+            public function notify(array $payload): void
+            {
+            }
+        };
+
+        return $this->distributedService(service: 'orders', handler: $orders, serviceMap: DistributedServiceMap::initialize()->withEventMapping($this->serviceChannels['orders'], ['invoice.*']));
+    }
+
+    private function shippingHandlingInvoiceCreatedAndCancelled(): FlowTestSupport
+    {
+        $shipping = new class () {
+            #[Distributed]
+            #[EventHandler('invoice.cancelled')]
+            #[EventHandler('invoice.created')]
+            public function track(array $payload): void
+            {
+            }
+        };
+
+        return $this->distributedService(service: 'shipping', handler: $shipping, serviceMap: DistributedServiceMap::initialize());
     }
 
     private function ordersAndBilling(): KernelBrowser

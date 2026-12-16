@@ -4,13 +4,15 @@ namespace Ecotone\DataProtection\Encryption;
 
 use Ecotone\DataProtection\Encryption\Exception\BadFormatException;
 use Ecotone\DataProtection\Encryption\Exception\CryptoException;
-use Ecotone\DataProtection\Encryption\Exception\EnvironmentIsBrokenException;
 
 use function hash;
 use function ord;
 use function pack;
 
 use SensitiveParameter;
+
+use function strlen;
+use function substr;
 
 /**
  * licence Apache-2.0
@@ -24,12 +26,11 @@ final class Encoding
     /**
      * Converts a byte string to a hexadecimal string without leaking information through side channels.
      *
-     * @throws EnvironmentIsBrokenException
      */
     public static function binToHex(string $byte_string): string
     {
         $hex = '';
-        $len = Core::strlen($byte_string);
+        $len = strlen($byte_string);
         for ($i = 0; $i < $len; ++$i) {
             $c = ord($byte_string[$i]) & 0xf;
             $b = ord($byte_string[$i]) >> 4;
@@ -46,7 +47,7 @@ final class Encoding
     /**
      * Converts a hexadecimal string into a byte string without leaking information through side channels.
      *
-     * @throws BadFormatException|EnvironmentIsBrokenException
+     * @throws BadFormatException
      *
      * @psalm-suppress TypeDoesNotContainType
      */
@@ -54,7 +55,7 @@ final class Encoding
     {
         $hex_pos = 0;
         $bin     = '';
-        $hex_len = Core::strlen($hex_string);
+        $hex_len = strlen($hex_string);
         $state   = 0;
         $c_acc   = 0;
 
@@ -85,11 +86,10 @@ final class Encoding
      *
      * Calling this function may leak the length of the string as well as the number of trailing whitespace characters through side-channels.
      *
-     * @throws EnvironmentIsBrokenException
      */
     public static function trimTrailingWhitespace(string $string = ''): string
     {
-        $length = Core::strlen($string);
+        $length = strlen($string);
         if ($length < 1) {
             return '';
         }
@@ -132,7 +132,7 @@ final class Encoding
             $length -= $sub;
         } while ($prevLength !== $length && $length > 0);
 
-        return (string) Core::substr($string, 0, $length);
+        return (string) substr($string, 0, $length);
     }
 
     /*
@@ -167,50 +167,41 @@ final class Encoding
     /**
      * INTERNAL USE ONLY: Applies a version header, applies a checksum, and then encodes a byte string into a range of printable ASCII characters.
      *
-     * @throws EnvironmentIsBrokenException
      *
      */
     public static function saveBytesToChecksummedAsciiSafeString(string $header, #[SensitiveParameter] string $bytes): string
     {
-        // Headers must be a constant length to prevent one type's header from
-        // being a prefix of another type's header, leading to ambiguity.
-        Core::ensureTrue(Core::strlen($header) === self::SERIALIZE_HEADER_BYTES, 'Header must be ' . self::SERIALIZE_HEADER_BYTES . ' bytes.');
-
         return self::binToHex($header . $bytes . hash(self::CHECKSUM_HASH_ALGO, $header . $bytes, true));
     }
 
     /**
      * INTERNAL USE ONLY: Decodes, verifies the header and checksum, and returns the encoded byte string.
      *
-     * @throws EnvironmentIsBrokenException|BadFormatException|CryptoException
+     * @throws BadFormatException|CryptoException
      */
     public static function loadBytesFromChecksummedAsciiSafeString(string $expected_header, #[SensitiveParameter] string $string): string
     {
-        // Headers must be a constant length to prevent one type's header from
-        // being a prefix of another type's header, leading to ambiguity.
-        Core::ensureTrue(Core::strlen($expected_header) === self::SERIALIZE_HEADER_BYTES, 'Header must be 4 bytes.');
-
         // If you get an exception here when attempting to load from a file, first pass your
         // key to Encoding::trimTrailingWhitespace() to remove newline characters, etc.
         $bytes = self::hexToBin($string);
 
         // Make sure we have enough bytes to get the version header and checksum.
-        if (Core::strlen($bytes) < self::SERIALIZE_HEADER_BYTES + self::CHECKSUM_BYTE_SIZE) {
+        if (strlen($bytes) < self::SERIALIZE_HEADER_BYTES + self::CHECKSUM_BYTE_SIZE) {
             throw new BadFormatException('Encoded data is shorter than expected.');
         }
 
         // Grab the version header.
-        $actual_header = (string) Core::substr($bytes, 0, self::SERIALIZE_HEADER_BYTES);
+        $actual_header = (string) substr($bytes, 0, self::SERIALIZE_HEADER_BYTES);
 
         if ($actual_header !== $expected_header) {
             throw new BadFormatException('Invalid header.');
         }
 
         // Grab the bytes that are part of the checksum.
-        $checked_bytes = (string) Core::substr($bytes, 0, Core::strlen($bytes) - self::CHECKSUM_BYTE_SIZE);
+        $checked_bytes = (string) substr($bytes, 0, strlen($bytes) - self::CHECKSUM_BYTE_SIZE);
 
         // Grab the included checksum.
-        $checksum_a = (string) Core::substr($bytes, Core::strlen($bytes) - self::CHECKSUM_BYTE_SIZE, self::CHECKSUM_BYTE_SIZE);
+        $checksum_a = (string) substr($bytes, strlen($bytes) - self::CHECKSUM_BYTE_SIZE, self::CHECKSUM_BYTE_SIZE);
 
         // Re-compute the checksum.
         $checksum_b = hash(self::CHECKSUM_HASH_ALGO, $checked_bytes, true);
@@ -220,6 +211,6 @@ final class Encoding
             throw new BadFormatException("Data is corrupted, the checksum doesn't match");
         }
 
-        return (string) Core::substr($bytes, self::SERIALIZE_HEADER_BYTES, Core::strlen($bytes) - self::SERIALIZE_HEADER_BYTES - self::CHECKSUM_BYTE_SIZE);
+        return (string) substr($bytes, self::SERIALIZE_HEADER_BYTES, strlen($bytes) - self::SERIALIZE_HEADER_BYTES - self::CHECKSUM_BYTE_SIZE);
     }
 }

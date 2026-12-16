@@ -7,5 +7,3 @@ file
 .phpunit.result.cache
 composer.lock
 phpunit.xml
-
-tests/Fixture/files/big-generated-file

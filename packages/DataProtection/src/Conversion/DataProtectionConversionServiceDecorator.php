@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\DataProtection\Conversion;
 
 use Ecotone\Api\ExtensionObject\MediaType;
+use Ecotone\DataProtection\Protection\FieldProtection;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Type;
 
@@ -30,7 +31,7 @@ class DataProtectionConversionServiceDecorator implements ConversionService
 {
     private ?ConversionService $innerConversionService = null;
 
-    public function __construct(private readonly ConversionService $dataProtectionConversionService)
+    public function __construct(private readonly ConversionService $dataProtectionConversionService, private readonly FieldProtection $fieldProtection)
     {
     }
 
@@ -52,6 +53,23 @@ class DataProtectionConversionServiceDecorator implements ConversionService
         }
 
         return $source;
+    }
+
+    public function convertRedacted($source, Type $sourcePHPType, MediaType $sourceMediaType, Type $targetPHPType, MediaType $targetMediaType)
+    {
+        if (! $this->fieldProtection->protects($sourcePHPType->toString())) {
+            return $this->convert($source, $sourcePHPType, $sourceMediaType, $targetPHPType, $targetMediaType);
+        }
+        if (! $targetMediaType->isCompatibleWith(MediaType::createApplicationJson())) {
+            return sprintf('[sensitive %s]', $sourcePHPType->toString());
+        }
+
+        $converted = $this->innerConversionService->convert($source, $sourcePHPType, $sourceMediaType, $targetPHPType, $targetMediaType);
+        $fields = is_string($converted) ? json_decode($converted, true) : null;
+
+        return is_array($fields)
+            ? json_encode($this->fieldProtection->redact($fields, $sourcePHPType->toString()), JSON_THROW_ON_ERROR)
+            : sprintf('[sensitive %s]', $sourcePHPType->toString());
     }
 
     public function canConvert(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool

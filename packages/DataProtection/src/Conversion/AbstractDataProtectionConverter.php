@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Conversion;
 
-use Ecotone\Api\DataProtection\Key;
+use Ecotone\DataProtection\Protection\DataProtector;
+use Ecotone\DataProtection\Protection\FieldProtection;
 use Ecotone\Messaging\Conversion\Converter;
 use Ecotone\Messaging\Handler\Type;
 
@@ -30,10 +31,10 @@ abstract class AbstractDataProtectionConverter implements Converter
 {
     public function __construct(
         protected Type $supportedType,
-        protected Key $encryptionKey,
-        protected array $sensitiveProperties,
-        protected array $scalarProperties,
-        protected array $sensitivePropertyNames,
+        protected FieldProtection $fieldProtection,
+        protected DataProtector $dataProtector,
+        protected ?string $keyName,
+        protected ?string $keyNameOfEcotone1Values,
     ) {
     }
 }

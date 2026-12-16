@@ -117,7 +117,7 @@ final class FlowComparePageTest extends ReleasingWebTestCase
 
         $labels = $crawler->filter('[data-diagram-node] [data-diagram-label]')->each(fn (Crawler $label): string => $label->text());
         sort($labels);
-        self::assertSame(['class@anonymous::record', 'order.place', 'order.placed'], $labels);
+        self::assertSame(['order.place', 'order.placed', 'record'], $labels);
         self::assertSame('From version 1.0.0 to the live flow of orders: 3 added, 0 removed, 0 changed. Not drawn: 2 changes in channels, 3 changes in queries.', trim($crawler->filter('[data-compare-summary]')->text()));
         self::assertSame(['added', 'added', 'added'], $crawler->filter('[data-compare-change]')->each(fn (Crawler $change): string => (string) $change->attr('data-compare-change')));
         self::assertSame('/flow/compare?service=orders&channels=show', $crawler->filter('[data-show-channels]')->attr('href'));
@@ -130,7 +130,7 @@ final class FlowComparePageTest extends ReleasingWebTestCase
 
         $labels = $crawler->filter('[data-diagram-node] [data-diagram-label]')->each(fn (Crawler $label): string => $label->text());
         sort($labels);
-        self::assertSame(['audit_lane', 'class@anonymous::record', 'order.find', 'order.place', 'order.placed'], $labels);
+        self::assertSame(['audit_lane', 'order.find', 'order.place', 'order.placed', 'record'], $labels);
         self::assertSame('From version 1.0.0 to the live flow of orders: 8 added, 0 removed, 0 changed.', trim($crawler->filter('[data-compare-summary]')->text()));
         self::assertSame('/flow/compare?service=orders&queries=show', $crawler->filter('[data-hide-channels]')->attr('href'));
         self::assertSame('/flow/compare?service=orders&channels=show', $crawler->filter('[data-hide-queries]')->attr('href'));
@@ -202,7 +202,8 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         $refund = $crawler->filter('[data-diagram-node][data-change="added"]');
         self::assertCount(1, $refund);
         self::assertSame('order.refund', $refund->filter('[data-diagram-label]')->text());
-        self::assertSame('class@anonymous::refund', $refund->filter('[data-diagram-secondary]')->text());
+        self::assertSame('refund', $refund->filter('[data-diagram-secondary]')->text());
+        self::assertSame('class@anonymous', $refund->closest('[data-diagram-box]')?->attr('data-title'));
     }
 
     public function test_an_aggregate_is_compared_as_a_box_of_its_handlers(): void

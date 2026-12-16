@@ -232,6 +232,7 @@ final class CoroutineTracingTest extends TracingTestCase
             [$handlers, TracerProviderInterface::class => self::prepareTracer($exporter)],
             extensionObjects: [OpenTelemetryConfiguration::createWithDefaults(), SimpleMessageChannelBuilder::createQueueChannel('shipping')],
             enabledModules: [ModulePackageList::TRACING_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 

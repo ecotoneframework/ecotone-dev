@@ -34,8 +34,8 @@ It does not add licence headers; `bin/add-apache-licence.php` does.
   phpstan will not catch a wrong class in an attribute argument, so a green run does not prove a rename or a move is
   complete. [dev-workflow.md](workflow.md#static-analysis-licence-headers-code-style) has the exact path
   list.
-- `composer tests:ci` **at the root** = phpstan, then `packages/DataProtection/tests/before-tests.sh` (it generates
-  a 200 MB fixture), then phpunit, then the quickstart examples. Four packages have their own additions to it;
+- `composer tests:ci` **at the root** = phpstan, then phpunit, then the quickstart examples. Two packages have
+  their own additions to it;
   [dev-workflow.md](workflow.md#what-composer-testsci-runs) lists them.
 
 **Landmines.**

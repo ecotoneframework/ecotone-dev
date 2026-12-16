@@ -17,16 +17,14 @@ From `#[CommandHandler]` on day one, to event sourcing, sagas, outbox, and distr
 
 ## Data Protection
 
-Attribute-driven encryption and PII masking for Ecotone messages. Mark sensitive fields on commands, events, or queries and Ecotone handles protection transparently — in [message channels](https://ecotone.tech/asynchronous-communication), [event stores](https://ecotone.tech/event-sourcing), dead letter queues, and traces — without changing your handler code. See the [Data Protection module docs](https://docs.ecotone.tech/modules/data-protection) for setup and key management.
+Attribute-driven encryption of personal and sensitive data in Ecotone messages. Mark sensitive fields on commands, events, or queries and Ecotone handles protection transparently — in [message channels](https://ecotone.tech/asynchronous-communication), [event stores](https://ecotone.tech/event-sourcing), dead letter queues, and traces — without changing your handler code. See the [Data Protection module docs](https://docs.ecotone.tech/modules/data-protection) for setup and key management.
 
-- **Field-level encryption** — sensitive fields encrypted in transit and at rest
-- **PII masking** — configurable masking for logs and traces
-- **Key management** — pluggable key providers for integration with your existing secrets store
-- **GDPR / HIPAA support** — crypto-shredding for right-to-be-forgotten workflows
-
-Visit [ecotone.tech](https://ecotone.tech) to learn more.
-
-> Works with [Symfony](https://docs.ecotone.tech/modules/symfony-ddd-cqrs-event-sourcing), [Laravel](https://docs.ecotone.tech/modules/laravel-ddd-cqrs-event-sourcing), or any PSR-11 framework via [Ecotone Lite](https://docs.ecotone.tech/install-php-service-bus#install-ecotone-lite-no-framework).
+- **Field-level encryption** — `#[Sensitive]` fields, also of objects held by the messages your handlers take, are encrypted wherever a message is serialized: channels, the event store, the dead letter. Mark a message class that no handler names directly
+- **Right to be forgotten** — `#[DataSubjectId]` encrypts a person's fields with their own key; forgetting them deletes the key, and their fields read as a replacement
+- **Key rotation** — every encrypted value names its key, so a new default key is introduced while older values keep reading
+- **Your key store** — keys from configuration, or from your own service backed by Vault or a cloud key service
+- **Safe rollout** — plaintext stored before protection was switched on still reads; a channel can require encryption once every sender is protected
+- **Redacted logs** — sensitive fields are replaced in logged payloads
 
 ## Getting started
 

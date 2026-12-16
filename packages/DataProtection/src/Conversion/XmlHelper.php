@@ -30,6 +30,8 @@ use SimpleXMLElement;
  */
 class XmlHelper
 {
+    private const NIL_NAMESPACE = 'http://www.w3.org/2001/XMLSchema-instance';
+
     public static function arrayToXml(array $array): string
     {
         $xml = new SimpleXMLElement('<result/>');
@@ -41,19 +43,44 @@ class XmlHelper
 
     public static function xmlToArray(string $xmlString): array
     {
-        $xml = simplexml_load_string($xmlString, 'SimpleXMLElement', LIBXML_NOCDATA);
+        $fields = self::valueOf(simplexml_load_string($xmlString, 'SimpleXMLElement', LIBXML_NOCDATA));
 
-        return json_decode(json_encode($xml, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        return is_array($fields) ? $fields : [];
+    }
+
+    private static function valueOf(SimpleXMLElement $element): array|string|null
+    {
+        if ((string) $element->attributes(self::NIL_NAMESPACE)['nil'] === 'true') {
+            return null;
+        }
+        if ($element->count() === 0) {
+            return (string) $element;
+        }
+
+        $fields = $occurrences = [];
+        foreach ($element->children() as $name => $child) {
+            $occurrences[$name] = ($occurrences[$name] ?? 0) + 1;
+            $fields[$name] = match ($occurrences[$name]) {
+                1 => self::valueOf($child),
+                2 => [$fields[$name], self::valueOf($child)],
+                default => [...$fields[$name], self::valueOf($child)],
+            };
+        }
+
+        return $fields;
     }
 
     private static function addToXml(array $array, SimpleXMLElement $xml): void
     {
         foreach ($array as $key => $value) {
-            if (is_array($value)) {
-                $label = $xml->addChild($key);
-                self::addToXml($value, $label);
-            } else {
-                $xml->addChild($key, $value);
+            foreach (is_array($value) && $value !== [] && array_is_list($value) ? $value : [$value] as $element) {
+                if (is_array($element)) {
+                    self::addToXml($element, $xml->addChild((string) $key));
+                } elseif ($element === null) {
+                    $xml->addChild((string) $key)->addAttribute(qualifiedName: 'xsi:nil', value: 'true', namespace: self::NIL_NAMESPACE);
+                } else {
+                    $xml->addChild((string) $key, htmlspecialchars((string) $element, ENT_XML1));
+                }
             }
         }
     }

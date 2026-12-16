@@ -57,7 +57,7 @@ final class CrossModuleFlowConformanceTest extends TestCase
                 TracingConfiguration::createWithDefaults()->withSpanRecorder(InMemorySpanRecorder::class),
                 ...$scenario->extensionObjects,
             ],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE, ModulePackageList::TRACING_PACKAGE],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE, ModulePackageList::TRACING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         )->setupDatabaseTables();
         $tracing = $ecotone->getGateway(TracingGateway::class);

@@ -17,12 +17,13 @@ final class StorageKeptInMemory
         public readonly bool $documentStore,
         public readonly bool $flowTracking,
         public readonly bool $gathering,
+        public readonly bool $subjectKeys,
     ) {
     }
 
     public static function none(): self
     {
-        return new self(deduplication: false, deadLetter: false, documentStore: false, flowTracking: false, gathering: false);
+        return new self(deduplication: false, deadLetter: false, documentStore: false, flowTracking: false, gathering: false, subjectKeys: false);
     }
 
     /**

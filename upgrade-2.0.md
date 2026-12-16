@@ -4828,6 +4828,135 @@ not, whatever connection it had.
 `ecotone:migration:database:setup`.
 
 
+### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
+
+**Before:** a `#[Sensitive]` field was stored as a bare hex string (AES-256-CTR with an HMAC) that did not say which
+key encrypted it. Replacing the key of a class or a channel made everything already stored or queued unreadable, a
+value without encryption (written before protection was switched on, or sent by a service not yet protecting the
+channel) failed to decrypt, and a key that `#[WithEncryptionKey]` or `ChannelProtectionConfiguration` named without it
+being configured silently fell back to the default key. The module required `ecotone/jms-converter`, a class marked
+`#[Sensitive]` could not also mark its properties, a marked class nested in another message was left unencrypted, and
+a payload logged by `#[LogBefore]`, `#[LogAfter]` or `#[LogError]` was written to the log encrypted.
+
+**Now:**
+
+- **Stored format.** An encrypted value is `ecotone:enc:v1:<key name>:<salt and nonce>:<ciphertext and tag>`, each part
+  base64url, AES-256-GCM with a key derived per value, and it is decrypted with the key it names. A value without that
+  prefix is read as it is, so protection is switched on over plaintext already stored or queued. A value in the
+  Ecotone 1 format is still decrypted: a field with the key its class names in `#[WithEncryptionKey]`, a payload or
+  header of a protected channel with the key its `ChannelProtectionConfiguration` names, and otherwise with the key
+  named by `withKeyOfEcotone1Values()`, which is the first key of `DataProtectionConfiguration::create()` when it is
+  not called and the service's default key with `createWithKeysFrom()`. A wrong key fails with a message naming the
+  key tried and where it is chosen. Nothing is rewritten: values are written in the new format from the first deploy
+  on, also a value that itself starts with `ecotone:enc:v1:`.
+- **Rotation.** `DataProtectionConfiguration::create('2026', $old)->withKey('2027', $new, asDefault: true)` encrypts
+  new values with `2027` and keeps reading those naming `2026`. A value naming a key that is no longer configured
+  fails with a message naming the key; a class, a channel or `withKeyOfEcotone1Values()` naming a key that is not
+  configured is refused at bootstrap.
+- **Keys from a service.** `DataProtectionConfiguration::createWithKeysFrom(MyVault::class)` takes the keys from a
+  service implementing `Ecotone\Api\DataProtection\EncryptionKeys` (`defaultKeyName()`, `key(string $name)`), asked on
+  every encryption and decryption, so keys stay out of the compiled container and the default key is rotated without
+  a deploy. A service that is not registered is refused at bootstrap. With keys from a service, name the key of
+  Ecotone 1 values with `withKeyOfEcotone1Values()` before rotating the service's default key.
+- **Protected channels.** A message that is already on a protected channel in plaintext is handled.
+  `ChannelProtectionConfiguration::withRequiredEncryption()` refuses a plaintext payload or sensitive header instead,
+  for the moment every sender protects the channel. A `ChannelProtectionConfiguration` on a channel that does not
+  serialize its messages itself (a dynamic, coroutine or Symfony Messenger channel) had no effect and is now refused
+  at bootstrap. A Symfony Messenger channel leaves serialization to its Symfony transport, so `#[Sensitive]` and
+  `#[DataSubjectId]` are not applied to what is sent through it. An asynchronous handler taking a class with
+  sensitive fields from such a channel, directly or through a dynamic or combined channel leading to it, is refused
+  at bootstrap; an object with sensitive fields reaching it by any other route (an asynchronous bus, the distributed
+  bus, a dynamic channel choosing its target while it runs) is refused when it is sent. A payload sent as an array
+  or an already serialized string is not recognised there. A dynamic channel holding a Symfony Messenger channel as
+  an internal channel under another name than its own is refused at bootstrap once a class has sensitive fields;
+  one created with `createWithSendOnlyStrategy()` boots and refuses such an object when it is sent.
+- **Without the JMS converter.** `ecotone/jms-converter` is a suggestion. A `#[Sensitive]` class serialized as JSON or
+  XML, by any converter, has its marked fields encrypted; one serialized in a format without fields, as PHP
+  serialization is, is encrypted as a whole. A protected channel needs no serializer.
+- **Markers.** A class marked `#[Sensitive]` may mark its properties too (to name the serialized field or give a
+  replacement). A property holding an object, or a collection of objects, of a class with `#[Sensitive]` properties
+  has those encrypted where they sit, also when the class holding it has no marker of its own, as long as a handler
+  of the application takes that class (a command, event or query handler, or an `#[Apply]` method) or it is held by
+  such a class, also one that holds itself. A class no handler of the service names, such as an event it only
+  publishes for other services or one its handler takes by an interface or a parent class, is protected by marking
+  it, or the property holding the object, `#[Sensitive]`. A collection is found by the element
+  class its docblock names, on the property or on the constructor of a promoted property (`Address[]`, `list<Address>`,
+  `array<string, Address>`, `Collection<int, Address>`, `Collection|Address[]`); an `array` that names none, and a
+  docblock in any other form (an array shape, `@phpstan-var`, a type written over several lines, a constructor
+  docblock for a property that is not promoted), is not looked into: mark that property `#[Sensitive]`, or, when
+  the class has a data subject, document it in one of the forms above, as `#[Sensitive]` on the property would
+  encrypt it with the shared key and forgetting the subject would leave it readable. A property holding a
+  class with a data subject or an array, directly or as the elements of a collection, is refused at bootstrap. A collection of such objects is encrypted in JSON; in XML
+  it is refused when the message is sent, naming JSON or `#[Sensitive]` on the property as the ways out. A property
+  that can hold more than one class, one of them with sensitive fields, is refused at bootstrap: a union of classes
+  or of collections, an interface or parent class of a marked class, and a collection of collections. Mark it
+  `#[Sensitive]`, or type it with that one class. A class and a scalar (`Address|string`) is fine. A `#[Sensitive]`
+  property holding an object with a `#[DataSubjectId]` of its own is refused too, as forgetting that subject would
+  leave it readable. A `null` in a sensitive field is stored as `null`, in XML too. Fields are encrypted when an object of the class is serialized: a command
+  sent by routing key as an array or an already serialized string is not, so protect its channel with
+  `ChannelProtectionConfiguration`.
+- **Data subjects.** `#[DataSubjectId]` on one property of a message class names the person its data is about. The
+  `#[Sensitive]` fields of that class, and of nested objects without a data subject of their own, are then encrypted
+  with a key kept per subject. `Ecotone\Api\DataProtection\DataSubjects::forget($subjectId)`, or
+  `ecotone:data-protection:forget-subject <subjectId>`, deletes that key: every value of the subject, in the event
+  store, on a queue or in the dead letter, reads from then on as the `replacement` given in
+  `#[Sensitive(replacement: 'unknown')]`, or `null`, and what is recorded for the subject afterwards is stored
+  unreadable. Refused at bootstrap: two `#[DataSubjectId]` in one class, one that is also `#[Sensitive]`, a data
+  subject class with no sensitive field, a sensitive field of a data subject that is not nullable and has no
+  replacement, a replacement that fits no type of its scalar property, a replacement on a class marked as a whole,
+  and `#[DataSubjectId]` without a `DataProtectionConfiguration`. A message holding a data subject, its own or of a
+  nested object, is refused when it is sent in a format without fields, and so is one whose data subject id is empty.
+  A class with both `#[WithEncryptionKey]` and `#[DataSubjectId]` reads its Ecotone 1 values with the named key and
+  encrypts new ones with the subject's key.
+- **Where subject keys are kept.** Outside flow testing in the table `ecotone_data_subject_keys` (`ecotone/dbal`),
+  each key wrapped with the default encryption key; a class marking `#[DataSubjectId]` without `ecotone/dbal` enabled
+  is refused at bootstrap. In `EcotoneLite::bootstrapFlowTesting()` the keys are kept in the
+  database the test was given a connection to, and in memory when it was given none. Two processes
+  creating the key of one subject at the same moment: the loser throws `ConcurrencyException`, which the command bus
+  and asynchronous endpoints retry in their database transaction; a sender without one is told to send again. Subject
+  ids are compared case sensitively on every engine. With multi-tenancy the keys are kept, and forgotten, per tenant.
+  A value of a subject who was not forgotten and whose key is not stored is refused, not read as forgotten: the
+  application reads another database than the sender wrote to.
+- **Logs.** A logged payload shows `[sensitive]` in place of every `#[Sensitive]` field and keeps its other fields; a
+  payload without fields is logged as `[sensitive <class>]`.
+
+`DataProtectionConfiguration::keyName()` is replaced by `keyNamed()`, which refuses an unknown name;
+`DataProtectionConfiguration::$defaultKey` is `null` when the keys come from a service;
+`ChannelProtectionConfiguration` is `final` and its `create()` takes `$isPayloadSensitive` as a `bool`; a `Key` of
+the wrong length throws `BadFormatException`.
+
+```php
+final class CustomerRegistered
+{
+    public function __construct(
+        #[DataSubjectId] public string $customerId,
+        #[Sensitive(replacement: 'unknown')] public string $email,
+        #[Sensitive] public ?string $phone,
+        public string $country,
+    ) {
+    }
+}
+```
+
+**How to adapt:** values encrypted by Ecotone 1 keep decrypting as long as their key stays configured under the name
+it had; if the default key of 1.x was not the first one passed to `DataProtectionConfiguration::create()`, name it with
+`withKeyOfEcotone1Values()`. If a `#[WithEncryptionKey]` or a `ChannelProtectionConfiguration` names a key that was
+never configured, 1.x encrypted with the default key: remove the name, or configure that old default key (not a new
+one) under the name, for as long as Ecotone 1 values are stored or queued. If your application uses
+`ecotone/jms-converter` and got it only through `ecotone/data-protection`, run `composer require
+ecotone/jms-converter` before upgrading. If a `ChannelProtectionConfiguration` names a dynamic, coroutine or
+Symfony Messenger channel, what that channel holds was never encrypted: remove the configuration, and protect the
+channels a dynamic channel sends to. A message class with `#[Sensitive]` or `#[DataSubjectId]`
+handled on a Symfony Messenger channel no longer boots: while still on 1.x, move its handlers to a channel Ecotone
+serializes (DBAL, AMQP, SQS, Redis, Kafka, a Laravel queue) and consume what is left on the Messenger channel, then
+upgrade. Keeping it on Messenger means removing the markers, which ends its protection in the event store and on
+every other channel as well. Every service reading a protected channel or stream has to run 2.0 before one of them
+writes the new format, as 1.x cannot read it. A consumer outside Ecotone that decrypted the hex format has to read the
+new one. When a class starts using `#[DataSubjectId]`, create the table before the first message:
+`ecotone:migration:database:setup --initialize --feature=data_subject_keys`, or `--sql` for your own migrations, and
+give the key store's backups a retention period, as a restored key makes a forgotten subject readable again. Log
+processing that relied on encrypted values in logged payloads finds `[sensitive]` there instead.
+
 ## 15. Testing and developer-experience changes
 
 These changes make tests and error messages say what happens, so that failures point at the real cause. Most of them
@@ -5209,8 +5338,8 @@ rename test-support methods without aliases; the renamed methods are listed in e
   until every database/broker dependency's healthcheck passes; `.env` is optional, not required;
   `composer install` (run without `-u root`, so `vendor/` stays owned by your own user) finishes
   the bootstrap. Per-package `composer install` is now documented as an explicit step before
-  `composer tests:ci`, and `packages/DataProtection/tests/before-tests.sh` no longer silently
-  fails to create its fixture when run from a different working directory. See
+  `composer tests:ci`; the 200 MiB fixture `packages/DataProtection/tests/before-tests.sh` generated is gone with the
+  tests that read it. See
   `.agents/skills/framework-dev-environment/references/cold-start-findings.md` for the full list of gaps this closed. This only
   affects working on the `ecotone-dev` monorepo itself.
   **How to adapt:** nothing; application code using the published packages is unaffected.

@@ -22,6 +22,7 @@
 namespace Ecotone\DataProtection\Channel;
 
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\DataProtection\Protection\DataProtector;
 use Ecotone\Messaging\Channel\ChannelInterceptorBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
@@ -32,7 +33,7 @@ readonly class OutboundEncryptionChannelBuilder implements ChannelInterceptorBui
 {
     public function __construct(
         private string $relatedChannel,
-        private Reference $encryptionKey,
+        private ?string $keyName,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
     ) {
@@ -53,7 +54,8 @@ readonly class OutboundEncryptionChannelBuilder implements ChannelInterceptorBui
         return new Definition(
             OutboundEncryptionChannelInterceptor::class,
             [
-                $this->encryptionKey,
+                Reference::to(DataProtector::class),
+                $this->keyName,
                 $this->isPayloadSensitive,
                 $this->sensitiveHeaders,
                 Reference::to(MessageBuilder::class),

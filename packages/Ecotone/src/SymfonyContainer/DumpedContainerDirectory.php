@@ -21,9 +21,6 @@ final class DumpedContainerDirectory
     private const CONTAINER_CLASS = 'EcotoneCachedContainer';
     private const CONTAINER_FOLDER_PREFIX = 'Container';
     private const REPLACED_CONTAINER_MARKER = '.replaced';
-    private const UNFINISHED_COPY_PREFIX = 'copied_';
-    private const REPLACED_CONTAINER_KEPT_FOR_SECONDS = 86400;
-    private const REPLACED_CONTAINERS_KEPT = 10;
     private const LONGEST_SERVICE_FILE_NAME = 200;
 
     public function __construct(private readonly string $path)
@@ -55,7 +52,7 @@ final class DumpedContainerDirectory
         }
         AtomicFile::write($this->loaderFile(), self::loaderOf($containerFolder));
 
-        $this->retireUnusedContainers();
+        $this->removeContainersReplacedBeforeAndMarkTheOnesReplacedNow($this->path . DIRECTORY_SEPARATOR . $containerFolder);
     }
 
     /**
@@ -70,21 +67,13 @@ final class DumpedContainerDirectory
 
     public function clear(): void
     {
-        is_file($this->loaderFile()) && @unlink($this->loaderFile());
-        $this->clearKeepingContainerLoadable();
+        @unlink($this->loaderFile());
+        array_map(self::remove(...), $this->storedPaths());
     }
 
     public function clearKeepingContainerLoadable(): void
     {
-        $this->retireUnusedContainers();
-        foreach (array_diff($this->storedPaths(), [...$this->containerFiles(), $this->loaderFile()]) as $storedPath) {
-            if (is_dir($storedPath) && ! is_link($storedPath)) {
-                (new self($storedPath))->clear();
-                @rmdir($storedPath);
-            } else {
-                @unlink($storedPath);
-            }
-        }
+        array_map(self::remove(...), array_diff($this->storedPaths(), [...$this->containerFolders(), $this->loaderFile()]));
     }
 
     public function rebuildContainerOnNextBoot(string $incompleteContainerFolder): void
@@ -95,68 +84,28 @@ final class DumpedContainerDirectory
         }
     }
 
-    public function copyContainersTo(string $path): void
+    private function removeContainersReplacedBeforeAndMarkTheOnesReplacedNow(string $currentContainer): void
     {
-        foreach ($this->containerFolders() as $containerFolder) {
-            $copiedContainer = $path . DIRECTORY_SEPARATOR . basename($containerFolder);
-            if (is_dir($copiedContainer)) {
-                continue;
-            }
-            $unfinishedCopy = $path . DIRECTORY_SEPARATOR . self::UNFINISHED_COPY_PREFIX . basename($containerFolder);
-            @mkdir($unfinishedCopy, 0775, true);
-            foreach (glob($containerFolder . DIRECTORY_SEPARATOR . '*.php') ?: [] as $serviceFile) {
-                $copiedFile = $unfinishedCopy . DIRECTORY_SEPARATOR . basename($serviceFile);
-                @link($serviceFile, $copiedFile) || @copy($serviceFile, $copiedFile);
-            }
-            @rename($unfinishedCopy, $copiedContainer);
-            $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
+        @unlink($currentContainer . self::REPLACED_CONTAINER_MARKER);
+        foreach (array_diff($this->containerFolders(), [$currentContainer]) as $replacedContainer) {
+            $replacedMarker = $replacedContainer . self::REPLACED_CONTAINER_MARKER;
             if (is_file($replacedMarker)) {
-                @touch($copiedContainer . self::REPLACED_CONTAINER_MARKER, (int) filemtime($replacedMarker));
-            }
-        }
-        (new self($path))->retireUnusedContainers();
-    }
-
-    private function retireUnusedContainers(): void
-    {
-        $this->markReplacedContainers();
-
-        $replacedContainers = [];
-        foreach ($this->containerFolders() as $containerFolder) {
-            $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
-            if (is_file($replacedMarker)) {
-                $replacedContainers[$containerFolder] = (int) @filemtime($replacedMarker);
-            }
-        }
-        arsort($replacedContainers);
-
-        $mostRecentlyReplaced = array_slice($replacedContainers, 0, self::REPLACED_CONTAINERS_KEPT);
-        foreach ($replacedContainers as $containerFolder => $replacedAt) {
-            if (! isset($mostRecentlyReplaced[$containerFolder]) || $replacedAt < time() - self::REPLACED_CONTAINER_KEPT_FOR_SECONDS) {
-                $this->removeContainer($containerFolder);
-            }
-        }
-    }
-
-    private function markReplacedContainers(): void
-    {
-        $currentContainer = $this->currentContainer();
-        foreach ($this->containerFolders() as $containerFolder) {
-            $replacedMarker = $containerFolder . self::REPLACED_CONTAINER_MARKER;
-            $isMarked = is_file($replacedMarker);
-            if ($containerFolder === $currentContainer && $isMarked) {
-                @unlink($replacedMarker);
-            } elseif ($containerFolder !== $currentContainer && ! $isMarked) {
+                self::remove($replacedContainer);
+                self::remove($replacedMarker);
+            } else {
                 @touch($replacedMarker);
             }
         }
     }
 
-    private function removeContainer(string $containerFolder): void
+    private static function remove(string $path): void
     {
-        array_map(static fn (string $file): bool => @unlink($file), glob($containerFolder . DIRECTORY_SEPARATOR . '*') ?: []);
-        @rmdir($containerFolder);
-        @unlink($containerFolder . self::REPLACED_CONTAINER_MARKER);
+        if (is_dir($path) && ! is_link($path)) {
+            (new self($path))->clear();
+            @rmdir($path);
+        } else {
+            @unlink($path);
+        }
     }
 
     private function currentContainer(): ?string
@@ -171,20 +120,6 @@ final class DumpedContainerDirectory
     private function loaderFile(): string
     {
         return $this->path . DIRECTORY_SEPARATOR . self::LOADER_FILE;
-    }
-
-    /**
-     * @return string[]
-     */
-    private function containerFiles(): array
-    {
-        $containerFiles = [];
-        foreach ($this->containerFolders() as $containerFolder) {
-            $containerFiles[] = $containerFolder;
-            $containerFiles[] = $containerFolder . self::REPLACED_CONTAINER_MARKER;
-        }
-
-        return $containerFiles;
     }
 
     /**

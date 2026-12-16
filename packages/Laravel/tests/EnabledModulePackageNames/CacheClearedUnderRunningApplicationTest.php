@@ -48,16 +48,29 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
     }
 
     #[DataProvider('clearCommands')]
-    public function test_cache_cleared_twice_in_one_deploy_keeps_the_running_application_working_and_applies_the_changed_configuration(string $clearCommand): void
+    public function test_cleared_cache_leaves_no_container_behind_and_the_next_boot_applies_the_changed_configuration(string $clearCommand): void
     {
         $running = $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE, ModulePackageList::DBAL_PACKAGE]);
-        $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE])->make(Kernel::class)->call($clearCommand);
-        $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE])->make(Kernel::class)->call($clearCommand);
-        $reconfigured = $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE]);
+        self::assertNotSame([], $this->cachedContainerFiles());
 
+        $running->make(Kernel::class)->call($clearCommand);
+        self::assertSame([], $this->cachedContainerFiles());
+
+        $reconfigured = $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE]);
         self::assertInstanceOf(CommandBus::class, $reconfigured->get(CommandBus::class));
         self::assertFalse($reconfigured->bound(DeadLetterGateway::class));
-        self::assertInstanceOf(DeadLetterGateway::class, $running->get(DeadLetterGateway::class));
+    }
+
+    #[DataProvider('clearCommands')]
+    public function test_application_running_while_the_cache_is_cleared_asks_to_be_restarted(string $clearCommand): void
+    {
+        $running = $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE, ModulePackageList::DBAL_PACKAGE]);
+        $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE, ModulePackageList::DBAL_PACKAGE])->make(Kernel::class)->call($clearCommand);
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('Restart the process');
+
+        $running->get(DeadLetterGateway::class);
     }
 
     public function test_application_flushing_its_own_file_cache_leaves_the_cached_container_in_place(): void
@@ -85,36 +98,6 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
         self::assertInstanceOf(DeadLetterGateway::class, $this->bootInProductionWith($modules)->get(DeadLetterGateway::class));
     }
 
-    public function test_cached_container_replaced_more_than_a_day_ago_is_removed(): void
-    {
-        $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE])->make(Kernel::class)->call('cache:clear');
-        $replacedContainer = $this->cachedContainerFiles();
-        $this->ageCachedContainersBy(seconds: 86000);
-        $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE])->make(Kernel::class)->call('cache:clear');
-        self::assertSame([], array_diff($replacedContainer, $this->cachedContainerFiles()));
-
-        $this->ageCachedContainersBy(seconds: 1000);
-        $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE]);
-
-        self::assertNotSame([], $replacedContainer);
-        self::assertSame([], array_intersect($replacedContainer, $this->cachedContainerFiles()));
-    }
-
-    public function test_only_the_ten_most_recently_replaced_cached_containers_are_kept(): void
-    {
-        $replacedContainers = [];
-        for ($deploy = 1; $deploy <= 11; $deploy++) {
-            $storedBefore = $this->cachedContainerFiles();
-            $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE])->make(Kernel::class)->call('cache:clear');
-            $replacedContainers[$deploy] = array_diff($this->cachedContainerFiles(), $storedBefore);
-            $this->ageCachedContainersBy(seconds: 60);
-        }
-        $this->bootInProductionWith([ModulePackageList::LARAVEL_PACKAGE]);
-
-        self::assertSame([], array_intersect($replacedContainers[1], $this->cachedContainerFiles()));
-        self::assertSame([], array_diff($replacedContainers[2], $this->cachedContainerFiles()));
-    }
-
     private function cachedContainerFiles(): array
     {
         $cacheDirectory = $this->storagePath . '/framework/cache/ecotone';
@@ -122,13 +105,6 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
         return is_dir($cacheDirectory)
             ? array_map(static fn (SplFileInfo $file): string => $file->getPathname(), (new Filesystem())->allFiles($cacheDirectory))
             : [];
-    }
-
-    private function ageCachedContainersBy(int $seconds): void
-    {
-        foreach ($this->cachedContainerFiles() as $file) {
-            touch($file, filemtime($file) - $seconds);
-        }
     }
 
     private function bootInProductionWith(array $enabledModulePackageNames): Application

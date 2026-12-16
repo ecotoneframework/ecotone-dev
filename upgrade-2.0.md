@@ -5225,18 +5225,15 @@ rename test-support methods without aliases; the renamed methods are listed in e
   uses takes one opcache entry.
   **How to adapt:** nothing in code. If your image build lists cache files by name, copy the cache directory with its
   sub-folders. If a large application is close to `opcache.max_accelerated_files` (10,000 by default), raise it.
-- **A replaced container stays on disk for up to a day, for the processes still running on it.** *Before:* the next build after
-  the replacement removed it, which was harmless because a running process held all of it in memory.
-  *Now:* a process loads services from its container's folder while it runs, so a folder that was replaced or cleared is
-  removed by the first build or clear more than a day later, or sooner once ten others were replaced after it, so a
-  directory never holds more than ten of them. Every rebuild counts, also one with an unchanged configuration. Clear with `php artisan optimize:clear`,
-  `ecotone:cache:clear` in Tempest, or `bin/console cache:clear` in Symfony: running consumers keep working, on the
-  configuration they booted with. Two limits apply. In Symfony a consumer survives one `cache:clear` only, because
-  Symfony removes its own previous container on the next one, and a service requested while the command swaps the build
-  directory can still fail. And a process that loses its folder, after a day, after ten newer containers were
-  replaced, or because the directory was deleted by hand, fails with a message asking to restart it.
-  **How to adapt:** restart consumers on every deploy, as before. Ecotone Lite has no clear command: when you delete its
-  cache directory, stop the consumers first or restart them afterwards.
+- **Clearing the cache can stop a process that is still running on it.** *Before:* a running process held the whole cached
+  container in memory, so clearing the cache did not affect it. *Now:* it loads services from the container's folder
+  while it runs, and a clear deletes that folder: `php artisan cache:clear` or `optimize:clear`, `ecotone:cache:clear` in
+  Tempest, `bin/console cache:clear` in Symfony. A process that then needs a service it has not loaded yet fails with a
+  message asking to restart it. This includes the process that cleared the cache, for example a test or a request
+  calling `Artisan::call('cache:clear')` and using Ecotone afterwards. A rebuild without a clear still leaves the
+  container it replaced on disk until the next rebuild.
+  **How to adapt:** restart consumers on every deploy, as before, and after every cache clear. Clear the cache before
+  booting the application that uses it.
 - **Laravel keeps the cached container in `storage/framework/cache/ecotone`.** *Before:*
   `storage/framework/cache/data/ecotone`, inside the directory of Laravel's file cache store, so `cache:clear` and every
   `Cache::flush()` of the application deleted it. *Now:* it is next to that directory and flushing the cache store leaves

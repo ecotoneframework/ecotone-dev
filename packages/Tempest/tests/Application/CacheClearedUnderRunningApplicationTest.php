@@ -47,15 +47,15 @@ final class CacheClearedUnderRunningApplicationTest extends EcotoneIntegrationTe
         );
     }
 
-    public function test_cache_cleared_twice_in_one_deploy_keeps_the_running_application_working_and_applies_the_changed_configuration(): void
+    public function test_cleared_cache_leaves_no_container_behind_and_the_next_boot_applies_the_changed_configuration(): void
     {
-        $running = $this->bootedWithHandlers('CachePing');
-        $this->console->call('ecotone:cache:clear')->assertSuccess();
-        $this->bootedWithHandlers('NoHandlers');
-        $this->console->call('ecotone:cache:clear')->assertSuccess();
-        $reconfigured = $this->bootedWithHandlers('NoHandlers');
+        $this->bootedWithHandlers('CachePing');
+        self::assertNotSame([], $this->cachedFiles());
 
-        self::assertSame('pong', $running->getCommandBus()->sendWithRouting('hardening.cache.ping'));
+        $this->console->call('ecotone:cache:clear')->assertSuccess();
+        self::assertSame([], $this->cachedFiles());
+
+        $reconfigured = $this->bootedWithHandlers('NoHandlers');
         $this->expectException(DestinationResolutionException::class);
         $reconfigured->getCommandBus()->sendWithRouting('hardening.cache.ping');
     }
@@ -64,11 +64,7 @@ final class CacheClearedUnderRunningApplicationTest extends EcotoneIntegrationTe
     {
         $this->bootedWithHandlers('CachePing');
         $running = $this->bootedWithHandlers('CachePing');
-        $cachedFiles = array_map(
-            static fn (SplFileInfo $file): string => $file->getPathname(),
-            array_values(iterator_to_array(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(sys_get_temp_dir() . '/ecotone_tempest', FilesystemIterator::SKIP_DOTS)))),
-        );
-        array_map(unlink(...), array_diff($cachedFiles, get_included_files()));
+        array_map(unlink(...), array_diff($this->cachedFiles(), get_included_files()));
 
         set_error_handler(static fn (): bool => true, E_WARNING);
         try {
@@ -80,6 +76,18 @@ final class CacheClearedUnderRunningApplicationTest extends EcotoneIntegrationTe
         }
 
         self::assertSame('pong', $this->bootedWithHandlers('CachePing')->getCommandBus()->sendWithRouting('hardening.cache.ping'));
+    }
+
+    private function cachedFiles(): array
+    {
+        $cacheDirectory = sys_get_temp_dir() . '/ecotone_tempest';
+
+        return is_dir($cacheDirectory)
+            ? array_map(
+                static fn (SplFileInfo $file): string => $file->getPathname(),
+                array_values(iterator_to_array(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($cacheDirectory, FilesystemIterator::SKIP_DOTS)))),
+            )
+            : [];
     }
 
     private function bootedWithHandlers(string $handlers): ConfiguredMessagingSystem

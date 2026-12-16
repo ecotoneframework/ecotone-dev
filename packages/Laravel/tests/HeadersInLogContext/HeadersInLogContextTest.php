@@ -6,7 +6,6 @@ namespace Test\Ecotone\Laravel\HeadersInLogContext;
 
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
@@ -93,8 +92,8 @@ final class HeadersInLogContextTest extends TestCase
                 $app->instance('logger', $logger);
             },
         );
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
 
         return $app;
     }

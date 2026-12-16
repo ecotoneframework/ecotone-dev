@@ -171,7 +171,7 @@ final class ContainerCacheLoadedOnDemandTest extends TestCase
 
     private function deletedCacheMessage(string $containerDirectory): string
     {
-        return "Ecotone's cached container at \"{$containerDirectory}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, run bin/console cache:clear before restarting it.";
+        return "Ecotone's cached container at \"{$containerDirectory}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, if the cache was deleted by hand, run bin/console cache:clear before restarting it.";
     }
 
     private function withoutWarnings(callable $action): mixed

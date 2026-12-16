@@ -99,7 +99,7 @@ final class EcotoneContainer implements ContainerInterface
     private function deletedCacheFailure(Throwable $failure): ConfigurationException
     {
         return ConfigurationException::createFromPreviousException(
-            "Ecotone's cached container at \"{$this->loadedFromCachePath}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, run bin/console cache:clear before restarting it.",
+            "Ecotone's cached container at \"{$this->loadedFromCachePath}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, if the cache was deleted by hand, run bin/console cache:clear before restarting it.",
             $failure,
         );
     }

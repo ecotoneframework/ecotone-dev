@@ -56,49 +56,34 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
     }
 
     #[DataProvider('cacheClearCommands')]
-    public function test_running_application_uses_services_it_had_not_loaded_after_another_process_clears_the_cache(array $cacheClear): void
+    public function test_cleared_cache_serves_the_changed_configuration_and_holds_no_container_of_the_previous_one(array $cacheClear): void
     {
-        $running = $this->bootedOnWarmCache('hello');
-        $running->getContainer()->get(CommandBus::class)->sendWithRouting('greeter.wakeUp');
-
-        $this->runConsole('hello', $cacheClear);
-
-        self::assertSame('hello', $running->getContainer()->get(QueryBus::class)->sendWithRouting('greeter.greet'));
-    }
-
-    #[DataProvider('cacheClearCommands')]
-    public function test_cleared_cache_serves_the_changed_configuration_while_the_running_application_keeps_its_own(array $cacheClear): void
-    {
-        $running = $this->bootedOnWarmCache('hello');
-        $running->getContainer()->get(CommandBus::class)->sendWithRouting('greeter.wakeUp');
+        $previousContainers = $this->cachedContainers();
 
         $this->runConsole('welcome', $cacheClear);
-        $redeployed = $this->bootedOnWarmCache('welcome');
 
-        self::assertSame('welcome', $redeployed->getContainer()->get(QueryBus::class)->sendWithRouting('greeter.greet'));
-        self::assertSame('hello', $running->getContainer()->get(QueryBus::class)->sendWithRouting('greeter.greet'));
-    }
-
-    public function test_clearing_the_cache_leaves_nothing_next_to_it(): void
-    {
-        $this->runConsole('welcome', ['cache:clear']);
-
+        self::assertSame('welcome', $this->bootedOnWarmCache('welcome')->getContainer()->get(QueryBus::class)->sendWithRouting('greeter.greet'));
+        self::assertNotSame([], $previousContainers);
+        self::assertSame([], array_intersect($previousContainers, $this->cachedContainers()));
         self::assertSame([$this->cacheDirectory], glob(dirname($this->cacheDirectory) . '/{,.}[!.]*', GLOB_BRACE));
     }
 
-    public function test_cached_container_replaced_more_than_a_day_ago_is_removed_although_each_clear_carries_it_over(): void
+    #[DataProvider('cacheClearCommands')]
+    public function test_application_running_while_the_cache_is_cleared_for_a_changed_configuration_asks_to_be_restarted(array $cacheClear): void
     {
-        $replacedContainer = $this->cachedContainerFiles();
-        $this->runConsole('welcome', ['cache:clear']);
+        $running = $this->bootedOnWarmCache('hello');
+        $running->getContainer()->get(CommandBus::class)->sendWithRouting('greeter.wakeUp');
+        $this->runConsole('welcome', $cacheClear);
 
-        $this->ageCacheBy(seconds: 86000);
-        $this->runConsole('welcome', ['cache:clear']);
-        self::assertNotSame([], $replacedContainer);
-        self::assertSame([], array_diff($replacedContainer, $this->cachedContainerFiles()));
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('Restart the process');
 
-        $this->ageCacheBy(seconds: 1000);
-        $this->runConsole('welcome', ['cache:clear']);
-        self::assertSame([], array_intersect($replacedContainer, $this->cachedContainerFiles()));
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $running->getContainer()->get(QueryBus::class)->sendWithRouting('greeter.greet');
+        } finally {
+            restore_error_handler();
+        }
     }
 
     public function test_deleted_ecotone_cache_is_repaired_by_the_command_the_failure_names(): void
@@ -112,7 +97,7 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
             $running->getContainer()->get(QueryBus::class)->sendWithRouting('greeter.greet');
             self::fail();
         } catch (ConfigurationException $failure) {
-            self::assertStringContainsString('In Symfony, run bin/console cache:clear before restarting it.', $failure->getMessage());
+            self::assertStringContainsString('In Symfony, if the cache was deleted by hand, run bin/console cache:clear before restarting it.', $failure->getMessage());
         } finally {
             restore_error_handler();
         }
@@ -136,17 +121,9 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
         clearstatcache();
     }
 
-    private function cachedContainerFiles(): array
+    private function cachedContainers(): array
     {
-        return array_keys(iterator_to_array(Finder::create()->files()->in($this->cacheDirectory . '/ecotone')->path('/^Container/')));
-    }
-
-    private function ageCacheBy(int $seconds): void
-    {
-        clearstatcache();
-        foreach (Finder::create()->files()->in($this->cacheDirectory) as $file) {
-            touch($file->getPathname(), $file->getMTime() - $seconds);
-        }
+        return glob($this->cacheDirectory . '/ecotone/Container*', GLOB_ONLYDIR) ?: [];
     }
 
     private function runConsole(string $greeting, array $command): void

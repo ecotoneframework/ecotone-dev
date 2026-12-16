@@ -37,24 +37,21 @@
         <h1>Traces</h1>
     {% endif %}
 
+    {% set urgent = status_view(list.verdictStatus, list.verdictReason).status.value not in ['info', 'ok'] %}
+    {% set verdictOfThePage %}
     {% embed '_verdict.html.twig' with {status: list.verdictStatus, reason: list.verdictReason, parts: list.verdictParts, meta: list.verdictMeta, action: list.verdictAction} only %}
         {% block sentence %}{% for part in parts %}{% if part.service is defined %}<a href="{{ path('traces', {service: part.service}) }}">{{ part.text }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}{% endblock %}
         {% block action %}{% if action %}<a class="btn pri verdict-action" data-verdict-action href="{{ path('trace_list', {service: action.service, flowType: action.flowType}) }}">{{ action.label }}</a>{% endif %}{% endblock %}
     {% endembed %}
+    {% endset %}
+    {% if urgent %}{{ verdictOfThePage|raw }}{% endif %}
 
-    <p class="concept-legend" data-concept-legend>What the words mean:
-        {% include '_concept.html.twig' with {term: 'trace', text: 'trace'} only %},
-        {% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %},
-        {% include '_concept.html.twig' with {term: 'span', text: 'step'} only %},
-        {% include '_concept.html.twig' with {term: 'errors-recorded', text: 'errors recorded'} only %},
-        {% include '_concept.html.twig' with {term: 'p95', text: '95% finished within (p95)'} only %}
-    </p>
 
-    <form method="get" action="{{ path('traces') }}" class="filters trace-search" data-trace-search>
+    <form method="get" action="{{ path('traces') }}" class="view-bar trace-search" role="search" aria-label="Find a trace" data-view-bar data-trace-search><div class="view-bar-row">
         {% if scope %}<span class="chip scope-chip" data-scope-chip>service: {{ scope.key|replace({'@': ' · tenant '}) }} <a href="{{ path('traces') }}" aria-label="Show the traces of every service" title="Show the traces of every service">✕</a></span>{% endif %}
         <label for="trace-id">Find a trace by id <input id="trace-id" type="text" name="traceId" required placeholder="32 hex characters, as the service logged it"></label>
         <button type="submit">Find trace</button>
-    </form>
+    </div></form>
 
     {% if searchError %}<p class="notice" data-search-error>{{ searchError }}</p>{% endif %}
 
@@ -92,4 +89,12 @@
             {% endif %}
         </section>
     {% endfor %}
+    {% if not urgent %}{{ verdictOfThePage|raw }}{% endif %}
+    <p class="concept-legend" data-concept-legend>What the words mean:
+        {% include '_concept.html.twig' with {term: 'trace', text: 'trace'} only %},
+        {% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %},
+        {% include '_concept.html.twig' with {term: 'span', text: 'step'} only %},
+        {% include '_concept.html.twig' with {term: 'errors-recorded', text: 'errors recorded'} only %},
+        {% include '_concept.html.twig' with {term: 'p95', text: '95% finished within (p95)'} only %}
+    </p>
 {% endblock %}

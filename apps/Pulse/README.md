@@ -169,15 +169,23 @@ The **Refresh** button on the Services page requests new snapshots regardless of
 
 `/flow` joins every service's message flow along the distributed commands, events and messages between them. Above six
 services, or above 150 nodes, it opens as the service overview, one node per service; a click on a service opens the graph of that service.
-Drag to pan, and zoom with the buttons, Ctrl and the mouse wheel, or `+` and `-` once the graph has keyboard focus.
+Drag to pan, and zoom with the buttons over the graph, Ctrl and the mouse wheel, or `+` and `-` once the graph has keyboard focus.
+
+The page is its heading, one bar of options joined to the graph, and the graph, which takes the rest of the window;
+the summary, the reading guide and the legend follow it. The bar holds **Services** (all services, one alone with
+`service={service}`, or several ticked with `services[]=` once there are more than two), **Find a node**, **Show
+channels**, **Show queries**, the switch between the overview and the detail, and **More** with the dead letters,
+traces and version comparison of each service. Every choice is a link or a small form, so it applies at once and
+works without JavaScript; the bar names what is drawn with a link that undoes it, and the scroll position, and the
+zoom when only a layer changed, are kept. The other pages with options use the same bar: see [One bar of options](#one-bar-of-options).
 
 The graph draws handlers and what they expose, not the plumbing between them:
 
 * A command or a query and the handler that takes it are **one node**, the message name on top and the handler below.
-  An event is a node of its own with an arrow to each of its handlers, and a command sent on to another service, or one
-  with no single handler here, stays a node too.
-* An aggregate, saga or projection, and any class that holds several handlers, is a **box** around those handlers, each
-  named by its method. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
+  An event is a node of its own with an arrow to each of its handlers, and a command with no single handler here
+  stays a node too.
+* An aggregate, saga or projection, and any class that holds a handler, is a **box** around its handlers, each
+  named by its method; a class with one handler has a box like any other. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
   the box follows the whole class (`focus={service}:class:{class}`). A projection's box names the channel it runs on.
 * **Channels and the Distributed Bus are hidden**, so arrows go from handler to handler. A hop over an asynchronous
   channel is a thick arrow marked `async` that names its channel on hover and in the list of arrows; a handler merged
@@ -185,16 +193,26 @@ The graph draws handlers and what they expose, not the plumbing between them:
   Bus again, and following a channel draws them as well.
 * **Queries and their handlers are hidden** as well, in the graph and in the steps of a followed node. **Show queries**
   (`queries=show`) draws a query with its handler in one node, and following a query draws them as well.
-* A message arriving from another service is a node with a double border, **Distributed Command** or **Distributed
-  Event**, in the colour of the command or event, with a `from {service}` link to that service's graph; a message sent out links `to {service}`. An application
-  that still sends a plain message to a routing key is drawn with a **Distributed Message** node and its dashed reply.
-* Choosing one service in **Scope** (`service={service}`) draws that service alone; the other services appear only as
-  those links. There are no service nodes outside the service overview.
+* A message that crosses the Distributed Bus is named distributed and has a double border, and is never drawn twice:
+    * With both services drawn, a command's sender points straight at the **Distributed Command Handler** in the
+      target, one node holding the command and its handler. An event is one **Distributed Event** node in the service
+      that publishes it, with an arrow to each **Distributed Event Handler**.
+    * With only the sender drawn, the **Distributed Command** or **Distributed Event** it sends is a node that links
+      `to {service}`.
+    * With only the receiver drawn, the incoming message is not a node: its handler is a Distributed Command Handler
+      or Distributed Event Handler that carries the name of the message, and its hover text names the service that
+      sends it.
+    * With three or more services the same holds for each pair. **Show channels** draws the sent command again, beside
+      the Distributed Bus it goes through.
+  An application that still sends a plain message to a routing key is drawn with a **Distributed Message** node and
+  its dashed reply.
+* Choosing one service in **Services** (`service={service}`) draws that service alone. There are no service nodes
+  outside the service overview.
 * An **Internal handler** is a handler of the application itself that listens on a named channel, which its node
   names (`listens on {channel}`); no Command, Event or Query Bus reaches it.
-* **Open the graph alone in a new tab** opens `/flow/graph` with the same address parameters: only the graph, as it is
-  drawn now (services, followed node, trace, channels), without the rest of the page. Its nodes stay in that tab, and
-  **Open in Pulse** goes back to the full page.
+* **Open in a new window**, over the top right corner of the graph, opens `/flow/graph` with the same address
+  parameters: only the graph, as it is drawn now (services, followed node, trace, channels), filling the window, with
+  zoom, what is shown and **Open in Pulse** over it. Its nodes stay in that window.
 * The channel and the Distributed Bus a service answers Pulse through are never drawn or searched, whatever the channel
   is called.
 
@@ -227,6 +245,22 @@ overview and the choice of services. A parameter Pulse cannot read, such as `ser
 `services[]=ticketing` or a `focus` without a colon, is
 refused with the shape it takes; an empty single value counts as absent. `focus` decides the services itself, so it is
 refused together with `services[]` or `view`.
+
+### One bar of options
+
+A page shows what it is for first. Its options are one compact bar joined to that view, on the Flow graph, the
+catalogue, the Service Map, the version comparison, failed messages, traces and message groups:
+
+* the options used most are in the bar, and a choice between a few values is a link that applies at once;
+* rarely used options are behind one control in it (**More**, **More filters**), which opens over the page
+  and never pushes the view down;
+* a form whose fields are filled together (a search text, the two versions to compare, the conditions of
+  **More filters**) keeps one button;
+* what is applied stays named in the bar, with a link that removes it;
+* a summary that says all is well, the explanation of the page and its glossary come after the view, and what Pulse
+  could not confirm comes last. A snapshot that is only being refreshed is said below the view too. A warning, an error or a critical verdict about the system stays above it.
+
+The search page (`/search`) keeps its search field on top, because the search is what that page is for.
 
 ## Comparing flow versions
 
@@ -534,6 +568,13 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary). It also audits the
   first-visit splash. `node intro.mjs http://localhost:8080` checks the splash itself:
   shown on the first visit of the day, gone on reload, shown again on the next day, skippable, reduced motion and unavailable storage respected.
-  `node warning-boxes.mjs http://localhost:8080` checks the warning boxes: each one closes, the top bar's **Warning boxes** toggle
+  `node warning-boxes.mjs http://localhost:8080` checks the warning, note and info boxes: each one closes, a closed info box or
+  page note stays closed after a reload while a warning box is shown again on the next request, the top bar's **Warning boxes**
+  toggle brings the closed ones back (it then says how many are closed),
   hides them all from the first paint of every page and remembers the choice, and the toggle still works without web storage.
+  A warning, error or critical verdict about the state of the system has no close button.
+  `node core-view.mjs http://localhost:8080` checks, at 1440x900 against a Pulse with two services, that the Flow graph is in
+  view without scrolling and stays so after choosing a service, channels, queries or a node, that scroll and zoom are kept, that
+  the graph alone fills the window, and that the lists of the catalogue, traces, failed messages, projections, message groups
+  and the version comparison start in the upper half of the window.
   CI runs none of these browser scripts: run them against a local Pulse before changing a page, the splash or the boxes.

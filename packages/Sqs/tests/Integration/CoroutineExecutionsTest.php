@@ -22,6 +22,7 @@ use Ecotone\Api\Sqs\SqsBackedMessageChannelBuilder;
 use Ecotone\Api\Sqs\SqsConnectionFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\CoroutineTesting;
+use Ecotone\Test\LicenceTesting;
 use Exception;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RequiresMethod;
@@ -297,6 +298,7 @@ final class CoroutineExecutionsTest extends ConnectionTestCase
                 ...$extensionObjects,
             ],
             enabledModules: [ModulePackageList::SQS_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 }

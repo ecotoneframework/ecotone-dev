@@ -1,0 +1,26 @@
+{% set carry = carry ?? {} %}
+{% set drawn = shown ?? scope.available %}
+<details class="view-menu" data-view-menu data-view-services>
+    <summary>Services: <b data-view-services-chosen>{{ scope.narrowed ? scope.selected : (drawn|length < scope.available|length ? drawn|join(', ') : 'all ' ~ scope.available|length) }}</b></summary>
+    <div class="view-menu-body">
+        <ul class="view-choices">
+            <li><a href="{{ path(route, carry) }}" data-show-all-services{% if not scope.narrowed and drawn|length == scope.available|length %} aria-current="true"{% endif %}>All services</a></li>
+            {% for name in scope.available %}
+                <li><a href="{{ path(route, carry|merge({service: name})) }}" data-service-choice="{{ name }}"{% if scope.selected == name %} aria-current="true"{% endif %}>{{ name }} alone</a></li>
+            {% endfor %}
+        </ul>
+        {% if (several ?? false) and scope.available|length > 2 %}
+            <form method="get" action="{{ path(route) }}" class="service-toggles" data-scope-several>
+                {% include 'graph/_carried.html.twig' with {carry: carry} only %}
+                <fieldset>
+                    <legend>Or draw several</legend>
+                    {% for name in scope.available %}
+                        <label><input type="checkbox" name="services[]" value="{{ name }}"{% if name in drawn %} checked{% endif %}> {{ name }}</label>
+                    {% endfor %}
+                </fieldset>
+                <button type="submit">Show the ticked services</button>
+            </form>
+        {% endif %}
+        {% if note ?? false %}<p class="muted" data-scope-note>{{ note }}</p>{% endif %}
+    </div>
+</details>

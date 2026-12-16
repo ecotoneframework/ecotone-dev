@@ -11,7 +11,7 @@ final readonly class ServiceFlows
 {
     /**
      * @param list<ServiceFlow> $flows
-     * @param list<array{kind: string, message: string}> $notices
+     * @param list<array{kind: string, message: string, calm: bool}> $notices
      * @param list<string> $notAnswering
      * @param array<string, string> $serviceByChannel
      */
@@ -38,12 +38,12 @@ final readonly class ServiceFlows
             }
             $flow = ServiceFlow::fromSnapshot($snapshot);
             if ($flow === null) {
-                $notices[] = ['kind' => 'unreadable', 'message' => "{$snapshot->service}: snapshot could not be read, so the service is left out. Update the service to a version that answers Pulse snapshot requests, or check its flow graph with ConfiguredMessagingSystem::getMessageFlowGraph()."];
+                $notices[] = ['kind' => 'unreadable', 'message' => "{$snapshot->service}: snapshot could not be read, so the service is left out. Update the service to a version that answers Pulse snapshot requests, or check its flow graph with ConfiguredMessagingSystem::getMessageFlowGraph().", 'calm' => false];
                 continue;
             }
             $flows[] = $flow;
             if ($flow->isStale()) {
-                $notices[] = ['kind' => 'stale', 'message' => "{$snapshot->service}: stale, showing the last snapshot from {$snapshot->ageSeconds} s ago because the service is {$snapshot->status->value}."];
+                $notices[] = ['kind' => 'stale', 'message' => "{$snapshot->service}: stale, showing the last snapshot from {$snapshot->ageSeconds} s ago because the service is {$snapshot->status->value}.", 'calm' => $snapshot->status === ServiceStatus::Waiting];
             }
         }
 

@@ -76,24 +76,68 @@ const explainConcepts = () => {
 
 const warningBoxes = () => {
     const root = document.documentElement;
-    const boxes = '.notice, aside.hint';
+    const local = storageOf('localStorage');
+    const boxes = '.notice, aside.hint, [data-closable-box]';
+    const closedForGood = () => { const keys = local ? stored(local, 'pulse-closed-boxes') : null; return Array.isArray(keys) ? keys : []; };
+    const keyOf = (box) => {
+        if (box.dataset.closableBox) {
+            return box.dataset.closableBox;
+        }
+        if (box.dataset.hint) {
+            return 'hint.' + box.dataset.hint;
+        }
+
+        return null;
+    };
+    const toggle = document.querySelector('[data-warning-boxes-toggle]');
+    const name = toggle ? toggle.textContent : '';
+    const closedHere = new Set();
+    const label = () => {
+        if (!toggle) {
+            return;
+        }
+        toggle.setAttribute('aria-pressed', root.dataset.warningBoxes === 'hidden' ? 'false' : 'true');
+        toggle.textContent = closedHere.size > 0 && root.dataset.warningBoxes !== 'hidden' ? `${name} · ${closedHere.size} closed` : name;
+    };
     document.querySelectorAll(boxes).forEach((box) => {
+        const key = keyOf(box);
+        if (key !== null && closedForGood().includes(key)) {
+            box.hidden = true;
+            closedHere.add(box);
+        }
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'box-close';
         close.dataset.closeBox = '';
-        close.setAttribute('aria-label', 'Close this box');
+        close.setAttribute('aria-label', key === null ? 'Close this box' : 'Close this box for good');
         close.textContent = '×';
-        close.addEventListener('click', () => { box.hidden = true; });
+        close.addEventListener('click', () => {
+            box.hidden = true;
+            if (key !== null) {
+                closedHere.add(box);
+                if (local) {
+                    store(local, 'pulse-closed-boxes', [...new Set([...closedForGood(), key])]);
+                }
+                label();
+            }
+        });
         box.prepend(close);
     });
-    const toggle = document.querySelector('[data-warning-boxes-toggle]');
     if (!toggle) {
         return;
     }
-    const label = () => { toggle.setAttribute('aria-pressed', root.dataset.warningBoxes === 'hidden' ? 'false' : 'true'); };
     label();
     toggle.addEventListener('click', () => {
+        if (closedHere.size > 0 && root.dataset.warningBoxes !== 'hidden') {
+            closedHere.forEach((box) => { box.hidden = false; });
+            closedHere.clear();
+            if (local) {
+                forget(local, 'pulse-closed-boxes');
+            }
+            label();
+
+            return;
+        }
         const next = root.dataset.warningBoxes === 'hidden' ? 'shown' : 'hidden';
         if (next === 'hidden') {
             root.dataset.warningBoxes = 'hidden';
@@ -102,6 +146,40 @@ const warningBoxes = () => {
         }
         try { localStorage.setItem('pulse-warning-boxes', next); } catch (error) {}
         label();
+    });
+};
+
+const viewMenus = () => {
+    const menus = [...document.querySelectorAll('[data-view-menu]')];
+    if (menus.length === 0) {
+        return;
+    }
+    const closeOthers = (kept) => menus.forEach((menu) => { if (menu !== kept) { menu.open = false; } });
+    menus.forEach((menu) => menu.addEventListener('toggle', () => { if (menu.open) { closeOthers(menu); } }));
+    document.addEventListener('click', (event) => { if (!event.target.closest('[data-view-menu]')) { closeOthers(null); } });
+    document.addEventListener('keydown', (event) => {
+        const open = menus.find((menu) => menu.open);
+        if (event.key === 'Escape' && open) {
+            open.open = false;
+            open.querySelector('summary').focus();
+        }
+    });
+};
+
+const keepScrollPosition = () => {
+    const session = storageOf('sessionStorage');
+    if (!session) {
+        return;
+    }
+    const before = stored(session, 'pulse-scroll');
+    forget(session, 'pulse-scroll');
+    if (before && before.path === location.pathname && Date.now() - before.savedAt < 20000 && !location.hash) {
+        requestAnimationFrame(() => window.scrollTo(0, before.scrollY));
+    }
+    document.querySelectorAll('[data-view-bar], [data-diagram-stage], [data-graph-overlay]').forEach((options) => {
+        const remember = () => store(session, 'pulse-scroll', {path: location.pathname, scrollY: window.scrollY, savedAt: Date.now()});
+        options.addEventListener('click', (event) => { if (event.target.closest('a[href]')) { remember(); } });
+        options.addEventListener('submit', remember);
     });
 };
 
@@ -142,6 +220,8 @@ ready(() => {
     rememberDisclosures();
     explainConcepts();
     warningBoxes();
+    viewMenus();
+    keepScrollPosition();
     const themeToggle = document.querySelector('[data-theme-toggle]');
     if (themeToggle) {
         const current = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');

@@ -169,7 +169,11 @@
 {% block body %}
     {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Projections'}], route: 'service_projections', tabs: tabs, current: 'projections', failureCount: failureCount} only %}
 
+    {% set urgent = verdict.status.value not in ['info', 'ok'] %}
+    {% set verdictOfThePage %}
     {% include '_verdict.html.twig' with {status: verdict.status, reason: verdictReason, sentence: verdict.sentence, action: verdictAction, meta: verdict.status.value == 'ok' ? [] : ['Stalled means behind without moving for ' ~ stalledAfter ~ ' s (PULSE_PROJECTION_STALLED_AFTER)']} only %}
+    {% endset %}
+    {% if urgent %}{{ verdictOfThePage|raw }}{% endif %}
 
     {% if notice %}
         {% if notice.error %}
@@ -191,20 +195,11 @@
     {% endif %}
 
     {% set anyProjection = lists|filter(list => list.projections is not empty)|length > 0 %}
-    {% if anyProjection %}
-        <p class="concept-legend" data-concept-legend>What the words mean:
-            {% include '_concept.html.twig' with {term: 'projection', text: 'projection'} only %},
-            {% include '_concept.html.twig' with {term: 'behind', text: 'behind'} only %},
-            {% include '_concept.html.twig' with {term: 'stalled', text: 'stalled'} only %},
-            {% include '_concept.html.twig' with {term: 'projection-failed', text: 'failed'} only %},
-            {% include '_concept.html.twig' with {term: 'partition', text: 'partition'} only %}
-        </p>
-    {% endif %}
 
     {% set level = lists|length > 1 ? 3 : 2 %}
     {% for list in lists %}
     {% set scope = list.snapshot.scope %}
-    <section class="projections-scope" id="projections-{{ scope }}" data-projections-section="{{ scope }}">
+    <section class="projections-scope" id="projections-{{ scope }}" data-projections-section="{{ scope }}" data-projections-core>
     {% if lists|length > 1 %}<h2>Tenant <span class="chip" data-tenant="{{ list.snapshot.tenant }}">{{ list.snapshot.tenant }}</span></h2>{% endif %}
     {% if not list.snapshot.hasSnapshot %}
         {% include '_empty.html.twig' with {cause: 'waiting', hook: 'no-snapshot', sentence: 'Waiting for the first answer of ' ~ scope ~ '; this page refreshes until it arrives.', action: {href: tabs.overview, label: 'Open the overview of ' ~ service.service}} only %}
@@ -214,6 +209,23 @@
         {% set notInitialized = list.projections|filter(p => p.state.value == 'not_initialized') %}
         {% set waitingForFirstEvent = list.projections|filter(p => p.state.value == 'waiting_for_first_event') %}
         {% set singleStream = list.projections|filter(p => p.isSetUp and not p.partitioned and p.mode != 'streaming') %}
+        {% if list.attention %}
+            <section class="projections-attention sev-{{ list.attentionStatus.value }}" data-projections-attention>
+                <h{{ level }}>Not up to date <span class="summary-state" data-summary-state>{{ list.attentionSummary }}</span></h{{ level }}>
+                {{ _self.table(list, list.attention, 'Projections of ' ~ scope ~ ' that are not up to date', service.service, notice and not notice.error ? notice : null) }}
+            </section>
+        {% endif %}
+
+        {% if list.quiet %}
+            {% embed '_section.html.twig' with {key: 'projections.' ~ scope ~ '.quiet', hook: 'projections-quiet', title: 'Healthy', summary: list.quietSummary, status: 'ok', open: not list.attention, level: level, list: list, serviceName: service.service, requested: notice and not notice.error ? notice : null} only %}
+                {% block body %}{% import 'services/projections.html.twig' as page %}{{ page.table(list, list.quiet, 'Healthy projections of ' ~ list.snapshot.scope, serviceName, requested) }}{% endblock %}
+            {% endembed %}
+        {% endif %}
+
+        {% for projection in list.projections %}
+            {{ _self.panel(list, projection, service.service, level, service.tenants) }}
+        {% endfor %}
+
         {% if notInitialized %}
             {% embed '_hint.html.twig' with {name: 'not-initialized', title: 'Not initialized: initialize it from the console'} only %}
                 {% block body %}
@@ -238,22 +250,6 @@
             {% endembed %}
         {% endif %}
 
-        {% if list.attention %}
-            <section class="projections-attention sev-{{ list.attentionStatus.value }}" data-projections-attention>
-                <h{{ level }}>Not up to date <span class="summary-state" data-summary-state>{{ list.attentionSummary }}</span></h{{ level }}>
-                {{ _self.table(list, list.attention, 'Projections of ' ~ scope ~ ' that are not up to date', service.service, notice and not notice.error ? notice : null) }}
-            </section>
-        {% endif %}
-
-        {% if list.quiet %}
-            {% embed '_section.html.twig' with {key: 'projections.' ~ scope ~ '.quiet', hook: 'projections-quiet', title: 'Healthy', summary: list.quietSummary, status: 'ok', open: not list.attention, level: level, list: list, serviceName: service.service, requested: notice and not notice.error ? notice : null} only %}
-                {% block body %}{% import 'services/projections.html.twig' as page %}{{ page.table(list, list.quiet, 'Healthy projections of ' ~ list.snapshot.scope, serviceName, requested) }}{% endblock %}
-            {% endembed %}
-        {% endif %}
-
-        {% for projection in list.projections %}
-            {{ _self.panel(list, projection, service.service, level, service.tenants) }}
-        {% endfor %}
 
         {% embed '_section.html.twig' with {key: 'projections.' ~ scope ~ '.operations', id: list.operationsAnchor, hook: 'projection-operations', title: 'Recent operations', summary: list.operationsSummary, status: list.operationsStatus, open: list.operationsOpen, level: level, list: list, serviceName: service.service} only %}
             {% block body %}
@@ -291,4 +287,14 @@
     {% endif %}
     </section>
     {% endfor %}
+    {% if not urgent %}{{ verdictOfThePage|raw }}{% endif %}
+    {% if anyProjection %}
+        <p class="concept-legend" data-concept-legend>What the words mean:
+            {% include '_concept.html.twig' with {term: 'projection', text: 'projection'} only %},
+            {% include '_concept.html.twig' with {term: 'behind', text: 'behind'} only %},
+            {% include '_concept.html.twig' with {term: 'stalled', text: 'stalled'} only %},
+            {% include '_concept.html.twig' with {term: 'projection-failed', text: 'failed'} only %},
+            {% include '_concept.html.twig' with {term: 'partition', text: 'partition'} only %}
+        </p>
+    {% endif %}
 {% endblock %}

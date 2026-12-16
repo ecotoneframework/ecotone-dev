@@ -324,7 +324,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         self::assertSame('/dead-letters?service=orders', $crawler->filter('[data-service-section="orders"] a[data-service-count]')->attr('href'));
     }
 
-    public function test_the_filters_open_on_a_search_box_and_keep_the_others_collapsed_until_one_is_set(): void
+    public function test_the_filters_are_a_search_box_with_the_others_behind_one_control_and_each_one_set_named_with_a_way_to_remove_it(): void
     {
         $client = $this->pulseWithFailures();
 
@@ -335,7 +335,11 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         self::assertCount(0, $unfiltered->filter('[data-filter-form] details input[name="search"]'));
         self::assertCount(1, $unfiltered->filter('[data-filter-form] input[name="search"]'));
         self::assertNull($unfiltered->filter('[data-filter-form] details[data-more-filters]')->attr('open'));
-        self::assertNotNull($byName->filter('[data-filter-form] details[data-more-filters]')->attr('open'));
+        self::assertCount(0, $unfiltered->filter('[data-filter-chip]'));
+        self::assertNull($byName->filter('[data-filter-form] details[data-more-filters]')->attr('open'));
+        self::assertSame('1 set', $byName->filter('[data-more-filters] [data-summary-state]')->text());
+        self::assertStringContainsString('message name: order.cancel', $byName->filter('[data-filter-chip="messageName"]')->text());
+        self::assertSame('/dead-letters?view=groups', $byName->filter('[data-filter-chip="messageName"] a')->attr('href'));
         self::assertNull($byService->filter('[data-filter-form] details[data-more-filters]')->attr('open'));
         self::assertStringContainsString('orders', $byService->filter('[data-scope-chip]')->text());
         self::assertSame('/dead-letters', $byService->filter('[data-scope-chip] a')->attr('href'));

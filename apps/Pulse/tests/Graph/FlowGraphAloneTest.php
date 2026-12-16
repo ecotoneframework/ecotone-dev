@@ -26,6 +26,31 @@ final class FlowGraphAloneTest extends ReleasingWebTestCase
         self::assertSame('/flow/graph?services%5B0%5D=billing&channels=show', $link->attr('href'));
     }
 
+    public function test_the_graph_itself_offers_to_open_alone_in_a_new_window(): void
+    {
+        $link = $this->ordersAndBilling()->request('GET', '/flow')->filter('[data-diagram] [data-diagram-frame] [data-graph-alone]');
+
+        self::assertCount(1, $link);
+        self::assertSame('Open in a new window', $link->text());
+        self::assertSame('_blank', $link->attr('target'));
+    }
+
+    public function test_the_graph_alone_is_the_graph_filling_the_window_with_its_controls_over_it(): void
+    {
+        $alone = $this->ordersAndBilling()->request('GET', '/flow/graph');
+
+        $first = $alone->filter('main > *')->first();
+        self::assertNotNull($first->attr('data-diagram'));
+        self::assertSame('window', $first->attr('data-diagram-fill'));
+        $overlay = $alone->filter('main > [data-graph-overlay]');
+        self::assertCount(1, $overlay);
+        self::assertCount(1, $overlay->filter('[data-graph-state]'));
+        self::assertCount(1, $overlay->filter('[data-show-channels]'));
+        self::assertCount(1, $overlay->filter('[data-show-queries]'));
+        self::assertSame('Open in Pulse', $overlay->filter('[data-graph-in-pulse]')->text());
+        self::assertCount(1, $alone->filter('h1'));
+    }
+
     public function test_the_graph_alone_draws_the_same_graph_without_the_rest_of_pulse(): void
     {
         $client = $this->ordersAndBilling();

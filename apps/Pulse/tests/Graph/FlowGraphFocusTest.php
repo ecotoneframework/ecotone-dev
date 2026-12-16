@@ -36,8 +36,8 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         self::assertSame([
-            'billing' => ['CommandHandler class@anonymous::create', 'invoice.create', 'invoice.created'],
-            'orders' => ['CommandHandler order.place class@anonymous::place', 'EventHandler class@anonymous::whenInvoiceCreated', 'invoice.create', 'invoice.created'],
+            'billing' => ['DistributedCommandHandler invoice.create class@anonymous::create', 'invoice.created'],
+            'orders' => ['CommandHandler order.place class@anonymous::place', 'DistributedEventHandler class@anonymous::whenInvoiceCreated'],
         ], $this->labelsByService(Diagram::fromPage($focused)));
     }
 
@@ -49,9 +49,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         self::assertStringContainsString('class@anonymous::create', $focused->filter('[data-focus] h2')->text());
         $diagram = Diagram::fromPage($focused);
-        self::assertSame(['CommandHandler class@anonymous::create'], array_map(fn (string $id) => $diagram->nodes[$id]['label'], $diagram->focused()));
-        self::assertSame(['order.place', 'class@anonymous::place', 'invoice.create', 'invoice.create'], $focused->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
-        self::assertSame(['invoice.created', 'invoice.created', 'class@anonymous::whenInvoiceCreated'], $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
+        self::assertSame(['DistributedCommandHandler invoice.create class@anonymous::create'], array_map(fn (string $id) => $diagram->nodes[$id]['label'], $diagram->focused()));
+        self::assertSame(['order.place', 'class@anonymous::place'], $focused->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
+        self::assertSame(['invoice.created', 'class@anonymous::whenInvoiceCreated'], $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
         $refocused = $client->request('GET', $focused->filter('[data-focus-upstream] a')->first()->attr('href'));
         self::assertStringContainsString('order.place', $refocused->filter('[data-focus] h2')->text());
     }
@@ -65,7 +65,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $steps = $focused->filter('[data-diagram] ~ details[data-focus-steps]');
         self::assertCount(1, $steps);
         self::assertSame('', $steps->attr('open'));
-        self::assertSame('Steps: 4 before, 3 after', $steps->filter('summary')->text());
+        self::assertSame('Steps: 2 before, 2 after', $steps->filter('summary')->text());
         self::assertCount(0, $focused->filter('[data-focus] [data-focus-upstream]'));
     }
 
@@ -73,9 +73,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
     {
         $client = $this->ordersAndBilling();
 
-        self::assertStringContainsString('Click a node to follow it: only what led to it and everything it causes stays drawn.', $client->request('GET', '/flow?view=detail')->filter('.graph-view')->text());
+        self::assertStringContainsString('Click a node to follow it: only what led to it and everything it causes stays drawn.', $client->request('GET', '/flow?view=detail')->filter('[data-flow-reading]')->text());
         $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
-        self::assertStringContainsString('Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there.', $focused->filter('[data-focus]')->text());
+        self::assertStringContainsString('Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there.', $focused->filter('[data-focus-steps] [data-focus-how]')->text());
         self::assertSame('Both lists are ordered by distance from class@anonymous::create, nearest last before it and nearest first after it; parallel branches at the same distance sit together, not in the order they run.', $focused->filter('[data-focus-steps] [data-focus-order]')->text());
     }
 
@@ -256,7 +256,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
 
         $found = $client->request('GET', '/flow?find=invoice.create');
 
-        self::assertSame(['invoice.create command · billing', 'invoice.create command · orders'], $found->filter('[data-find-results] li')->each(fn (Crawler $item) => $item->text()));
+        self::assertSame(['invoice.create Distributed command · billing', 'invoice.create Distributed command · orders'], $found->filter('[data-find-results] li')->each(fn (Crawler $item) => $item->text()));
     }
 
     public function test_finding_a_name_that_matches_several_nodes_lists_them_to_follow(): void
@@ -266,7 +266,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $found = $client->request('GET', '/flow?find=invoice.created');
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['invoice.created event · billing', 'invoice.created event · orders'], $found->filter('[data-find-results] li')->each(fn (Crawler $item) => $item->text()));
+        self::assertSame(['invoice.created Distributed event · billing', 'invoice.created Distributed event · orders'], $found->filter('[data-find-results] li')->each(fn (Crawler $item) => $item->text()));
         $followed = $client->request('GET', $found->filter('[data-find-results] a')->first()->attr('href'));
         self::assertStringContainsString('billing', $followed->filter('[data-focus] h2')->text());
     }
@@ -404,6 +404,16 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $all = $client->request('GET', (string) $whole->attr('href'));
         self::assertGreaterThan($nearest, count($all->filter('[data-focus-downstream] li')));
         self::assertCount(1, $all->filter('a[data-focus-nearest-steps]'));
+    }
+
+    public function test_the_steps_name_a_distributed_node_as_the_graph_does(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
+
+        self::assertSame(['invoice.created Distributed event · billing', 'class@anonymous::whenInvoiceCreated Distributed event handler · orders'], $focused->filter('[data-focus-downstream] li')->each(fn (Crawler $step) => $step->text()));
+        self::assertSame(['order.place Command · orders', 'class@anonymous::place Command handler · orders'], $focused->filter('[data-focus-upstream] li')->each(fn (Crawler $step) => $step->text()));
     }
 
     private function follow(KernelBrowser $client, Crawler $page, string $service, string $titleEnding): Crawler

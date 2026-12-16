@@ -347,6 +347,7 @@ final class CoroutineExecutionsTest extends ConnectionTestCase
                 ...$extensionObjects,
             ],
             enabledModules: [ModulePackageList::REDIS_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
 }

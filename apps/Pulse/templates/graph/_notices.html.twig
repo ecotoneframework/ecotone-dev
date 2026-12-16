@@ -1,3 +1,3 @@
-{% for notice in notices %}
+{% for notice in notices|filter(notice => calm is not defined or notice.calm == calm) %}
     <p class="notice" data-notice="{{ notice.kind }}">{{ notice.message }}</p>
 {% endfor %}

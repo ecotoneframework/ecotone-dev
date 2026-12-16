@@ -54,7 +54,8 @@ workers) and a database you may use: a local or staging copy, never production. 
    [references/data.md](references/data.md) list, and read `SELECT real_stream_name, stream_name FROM event_streams`.
    Report early what may block release 3: the platform (PHP 8.2+, Symfony 6.4+ or Laravel 11+, `doctrine/dbal` 4.2.3+, ORM 3
    with DoctrineBundle 2.12+), licences and removed features (rule 9). An AMQP distributed bus
-   [moves to the Service Map](references/code-changes.md#amqp-distributed-bus) while still on 1.x.
+   [moves to the Service Map](references/code-changes.md#amqp-distributed-bus) while still on 1.x. With `ecotone/data-protection`
+   installed, do the [release 1 part for encrypted values](references/data.md#encrypted-values-data-protection).
 2. **Schema.** Add the [schema changes](references/data.md#release-1-the-schema) as migrations.
 3. **Projections.** Add a `#[ProjectionV2]` beside each v1 projection:
    [references/data.md](references/data.md#release-1-a-v2-projection-beside-each-v1-one).
@@ -73,7 +74,8 @@ Start only when no v1 projection is left and release 1's schema is deployed.
 
 1. **Rename.** `php <skill>/scripts/rename-imports.php src tests config` reports, `--write` applies. Commit. Then do the
    items it lists for changing by hand; it matches text, so an item you have already changed can stay on the list.
-2. **Configuration and code.** [references/code-changes.md](references/code-changes.md).
+2. **Configuration and code.** [references/code-changes.md](references/code-changes.md), and the keys of
+   [encrypted values](references/data.md#encrypted-values-data-protection).
 3. **Streams.** Rule 2, before the first 2.0 boot against a database.
 4. **Install.** Change every `ecotone/*` constraint to `^2.0` together and run `composer update 'ecotone/*' -W`. While
    2.0 has no stable release, Composer needs `^2.0@beta`, on every `ecotone/*` package it installs: require the indirect
@@ -182,6 +184,7 @@ need the first, the third and the last:
 - the read model of *every* projection, v1 and v2, equals its baseline, and one new event then changes it exactly once:
   a lost position shows only when the projection handles its next event;
 - each consumer handles the messages queued by 1.x, and a 1.x dead letter is replayed;
+- values encrypted by 1.x, in events and in messages, read as their recorded plaintext;
 - the test suite passes with at least as many tests as before.
 
 A difference is a defect to explain, not a number to update.

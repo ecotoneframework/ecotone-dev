@@ -43,6 +43,25 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
     private const TEXT_STORED_AS_IT_IS = 'def50200542d893dab6b2a88a3f9cc183ad16379a373ac2429181f18a816cf7370ba1b63e6c895d450cfee36d4d28c49dd32d35308c246ce2607abb5c4edc246f4ac1637c1b3a387175bb8d18acb8dd28f60789408809b38fce01cf758908e68';
     private const NUMERIC_TEXT_STORED_AS_IT_IS = 'def5020046b88c439c97ecb9b13d7e22fe1a83b375cea37eb1d6cf7ed60b2436baa10920b15bb4b97f558021889260c6a4629baa5209237ace29a4ee7535234be37f656bac3a9fe2cfa762eb42327fba8975d9d659c423e3';
     private const EMAIL_HEADER = 'def502003a953cbb4c06550cf1b64f001b337318449a6ad19258e98ed5ae51067539c0a8009093d0ca1fa3e84eed45771a965ebf04ba96c2cd7fea814b9c7204a7dd59b0aa7ec584dbefb457a31b8217ef03d780d6e6b4498623946aed7c553764a156ac';
+    private const CONVERTED_TIER = 'def5020091ef3d8708e3a704c0345b4ec4ddaf7ba6775c126db7da7f0193b2018c810b7d792fba8a49e7a0beebbcdaf9f6055f62d6fb4fc22db0a27f38d701789f57682e1a39c466a6e1e9a230f7bdf99799e45f94bf13af';
+    private const LIST_OF_CONVERTED_TIERS = 'def5020053959b1fd6804bd8432abfba051d6e5d8c114ca2499f361c0a7c6b490d9a8b079fa0099efbaa8941ad017866ed9ede6569b88fbed9faf0e1bd6f93688982dd5a9591951b3d791db9324ad96a116532004a24dc0d56ed607af2bb77';
+
+    public function test_enums_ecotone_1_encrypted_as_their_converter_wrote_them_are_read_through_that_converter(): void
+    {
+        $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()));
+
+        $this->sendWithoutProtection('payment.upgrade', ['paymentId' => 'payment-1', 'tier' => self::CONVERTED_TIER, 'previousTiers' => self::LIST_OF_CONVERTED_TIERS]);
+        $receiver->sendCommandWithRouting('payment.upgrade', new UpgradeCard(paymentId: 'payment-2', tier: TierOfCard::Basic, previousTiers: [TierOfCard::Gold]));
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals(
+            [
+                new UpgradeCard(paymentId: 'payment-1', tier: TierOfCard::Gold, previousTiers: [TierOfCard::Gold, TierOfCard::Basic]),
+                new UpgradeCard(paymentId: 'payment-2', tier: TierOfCard::Basic, previousTiers: [TierOfCard::Gold]),
+            ],
+            $payments->handled,
+        );
+    }
 
     public function test_a_renamed_sensitive_field_encrypted_by_ecotone_1_is_read_as_it_was_written(): void
     {
@@ -102,7 +121,7 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
     {
         $receiver = $this->bootstrap(
             $payments = $this->payments(),
-            DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1())->withKeyOfEcotone1Values('2026'),
+            DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1())->withBackwardCompatibilityKeyFor1x('2026'),
         );
 
         $this->sendWithoutProtection('payment.capture', ['paymentId' => 'payment-1', 'cardNumber' => self::CARD_NUMBER]);
@@ -116,16 +135,16 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
         $receiver = $this->bootstrap($this->payments(), DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1()));
         $this->sendWithoutProtection('payment.capture', ['paymentId' => 'payment-1', 'cardNumber' => self::CARD_NUMBER]);
 
-        $this->expectExceptionMessage('A value encrypted by Ecotone 1 could not be decrypted with key `2027`: it was encrypted with another key, or was modified. Ecotone 1 values are read with the key named by #[WithEncryptionKey] on the message class or by the ChannelProtectionConfiguration of the channel, and otherwise with the key given to DataProtectionConfiguration::withKeyOfEcotone1Values() (when it is not called: the first key of DataProtectionConfiguration::create(), or the default key of the EncryptionKeys service). Configure the key Ecotone 1 encrypted with under that name.');
+        $this->expectExceptionMessage('A value encrypted by Ecotone 1 could not be decrypted with key `2027`: it was encrypted with another key, or was modified. Ecotone 1 values are read with the key named by #[WithEncryptionKey] on the message class or by the ChannelProtectionConfiguration of the channel, and otherwise with the key given to DataProtectionConfiguration::withBackwardCompatibilityKeyFor1x() (when it is not called: the first key of DataProtectionConfiguration::create(), or the default key of the EncryptionKeys service). Configure the key Ecotone 1 encrypted with under that name.');
 
         $receiver->run('payments', ExecutionPollingMetadata::createWithTestingSetup());
     }
 
     public function test_naming_a_key_for_ecotone_1_values_that_is_not_configured_is_refused_at_bootstrap(): void
     {
-        $this->expectExceptionMessage("DataProtectionConfiguration::withKeyOfEcotone1Values() names the encryption key `2025`, which is not configured (configured keys: 2026). Add it with DataProtectionConfiguration::withKey('2025', ...), or name one of the configured keys.");
+        $this->expectExceptionMessage("DataProtectionConfiguration::withBackwardCompatibilityKeyFor1x() names the encryption key `2025`, which is not configured (configured keys: 2026). Add it with DataProtectionConfiguration::withKey('2025', ...), or name one of the configured keys.");
 
-        $this->bootstrap($this->payments(), DataProtectionConfiguration::create('2026', Key::createNewRandomKey())->withKeyOfEcotone1Values('2025'));
+        $this->bootstrap($this->payments(), DataProtectionConfiguration::create('2026', Key::createNewRandomKey())->withBackwardCompatibilityKeyFor1x('2025'));
     }
 
     public function test_a_payload_encrypted_by_ecotone_1_on_a_protected_channel_is_handled_after_the_default_key_was_rotated(): void
@@ -146,7 +165,7 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
     {
         $receiver = $this->bootstrap(
             $payments = $this->payments(),
-            DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1())->withKeyOfEcotone1Values('2026'),
+            DataProtectionConfiguration::create('2027', Key::createNewRandomKey())->withKey('2026', $this->keyOfEcotone1())->withBackwardCompatibilityKeyFor1x('2026'),
             ChannelProtectionConfiguration::create('payments')->withSensitiveHeader('customerEmail'),
         );
 
@@ -220,6 +239,12 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             }
 
             #[Asynchronous('payments')]
+            #[CommandHandler('payment.upgrade', endpointId: 'upgrade')]
+            public function upgrade(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
             #[CommandHandler('payment.tokenize', endpointId: 'tokenize')]
             public function tokenize(string $payload): void
             {
@@ -289,6 +314,25 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             {
                 $this->handled[] = $command;
                 $this->emails[] = $customerEmail;
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('payment.upgrade', endpointId: 'upgrade')]
+            public function upgrade(UpgradeCard $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Converter]
+            public function codeOfTier(TierOfCard $tier): string
+            {
+                return $tier === TierOfCard::Gold ? 'A1' : 'B1';
+            }
+
+            #[Converter]
+            public function tierOfCode(string $code): TierOfCard
+            {
+                return $code === 'A1' ? TierOfCard::Gold : TierOfCard::Basic;
             }
 
             #[Converter]
@@ -390,6 +434,22 @@ final class LocateCard
         mixed $billing,
     ) {
         $this->billing = $billing;
+    }
+}
+
+enum TierOfCard: string
+{
+    case Gold = 'gold';
+    case Basic = 'basic';
+}
+
+final class UpgradeCard
+{
+    /**
+     * @param TierOfCard[] $previousTiers
+     */
+    public function __construct(public string $paymentId, #[Sensitive] public TierOfCard $tier, #[Sensitive] public array $previousTiers)
+    {
     }
 }
 

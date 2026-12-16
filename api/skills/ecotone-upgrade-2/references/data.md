@@ -13,8 +13,9 @@ backticks on MySQL and MariaDB.
 | aggregate snapshots | ignored until the aggregate reaches its next snapshot threshold and writes a new one. Until then each load replays its events and logs the warning `Snapshot ignored to self-heal system`: expect it in the logs, and slower loads of aggregates with long streams |
 | `enqueue` (waiting messages) | kept, no change, except [PHP-serialized messages holding an Ecotone class](#messages-to-drain-on-1x) |
 | `ecotone_error_messages` (dead letters) | kept; three new columns are needed only for `#[PartitionDeadLetter]`, and `ecotone:migration:database:setup --missing --sql` gives them once it is used |
+| values encrypted by `ecotone/data-protection` | read with their 1.x key and left as they are; [the keys need a check first](#encrypted-values-data-protection) |
 | `ecotone_deduplication` | kept, no change |
-| queues on RabbitMQ, SQS, Redis, Kafka | kept, no change, as long as channel names and endpoint ids stay; [two kinds of messages](#messages-to-drain-on-1x) have to be handled on 1.x first |
+| queues on RabbitMQ, SQS, Redis, Kafka | kept, no change, as long as channel names and endpoint ids stay; [three kinds of messages](#messages-to-drain-on-1x) have to be handled on 1.x first |
 
 ## Event streams
 
@@ -103,6 +104,50 @@ for a fixed date format and for `array_key_exists()`.
 Prove it in the rehearsal of release 3 by reading everything once with 2.0: iterate `EventStore::load('<stream>')` for
 every stream and `DocumentStore::getAllDocuments('<collection>')` for every collection, which convert each stored value, and let the
 consumers handle the waiting messages. One old event type that no longer converts stops its projection or aggregate.
+
+## Encrypted values (data protection)
+
+Applies when `ecotone/data-protection` is installed and the code has `#[Sensitive]`, `#[WithEncryptionKey]`,
+`DataProtectionConfiguration` or `ChannelProtectionConfiguration`. 2.0 writes a new format and always reads the one of 1.x, as long
+as it finds the key. It rewrites nothing. Never print or commit a key, and do not replace one in this upgrade.
+
+**Release 1, on 1.x** (each of these works on 1.x):
+
+- Compare every key name in `#[WithEncryptionKey]` and `ChannelProtectionConfiguration` with the names configured in
+  `create()` and `withKey()`. For a name that is not configured, 1.x silently used the default key and 2.0 refuses to boot. Remove the
+  name, or register the **same old default key** under it; a new key would make what is stored unreadable.
+- `#[Sensitive]` classes handled on a Symfony Messenger channel are refused on 2.0. Move those handlers to a channel Ecotone
+  serializes (DBAL, AMQP, SQS, Redis, Kafka) and empty the Messenger channel with the 1.x workers. Deploy the new
+  channel beside the old one, with a worker for each, until the old one is empty.
+- `ChannelProtectionConfiguration` on a dynamic or Symfony Messenger channel is refused on 2.0, and encrypted nothing on 1.x:
+  remove it, protect the channels a dynamic one sends to, and tell the user what was left unprotected.
+- `composer require ecotone/jms-converter` when the application uses it and has it only through `ecotone/data-protection`, which
+  no longer brings it in. Keep the constraint on 1.x.
+
+**Release 3, on 2.0:**
+
+- Keep every 1.x key under its name. A value whose class or channel names no key is read with the key passed to
+  `DataProtectionConfiguration::create()`, **not** with the default. When the 1.x default was a later `withKey(..., asDefault: true)`, name it:
+
+  ```php
+  DataProtectionConfiguration::create('2024', $first)
+      ->withKey('2025', $second, asDefault: true)
+      ->withBackwardCompatibilityKeyFor1x('2025')
+  ```
+
+  It only chooses that key; reading the 1.x format needs no switch. With `createWithKeysFrom()` set it as well, before the
+  service's default key is rotated.
+- Every service reading a protected channel or stream runs 2.0 before any of them writes to it: 1.x cannot read the new format.
+  Services that both read and write one have to be stopped together.
+- There is no plain rollback once 2.0 has written encrypted values. 1.x needs the backup, and cannot handle messages 2.0
+  left on a broker. Say so in the hand-over.
+- The rehearsal loads encrypted events, documents and waiting messages too, at least one per key name. Look at the values: they
+  have to be the recorded plaintext. A wrong key fails with a message naming it.
+
+`#[DataSubjectId]` and `DataSubjects::forget()` are new in 2.0 and not part of the upgrade. When the user wants them: create
+`ecotone_data_subject_keys` first (`ecotone:migration:database:setup --initialize --feature=data_subject_keys`), use a neutral id such as
+a UUID because it stays readable in every stored value, and tell them that `forget()` does **not** erase values written by 1.x, which are
+encrypted with the shared key. For an erasure request those have to be handled separately; ask the user how.
 
 ## Projections
 
@@ -239,7 +284,8 @@ Standalone `EcotoneLite`, without a console:
 `$messagingSystem->runConsoleCommand('ecotone:projection:init', ['all' => true])`.
 
 Rollback: before traffic opens, deploy release 2 again; it continues where it
-stopped. Once 2.0 has written data, restore the backup instead: 1.x reading it is not tested. To rehearse it, check out
+stopped. Once 2.0 has written data, restore the backup instead: 1.x reading it is not tested, and it
+cannot read [encrypted values](#encrypted-values-data-protection) of 2.0 at all. To rehearse it, check out
 the branch of release 2, run `composer install` and clear the cache.
 
 ### Messages to drain on 1.x
@@ -251,7 +297,9 @@ the branch of release 2, run `composer install` and clear the cache.
 - **PHP-serialized messages that hold an Ecotone class**, `TimeSpan` or `Duration` above all: the classes have new names, so the
   message cannot be unserialized. This concerns channels and dead letters with the content type
   `application/x-php-serialized`, the default without `ecotone/jms-converter`. Search the message classes for Ecotone types;
-  where there is one, empty the channel, and replay or delete such dead letters.
+  where there is one, empty the channel, and replay or delete such dead letters;
+- **messages of `#[Sensitive]` classes on Symfony Messenger channels**: 2.0 refuses to boot with their handlers there
+  ([encrypted values](#encrypted-values-data-protection)).
 
 ### Positions of `#[ProjectionV2]`
 

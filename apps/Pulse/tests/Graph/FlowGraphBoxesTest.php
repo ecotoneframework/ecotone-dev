@@ -48,14 +48,16 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
         self::assertSame('BoxedConcert', $schedule['box']);
     }
 
-    public function test_a_class_with_several_handlers_is_a_box_and_a_class_with_one_is_not(): void
+    public function test_a_class_with_one_handler_is_a_box_like_a_class_with_several(): void
     {
         $diagram = Diagram::fromPage($this->ticketing()->request('GET', '/flow'));
 
-        self::assertSame([['kind' => 'class', 'title' => 'class@anonymous', 'nodes' => ['box-office.close', 'box-office.open']]], $this->boxesNamed($diagram, 'class@anonymous'));
         $lone = array_values(array_filter($diagram->nodes, fn (array $node) => $node['name'] === 'usher.seat'))[0];
-        self::assertNull($lone['box']);
-        self::assertSame('class@anonymous::seat', $lone['secondary']);
+        self::assertSame('class@anonymous', $lone['box']);
+        self::assertSame('seat', $lone['secondary']);
+        self::assertContains(['kind' => 'class', 'title' => 'class@anonymous', 'nodes' => ['usher.seat']], $this->boxesNamed($diagram, 'class@anonymous'));
+        self::assertContains(['kind' => 'class', 'title' => 'class@anonymous', 'nodes' => ['box-office.close', 'box-office.open']], $this->boxesNamed($diagram, 'class@anonymous'));
+        self::assertSame([], array_values(array_filter($diagram->nodes, static fn (array $node): bool => $node['box'] === null && str_ends_with($node['kind'], 'Handler'))));
     }
 
     public function test_an_arrow_ends_at_the_handler_inside_the_box(): void
@@ -85,7 +87,7 @@ final class FlowGraphBoxesTest extends ReleasingWebTestCase
 
         $boxes = Diagram::fromPage($client->request('GET', '/flow'))->boxes;
 
-        self::assertSame([['projection', 'seat_map', 'on channel seat_map_backfill']], array_map(fn (array $box) => [$box['kind'], $box['title'], $box['note']], $boxes));
+        self::assertContains(['projection', 'seat_map', 'on channel seat_map_backfill'], array_map(fn (array $box) => [$box['kind'], $box['title'], $box['note']], $boxes));
     }
 
     public function test_an_event_only_the_aggregate_is_known_to_apply_keeps_an_arrow_from_the_box_of_that_aggregate(): void

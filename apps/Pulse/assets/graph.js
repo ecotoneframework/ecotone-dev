@@ -8,6 +8,8 @@ const HUB_KINDS = ['channel', 'distributedBus'];
 const HUB_ABOVE_ARROWS = 4;
 const HUBS_ABOVE_NODES = 40;
 const ONLY_TRACE_ABOVE_NODES = 40;
+const UNDER_THE_CONTROLS = 46;
+const LAYOUTS = [{acyclicer: 'greedy'}, {}, {ranker: 'longest-path'}];
 
 const pathThrough = (points) => {
     if (points.length < 3) {
@@ -43,48 +45,61 @@ const layout = (diagram, onlyTrace = false) => {
     }
     diagram.classList.add('diagram-ready');
     const labelled = nodes.length <= HUBS_ABOVE_NODES;
-    const graph = new dagre.graphlib.Graph({compound: true, multigraph: true});
-    graph.setGraph({rankdir: 'LR', nodesep: 20, edgesep: 10, ranksep: 96, marginx: 28, marginy: 34, acyclicer: 'greedy'});
-    graph.setDefaultEdgeLabel(() => ({}));
     const groups = [...stage.querySelectorAll('[data-diagram-group]')];
-    groups.forEach((group) => {
-        graph.setNode('group:' + group.dataset.diagramGroup, {});
-        group.querySelectorAll('[data-diagram-node]:not([hidden])').forEach((node) => graph.setParent(node.dataset.diagramNode, 'group:' + group.dataset.diagramGroup));
-    });
     const boxes = [...stage.querySelectorAll('[data-diagram-box]')];
-    boxes.forEach((box) => {
-        const inside = [...box.querySelectorAll('[data-diagram-node]:not([hidden])')];
-        if (inside.length === 0) {
-            return;
-        }
-        graph.setNode('box:' + box.dataset.diagramBox, {});
-        graph.setParent('box:' + box.dataset.diagramBox, 'group:' + box.closest('[data-diagram-group]').dataset.diagramGroup);
-        inside.forEach((node) => graph.setParent(node.dataset.diagramNode, 'box:' + box.dataset.diagramBox));
-    });
-    nodes.forEach((node) => graph.setNode(node.dataset.diagramNode, {width: node.offsetWidth, height: node.offsetHeight}));
-    groups.forEach((group) => { if (graph.children('group:' + group.dataset.diagramGroup).length === 0) { graph.removeNode('group:' + group.dataset.diagramGroup); } });
     const edges = [...diagram.querySelectorAll('[data-diagram-edge]')];
-    const degree = {};
-    edges.filter((edge) => graph.hasNode(edge.dataset.from) && graph.hasNode(edge.dataset.to)).forEach((edge) => [edge.dataset.from, edge.dataset.to].forEach((id) => { degree[id] = (degree[id] || 0) + 1; }));
-    const hubs = new Set(nodes.length <= HUBS_ABOVE_NODES ? [] : nodes.filter((node) => HUB_KINDS.includes(node.dataset.kind) && (degree[node.dataset.diagramNode] || 0) > HUB_ABOVE_ARROWS).map((node) => node.dataset.diagramNode));
-    const sideEdges = [];
-    edges.forEach((edge, index) => {
-        if (!graph.hasNode(edge.dataset.from) || !graph.hasNode(edge.dataset.to)) {
-            return;
-        }
-        if (hubs.has(edge.dataset.from) || hubs.has(edge.dataset.to)) {
-            sideEdges.push(edge);
-        } else {
-            graph.setEdge(edge.dataset.from, edge.dataset.to, labelled && edge.dataset.label !== '' ? {index, width: edge.dataset.label.length * 6.6 + 12, height: 18, labelpos: 'c'} : {index}, 'edge' + index);
-        }
-    });
-    try {
+    const laidOutWith = (variant) => {
+        const graph = new dagre.graphlib.Graph({compound: true, multigraph: true});
+        graph.setGraph({rankdir: 'LR', nodesep: 20, edgesep: 10, ranksep: 96, marginx: 28, marginy: 34, ...variant});
+        graph.setDefaultEdgeLabel(() => ({}));
+        groups.forEach((group) => {
+            graph.setNode('group:' + group.dataset.diagramGroup, {});
+            group.querySelectorAll('[data-diagram-node]:not([hidden])').forEach((node) => graph.setParent(node.dataset.diagramNode, 'group:' + group.dataset.diagramGroup));
+        });
+        boxes.forEach((box) => {
+            const inside = [...box.querySelectorAll('[data-diagram-node]:not([hidden])')];
+            if (inside.length === 0) {
+                return;
+            }
+            graph.setNode('box:' + box.dataset.diagramBox, {});
+            graph.setParent('box:' + box.dataset.diagramBox, 'group:' + box.closest('[data-diagram-group]').dataset.diagramGroup);
+            inside.forEach((node) => graph.setParent(node.dataset.diagramNode, 'box:' + box.dataset.diagramBox));
+        });
+        nodes.forEach((node) => graph.setNode(node.dataset.diagramNode, {width: node.offsetWidth, height: node.offsetHeight}));
+        groups.forEach((group) => { if (graph.children('group:' + group.dataset.diagramGroup).length === 0) { graph.removeNode('group:' + group.dataset.diagramGroup); } });
+        const degree = {};
+        edges.filter((edge) => graph.hasNode(edge.dataset.from) && graph.hasNode(edge.dataset.to)).forEach((edge) => [edge.dataset.from, edge.dataset.to].forEach((id) => { degree[id] = (degree[id] || 0) + 1; }));
+        const hubs = new Set(nodes.length <= HUBS_ABOVE_NODES ? [] : nodes.filter((node) => HUB_KINDS.includes(node.dataset.kind) && (degree[node.dataset.diagramNode] || 0) > HUB_ABOVE_ARROWS).map((node) => node.dataset.diagramNode));
+        const sideEdges = [];
+        edges.forEach((edge, index) => {
+            if (!graph.hasNode(edge.dataset.from) || !graph.hasNode(edge.dataset.to)) {
+                return;
+            }
+            if (hubs.has(edge.dataset.from) || hubs.has(edge.dataset.to)) {
+                sideEdges.push(edge);
+            } else {
+                graph.setEdge(edge.dataset.from, edge.dataset.to, labelled && edge.dataset.label !== '' ? {index, width: edge.dataset.label.length * 6.6 + 12, height: 18, labelpos: 'c'} : {index}, 'edge' + index);
+            }
+        });
         dagre.layout(graph);
-    } catch (error) {
+
+        return {graph, sideEdges};
+    };
+    let laidOut = null;
+    for (const variant of LAYOUTS) {
+        try {
+            laidOut = laidOutWith(variant);
+            break;
+        } catch (error) {
+            laidOut = null;
+        }
+    }
+    if (laidOut === null) {
         diagram.classList.remove('diagram-ready');
         every.forEach((node) => { node.hidden = false; });
         return null;
     }
+    const {graph, sideEdges} = laidOut;
     if (nodes.some((node) => !Number.isFinite(graph.node(node.dataset.diagramNode).x) || !Number.isFinite(graph.node(node.dataset.diagramNode).y))) {
         diagram.classList.remove('diagram-ready');
         every.forEach((node) => { node.hidden = false; });
@@ -198,6 +213,17 @@ const firstNodeOf = (stage) => {
     return first;
 };
 
+const keptView = () => {
+    try {
+        const kept = JSON.parse(sessionStorage.getItem('pulse-graph-view'));
+        sessionStorage.removeItem('pulse-graph-view');
+
+        return kept && Date.now() - kept.savedAt < 20000 ? kept : null;
+    } catch (error) {
+        return null;
+    }
+};
+
 const zoomable = (diagram, firstSize) => {
     const view = diagram.querySelector('[data-diagram-view]');
     const stage = diagram.querySelector('[data-diagram-stage]');
@@ -222,9 +248,11 @@ const zoomable = (diagram, firstSize) => {
         const whole = Math.min(1, view.clientWidth / size.width);
         const focusedGraph = stage.querySelector('[data-focused]:not([hidden])') !== null;
         scale = whole >= (focusedGraph ? MIN_FOCUS_FIT_SCALE : MIN_FIT_SCALE) ? whole : MIN_START_SCALE;
-        view.style.height = Math.min(Math.ceil(size.height * scale) + 8, Math.round(window.innerHeight * (document.body.hasAttribute('data-graph-alone-page') ? 0.86 : 0.72))) + 'px';
+        const fill = diagram.dataset.diagramFill;
+        const rest = Math.max(320, Math.round(window.innerHeight - (view.getBoundingClientRect().top + window.scrollY) - 16));
+        view.style.height = (fill === 'window' ? window.innerHeight : Math.min(Math.ceil(size.height * scale) + 8 + UNDER_THE_CONTROLS, fill === 'rest' ? rest : Math.round(window.innerHeight * 0.72))) + 'px';
         x = scale * size.width < view.clientWidth ? (view.clientWidth - scale * size.width) / 2 : 0;
-        y = 0;
+        y = UNDER_THE_CONTROLS;
         const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || firstNodeOf(stage);
         if (anchor && (scale * size.width > view.clientWidth || scale * size.height > view.clientHeight)) {
             centreOn(anchor);
@@ -232,24 +260,24 @@ const zoomable = (diagram, firstSize) => {
                 x = view.clientWidth / 4 - (anchor.offsetLeft + anchor.offsetWidth / 2) * scale;
             }
             x = Math.min(0, x);
-            y = Math.min(0, y);
+            y = Math.min(UNDER_THE_CONTROLS, y);
         }
         apply();
     };
     reset(size);
-    const focusCard = document.querySelector('[data-focus]');
-    const chosenView = /[?&](view|channels)/.test(window.location.search) && !/[?&]trace=/.test(window.location.search);
-    if (window.scrollY === 0 && !window.location.hash) {
-        if (focusCard && stage.querySelector('[data-focused]')) {
-            focusCard.scrollIntoView({block: 'start'});
-        } else if (chosenView && document.querySelector('.graph-view')) {
-            document.querySelector('.graph-view').scrollIntoView({block: 'start'});
-        }
+    const drawn = () => { const asked = new URLSearchParams(window.location.search); ['channels', 'queries'].forEach((layer) => asked.delete(layer)); return window.location.pathname + '?' + asked.toString(); };
+    const kept = keptView();
+    if (kept && kept.drawn === drawn() && Number.isFinite(kept.scale)) {
+        scale = kept.scale;
+        x = kept.x;
+        y = kept.y;
+        apply();
     }
+    window.addEventListener('pagehide', () => { try { sessionStorage.setItem('pulse-graph-view', JSON.stringify({drawn: drawn(), scale, x, y, savedAt: Date.now()})); } catch (error) {} });
 
     const toolbar = document.createElement('div');
     toolbar.className = 'graph-tools';
-    [['+', 'Zoom in', () => zoom(1.25)], ['−', 'Zoom out', () => zoom(0.8)], ['Fit', 'Fit the whole graph', () => { scale = Math.min(1, view.clientWidth / size.width, view.clientHeight / size.height); x = (view.clientWidth - scale * size.width) / 2; y = Math.max(0, (view.clientHeight - scale * size.height) / 2); apply(); }], ['1:1', 'Actual size', () => { zoom(1 / scale); }]].forEach(([text, label, action]) => {
+    [['+', 'Zoom in', () => zoom(1.25)], ['−', 'Zoom out', () => zoom(0.8)], ['Fit', 'Fit the whole graph', () => { scale = Math.min(1, view.clientWidth / size.width, (view.clientHeight - UNDER_THE_CONTROLS) / size.height); x = (view.clientWidth - scale * size.width) / 2; y = UNDER_THE_CONTROLS + Math.max(0, (view.clientHeight - UNDER_THE_CONTROLS - scale * size.height) / 2); apply(); }], ['1:1', 'Actual size', () => { zoom(1 / scale); }]].forEach(([text, label, action]) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = text;
@@ -273,12 +301,13 @@ const zoomable = (diagram, firstSize) => {
         toolbar.append(toggle);
         show(all > ONLY_TRACE_ABOVE_NODES);
     }
-    diagram.before(toolbar);
+    const frame = diagram.querySelector('[data-diagram-frame]');
+    frame.append(toolbar);
     const cropped = document.createElement('p');
     cropped.className = 'muted graph-cropped';
     cropped.dataset.graphCropped = '';
     cropped.textContent = 'Part of the graph is outside the view: drag it to move around, or press Fit to see all of it at once.';
-    toolbar.after(cropped);
+    frame.append(cropped);
     const showCropped = () => { cropped.hidden = !(scale * size.width > view.clientWidth + 1 || scale * size.height > view.clientHeight + 1); };
     showCropped();
     toolbar.addEventListener('click', () => setTimeout(showCropped, 0));

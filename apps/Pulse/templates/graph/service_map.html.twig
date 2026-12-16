@@ -17,7 +17,7 @@
         {% endblock %}
     {% endembed %}
 
-    {% include 'graph/_notices.html.twig' with {notices: notices} only %}
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: false} only %}
 
     {% if report.connections %}
         <ul class="service-connections" data-service-connections>
@@ -58,7 +58,11 @@
         </details>
     {% endif %}
 
-    {% include 'graph/_scope.html.twig' with {scope: scope} only %}
+    {% set scopeNote %}{% if scope.narrowed %}Showing {{ scope.selected }}{% if scope.neighbours %} and the services it talks to directly, greyed: {{ scope.neighbours|join(', ') }}{% else %}, which talks to no other service{% endif %}.{% endif %}{% endset %}
+    {% embed '_view_bar.html.twig' with {label: 'Which services the Service Map shows'} %}
+        {% block controls %}{% include '_view_services.html.twig' with {scope: scope, route: 'service_map'} only %}{% endblock %}
+        {% block active %}{% if scope.narrowed %}<p data-scope-note>{{ scopeNote|trim }} <a href="{{ path('service_map') }}" data-show-all-services>Show all services</a></p>{% endif %}{% endblock %}
+    {% endembed %}
 
     {% if not summary.hasRoutes %}
         {% if summary.status.value == 'unknown' %}
@@ -102,4 +106,5 @@
             {% endblock %}
         {% endembed %}
     {% endif %}
+    {% include 'graph/_notices.html.twig' with {notices: notices, calm: true} only %}
 {% endblock %}

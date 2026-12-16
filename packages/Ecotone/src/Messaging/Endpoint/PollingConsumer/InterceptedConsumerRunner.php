@@ -41,6 +41,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         private AsyncEndpointAnnotationContext $asyncEndpointAnnotationContext,
         private MessageBuilder $messageBuilder,
         private MessageHeadersPropagatorInterceptor $headersPropagator,
+        private ConsumerCoroutines $consumerCoroutines,
         private bool $drainsAQueue,
         private array $streamsConsumed,
         private array $handlersHandlingOneMessageAtATime,
@@ -57,12 +58,16 @@ class InterceptedConsumerRunner implements EndpointRunner
             return;
         }
 
-        ConsumerCoroutines::consume(
+        ConsumerCoroutinesGuard::refuseEndpointWhoseMessagesCannotBeHandledAtOnce(
             endpointId: $pollingMetadata->getEndpointId(),
             coroutines: $pollingMetadata->coroutines,
             drainsAQueue: $this->drainsAQueue,
             streamsConsumed: $this->streamsConsumed,
             handlersHandlingOneMessageAtATime: $this->handlersHandlingOneMessageAtATime,
+        );
+        $this->consumerCoroutines->consume(
+            endpointId: $pollingMetadata->getEndpointId(),
+            coroutines: $pollingMetadata->coroutines,
             createConsumer: fn (): ConsumerLifecycle => $this->createConsumer($executionPollingMetadata),
         );
     }

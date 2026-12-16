@@ -39,7 +39,7 @@ final readonly class GraphLayers
             return true;
         }
 
-        return ! $this->channels && StitchedFlowGraph::isPlumbing($node) && StitchedFlowGraph::distributedKindOf(flow: $flow, node: $node) === null;
+        return ! $this->channels && StitchedFlowGraph::isPlumbing($node) && $flow->distributedKindOf($node) === null;
     }
 
     public static function isQuery(FlowNode $node): bool

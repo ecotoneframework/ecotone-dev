@@ -65,16 +65,16 @@ final class FlowGraphMergedHandlersTest extends ReleasingWebTestCase
         self::assertTrue($diagram->hasEdge(fromService: 'shop', fromLabel: 'order.placed', label: '', toService: 'shop', toLabel: '::audit'));
     }
 
-    public function test_a_command_sent_to_another_service_stays_a_node_of_its_own(): void
+    public function test_a_command_sent_to_a_service_that_is_not_drawn_stays_a_node_of_its_own(): void
     {
         $this->configurePulseWithServices('orders', 'billing');
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->ordersSendingInvoiceCommandToBilling(), 'billing' => $this->billingCreatingInvoices()]);
 
-        $diagram = Diagram::fromPage($client->request('GET', '/flow'));
+        $diagram = Diagram::fromPage($client->request('GET', '/flow?service=orders'));
 
         $sent = array_values(array_filter($diagram->nodes, fn (array $node) => $node['service'] === 'orders' && $node['name'] === 'invoice.create'));
-        self::assertSame(['command'], array_column($sent, 'kind'));
+        self::assertSame(['distributedCommand'], array_column($sent, 'kind'));
         self::assertTrue($diagram->hasEdge(fromService: 'orders', fromLabel: 'order.place', label: 'sends', toService: 'orders', toLabel: 'invoice.create'));
     }
 

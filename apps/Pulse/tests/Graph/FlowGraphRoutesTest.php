@@ -112,7 +112,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         self::assertFalse($diagram->hasEdge(fromService: 'storefront', fromLabel: '::holdRequestedSeat', label: 'distributed message', toService: 'ticketing', toLabel: ''));
         self::assertFalse($diagram->hasEdge(fromService: 'ticketing', fromLabel: '::hold', label: 'reply', toService: 'storefront', toLabel: ''));
         self::assertSame([['to ticketing', '/flow?service=ticketing']], array_values(array_filter(Diagram::fromPage($client->request('GET', '/flow?view=detail'))->nodes, fn (array $node) => str_contains($node['label'], '::holdRequestedSeat')))[0]['peers']);
-        self::assertSame(['Distributed Bus', 'EventHandler class@anonymous::holdRequestedSeat', 'seat.requested'], $focused['storefront']);
+        self::assertEqualsCanonicalizing(['Distributed Bus', 'EventHandler class@anonymous::holdRequestedSeat', 'seat.requested'], $focused['storefront']);
         self::assertArrayNotHasKey('ticketing', $focused);
     }
 
@@ -127,7 +127,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         self::assertContains('EventHandler class@anonymous::holdRequestedSeat', $labels['storefront']);
         self::assertContains('Channel tickets.hold.result', $labels['storefront']);
         self::assertContains('InternalHandler class@anonymous::whenHoldAnswered', $labels['storefront']);
-        self::assertContains('CommandHandler class@anonymous::hold', $labels['ticketing']);
+        self::assertContains('DistributedCommandHandler tickets.hold class@anonymous::hold', $labels['ticketing']);
         self::assertNotContains('EventHandler class@anonymous::releaseSeat', $labels['storefront']);
         self::assertNotContains('CommandHandler class@anonymous::release', $labels['ticketing']);
     }
@@ -203,7 +203,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
 
         $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode('ticketing:message:seat.held')));
 
-        self::assertSame([['projection', 'concert_seat_map']], array_map(fn (array $box) => [$box['kind'], $box['title']], $diagram->boxes));
+        self::assertEqualsCanonicalizing([['class', 'class@anonymous'], ['projection', 'concert_seat_map']], array_map(fn (array $box) => [$box['kind'], $box['title']], $diagram->boxes));
         self::assertTrue($diagram->hasEdge(fromService: 'ticketing', fromLabel: 'seat.held', label: '', toService: 'ticketing', toLabel: 'concert_seat_map::seatHeld', arrow: Diagram::SOLID));
     }
 
@@ -235,7 +235,7 @@ final class FlowGraphRoutesTest extends ReleasingWebTestCase
         foreach (['ticketing:message:seat.held', 'ticketing:projection:concert_seat_map'] as $focus) {
             $diagram = Diagram::fromPage($client->request('GET', '/flow?focus=' . urlencode($focus)));
 
-            self::assertSame(['concert_seat_map'], array_column($diagram->boxes, 'title'));
+            self::assertSame(['concert_seat_map'], array_column(array_filter($diagram->boxes, static fn (array $box): bool => $box['kind'] === 'projection'), 'title'));
             self::assertSame([], array_filter($this->labelsByService($diagram)['ticketing'], fn (string $label) => str_contains($label, '::seatCancelled')));
         }
     }

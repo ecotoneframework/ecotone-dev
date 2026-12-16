@@ -126,11 +126,12 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
         self::assertSame(
             [
                 'handler' => 'Command handler a command with the handler that takes it, in the colour of the command: the message on top, the handler below; a query and its handler are drawn the same way, in the colour of the query, after "Show queries"',
-                'alone' => 'Event handler a handler drawn apart from its message, in grey: the handler of an event or of a Distributed Command',
+                'alone' => 'Event handler a handler drawn apart from its message, in grey: the handler of an event',
                 'event' => 'Event says something happened; each of its handlers is a node of its own',
-                'command' => 'Command a command sent on to another service, or one that has no single handler here',
+                'command' => 'Command a command that has no single handler here',
                 'internal' => 'Internal handler a handler of the application itself that listens on a named channel: no Command, Event or Query Bus reaches it',
-                'distributed' => 'Distributed command a command or event arriving from another service: a double border in the colour of the command or event, with a link to that service; a plain message has a colour of its own',
+                'distributed' => 'Distributed command a command or event that crosses the Distributed Bus: a double border in its colour and a link to the service it goes to. An event is drawn once, in the service that publishes it; a plain message has a colour of its own',
+                'distributed-handler' => 'Distributed event handler the handler that takes a Distributed Command or Distributed Event, with a double border; it carries the name of the message when the service that sends it is not drawn',
                 'box' => 'Aggregate a box around the handlers an aggregate, saga, projection or class holds; its title follows the whole class',
                 'channel' => 'Channel where an asynchronous message waits; channels and the Distributed Bus are drawn after "Show channels"',
             ],
@@ -140,7 +141,7 @@ final class FlowGraphNavigationTest extends ReleasingWebTestCase
             ),
         );
         self::assertCount(1, $crawler->filter('[data-graph-legend] [data-legend-node="distributed"] .kind-command'));
-        self::assertStringContainsString('8 kinds of node, 4 kinds of arrow, 4 trace marks', $crawler->filter('[data-graph-legend]')->text());
+        self::assertStringContainsString('9 kinds of node, 4 kinds of arrow, 4 trace marks', $crawler->filter('[data-graph-legend]')->text());
         $reading = trim((string) preg_replace('/\s+/', ' ', $crawler->filter('details[data-flow-reading]')->text()));
         self::assertStringContainsString('is drawn in one node with the handler that takes it', $reading);
         self::assertStringContainsString('A thick arrow marked async runs over an asynchronous channel, named when you hover it', $reading);

@@ -96,10 +96,10 @@ final class CatalogueAggregatesTest extends ReleasingWebTestCase
     {
         $crawler = $this->catalogueOf('/catalogue?service=billing');
 
-        $select = $crawler->filter('select[name="service"]');
-        self::assertNotSame('', trim((string) $select->attr('aria-label')));
-        self::assertSame(['', 'billing', 'orders', 'shipping'], $select->filter('option')->each(fn (Crawler $option) => $option->attr('value')));
-        self::assertSame('billing', $select->filter('option[selected]')->attr('value'));
+        $services = $crawler->filter('[data-view-services]');
+        self::assertSame('Services: billing', $services->filter('summary')->text());
+        self::assertSame(['/catalogue', '/catalogue?service=billing', '/catalogue?service=orders', '/catalogue?service=shipping'], $services->filter('a')->each(fn (Crawler $choice) => $choice->attr('href')));
+        self::assertSame('billing alone', $services->filter('a[aria-current]')->text());
     }
 
     public function test_selecting_a_service_lists_its_own_groups_and_greys_those_of_the_services_it_talks_to(): void

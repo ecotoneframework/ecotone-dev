@@ -248,14 +248,8 @@
     "scripts": {
         "tests:suite-parity": "php bin/check-suite-parity.php",
         "tests:phpstan": "vendor/bin/phpstan",
-        "tests:phpunit": [
-            "(cd packages/DataProtection && tests/before-tests.sh)",
-            "vendor/bin/phpunit --no-coverage"
-        ],
-        "tests:parallel": [
-            "(cd packages/DataProtection && tests/before-tests.sh) @no_additional_args",
-            "php bin/run-tests-in-parallel.php"
-        ],
+        "tests:phpunit": "vendor/bin/phpunit --no-coverage",
+        "tests:parallel": "php bin/run-tests-in-parallel.php",
         "tests:ci": [
             "@tests:suite-parity",
             "@tests:phpstan",

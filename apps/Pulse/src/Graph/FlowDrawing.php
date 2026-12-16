@@ -31,12 +31,15 @@ final class FlowDrawing
     private array $peers = [];
     /** @var array<string, ServiceFlow> */
     private array $flows = [];
+    /** @var array<string, array<string, string>> */
+    private array $merged = [];
 
     public function __construct(
         private readonly ?TraceHighlight $highlight,
         private readonly ?ServiceScopeFilter $scope,
         private readonly ?FlowFocus $focus,
         private readonly GraphLayers $layers,
+        private readonly DistributedMessages $distributed,
         private readonly ?FlowComparison $comparison = null,
     ) {
     }
@@ -48,7 +51,8 @@ final class FlowDrawing
         $this->groups[] = ['id' => $group, 'title' => $flow->name];
         $greyed = $this->scope?->isGreyed($flow->name) === true;
         $this->noteChannelsThatAreNotDrawn($flow);
-        $messageOf = array_flip(StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: $this->focus));
+        $this->merged[$flow->name] = StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: $this->focus);
+        $messageOf = array_flip($this->merged[$flow->name]);
         $boxesByClass = StitchedFlowGraph::boxesOf(flow: $flow, focus: $this->focus, group: $group, layers: $this->layers);
         foreach ($boxesByClass as $class => $box) {
             $this->boxes[] = ['id' => $box['id'], 'group' => $group, 'kind' => $box['kind'], 'title' => $box['title'], 'note' => $box['owner'] === null ? null : StitchedFlowGraph::channelsOf(flow: $flow, ownerId: $box['owner']), 'focused' => $this->focus?->isOnClass($flow->name, $class) === true, 'greyed' => $greyed, 'href' => null, 'hint' => null];
@@ -68,22 +72,29 @@ final class FlowDrawing
                 $this->ids[$flow->name][$message->id] = $id;
             }
             $handlerLabel = $box === null || ! $node->kind->isHandler() ? ShortLabel::of($node->label) : (string) ($node->attributes['method'] ?? ShortLabel::of($node->label));
+            $received = array_map($flow->graph->node(...), $this->distributed->receivedMessagesOf($flow->name, $node->id));
+            $named = array_values(array_filter($received, fn (FlowNode $taken): bool => $taken->kind === FlowNodeKind::COMMAND || ! $this->distributed->isReachedByADrawnSender($flow->name, $taken->id)));
+            $message = $received === [] ? $message : (count($named) === 1 ? $named[0] : null);
             $state = $this->highlight?->stateOf($flow->name, $node->id);
             $this->nodes[] = new DiagramNode(
                 id: $id,
                 group: $group,
-                kind: StitchedFlowGraph::distributedKindOf(flow: $flow, node: $node) ?? $node->kind->value,
+                kind: DistributedMessages::kindOf($flow, $node) ?? $node->kind->value,
                 label: $message === null ? $handlerLabel : ShortLabel::of($message->label),
                 note: $state === null ? null : $this->highlight->durationLabelOf($flow->name, $node->id),
                 state: $state,
                 greyed: $greyed,
-                focused: $this->focus?->isOn($flow->name, $node->id) === true || $this->focus?->isOn($flow->name, $message?->id) === true,
+                focused: $this->focus?->isOn($flow->name, $node->id) === true || $this->focus?->isOn($flow->name, $messageOf[$node->id] ?? null) === true || array_any($received, fn (FlowNode $taken): bool => $this->focus?->isOn($flow->name, $taken->id) === true),
                 step: $state === null ? null : $this->highlight->stepOf($flow->name, $node->id),
                 secondary: $message === null ? null : $handlerLabel,
                 async: $message === null ? null : $this->asyncVia[$flow->name][$node->id] ?? null,
                 box: $box['id'] ?? null,
                 change: $this->changeOf($this->comparison?->changeOfNode($node->id), $message === null ? null : $this->comparison?->changeOfNode($message->id), $this->moveOf(flow: $flow, handlerId: $node->id)),
-                detail: $node->kind === FlowNodeKind::INTERNAL_HANDLER && StitchedFlowGraph::channelsHeardBy($flow, $node) !== [] ? 'listens on ' . implode(', ', StitchedFlowGraph::channelsHeardBy($flow, $node)) : null,
+                detail: match (true) {
+                    $node->kind === FlowNodeKind::INTERNAL_HANDLER && StitchedFlowGraph::channelsHeardBy($flow, $node) !== [] => 'listens on ' . implode(', ', StitchedFlowGraph::channelsHeardBy($flow, $node)),
+                    count($named) > 1 => 'handles ' . implode(', ', array_map(static fn (FlowNode $taken): string => ShortLabel::of($taken->label), $named)),
+                    default => null,
+                },
             );
         }
     }
@@ -91,15 +102,17 @@ final class FlowDrawing
     public function drawArrowsWithin(ServiceFlow $flow): void
     {
         foreach ($flow->graph->edges() as $edge) {
-            if (! isset($this->ids[$flow->name][$edge->from], $this->ids[$flow->name][$edge->to]) || ! $this->isKept(flow: $flow, edge: $edge)) {
+            if (! isset($this->ids[$flow->name][$edge->from]) || ! $this->isKept(flow: $flow, edge: $edge)) {
                 continue;
             }
             $channel = $edge->kind === FlowEdgeKind::ASYNCHRONOUS ? null : ($this->asyncVia[$flow->name][$edge->to] ?? null);
             [$arrow, $label] = $channel === null ? StitchedFlowGraph::arrow($edge, $flow->graph->node($edge->to)) : [DiagramEdge::THICK, 'async'];
-            $this->draw(
-                edge: new DiagramEdge(from: $this->ids[$flow->name][$edge->from], to: $this->ids[$flow->name][$edge->to], arrow: $arrow, label: $label, change: $this->changeOf($this->comparison?->changeOfEdge($edge), $this->moveOf(flow: $flow, handlerId: $edge->to)), via: $channel),
-                highlighted: $this->highlight?->passes(service: $flow->name, fromNodeId: $edge->from, toNodeId: $edge->to) ?? false,
-            );
+            foreach ($this->drawnInPlaceOf(flow: $flow, nodeId: $edge->to) as $to) {
+                $this->draw(
+                    edge: new DiagramEdge(from: $this->ids[$flow->name][$edge->from], to: $to, arrow: $arrow, label: $label, change: $this->changeOf($this->comparison?->changeOfEdge($edge), $this->moveOf(flow: $flow, handlerId: $edge->to)), via: $channel),
+                    highlighted: $this->highlight?->passes(service: $flow->name, fromNodeId: $edge->from, toNodeId: $edge->to) ?? false,
+                );
+            }
         }
     }
 
@@ -141,11 +154,11 @@ final class FlowDrawing
             $toNodeId = $link->kind === 'message' && isset($this->ids[$link->toService][$entry]) ? $entry : $link->toNodeId;
             $senders = $this->drawnEnds(service: $link->fromService, nodeId: $link->fromNodeId, sending: true);
             $receivers = $this->drawnEnds(service: $link->toService, nodeId: $toNodeId, sending: false);
-            foreach ($link->kind === 'reply' ? [] : $senders as $from) {
-                $this->peers[$from]['to ' . $link->toService] = $link->toService;
+            if ($link->kind !== 'reply' && isset($this->ids[$link->fromService][$link->fromNodeId]) && ($receivers === [] || $link->kind === 'message')) {
+                $this->peers[$this->ids[$link->fromService][$link->fromNodeId]]['to ' . $link->toService] = $link->toService;
             }
-            foreach ($link->kind === 'reply' ? [] : $receivers as $to) {
-                $this->peers[$to]['from ' . $link->fromService] = $link->fromService;
+            if ($link->kind !== 'reply' && isset($this->ids[$link->toService][$toNodeId]) && ! isset($this->merged[$link->toService][$toNodeId])) {
+                $this->peers[$this->ids[$link->toService][$toNodeId]]['from ' . $link->fromService] = $link->fromService;
             }
             foreach ($senders as $from) {
                 foreach ($receivers as $to) {
@@ -228,7 +241,7 @@ final class FlowDrawing
         if ($this->focus?->includes($flow->name, $node->id) === false || $this->layers->hides($flow, $node)) {
             return false;
         }
-        if (isset(StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: $this->focus)[$node->id])) {
+        if (isset($this->merged[$flow->name][$node->id]) || $this->isStoodForByItsHandlers(flow: $flow, nodeId: $node->id) || $this->distributed->isSentStraightToItsHandler($flow->name, $node->id)) {
             return false;
         }
 
@@ -275,6 +288,29 @@ final class FlowDrawing
         return $kept;
     }
 
+    private function isStoodForByItsHandlers(ServiceFlow $flow, string $nodeId): bool
+    {
+        return array_any($this->distributed->handlersStandingFor($flow->name, $nodeId) ?? [], fn (string $handlerId): bool => $this->focus?->includes($flow->name, $handlerId) !== false);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function drawnInPlaceOf(ServiceFlow $flow, string $nodeId): array
+    {
+        if (isset($this->ids[$flow->name][$nodeId])) {
+            return [$this->ids[$flow->name][$nodeId]];
+        }
+        $drawn = [];
+        foreach ($this->distributed->handlersStandingFor($flow->name, $nodeId) ?? [] as $handlerId) {
+            if (isset($this->ids[$flow->name][$handlerId])) {
+                $drawn[] = $this->ids[$flow->name][$handlerId];
+            }
+        }
+
+        return $drawn;
+    }
+
     private function draw(DiagramEdge $edge, bool $highlighted): void
     {
         if ($edge->from !== $edge->to) {
@@ -294,7 +330,13 @@ final class FlowDrawing
         if (isset($this->ids[$service][$nodeId])) {
             return [$this->ids[$service][$nodeId]];
         }
-        if (! $flow->graph->hasNode($nodeId) || $flow->graph->node($nodeId)->kind !== FlowNodeKind::CHANNEL) {
+        if (! $flow->graph->hasNode($nodeId)) {
+            return [];
+        }
+        if (! $sending && $this->distributed->handlersStandingFor($service, $nodeId) !== null) {
+            return $this->drawnInPlaceOf(flow: $flow, nodeId: $nodeId);
+        }
+        if ($flow->graph->node($nodeId)->kind !== FlowNodeKind::CHANNEL && ! ($sending && $this->distributed->isSentStraightToItsHandler($service, $nodeId))) {
             return [];
         }
         $ends = [];

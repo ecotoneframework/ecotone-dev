@@ -22,7 +22,7 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
 {
     use DistributedServicesTrait;
 
-    public function test_the_page_opens_with_a_verdict_naming_the_services_their_message_types_and_what_crosses_the_distributed_bus(): void
+    public function test_below_the_graph_a_verdict_names_the_services_their_message_types_and_what_crosses_the_distributed_bus(): void
     {
         $client = $this->ordersAndBilling();
 
@@ -35,7 +35,7 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
         $sentence = $verdict->filter('[data-verdict-sentence]')->text();
         self::assertMatchesRegularExpression('/^(orders and billing|billing and orders) know \d+ message types \(\d+ commands?, \d+ events?, \d+ quer(y|ies)\); 1 command and 1 event cross the Distributed Bus\.$/', $sentence);
         $html = (string) $client->getResponse()->getContent();
-        self::assertLessThan(strpos($html, 'data-diagram'), strpos($html, 'data-verdict='));
+        self::assertGreaterThan(strpos($html, 'data-diagram'), strpos($html, 'data-verdict='));
         self::assertCount(0, $crawler->filter('[data-problem]'));
         self::assertCount(0, $crawler->filter('[data-flow-checked]'));
     }
@@ -59,7 +59,7 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
         }
     }
 
-    public function test_the_legend_and_the_service_toggles_start_collapsed_with_a_summary_that_counts(): void
+    public function test_the_legend_and_the_services_menu_start_collapsed_with_a_summary_that_counts(): void
     {
         $client = $this->ordersAndBilling();
 
@@ -68,11 +68,12 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
         $legend = $crawler->filter('details[data-graph-legend]');
         self::assertNull($legend->attr('open'));
         self::assertMatchesRegularExpression('/\d/', $legend->filter('summary')->text());
-        $toggles = $crawler->filter('details[data-flow-services]');
-        self::assertNull($toggles->attr('open'));
-        self::assertSame('Services', $toggles->filter('summary .section-title')->text());
-        self::assertSame('2 of 2 shown', $toggles->filter('summary [data-summary-state]')->text());
-        self::assertCount(1, $toggles->filter('form.service-toggles'));
+        $services = $crawler->filter('details[data-view-services]');
+        self::assertCount(1, $services);
+        self::assertNull($services->attr('open'));
+        self::assertSame('Services: all 2', $services->filter('summary')->text());
+        self::assertSame(['All services', 'billing alone', 'orders alone'], $services->filter('a')->each(static fn (Crawler $choice): string => $choice->text()));
+        self::assertCount(0, $crawler->filter('[data-scope-filter], [data-flow-services]'));
         self::assertCount(0, $crawler->filter('main details details'));
     }
 
@@ -174,6 +175,19 @@ final class FlowGraphReadingTest extends ReleasingWebTestCase
         self::assertSame('4 things Pulse could not confirm from the source code · info', $doubts->filter('summary')->text());
         self::assertCount(4, $doubts->filter('[data-problem]'));
         self::assertCount(0, $crawler->filter('details details'));
+    }
+
+    public function test_what_pulse_could_not_confirm_is_the_last_thing_on_the_page(): void
+    {
+        $names = ['s1', 's2', 's3', 's4'];
+        $this->configurePulseWithServices(...$names);
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, array_combine($names, array_map(fn (string $name) => $this->serviceHandlingCommandX($name), $names)));
+
+        $last = $client->request('GET', '/flow')->filter('main > *')->last();
+
+        self::assertSame('details', $last->nodeName());
+        self::assertNotNull($last->attr('data-flow-doubts'));
     }
 
     private function ordersAndBilling(): KernelBrowser

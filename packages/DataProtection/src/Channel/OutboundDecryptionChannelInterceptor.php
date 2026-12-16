@@ -21,20 +21,23 @@
 
 namespace Ecotone\DataProtection\Channel;
 
-use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
-use Ecotone\DataProtection\Encryption\Crypto;
+use Ecotone\DataProtection\Protection\DataProtector;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
 use Ecotone\Messaging\Support\Assert;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
 {
     public function __construct(
-        private Key $encryptionKey,
+        private DataProtector $dataProtector,
+        private ?string $keyNameOfEcotone1Values,
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
+        private bool $isEncryptionRequired,
+        private string $channelName,
         private MessageBuilder $messageBuilder,
     ) {
         Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings');
@@ -44,14 +47,31 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
     {
         $payload = $message->getPayload();
         if ($this->isPayloadSensitive) {
-            $payload = Crypto::decrypt($payload, $this->encryptionKey);
+            if ($this->isEncryptionRequired && ! $this->dataProtector->isEncrypted($payload)) {
+                throw InvalidArgumentException::create(sprintf(
+                    "Channel `%s` requires encryption, and received a message whose payload is not encrypted. An application that sends to this channel without ChannelProtectionConfiguration::create('%s') is still deployed, or the message was sent before the channel was protected. Protect the channel in every sender, or remove withRequiredEncryption() until the plaintext messages are consumed.",
+                    $this->channelName,
+                    $this->channelName,
+                ));
+            }
+            $payload = $this->dataProtector->decrypt($payload, $this->keyNameOfEcotone1Values);
         }
 
         $headers = $message->getHeaders()->headers();
         foreach ($this->sensitiveHeaders as $sensitiveHeader) {
-            if (array_key_exists($sensitiveHeader, $headers)) {
-                $headers[$sensitiveHeader] = Crypto::decrypt($headers[$sensitiveHeader], $this->encryptionKey);
+            if (! array_key_exists($sensitiveHeader, $headers)) {
+                continue;
             }
+            if ($this->isEncryptionRequired && ! $this->dataProtector->isEncrypted($headers[$sensitiveHeader])) {
+                throw InvalidArgumentException::create(sprintf(
+                    "Channel `%s` requires encryption, and received a message whose header `%s` is not encrypted. An application that sends to this channel without ChannelProtectionConfiguration::create('%s')->withSensitiveHeader('%s') is still deployed, or the message was sent before the header was protected. Protect the header in every sender, or remove withRequiredEncryption() until the plaintext messages are consumed.",
+                    $this->channelName,
+                    $sensitiveHeader,
+                    $this->channelName,
+                    $sensitiveHeader,
+                ));
+            }
+            $headers[$sensitiveHeader] = $this->dataProtector->decrypt((string) $headers[$sensitiveHeader], $this->keyNameOfEcotone1Values);
         }
 
         return $this->messageBuilder->withPayload($payload)

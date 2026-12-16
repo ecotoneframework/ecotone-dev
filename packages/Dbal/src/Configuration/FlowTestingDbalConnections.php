@@ -83,6 +83,7 @@ final class FlowTestingDbalConnections
             documentStore: ! $this->has($dbalConfiguration->documentStoreConnectionReference),
             flowTracking: ! $this->has($dbalConfiguration->defaultConnectionReferenceNames[0] ?? DbalConnectionReference::DEFAULT),
             gathering: ! $this->has($dbalConfiguration->defaultConnectionReferenceNames[0] ?? DbalConnectionReference::DEFAULT),
+            subjectKeys: ! $this->has($dbalConfiguration->defaultConnectionReferenceNames[0] ?? DbalConnectionReference::DEFAULT),
         );
     }
 

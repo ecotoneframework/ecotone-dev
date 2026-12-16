@@ -50,11 +50,12 @@ final class FlowGraphCarriedSettingsTest extends ReleasingWebTestCase
         $client = $this->ordersAndBilling();
         $page = $client->request('GET', '/flow?channels=show');
 
-        foreach (['form.service-toggles', '[data-scope-filter]'] as $form) {
-            $client->submit($page->filter($form)->form());
+        foreach ($page->filter('[data-view-services] a')->links() as $choice) {
+            $client->click($choice);
 
             self::assertSame('show', $client->getRequest()->query->getString('channels'));
         }
+        self::assertCount(3, $page->filter('[data-view-services] a'));
     }
 
     public function test_folding_anything_but_channels_is_refused_naming_how_channels_are_shown_now(): void

@@ -23,7 +23,7 @@ final class DataProtectionConfigurationCopyTest extends TestCase
 
         $copy = $original->withKey('secondary', $secondaryKey);
 
-        self::assertSame(['keys', 'defaultKey'], array_keys($fieldsBefore));
+        self::assertSame(['keys', 'defaultKey', 'keyOfEcotone1Values', 'encryptionKeysReference'], array_keys($fieldsBefore));
         self::assertSame($fieldsBefore, get_object_vars($original));
         self::assertSame(['primary' => $primaryKey, 'secondary' => $secondaryKey], $copy->keys);
         self::assertSame('primary', $copy->defaultKey);
@@ -41,5 +41,17 @@ final class DataProtectionConfigurationCopyTest extends TestCase
         self::assertSame($fieldsBefore, get_object_vars($original));
         self::assertSame(['primary' => $primaryKey, 'secondary' => $secondaryKey], $copy->keys);
         self::assertSame('secondary', $copy->defaultKey);
+    }
+
+    public function test_naming_the_key_of_ecotone_1_values_changes_only_that_name_and_leaves_the_original_untouched(): void
+    {
+        $original = DataProtectionConfiguration::create('primary', Key::createNewRandomKey())->withKey('legacy', Key::createNewRandomKey());
+        $fieldsBefore = get_object_vars($original);
+
+        $copy = $original->withKeyOfEcotone1Values('legacy');
+
+        self::assertSame('primary', $fieldsBefore['keyOfEcotone1Values']);
+        self::assertSame($fieldsBefore, get_object_vars($original));
+        self::assertSame([...$fieldsBefore, 'keyOfEcotone1Values' => 'legacy'], get_object_vars($copy));
     }
 }

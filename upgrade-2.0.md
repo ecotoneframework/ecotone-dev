@@ -5227,13 +5227,19 @@ rename test-support methods without aliases; the renamed methods are listed in e
   sub-folders. If a large application is close to `opcache.max_accelerated_files` (10,000 by default), raise it.
 - **Clearing the cache can stop a process that is still running on it.** *Before:* a running process held the whole cached
   container in memory, so clearing the cache did not affect it. *Now:* it loads services from the container's folder
-  while it runs, and a clear deletes that folder: `php artisan cache:clear` or `optimize:clear`, `ecotone:cache:clear` in
-  Tempest, `bin/console cache:clear` in Symfony. A process that then needs a service it has not loaded yet fails with a
-  message asking to restart it. This includes the process that cleared the cache, for example a test or a request
-  calling `Artisan::call('cache:clear')` and using Ecotone afterwards. A rebuild without a clear still leaves the
-  container it replaced on disk until the next rebuild.
-  **How to adapt:** restart consumers on every deploy, as before, and after every cache clear. Clear the cache before
-  booting the application that uses it.
+  while it runs, and a clear deletes that folder. In Laravel this is `cache:clear`, `config:clear` and `optimize:clear`,
+  and also `config:cache` and `optimize`; in Tempest `ecotone:cache:clear`; in Symfony `bin/console cache:clear`. Deleting
+  the directory by hand does the same, which is how the cache of Ecotone Lite is cleared. A container replaced by a
+  rebuild stays on disk until the next rebuild, which removes it with the same effect.
+  A process that then needs a service it has not loaded yet fails with an error that says the cached container was
+  deleted and asks to restart the process. A consumer puts the message back to its channel and stops, whatever its
+  `FinalFailureStrategy` or error channel is, so a restarted consumer handles it. A message that cannot be put back, for
+  example on a coroutine message channel, is handled as any other failure. The process that cleared the cache is affected
+  too, for example a test or a request calling `Artisan::call('cache:clear')` and using Ecotone afterwards.
+  **How to adapt:** run consumers under a process supervisor that starts them again, and restart them, and long-running
+  web workers such as Octane, after every one of these commands. Clear the cache before booting the application that uses
+  it. The Laravel and Symfony commands also clear the default cache directory of Ecotone Lite, `ecotone` in the system's
+  temporary directory, so give an Ecotone Lite application on the same machine its own `cacheDirectoryPath`.
 - **Laravel keeps the cached container in `storage/framework/cache/ecotone`.** *Before:*
   `storage/framework/cache/data/ecotone`, inside the directory of Laravel's file cache store, so `cache:clear` and every
   `Cache::flush()` of the application deleted it. *Now:* it is next to that directory and flushing the cache store leaves

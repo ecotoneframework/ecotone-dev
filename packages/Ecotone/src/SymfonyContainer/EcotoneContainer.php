@@ -7,6 +7,7 @@ namespace Ecotone\SymfonyContainer;
 use const DIRECTORY_SEPARATOR;
 
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
+use Ecotone\Messaging\Config\CachedContainerDeletedException;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
 use Error;
@@ -42,7 +43,7 @@ final class EcotoneContainer implements ContainerInterface
                 }
                 $this->rebuildOnNextBoot($deletedContainerFolder);
 
-                throw $this->deletedCacheFailure($failure);
+                throw CachedContainerDeletedException::at((string) $this->loadedFromCachePath, $failure);
             }
         }
 
@@ -94,14 +95,6 @@ final class EcotoneContainer implements ContainerInterface
         if ($this->isRebuiltOnBoot && $this->loadedFromCachePath !== null) {
             (new DumpedContainerDirectory($this->loadedFromCachePath))->rebuildContainerOnNextBoot($deletedContainerFolder);
         }
-    }
-
-    private function deletedCacheFailure(Throwable $failure): ConfigurationException
-    {
-        return ConfigurationException::createFromPreviousException(
-            "Ecotone's cached container at \"{$this->loadedFromCachePath}\" was deleted while this process was using it, so the rest of it can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, if the cache was deleted by hand, run bin/console cache:clear before restarting it.",
-            $failure,
-        );
     }
 
     private function cachedContainerFolder(): string

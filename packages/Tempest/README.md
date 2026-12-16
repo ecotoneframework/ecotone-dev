@@ -170,7 +170,7 @@ Ecotone registers Tempest console commands automatically:
 ./tempest ecotone:cache:clear
 ```
 
-The `ecotone:cache:clear` command removes the cached messaging system definition from `sys_get_temp_dir()/ecotone_tempest/`. Use it after deploying changes when the production cache is in use.
+The `ecotone:cache:clear` command removes the cached messaging system definition from `sys_get_temp_dir()/ecotone_tempest/`. Use it after deploying changes when the production cache is in use, then restart the running consumers.
 
 ## Database Integration (requires `ecotone/dbal`)
 

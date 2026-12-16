@@ -17,6 +17,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Conversion\Converter;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Test\LicenceTesting;
+use Ecotone\Test\StubLogger;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 use Test\Ecotone\EventSourcing\Fixture\Basket\Basket;
 use Test\Ecotone\EventSourcing\Fixture\Basket\BasketEventConverter;
@@ -86,12 +87,14 @@ final class DecisionModelSnapshotFoldShapeAcrossDeploymentsTest extends EventSou
             }
         };
 
+        $logger = StubLogger::create();
         $this->bootstrapFlowTesting(
             classesToResolve: [Basket::class, BasketEventConverter::class, BasketHistoryAcrossDeployments::class, $observer::class, $snapshotConverter::class],
             containerOrAvailableServices: [
                 new BasketEventConverter(),
                 $observer,
                 $snapshotConverter,
+                'logger' => $logger,
                 DbalConnectionFactory::class => $this->getConnectionFactory(),
             ],
             extensionObjects: [
@@ -105,6 +108,8 @@ final class DecisionModelSnapshotFoldShapeAcrossDeploymentsTest extends EventSou
         )->sendCommand(new ObserveBasketHistory('1'));
 
         $this->assertSame([['created', 'milk']], $observer->observedHistories);
+        $this->assertCount(1, $logger->getWarning());
+        $this->assertSame([], $logger->getError());
     }
 
     private function deployVersionThatDoesNotFoldBasketCreation(): void

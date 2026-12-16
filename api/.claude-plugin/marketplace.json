@@ -46,7 +46,8 @@
         "./skills/ecotone-laravel-setup",
         "./skills/ecotone-symfony-setup",
         "./skills/ecotone-open-swoole",
-        "./skills/ecotone-enterprise"
+        "./skills/ecotone-enterprise",
+        "./skills/ecotone-upgrade-2"
       ]
     }
   ]

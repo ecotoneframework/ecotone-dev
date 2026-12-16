@@ -93,6 +93,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<string, string> $projectionStreamMapping
      * @param array<string, string[]> $projectionSourceStreams
      * @param class-string[] $stateStoredCountedAggregateClasses
+     * @param string[] $aggregateTableNames
      */
     private function __construct(
         private AggregateStreamMapping $aggregateToStreamMapping,
@@ -102,6 +103,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $projectionSourceStreams,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
+        private array $aggregateTableNames,
     ) {
     }
 
@@ -144,6 +146,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             }
         }
 
+        $eventSourcedAggregateClasses = $annotationRegistrationService->findAnnotatedClasses(EventSourcingAggregate::class);
         $countedAggregateClasses = array_keys(AggregateCounterTags::declaredAggregateTypesOfCountedAggregatesIn($annotationRegistrationService));
 
         return new self(
@@ -153,7 +156,11 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             $projectionStreamMapping,
             $projectionSourceStreams,
             EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
-            array_values(array_diff($countedAggregateClasses, $annotationRegistrationService->findAnnotatedClasses(EventSourcingAggregate::class))),
+            array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
+            array_values(array_unique(array_map(
+                static fn (Stream $stream): string => $stream->getTableName(),
+                array_intersect_key($streamAttributes, array_flip($eventSourcedAggregateClasses)),
+            ))),
         );
     }
 
@@ -165,6 +172,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $consoleInvocationPrefix = ConsoleInvocationResolver::resolveConsolePrefix(ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $dynamicConsistencyBoundary = DynamicConsistencyBoundary::resolveFrom($extensionObjects);
 
+        RenamedLegacyStreamGuard::assertLegacyStreamsKeepTheirName($this->streamAttributes);
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
         if ($dynamicConsistencyBoundary->isEnabled()) {
@@ -192,6 +200,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                     ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
                     $consoleInvocationPrefix,
                     $connectionReferenceName,
+                    array_values(array_intersect($this->aggregateTableNames, $tableNames)),
                 ])
             );
         }

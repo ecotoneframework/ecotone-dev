@@ -11,7 +11,10 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Ecotone\Messaging\Conversion\Converter;
 use JMS\Serializer\Builder\DefaultDriverFactory;
+use JMS\Serializer\EventDispatcher\EventDispatcher;
+use JMS\Serializer\GraphNavigatorInterface;
 use JMS\Serializer\Handler\DateHandler;
+use JMS\Serializer\Handler\EnumHandler;
 use JMS\Serializer\Handler\HandlerRegistry;
 use JMS\Serializer\Naming\CamelCaseNamingStrategy;
 use JMS\Serializer\Naming\IdenticalPropertyNamingStrategy;
@@ -48,7 +51,7 @@ class JMSConverterBuilder implements CompilableBuilder
             ->setDocBlockTypeResolver(true)
             ->enableEnumSupport($jmsConverterConfiguration->enableEnumSupport)
             ->addDefaultHandlers()
-            ->configureHandlers(function (HandlerRegistry $registry) use ($convertersHandlers) {
+            ->configureHandlers(function (HandlerRegistry $registry) use ($convertersHandlers, $jmsConverterConfiguration) {
                 $registry->registerSubscribingHandler(new DateHandler(self::DATE_TIME_FORMAT_WITH_MICROSECONDS, 'UTC', true, [self::DATE_TIME_FORMAT_WITH_MICROSECONDS, DateTimeInterface::ATOM]));
                 foreach ($convertersHandlers as $converterHandler) {
                     $registry->registerHandler(
@@ -63,6 +66,19 @@ class JMSConverterBuilder implements CompilableBuilder
                         'xml',
                         $converterHandler->getSerializerClosure()
                     );
+                }
+                if ($jmsConverterConfiguration->enableEnumSupport) {
+                    $enumHandler = new ConverterAwareEnumHandler($registry, new EnumHandler());
+                    foreach (['json', 'xml'] as $format) {
+                        $registry->registerHandler(GraphNavigatorInterface::DIRECTION_SERIALIZATION, ConverterAwareEnumHandler::JMS_ENUM_TYPE, $format, $enumHandler->serialize(...));
+                        $registry->registerHandler(GraphNavigatorInterface::DIRECTION_DESERIALIZATION, ConverterAwareEnumHandler::JMS_ENUM_TYPE, $format, $enumHandler->deserialize(...));
+                    }
+                }
+            })
+            ->addDefaultListeners()
+            ->configureListeners(function (EventDispatcher $dispatcher) use ($jmsConverterConfiguration) {
+                if ($jmsConverterConfiguration->enableEnumSupport) {
+                    $dispatcher->addListener('serializer.pre_deserialize', ConverterAwareEnumHandler::readEnumClassAsEnum(...));
                 }
             });
 

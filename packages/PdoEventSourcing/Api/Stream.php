@@ -34,6 +34,11 @@ final class Stream
         return $this->name ?? $this->legacyStreamName;
     }
 
+    public function getLegacyStreamName(): ?string
+    {
+        return $this->legacyStreamName;
+    }
+
     public function getTableName(): string
     {
         if ($this->legacyStreamName !== null) {

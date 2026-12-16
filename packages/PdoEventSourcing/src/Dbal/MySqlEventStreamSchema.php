@@ -6,6 +6,7 @@ namespace Ecotone\EventSourcing\Dbal;
 
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\EventSourcing\Operator;
+use Ecotone\Dbal\Database\ExistingTableColumns;
 
 use function var_export;
 
@@ -39,6 +40,24 @@ class MySqlEventStreamSchema implements EventStreamSchema
                     UNIQUE KEY `ix_unique_event` (`aggregate_type`, `aggregate_id`, `aggregate_version`),
                     KEY `ix_query_aggregate` (`aggregate_type`,`aggregate_id`,`no`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+                SQL,
+        ];
+    }
+
+    public function missingAggregateColumnsSql(Connection $connection, string $tableName): array
+    {
+        if (! ExistingTableColumns::isMissing($connection, $tableName, 'aggregate_version')) {
+            return [];
+        }
+
+        return [
+            <<<SQL
+                ALTER TABLE `{$tableName}`
+                    ADD COLUMN `aggregate_version` INT(11) UNSIGNED GENERATED ALWAYS AS (JSON_EXTRACT(metadata, '$._aggregate_version')) STORED,
+                    ADD COLUMN `aggregate_id` VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (JSON_UNQUOTE(JSON_EXTRACT(metadata, '$._aggregate_id'))) STORED,
+                    ADD COLUMN `aggregate_type` VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (JSON_UNQUOTE(JSON_EXTRACT(metadata, '$._aggregate_type'))) STORED,
+                    ADD UNIQUE KEY `ix_unique_event` (`aggregate_type`, `aggregate_id`, `aggregate_version`),
+                    ADD KEY `ix_aggregate_no` (`aggregate_type`, `aggregate_id`, `no`);
                 SQL,
         ];
     }

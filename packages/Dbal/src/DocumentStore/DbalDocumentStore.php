@@ -316,7 +316,7 @@ final class DbalDocumentStore implements DocumentStore
         return ConfigurationException::create(
             "The document store table '{$tableName}' has no 'version' column: it was created by Ecotone 1.x, "
             . 'and since 2.0 every write checks the version of the document it replaces (DocumentStore::updateDocument() and DocumentStore::upsertDocument() take the version the caller read). '
-            . "Add the column: ALTER TABLE {$tableName} ADD COLUMN version INTEGER NOT NULL DEFAULT 1; "
+            . "Add the column: {$this->tableManager->getAddVersionColumnSql()} "
             . 'It is safe to run on a populated table: every stored document starts at version 1, which is the version DocumentStore::getDocumentVersion() then reports. '
             . 'Only if the stored documents can be discarded, drop the table instead and let ecotone:migration:database:setup create it again. '
             . "(Driver message: {$missingVersionColumn->getMessage()})"

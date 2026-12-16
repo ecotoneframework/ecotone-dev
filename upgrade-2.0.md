@@ -106,8 +106,8 @@ Laravel-backed `MultiTenantConfiguration` exists and is licensed; Symfony and Te
 `licenceKey` in `config/ecotone.php` in Laravel, `licenceKey` of `EcotoneConfig` in Tempest, `licenceKey:` argument of `EcotoneLite`). The shipped Laravel
 config sets `'licenceKey' => null` and reads no environment variable; to keep the key in `.env`, write
 `'licenceKey' => env('ECOTONE_LICENCE_KEY')` into your published `config/ecotone.php`. If you are not
-licensed, replace multi-tenant connection switching with explicit per-tenant connection references and route
-messages yourself.
+licensed, write to support@simplycodedsoftware.com for a trial licence, or replace multi-tenant connection switching with
+explicit per-tenant connection references and route messages yourself.
 
 An application registers one `MultiTenantConfiguration`: a second one is refused at bootstrap with a
 `ConfigurationException`, because a message is handled on the connection of one active tenant. Map every tenant in the
@@ -375,10 +375,14 @@ subsection below.
   ```
 
   The legacy table keeps its 1.x schema — Ecotone writes the same five columns (`event_id`, `event_name`, `payload`,
-  `metadata`, `created_at`) — so there is no migration, no downtime and no new command to run. Once every stream is
+  `metadata`, `created_at`) — so there is no migration, no downtime and no new command to run, except for the `simple`
+  layout on MySQL and MariaDB (below). Once every stream is
   addressed, the orphaned `event_streams` catalogue table can be dropped by hand; nothing reads it any more.
-  You can also name a table directly (`#[Stream('_a94a8fe5ccb19ba61c4c0873d391e987982fbbd3')]`); `legacyStreamName`
-  only saves you computing the hash.
+  Use `legacyStreamName` on its own rather than naming the table (`#[Stream('_a94a8fe5ccb19ba61c4c0873d391e987982fbbd3')]`):
+  a projection's stored position is kept under the stream name, so a global 1.x `#[ProjectionV2]` continues where it
+  stopped only when the stream keeps its 1.x name. Under any other name it finds no position and replays the whole
+  stream into the read model it already filled. A new name beside the old one
+  (`#[Stream('orders', legacyStreamName: 'order_stream')]`) is refused at bootstrap for that reason.
 - **If you were on the `aggregate` (stream-per-aggregate) layout,** there is one table per aggregate *instance*
   (`_sha1('Order-123')`). No attribute can address those. Copy their rows into one table — the column layout is
   unchanged, so `INSERT INTO ecotone_event_stream (event_id, event_name, payload, metadata, created_at) SELECT
@@ -388,6 +392,24 @@ subsection below.
   `aggregate_id`/`aggregate_type`/`aggregate_version` are nullable, so one table serves both aggregate events and
   `EventStreamEmitter` events. `aggregate_id` widened from `CHAR(36)` to `VARCHAR(150)`, so non-UUID aggregate
   identifiers are no longer a hazard on MySQL/MariaDB.
+  **On MySQL and MariaDB a 1.x `simple` table needs columns before an aggregate can be loaded from it**: 2.0 selects by
+  the generated `aggregate_*` columns, which that layout did not have, and fails with `Unknown column 'aggregate_type'`.
+  `ecotone:migration:database:setup --missing --sql` gives the statement for every stream an aggregate is stored in. It only adds,
+  so run it while still on 1.x:
+
+  ```sql
+  ALTER TABLE `_<sha1>`
+      ADD COLUMN aggregate_version INT(11) UNSIGNED GENERATED ALWAYS AS (JSON_EXTRACT(metadata, '$._aggregate_version')) STORED,
+      ADD COLUMN aggregate_id VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (JSON_UNQUOTE(JSON_EXTRACT(metadata, '$._aggregate_id'))) STORED,
+      ADD COLUMN aggregate_type VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (JSON_UNQUOTE(JSON_EXTRACT(metadata, '$._aggregate_type'))) STORED,
+      ADD UNIQUE KEY ix_unique_event (aggregate_type, aggregate_id, aggregate_version),
+      ADD KEY ix_aggregate_no (aggregate_type, aggregate_id, no);
+  ```
+
+  It rebuilds the table and blocks writes meanwhile; for a large table use `gh-ost` or `pt-online-schema-change`.
+  `simple` never refused two events of one aggregate with the same version, so look for them first: the statement fails
+  on such a pair and changes nothing. A table created by your own persistence strategy (`withCustomPersistenceStrategy()`) needs the five columns
+  above, and on MySQL and MariaDB these three as well.
 - **Projections.** `#[FromStream]` is only needed when the stream is not the default one. Pointing it at an
   event-sourced aggregate class is now a configuration error:
 
@@ -1190,7 +1212,7 @@ one. **Nothing is added to the schema** — no table, no column, no index — an
   folded with. Deploy a model with one more `#[Apply]` and its old snapshots stop matching: the next
   read folds the whole scope and the next write stores a snapshot under the new shape. The same happens to a
   snapshot that cannot be read, holds another class, or covers a position its scope has not reached — it is logged
-  and ignored, never trusted and never deleted mid-read.
+  as a warning and ignored, never trusted and never deleted mid-read.
 - **Storage is per scope value, not per model.** One document per tag value per model class. A tag with a million
   values and two models scoped on it is two million documents. Snapshot long-lived scopes; a tag whose value lives
   three events costs more to snapshot than to fold.
@@ -1280,7 +1302,8 @@ distributed bus using exchange/queue conventions.
 (AMQP, Kafka, DBAL, SQS, Redis). `DistributedServiceMap::withServiceMapping()` (legacy mode),
 `getSubscriptionChannels()` and `getAllChannelNamesBesides()` are removed.
 
-**How to adapt:**
+**How to adapt:** switch to the Service Map. It requires an Enterprise licence: write to
+support@simplycodedsoftware.com for a trial licence.
 
 ```php
 // 1.x
@@ -1295,6 +1318,15 @@ AmqpBackedMessageChannelBuilder::create('ticket_service.commands'),
 AmqpBackedMessageChannelBuilder::create('ticket_service.events'),
 ```
 
+**2.0 does not read the `distributed_<service name>` queues of the AMQP bus, so a message left in one is never handled.**
+Switch while still on 1.x, whose latest releases have the same `DistributedServiceMap`:
+
+1. In every service, replace `createPublisher()` with the service map and its channels, and keep `createConsumer()`. The
+   two run side by side (a publisher beside the map is refused), so a service receives both from services that have
+   switched and from those that have not. Run a consumer for the new channel beside the old one.
+2. Once every service is deployed and its `distributed_<service name>` queue is empty, remove `createConsumer()`.
+3. Upgrade the services to 2.0, each when it is ready.
+
 Consumers subscribe by having a channel with the mapped name; `#[Distributed]` handlers stay unchanged. Distributed event
 routing wildcards are unchanged: `*` matches any run of characters, dots included, so `userService.*` matches
 `userService.billing.DetailsWereChanged` and `*` alone matches every event.
@@ -1305,7 +1337,8 @@ routing wildcards are unchanged: `*` matches any run of characters, dots include
 - To receive *all* events on a channel use `->withEventMapping('ticket_service.events', subscriptionKeys: ['*'])`; an empty key list
   subscribes to nothing, so the former "subscribe to everything by default" behaviour of `withServiceMapping()` must be made explicit.
 - The AMQP Distributed Bus was free in 1.x. 2.0 removes it; `DistributedServiceMap` replaces it and requires an
-  Enterprise licence. Without a licence, publish to and consume from shared channels directly.
+  Enterprise licence (trial: support@simplycodedsoftware.com). Without a licence, publish to and consume from shared
+  channels directly.
 
 ## 7. Deprecated API removed
 
@@ -1538,10 +1571,12 @@ The removed configuration, one by one:
   — Laravel: `php artisan ecotone:migration:database:setup --initialize`
   — Tempest: `./tempest ecotone:migration:database:setup --initialize`
   — EcotoneLite / standalone: `$messagingSystem->getServiceFromContainer(DatabaseSetupManager::class)->initializeAll();`
-- Add `--missing` to list only the tables that do not exist yet, instead of every used feature. Combine it with
-  `--sql` (`ecotone:migration:database:setup --missing --sql`) to get `CREATE TABLE` statements for only what's
-  missing — the shape you want when pasting into an existing migration, rather than dumping SQL for tables you
-  already created.
+- Add `--missing` to list only the tables that do not exist yet, or that 1.x created without a column 2.0 requires
+  (`version` on `ecotone_document_store` and `ecotone_projection_state`, the partition columns on `ecotone_error_messages`
+  when `#[PartitionDeadLetter]` is used, the aggregate columns of a `simple` stream on MySQL and MariaDB, §4), instead of every used feature. Combine it with
+  `--sql` (`ecotone:migration:database:setup --missing --sql`) to get the `CREATE TABLE` and `ALTER TABLE` statements for
+  only what's missing — the shape you want when pasting into an existing migration, rather than dumping SQL for tables
+  you already created. `--initialize` creates tables and never alters one: it answers `Columns missing` for such a table.
 - Run the setup again after deleting an event stream: `EventStore::delete()` drops the stream's table, and nothing
   recreates it on the next append any more. A stream no `#[Stream]` (and no aggregate) declares has no table the setup
   creates, so reaching it is a configuration mistake, refused with a `ConfigurationException` that names the stream,
@@ -1694,7 +1729,7 @@ test needs nothing: its bootstrap sets the table up.
 | Setting | 1.x default | 2.0 default | Where to override |
 |---|---|---|---|
 | JMS: serialize `null` properties | off | on | `JMSConverterConfiguration::createWithDefaults()->withDefaultNullSerialization(false)` |
-| JMS: native enum support | off | on | `->withDefaultEnumSupport(false)` |
+| JMS: native enum support | off | on; an enum with a `#[Converter]` still uses it | `->withDefaultEnumSupport(false)` |
 | JMS: `DateTime` / `DateTimeImmutable` format | `Y-m-d\TH:i:sP` (seconds) | `Y-m-d\TH:i:s.uP` (microseconds); payloads stored in the old format still deserialize | a `#[Converter]` for `DateTimeInterface`, as before |
 | `SimpleMessageChannelBuilder::createQueueChannel()` delayable | `false` | `true` | `createQueueChannel('x', delayable: false)` |
 | `ExecutionPollingMetadata::createWithTestingSetup()` messages handled | 1 | 100 | `createWithTestingSetup(handledMessageLimit: 1)` |
@@ -1703,6 +1738,14 @@ test needs nothing: its bootstrap sets the table up.
 | Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
 | Instant retries on the command bus | disabled | enabled (3 retries, every exception) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
 | Module packages | all except explicitly skipped | Core + Asynchronous + what `enabledModules:` lists; when it is not given, all installed packages load | `EcotoneLite::bootstrap(..., enabledModules: [...])`, or the framework key `enabledModulePackageNames` |
+
+A `#[Converter]` registered for an enum takes precedence over the native enum support, in each direction it is registered
+for, on single properties and on lists (`@var Status[]`), so events, documents and messages that 1.x wrote through it read
+back unchanged. An enum, or a direction, without a converter uses the backing value, or the case name of a pure enum.
+A list of enums without a converter, which 1.x could write but not read, reads back as well.
+**Who is affected:** an application that already switched `withDefaultEnumSupport(true)` on in 1.x *and* registers a
+converter for an enum. 1.x skipped that converter for enum properties and stored the backing value; 2.0 calls it. **How to
+adapt:** make the converter accept the stored backing value too, or remove it when the backing value is the format you want.
 
 Test-suite impact of the new defaults:
 - A `DateTimeImmutable` round-trips through a JSON-serialized channel, event store or document store with its microseconds, so
@@ -3483,10 +3526,12 @@ and silently stayed that way until enough new events accumulated to overwrite it
 **Now:** Every snapshot is written beside a marker recording the fold it was taken with — the aggregate class and
 its sorted `#[Apply]` event types — in a sibling collection `aggregate_snapshot_fold_shapes_<Class>`
 of the same document store. On load, a marker that is missing or names another fold makes the snapshot stale: it is
-logged and ignored, the aggregate is replayed from its events, and the next save writes a fresh snapshot and marker.
+logged as a warning and ignored, the aggregate is replayed from its events, and the next snapshot taken (when the
+aggregate reaches its threshold) is written with its marker. Every snapshot Ecotone ignores is logged as a warning, no
+longer as an error: the aggregate is loaded correctly from its events.
 
 **What to expect on upgrade:** snapshots written by 1.x carry no marker, so each snapshotted aggregate instance is
-replayed in full once, on its first load after the upgrade, and re-snapshotted on its next save. The snapshot
+replayed in full on each load until it reaches its next snapshot threshold. The snapshot
 documents themselves are unchanged and need no migration. Applications that do not use
 `withSnapshotsFor(...)` are unaffected.
 
@@ -5238,12 +5283,12 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 6. Replace `Enqueue\Dbal\DbalConnectionFactory` references (§5). Register the RabbitMQ connection under
    `Ecotone\Api\Amqp\AmqpConnectionFactory`, not under the driver class the namespace map gives for the Enqueue AMQP
    classes (§14, *One default RabbitMQ connection name for both drivers*).
-7. Replace `AmqpDistributedBusConfiguration` with `DistributedServiceMap` (§6).
+7. Replace `AmqpDistributedBusConfiguration` with `DistributedServiceMap` while still on 1.x, and empty the old queues before 2.0 (§6). It requires an Enterprise licence; write to support@simplycodedsoftware.com for a trial.
 8. Move v1 projections to `#[Projection]` + `#[FromAggregateStream]`/`#[FromStream]`, give `#[ProjectionState]` parameters a default, and run `ecotone:projection:rebuild` for former v1 projections (§3).
 9. Drop the persistence-strategy calls, and decide per aggregate whether it moves to `ecotone_event_stream` or stays on its 1.x table via `#[Stream(legacyStreamName: ...)]`; replace `#[FromStream(Aggregate::class)]` with `#[FromAggregateStream(Aggregate::class)]` (§4).
 10. Rename `#[ServiceActivator]` to `#[InternalHandler]`, checking positional arguments (§7a). Add an explicit `endpointId` to every `#[Asynchronous]` `#[InternalHandler]` (§14).
 11. Review changed defaults (§9) and set explicit values where the old behaviour is required.
-12. Provide an Enterprise licence key if you use multi-tenancy (§2), `EventStreamEmitter::emit()` into a projection's own `#[Stream]` (§3), `changingHeaders: true` on internal handlers, `#[ChannelInterceptor]` or `#[Fetch]` (§14).
+12. Provide an Enterprise licence key (trial: support@simplycodedsoftware.com) if you use multi-tenancy (§2), the distributed bus (§6), `EventStreamEmitter::emit()` into a projection's own `#[Stream]` (§3), `changingHeaders: true` on internal handlers, `#[ChannelInterceptor]` or `#[Fetch]` (§14).
 13. Adopting DCB decision models: create the `event_tags` tables and, only for a 1.x table a model writes into,
     relax its aggregate `NOT NULL` constraints — while still on 1.x; deploy 2.0 to every node; release `#[EventTag]`;
     run `ecotone:event-store:backfill-tags` and wait for it to finish; only then release `#[DecisionModel]` (§4).

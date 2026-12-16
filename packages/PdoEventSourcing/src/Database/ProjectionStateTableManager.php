@@ -8,7 +8,9 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Dbal\Database\DbalTableManager;
+use Ecotone\Dbal\Database\ExistingTableColumns;
 use Ecotone\Dbal\Database\MissingTableInstructions;
+use Ecotone\Dbal\Database\TableGainingColumns;
 use Ecotone\Messaging\Config\Container\Definition;
 
 use function is_array;
@@ -18,7 +20,7 @@ use function is_array;
  *
  * licence Apache-2.0
  */
-final class ProjectionStateTableManager implements DbalTableManager
+final class ProjectionStateTableManager implements DbalTableManager, TableGainingColumns
 {
     public const DEFAULT_TABLE_NAME = 'ecotone_projection_state';
     public const FEATURE_NAME = 'projection_state';
@@ -90,6 +92,11 @@ final class ProjectionStateTableManager implements DbalTableManager
         return $connection->createSchemaManager()->tableExists($this->tableName);
     }
 
+    public function getMissingColumnsSql(Connection $connection): array
+    {
+        return ExistingTableColumns::isMissing($connection, $this->tableName, 'version') ? [$this->addVersionColumnSql()] : [];
+    }
+
     public function getDefinition(): Definition
     {
         return new Definition(self::class, [$this->tableName, $this->isUsed, $this->consoleInvocationPrefix]);
@@ -104,8 +111,13 @@ final class ProjectionStateTableManager implements DbalTableManager
     {
         return "The '{$this->tableName}' table required by the '" . self::FEATURE_NAME . "' feature has no 'version' column: it was created before Ecotone 2.0 (by ProjectionV2 in 1.x, or by an earlier 2.0 beta), "
             . 'and since 2.0 every save of a projection partition checks the version it loaded, so two runs of the same partition cannot both commit. '
-            . "Ecotone never alters a table while it handles a message. Add the column: ALTER TABLE {$this->tableName} ADD COLUMN version INTEGER NOT NULL DEFAULT 0; "
+            . "Ecotone never alters a table while it handles a message. Add the column: {$this->addVersionColumnSql()} "
             . 'It is safe to run on a populated table: every stored partition starts at version 0 and keeps its position.';
+    }
+
+    private function addVersionColumnSql(): string
+    {
+        return "ALTER TABLE {$this->tableName} ADD COLUMN version INTEGER NOT NULL DEFAULT 0;";
     }
 
     private function getPostgresCreateSql(): string

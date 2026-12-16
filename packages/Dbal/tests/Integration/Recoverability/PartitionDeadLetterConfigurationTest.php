@@ -46,6 +46,7 @@ use Ecotone\Api\Projecting\Streaming;
 use Ecotone\Api\Projecting\StreamSource as StreamSourceAttribute;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Config\ConfigurationException;
+use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Projecting\StreamPage;
 use Ecotone\Projecting\StreamSource;
@@ -996,6 +997,31 @@ final class PartitionDeadLetterConfigurationTest extends DbalMessagingTestCase
         $ecotone->getGateway(DeadLetterGateway::class)->list(100, 0);
     }
 
+    public function test_the_setup_command_gives_the_partition_columns_of_a_table_created_by_ecotone_1x_once_partition_keys_are_held(): void
+    {
+        $this->createDeadLetterTableAsEcotone1xDid();
+        $handler = $this->partitionedHandler(failing: true);
+        $ecotone = $this->bootstrap([$handler::class], [$handler], dbalConfiguration: DbalConfiguration::createWithDefaults()->withDeadLetter(true));
+
+        self::assertContains('dead_letter', $this->featuresMissingIn($ecotone));
+
+        foreach (explode("\n", $this->setupDatabase($ecotone, ['missing' => true, 'sql' => true, 'feature' => ['dead_letter']])[0][0]) as $statement) {
+            $this->getConnection()->executeStatement($statement);
+        }
+
+        self::assertNotContains('dead_letter', $this->featuresMissingIn($ecotone));
+        $ecotone->sendCommandWithRouting('partitionConfiguration.place', 'coffee', metadata: ['orderId' => '1']);
+        $ecotone->run('partitionConfiguration.orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        self::assertCount(1, $ecotone->getGateway(DeadLetterGateway::class)->list(100, 0));
+    }
+
+    public function test_the_setup_command_accepts_a_table_created_by_ecotone_1x_while_no_partition_key_is_held(): void
+    {
+        $this->createDeadLetterTableAsEcotone1xDid();
+
+        self::assertNotContains('dead_letter', $this->featuresMissingIn($this->bootstrap([], [], dbalConfiguration: DbalConfiguration::createWithDefaults()->withDeadLetter(true))));
+    }
+
     public function test_holding_partition_keys_is_refused_without_an_enterprise_licence(): void
     {
         $handler = $this->partitionedHandler();
@@ -1054,6 +1080,16 @@ final class PartitionDeadLetterConfigurationTest extends DbalMessagingTestCase
         );
 
         $this->bootstrap([$handler::class], [$handler], errorChannel: 'partitionConfiguration.errors');
+    }
+
+    private function featuresMissingIn(FlowTestSupport $ecotone): array
+    {
+        return array_column($this->setupDatabase($ecotone, ['missing' => true]), 0);
+    }
+
+    private function setupDatabase(FlowTestSupport $ecotone, array $parameters): array
+    {
+        return $ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', $parameters)->rows;
     }
 
     private function createDeadLetterTableAsEcotone1xDid(): void

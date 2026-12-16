@@ -102,6 +102,7 @@ final class DbalDeadLetterModule implements AnnotationModule
                 $isDeadLetterEnabled && ! StorageKeptInMemory::resolvedFrom($extensionObjects)->deadLetter,
                 $consoleInvocationPrefix,
                 $connectionFactoryReference,
+                PartitionDeadLetterRegistration::isConfiguredBy($this->annotationFinder),
             ])
         );
 

@@ -168,7 +168,7 @@ class EventStoreGlobalStreamSource implements StreamSource
         $tableEvents = [];
         $offsets = [];
         foreach ($filtersByTable as $streamTable => $tableFilters) {
-            $tracking[$streamTable] = GapAwarePosition::fromString($positions[$streamTable] ?? null);
+            $tracking[$streamTable] = GapAwarePosition::fromString($this->positionOf($tableFilters, $positions));
             $tableEvents[$streamTable] = $this->loadTableEvents($connection, $streamTable, $tracking[$streamTable], $limit);
             $offsets[$streamTable] = 0;
         }
@@ -219,13 +219,31 @@ class EventStoreGlobalStreamSource implements StreamSource
 
             $tableTracking->cutOffGapsFurtherBehindThan($this->maxPositionsBehind);
             $this->cutOffGapsKeptTooLong($tableTracking, $connection, EventStreamSchemaFactory::for($connection)->quoteIdentifier($streamTable));
-            $newPositions[$streamTable] = (string) new GapAwarePosition(
+            $newPosition = (string) new GapAwarePosition(
                 $tableTracking->getPosition(),
                 [...$tableTracking->getGaps(), ...$unprojectedFilledGaps],
             );
+            foreach ($filtersByTable[$streamTable] as $streamFilter) {
+                $newPositions[$streamFilter->streamName] = $newPosition;
+            }
         }
 
         return new StreamPage($events, $this->encodeMultiStreamPositions($newPositions));
+    }
+
+    /**
+     * @param \Ecotone\Projecting\StreamFilter[] $tableFilters
+     * @param array<string, string> $positions
+     */
+    private function positionOf(array $tableFilters, array $positions): ?string
+    {
+        foreach ($tableFilters as $streamFilter) {
+            if (isset($positions[$streamFilter->streamName])) {
+                return $positions[$streamFilter->streamName];
+            }
+        }
+
+        return null;
     }
 
     private function encodeMultiStreamPositions(array $positions): string

@@ -46,6 +46,11 @@ final class PostgresEventStreamSchema implements EventStreamSchema
         ];
     }
 
+    public function missingAggregateColumnsSql(Connection $connection, string $tableName): array
+    {
+        return [];
+    }
+
     public function dropTableSql(string $tableName): string
     {
         return 'DROP TABLE IF EXISTS ' . $this->quoteIdentifier($tableName);

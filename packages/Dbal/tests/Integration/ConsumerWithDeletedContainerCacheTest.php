@@ -96,16 +96,17 @@ final class ConsumerWithDeletedContainerCacheTest extends DbalMessagingTestCase
 
     public function test_message_failing_on_the_deleted_container_is_not_stored_in_the_dead_letter_used_before(): void
     {
+        $logger = StubLogger::create();
         $deploy = new DeployClearingTheCache($this->cacheDirectory);
         $orders = new OrdersHandledAfterTheDeploy();
-        $bootConsumer = fn (): ConfiguredMessagingSystem => $this->bootConsumer(deploy: $deploy, orders: $orders, errorChannel: DbalDeadLetterBuilder::STORE_CHANNEL);
+        $bootConsumer = fn (): ConfiguredMessagingSystem => $this->bootConsumer(deploy: $deploy, orders: $orders, logger: $logger, errorChannel: DbalDeadLetterBuilder::STORE_CHANNEL);
         $running = $bootConsumer();
         $running->getServiceFromContainer(DatabaseSetupManager::class)->initializeAll();
         $running->getCommandBus()->sendWithRouting('order.refuse');
         $running->getCommandBus()->sendWithRouting('deploy');
         $running->getCommandBus()->sendWithRouting('order.place', 'milk');
 
-        $this->runUntilItStopsOnTheDeletedContainer($running);
+        $this->assertStopsAtTheFirstFailureOnTheDeletedContainer(running: $running, logger: $logger);
 
         $restarted = $bootConsumer();
         [$deadLetter] = $restarted->getGatewayByName(DeadLetterGateway::class)->list(10, 0);
@@ -117,16 +118,17 @@ final class ConsumerWithDeletedContainerCacheTest extends DbalMessagingTestCase
 
     public function test_consumer_stops_when_the_handler_wraps_the_failure_in_its_own_exception(): void
     {
+        $logger = StubLogger::create();
         $deploy = new DeployClearingTheCache($this->cacheDirectory);
         $orders = new OrdersHandledAfterTheDeploy();
-        $bootConsumer = fn (): ConfiguredMessagingSystem => $this->bootConsumer(deploy: $deploy, orders: $orders, finalFailureStrategy: FinalFailureStrategy::IGNORE);
+        $bootConsumer = fn (): ConfiguredMessagingSystem => $this->bootConsumer(deploy: $deploy, orders: $orders, logger: $logger, finalFailureStrategy: FinalFailureStrategy::IGNORE);
         $running = $bootConsumer();
         $running->getServiceFromContainer(DatabaseSetupManager::class)->initializeAll();
         $running->getCommandBus()->sendWithRouting('order.import', 'order.skip');
         $running->getCommandBus()->sendWithRouting('deploy');
         $running->getCommandBus()->sendWithRouting('order.import', 'order.register');
 
-        $this->runUntilItStopsOnTheDeletedContainer($running);
+        $this->assertStopsAtTheFirstFailureOnTheDeletedContainer(running: $running, logger: $logger);
         self::assertSame([], $orders->placed);
 
         $bootConsumer()->run('orders');
@@ -161,22 +163,25 @@ final class ConsumerWithDeletedContainerCacheTest extends DbalMessagingTestCase
         self::assertStringContainsString('Restart the process', $orders->failures[1]);
     }
 
-    private function runUntilItStopsOnTheDeletedContainer(ConfiguredMessagingSystem $running): void
+    private function assertStopsAtTheFirstFailureOnTheDeletedContainer(ConfiguredMessagingSystem $running, StubLogger $logger): void
     {
+        $failure = null;
         try {
             $running->run('orders');
-            self::fail();
-        } catch (RuntimeException|ConfigurationException) {
+        } catch (RuntimeException|ConfigurationException $failure) {
         }
+
+        self::assertStringContainsString('Restart the process', (string) $failure?->getMessage());
+        self::assertCount(1, preg_grep('/^Message Consumer stops, because the cached container it runs on was deleted/', $logger->getCritical()));
     }
 
-    private function bootConsumer(DeployClearingTheCache $deploy, OrdersHandledAfterTheDeploy $orders, ?StubLogger $logger = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, ?string $errorChannel = null): ConfiguredMessagingSystem
+    private function bootConsumer(DeployClearingTheCache $deploy, OrdersHandledAfterTheDeploy $orders, StubLogger $logger, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, ?string $errorChannel = null): ConfiguredMessagingSystem
     {
         $pollingMetadata = PollingMetadata::create('orders')->withExecutionTimeLimitInMilliseconds(1000);
 
         return EcotoneLite::bootstrap(
             classesToResolve: [DeployClearingTheCache::class, OrdersHandledAfterTheDeploy::class],
-            containerOrAvailableServices: [$deploy, $orders, 'logger' => $logger ?? StubLogger::create(), DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [$deploy, $orders, 'logger' => $logger, DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [
                 DbalBackedMessageChannelBuilder::create('orders')->withReceiveTimeout(50)->withFinalFailureStrategy($finalFailureStrategy),
                 $errorChannel === null ? $pollingMetadata : $pollingMetadata->withErrorChannelName($errorChannel),

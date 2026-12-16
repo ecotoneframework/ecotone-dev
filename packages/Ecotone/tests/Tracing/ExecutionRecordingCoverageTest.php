@@ -337,7 +337,7 @@ final class ExecutionRecordingCoverageTest extends TracingTestCase
             #[CommandHandler('order.place', endpointId: 'placeOrder')]
             public function place(string $cacheDirectory): void
             {
-                $greeter = EcotoneLite::bootstrap([GreeterOnCachedContainer::class], [new GreeterOnCachedContainer()], enabledModules: [], useCachedVersion: true, cacheDirectoryPath: $cacheDirectory);
+                $greeter = EcotoneLite::bootstrap(classesToResolve: [GreeterOnCachedContainer::class], containerOrAvailableServices: [new GreeterOnCachedContainer()], enabledModules: [], useCachedVersion: true, cacheDirectoryPath: $cacheDirectory);
                 foreach ([...glob($cacheDirectory . '/ecotone/*/*.php'), ...glob($cacheDirectory . '/ecotone/*/*/*.php')] as $cachedFile) {
                     unlink($cachedFile);
                 }
@@ -349,7 +349,7 @@ final class ExecutionRecordingCoverageTest extends TracingTestCase
                 }
             }
         };
-        $lines = $this->recorded([$orders::class], [$orders], [SimpleMessageChannelBuilder::createQueueChannel('orders')], function (FlowTestSupport $ecotone): void {
+        $lines = $this->recorded(classes: [$orders::class], services: [$orders], extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('orders')], run: function (FlowTestSupport $ecotone): void {
             $ecotone->sendCommandWithRouting('order.place', sys_get_temp_dir() . '/ecotone_recorded_deleted_container/' . uniqid('', true));
             try {
                 $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));

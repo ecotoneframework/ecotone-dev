@@ -7,6 +7,7 @@ namespace Test\Ecotone\Dbal\Integration;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManager;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
@@ -16,6 +17,7 @@ use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\ErrorMessage;
@@ -29,9 +31,9 @@ use PHPUnit\Framework\Attributes\RequiresMethod;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
-use SplFileInfo;
 use Swoole\Coroutine;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -57,19 +59,19 @@ final class ConsumerWithDeletedContainerCacheTest extends DbalMessagingTestCase
 
     public static function failure_handling(): iterable
     {
-        yield 'by default' => [FinalFailureStrategy::RESEND, null];
-        yield 'when failed messages are released' => [FinalFailureStrategy::RELEASE, null];
-        yield 'when failed messages are ignored' => [FinalFailureStrategy::IGNORE, null];
-        yield 'when failed messages go to the dead letter' => [FinalFailureStrategy::RESEND, DbalDeadLetterBuilder::STORE_CHANNEL];
+        yield 'by default' => [FinalFailureStrategy::RESEND];
+        yield 'when failed messages are released' => [FinalFailureStrategy::RELEASE];
+        yield 'when failed messages are ignored' => [FinalFailureStrategy::IGNORE];
     }
 
     #[DataProvider('failure_handling')]
-    public function test_consumer_stops_when_its_cached_container_is_deleted_and_the_restarted_one_handles_the_message(FinalFailureStrategy $finalFailureStrategy, ?string $errorChannel): void
+    public function test_consumer_stops_when_its_cached_container_is_deleted_and_the_restarted_one_handles_the_message(FinalFailureStrategy $finalFailureStrategy): void
     {
         $logger = StubLogger::create();
         $deploy = new DeployClearingTheCache($this->cacheDirectory);
         $orders = new OrdersHandledAfterTheDeploy();
-        $running = $this->bootConsumer($deploy, $orders, $logger, $finalFailureStrategy, $errorChannel);
+        $bootConsumer = fn (): ConfiguredMessagingSystem => $this->bootConsumer(deploy: $deploy, orders: $orders, logger: $logger, finalFailureStrategy: $finalFailureStrategy);
+        $running = $bootConsumer();
         $running->getServiceFromContainer(DatabaseSetupManager::class)->initializeAll();
         $running->getCommandBus()->sendWithRouting('deploy');
         $running->getCommandBus()->sendWithRouting('order.place', 'milk');
@@ -87,11 +89,48 @@ final class ConsumerWithDeletedContainerCacheTest extends DbalMessagingTestCase
         self::assertStringStartsWith('Message Consumer stops, because the cached container it runs on was deleted. Message with id `', $stopped);
         self::assertStringContainsString('was put back to Message Channel `orders`, and is handled once the consumer is started again.', $stopped);
 
-        $restarted = $this->bootConsumer($deploy, $orders, $logger, $finalFailureStrategy, $errorChannel);
-        self::assertSame(0, $restarted->getGatewayByName(DeadLetterGateway::class)->count());
-        $restarted->run('orders');
+        $bootConsumer()->run('orders');
 
         self::assertSame(['milk'], $orders->placed);
+    }
+
+    public function test_message_failing_on_the_deleted_container_is_not_stored_in_the_dead_letter_used_before(): void
+    {
+        $deploy = new DeployClearingTheCache($this->cacheDirectory);
+        $orders = new OrdersHandledAfterTheDeploy();
+        $bootConsumer = fn (): ConfiguredMessagingSystem => $this->bootConsumer(deploy: $deploy, orders: $orders, errorChannel: DbalDeadLetterBuilder::STORE_CHANNEL);
+        $running = $bootConsumer();
+        $running->getServiceFromContainer(DatabaseSetupManager::class)->initializeAll();
+        $running->getCommandBus()->sendWithRouting('order.refuse');
+        $running->getCommandBus()->sendWithRouting('deploy');
+        $running->getCommandBus()->sendWithRouting('order.place', 'milk');
+
+        $this->runUntilItStopsOnTheDeletedContainer($running);
+
+        $restarted = $bootConsumer();
+        [$deadLetter] = $restarted->getGatewayByName(DeadLetterGateway::class)->list(10, 0);
+        self::assertSame('refused', $deadLetter->getMessage());
+        self::assertSame(1, $restarted->getGatewayByName(DeadLetterGateway::class)->count());
+        $restarted->run('orders');
+        self::assertSame(['milk'], $orders->placed);
+    }
+
+    public function test_consumer_stops_when_the_handler_wraps_the_failure_in_its_own_exception(): void
+    {
+        $deploy = new DeployClearingTheCache($this->cacheDirectory);
+        $orders = new OrdersHandledAfterTheDeploy();
+        $bootConsumer = fn (): ConfiguredMessagingSystem => $this->bootConsumer(deploy: $deploy, orders: $orders, finalFailureStrategy: FinalFailureStrategy::IGNORE);
+        $running = $bootConsumer();
+        $running->getServiceFromContainer(DatabaseSetupManager::class)->initializeAll();
+        $running->getCommandBus()->sendWithRouting('order.import', 'order.skip');
+        $running->getCommandBus()->sendWithRouting('deploy');
+        $running->getCommandBus()->sendWithRouting('order.import', 'order.register');
+
+        $this->runUntilItStopsOnTheDeletedContainer($running);
+        self::assertSame([], $orders->placed);
+
+        $bootConsumer()->run('orders');
+        self::assertSame(['registered'], $orders->placed);
     }
 
     #[RequiresMethod(Coroutine::class, 'create')]
@@ -122,13 +161,22 @@ final class ConsumerWithDeletedContainerCacheTest extends DbalMessagingTestCase
         self::assertStringContainsString('Restart the process', $orders->failures[1]);
     }
 
-    private function bootConsumer(DeployClearingTheCache $deploy, OrdersHandledAfterTheDeploy $orders, StubLogger $logger, FinalFailureStrategy $finalFailureStrategy, ?string $errorChannel): ConfiguredMessagingSystem
+    private function runUntilItStopsOnTheDeletedContainer(ConfiguredMessagingSystem $running): void
+    {
+        try {
+            $running->run('orders');
+            self::fail();
+        } catch (RuntimeException|ConfigurationException) {
+        }
+    }
+
+    private function bootConsumer(DeployClearingTheCache $deploy, OrdersHandledAfterTheDeploy $orders, ?StubLogger $logger = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, ?string $errorChannel = null): ConfiguredMessagingSystem
     {
         $pollingMetadata = PollingMetadata::create('orders')->withExecutionTimeLimitInMilliseconds(1000);
 
         return EcotoneLite::bootstrap(
             classesToResolve: [DeployClearingTheCache::class, OrdersHandledAfterTheDeploy::class],
-            containerOrAvailableServices: [$deploy, $orders, 'logger' => $logger, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            containerOrAvailableServices: [$deploy, $orders, 'logger' => $logger ?? StubLogger::create(), DbalConnectionFactory::class => $this->getConnectionFactory()],
             extensionObjects: [
                 DbalBackedMessageChannelBuilder::create('orders')->withReceiveTimeout(50)->withFinalFailureStrategy($finalFailureStrategy),
                 $errorChannel === null ? $pollingMetadata : $pollingMetadata->withErrorChannelName($errorChannel),
@@ -156,7 +204,6 @@ final class DeployClearingTheCache
         if (! is_dir($this->cacheDirectory)) {
             return;
         }
-        /** @var SplFileInfo $stored */
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->cacheDirectory, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $stored) {
             $stored->isDir() ? rmdir($stored->getPathname()) : unlink($stored->getPathname());
         }
@@ -169,6 +216,35 @@ final class DeployClearingTheCache
 final class OrdersHandledAfterTheDeploy
 {
     public array $placed = [];
+
+    #[Asynchronous('orders')]
+    #[CommandHandler('order.refuse', endpointId: 'order.refuse.endpoint')]
+    public function refuse(): void
+    {
+        throw new RuntimeException('refused');
+    }
+
+    #[Asynchronous('orders')]
+    #[CommandHandler('order.import', endpointId: 'order.import.endpoint')]
+    public function import(string $step, #[Reference] CommandBus $commandBus): void
+    {
+        try {
+            $commandBus->sendWithRouting($step);
+        } catch (Throwable $failure) {
+            throw new RuntimeException('import failed', previous: $failure);
+        }
+    }
+
+    #[CommandHandler('order.skip')]
+    public function skip(): void
+    {
+    }
+
+    #[CommandHandler('order.register')]
+    public function register(): void
+    {
+        $this->placed[] = 'registered';
+    }
 
     #[Asynchronous('orders')]
     #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]

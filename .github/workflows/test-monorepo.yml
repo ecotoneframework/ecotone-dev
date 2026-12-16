@@ -307,6 +307,7 @@ jobs:
         packages/Dbal/tests/Integration/CoroutineExecutionsTest.php
         packages/Dbal/tests/Integration/CoroutineExecutionRecordingTest.php
         packages/Dbal/tests/Integration/CoroutineMessageChannelTest.php
+        packages/Dbal/tests/Integration/ConsumerWithDeletedContainerCacheTest.php
         packages/Symfony/tests/phpunit/CoroutineConnectionPoolTest.php
         packages/Amqp/tests/Integration/CoroutineExecutionsTest.php
         packages/Dbal/tests/Integration/CoroutineConsumerFeaturesTest.php

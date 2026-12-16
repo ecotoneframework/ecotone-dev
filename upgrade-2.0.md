@@ -5234,7 +5234,8 @@ rename test-support methods without aliases; the renamed methods are listed in e
   A process that then needs a service it has not loaded yet fails with an error that says the cached container was
   deleted and asks to restart the process. A consumer puts the message back to its channel and stops, whatever its
   `FinalFailureStrategy` or error channel is, so a restarted consumer handles it. A message that cannot be put back, for
-  example on a coroutine message channel, is handled as any other failure. The process that cleared the cache is affected
+  example on a coroutine message channel, is handled as any other failure. So is a message a handler sends through a command
+  bus with its own `#[ErrorChannel]`: it goes to that channel, and the consumer continues until its own next failure. The process that cleared the cache is affected
   too, for example a test or a request calling `Artisan::call('cache:clear')` and using Ecotone afterwards.
   **How to adapt:** run consumers under a process supervisor that starts them again, and restart them, and long-running
   web workers such as Octane, after every one of these commands. Clear the cache before booting the application that uses

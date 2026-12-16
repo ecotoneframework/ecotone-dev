@@ -84,7 +84,7 @@ class AcknowledgeConfirmationInterceptor
             return;
         } catch (Throwable $exception) {
             if (CachedContainerDeletedException::isReasonOf($exception)) {
-                $acknowledgementCallback->release();
+                $this->putBackAfterContainerWasDeleted($acknowledgementCallback);
 
                 $logger->critical(
                     sprintf(
@@ -170,5 +170,10 @@ class AcknowledgeConfirmationInterceptor
                 );
             }, $retryStrategy, $message, Exception::class, sprintf('Acknowledging Message in Message Channel `%s` failed. Trying to self-heal and retry.', $messageChannelName));
         }
+    }
+
+    protected function putBackAfterContainerWasDeleted(AcknowledgementCallback $acknowledgementCallback): void
+    {
+        $acknowledgementCallback->release();
     }
 }

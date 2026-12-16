@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config;
 
-use Ecotone\Messaging\MessagingException;
 use Throwable;
 
 /**
@@ -24,7 +23,7 @@ final class CachedContainerDeletedException extends ConfigurationException
     public static function isReasonOf(Throwable $failure): bool
     {
         for ($reason = $failure; $reason !== null; $reason = $reason->getPrevious()) {
-            if ($reason instanceof self || ($reason instanceof MessagingException && $reason->getCause() instanceof self)) {
+            if ($reason instanceof self) {
                 return true;
             }
         }

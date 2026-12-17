@@ -37,7 +37,7 @@ final class IdlePollingWaitTest extends TestCase
 
         $ecotone->run('async', $this->consumingFor(1_000));
 
-        $this->assertSame(['stopped at 00:00:01.000'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['stopped at 00:00:01.001'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     public function test_messages_waiting_in_the_channel_are_handled_one_after_another_without_a_wait(): void

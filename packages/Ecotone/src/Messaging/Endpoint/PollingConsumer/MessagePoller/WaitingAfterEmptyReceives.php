@@ -54,7 +54,10 @@ final class WaitingAfterEmptyReceives implements MessagePoller
         $this->emptyReceivesInARow++;
         $nextReceiveAt = $receiveStartedAt->add($wait);
         if ($pollingMetadata->executionTimeLimitInMilliseconds > 0) {
-            $nextReceiveAt = min($nextReceiveAt, $this->startedAt->add(Duration::milliseconds($pollingMetadata->executionTimeLimitInMilliseconds)));
+            $nextReceiveAt = min($nextReceiveAt, max(
+                $this->startedAt->add(Duration::milliseconds($pollingMetadata->executionTimeLimitInMilliseconds)),
+                $receiveStartedAt->add(Duration::milliseconds(self::SHORTEST_WAIT_IN_MILLISECONDS[0])),
+            ));
         }
         if ($nextReceiveAt > $this->clock->now()) {
             $this->clock->sleep($nextReceiveAt->durationSince($this->clock->now()));

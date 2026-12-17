@@ -61,6 +61,6 @@ class TimeLimitInterceptor implements ConsumerInterceptor
     public function shouldBeStopped(): bool
     {
         return $this->hasPolledSinceStartup
-            && $this->clock->now()->durationSince($this->startTime)->isGreaterThanOrEqual($this->timeout);
+            && $this->clock->now()->durationSince($this->startTime)->isGreaterThan($this->timeout);
     }
 }

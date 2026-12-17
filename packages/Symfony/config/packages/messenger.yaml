@@ -2,7 +2,7 @@ doctrine:
   dbal:
     connections:
       default:
-        schema_filter: '~^(?!messenger_messages)~'
+        schema_filter: '~^(?!messenger_(notified_)?messages)~'
         url: "%env(DATABASE_DSN)%"
         profiling: false
         profiling_collect_backtrace: false
@@ -14,6 +14,8 @@ framework:
         dsn: 'doctrine://default?queue_name=async'
         options:
           use_notify: false
+      messenger_notified:
+        dsn: 'doctrine://default?queue_name=notified&table_name=messenger_notified_messages'
       amqp_async:
         dsn: "%env(RABBIT_HOST)%/%2f/messages"
 

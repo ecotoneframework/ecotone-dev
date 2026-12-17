@@ -28,12 +28,15 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
  */
 class GatewayInternalProcessor implements MessageProcessor, AroundInterceptable
 {
+    private readonly bool $canReturnValue;
+    private readonly bool $returnsFuture;
+
     /**
      * @param string[] $routingSlipChannels
      */
     public function __construct(
         private string $interfaceToCallName,
-        private ?Type $returnType,
+        ?Type $returnType,
         private bool $returnTypeAllowsNull,
         private MessageChannel $requestChannel,
         private array $routingSlipChannels,
@@ -41,6 +44,8 @@ class GatewayInternalProcessor implements MessageProcessor, AroundInterceptable
         private int $replyMilliSecondsTimeout,
         private MessageBuilder $messageBuilder,
     ) {
+        $this->canReturnValue = $returnType?->isVoid() === false;
+        $this->returnsFuture = $returnType?->isClassOfType(Future::class) === true;
     }
 
     public function getInterfaceToCallName(): string
@@ -57,10 +62,8 @@ class GatewayInternalProcessor implements MessageProcessor, AroundInterceptable
         //      Gateway can be called inside service activator. So it means, we need to preserve reply channel in order to reply with it
         $previousReplyChannel = $requestMessage->getHeaders()->containsKey(MessageHeaders::REPLY_CHANNEL) ? $requestMessage->getHeaders()->getReplyChannel() : null;
 
-        $canReturnValue = $this->returnType?->isVoid() === false;
-
         $requestMessage = $this->messageBuilder->fromMessage($requestMessage);
-        $replyChannel = $this->replyChannel ?: ($canReturnValue ? QueueChannel::create('replyChannel') : null);
+        $replyChannel = $this->replyChannel ?: ($this->canReturnValue ? QueueChannel::create('replyChannel') : null);
         if ($replyChannel) {
             $requestMessage = $requestMessage
                 ->setReplyChannel($replyChannel);
@@ -75,10 +78,10 @@ class GatewayInternalProcessor implements MessageProcessor, AroundInterceptable
         $this->requestChannel->send($requestMessage);
 
         $replyMessage = null;
-        if ($canReturnValue && $requestMessage->getHeaders()->containsKey(MessageHeaders::REPLY_CHANNEL)) {
+        if ($this->canReturnValue && $requestMessage->getHeaders()->containsKey(MessageHeaders::REPLY_CHANNEL)) {
             $replyCallable = $this->getReply($requestMessage->getHeaders()->getReplyChannel());
 
-            if ($this->returnType?->isClassOfType(Future::class)) {
+            if ($this->returnsFuture) {
                 return $this->messageBuilder->fromMessage($requestMessage)
                     ->setPayload(FutureReplyReceiver::create($replyCallable))
                     ->build();

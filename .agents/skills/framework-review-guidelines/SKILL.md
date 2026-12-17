@@ -5,7 +5,7 @@ description: >-
   project rules: reads every changed file and the reasoning behind the change, and decides
   every Guidelines requirement of the review list (one per project rule, whether or not
   the diff edits that rule's skill) as not-apply, covered or missing, with the file and
-  line. Use when running the guidelines review before a
+  line. Use when running the guidelines review once an implementation is done or before a
   push or PR, or when asked to review a diff or branch for conventions and project rules
   in the ecotone-dev repository.
 ---
@@ -19,7 +19,7 @@ each requirement there states one rule of the project's skills, and you decide e
 
 ## Applies when
 
-- Running the guidelines review session before pushing or opening a pull request
+- Running the guidelines review session once an implementation is done, or before pushing or opening a pull request
 - Asked to review a branch, diff or PR "for conventions", "against the guidelines", or "against the rules"
 
 ## Rules

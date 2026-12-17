@@ -36,7 +36,7 @@ canonical code shapes.
 | Storage, a table, a transaction, locking, an in-memory twin | `framework-storage-and-transactions` |
 | A new module or package | `framework-module-scaffolding` |
 | A design, a task brief, a numbered review | `framework-design-and-briefs` |
-| Committing, pushing, opening a pull request | `framework-pull-request` |
+| Finishing an implementation, before reporting it as done; committing, pushing, opening a pull request | `framework-pull-request` |
 | Reviewing a change in a review session | `framework-review-guidelines`, `framework-review-breaking-changes`, `framework-review-behaviour`, `framework-review-developer-experience` |
 | Adding or changing a rule, a skill, a check, `AGENTS.md` | `framework-agent-tooling` |
 
@@ -45,7 +45,8 @@ surface (`framework-testing` rule 10), exception messages that do not name the w
 rule 1), nullable or defaulted service dependencies (`framework-service-design` rules 2, 2a), code before its
 failing test (`framework-testing` rule T1), and names written from memory (rule O2).
 
-Most code changes need three: the area skill, `framework-testing`, and `framework-pull-request` at the end.
+Most code changes need three: the area skill, `framework-testing`, and `framework-pull-request` at the end. The end is
+when the implementation is done, not when a pull request is asked for: its rule P3d starts the four reviews then.
 
 ## Rules
 

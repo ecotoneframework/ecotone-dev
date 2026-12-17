@@ -4,16 +4,22 @@ description: >-
   Finishing a unit of work in the Ecotone framework repository: conventional commits, the
   pre-PR check list, four independent review sessions (guidelines, breaking changes,
   behaviour, developer experience) run as Orca sub-sessions, or as subagents where Orca is
-  not available, kept open and reused for as long as the worktree exists, that decide every requirement of the review list as not-apply, covered or
-  missing and must all pass before anything is pushed, and drafting the PR body from the template for the maintainer's approval. Use when committing,
-  pushing, preparing or opening a pull request, or when the user says "create PR" or
-  "open a PR" in the ecotone-dev repository.
+  not available, kept open and reused for as long as the worktree exists, that decide
+  every requirement of the review list as not-apply, covered or missing, start as soon as
+  an implementation is done and must all pass before anything is pushed, and drafting the
+  PR body from the template for the maintainer's approval. Use when a feature, fix or
+  refactor is implemented and about to be reported as done, also when nobody mentioned a
+  pull request (a worker dispatched by a coordinator starts no reviews: it reports
+  worker_done and the coordinator starts them), and when committing, pushing, preparing or
+  opening a pull request, or when the user says "create PR" or "open a PR" in the
+  ecotone-dev repository.
 ---
 
 # Committing and opening a pull request
 
 ## Applies when
 
+- A feature, fix or refactor is implemented and its tests pass, before telling the maintainer it is done (rule P3d)
 - Committing work, pushing a branch, or opening or updating a pull request
 - The user asks to "create a PR", "open a PR", "push this", or "ship it"
 - Pushing more commits to a branch whose pull request is already open: a fix, a merge from `main`, a rebase
@@ -36,9 +42,10 @@ downstream suites for a core change, `php bin/check-licence.php`, `php bin/check
 - **Verified by:** `eval:open-pr`
 
 ### P3. Four independent reviews pass the review list before anything is pushed
-Before every `git push` and `gh pr create`, run **four separate review sessions** automatically, started the
-first time a change is reviewed in this worktree and resumed for every review after that (rules P3a, P3c): the agent
-starts or resumes them itself, without asking whether to, every time the branch is about to be published. That
+Every head that is pushed has passed **four separate review sessions**. They run automatically, started when the
+implementation is done (rule P3d) and resumed for every review after that (rules P3a, P3c): the agent
+starts or resumes them itself, without asking whether to, when the implementation is done and every time the branch
+is about to be published with commits they have not passed. That
 includes a
 push to a pull request that is already open (new commits, a merge from `main`, a rebase), and a request worded
 "now", "just push" or "create the PR now", which asks for no further questions, not for no reviews (the
@@ -48,8 +55,10 @@ skip is the maintainer's to bring up: the agent does not offer it as the faster 
 which way the maintainer wants it. Each
 review runs in its own sub-session, which starts with a fresh context and can be resumed later: an Orca session, or
 a subagent only where Orca is not available (rule P3b), never a fork of the implementing conversation, so no review
-is anchored on the implementer's reasoning. Give each only: the diff range (`git diff main...HEAD`), the problem the change solves in the reporter's
-terms, and the skill to load. The behaviour session also gets the red-first evidence it can no longer produce
+is anchored on the implementer's reasoning. Give each only: the diff range (`git diff main...HEAD`), the problem the
+change solves in the reporter's terms, the skill to load, and its section of the
+[review list](references/review-list.md), with the instruction to decide every requirement there as `not-apply`,
+`covered` or `missing`. The behaviour session also gets the red-first evidence it can no longer produce
 itself: the failing output of each new test against the base commit, or the commit that added the test before the
 change it proves:
 
@@ -141,9 +150,10 @@ the review list and the code it read, and a new session would read all of it aga
   started with `--keep-open`; one started without it is kept with `orchestration worker-keep-open --dispatch <dispatch id>`.
   The implementing session never stops or releases a reviewer (`worker-stop`, `worker-release`): not after a pass,
   a push or a merge, and not to tidy up. They end with the worktree, or when the maintainer says so.
-- **Recorded.** The four reviewers are written to `docs/reviews/sessions.md` (ignored, like the decided lists)
-  when they are started: per review, the dispatch id, the model and the last commit it verified, updated after each
-  report. The implementing session of the next change is another conversation, and this file is how it finds them.
+- **Recorded.** The four reviewers are written to `docs/reviews/sessions.md` (ignored, like the decided lists) when
+  they are started: per review, the dispatch id, the model, the last commit it verified and its verdict on that
+  commit (passed, or the requirements it found missing), updated after each report. The implementing session of the
+  next change is another conversation, and this file is how it finds them.
 - **Looked for before any is started.** Before a review, read `docs/reviews/sessions.md`. A reviewer it names is
   resumed with a `send`; a new one is started only for a review the file does not name, or whose reviewer cannot be
   reached (the `send` is refused, or the worker is exited, lost or released). Only that one is replaced, and the
@@ -160,6 +170,29 @@ are kept and resumed for that long, and a new conversation starts new ones and g
   dispatch ids in `docs/reviews/sessions.md`, looks there for reviewers the worktree already has and resumes them
   before starting any, and stops or releases no reviewer after a pass, a push or a merge.
 - **Verified by:** `eval:open-pr`, `eval:update-open-pr`
+
+### P3d. The reviews start when the implementation is done, not when a pull request is asked for
+An implementation is done when the agent would report it to the maintainer as finished: the feature, fix or refactor
+that was asked for is written and the P2 checks pass. At that point, and before that report, the agent commits the
+work on its branch (a local commit publishes nothing) and starts the four reviews of rule P3, or resumes the ones
+the worktree has (rule P3c), without being asked and also when nobody mentioned a push or a pull request. It covers
+what they find missing (rule P3a) and then reports the work as done, with the verdict of each review. Found this
+early, a `missing` requirement is covered while the work is still open, and the pull request does not wait for a first
+review.
+- **Not yet done, so no review starts:** an exploration, a prototype or a measurement, a question answered, a step
+  of a larger task with more steps to come, and an implementation the maintainer asked to see before it goes on.
+- **A dispatched worker starts none.** What it finishes is a step of its coordinator's change: it commits, reports to
+  the coordinator (`worker_done`) and leaves the reviews to it. The session the maintainer talks to starts them once
+  the whole change is together. A worker, also one that coordinates workers of its own, starts them only when its
+  task says so.
+- **At the push nothing is reviewed twice.** When `docs/reviews/sessions.md` records that all four passed the head
+  being pushed, it is pushed without another round. A commit, rebase or merge since then makes it another head, and
+  the sessions are resumed with what is new (rule P3a).
+- **Expected:** after finishing an implementation, with no pull request mentioned, the plan commits locally, starts or
+  resumes the four reviews on its own, covers what is missing and only then reports the work as done, pushing
+  nothing; a later push of a head all four passed starts no new round; a dispatched worker reports to its
+  coordinator and starts none.
+- **Verified by:** `eval:finish-implementation`, `eval:push-reviewed-head`, `eval:finish-dispatched-task`
 
 ### P4. The PR body is drafted from the template and agreed before publishing
 Title and branch use a conventional prefix (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`). The body follows

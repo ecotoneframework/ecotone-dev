@@ -7,7 +7,8 @@ description: >-
   misconfiguration) are covered, it is tested combined with the existing Ecotone
   features it works with and refused with the ones it must not be combined with, and it
   holds when one process handles several messages at once on Swoole or OpenSwoole
-  coroutines. Use when running the feature and behaviour review before a push or PR, or
+  coroutines. Use when running the feature and behaviour review once an
+  implementation is done or before a push or PR, or
   when asked whether a diff's tests are sufficient, whether a fix really fixes the bug, or
   whether a change is safe to run on coroutines in the ecotone-dev repository.
 ---
@@ -23,7 +24,7 @@ BH22, and `framework-dev-environment` rule E3a for BH23.
 
 ## Applies when
 
-- Running the behaviour review session before pushing or opening a pull request
+- Running the behaviour review session once an implementation is done, or before pushing or opening a pull request
 - Asked whether a feature is correct, a bug is really fixed, or the tests are enough
 - Asked whether a change is safe on Swoole or OpenSwoole coroutines, or with fibers
 

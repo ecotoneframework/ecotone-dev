@@ -200,7 +200,7 @@ final class DatabaseSetupManager implements DefinedObject
     {
         $manager = $this->findManager($featureName);
         foreach ($this->connections() as $connection) {
-            if (! TimeBoxedSchemaRead::within($connection, $milliseconds, fn (): bool => $this->isUpToDate($manager, $connection))) {
+            if (! TimeBoxedSchemaRead::within(connection: $connection, milliseconds: $milliseconds, read: fn (): bool => $this->isUpToDate($manager, $connection))) {
                 return false;
             }
         }
@@ -213,7 +213,7 @@ final class DatabaseSetupManager implements DefinedObject
         $manager = $this->findManager($featureName);
         $connection = $this->singleConnection();
 
-        return TimeBoxedSchemaRead::within($connection, $milliseconds, fn (): bool => $this->isUpToDate($manager, $connection));
+        return TimeBoxedSchemaRead::within(connection: $connection, milliseconds: $milliseconds, read: fn (): bool => $this->isUpToDate($manager, $connection));
     }
 
     public function getUsageStatus(): array

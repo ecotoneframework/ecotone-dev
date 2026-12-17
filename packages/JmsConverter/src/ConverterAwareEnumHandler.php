@@ -55,7 +55,7 @@ final class ConverterAwareEnumHandler
             }
         }
 
-        return new self($serializers, $deserializers, $defaultEnumHandler);
+        return new self(serializers: $serializers, deserializers: $deserializers, defaultEnumHandler: $defaultEnumHandler);
     }
 
     public static function readEnumClassAsEnum(PreDeserializeEvent $event): void
@@ -71,7 +71,7 @@ final class ConverterAwareEnumHandler
         $converter = $this->serializers[$enum::class] ?? null;
 
         return $converter === null
-            ? $this->defaultEnumHandler->serializeEnum($visitor, $enum, $type, $context)
+            ? $this->defaultEnumHandler->serializeEnum(visitor: $visitor, enum: $enum, type: $type, context: $context)
             : $converter($visitor, $enum);
     }
 
@@ -80,7 +80,7 @@ final class ConverterAwareEnumHandler
         $converter = $this->serializers[$enum::class] ?? null;
 
         return $converter === null
-            ? $this->defaultEnumHandler->serializeEnum($visitor, $enum, $type, $context)
+            ? $this->defaultEnumHandler->serializeEnum(visitor: $visitor, enum: $enum, type: $type, context: $context)
             : $context->getNavigator()->accept($converter($visitor, $enum));
     }
 
@@ -89,7 +89,7 @@ final class ConverterAwareEnumHandler
         $converter = $this->deserializers[$this->enumClassOf($type)] ?? null;
 
         return $converter === null
-            ? $this->defaultEnumHandler->deserializeEnum($visitor, $data, $type)
+            ? $this->defaultEnumHandler->deserializeEnum(visitor: $visitor, data: $data, type: $type)
             : $converter($visitor, $data);
     }
 
@@ -98,7 +98,7 @@ final class ConverterAwareEnumHandler
         $converter = $this->deserializers[$this->enumClassOf($type)] ?? null;
 
         return $converter === null
-            ? $this->defaultEnumHandler->deserializeEnum($visitor, $data, $type)
+            ? $this->defaultEnumHandler->deserializeEnum(visitor: $visitor, data: $data, type: $type)
             : $converter($visitor, $data->count() === 0 ? (string) $data : $data);
     }
 

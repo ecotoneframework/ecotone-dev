@@ -18,7 +18,6 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
-use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 
 use function sha1;
 
@@ -90,7 +89,7 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
 
     private function runSetupCommand(FlowTestSupport $ecotone, array $parameters): array
     {
-        return $ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', $parameters)->rows;
+        return $ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', $parameters)->rows;
     }
 
     private function bootstrapWithoutSettingTablesUp(array $classes): FlowTestSupport

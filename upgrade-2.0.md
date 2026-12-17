@@ -2988,11 +2988,13 @@ later time.
 planned each receive one millisecond after the previous one, also while messages were waiting, so one consumer handled
 at most 1,000 messages a second however fast the broker and the handler were. The pauses counted as executions, so
 `executionAmountLimit: 3` handled two messages, and an idle consumer of a channel with a blocking receive started one
-more receive after it had reached its execution time limit.
+more receive after it had reached its execution time limit. The initial delay counted as an execution of its own
+too, so a consumer whose delay was as long as its execution time limit stopped without receiving.
 
 **Now:** the next receive starts as soon as a message is handled; a consumer waits only after a receive that found no
 message. `executionAmountLimit` counts receives, and a run stops once its execution time limit is reached, not at the
-first check past it.
+first check past it. The initial delay does not count towards `executionAmountLimit`, and a run always receives
+once after it, also when the delay reaches the execution time limit or the consumer is told to stop during it.
 
 Unchanged: a consumer with a cron expression or a fixed rate expression, and `#[Scheduled]` methods, keep their rate.
 

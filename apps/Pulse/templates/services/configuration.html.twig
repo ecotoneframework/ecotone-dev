@@ -30,7 +30,7 @@
 {% endmacro %}
 
 {% block body %}
-    {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Configuration'}], route: 'service_configuration', tabs: tabs, current: 'configuration', failureCount: failureCount} only %}
+    {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Configuration'}], route: 'service_configuration', tabs: tabs, current: 'configuration', heading: 'Configuration', failureCount: failureCount} only %}
 
     {% if setup is null %}
         {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'Tables, packages and features of ' ~ service.service ~ ' are read per tenant. Pick a tenant above to see them.'} only %}
@@ -57,7 +57,7 @@
             {% if setup.packages %}
                 <section class="card">
                     <h2>Packages · {{ setup.packages|length }}</h2>
-                    <p class="muted">Each installed Ecotone package with the features it offers. Open a feature for its settings and the call that changes it.</p>
+                    <p class="muted">Each installed Ecotone package with its features. Open one for its current settings and the PHP code that changes them. You add that code to {{ service.service }}; Pulse changes nothing here.</p>
                     {% for package in setup.packages %}
                         {% set on = package.features|filter(feature => feature.enabled) %}
                         {% set off = package.features|filter(feature => not feature.enabled) %}
@@ -75,9 +75,10 @@
                                     {% endfor %}
                                 </ul>
                             {% endif %}
+                            {% if package.features is empty %}<p class="muted" data-no-features>{{ service.service }} reports no features for this package, so there is nothing to configure here.</p>{% endif %}
                             {% if off %}
                                 <details class="features-off" data-features-off="{{ package.name }}" data-disclosure="config.{{ service.service }}.{{ package.name }}.off">
-                                    <summary>Not in use · {{ off|length }}: {{ off|map(feature => feature.name)|join(', ') }}</summary>
+                                    <summary><b>Not in use · {{ off|length }}</b> {% for feature in off %}<span class="chip">{{ feature.name }}</span> {% endfor %}</summary>
                                     <ul class="features">
                                         {% for feature in off %}
                                             <li class="feature" data-feature="{{ feature.name }}" data-feature-enabled="false">

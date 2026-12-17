@@ -190,13 +190,22 @@ final readonly class ChannelDepth
         $over = count(array_filter($depths, static fn (self $depth): bool => in_array($depth->level, ['warning', 'critical'], true)));
         $notDraining = count(array_filter($depths, static fn (self $depth): bool => $depth->notDrainingSeconds !== null));
         $notSetUp = count(array_filter($depths, static fn (self $depth): bool => $depth->setUp === false));
+        $sized = array_map(static fn (self $depth): string => $depth->name, array_filter($depths, static fn (self $depth): bool => $depth->ready !== null));
+        $unknown = count(array_filter($depths, static fn (self $depth): bool => $depth->ready === null && $depth->setUp !== false && ! in_array($depth->name, $sized, true)));
         $parts = array_filter([
             $over > 0 ? sprintf('%d over %s threshold', $over, $over === 1 ? 'its' : 'their') : null,
             $notDraining > 0 ? sprintf('%d not draining', $notDraining) : null,
             $notSetUp > 0 ? sprintf('%d not set up', $notSetUp) : null,
         ]);
 
-        return $parts === [] ? 'none stuck' : implode(', ', $parts);
+        if ($unknown === 0) {
+            return $parts === [] ? 'none stuck' : implode(', ', $parts);
+        }
+        if ($parts === [] && $sized === []) {
+            return $unknown === 1 ? 'size unknown' : 'sizes unknown';
+        }
+
+        return implode(', ', [...($parts === [] ? ['none known to be stuck'] : $parts), sprintf('%d %s unknown', $unknown, $unknown === 1 ? 'size' : 'sizes')]);
     }
 
     /**

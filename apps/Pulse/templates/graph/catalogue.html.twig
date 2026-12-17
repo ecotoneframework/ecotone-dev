@@ -2,6 +2,8 @@
 
 {% block title %}Catalogue · Ecotone Pulse{% endblock %}
 
+{% macro messages(service, messages) %}{% if messages %}<ul class="entity-messages">{% for message in messages %}<li>{% if message.nodeId %}<a href="{{ path('catalogue_node', {service: service, id: message.nodeId}) }}">{{ message.name }}</a>{% else %}{{ message.name }}{% endif %}</li>{% endfor %}</ul>{% else %}—{% endif %}{% endmacro %}
+
 {% block crumbs %}
     {% include '_breadcrumbs.html.twig' with {service: scope.selected, trail: [{label: 'Catalogue'}]} only %}
 {% endblock %}
@@ -10,7 +12,7 @@
     {% set catalogueCarry = {q: query, kind: summary.kind}|filter(value => value != '') %}
     {% set catalogueBase = (scope.narrowed ? {service: scope.selected} : {})|merge(query != '' ? {q: query} : {}) %}
     <h1>Message catalogue</h1>
-    <p class="lead">Find a message to see who sends it and which handlers respond.</p>
+    <p class="lead">Open a group and select a message to see who sends it and which handlers respond.</p>
 
     {% set urgent = summary.status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}
@@ -36,7 +38,7 @@
                 {% if scope.narrowed %}<input type="hidden" name="service" value="{{ scope.selected }}">{% endif %}
                 {% if summary.kind %}<input type="hidden" name="kind" value="{{ summary.kind }}">{% endif %}
                 <input type="search" name="q" aria-label="Search the catalogue" value="{{ query }}" placeholder="Class name, routing key, handler, aggregate or service">
-                <button type="submit">Search</button>
+                <button type="submit">Search catalogue</button>
                 <button type="button" class="concept-toggle" popovertarget="catalogue-search-help" aria-label="How does the search match?" title="How does the search match?">?</button>
                 <span popover id="catalogue-search-help" class="concept-body" role="note" aria-label="How the search matches" data-search-help>A message is listed when its service, class name, routing key, aggregate, handler, endpoint id, asynchronous channel, emitting handler or subscriber contains the whole text, ignoring case. The text is not split into words.</span>
             </form>
@@ -50,6 +52,7 @@
                     {% endfor %}
                     {% if query != '' %}<span class="chip" data-catalogue-search-active>search: {{ query }} <a href="{{ path('catalogue', (scope.narrowed ? {service: scope.selected} : {})|merge(summary.kind ? {kind: summary.kind} : {})) }}" aria-label="Clear the search" title="Clear the search">✕</a></span>{% endif %}
                 </nav>
+                {% if summary.rows %}<p class="muted" data-catalogue-rows>{{ summary.rows }}</p>{% endif %}
             {% endif %}
         {% endblock %}
     {% endembed %}
@@ -111,6 +114,7 @@
     {% for list in summary.entities %}
         <section class="catalogue-entities" data-catalogue-entities="{{ list.kind }}" aria-labelledby="catalogue-{{ list.kind }}-heading">
             <h2 id="catalogue-{{ list.kind }}-heading">{{ list.title }} <span class="summary-state">{{ list.entities|length }}</span></h2>
+            <div class="card flush" tabindex="0" role="region" aria-label="{{ list.title }}">
             <table>
                 <thead>
                 {% if list.kind == 'aggregate' %}
@@ -124,11 +128,11 @@
                     <tr data-catalogue-entity="{{ entity.kind }}" data-service="{{ entity.service }}" data-name="{{ entity.name }}"{% if entity.greyed %} data-greyed class="greyed"{% endif %}>
                         <th scope="row"><a href="{{ path('catalogue_node', {service: entity.service, id: entity.nodeId}) }}" data-entity-page>{{ entity.name }}</a> <span class="muted">{{ entity.service }}{% if entity.eventSourced %} · event sourced{% endif %}</span></th>
                         {% if entity.kind == 'aggregate' %}
-                            <td data-entity-commands>{{ entity.commands ? entity.commands|join(', ') : '—' }}</td>
-                            <td data-entity-events>{{ entity.events ? entity.events|join(', ') : '—' }}</td>
-                            <td data-entity-queries>{{ entity.queries ? entity.queries|join(', ') : '—' }}</td>
+                            <td data-entity-commands>{{ _self.messages(entity.service, entity.commands) }}</td>
+                            <td data-entity-events>{{ _self.messages(entity.service, entity.events) }}</td>
+                            <td data-entity-queries>{{ _self.messages(entity.service, entity.queries) }}</td>
                         {% else %}
-                            <td data-entity-events>{{ entity.events ? entity.events|join(', ') : '—' }}</td>
+                            <td data-entity-events>{{ _self.messages(entity.service, entity.events) }}</td>
                             <td data-entity-streams>{{ entity.streams ? entity.streams|join(', ') : '—' }}</td>
                         {% endif %}
                         <td class="catalogue-links">
@@ -139,6 +143,7 @@
                 {% endfor %}
                 </tbody>
             </table>
+            </div>
         </section>
     {% endfor %}
 

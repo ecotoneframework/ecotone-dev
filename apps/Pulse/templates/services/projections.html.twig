@@ -44,7 +44,7 @@
                 {% endif %}
             {% elseif rebuild.state == 'done' %}
                 <span class="pill ok" data-rebuild-state-label>{{ rebuild.stateLabel }}</span>
-                {% if rebuild.duration %}<span class="muted" data-rebuild-duration>in {{ rebuild.duration }}</span> · {% endif %}{% if rebuild.startedAtShort %}<span class="muted" data-rebuild-started>started {{ rebuild.startedAtShort }}</span>{% endif %}
+                {% if rebuild.duration %}<span class="muted" data-rebuild-duration>in {{ rebuild.duration }}</span>{% endif %}{% if rebuild.startedAtShort %}<br><span class="muted nowrap" data-rebuild-started>started {{ rebuild.startedAtShort }}</span>{% endif %}
             {% elseif rebuild.state == 'failed' %}
                 <span class="pill bad sq" data-rebuild-state-label>{{ rebuild.stateLabel }}</span>
                 {% if rebuild.hasBatchCount %}<span class="muted" data-rebuild-batches>{{ rebuild.batchesDone }} of {{ rebuild.batchCount }} batches</span>{% endif %}
@@ -75,7 +75,7 @@
                         <a href="#{{ anchor }}" data-projection-open>{{ projection.name }}</a>
                         {% if projection.initializeCommand %}
                             <br><span class="muted" data-projection-reason>It projects nothing until it is initialized: run <code data-initialize-command>{{ projection.initializeCommand }}</code></span>
-                        {% else %}
+                        {% elseif projection.explainsMoreThanItsStatus %}
                             <br><span class="muted" data-projection-reason{% if projection.unavailable %} data-unavailable{% endif %}>{{ _self.sentence(projection.explanation(list.stalledAfterSeconds)) }}</span>
                         {% endif %}
                     </th>
@@ -167,7 +167,7 @@
 {% endmacro %}
 
 {% block body %}
-    {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Projections'}], route: 'service_projections', tabs: tabs, current: 'projections', failureCount: failureCount} only %}
+    {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Projections'}], route: 'service_projections', tabs: tabs, current: 'projections', heading: 'Projections', failureCount: failureCount} only %}
 
     {% set urgent = verdict.status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}
@@ -221,6 +221,12 @@
                 {% block body %}{% import 'services/projections.html.twig' as page %}{{ page.table(list, list.quiet, 'Healthy projections of ' ~ list.snapshot.scope, serviceName, requested) }}{% endblock %}
             {% endembed %}
         {% endif %}
+
+        <dl class="operations-explained" data-operations-explained>
+            <dt>{% include '_concept.html.twig' with {term: 'backfill', text: 'Backfill'} only %}</dt><dd>projects the events a projection has not seen yet, from the position it stored. Nothing is reset.</dd>
+            <dt>{% include '_concept.html.twig' with {term: 'rebuild', text: 'Rebuild'} only %}</dt><dd>starts a projection over: it calls its reset method, then projects every event again.</dd>
+        </dl>
+        <p class="muted operations-where">Both are in the panel of a projection, with its partitions and channel: select its name. Each asks you to confirm.</p>
 
         {% for projection in list.projections %}
             {{ _self.panel(list, projection, service.service, level, service.tenants) }}

@@ -28,11 +28,11 @@ final class CatalogueController extends AbstractController
         $snapshots = $this->snapshots->viewAndRequestStale();
         $serviceFlows = ServiceFlows::of($snapshots);
         $scope = ServiceScopeFilter::of($serviceFlows->flows, $request->query->getString('service'));
-        $known = array_sum(array_map(static fn (array $group): int => count($group['entries']), MessageCatalogue::groups($serviceFlows->flows, '', $scope)));
+        $everyGroup = MessageCatalogue::groups($serviceFlows->flows, '', $scope);
         $summary = CatalogueSummary::of(
             groups: MessageCatalogue::groups($serviceFlows->flows, $query, $scope),
             entities: CatalogueEntities::of(flows: $serviceFlows->flows, query: $query, scope: $scope),
-            known: $known,
+            everyGroup: $everyGroup,
             snapshots: $snapshots,
             anyServiceAnswered: $serviceFlows->flows !== [],
             query: $query,

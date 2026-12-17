@@ -58,7 +58,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         self::assertSame('one', $row->filter('[data-group-key]')->text());
         self::assertSame('No expected size', $row->filter('[data-group-expected-size]')->text());
         self::assertSame('1', $row->filter('[data-group-recorded]')->text());
-        self::assertSame('2026-10-20T12:00:00+00:00', $row->filter('[data-group-opened]')->text());
+        self::assertSame('2026-10-20 12:00:00 UTC', $row->filter('[data-group-opened]')->text());
         self::assertCount(1, $row->filter('[data-release-group]'));
         self::assertCount(1, $row->filter('[data-discard-group]'));
     }
@@ -179,9 +179,11 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         self::assertCount(1, $row->filter('button[data-release-group]'));
         self::assertCount(1, $row->filter('button[data-discard-group]'));
         self::assertSame('page', $crawler->filter('[data-service-tab="message-groups"]')->attr('aria-current'));
-        self::assertSame('1 open group waits for its parts or its release · 0 closed.', $crawler->filter('[data-verdict-sentence]')->text());
-        self::assertSame(substr($groupId, 0, 12) . '…', $row->filter('th code')->text());
-        self::assertSame($groupId, $row->filter('th code')->attr('title'));
+        self::assertSame('1 open group waits for its parts or its release · 0 closed', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame($groupId, $row->filter('details [data-group-id]')->text());
+        self::assertStringContainsString(substr($groupId, 0, 12) . '…', $row->filter('details summary')->text());
+        self::assertStringContainsString('A message group holds related messages', $crawler->filter('p.lead')->text());
+        self::assertStringContainsString('Discard closes the group without running its handler', $crawler->filter('[data-message-group-actions-note]')->text());
     }
 
     public function test_group_opened_between_two_seconds_shows_the_second_it_opened_in(): void
@@ -194,7 +196,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         $crawler = $this->observe($client);
 
         self::assertResponseIsSuccessful();
-        self::assertSame('2026-10-20T12:00:00+00:00', $crawler->filter('[data-message-group="' . $groupId . '"] [data-group-opened]')->text());
+        self::assertSame('2026-10-20 12:00:00 UTC', $crawler->filter('[data-message-group="' . $groupId . '"] [data-group-opened]')->text());
     }
 
     public function test_a_requested_release_stays_marked_after_discarding_another_group(): void
@@ -244,6 +246,22 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         self::assertSame('released', $row->filter('[data-group-state]')->text());
         self::assertSame('2', $row->filter('[data-late-parts]')->text());
         self::assertCount(0, $row->filter('button'));
+        self::assertSame('0 open · 1 closed', $crawler->filter('[data-verdict-sentence]')->text());
+    }
+
+    public function test_a_group_with_every_part_shows_no_empty_missing_late_or_deadline_facts(): void
+    {
+        $client = $this->pulseWithMessageGroups();
+        $this->orders->sendCommandWithRouting('split', [10, 20]);
+        $groupId = $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary')[0]['groupId'];
+        $this->orders->run('workers');
+        $this->orders->run('summaries');
+
+        $row = $this->observe($client)->filter('[data-message-group="' . $groupId . '"]');
+
+        self::assertSame('every part arrived', $row->filter('[data-group-release-reason]')->text());
+        self::assertSame('2 of 2 recorded', $row->filter('[data-group-parts]')->text());
+        self::assertCount(0, $row->filter('[data-missing-parts], [data-late-parts], [data-group-deadline]'));
     }
 
     public function test_discard_control_closes_group_without_running_handler(): void
@@ -285,7 +303,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         self::assertStringNotContainsString($groupId, $confirmation->filter('[data-confirm-discard]')->text());
         self::assertSame('dashboard.summary', $confirmation->filter('[data-confirm-discard] [data-group-endpoint]')->text());
         self::assertSame('c0ffee00-0000-4000-8000-000000000007', $confirmation->filter('[data-confirm-discard] [data-group-correlation-id]')->text());
-        self::assertSame('2026-10-20T12:00:00+00:00', $confirmation->filter('[data-confirm-discard] [data-group-opened]')->text());
+        self::assertSame('2026-10-20 12:00:00 UTC', $confirmation->filter('[data-confirm-discard] [data-group-opened]')->text());
         self::assertCount(1, $confirmation->filter('a[data-cancel-discard]'));
         self::assertCount(1, $this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary'));
         $client->submit($confirmation->filter('[data-confirm-discard]')->selectButton('Discard the group')->form());
@@ -308,7 +326,7 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         self::assertStringNotContainsString($groupId, $form->text());
         self::assertSame('dashboard.summary', $form->filter('[data-group-endpoint]')->text());
         self::assertSame('c0ffee00-0000-4000-8000-000000000008', $form->filter('[data-group-correlation-id]')->text());
-        self::assertSame('2026-10-20T12:00:00+00:00', $form->filter('[data-group-opened]')->text());
+        self::assertSame('2026-10-20 12:00:00 UTC', $form->filter('[data-group-opened]')->text());
         self::assertCount(1, $confirmation->filter('a[data-cancel-release]'));
         self::assertSame([], $this->handler->gathered);
         $client->submit($form->selectButton('Release the group')->form());

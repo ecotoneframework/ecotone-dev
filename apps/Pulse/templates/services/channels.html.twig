@@ -6,26 +6,28 @@
     {% if waiting %}<meta http-equiv="refresh" content="3">{% endif %}
 {% endblock %}
 
-{% macro notReported(reason) %}<span title="{{ reason }}">–</span>{% endmacro %}
+{% macro notReported(reason) %}<span class="not-reported" title="{{ reason }}">not reported</span>{% endmacro %}
+
+{% macro countHeading(label, term) %}<th scope="col" class="num"><span class="nowrap">{% include '_concept.html.twig' with {term: term, text: label} only %}</span></th>{% endmacro %}
 
 {% macro channelTable(channels, tenant, perTenantChannels, declaredConsumers = {}, unreportedByTransport = []) %}
     <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="Channels{% if tenant %} of {{ tenant }}{% endif %}">
-        <table>
+        <table class="channels-table">
             <thead>
-            <tr><th scope="col">Channel</th><th scope="col" class="num">Waiting (ready)</th><th scope="col" class="num">Scheduled (delayed)</th><th scope="col" class="num">Being handled (in flight)</th><th scope="col">Consumers</th><th scope="col">Consumer to run</th></tr>
+            <tr><th scope="col">Channel</th>{{ _self.countHeading('Waiting', 'ready') }}{{ _self.countHeading('Scheduled', 'delayed') }}{{ _self.countHeading('Being handled', 'in-flight') }}<th scope="col">Consumers</th><th scope="col">Run its consumer with</th></tr>
             </thead>
             <tbody>
             {% for channel in channels %}
                 {% set unreported = 'The transport of ' ~ channel.name ~ ' does not report this number.' %}
                 <tr data-channel="{{ channel.name }}"{% if tenant %} data-tenant="{{ tenant }}"{% endif %}>
-                    <th scope="row">{{ channel.name }} <span class="pill muted-pill" data-channel-kind title="{{ channel.kind == 'async' ? 'An #[Asynchronous] handler consumes this channel' : 'A pollable channel no handler is bound to' }}">{{ channel.kind }}</span> <span class="pill muted-pill" data-channel-transport title="{{ channel.transportIsReported ? 'The transport that holds this channel' : 'The service does not report which transport holds this channel' }}">{{ channel.transportLabel }}</span>{% if channel.pulseReplyWarning %}<br><span class="drift" data-pulse-reply-channel>{{ channel.pulseReplyWarning }}</span>{% endif %}</th>
+                    <th scope="row">{{ channel.name }}<br><span class="pill muted-pill" data-channel-kind title="{{ channel.kind == 'async' ? 'An #[Asynchronous] handler consumes this channel' : 'A pollable channel no handler is bound to' }}">{{ channel.kind }}</span> <span class="pill muted-pill" data-channel-transport title="{{ channel.transportIsReported ? 'The transport that holds this channel' : 'The service does not report which transport holds this channel' }}">{{ channel.transportLabel }}</span>{% if channel.pulseReplyWarning %}<br><span class="drift" data-pulse-reply-channel>{{ channel.pulseReplyWarning }}</span>{% endif %}</th>
                     <td class="num">
-                        <span class="pill {{ {ok: 'ok', warning: 'wait', critical: 'bad sq', unknown: 'off'}[channel.level] }}" data-level="{{ channel.level }}"><span data-ready{% if channel.ready is null %} title="{{ channel.depthReason(channel.name in perTenantChannels) }}"{% endif %}>{{ channel.ready is null ? 'not reported' : channel.ready|number_format }}</span><span class="visually-hidden"> {{ channel.level }}</span></span>
+                        <span class="{{ {ok: 'pill ok', warning: 'pill wait', critical: 'pill bad sq', unknown: 'not-reported'}[channel.level] }}" data-level="{{ channel.level }}"><span data-ready{% if channel.ready is null %} title="{{ channel.depthReason(channel.name in perTenantChannels) }}"{% endif %}>{{ channel.ready is null ? 'not reported' : channel.ready|number_format }}</span><span class="visually-hidden"> {{ channel.level }}</span></span>
                         {% if channel.probeError %}<br><span class="drift" data-probe-error>{{ channel.probeError }}</span>{% endif %}
                     </td>
                     <td class="num" data-delayed>{{ channel.delayed is null ? _self.notReported(unreported) : channel.delayed|number_format }}</td>
                     <td class="num" data-in-flight>{{ channel.inFlight is null ? _self.notReported(unreported) : channel.inFlight|number_format }}</td>
-                    <td data-consumers>{% if channel.consumers is not null %}{{ channel.consumers|number_format }}{% elseif declaredConsumers[channel.name] is defined %}<span title="The transport of {{ channel.name }} does not report how many consumers read it; the service declares this consumer, start it with the command in the next column.">{{ declaredConsumers[channel.name] }} declared · running not reported</span>{% else %}{{ _self.notReported('The transport of ' ~ channel.name ~ ' does not report how many consumers read it.') }}{% endif %}</td>
+                    <td data-consumers>{% if channel.consumers is not null %}{{ channel.consumers|number_format }}{% elseif declaredConsumers[channel.name] is defined %}<span title="The transport of {{ channel.name }} does not report how many consumers read it; the service declares this consumer, start it with the command in the next column.">{{ declaredConsumers[channel.name] }} declared</span> <br><span class="not-reported">running: not reported</span>{% else %}{{ _self.notReported('The transport of ' ~ channel.name ~ ' does not report how many consumers read it.') }}{% endif %}</td>
                     <td>
                         {% if channel.setUp is same as(false) %}<span class="pill bad sq" data-channel-not-set-up>Not set up</span> {% endif %}
                         {% if channel.runCommand %}<code data-run-command>{{ channel.runCommand }}</code>{% else %}<span data-run-command>No polling consumer</span>{% endif %}
@@ -41,8 +43,13 @@
             {% endfor %}
             </tbody>
         </table>
-        {% if unreportedByTransport is not empty %}<div class="muted" data-transport-reports><p>What each transport reports; – marks a number it does not report:</p><ul>{% for sentence in unreportedByTransport %}<li>{{ sentence }}</li>{% endfor %}</ul></div>{% endif %}
     </div>
+    {% if unreportedByTransport is not empty %}
+        <div class="transport-reports muted" data-transport-reports>
+            <h3>What each transport reports</h3>
+            <ul>{% for sentence in unreportedByTransport %}<li>{{ sentence }}</li>{% endfor %}</ul>
+        </div>
+    {% endif %}
 {% endmacro %}
 
 {% macro featureRow(feature) %}
@@ -79,17 +86,17 @@
 {% endmacro %}
 
 {% block body %}
-    {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Channels & consumers'}], route: 'service_channels', tabs: tabs, current: 'channels', failureCount: failureCount} only %}
+    {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Channels & consumers'}], route: 'service_channels', tabs: tabs, current: 'channels', heading: 'Channels & consumers', failureCount: failureCount} only %}
 
     {% set channelSentence = channels is empty ? service.service ~ ' reports no pollable message channel.' : channelsSummary ~ '.' %}
     {% include '_verdict.html.twig' with {status: channelsStatus, sentence: channelSentence, meta: channels is empty ? null : unmeasured} only %}
 
     <section class="card" id="channels" data-hub-channels>
-        <h2>{% include '_concept.html.twig' with {term: 'channel', text: 'Channels'} only %} <span class="summary-state" data-summary-state>{{ channelsSummary }}</span></h2>
+        <h2>{% include '_concept.html.twig' with {term: 'channel', text: 'Channels'} only %}</h2>
         {% if shownChannels is empty %}
             {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: service.service ~ ' reports no pollable message channel to measure. A channel appears here once a handler is marked #[Asynchronous(\'name\')].'} only %}
         {% else %}
-            <p class="muted">Worst first. {% include '_concept.html.twig' with {term: 'ready', text: 'Waiting'} only %} messages wait for a consumer; {% include '_concept.html.twig' with {term: 'delayed', text: 'scheduled'} only %} ones are held back on purpose, such as a delayed retry; {% include '_concept.html.twig' with {term: 'in-flight', text: 'being handled'} only %} ones are taken by a consumer right now.</p>
+            <p class="muted" data-channel-limits>Pulse marks a channel as a warning at {{ queueWarning }} waiting messages and as critical at {{ queueCritical }}, or as not draining when its waiting messages do not go down for more than {{ notDrainingAfter % 60 == 0 ? (notDrainingAfter // 60) ~ ' min' : notDrainingAfter ~ ' s' }}.</p>
             {{ _self.channelTable(shownChannels, tenant, perTenantChannels, declaredConsumers, unreportedByTransport) }}
             {% if service.isMultiTenant and not tenant %}<p class="muted">Channels on the tenant connection are measured per tenant, see below or pick a tenant.</p>{% endif %}
         {% endif %}
@@ -114,7 +121,6 @@
             {% if not anyConsumer %}
                 {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: service.service ~ ' reports no consumers. A service on an Ecotone version before Pulse listed consumers does not report them.'} only %}
             {% else %}
-                {% for consumer in pollingConsumers %}{{ _self.consumer(consumer, consumerSettings.overridesOf(consumer), true) }}{% endfor %}
                 {% if consumerSettings.serviceWide %}
                     <details class="service-wide-settings" data-service-wide-settings data-disclosure="consumers.{{ service.service }}.service-wide">
                     <summary>Service-wide settings every consumer shares · {{ consumerSettings.serviceWide|length }}</summary>
@@ -125,6 +131,7 @@
                     </table>
                     </details>
                 {% endif %}
+                {% for consumer in pollingConsumers %}{{ _self.consumer(consumer, consumerSettings.overridesOf(consumer), true) }}{% endfor %}
                 {% if inboundConsumers %}
                     <details class="inbound-consumers" data-inbound-consumers data-disclosure="consumers.{{ service.service }}.inbound">
                         <summary>Inbound consumers · {{ inboundConsumers|length }}</summary>

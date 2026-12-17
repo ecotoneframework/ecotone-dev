@@ -33,16 +33,20 @@ final readonly class CatalogueSummary
         public array $serviceCounts,
         public array $services,
         public array $entities,
+        public ?string $rows,
     ) {
     }
 
     /**
      * @param list<array{service: string, kind: string, aggregate: ?string, greyed: bool, entries: list<array<string, mixed>>}> $groups
+     * @param list<array{service: string, kind: string, aggregate: ?string, greyed: bool, entries: list<array<string, mixed>>}> $everyGroup
      * @param list<ServiceSnapshot> $snapshots
      * @param list<array{service: string, kind: string, name: string, nodeId: string, greyed: bool, eventSourced: bool, commands: list<string>, events: list<string>, queries: list<string>, streams: list<string>}> $entities
      */
-    public static function of(array $groups, array $entities, int $known, array $snapshots, bool $anyServiceAnswered, string $query, string $kind, string $selected = ''): self
+    public static function of(array $groups, array $entities, array $everyGroup, array $snapshots, bool $anyServiceAnswered, string $query, string $kind, string $selected = ''): self
     {
+        $known = array_sum(array_map(static fn (array $group): int => count($group['entries']), $everyGroup));
+        $pages = self::messagePages($everyGroup);
         usort($groups, static fn (array $a, array $b): int => $a['greyed'] <=> $b['greyed']);
         $kind = in_array($kind, [...self::KINDS, ...self::ENTITY_KINDS], true) ? $kind : '';
         $entityCounts = array_fill_keys(self::ENTITY_KINDS, 0);
@@ -53,7 +57,12 @@ final readonly class CatalogueSummary
         foreach (self::ENTITY_KINDS as $entityKind) {
             $ofKind = array_values(array_filter($entities, static fn (array $entity): bool => $entity['kind'] === $entityKind));
             if ($ofKind !== [] && ($kind === '' || $kind === $entityKind)) {
-                $shownEntities[] = ['kind' => $entityKind, 'title' => self::ENTITY_NOUNS[$entityKind], 'entities' => $ofKind];
+                $shownEntities[] = ['kind' => $entityKind, 'title' => self::ENTITY_NOUNS[$entityKind], 'entities' => array_map(static fn (array $entity): array => [
+                    ...$entity,
+                    'commands' => self::linked($entity, 'commands', 'command', $pages),
+                    'events' => self::linked($entity, 'events', 'event', $pages),
+                    'queries' => self::linked($entity, 'queries', 'query', $pages),
+                ], $ofKind)];
             }
         }
         $query = trim($query);
@@ -124,6 +133,7 @@ final readonly class CatalogueSummary
         ], array_filter($byService, static fn (array $service): bool => $service['groups'] !== [])));
         $status = Status::Ok;
         $reason = null;
+        $rows = null;
         if (! $anyServiceAnswered) {
             $status = Status::Unknown;
             $reason = 'no service has answered Pulse with its flow graph yet';
@@ -153,8 +163,9 @@ final readonly class CatalogueSummary
                 self::counted(array_sum($distinctCounts), 'message', 'messages'),
                 self::counted(count($byService), 'service', 'services'),
                 self::kindsSentence($distinctCounts),
-                $shared === 0 ? '' : sprintf('; %d %s listed in %s', $shared, $shared === 1 ? 'is' : 'are', count($byService) === 2 ? 'both services' : 'more than one service'),
+                $shared === 0 ? '' : '; ' . self::sharedText($shared, count($byService)),
             );
+            $rows = $shared === 0 ? null : sprintf('%s in %d rows: %s', self::counted(array_sum($distinctCounts), 'message', 'messages'), $total, self::sharedText($shared, count($byService)));
         }
 
         return new self(
@@ -171,7 +182,50 @@ final readonly class CatalogueSummary
             array_values(array_map(static fn (array $service): array => ['service' => $service['service'], 'counts' => self::countsText($service['counts'])], $byService)),
             $services,
             $shownEntities,
+            $rows,
         );
+    }
+
+    private static function sharedText(int $shared, int $services): string
+    {
+        return sprintf('%d %s listed in %s', $shared, $shared === 1 ? 'is' : 'are', $services === 2 ? 'both services' : 'more than one service');
+    }
+
+    /**
+     * @param list<array{service: string, kind: string, aggregate: ?string, greyed: bool, entries: list<array<string, mixed>>}> $groups
+     * @return array<string, array<string, true>>
+     */
+    private static function messagePages(array $groups): array
+    {
+        $pages = [];
+        foreach ($groups as $group) {
+            foreach ($group['entries'] as $entry) {
+                $pages[self::pageKey((string) $entry['service'], (string) $entry['kind'], (string) $entry['routingKey'])][(string) $entry['nodeId']] = true;
+            }
+        }
+
+        return $pages;
+    }
+
+    private static function pageKey(string $service, string $kind, string $name): string
+    {
+        $separator = strrpos($name, '\\');
+
+        return implode("\n", [$service, $kind, $separator === false ? $name : substr($name, $separator + 1)]);
+    }
+
+    /**
+     * @param array<string, mixed> $entity
+     * @param array<string, array<string, true>> $pages
+     * @return list<array{name: string, nodeId: ?string}>
+     */
+    private static function linked(array $entity, string $list, string $kind, array $pages): array
+    {
+        return array_map(static function (string $name) use ($entity, $kind, $pages): array {
+            $nodes = array_keys($pages[self::pageKey((string) $entity['service'], $kind, $name)] ?? []);
+
+            return ['name' => $name, 'nodeId' => count($nodes) === 1 ? $nodes[0] : null];
+        }, $entity[$list]);
     }
 
     /**

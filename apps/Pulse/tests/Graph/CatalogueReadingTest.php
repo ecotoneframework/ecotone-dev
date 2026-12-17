@@ -54,6 +54,8 @@ final class CatalogueReadingTest extends ReleasingWebTestCase
         self::assertSame(1, preg_match('/know (\d+) message types/', $flow, $known));
         self::assertStringStartsWith($known[1] . ' messages in 2 services: ', $catalogue);
         self::assertMatchesRegularExpression('/; \d+ (is|are) listed in both services\.$/', $catalogue);
+        self::assertMatchesRegularExpression('/^' . $known[1] . ' messages in \d+ rows: \d+ (is|are) listed in both services$/', $client->request('GET', '/catalogue')->filter('[data-view-bar] [data-catalogue-rows]')->text());
+        self::assertCount(0, $client->request('GET', '/catalogue?service=orders')->filter('[data-catalogue-rows]'));
     }
 
     public function test_the_catalogue_has_breadcrumbs_that_keep_the_service(): void

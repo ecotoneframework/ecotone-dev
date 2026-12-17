@@ -8,22 +8,38 @@
 
 {% block body %}
     <h1>Search</h1>
+    <form method="get" action="{{ path('search') }}" role="search" aria-label="Search Pulse" class="search-form">
+        <input type="search" name="q" id="page-search" value="{{ query }}" aria-label="Search every command, event, query, handler and channel" placeholder="Part of a name, for example a class or a routing key"{% if query == '' %} autofocus{% endif %}>
+        <button type="submit" class="pri">Search</button>
+    </form>
     {% if query == '' %}
-        {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'Type part of a class name, routing key, handler method, endpoint id or channel. One match opens its page straight away.', action: {label: 'Browse the message catalogue instead', href: path('catalogue')}} only %}
+        <div class="card search-help" data-empty="nothing-yet">
+            <h2>What you can search for</h2>
+            <dl>
+                <dt>Class name</dt><dd>a command, event, query or handler class, such as <code>PlaceOrder</code></dd>
+                <dt>Handler method</dt><dd>such as <code>OrderService::place</code></dd>
+                <dt>Routing key</dt><dd>such as <code>order.place</code></dd>
+                <dt>Endpoint ID</dt><dd>such as <code>order.place.endpoint</code></dd>
+                <dt>Channel</dt><dd>the name in <code>#[Asynchronous]</code>, such as <code>orders</code></dd>
+            </dl>
+            <p>Part of a name is enough, and upper or lower case does not matter. Several words must all match, in any order.</p>
+            <p>When only one thing matches, its page opens straight away.</p>
+        </div>
+        <p class="muted">Not sure what it is called? <a href="{{ path('catalogue') }}">Browse the message catalogue</a>.</p>
     {% elseif not answered %}
         {% include '_empty.html.twig' with {cause: 'waiting', sentence: 'No service has answered Pulse yet, so there is nothing to search. Names appear after the first answer.', action: {label: 'See which services Pulse is waiting for', href: path('services')}} only %}
     {% elseif results is empty %}
         {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'Nothing is named like "' ~ query ~ '". The search looks for every word inside class names, routing keys, handler methods, endpoint ids and channel names, ignoring case.', action: {label: 'Browse the message catalogue', href: path('catalogue')}} only %}
     {% else %}
         <p data-search-count>{{ total }} {{ total == 1 ? 'result matches' : 'results match' }} "{{ query }}"{% if total > limit %}; the first {{ limit }} are listed, so add more of the name to narrow it down{% endif %}.</p>
-        <div class="card flush">
+        <div class="card flush search-results">
             <table data-search-results>
                 <thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Service</th><th scope="col">Go to</th></tr></thead>
                 <tbody>
                 {% for result in results %}
                     <tr data-search-result="{{ result.nodeId }}" data-service="{{ result.service }}">
                         <td>{% include 'graph/_kind.html.twig' with {family: result.family, kind: result.kind, label: result.kindLabel} only %}</td>
-                        <th scope="row"><a class="mono" href="{{ path('catalogue_node', {service: result.service, id: result.nodeId}) }}">{{ result.label }}</a>{% if result.fullLabel != result.label %}<br><code class="muted">{{ result.fullLabel }}</code>{% endif %}</th>
+                        <th scope="row"><a class="mono" href="{{ path('catalogue_node', {service: result.service, id: result.nodeId}) }}"{% if result.fullLabel != result.name %} title="{{ result.fullLabel }}"{% endif %}>{{ result.name|highlighted(query) }}</a>{% if result.matchedBy %}<span class="muted matched-by" data-matched-by>matches in its {{ result.matchedBy.identifier }} <code>{{ result.matchedBy.value|highlighted(query) }}</code></span>{% endif %}</th>
                         <td>{{ result.service }}</td>
                         <td><a href="{{ path('flow_graph', {focus: result.service ~ ':' ~ result.nodeId}) }}">Flow graph</a></td>
                     </tr>

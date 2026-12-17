@@ -182,6 +182,39 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         self::assertEqualsCanonicalizing(['orders', 'billing'], array_values(array_unique($page->filter('[data-search-result]')->each(static fn (Crawler $row): string => $row->attr('data-service')))));
     }
 
+    public function test_a_result_shows_its_whole_name_and_marks_the_text_that_matched(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        $marks = $page->filter('[data-search-result] th a mark')->each(static fn (Crawler $mark): string => strtolower($mark->text()));
+        self::assertNotSame([], $marks);
+        self::assertSame(['invoice'], array_values(array_unique($marks)));
+        self::assertSame([], array_filter($page->filter('[data-search-result] th a')->each(static fn (Crawler $name): string => $name->text()), static fn (string $name): bool => str_contains($name, '…')));
+    }
+
+    public function test_a_result_whose_name_does_not_contain_the_text_says_which_identifier_does(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        foreach ($page->filter('[data-search-result]') as $row) {
+            $result = new Crawler($row);
+            $named = str_contains(strtolower($result->filter('th a')->text()), 'invoice');
+            self::assertCount($named ? 0 : 1, $result->filter('[data-matched-by]'));
+            if (! $named) {
+                self::assertStringContainsString('invoice', strtolower($result->filter('[data-matched-by] mark')->text()));
+            }
+        }
+        self::assertGreaterThan(0, $page->filter('[data-matched-by]')->count());
+    }
+
+    public function test_the_search_page_has_one_search_field_under_its_heading_holding_the_text(): void
+    {
+        $client = $this->pulseWithOrdersAndBilling();
+
+        self::assertSame('invoice', $client->request('GET', '/search?q=invoice')->filter('main form[role="search"] input[name="q"]')->attr('value'));
+        self::assertCount(1, $client->request('GET', '/search')->filter('input[name="q"]'));
+    }
+
     public function test_search_with_one_match_opens_its_page(): void
     {
         $client = $this->pulseWithOrdersAndBilling();
@@ -219,7 +252,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         $page = $client->request('GET', '/search');
 
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('routing key', $page->filter('[data-empty]')->text());
+        self::assertStringContainsString('Routing key', $page->filter('[data-empty]')->text());
         self::assertCount(0, $page->filter('[data-search-result]'));
     }
 

@@ -674,3 +674,9 @@ main:has(>.trace-toolbar,>[data-dead-letter-core])>.view-bar{margin-bottom:.65re
 .dl-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1rem}
 .dl-actions h2{grid-column:1/-1;margin:0}
 .dl-action-group .actions{margin:.75rem 0 0}
+.search-form{display:flex;gap:.5rem;max-width:44rem;margin:0 0 1rem}.search-form input{flex:1;min-width:0;padding:.5rem .75rem}
+.search-help{max-width:44rem}.search-help dl{margin:.5rem 0 1rem}.search-help p{margin:.35rem 0 0}
+.search-results mark{background:var(--brand-soft);color:inherit;font-weight:700;border-radius:3px}
+.search-results th[scope=row]{overflow-wrap:anywhere}.matched-by{display:block;margin-top:.2rem;font-size:.85rem;font-weight:400}
+@media (min-width:56.01rem){.search-results.card.flush{overflow:visible}.search-results thead th{position:sticky;top:3.55rem;background:var(--surface);z-index:1}.search-results thead th:first-child{border-top-left-radius:var(--r)}.search-results thead th:last-child{border-top-right-radius:var(--r)}}
+.search-results td{white-space:nowrap}.search-results th[scope=row]{min-width:12rem}

@@ -16,10 +16,10 @@
     <a class="brand" href="{{ path('home') }}">{% include '_logo.html.twig' with {class: 'brand-logo', id: 'brand', decorative: true} %}<span class="brand-title">Ecotone Pulse</span></a>
     {% if pulse.runsOnTestingLicence %}<span class="demo-version" data-demo-version title="Pulse runs on Ecotone's testing licence. Your own services need your Ecotone Enterprise licence key.">Demo Version</span>{% endif %}
     {% set current = app.request.attributes.get('_route') %}
-    <form method="get" action="{{ path('search') }}" role="search" aria-label="Search Pulse" class="topbar-search" data-global-search>
-        <input type="search" name="q" id="global-search" aria-label="Search every command, event, query, handler and channel" placeholder="Search messages, handlers, channels…"{% if current == 'search' %} value="{{ app.request.query.get('q') }}"{% endif %}>
+    {% if current != 'search' %}<form method="get" action="{{ path('search') }}" role="search" aria-label="Search Pulse" class="topbar-search" data-global-search>
+        <input type="search" name="q" id="global-search" aria-label="Search every command, event, query, handler and channel" placeholder="Search messages, handlers, channels…">
         <button type="submit">Search</button>
-    </form>
+    </form>{% endif %}
     <div class="topbar-tools">
         <a class="btn connect-link" href="{{ path('connect') }}" data-nav-connect{% if current == 'connect' %} aria-current="page"{% endif %}>+ Connect a service</a>
         <details class="display-menu" data-view-menu>

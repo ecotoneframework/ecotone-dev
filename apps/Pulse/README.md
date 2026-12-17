@@ -318,8 +318,9 @@ own page. A message a stored flow starts with shows that flow type's runs and ti
 consumer command. Handler file paths, payload properties and numbers per message are not reported by services, so the page
 does not show them.
 
-The search box in the top bar (`/search?q=`) looks for every word, ignoring case, in the names, classes, methods, routing
-keys, endpoint ids and channel names of every node of every service; one match opens its page.
+The search box in the top bar (`/search?q=`), and the field on the search page in its place, looks for every word, ignoring case, in the names, classes, methods, routing
+keys, endpoint ids and channel names of every node of every service; one match opens its page. The matching text is marked, and a
+result whose name does not contain it says which identifier does, for example a handler found by the routing key it handles.
 
 ## Traces
 

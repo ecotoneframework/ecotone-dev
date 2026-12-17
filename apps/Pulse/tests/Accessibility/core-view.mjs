@@ -93,6 +93,8 @@ for (const [path, core] of Object.entries(pages)) {
         const last = await rows.last().getAttribute('data-flow-type');
         await page.fill('[data-flow-filter]', last);
         check('filtering includes flows inside collapsed lists', await rows.last().isVisible());
+        await page.fill('[data-flow-filter]', 'no-such-flow-anywhere');
+        check('an unmatched filter reports zero flows', await page.innerText('[data-flow-count]') === '0 flows' && !await page.isVisible('tr[data-flow-type]:visible'));
         await page.fill('[data-flow-filter]', '');
         await page.check('[data-errors-only]');
         check('error filter only shows flows with errors', await page.locator('tr[data-flow-type]:visible [data-stat="runsWithErrors"]').evaluateAll(cells => cells.every(cell => Number(cell.textContent) > 0)));
@@ -110,6 +112,19 @@ for (const [path, core] of Object.entries({[`/services/${service}/projections`]:
     await page.goto(base + path, {waitUntil: 'networkidle'});
     const first = await box(core);
     check(`${path}: what the page is for starts in the upper half of the window`, first !== null && first.top < 450);
+}
+
+if (process.env.PULSE_TRACE_ID) {
+    await page.goto(base + '/traces/trace/' + encodeURIComponent(process.env.PULSE_TRACE_ID));
+    await page.waitForSelector('[data-step-picker] select');
+    await page.selectOption('[data-step-picker] select', {index: 1});
+    check('the step picker opens the matching panel', await page.locator('.span-panel.open').getAttribute('id') === await page.inputValue('[data-step-picker] select'));
+    await page.click('[data-zoom="reset"]');
+    const range = page.locator('[data-flame-range]');
+    for (let i = 0; i < 40 && !(await range.innerText()).includes('µs'); i++) {
+        await page.click('[data-zoom="in"]');
+    }
+    check('sub-millisecond zoom rounds both endpoints', /^Showing \d+ µs – \d+ µs/.test(await range.innerText()));
 }
 
 await browser.close();

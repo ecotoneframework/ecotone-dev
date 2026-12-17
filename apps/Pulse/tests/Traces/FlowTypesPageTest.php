@@ -33,6 +33,8 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/traces');
 
         self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('[data-trace-tools] input[type="search"][data-flow-filter]'));
+        self::assertCount(1, $crawler->filter('[data-trace-tools] input[type="checkbox"][data-errors-only]'));
         $row = $crawler->filter('[data-flow-type="order.place"][data-service="orders"]');
         self::assertCount(1, $row);
         self::assertSame('2', $row->filter('[data-stat="runs"]')->text());
@@ -83,6 +85,7 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/traces');
 
+        self::assertCount(0, $crawler->filter('[data-trace-tools]'));
         $empty = $crawler->filter('[data-no-flow-types="orders"]');
         self::assertStringContainsString('traceparent or tracingId header', $empty->text());
         self::assertStringContainsString('withEveryFlowTracked(true)', $empty->text());

@@ -206,7 +206,9 @@ The graph draws handlers and what they expose, not the plumbing between them:
   An application that still sends a plain message to a routing key is drawn with a **Distributed Message** node and
   its dashed reply.
 * Choosing one service in **Services** (`service={service}`) draws that service alone. There are no service nodes
-  outside the service overview.
+  outside the service overview. Above 30 visible nodes, **Choose a starting point** lists steps with no incoming arrow
+  in their service. **Find a node** reaches any step. **Show the full graph** reveals the complete diagram.
+  A graph with no starting points opens in full.
 * An **Internal handler** is a handler of the application itself that listens on a named channel, which its node
   names (`listens on {channel}`); no Command, Event or Query Bus reaches it.
 * **Open in a new window**, over the top right corner of the graph, opens `/flow/graph` with the same address
@@ -567,12 +569,13 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary).
   `node intro.mjs http://localhost:8080` checks that the first visit opens directly on the dashboard and the shortcuts work without JavaScript.
   `node warning-boxes.mjs http://localhost:8080` checks the warning, note and info boxes: each one closes, a closed info box or
-  page note stays closed after a reload while a warning box is shown again on the next request, the top bar's **Warning boxes**
+  page note stays closed after a reload while a warning box is shown again on the next request, **Display options → Warning boxes**
   toggle brings the closed ones back (it then says how many are closed),
   hides them all from the first paint of every page and remembers the choice, and the toggle still works without web storage.
   A warning, error or critical verdict about the state of the system has no close button.
   `node core-view.mjs http://localhost:8080` checks, at 1440x900 against a Pulse with two services, that the Flow graph is in
-  view without scrolling and stays so after choosing a service, channels, queries or a node, that scroll and zoom are kept, that
+  view without scrolling, that a large service offers starting points and the full diagram, that scroll and zoom are kept, that
   the graph alone fills the window, and that the lists of the catalogue, traces, failed messages, projections, message groups
   and the version comparison start in the upper half of the window.
+  Set `PULSE_TRACE_ID` to an available trace to check the step picker and sub-millisecond zoom.
   CI runs none of these browser scripts: run them against a local Pulse before changing a page or the boxes.

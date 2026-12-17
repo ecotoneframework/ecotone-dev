@@ -71,6 +71,12 @@ final class FailedMessagesListTest extends ReleasingWebTestCase
 
         $grouped = $client->click($list->filter('a[data-view-groups]')->link());
 
+        self::assertSame('Single messages', $list->filter('[data-view-bar] strong')->first()->text());
+        self::assertSame('Failure groups & bulk actions', $grouped->filter('[data-view-bar] strong')->first()->text());
+        self::assertSame('Clear selection', $grouped->filter('[data-selection-bar] [data-clear-selection]')->text());
+        self::assertSame('Failure groups & bulk actions', $list->filter('[data-view-groups]')->text());
+        self::assertSame('Single messages', $grouped->filter('[data-view-list]')->text());
+        self::assertStringContainsString('Entire failure group', $grouped->filter('[data-group]')->first()->text());
         self::assertCount(2, $grouped->filter('[data-group]'));
         self::assertCount(1, $grouped->filter('[data-filter-form] [data-more-filters]'));
         self::assertCount(1, $grouped->filter('[data-filter-actions]'));

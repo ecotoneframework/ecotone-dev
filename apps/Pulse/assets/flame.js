@@ -8,7 +8,7 @@ const niceStep = (range) => {
 
 const format = (micro, range) => {
     const text = (value) => String(+value.toFixed(2));
-    if (range < 1000) return micro + " µs";
+    if (range < 1000) return Math.round(micro) + ' µs';
     return range >= 2000000 ? text(micro / 1000000) + ' s' : text(micro / 1000) + ' ms';
 };
 

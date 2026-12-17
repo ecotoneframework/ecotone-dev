@@ -10,7 +10,7 @@
 
 {% block body %}
     <h1>Service Map</h1>
-    <p class="lead">Missing a message? Check the command destination or event subscription.</p>
+    <p class="lead">Find missing mappings by comparing each service’s Service Map with the commands and events its handlers send.</p>
 
     {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, incomplete: report.incompleteBecause} only %}
         {% block meta %}
@@ -78,7 +78,7 @@
     {% else %}
         {% if report.hasConnections %}
             {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'service-map', label: 'Service map'} only %}
-            <p class="muted" data-service-map-legend><span>⟶ Command channel</span> <span>⇢ Event subscription</span>
+            <p class="muted" data-service-map-legend><span>⟶ Command mapping · channel name</span> <span>⇢ Event mapping · matching routing keys</span>
                 <a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Follow individual messages →</a></p>
         {% endif %}
 

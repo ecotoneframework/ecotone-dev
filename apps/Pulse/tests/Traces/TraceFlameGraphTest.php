@@ -29,6 +29,8 @@ final class TraceFlameGraphTest extends ReleasingWebTestCase
 
         $crawler = $this->traceView($client, self::INVOICED);
 
+        self::assertStringContainsString('order.invoice', $crawler->filter('h1')->text());
+        self::assertSame($crawler->filter('[data-span-panel]')->extract(['id']), $crawler->filter('[data-step-picker] option:not([value=""])')->extract(['value']));
         $total = (int) $crawler->filter('[data-flame]')->attr('data-timeline-total');
         self::assertGreaterThan(0, $total);
         $bars = $crawler->filter('[data-flame-span]');

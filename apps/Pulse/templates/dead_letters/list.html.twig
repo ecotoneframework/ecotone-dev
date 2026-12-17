@@ -17,7 +17,7 @@
         <h1>Failed messages</h1>
     {% endif %}
 
-    <p class="lead">{% if grouped %}Select individual messages below. Group actions also affect unlisted messages.{% else %}Open a message to inspect the failure. Replay retries delivery. Delete permanently removes the message without retrying.{% endif %}</p>
+    <p class="lead">{% if grouped %}Select individual messages below. Failure group actions also affect unlisted messages.{% else %}Open a message to inspect the failure. Replay retries delivery. Delete permanently removes the message without retrying.{% endif %}</p>
     {% set urgent = status_view(list.verdictStatus, list.verdictReason).status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}
     {% embed '_verdict.html.twig' with {status: list.verdictStatus, reason: list.verdictReason, parts: list.verdictParts} only %}
@@ -40,7 +40,7 @@
     <form method="get" action="{{ path('dead_letters') }}" class="view-bar" role="search" aria-label="Which failed messages are listed" data-view-bar data-filter-form>
         <div class="view-bar-row">
         <a class="btn" href="{{ path('dead_letters', filter.service ? {service: filter.service} : {}) }}" data-view-switch data-view-list>Single messages</a>
-        <strong>Groups &amp; bulk actions</strong>
+        <strong>Failure groups &amp; bulk actions</strong>
         {% if filter.service %}
             <input type="hidden" name="service" value="{{ filter.service }}">
             <span class="chip scope-chip" data-scope-chip>service: {{ filter.service|replace({'@': ' · tenant '}) }} <a href="{{ path('dead_letters', filter.toQuery|filter((value, name) => name != 'service')) }}" aria-label="Show the failed messages of every service" title="Show the failed messages of every service">✕</a></span>
@@ -81,7 +81,7 @@
     </form>
 
     {% else %}
-        <div class="view-bar" role="group" aria-label="How the failed messages are listed" data-view-bar><div class="view-bar-row"><strong>Single messages</strong> <a class="btn" href="{{ path('dead_letters', (filter.service ? {service: filter.service} : {})|merge({view: 'groups'})) }}" data-view-switch data-view-groups>Groups &amp; bulk actions</a></div></div>
+        <div class="view-bar" role="group" aria-label="How the failed messages are listed" data-view-bar><div class="view-bar-row"><strong>Single messages</strong> <a class="btn" href="{{ path('dead_letters', (filter.service ? {service: filter.service} : {})|merge({view: 'groups'})) }}" data-view-switch data-view-groups>Failure groups &amp; bulk actions</a></div></div>
     {% endif %}
 
     {% for group in sharedStores %}
@@ -215,7 +215,7 @@
                             {% else %}
                                 <span class="muted" data-group-unlisted>None of its messages is among the {{ filter.narrowsEntries ? 'failed messages matching the search or time range' : 'latest 100 listed' }}.</span>
                             {% endif %}
-                            <strong>Entire group</strong> <span data-group-replay><button type="submit" form="selection" name="failure" value="{{ failureValue }}" data-await>Replay {{ page.plural(group.count, 'message', 'messages') }}</button></span>
+                            <strong>Entire failure group</strong> <span data-group-replay><button type="submit" form="selection" name="failure" value="{{ failureValue }}" data-await>Replay {{ page.plural(group.count, 'message', 'messages') }}</button></span>
                             <button type="submit" form="selection" name="deleteFailure" value="{{ failureValue }}" class="danger" data-group-delete>Delete {{ page.plural(group.count, 'failed message', 'failed messages') }}</button>
                         </p>
                         {% set heldRows = rows|filter(row => row.heldPartition is defined)|length %}

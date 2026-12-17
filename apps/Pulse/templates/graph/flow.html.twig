@@ -124,15 +124,14 @@
                 {% endif %}
             {% endblock %}
         {% endembed %}
-        {% set browse = not focus and not trace and not overview and diagram.nodes|length > 30 and app.request.query.get('view') != 'detail' %}
-        {% if browse %}
+        {% if startingPoints %}
             <section class="card" data-start-points>
                 <h2>Choose a starting point</h2>
-                <p class="muted">Select a message or handler to see the steps immediately before and after it.</p>
-                {% for group in diagram.groups %}
+                <p class="muted">These steps have no incoming arrow within their service. Use Find a node to start elsewhere.</p>
+                {% for group in diagram.groups|filter(g => startingPoints[g.id] is defined) %}
                     <h3>{{ group.title }}</h3>
                     <div class="starts">
-                        {% for node in diagram.nodesIn(group.id)|filter(n => n.href)|sort((a,b) => a.label <=> b.label) %}
+                        {% for node in startingPoints[group.id]|sort((a,b) => a.label <=> b.label) %}
                             <a href="{{ node.href }}"><small>{{ node.kindLabel }}</small>{{ node.label }}</a>
                         {% endfor %}
                     </div>
@@ -142,7 +141,7 @@
                 <summary>Show the full graph · {{ diagram.nodes|length }} nodes</summary>
         {% endif %}
         {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph', aloneUrl: aloneUrl, fill: 'rest'} only %}
-        {% if browse %}</details>{% endif %}
+        {% if startingPoints %}</details>{% endif %}
         {% if traceSteps and traceSteps.steps is not empty %}
             <details class="card flush trace-drawer" data-trace-drawer data-disclosure="flow.trace-drawer" open>
                 <summary><b>Trace step by step</b> <span class="summary-state">{{ traceSteps.steps|length }} steps · {{ traceSteps.duration }} from first to last{% if traceSteps.longestWait %} · longest wait before a step {{ traceSteps.longestWait }}{% endif %}</span></summary>

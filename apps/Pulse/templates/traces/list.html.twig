@@ -9,7 +9,7 @@
 {% block body %}
     {% include '_breadcrumbs.html.twig' with {service: scope.service, tenant: scope.tenant, trail: [{label: 'Traces', href: path('traces', {service: scope.key})}, {label: flowType}]} %}
     <h1>Traces of {{ flowType }}</h1>
-    <p class="lead">Each row is one run. Runs with the same ID belong to a single trace. Select the ID to see the full timeline.</p>
+    <p class="lead">Each row shows one run of this flow. Select a trace ID to see all runs that share it on one timeline.</p>
     <p class="muted">{% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %} <strong>{{ flowType }}</strong> · service <strong data-detail="service">{{ scope.service }}</strong>{% if scope.tenant %} · tenant <strong data-detail="tenant">{{ scope.tenant }}</strong>{% endif %}</p>
 
     {% if not tracing %}

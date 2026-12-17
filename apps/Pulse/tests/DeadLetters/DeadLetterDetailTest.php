@@ -293,6 +293,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $newest = $client->click($list->filter('[data-group-open]')->link());
+        self::assertSame('Entire failure group', $newest->filter('[data-resolve] h4')->text());
         self::assertSame('1 of 2 with this failure', trim($newest->filter('[data-sibling-position]')->text()));
         self::assertCount(0, $newest->filter('a[data-sibling="previous"]'));
 

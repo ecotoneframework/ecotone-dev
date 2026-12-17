@@ -161,6 +161,22 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         self::assertSame('/services/orders/message-groups', $crawler->filter('[data-group-find-none] a')->attr('href'));
     }
 
+    public function test_a_lookup_counts_only_the_groups_it_matches_and_never_claims_that_nothing_waits(): void
+    {
+        $client = $this->pulseWithMessageGroups();
+        $this->orders->sendCommandWithRouting('split', [10, 20]);
+        $this->orders->sendCommandWithRouting('split', [30, 40]);
+        [$open, $closed] = array_column($this->orders->getGateway(GatheredGroups::class)->listOpenGroups('dashboard.summary'), 'groupId');
+        $this->orders->getGateway(GatheredGroups::class)->discard($closed);
+        $this->observe($client);
+
+        $closedOnly = $client->request('GET', '/services/orders/message-groups?find=' . $closed);
+        $openOnly = $client->request('GET', '/services/orders/message-groups?find=' . $open);
+
+        self::assertSame('1 matching group: 0 open · 1 closed', $closedOnly->filter('[data-verdict-sentence]')->text());
+        self::assertSame('1 matching group: 1 open · 0 closed', $openOnly->filter('[data-verdict-sentence]')->text());
+    }
+
     public function test_page_shows_open_group_progress_and_operations(): void
     {
         $client = $this->pulseWithMessageGroups();
@@ -246,7 +262,8 @@ final class MessageGroupsPageTest extends ReleasingWebTestCase
         self::assertSame('released', $row->filter('[data-group-state]')->text());
         self::assertSame('2', $row->filter('[data-late-parts]')->text());
         self::assertCount(0, $row->filter('button'));
-        self::assertSame('0 open · 1 closed', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('No group is open, so nothing waits · 1 closed', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertCount(0, $crawler->filter('[data-message-group-actions-note]'));
     }
 
     public function test_a_group_with_every_part_shows_no_empty_missing_late_or_deadline_facts(): void

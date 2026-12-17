@@ -34,8 +34,8 @@
                 <p data-no-message-groups>{{ scope.scope }} has no gathered group or collected batch right now. A group opens when a <code>#[Splitter]</code> with a <code>gatherChannelName</code> splits a message, when a collected handler starts a batch, or when an asynchronous projection rebuild or backfill runs; closed groups stay listed until the retention cleanup removes them.</p>
             {% else %}
                 {% set openCount = groups|filter(group => group.state == 'open')|length %}
-                {% include '_verdict.html.twig' with {status: openCount > 0 ? 'info' : 'ok', sentence: (openCount == 0 ? '0 open' : (openCount == 1 ? '1 open group waits for its parts or its release' : openCount ~ ' open groups wait for their parts or their release')) ~ ' · ' ~ (groups|length - openCount) ~ ' closed'} only %}
-                <p class="muted" data-message-group-actions-note>{% if openCount == 0 %}Open groups offer two actions; a closed group has nothing left to act on. {% endif %}<b>Request release</b> queues a trigger, and the handler runs with the parts that have arrived when its consumer takes it. <b>Discard</b> closes the group without running its handler.</p>
+                {% include '_verdict.html.twig' with {status: openCount > 0 ? 'info' : 'ok', sentence: find != '' ? (groups|length == 1 ? '1 matching group: ' : groups|length ~ ' matching groups: ') ~ openCount ~ ' open · ' ~ (groups|length - openCount) ~ ' closed' : (openCount == 0 ? 'No group is open, so nothing waits' : (openCount == 1 ? '1 open group waits for its parts or its release' : openCount ~ ' open groups wait for their parts or their release')) ~ ' · ' ~ (groups|length - openCount) ~ ' closed'} only %}
+                {% if openCount > 0 %}<p class="muted" data-message-group-actions-note><b>Request release</b> queues a trigger, and the handler runs with the parts that have arrived when its consumer takes it. <b>Discard</b> closes the group without running its handler.</p>{% endif %}
                 {% set openGroups = groups|filter(group => group.state == 'open') %}
                 {% set closedGroups = groups|filter(group => group.state != 'open')|sort((a, b) => (b.closedAt ?? 0) <=> (a.closedAt ?? 0)) %}
                 {% for part in [{rows: openGroups, closed: false}, {rows: closedGroups, closed: true}] %}{% if part.rows is not empty %}
@@ -54,7 +54,7 @@
                                     {% set shortKey = (group.groupKey ?? '')|length <= 24 %}
                                     {% if (group.groupKey ?? false) and shortKey %}<br><span class="muted">key</span> <code data-group-key>{{ group.groupKey }}</code>{% endif %}
                                     <details class="group-ids" data-disclosure="message-groups.{{ scope.scope }}.{{ group.groupId }}.ids">
-                                        <summary>group id <code>{{ group.groupId|length > 12 ? group.groupId|slice(0, 12) ~ '…' : group.groupId }}</code>{% if (group.groupKey ?? false) and not shortKey %} and key{% endif %}</summary>
+                                        <summary>group id <code>{{ group.groupId|length > 12 ? group.groupId|slice(0, 12) ~ '…' : group.groupId }}</code>{% if (group.groupKey ?? false) and not shortKey %}, full id and key{% endif %}</summary>
                                         <dl><dt>group id</dt><dd><code data-group-id>{{ group.groupId }}</code></dd>{% if (group.groupKey ?? false) and not shortKey %}<dt>key</dt><dd><code data-group-key>{{ group.groupKey }}</code></dd>{% endif %}</dl>
                                     </details>
                                 </th>

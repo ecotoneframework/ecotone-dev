@@ -60,6 +60,24 @@ final class CacheClearedUnderRunningApplicationTest extends EcotoneIntegrationTe
         $reconfigured->getCommandBus()->sendWithRouting('hardening.cache.ping');
     }
 
+    public function test_application_running_while_the_cache_is_cleared_asks_to_be_restarted(): void
+    {
+        $running = $this->bootedWithHandlers('CachePing');
+        $this->bootedWithHandlers('CachePing');
+        $this->console->call('ecotone:cache:clear')->assertSuccess();
+
+        $failure = null;
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $running->getCommandBus()->sendWithRouting('hardening.cache.ping');
+        } catch (ConfigurationException $failure) {
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertStringContainsString('Restart the process', (string) $failure?->getMessage());
+    }
+
     public function test_cache_that_lost_files_not_loaded_yet_is_rebuilt_by_the_boot_after_the_failure(): void
     {
         $this->bootedWithHandlers('CachePing');

@@ -34,6 +34,10 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
         $this->storagePath = sys_get_temp_dir() . '/ecotone_laravel_cache_cleared_under_running/' . uniqid('', true);
         mkdir($this->storagePath . '/framework/cache/data', 0777, true);
         mkdir($this->storagePath . '/framework/views', 0777, true);
+        foreach (['APP_CONFIG_CACHE' => 'config.php', 'APP_ROUTES_CACHE' => 'routes.php', 'APP_EVENTS_CACHE' => 'events.php'] as $variable => $file) {
+            putenv($variable . '=' . $this->storagePath . '/' . $file);
+            $_ENV[$variable] = $_SERVER[$variable] = $this->storagePath . '/' . $file;
+        }
     }
 
     protected function tearDown(): void
@@ -45,6 +49,9 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
     {
         yield 'cache:clear' => ['cache:clear'];
         yield 'optimize:clear' => ['optimize:clear'];
+        yield 'config:clear' => ['config:clear'];
+        yield 'config:cache' => ['config:cache'];
+        yield 'optimize' => ['optimize'];
     }
 
     #[DataProvider('clearCommands')]
@@ -116,7 +123,7 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
         $app->afterBootstrapping(
             LoadConfiguration::class,
             fn (Application $app) => $app['config']->set([
-                'ecotone' => ['enabledModulePackageNames' => $enabledModulePackageNames],
+                'ecotone.enabledModulePackageNames' => $enabledModulePackageNames,
                 'cache.default' => 'file',
                 'cache.stores.file' => ['driver' => 'file', 'path' => storage_path('framework/cache/data')],
             ]),

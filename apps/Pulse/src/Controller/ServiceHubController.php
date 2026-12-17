@@ -17,6 +17,7 @@ use App\Snapshot\ServiceScope;
 use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\ServiceStatus;
 use App\Snapshot\Snapshots;
+use App\Ui\ConsumerCommand;
 use App\Ui\ServiceOverview;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -75,6 +76,7 @@ final class ServiceHubController extends AbstractController
     {
         $context = $this->contextOf($service, $request);
         $consumers = $context['focus'] === null ? [] : Consumer::allOf($context['focus']);
+        $explainedByItsTransport = static fn (ChannelDepth $depth): bool => $depth->ready === null && $depth->isListedByItsTransport() && ! in_array($depth->name, $context['perTenantChannels'], true);
 
         return $this->render('services/channels.html.twig', [
             ...$context,
@@ -83,7 +85,9 @@ final class ServiceHubController extends AbstractController
             'queueWarning' => $this->settings->queueThresholds->describeWarning(),
             'queueCritical' => $this->settings->queueThresholds->describeCritical(),
             'notDrainingAfter' => $this->settings->channelStalledAfterSeconds,
-            'unmeasured' => $this->overview->unmeasured($context['channels'], $context['perTenantChannels']),
+            'unmeasured' => $this->overview->unmeasured(array_values(array_filter($context['channels'], static fn (ChannelDepth $depth): bool => ! $explainedByItsTransport($depth))), $context['perTenantChannels']),
+            'sizeExplainedByTransport' => array_filter($context['channels'], $explainedByItsTransport) !== [],
+            'commands' => ConsumerCommand::inServiceOf($context['service']),
             'channelsSummary' => $this->overview->channelsSummary($context['channels']),
             'channelsStatus' => ChannelDepth::statusOf($context['channels'])->value,
             'pollingConsumers' => array_values(array_filter($consumers, static fn (Consumer $consumer): bool => $consumer->kind === 'polling')),

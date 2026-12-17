@@ -484,6 +484,11 @@ The channels tab of a service counts as **not stuck** only the channels whose si
 and draining. A channel whose transport does not report its size, or whose size could not be read, is counted as **size unknown**,
 on the service overview, in the list of services and on Home too. The counts sit side by side, as in "1 not stuck · 1 size unknown". A number a transport does not report reads "not reported", never 0.
 
+Under each channel the tab shows the command that runs its consumer, written for the framework the service reports
+(`bin/console`, `php artisan`, `./tempest`, or `$ecotone->run()` for Ecotone Lite) with a copy button, and the
+message → handler routes the channel handles; a channel with none says so. The consumers are listed in two groups,
+polling and inbound, each under its own heading; a consumer whose command is already beside its channel points there.
+
 ### Doctor
 
 `bin/console ecotone:pulse:doctor` checks, and says what to do about every failure in one line: the settings, for each connection the host and port (with the milliseconds it took), the broker login, and for each service that its queue or topic exists (on Redis and the database it cannot be detected, so it says that and shows the configured name), the internal database, the licence and which reply channel Pulse reads. It exits `0` when everything passed and `1` otherwise; `--format=json` prints the same checks as `{"ok": bool, "checks": [{"name", "status": "ok|info|fail", "message", "fix"}]}`.

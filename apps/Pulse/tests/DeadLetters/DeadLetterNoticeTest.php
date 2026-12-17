@@ -166,6 +166,6 @@ final class DeadLetterNoticeTest extends ReleasingWebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Failed to', $crawler->filter('[data-notice-error]')->text());
-        self::assertStringNotContainsString('waiting', $crawler->filter('[data-service-section="orders"]')->text());
+        self::assertStringNotContainsString('asking again', $crawler->filter('[data-service-section="orders"]')->text());
     }
 }

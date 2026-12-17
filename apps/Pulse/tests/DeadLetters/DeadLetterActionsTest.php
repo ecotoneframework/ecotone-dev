@@ -435,7 +435,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         self::assertSame(['Home', 'Services', 'orders', 'Failed messages', 'Confirm delete'], $confirmation->filter('[data-crumbs] li')->each(static fn (Crawler $crumb) => $crumb->text()));
     }
 
-    public function test_a_sent_action_shows_a_notice_and_the_service_as_waiting_until_its_snapshot_arrives(): void
+    public function test_a_sent_action_shows_a_notice_and_that_the_service_is_asked_again_until_its_snapshot_arrives(): void
     {
         $client = $this->pulseWithFailures();
         $list = $this->freshView($client, '/dead-letters?view=groups');
@@ -445,7 +445,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         $waiting = $client->followRedirect();
 
         self::assertStringContainsString('Action sent', $waiting->filter('[data-notice]')->text());
-        self::assertStringContainsString('waiting', $waiting->filter('[data-service-section="orders"]')->text());
+        self::assertStringContainsString('connected · asking again now', $waiting->filter('[data-service-section="orders"]')->text());
         $this->deliver($client);
         self::assertStringContainsString('connected', $client->request('GET', '/dead-letters?view=groups')->filter('[data-service-section="orders"]')->text());
     }
@@ -463,7 +463,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
 
         self::assertStringContainsString('billing', $refused->filter('[data-notice-error]')->text());
         self::assertStringContainsString('dead letter', $refused->filter('[data-notice-error]')->text());
-        self::assertStringNotContainsString('waiting', $refused->filter('[data-service-section="billing"]')->text());
+        self::assertStringNotContainsString('asking again', $refused->filter('[data-service-section="billing"]')->text());
     }
 
     public function test_a_filter_action_without_any_condition_is_refused_instead_of_matching_everything(): void

@@ -59,6 +59,18 @@ final class FailedMessagesListTest extends ReleasingWebTestCase
         self::assertSame('/dead-letters/orders/' . $row->attr('data-message-id'), $row->filter('a[data-open-one]')->attr('href'));
     }
 
+    public function test_a_service_that_answered_seconds_ago_is_connected_while_pulse_asks_it_again(): void
+    {
+        $client = $this->pulseWithFailures();
+        $this->freshView($client, '/dead-letters');
+        $this->advanceTimeBy(5);
+        $client->request('POST', '/refresh');
+
+        foreach (['/dead-letters', '/dead-letters?view=groups'] as $uri) {
+            self::assertStringEndsWith('· connected · asking again now', trim($client->request('GET', $uri)->filter('[data-service-section="orders"] .service-head')->children('span')->text()));
+        }
+    }
+
     public function test_replay_on_one_row_replays_only_that_message(): void
     {
         $client = $this->pulseWithFailures();

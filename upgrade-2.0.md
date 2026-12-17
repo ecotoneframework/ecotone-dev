@@ -2954,7 +2954,7 @@ pinned clock and polled for about ten seconds of real time before another limit 
 that is the system clock and nothing changes. On a pinned test clock, an empty poll advances the clock by the time it
 would have waited (the receive timeout, at most the execution time limit left), so the run stops at its execution
 time limit at once and the `#[OnConsumerStop]` handler observes the clock moved by that limit, e.g.
-`00:00:00.200` after an idle run with the testing setup.
+`00:00:00.100` after an idle run with the testing setup.
 
 **How to adapt:** a test that asserted an exact timestamp read after a run of an idle DBAL channel on a pinned clock
 now sees it advanced by the execution time limit; read the clock before the run, or assert the value the run produces.
@@ -2981,6 +2981,25 @@ that has been empty for a while is picked up at most 2.7 s later than before; a 
 milliseconds is one with a blocking receive (AMQP, DBAL, Redis, SQS). A test that runs a consumer on the pinned clock
 without `finishWhenNoMessages` and asserts the time of a message that arrives while the consumer is idle sees the
 later time.
+
+### A consumer receives its next message without a one-millisecond pause
+
+**Before:** a consumer that polls continuously (an asynchronous channel, `#[KafkaConsumer]`, `#[RabbitConsumer]`)
+planned each receive one millisecond after the previous one, also while messages were waiting, so one consumer handled
+at most 1,000 messages a second however fast the broker and the handler were. The pauses counted as executions, so
+`executionAmountLimit: 3` handled two messages, and an idle consumer of a channel with a blocking receive started one
+more receive after it had reached its execution time limit.
+
+**Now:** the next receive starts as soon as a message is handled; a consumer waits only after a receive that found no
+message. `executionAmountLimit` counts receives, and a run stops once its execution time limit is reached, not at the
+first check past it.
+
+Unchanged: a consumer with a cron expression or a fixed rate expression, and `#[Scheduled]` methods, keep their rate.
+
+**How to adapt:** nothing for most applications. A consumer that relied on the pause to limit its throughput sets a
+`cronExpression` or a `fixedRateExpression` on its `#[Poller]`. An `executionAmountLimit` raised to make up for the
+pauses can be lowered to the number of receives wanted. A test that asserts the pinned clock after `run()` no longer
+sees it move one millisecond per message.
 
 ### A Kafka consumer with assigned partitions honours a short execution time limit
 

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Kafka\Integration;
 
+use DateTimeImmutable;
+use Ecotone\Api\Attribute\OnConsumerStop;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
@@ -13,6 +16,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Gateway\MessagePublisher;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer;
@@ -93,15 +97,55 @@ final class KafkaChannelAdapterTest extends TestCase
 
     public function test_kafka_consumer_handles_the_messages_waiting_in_its_topic_one_after_another_without_pausing_between_them(): void
     {
-        $ecotoneLite = $this->bootstrapFlowTesting();
-        $kafkaPublisher = $ecotoneLite->getGateway(MessagePublisher::class);
-        for ($message = 1; $message <= 30; $message++) {
-            $kafkaPublisher->sendWithMetadata("exampleData-{$message}", 'application/text');
+        $topicName = 'test_topic_waiting_' . Uuid::v7()->toRfc4122();
+        $consumer = new class () {
+            private array $payloads = [];
+            private string $stoppedAt = '';
+
+            #[KafkaConsumer('waitingConsumer', 'waiting')]
+            public function collect(string $payload): void
+            {
+                $this->payloads[] = $payload;
+            }
+
+            #[OnConsumerStop]
+            public function stopped(string $endpointId, #[Reference] EcotoneClockInterface $clock): void
+            {
+                $this->stoppedAt = $clock->now()->format('H:i:s.v');
+            }
+
+            #[QueryHandler('consumer.stoppedAt')]
+            public function stoppedAt(): string
+            {
+                return $this->stoppedAt;
+            }
+
+            #[QueryHandler('consumer.payloads')]
+            public function payloads(): array
+            {
+                return $this->payloads;
+            }
+        };
+        $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [],
+            containerOrAvailableServices: [KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection(), $consumer],
+            extensionObjects: [
+                KafkaPublisherConfiguration::createWithDefaults($topicName),
+                TopicConfiguration::createWithReferenceName('waiting', $topicName),
+            ],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            initialTime: new DateTimeImmutable('2026-01-01 00:00:00'),
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $payloads = array_map(static fn (int $number): string => "message-{$number}", range(1, 30));
+        foreach ($payloads as $payload) {
+            $ecotoneLite->getGateway(MessagePublisher::class)->send($payload);
         }
 
-        $ecotoneLite->run('exampleConsumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 30, executionTimeLimitInMilliseconds: 15000));
+        $ecotoneLite->run('waitingConsumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 30, executionTimeLimitInMilliseconds: 15000));
 
-        $this->assertCount(30, $ecotoneLite->sendQueryWithRouting('getMessages'));
+        $this->assertEqualsCanonicalizing($payloads, $ecotoneLite->sendQueryWithRouting('consumer.payloads'));
+        $this->assertSame('00:00:00.000', $ecotoneLite->sendQueryWithRouting('consumer.stoppedAt'));
     }
 
     #[DataProvider('providePartitionKeySet')]

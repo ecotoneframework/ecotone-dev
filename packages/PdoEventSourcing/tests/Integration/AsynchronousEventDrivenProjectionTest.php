@@ -68,7 +68,7 @@ final class AsynchronousEventDrivenProjectionTest extends EventSourcingMessaging
 
         $ecotone->run(InProgressTicketList::PROJECTION_CHANNEL);
 
-        self::assertSame(['asynchronous_projections stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.stops'));
+        self::assertSame(['asynchronous_projections stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.stops'));
 
         self::assertEquals([['ticket_id' => '123', 'ticket_type' => 'alert']], $ecotone->sendQueryWithRouting('getInProgressTickets'));
     }
@@ -95,7 +95,7 @@ final class AsynchronousEventDrivenProjectionTest extends EventSourcingMessaging
 
         $ecotone->run(InProgressTicketList::PROJECTION_CHANNEL);
 
-        self::assertSame(['asynchronous_projections stopped at 00:00:00.101'], $ecotone->sendQueryWithRouting('consumer.stops'));
+        self::assertSame(['asynchronous_projections stopped at 00:00:00.100'], $ecotone->sendQueryWithRouting('consumer.stops'));
 
         self::assertEquals([['ticket_id' => '123', 'ticket_type' => 'alert']], $ecotone->sendQueryWithRouting('getInProgressTickets'));
     }

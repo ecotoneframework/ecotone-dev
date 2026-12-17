@@ -59,6 +59,7 @@ foreach (SKILL_ROOTS as $audience => $paths) {
 checkReviewList($root, $violations);
 checkMarketplace($root, $violations);
 checkPublicSkillImports($root, $violations);
+checkNamespaceMapCopies($root, $violations);
 
 if ($violations !== []) {
     fwrite(STDERR, implode("\n\n", $violations) . "\n\n" . count($violations) . " agent skill violation(s).\n");
@@ -324,7 +325,12 @@ function checkEvalCases(string $root, string $evalsDirectory, array $graderRefer
         if (! is_file($caseDirectory . '/prompt.md')) {
             $violations[] = "{$relative} has no prompt.md.\nAn eval case is a prompt plus graders; claude plugin eval skips a directory without one.";
         }
-        if (! is_file($caseDirectory . '/graders/skill-loaded.md')) {
+        if (isManuallyInvoked(dirname($evalsDirectory) . '/skills/' . $skillName . '/SKILL.md')) {
+            $command = '/ecotone-skills:' . $skillName;
+            if (! str_starts_with(promptBody($caseDirectory . '/prompt.md'), $command)) {
+                $violations[] = "{$relative}/prompt.md does not start with {$command}.\nThe skill sets 'disable-model-invocation: true', so an agent never loads it by itself and the case would grade the model's own knowledge. Start the prompt with the command the user types.";
+            }
+        } elseif (! is_file($caseDirectory . '/graders/skill-loaded.md')) {
             $violations[] = "{$relative} has no graders/skill-loaded.md.\nIt proves the skill is found from its description; without it a case can pass on the model's own knowledge. Add a tool_used grader for the Skill tool matching '{$skillName}'.";
         }
         if (! is_dir(dirname($evalsDirectory) . '/skills/' . $skillName)) {
@@ -341,6 +347,16 @@ function checkEvalCases(string $root, string $evalsDirectory, array $graderRefer
             }
         }
     }
+}
+
+function isManuallyInvoked(string $skillFile): bool
+{
+    return is_file($skillFile) && preg_match('/\A---\n.*?^disable-model-invocation:\s*true\s*$.*?^---$/ms', file_get_contents($skillFile)) === 1;
+}
+
+function promptBody(string $promptFile): string
+{
+    return is_file($promptFile) ? ltrim(preg_replace('/\A---\n.*?\n---\n/s', '', file_get_contents($promptFile))) : '';
 }
 
 function checkReviewList(string $root, array &$violations): void
@@ -490,6 +506,17 @@ function classResolves(string $class, array $namespaces): bool
     }
 
     return false;
+}
+
+function checkNamespaceMapCopies(string $root, array &$violations): void
+{
+    $original = $root . '/upgrade/namespace-map-2.0.csv';
+    foreach (glob($root . '/api/skills/*/references/namespace-map-2.0.csv') ?: [] as $copy) {
+        if (! is_file($original) || file_get_contents($copy) !== file_get_contents($original)) {
+            $relative = relativePath($root, $copy);
+            $violations[] = "{$relative} differs from upgrade/namespace-map-2.0.csv.\nThe skill is installed into applications without this repository, so it ships its own copy, and a row missing there leaves a 1.x import in a user's code. Run: cp upgrade/namespace-map-2.0.csv {$relative}";
+        }
+    }
 }
 
 function relativePath(string $root, string $path): string

@@ -324,6 +324,11 @@ class JMSConverterTest extends TestCase
         ], JMSConverterConfiguration::createWithDefaults()->withDefaultEnumSupport(false));
     }
 
+    public function test_serializing_class_with_custom_enum_converter_under_the_default_configuration(): void
+    {
+        $this->assertSerializationAndDeserializationWithJSON(new Account(AccountStatus::ACTIVE), '{"status":{"value":"active"}}', [new AccountStatusConverter()]);
+    }
+
     public function test_serializing_with_default_time_handler(): void
     {
         $toSerialize = new ObjectWithDate(new DateTimeImmutable('2021-01-01 12:00:00'));

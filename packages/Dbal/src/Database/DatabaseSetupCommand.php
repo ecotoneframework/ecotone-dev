@@ -63,17 +63,17 @@ class DatabaseSetupCommand
             foreach ($matches as $match) {
                 $statements = array_merge(
                     $statements,
-                    $this->databaseSetupManagerRegistry->getManagerFor($match['connection'])->getCreateSqlStatementsForFeatures([$match['feature']])
+                    $this->sqlStatementsFor(featureName: $match['feature'], connectionReferenceName: $match['connection'], missing: $missing)
                 );
             }
-            return ConsoleCommandResultSet::create(['SQL Statement'], [[implode("\n", $statements)]]);
+            return ConsoleCommandResultSet::create(['SQL Statement'], [[$this->runnable($statements)]]);
         }
 
         if ($initialize) {
             $rows = [];
             foreach ($matches as $match) {
                 $this->databaseSetupManagerRegistry->getManagerFor($match['connection'])->initialize($match['feature']);
-                $rows[] = [$match['feature'], $match['connection'], 'Created'];
+                $rows[] = [$match['feature'], $match['connection'], $this->statusAfterInitialization($match['feature'], $match['connection'])];
             }
             return ConsoleCommandResultSet::create(['Feature', 'Connection', 'Status'], $rows);
         }
@@ -108,10 +108,10 @@ class DatabaseSetupCommand
             foreach ($entries as $entry) {
                 $statements = array_merge(
                     $statements,
-                    $this->databaseSetupManagerRegistry->getManagerFor($entry['connection'])->getCreateSqlStatementsForFeatures([$entry['feature']])
+                    $this->sqlStatementsFor(featureName: $entry['feature'], connectionReferenceName: $entry['connection'], missing: $missing)
                 );
             }
-            return ConsoleCommandResultSet::create(['SQL Statement'], [[implode("\n", $statements)]]);
+            return ConsoleCommandResultSet::create(['SQL Statement'], [[$this->runnable($statements)]]);
         }
 
         if ($missing) {
@@ -127,7 +127,7 @@ class DatabaseSetupCommand
             }
             return ConsoleCommandResultSet::create(
                 ['Feature', 'Connection', 'Status'],
-                array_map(fn (array $entry) => [$entry['feature'], $entry['connection'], 'Created'], $entries)
+                array_map(fn (array $entry) => [$entry['feature'], $entry['connection'], $this->statusAfterInitialization($entry['feature'], $entry['connection'])], $entries)
             );
         }
 
@@ -138,6 +138,31 @@ class DatabaseSetupCommand
                 $entries
             )
         );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function sqlStatementsFor(string $featureName, string $connectionReferenceName, bool $missing): array
+    {
+        $manager = $this->databaseSetupManagerRegistry->getManagerFor($connectionReferenceName);
+
+        return $missing ? $manager->getMissingSqlStatementsForFeatures([$featureName]) : $manager->getCreateSqlStatementsForFeatures([$featureName]);
+    }
+
+    /**
+     * @param string[] $statements
+     */
+    private function runnable(array $statements): string
+    {
+        return implode("\n", array_map(static fn (string $statement): string => rtrim($statement, "; \n") . ';', $statements));
+    }
+
+    private function statusAfterInitialization(string $featureName, string $connectionReferenceName): string
+    {
+        return in_array($featureName, $this->databaseSetupManagerRegistry->getManagerFor($connectionReferenceName)->getFeatureNamesMissingColumns(), true)
+            ? 'Columns missing. Get the statements with --missing --sql'
+            : 'Created';
     }
 
     /**

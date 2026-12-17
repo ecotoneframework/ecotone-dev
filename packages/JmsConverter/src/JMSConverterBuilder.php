@@ -11,7 +11,10 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Ecotone\Messaging\Conversion\Converter;
 use JMS\Serializer\Builder\DefaultDriverFactory;
+use JMS\Serializer\EventDispatcher\EventDispatcher;
+use JMS\Serializer\GraphNavigatorInterface;
 use JMS\Serializer\Handler\DateHandler;
+use JMS\Serializer\Handler\EnumHandler;
 use JMS\Serializer\Handler\HandlerRegistry;
 use JMS\Serializer\Naming\CamelCaseNamingStrategy;
 use JMS\Serializer\Naming\IdenticalPropertyNamingStrategy;
@@ -48,21 +51,30 @@ class JMSConverterBuilder implements CompilableBuilder
             ->setDocBlockTypeResolver(true)
             ->enableEnumSupport($jmsConverterConfiguration->enableEnumSupport)
             ->addDefaultHandlers()
-            ->configureHandlers(function (HandlerRegistry $registry) use ($convertersHandlers) {
+            ->configureHandlers(function (HandlerRegistry $registry) use ($convertersHandlers, $jmsConverterConfiguration) {
                 $registry->registerSubscribingHandler(new DateHandler(self::DATE_TIME_FORMAT_WITH_MICROSECONDS, 'UTC', true, [self::DATE_TIME_FORMAT_WITH_MICROSECONDS, DateTimeInterface::ATOM]));
                 foreach ($convertersHandlers as $converterHandler) {
-                    $registry->registerHandler(
-                        $converterHandler->getDirection(),
-                        $converterHandler->getRelatedClass(),
-                        'json',
-                        $converterHandler->getSerializerClosure()
-                    );
-                    $registry->registerHandler(
-                        $converterHandler->getDirection(),
-                        $converterHandler->getRelatedClass(),
-                        'xml',
-                        $converterHandler->getSerializerClosure()
-                    );
+                    foreach (['json', 'xml'] as $format) {
+                        $registry->registerHandler(
+                            direction: $converterHandler->getDirection(),
+                            typeName: $converterHandler->getRelatedClass(),
+                            format: $format,
+                            handler: $converterHandler->getSerializerClosure(),
+                        );
+                    }
+                }
+                if ($jmsConverterConfiguration->enableEnumSupport) {
+                    $enumHandler = ConverterAwareEnumHandler::create($convertersHandlers, new EnumHandler());
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_SERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'json', handler: $enumHandler->serializeToJson(...));
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_SERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'xml', handler: $enumHandler->serializeToXml(...));
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_DESERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'json', handler: $enumHandler->deserializeFromJson(...));
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_DESERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'xml', handler: $enumHandler->deserializeFromXml(...));
+                }
+            })
+            ->addDefaultListeners()
+            ->configureListeners(function (EventDispatcher $dispatcher) use ($jmsConverterConfiguration) {
+                if ($jmsConverterConfiguration->enableEnumSupport) {
+                    $dispatcher->addListener('serializer.pre_deserialize', ConverterAwareEnumHandler::readEnumClassAsEnum(...));
                 }
             });
 

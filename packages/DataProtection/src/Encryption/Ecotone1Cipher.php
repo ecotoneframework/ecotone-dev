@@ -74,7 +74,7 @@ final class Ecotone1Cipher
     {
         return new WrongKeyOrModifiedCiphertextException(
             message: sprintf(
-                'A value encrypted by Ecotone 1 could not be decrypted with key `%s`: %s. Ecotone 1 values are read with the key named by #[WithEncryptionKey] on the message class or by the ChannelProtectionConfiguration of the channel, and otherwise with the key given to DataProtectionConfiguration::withKeyOfEcotone1Values() (when it is not called: the first key of DataProtectionConfiguration::create(), or the default key of the EncryptionKeys service). Configure the key Ecotone 1 encrypted with under that name.',
+                'A value encrypted by Ecotone 1 could not be decrypted with key `%s`: %s. Ecotone 1 values are read with the key named by #[WithEncryptionKey] on the message class or by the ChannelProtectionConfiguration of the channel, and otherwise with the key given to DataProtectionConfiguration::withBackwardCompatibilityKeyFor1x() (when it is not called: the first key of DataProtectionConfiguration::create(), or the default key of the EncryptionKeys service). Configure the key Ecotone 1 encrypted with under that name.',
                 $keyName,
                 $reason,
             ),

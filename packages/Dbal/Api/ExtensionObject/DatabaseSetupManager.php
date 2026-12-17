@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DbalTableManager;
+use Ecotone\Dbal\Database\TableGainingColumns;
 use Ecotone\Dbal\Database\TimeBoxedSchemaRead;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Enqueue\ConnectionFactory;
@@ -114,6 +115,46 @@ final class DatabaseSetupManager implements DefinedObject
      * @param string[] $featureNames
      * @return string[]
      */
+    public function getMissingSqlStatementsForFeatures(array $featureNames): array
+    {
+        $managers = array_map(fn (string $featureName) => $this->findManager($featureName), $featureNames);
+
+        return $this->sqlStatementsOnEveryConnection(function (Connection $connection) use ($managers): array {
+            $statements = [];
+            foreach ($managers as $manager) {
+                $statements = [
+                    ...$statements,
+                    ...($manager->isInitialized($connection) ? [] : (array) $manager->getCreateTableSql($connection)),
+                    ...$this->missingColumnsSqlOf($manager, $connection),
+                ];
+            }
+
+            return $statements;
+        });
+    }
+
+    /**
+     * @return string[]
+     */
+    public function getFeatureNamesMissingColumns(): array
+    {
+        $featureNames = [];
+        foreach ($this->tableManagers as $manager) {
+            foreach ($this->connections() as $connection) {
+                if ($manager->isInitialized($connection) && ! $this->isUpToDate($manager, $connection)) {
+                    $featureNames[] = $manager->getFeatureName();
+                    break;
+                }
+            }
+        }
+
+        return $featureNames;
+    }
+
+    /**
+     * @param string[] $featureNames
+     * @return string[]
+     */
     public function getDropSqlStatementsForFeatures(array $featureNames): array
     {
         return $this->dropSqlStatementsOf(array_map(fn (string $featureName) => $this->findManager($featureName), $featureNames));
@@ -130,7 +171,7 @@ final class DatabaseSetupManager implements DefinedObject
         foreach ($this->getManagers($onlyUsed) as $manager) {
             $status[$manager->getFeatureName()] = true;
             foreach ($connections as $connection) {
-                if (! $manager->isInitialized($connection)) {
+                if (! $this->isUpToDate($manager, $connection)) {
                     $status[$manager->getFeatureName()] = false;
                     break;
                 }
@@ -149,7 +190,7 @@ final class DatabaseSetupManager implements DefinedObject
         $status = [];
 
         foreach ($this->getManagers($onlyUsed) as $manager) {
-            $status[$manager->getFeatureName()] = $manager->isInitialized($connection);
+            $status[$manager->getFeatureName()] = $this->isUpToDate($manager, $connection);
         }
 
         return $status;
@@ -159,7 +200,7 @@ final class DatabaseSetupManager implements DefinedObject
     {
         $manager = $this->findManager($featureName);
         foreach ($this->connections() as $connection) {
-            if (! TimeBoxedSchemaRead::within($connection, $milliseconds, static fn (): bool => $manager->isInitialized($connection))) {
+            if (! TimeBoxedSchemaRead::within(connection: $connection, milliseconds: $milliseconds, read: fn (): bool => $this->isUpToDate($manager, $connection))) {
                 return false;
             }
         }
@@ -172,7 +213,7 @@ final class DatabaseSetupManager implements DefinedObject
         $manager = $this->findManager($featureName);
         $connection = $this->singleConnection();
 
-        return TimeBoxedSchemaRead::within($connection, $milliseconds, static fn (): bool => $manager->isInitialized($connection));
+        return TimeBoxedSchemaRead::within(connection: $connection, milliseconds: $milliseconds, read: fn (): bool => $this->isUpToDate($manager, $connection));
     }
 
     public function getUsageStatus(): array
@@ -199,6 +240,19 @@ final class DatabaseSetupManager implements DefinedObject
             $this->tableManagers,
             fn (DbalTableManager $manager) => $manager->isUsed()
         );
+    }
+
+    private function isUpToDate(DbalTableManager $manager, Connection $connection): bool
+    {
+        return $manager->isInitialized($connection) && $this->missingColumnsSqlOf($manager, $connection) === [];
+    }
+
+    /**
+     * @return string[]
+     */
+    private function missingColumnsSqlOf(DbalTableManager $manager, Connection $connection): array
+    {
+        return $manager instanceof TableGainingColumns ? $manager->getMissingColumnsSql($connection) : [];
     }
 
     private function findManager(string $featureName): DbalTableManager

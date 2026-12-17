@@ -6,6 +6,7 @@ namespace Ecotone\Dbal\Database;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableExistsException;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Types\Types;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -16,7 +17,7 @@ use Ecotone\Messaging\Config\Container\Definition;
  *
  * licence Apache-2.0
  */
-class DeadLetterTableManager implements DbalTableManager
+class DeadLetterTableManager implements DbalTableManager, TableGainingColumns
 {
     public const FEATURE_NAME = 'dead_letter';
 
@@ -25,6 +26,7 @@ class DeadLetterTableManager implements DbalTableManager
         private bool $isUsed,
         private ?string $consoleInvocationPrefix = null,
         private ?string $connectionReferenceName = null,
+        private bool $holdsPartitions = false,
     ) {
     }
 
@@ -97,7 +99,7 @@ class DeadLetterTableManager implements DbalTableManager
     {
         return new Definition(
             self::class,
-            [$this->tableName, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName]
+            [$this->tableName, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName, $this->holdsPartitions]
         );
     }
 
@@ -118,6 +120,35 @@ class DeadLetterTableManager implements DbalTableManager
         $table->addIndex(['failed_at']);
         $table->addIndex(['partition_tracking_name', 'partition_key', 'partition_position'], $this->getPartitionIndexName());
         return $table;
+    }
+
+    public function getMissingColumnsSql(Connection $connection): array
+    {
+        if (! $this->holdsPartitions || ! ExistingTableColumns::isMissing(connection: $connection, tableName: $this->tableName, columnName: 'partition_position')) {
+            return [];
+        }
+
+        return $connection->getDatabasePlatform() instanceof AbstractMySQLPlatform
+            ? [$this->getAddPartitionColumnsSqlForMySql()]
+            : $this->getAddPartitionColumnsSql();
+    }
+
+    /**
+     * @return string[]
+     */
+    public function getAddPartitionColumnsSql(): array
+    {
+        return [
+            "ALTER TABLE {$this->tableName} ADD COLUMN partition_tracking_name VARCHAR(255) DEFAULT NULL;",
+            "ALTER TABLE {$this->tableName} ADD COLUMN partition_key VARCHAR(255) DEFAULT NULL;",
+            "ALTER TABLE {$this->tableName} ADD COLUMN partition_position BIGINT DEFAULT NULL;",
+            "CREATE INDEX {$this->getPartitionIndexName()} ON {$this->tableName} (partition_tracking_name, partition_key, partition_position);",
+        ];
+    }
+
+    public function getAddPartitionColumnsSqlForMySql(): string
+    {
+        return "ALTER TABLE {$this->tableName} ADD COLUMN partition_tracking_name VARCHAR(255) DEFAULT NULL, ADD COLUMN partition_key VARCHAR(255) DEFAULT NULL, ADD COLUMN partition_position BIGINT DEFAULT NULL, ADD INDEX {$this->getPartitionIndexName()} (partition_tracking_name, partition_key, partition_position);";
     }
 
     public function getPartitionIndexName(): string

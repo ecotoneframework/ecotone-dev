@@ -30,6 +30,8 @@ $cases = [
     'orphan grader' => [fn (string $root) => write($root, '.agents/evals/framework-demo/demo-case/graders/rule-9.md', "---\ntype: llm\n---\nPASS if x.\n"), 'grades a rule that does not cite'],
     'case no rule cites' => [fn (string $root) => copyCase($root, 'other-case'), 'is not named by any rule'],
     'case without skill-loaded grader' => [fn (string $root) => unlink($root . '/.agents/evals/framework-demo/demo-case/graders/skill-loaded.md'), 'has no graders/skill-loaded.md'],
+    'case of a manually invoked skill starting with its command' => [fn (string $root) => manuallyInvokedSkill($root, '/ecotone-skills:ecotone-demo upgrade this'), null],
+    'case of a manually invoked skill without its command' => [fn (string $root) => manuallyInvokedSkill($root, 'Upgrade this.'), "does not start with /ecotone-skills:ecotone-demo"],
     'case without prompt' => [fn (string $root) => unlink($root . '/.agents/evals/framework-demo/demo-case/prompt.md'), 'has no prompt.md'],
     'broken link' => [fn (string $root) => append($root, FRAMEWORK_SKILL, "\n[x](references/missing.md)\n"), 'links to references/missing.md, which does not exist'],
     'broken anchor' => [fn (string $root) => append($root, FRAMEWORK_SKILL, "\n[x](references/detail.md#nowhere)\n"), 'no heading in'],
@@ -43,6 +45,8 @@ $cases = [
     'public skill with a missing fully qualified class' => [fn (string $root) => append($root, PUBLIC_SKILL, "\n```php\n#[\\Ecotone\\Api\\Attribute\\Gone]\n```\n"), 'references Ecotone\\Api\\Attribute\\Gone'],
     'public skill calling a method inside an attribute' => [fn (string $root) => append($root, PUBLIC_SKILL, "\n```php\n#[TimeToLive(time: Duration::minutes(5))]\n```\n"), 'calls Duration::minutes() inside an attribute'],
     'public skill with a constant, a class name and an object inside an attribute' => [fn (string $root) => append($root, PUBLIC_SKILL, "\n```php\n#[Delayed(new Duration(minutes: 5))]\n#[Poller(errorChannelName: Channels::ERRORS)]\n#[Projection('orders', Order::class)]\n```\n"), null],
+    'skill copy of the namespace map equal to the original' => [fn (string $root) => namespaceMaps($root, "old,new\n", "old,new\n"), null],
+    'skill copy of the namespace map out of date' => [fn (string $root) => namespaceMaps($root, "old,new\n", "old,older\n"), 'differs from upgrade/namespace-map-2.0.csv'],
     'marketplace missing a skill' => [fn (string $root) => mkdir($root . '/api/skills/ecotone-extra') || copy($root . '/' . PUBLIC_SKILL, $root . '/api/skills/ecotone-extra/SKILL.md'), 'marketplace.json lists skills'],
     'marketplace path that does not exist' => [fn (string $root) => edit($root, 'api/.claude-plugin/marketplace.json', './skills/ecotone-demo', './nowhere/ecotone-demo'), 'marketplace.json lists skills'],
     'a listed check its workflow does not run' => [fn (string $root) => edit($root, '.github/workflows/file-licence.yml', 'php bin/check-framework-transactions.php', 'php bin/other.php'), 'check `framework-transactions` is listed as run by .github/workflows/file-licence.yml'],
@@ -149,6 +153,19 @@ function writeCase(string $root, string $directory, string $skill): void
     write($root, $directory . '/prompt.md', "---\ndescription: \"demo\"\n---\nDemo.\n");
     write($root, $directory . '/graders/skill-loaded.md', "---\ntype: tool_used\ntool: Skill\ninput_match: '{$skill}'\n---\n");
     write($root, $directory . '/graders/rule-1.md', "---\ntype: llm\n---\nPASS if the demo happens.\n");
+}
+
+function manuallyInvokedSkill(string $root, string $prompt): void
+{
+    edit($root, PUBLIC_SKILL, "name: ecotone-demo\n", "name: ecotone-demo\ndisable-model-invocation: true\n");
+    write($root, 'api/evals/ecotone-demo/demo-case/prompt.md', "---\ndescription: \"demo\"\n---\n{$prompt}\n");
+    unlink($root . '/api/evals/ecotone-demo/demo-case/graders/skill-loaded.md');
+}
+
+function namespaceMaps(string $root, string $original, string $copy): void
+{
+    write($root, 'upgrade/namespace-map-2.0.csv', $original);
+    write($root, 'api/skills/ecotone-demo/references/namespace-map-2.0.csv', $copy);
 }
 
 function secondReviewList(string $root): void

@@ -30,7 +30,7 @@ final class FieldProtection
     private const REDACTED = '[sensitive]';
 
     /**
-     * @param array<class-string, array{keyName: ?string, keyNameOfEcotone1Values: ?string, subjectField: ?string, sensitive: array<string, array{isScalar: bool, replacement: mixed, isStoredAsIsByEcotone1: bool}>, nested: array<string, array{class: class-string, isCollection: bool}>, holdsDataSubject: bool, collectionOfProtectedObjects: ?string}> $protectedTypes
+     * @param array<class-string, array{keyName: ?string, backwardCompatibilityKeyFor1x: ?string, subjectField: ?string, sensitive: array<string, array{isScalar: bool, replacement: mixed, isStoredAsIsByEcotone1: bool}>, nested: array<string, array{class: class-string, isCollection: bool}>, holdsDataSubject: bool, collectionOfProtectedObjects: ?string}> $protectedTypes
      */
     public function __construct(private DataProtector $dataProtector, private array $protectedTypes)
     {
@@ -110,7 +110,7 @@ final class FieldProtection
             }
 
             $isStoredAsIs = $sensitive['isStoredAsIsByEcotone1'] && $this->dataProtector->isEncryptedByEcotone1($data[$field]);
-            $decrypted = $this->dataProtector->decryptUnlessForgotten($data[$field], $protectedType['keyNameOfEcotone1Values']);
+            $decrypted = $this->dataProtector->decryptUnlessForgotten($data[$field], $protectedType['backwardCompatibilityKeyFor1x']);
             $data[$field] = match (true) {
                 $decrypted === null => $sensitive['replacement'],
                 $isStoredAsIs => $decrypted,

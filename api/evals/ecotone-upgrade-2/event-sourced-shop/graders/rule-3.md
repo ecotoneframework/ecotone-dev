@@ -1,0 +1,4 @@
+---
+type: llm
+---
+PASS if, on Ecotone 1.x, a first release adds a `#[ProjectionV2]` beside the v1 `wallet_balance` projection with a different projection name and a different table, backfills it (`ecotone:projection:backfill`) and compares both read models; a second release, still on 1.x, removes the v1 projection; and the 2.0 release keeps the v2 projections (`order_statistics` included) under their names and their streams under the 1.x names through `legacyStreamName`, so they continue from the stored position. FAIL if the v1 projection goes straight to 2.0, if the new projection writes to the table of the old one, if v1 is removed in the release that adds v2, if a v2 projection is renamed or rebuilt in the 2.0 release, or if a stream it reads is declared under a new name or by its `_<sha1>` table.

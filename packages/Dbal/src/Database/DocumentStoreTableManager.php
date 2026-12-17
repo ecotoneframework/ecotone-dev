@@ -13,7 +13,7 @@ use Ecotone\Messaging\Config\Container\Definition;
 /**
  * licence Apache-2.0
  */
-final class DocumentStoreTableManager implements DbalTableManager
+final class DocumentStoreTableManager implements DbalTableManager, TableGainingColumns
 {
     public const FEATURE_NAME = 'document_store';
 
@@ -65,6 +65,16 @@ final class DocumentStoreTableManager implements DbalTableManager
             $connection->createSchemaManager()->createTable($this->buildTableSchema());
         } catch (TableExistsException) {
         }
+    }
+
+    public function getMissingColumnsSql(Connection $connection): array
+    {
+        return ExistingTableColumns::isMissing(connection: $connection, tableName: $this->tableName, columnName: 'version') ? [$this->getAddVersionColumnSql()] : [];
+    }
+
+    public function getAddVersionColumnSql(): string
+    {
+        return "ALTER TABLE {$this->tableName} ADD COLUMN version INTEGER NOT NULL DEFAULT 1;";
     }
 
     public function dropTable(Connection $connection): void

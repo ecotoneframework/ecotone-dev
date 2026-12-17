@@ -8,24 +8,27 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Dbal\Database\DbalTableManager;
 use Ecotone\Dbal\Database\MissingTableInstructions;
+use Ecotone\Dbal\Database\TableGainingColumns;
 use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 use Ecotone\Messaging\Config\Container\Definition;
 
 /**
  * licence Apache-2.0
  */
-final class EventStreamTableManager implements DbalTableManager
+final class EventStreamTableManager implements DbalTableManager, TableGainingColumns
 {
     public const FEATURE_NAME = 'event_stream';
 
     /**
      * @param array<string> $tableNames
+     * @param array<string> $aggregateTableNames
      */
     public function __construct(
         private array $tableNames,
         private bool  $isUsed,
         private ?string $consoleInvocationPrefix = null,
         private ?string $connectionReferenceName = null,
+        private array $aggregateTableNames = [],
     ) {
     }
 
@@ -102,9 +105,20 @@ final class EventStreamTableManager implements DbalTableManager
         return true;
     }
 
+    public function getMissingColumnsSql(Connection $connection): array
+    {
+        $schema = EventStreamSchemaFactory::for($connection);
+        $statements = [];
+        foreach ($this->aggregateTableNames as $tableName) {
+            $statements = [...$statements, ...$schema->missingAggregateColumnsSql($connection, $tableName)];
+        }
+
+        return $statements;
+    }
+
     public function getDefinition(): Definition
     {
-        return new Definition(self::class, [$this->tableNames, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName]);
+        return new Definition(self::class, [$this->tableNames, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName, $this->aggregateTableNames]);
     }
 
     public function getMissingTableInstructions(): string

@@ -147,7 +147,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
 
     private function registerEncryptionKeys(Configuration $messagingConfiguration, DataProtectionConfiguration $dataProtectionConfiguration): void
     {
-        $dataProtectionConfiguration->keyNamed($dataProtectionConfiguration->keyOfEcotone1Values, 'DataProtectionConfiguration::withKeyOfEcotone1Values()');
+        $dataProtectionConfiguration->keyNamed($dataProtectionConfiguration->backwardCompatibilityKeyFor1x, 'DataProtectionConfiguration::withBackwardCompatibilityKeyFor1x()');
         if ($dataProtectionConfiguration->encryptionKeysReference !== null) {
             $messagingConfiguration->requireReference(
                 $dataProtectionConfiguration->encryptionKeysReference,
@@ -202,10 +202,10 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $encryptionConverters = [JsonEncryptionConverter::class, JsonDecryptionConverter::class, XPhpEncryptionConverter::class, XPhpDecryptionConverter::class, XMLEncryptionConverter::class, XMLDecryptionConverter::class, WholePayloadEncryptionConverter::class, WholePayloadDecryptionConverter::class];
         foreach ($this->dataProtectorConfigs as $class => $protectorConfig) {
             $keyName = $dataProtectionConfiguration->keyNamed($protectorConfig->encryptionKey, sprintf('#[WithEncryptionKey] on %s', $class));
-            $keyNameOfEcotone1Values = $protectorConfig->encryptionKey ?? $dataProtectionConfiguration->keyOfEcotone1Values;
+            $backwardCompatibilityKeyFor1x = $protectorConfig->encryptionKey ?? $dataProtectionConfiguration->backwardCompatibilityKeyFor1x;
             $protectedTypes[$class] = [
                 'keyName' => $keyName,
-                'keyNameOfEcotone1Values' => $keyNameOfEcotone1Values,
+                'backwardCompatibilityKeyFor1x' => $backwardCompatibilityKeyFor1x,
                 'subjectField' => $protectorConfig->subjectField,
                 'sensitive' => $protectorConfig->sensitiveFields,
                 'nested' => $protectorConfig->nestedFields,
@@ -218,7 +218,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     Reference::to(FieldProtection::class),
                     Reference::to(DataProtector::class),
                     $keyName,
-                    $keyNameOfEcotone1Values,
+                    $backwardCompatibilityKeyFor1x,
                 ]);
             }
         }
@@ -257,7 +257,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             ));
             $messagingConfiguration->registerChannelInterceptor(new OutboundDecryptionChannelBuilder(
                 relatedChannel: $channelName,
-                keyNameOfEcotone1Values: $keyName ?? $dataProtectionConfiguration->keyOfEcotone1Values,
+                backwardCompatibilityKeyFor1x: $keyName ?? $dataProtectionConfiguration->backwardCompatibilityKeyFor1x,
                 isPayloadSensitive: $channelProtectionConfiguration->isPayloadSensitive,
                 sensitiveHeaders: $channelProtectionConfiguration->sensitiveHeaders,
                 isEncryptionRequired: $channelProtectionConfiguration->isEncryptionRequired,

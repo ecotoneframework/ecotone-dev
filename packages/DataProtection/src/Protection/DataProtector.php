@@ -64,16 +64,16 @@ final class DataProtector
         return SealedValue::seal(plaintext: $plaintext, keyName: self::SUBJECT_KEY_NAME_PREFIX . $subjectId, key: $this->subjectKeys->issueKeyOf($subjectId));
     }
 
-    public function decrypt(string $value, ?string $keyNameOfEcotone1Values): string
+    public function decrypt(string $value, ?string $backwardCompatibilityKeyFor1x): string
     {
-        return $this->decryptUnlessForgotten($value, $keyNameOfEcotone1Values)
+        return $this->decryptUnlessForgotten($value, $backwardCompatibilityKeyFor1x)
             ?? throw InvalidArgumentException::create(sprintf(
                 'A value was encrypted for the data subject `%s`, who was forgotten since, so it cannot be read. Only fields marked #[Sensitive] have a replacement to read in its place.',
                 substr(SealedValue::keyNameOf($value), strlen(self::SUBJECT_KEY_NAME_PREFIX)),
             ));
     }
 
-    public function decryptUnlessForgotten(string $value, ?string $keyNameOfEcotone1Values): ?string
+    public function decryptUnlessForgotten(string $value, ?string $backwardCompatibilityKeyFor1x): ?string
     {
         if (SealedValue::isSealed($value)) {
             $keyName = SealedValue::keyNameOf($value);
@@ -84,7 +84,7 @@ final class DataProtector
             return $key === null ? null : SealedValue::open($value, $key);
         }
         if ($this->isEncryptedByEcotone1($value)) {
-            $keyName = $keyNameOfEcotone1Values ?? $this->keys->defaultKeyName();
+            $keyName = $backwardCompatibilityKeyFor1x ?? $this->keys->defaultKeyName();
 
             return Ecotone1Cipher::decrypt(ciphertext: $value, key: $this->keys->key($keyName), keyName: $keyName);
         }

@@ -16,30 +16,27 @@ final class DataProtectionConfiguration
     /**
      * @param array<string, Key> $keys
      */
-    /**
-     * @param array<string, Key> $keys
-     */
     private function __construct(
         public readonly array $keys,
         public readonly ?string $defaultKey,
-        public readonly ?string $keyOfEcotone1Values,
+        public readonly ?string $backwardCompatibilityKeyFor1x,
         public readonly ?string $encryptionKeysReference,
     ) {
     }
 
     public static function create(string $name, Key $key): self
     {
-        return new self(keys: [$name => $key], defaultKey: $name, keyOfEcotone1Values: $name, encryptionKeysReference: null);
+        return new self(keys: [$name => $key], defaultKey: $name, backwardCompatibilityKeyFor1x: $name, encryptionKeysReference: null);
     }
 
     public static function createWithKeysFrom(string $encryptionKeysReference): self
     {
-        return new self(keys: [], defaultKey: null, keyOfEcotone1Values: null, encryptionKeysReference: $encryptionKeysReference);
+        return new self(keys: [], defaultKey: null, backwardCompatibilityKeyFor1x: null, encryptionKeysReference: $encryptionKeysReference);
     }
 
-    public function withKeyOfEcotone1Values(string $name): self
+    public function withBackwardCompatibilityKeyFor1x(string $name): self
     {
-        return new self(...[...get_object_vars($this), 'keyOfEcotone1Values' => $name]);
+        return new self(...[...get_object_vars($this), 'backwardCompatibilityKeyFor1x' => $name]);
     }
 
     public function withKey(string $name, Key $key, bool $asDefault = false): self

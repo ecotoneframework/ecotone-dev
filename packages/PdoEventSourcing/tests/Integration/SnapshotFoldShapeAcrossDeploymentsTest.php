@@ -69,7 +69,8 @@ final class SnapshotFoldShapeAcrossDeploymentsTest extends EventSourcingMessagin
         );
 
         $this->assertSame('Lucas', $ecotone->sendQueryWithRouting('ticketFoldedAcrossDeployments.assignedPerson', metadata: ['aggregate.id' => '1']));
-        $this->assertCount(1, $logger->getError());
+        $this->assertCount(1, $logger->getWarning());
+        $this->assertSame([], $logger->getError());
     }
 
     private function deployVersionThatDoesNotFoldAssignments(): void

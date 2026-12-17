@@ -23,7 +23,7 @@ final class DataProtectionConfigurationCopyTest extends TestCase
 
         $copy = $original->withKey('secondary', $secondaryKey);
 
-        self::assertSame(['keys', 'defaultKey', 'keyOfEcotone1Values', 'encryptionKeysReference'], array_keys($fieldsBefore));
+        self::assertSame(['keys', 'defaultKey', 'backwardCompatibilityKeyFor1x', 'encryptionKeysReference'], array_keys($fieldsBefore));
         self::assertSame($fieldsBefore, get_object_vars($original));
         self::assertSame(['primary' => $primaryKey, 'secondary' => $secondaryKey], $copy->keys);
         self::assertSame('primary', $copy->defaultKey);
@@ -48,10 +48,10 @@ final class DataProtectionConfigurationCopyTest extends TestCase
         $original = DataProtectionConfiguration::create('primary', Key::createNewRandomKey())->withKey('legacy', Key::createNewRandomKey());
         $fieldsBefore = get_object_vars($original);
 
-        $copy = $original->withKeyOfEcotone1Values('legacy');
+        $copy = $original->withBackwardCompatibilityKeyFor1x('legacy');
 
-        self::assertSame('primary', $fieldsBefore['keyOfEcotone1Values']);
+        self::assertSame('primary', $fieldsBefore['backwardCompatibilityKeyFor1x']);
         self::assertSame($fieldsBefore, get_object_vars($original));
-        self::assertSame([...$fieldsBefore, 'keyOfEcotone1Values' => 'legacy'], get_object_vars($copy));
+        self::assertSame([...$fieldsBefore, 'backwardCompatibilityKeyFor1x' => 'legacy'], get_object_vars($copy));
     }
 }

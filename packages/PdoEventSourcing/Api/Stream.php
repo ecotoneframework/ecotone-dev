@@ -18,7 +18,7 @@ final class Stream
 {
     public function __construct(
         private ?string $name = null,
-        private ?string $legacyStreamName = null,
+        public readonly ?string $legacyStreamName = null,
         private string $connectionReferenceName = DbalConnectionReference::DEFAULT,
     ) {
         Assert::isTrue(

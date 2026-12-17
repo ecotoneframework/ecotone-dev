@@ -144,13 +144,13 @@ final class DbalHeldPartitions implements HeldPartitions
     private function missingColumnsInstructions(): string
     {
         $table = $this->tableManager->getTableName();
-        $index = $this->tableManager->getPartitionIndexName();
+        $statements = implode(' ', $this->tableManager->getAddPartitionColumnsSql());
 
         return "The '{$table}' table has no 'partition_tracking_name', 'partition_key' and 'partition_position' columns, which holding partition keys in the dead letter (#[PartitionDeadLetter]) writes and reads. The table was created before these columns were part of it. Ecotone never alters a table while it handles a message.\n\n"
             . "Add the columns with the statement for your database:\n"
-            . "  PostgreSQL: ALTER TABLE {$table} ADD COLUMN partition_tracking_name VARCHAR(255) DEFAULT NULL; ALTER TABLE {$table} ADD COLUMN partition_key VARCHAR(255) DEFAULT NULL; ALTER TABLE {$table} ADD COLUMN partition_position BIGINT DEFAULT NULL; CREATE INDEX {$index} ON {$table} (partition_tracking_name, partition_key, partition_position);\n"
-            . "  MySQL and MariaDB: ALTER TABLE {$table} ADD COLUMN partition_tracking_name VARCHAR(255) DEFAULT NULL, ADD COLUMN partition_key VARCHAR(255) DEFAULT NULL, ADD COLUMN partition_position BIGINT DEFAULT NULL, ADD INDEX {$index} (partition_tracking_name, partition_key, partition_position);\n"
-            . "  SQLite: ALTER TABLE {$table} ADD COLUMN partition_tracking_name VARCHAR(255) DEFAULT NULL; ALTER TABLE {$table} ADD COLUMN partition_key VARCHAR(255) DEFAULT NULL; ALTER TABLE {$table} ADD COLUMN partition_position BIGINT DEFAULT NULL; CREATE INDEX {$index} ON {$table} (partition_tracking_name, partition_key, partition_position);\n\n"
+            . "  PostgreSQL: {$statements}\n"
+            . "  MySQL and MariaDB: {$this->tableManager->getAddPartitionColumnsSqlForMySql()}\n"
+            . "  SQLite: {$statements}\n\n"
             . 'Or stop holding partition keys: remove #[PartitionDeadLetter].';
     }
 

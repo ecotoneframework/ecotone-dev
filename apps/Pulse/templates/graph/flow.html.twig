@@ -187,7 +187,7 @@
                         <h3>What led here</h3>
                         {% if focus.upstream is empty %}<p class="muted">Nothing: this is where the flow starts.</p>{% else %}
                         <div data-focus-upstream>{% for distance in focus.upstream|map(step => step.distance)|reduce((seen, distance) => distance in seen ? seen : seen|merge([distance]), []) %}
-                            <h4>{{ loop.last ? 'Directly before' : 'Before that' }}</h4>
+                            <h4>{{ loop.last ? 'Directly before' : (loop.first ? 'Furthest back' : 'Then') }}</h4>
                             <ul>{% for step in focus.upstream|filter(step => step.distance == distance) %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %}</li>{% endfor %}</ul>
                         {% endfor %}</div>
                         {% endif %}

@@ -429,6 +429,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         self::assertSame(['Directly after', 'After that'], $focused->filter('[data-focus-downstream] h4')->each(static fn (Crawler $heading): string => $heading->text()));
+        self::assertSame(['Furthest back', 'Directly before'], $focused->filter('[data-focus-upstream] h4')->each(static fn (Crawler $heading): string => $heading->text()));
         self::assertStringContainsString('may run in parallel or be alternatives', $focused->filter('[data-focus-branches]')->text());
     }
 

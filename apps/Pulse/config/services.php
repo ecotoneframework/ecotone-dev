@@ -24,6 +24,7 @@ return static function (ContainerConfigurator $container): void {
     $brokerClient = Runtime::fromEnvironment(PulseEnvironment::read()) === Runtime::Swoole ? AmqpLibConnectionFactory::class : AmqpExtConnectionFactory::class;
 
     $container->parameters()->set('pulse.graph_default_node_limit', 150);
+    $container->parameters()->set('pulse.graph_start_point_limit', 30);
 
     $services = $container->services();
     $services->defaults()->autowire()->autoconfigure();

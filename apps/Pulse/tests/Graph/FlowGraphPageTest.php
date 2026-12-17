@@ -222,6 +222,34 @@ final class FlowGraphPageTest extends ReleasingWebTestCase
         self::assertSame(0, $chosen->nodesOf('s1'));
     }
 
+    public function test_large_service_starts_with_the_event_and_keeps_its_handlers_in_the_full_graph(): void
+    {
+        $this->configurePulseWithServices('orders', 'empty');
+        $client = $this->pulseWebClient();
+        $snapshot = ['schemaVersion' => 2, 'serviceName' => 'empty', 'overview' => [], 'flowGraph' => ['nodes' => [], 'edges' => []], 'topology' => ['serviceMaps' => []]];
+        $empty = $this->serviceAnsweringWith('empty', json_encode($snapshot, JSON_THROW_ON_ERROR));
+        $snapshot['serviceName'] = 'orders';
+        $snapshot['flowGraph']['nodes'][] = ['id' => 'placed', 'kind' => 'event', 'label' => 'order.placed', 'attributes' => []];
+        foreach (range(1, 30) as $index) {
+            $id = 'notify' . $index;
+            $snapshot['flowGraph']['nodes'][] = ['id' => $id, 'kind' => 'eventHandler', 'label' => $id, 'attributes' => []];
+            $snapshot['flowGraph']['edges'][] = ['from' => 'placed', 'to' => $id, 'kind' => 'routedTo', 'attributes' => []];
+        }
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->serviceAnsweringWith('orders', json_encode($snapshot, JSON_THROW_ON_ERROR)), 'empty' => $empty]);
+
+        $page = $client->request('GET', '/flow');
+        self::assertCount(1, $page->filter('[data-start-points] h3'));
+        self::assertCount(1, $page->filter('[data-start-points] a'));
+        self::assertStringContainsString('order.placed', $page->filter('[data-start-points] a')->text());
+        self::assertNull($page->filter('details.full-graph')->attr('open'));
+        $focused = $client->click($page->filter('[data-start-points] a')->link());
+        self::assertCount(1, $focused->filter('[data-focus]'));
+        self::assertCount(0, $focused->filter('[data-start-points]'));
+        self::assertCount(0, $client->request('GET', '/flow?trace=22222222222222222222222222222222')->filter('[data-start-points]'));
+        self::assertCount(31, $page->filter('.full-graph [data-diagram-node]'));
+        self::assertCount(0, $client->request('GET', '/flow?view=detail')->filter('[data-start-points]'));
+    }
+
     public function test_services_within_the_node_limit_are_all_shown(): void
     {
         $this->configurePulseWithServices('s1', 's2');

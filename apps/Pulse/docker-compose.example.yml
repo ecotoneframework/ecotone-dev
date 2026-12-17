@@ -49,7 +49,7 @@ services:
     profiles: ["amqp"]
     image: rabbitmq:4-management
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 5s
       timeout: 5s
       retries: 20

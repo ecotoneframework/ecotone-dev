@@ -19,7 +19,7 @@
     {% else %}
         {% include '_breadcrumbs.html.twig' with {crumbs: [{label: 'Home', href: path('home')}, {label: 'Traces', href: path('traces')}, {label: traceLabel}]} only %}
     {% endif %}
-    <h1>{% include '_concept.html.twig' with {term: 'trace', text: 'Trace'} only %} <code data-trace-id>{{ traceId }}</code></h1>
+    <h1>{% if detail.flowType %}{{ detail.flowType }} · {% endif %}{% include '_concept.html.twig' with {term: 'trace', text: 'Trace'} only %} <code data-trace-id>{{ traceId }}</code></h1>
 
     {% embed '_verdict.html.twig' with {status: detail.status, reason: detail.reason, sentence: detail.sentence, detail: detail, trace: trace, traceId: traceId} only %}
         {% block meta %}
@@ -120,7 +120,7 @@
                     <span class="muted" data-flame-range>Showing 0 – {{ trace.durationLabel }}. Drag across the graph to zoom to a range.</span>
                 </div>
             </div>
-            <p class="muted flame-intro">Each bar is one {% include '_concept.html.twig' with {term: 'span', text: 'step'} only %}, placed by when it started and how long it took; the steps it started are drawn below it.</p>
+            <p class="muted flame-intro">Select a bar to inspect a {% include '_concept.html.twig' with {term: 'span', text: 'step'} only %}. Wider bars took longer. Steps underneath ran as part of the one above.</p>
             <ul class="legend-items" data-flame-legend>
                 {% for item in flame.legend %}<li data-legend-service="{{ item.service }}"><span class="chip svc-{{ item.serviceIndex }}">{{ item.service }}</span></li>{% endfor %}
                 <li><span class="flame-swatch flame-wait-swatch"></span> queue wait</li>
@@ -129,6 +129,15 @@
                 {% if detail.firstHopIndex is not null %}<li>{% include '_concept.html.twig' with {term: 'hop', text: '⇢ hop'} only %}: a step in another service than the step that sent it</li>{% endif %}
             </ul>
             {% if flame.skipped > 0 %}<p class="drift" data-flame-skipped>{{ flame.skipped }} step{{ flame.skipped == 1 ? ' has' : 's have' }} no valid time and appear only in the step list.</p>{% endif %}
+            <div class="step-picker" data-step-picker hidden>
+                <label for="trace-step">Jump to step</label>
+                <select id="trace-step">
+                    <option value="">Choose one of {{ trace.rows|length }} steps</option>
+                    {% for index, row in trace.rows %}
+                        <option value="span-{{ index }}">{{ loop.index }} · {{ row.service }} · {{ row.name }} · {{ row.durationLabel }}{% if row.failed %} · failed{% elseif row.pending %} · pending{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
             <div class="flame-layout">
                 <div class="flame-scroll">
                     <div class="flame-canvas">

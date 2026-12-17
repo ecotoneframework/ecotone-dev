@@ -267,7 +267,7 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         $messages = $crawler->filter('[data-group][data-message-name="order.place"] details[data-group-messages]');
         self::assertCount(1, $messages);
         self::assertNull($messages->attr('open'));
-        self::assertStringContainsString('Messages in this failure group · 2 of 2 listed', $messages->filter('summary')->text());
+        self::assertStringContainsString('Select messages · 2 of 2 listed', $messages->filter('summary')->text());
         self::assertSame('2 in the last 15 minutes', $crawler->filter('[data-group][data-message-name="order.place"] [data-group-recent]')->text());
     }
 

@@ -379,9 +379,15 @@ const zoomable = (diagram, firstSize) => {
 };
 
 document.querySelectorAll('[data-diagram]').forEach((diagram) => {
-    const size = layout(diagram);
-    if (size) {
-        zoomable(diagram, size);
+    const draw = () => {
+        const size = layout(diagram);
+        if (size) zoomable(diagram, size);
+    };
+    const full = diagram.closest('.full-graph');
+    if (full && !full.open) {
+        full.addEventListener('toggle', draw, {once: true});
+    } else {
+        draw();
     }
 });
 

@@ -9,6 +9,7 @@
 {% block body %}
     {% include '_breadcrumbs.html.twig' with {service: scope.service, tenant: scope.tenant, trail: [{label: 'Traces', href: path('traces', {service: scope.key})}, {label: flowType}]} %}
     <h1>Traces of {{ flowType }}</h1>
+    <p class="lead">Each row shows one run of this flow. Select a trace ID to see all runs that share it on one timeline.</p>
     <p class="muted">{% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %} <strong>{{ flowType }}</strong> · service <strong data-detail="service">{{ scope.service }}</strong>{% if scope.tenant %} · tenant <strong data-detail="tenant">{{ scope.tenant }}</strong>{% endif %}</p>
 
     {% if not tracing %}
@@ -44,7 +45,7 @@
         {% endif %}
         {% if answer.hasResult %}
             <table>
-                <thead><tr><th>Trace id</th><th>Started at (UTC)</th><th>Duration</th><th>Status</th></tr></thead>
+                <thead><tr><th>Trace id</th><th>Started at (UTC)</th><th>Run duration</th><th>Status</th></tr></thead>
                 <tbody>
                 {% for trace in traces %}
                     <tr data-trace data-trace-id="{{ trace.traceId }}"{% if trace.entrySpanId is defined %} data-entry-span-id="{{ trace.entrySpanId }}"{% endif %}>

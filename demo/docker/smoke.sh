@@ -23,8 +23,8 @@ cleanup() {
 }
 fail() {
     echo "DEMO SMOKE FAILED: $1" >&2
-    "${compose[@]}" ps >&2
-    "${compose[@]}" logs --no-color --tail 40 storefront storefront-worker ticketing ticketing-worker pulse 2>&1 | cut -c1-300 >&2
+    "${compose[@]}" ps --all >&2
+    "${compose[@]}" logs --no-color --tail 40 rabbitmq storefront storefront-worker ticketing ticketing-worker pulse 2>&1 | cut -c1-300 >&2
     exit 1
 }
 step() {
@@ -45,7 +45,7 @@ budget_note() {
 }
 trap cleanup EXIT
 
-"${compose[@]}" up -d --build --wait --wait-timeout 420 || fail "the stack did not turn healthy within 420 seconds"
+"${compose[@]}" up -d --build --wait --wait-timeout 420 || fail "Compose startup failed or exceeded its 420-second health timeout"
 step "every container is healthy"
 
 service_connected() {

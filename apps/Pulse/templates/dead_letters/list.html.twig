@@ -125,12 +125,12 @@
     <div data-dead-letter-core>
     {% for service in list.services %}
         {% set state = service.state %}
-        {% set connection = service.status.status.value|replace({'_': ' '}) %}
+        {% set connection = service.status.connection.value|replace({'_': ' '}) %}
         {% if state == 'failures' %}
             <section class="card flush dl-service" data-service-section="{{ service.service }}">
                 <div class="service-head">
                     <h2>{{ service.name }}{% if service.tenant %} <span class="chip" data-tenant="{{ service.tenant }}">tenant {{ service.tenant }}</span>{% endif %}</h2>
-                    <span>{% if filter.hasStoredConditions or filter.narrowsEntries %}<span data-service-matching>{{ service.shownMessages }} matching the filter, of </span>{% endif %}<a href="{{ path('dead_letters', {service: service.service}) }}" data-service-count><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }} in <strong data-service-failures="{{ service.service }}">{{ service.groups|length }}</strong> failure {{ service.groups|length == 1 ? 'group' : 'groups' }}</a> <span class="muted">· {{ connection }}</span></span>
+                    <span>{% if filter.hasStoredConditions or filter.narrowsEntries %}<span data-service-matching>{{ service.shownMessages }} matching the filter, of </span>{% endif %}<a href="{{ path('dead_letters', {service: service.service}) }}" data-service-count><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }} in <strong data-service-failures="{{ service.service }}">{{ service.groups|length }}</strong> failure {{ service.groups|length == 1 ? 'group' : 'groups' }}</a> <span class="muted">· {{ connection }}{% if service.status.isAskedAgain %} · <span data-asking-again>asking again now</span>{% endif %}</span></span>
                     {% if grouped %}<label class="field replay-target" for="target-{{ service.service }}">Replay destination for {{ service.name }}
                         <select id="target-{{ service.service }}" form="selection" name="targetChannel[{{ service.service }}]">
                             <option value="">the channel it failed from</option>
@@ -250,7 +250,7 @@
                 <h2>{{ service.name }}{% if service.tenant %} <span class="chip" data-tenant="{{ service.tenant }}">tenant {{ service.tenant }}</span>{% endif %}
                     {% if state == 'not-configured' %}<span class="summary-state" data-not-configured="{{ service.service }}">dead letter not configured</span>
                     {% elseif state == 'waiting' %}<span class="summary-state" data-not-configured="{{ service.service }}">no snapshot yet ({{ connection }})</span>
-                    {% else %}<span class="summary-state"><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }}{{ state == 'quiet' ? '' : ', none matching the filter' }} · {{ connection }}</span>{% endif %}
+                    {% else %}<span class="summary-state"><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }}{{ state == 'quiet' ? '' : ', none matching the filter' }} · {{ connection }}{% if service.status.isAskedAgain %} · <span data-asking-again>asking again now</span>{% endif %}</span>{% endif %}
                 </h2>
                 {% if state == 'quiet' %}
                     {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'No message has failed in ' ~ service.service ~ ' after its retries.', action: {href: path('service_hub', {service: service.name}|merge(service.tenant ? {tenant: service.tenant} : {})), label: 'Open the overview of ' ~ service.service}} only %}

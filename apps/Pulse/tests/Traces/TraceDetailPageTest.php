@@ -48,6 +48,20 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-span]'));
     }
 
+    public function test_a_service_that_answered_seconds_ago_is_asked_for_the_trace_while_pulse_asks_for_its_next_snapshot(): void
+    {
+        $client = $this->pulseWithAllServices();
+        $this->advanceTimeBy(5);
+        $client->request('POST', '/refresh');
+
+        $client->request('GET', '/traces/trace/' . self::INVOICED);
+        $asked = $client->getCrawler();
+
+        self::assertCount(3, $asked->filter('[data-service-state][data-state="waiting"]'));
+        self::assertCount(0, $asked->filter('[data-state="not_connected"]'));
+        self::assertGreaterThan(0, $this->traceView($client, self::INVOICED)->filter('[data-span]')->count());
+    }
+
     public function test_spans_of_one_trace_from_two_services_are_merged_into_one_nested_waterfall(): void
     {
         $client = $this->pulseWithAllServices();

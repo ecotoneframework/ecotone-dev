@@ -53,8 +53,8 @@ final class SharedDeadLetterStoreTest extends ReleasingWebTestCase
         $client->request('POST', '/dead-letters/actions', ['action' => 'replay', 'scope' => 'filter', 'messageName' => 'order.place']);
         $waiting = $client->followRedirect();
 
-        self::assertStringContainsString('waiting', $waiting->filter('[data-service-section="orders"]')->text());
-        self::assertStringNotContainsString('waiting', $waiting->filter('[data-service-section="invoices"]')->text());
+        self::assertStringContainsString('asking again now', $waiting->filter('[data-service-section="orders"]')->text());
+        self::assertStringNotContainsString('asking again', $waiting->filter('[data-service-section="invoices"]')->text());
         $this->runAllServices();
         $this->replayWorkOf($this->services['orders']);
         $this->replayWorkOf($this->services['invoices']);

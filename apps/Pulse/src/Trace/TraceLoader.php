@@ -21,7 +21,7 @@ final readonly class TraceLoader
     {
         $asked = [];
         foreach ($snapshots as $snapshot) {
-            if ($snapshot->status === ServiceStatus::Connected && is_array($snapshot->snapshot['tracing'] ?? null)) {
+            if ($snapshot->connection() === ServiceStatus::Connected && is_array($snapshot->snapshot['tracing'] ?? null)) {
                 $asked[] = ServiceScope::fromKey($snapshot->scope());
             }
         }
@@ -40,10 +40,10 @@ final readonly class TraceLoader
                 'tenant' => $snapshot->tenant,
                 'state' => match (true) {
                     $answer !== null => $answer->state->value,
-                    $snapshot->status !== ServiceStatus::Connected => 'not_connected',
+                    $snapshot->connection() !== ServiceStatus::Connected => 'not_connected',
                     default => 'tracing_disabled',
                 },
-                'status' => $snapshot->status->name,
+                'status' => $snapshot->connection()->name,
                 'failure' => $answer?->failure,
                 'truncated' => (bool) ($answer?->result['truncated'] ?? false),
                 'totalSpans' => (int) ($answer?->result['totalSpans'] ?? 0),

@@ -80,14 +80,13 @@ ready(() => {
             const fits = (left, right) => left >= 0 && right <= frame.width
                 && !others.some(box => box.from < right && box.to > left);
             const inside = bar.getBoundingClientRect().width >= needed;
-            const side = inside ? null
-                : fits(to, to + needed) ? 'after' : fits(from - needed, from) ? 'before' : null;
+            const side = !inside && fits(to, to + needed) ? 'after' : null;
             bar.toggleAttribute('data-label-beside', side !== null);
             bar.toggleAttribute('data-label-hidden', !inside && side === null);
             if (side === null) {
                 return;
             }
-            taken.push({lane: bar.dataset.lane, from: side === 'after' ? to : from - needed, to: side === 'after' ? to + needed : from, owner: 'label'});
+            taken.push({lane: bar.dataset.lane, from: to, to: to + needed, owner: 'label'});
             const label = Object.assign(document.createElement('span'), {className: 'flame-label', textContent: bar.dataset.name});
             label.dataset.flameLabel = '';
             label.dataset.for = bar.dataset.index;
@@ -96,7 +95,7 @@ ready(() => {
             label.toggleAttribute('data-hop', bar.hasAttribute('data-hop'));
             label.setAttribute('aria-hidden', 'true');
             label.style.setProperty('--lane', rowOf(bar));
-            label.style[side === 'after' ? 'left' : 'right'] = (side === 'after' ? to : frame.width - from) + 'px';
+            label.style.left = to + 'px';
             lanes.append(label);
         });
     };
@@ -368,8 +367,8 @@ ready(() => {
                     }
                 });
                 const from = Math.min(start, ...before.values());
-                const padding = Math.max((start + length - from) * 0.08, MIN_SPAN);
-                zoomTo(from - padding, start + length + padding);
+                const shown = start + length - from;
+                zoomTo(from - Math.max(shown * 0.08, MIN_SPAN), start + length + Math.max(shown * 0.4, MIN_SPAN));
                 showLane(failing);
             }
         }

@@ -107,7 +107,6 @@ final readonly class FlameGraph
             $side = match (true) {
                 $bar['width'] >= $needed => null,
                 $freeAfter >= $needed => 'after',
-                $freeBefore >= $needed => 'before',
                 default => null,
             };
             if ($side !== null) {

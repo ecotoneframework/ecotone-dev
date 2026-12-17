@@ -70,6 +70,8 @@ final readonly class TraceDetail
             $flowType = self::trackedFlowType(flowType: $chosenFlowType, scope: $chosenScope, snapshots: $snapshots) ?? $flowType;
         }
 
+        $pending = $trace->pendingCount === 0 ? null : ['count' => $trace->pendingCount, 'channels' => $trace->pendingChannels, 'index' => self::firstIndexOf($rows, static fn (array $row): bool => (bool) $row['pending']), 'uncertain' => $cutReplies !== []];
+
         return new self(
             $status,
             $reason,
@@ -84,7 +86,7 @@ final readonly class TraceDetail
                 : self::ownTimeOf($rows),
             self::firstIndexOf($rows, static fn (array $row): bool => (bool) $row['hop']),
             count($asked),
-            self::answersSummaryOf($view->states, count($asked), $answered, $cutReplies),
+            self::answersSummaryOf($view->states, count($asked), $answered, $cutReplies, $pending !== null && ($pending['index'] === null || $pending['uncertain']) ? $pending : null),
             match (true) {
                 $troubled !== [], $cutReplies !== [] => Status::Warning,
                 $waitingFor !== [] => Status::Info,
@@ -96,7 +98,7 @@ final readonly class TraceDetail
             self::otherFailuresOf($rows, $failure['index'] ?? null, $failure === null ? null : self::messageIdOf($failure['row'])),
             $failure === null ? null : ReadableDuration::ofMicroseconds($failure['row']['offsetMicro'])->label,
             $trace->totalRows + array_sum(array_map(static fn (array $cut): int => max(0, $cut['stored'] - $cut['sent']), $cutReplies)),
-            $trace->pendingCount === 0 ? null : ['count' => $trace->pendingCount, 'channels' => $trace->pendingChannels, 'index' => self::firstIndexOf($rows, static fn (array $row): bool => (bool) $row['pending']), 'uncertain' => $cutReplies !== []],
+            $pending,
             $openedStep = $chosenRun === null ? null : self::firstIndexOf($rows, static fn (array $row): bool => $row['spanId'] === $chosenRun && ($chosenScope === null || $row['service'] === $chosenScope->service)),
             $chosenRun !== null && $openedStep === null && $rows !== [],
             $chosenRun,
@@ -406,8 +408,9 @@ final readonly class TraceDetail
     /**
      * @param list<array<string, mixed>> $states
      * @param list<array{service: string, stored: int, sent: int}> $cutReplies
+     * @param array{count: int, channels: list<string>, index: ?int, uncertain: bool}|null $pendingNotDrawn
      */
-    private static function answersSummaryOf(array $states, int $asked, int $answered, array $cutReplies): string
+    private static function answersSummaryOf(array $states, int $asked, int $answered, array $cutReplies, ?array $pendingNotDrawn): string
     {
         $count = static fn (string $state): int => count(array_filter($states, static fn (array $candidate): bool => $candidate['state'] === $state));
         $notAsked = count($states) - $asked;
@@ -424,6 +427,12 @@ final readonly class TraceDetail
         }
         if ($cutReplies !== []) {
             $parts[] = sprintf('%s sent only part of %s steps', implode(' and ', array_column($cutReplies, 'service')), count($cutReplies) === 1 ? 'its' : 'their');
+        }
+        if ($pendingNotDrawn !== null) {
+            $parts[] = sprintf('%d %s as pending but may have been handled', $pendingNotDrawn['count'], $pendingNotDrawn['count'] === 1 ? 'step shows' : 'steps show');
+            if (! $pendingNotDrawn['uncertain']) {
+                $parts[count($parts) - 1] = sprintf('%d %s pending, not among the steps shown', $pendingNotDrawn['count'], $pendingNotDrawn['count'] === 1 ? 'step is' : 'steps are');
+            }
         }
         if ($notAsked > 0) {
             $parts[] = sprintf('%d not asked: not connected or not tracking flows', $notAsked);

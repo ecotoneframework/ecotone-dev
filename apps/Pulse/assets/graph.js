@@ -137,7 +137,7 @@ const layout = (diagram, onlyTrace = false) => {
     const stage = diagram.querySelector('[data-diagram-stage]');
     stage.querySelectorAll('.dg-frame, .db-frame, .diagram-arrows').forEach((drawn) => drawn.remove());
     const every = [...stage.querySelectorAll('[data-diagram-node]')];
-    every.forEach((node) => { node.hidden = onlyTrace && !node.hasAttribute('data-trace-state'); });
+    every.forEach((node) => { node.hidden = onlyTrace && !node.hasAttribute('data-trace-state') && !node.hasAttribute('data-failed-message'); });
     const nodes = every.filter((node) => !node.hidden);
     if (nodes.length === 0) {
         return null;
@@ -448,7 +448,7 @@ const zoomable = (diagram, firstSize) => {
         view.style.height = (fill === 'window' ? window.innerHeight : Math.min(Math.ceil(size.height * scale) + 8 + UNDER_THE_CONTROLS, fill === 'rest' ? rest : Math.round(window.innerHeight * 0.72))) + 'px';
         x = scale * size.width < view.clientWidth ? (view.clientWidth - scale * size.width) / 2 : 0;
         y = UNDER_THE_CONTROLS + (fill === 'window' ? Math.max(0, (view.clientHeight - UNDER_THE_CONTROLS - scale * size.height) / 2) : 0);
-        const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || firstNodeOf(stage);
+        const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-failed-message]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || firstNodeOf(stage);
         if (anchor && (scale * size.width > view.clientWidth || scale * size.height > view.clientHeight)) {
             if (near !== null) {
                 const shown = near.width * scale <= view.clientWidth ? near : rectAround(followed.length > 0 ? followed : [firstChange]);

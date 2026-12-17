@@ -50,16 +50,25 @@ final readonly class StackTrace
 
     public function handlerMethod(): ?string
     {
+        return $this->invokedMethods()[0] ?? null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function invokedMethods(): array
+    {
+        $methods = [];
         foreach ($this->frameworkFrames as $frame) {
             $invoker = basename(str_replace('\\', '/', $frame['file']));
-            if (! in_array($invoker, self::HANDLER_INVOKERS, true) || preg_match('/^([A-Za-z_\\\\][\w\\\\]*)->(\w+)\(/', $frame['call'], $match) !== 1 || str_starts_with($match[1], 'Ecotone\\')) {
+            if (! in_array($invoker, self::HANDLER_INVOKERS, true) || preg_match('/^([A-Za-z_\\\\][\w\\\\]*)(?:->|::)(\w+)\(/', $frame['call'], $match) !== 1 || str_starts_with($match[1], 'Ecotone\\')) {
                 continue;
             }
 
-            return $match[1] . '::' . $match[2];
+            $methods[] = $match[1] . '::' . $match[2];
         }
 
-        return null;
+        return $methods;
     }
 
     public function isEmpty(): bool

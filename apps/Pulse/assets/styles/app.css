@@ -24,7 +24,6 @@ main{max-width:76rem;margin:0 auto;padding:1.5rem 1.25rem;min-width:0}
 .topbar{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:center;padding:.6rem 1.25rem;background:color-mix(in srgb,var(--surface) 78%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:6}
 .brand{font-weight:700;letter-spacing:.01em;display:flex;gap:.5rem;align-items:center;color:var(--fg);text-decoration:none}
 .brand-logo{height:28px;width:auto;flex:none}
-.demo-version{flex:none;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.2rem .55rem;border-radius:999px;color:var(--wait);background:var(--wait-bg);border:1px solid var(--wait)}
 nav{display:flex;flex-wrap:wrap;gap:.25rem;flex:1}
 nav a{color:var(--muted);text-decoration:none;padding:.35rem .7rem;border-radius:8px;border:1px solid transparent}
 nav a:hover{color:var(--fg);background:var(--surface-2)}
@@ -449,7 +448,7 @@ a.dn:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--k) 40%,transparent)}
 .dn-command{--k:var(--k-command)}.dn-event{--k:var(--k-event)}.dn-query{--k:var(--k-query)}.dn-channel{--k:var(--k-channel);border-radius:999px;padding-left:1rem;padding-right:1rem}.dn-service{--k:var(--k-service);padding:.55rem .9rem;justify-content:center}.dn-service .dn-label{font-size:1rem}.dn-owner{--k:var(--k-owner)}.dn-projection{--k:var(--k-projection)}
 .dn[data-greyed]{opacity:.45}
 .dn[data-focused],.dn[aria-current]{box-shadow:0 0 0 3px var(--accent),0 0 16px var(--glow)}
-[data-traced] .dn:not([data-trace-state]){opacity:.4}
+[data-traced] .dn:not([data-trace-state]):not([data-failed-message]){opacity:.4}
 .dn-tracePassed{border-color:var(--ok);background:var(--ok-bg)}
 .dn-tracePending{border-color:var(--wait);border-style:dashed;border-left-style:solid;background:var(--wait-bg)}
 .service-connections{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-direction:column;gap:.4rem}.service-connections li{padding:.4rem .75rem;border:1px solid var(--line);border-left:4px solid var(--k);border-radius:var(--r)}

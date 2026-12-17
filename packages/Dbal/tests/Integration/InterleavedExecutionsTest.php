@@ -239,7 +239,7 @@ final class InterleavedExecutionsTest extends DbalMessagingTestCase
 
         $ecotone = $this->bootstrapPersonRegistration();
         $ecotone->getGateway(PersonRegister::class)->names();
-        $connectionsBefore = $this->openConnections();
+        $connectionsBefore = $this->identifiersOfOpenConnections();
 
         for ($personId = 1; $personId <= 5; $personId++) {
             $execution = new Fiber(fn () => $ecotone->sendCommandWithRouting('person.register', ['personId' => $personId, 'name' => "person-{$personId}", 'suspend' => true]));
@@ -249,7 +249,7 @@ final class InterleavedExecutionsTest extends DbalMessagingTestCase
         }
 
         $this->assertCount(5, $ecotone->getGateway(PersonRegister::class)->names());
-        $this->assertSame($connectionsBefore + 1, $this->openConnections());
+        $this->assertSame(1, $this->connectionsOpenedSince($connectionsBefore));
     }
 
     public function test_transaction_on_a_connection_the_application_shares_between_executions_is_refused(): void
@@ -395,17 +395,6 @@ final class InterleavedExecutionsTest extends DbalMessagingTestCase
         $parameters = $this->getConnection()->getParams();
 
         return sprintf('%s://%s/%s', $parameters['driver'], $parameters['host'] ?? 'localhost', $parameters['dbname'] ?? $parameters['path'] ?? '');
-    }
-
-    private function openConnections(): int
-    {
-        $connection = $this->getConnection();
-
-        return (int) $connection->fetchOne(
-            $connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform
-                ? 'SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()'
-                : 'SELECT count(*) FROM information_schema.PROCESSLIST WHERE db = DATABASE()',
-        );
     }
 }
 

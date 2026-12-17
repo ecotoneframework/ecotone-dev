@@ -98,12 +98,13 @@
                 </details>
                 <p class="actions">
                     <a class="btn" data-view-trace href="{{ path('trace_detail', {traceId: entry.traceId}) }}">View trace</a>
-                    <a class="btn" data-view-graph href="{{ path('flow_graph', {trace: entry.traceId}) }}">View on flow graph</a>
+                    <a class="btn" data-view-graph href="{{ path('flow_graph', flowQuery) }}">View on flow graph</a>
                     {% set externalTrace = pulse.traceUrl.of(entry.traceId) %}
                     {% if externalTrace %}<a class="btn" data-external-trace href="{{ externalTrace }}" target="_blank" rel="noopener">Open in tracing UI</a>{% endif %}
                 </p>
             {% else %}
                 <p data-no-trace>This message carries no trace id, so Pulse holds no trace of what happened before it failed. Ecotone records traces when flow tracking (<code>FlowTrackingConfiguration</code>) is on in the service: by default the flows started with a traceparent or tracingId header, and every flow with <code>withEveryFlowTracked(true)</code>.</p>
+                {% if flowQuery %}<p class="actions"><a class="btn" data-view-graph href="{{ path('flow_graph', flowQuery) }}">View on flow graph</a></p>{% endif %}
             {% endif %}
             <p class="dl-related-links actions">
                 {% if similar > 0 %}<a class="btn" data-similar href="{{ path('dead_letters', {service: service, failureId: entry.failureId}) }}">{{ similar }} more with this failure</a>{% endif %}

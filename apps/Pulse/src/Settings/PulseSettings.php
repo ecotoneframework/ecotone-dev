@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Settings;
 
 use App\Snapshot\Snapshots;
-use Ecotone\Test\LicenceTesting;
 
 final readonly class PulseSettings
 {
@@ -19,7 +18,6 @@ final readonly class PulseSettings
      */
     public function __construct(
         public string $version,
-        public bool $runsOnTestingLicence,
         public string $serviceName,
         public string $channel,
         public array $connections,
@@ -100,7 +98,6 @@ final readonly class PulseSettings
 
         return new self(
             version: $version,
-            runsOnTestingLicence: $licenceKey === LicenceTesting::VALID_LICENCE,
             serviceName: $serviceName,
             channel: $channel,
             connections: $connections,

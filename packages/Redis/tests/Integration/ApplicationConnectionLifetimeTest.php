@@ -24,7 +24,7 @@ final class ApplicationConnectionLifetimeTest extends ConnectionTestCase
     public function test_a_discarded_application_releases_its_redis_connection(): void
     {
         gc_collect_cycles();
-        $connectionsBefore = $this->openConnections();
+        $connectionsBefore = $this->identifiersOfOpenConnections();
 
         for ($application = 1; $application <= 3; $application++) {
             $ecotoneLite = $this->bootstrapApplication();
@@ -37,7 +37,7 @@ final class ApplicationConnectionLifetimeTest extends ConnectionTestCase
             gc_collect_cycles();
         }
 
-        $this->assertOpenConnectionsSettleAt($connectionsBefore);
+        $this->assertConnectionsOpenedSinceSettleAt(0, $connectionsBefore);
     }
 
     private function bootstrapApplication(): FlowTestSupport
@@ -66,17 +66,17 @@ final class ApplicationConnectionLifetimeTest extends ConnectionTestCase
         );
     }
 
-    private function assertOpenConnectionsSettleAt(int $expected): void
+    private function assertConnectionsOpenedSinceSettleAt(int $expected, array $connectionsBefore): void
     {
         $deadline = microtime(true) + 5;
-        while (($openConnections = $this->openConnections()) !== $expected && microtime(true) < $deadline) {
+        while (($openedSince = count(array_diff($this->identifiersOfOpenConnections(), $connectionsBefore))) !== $expected && microtime(true) < $deadline) {
             usleep(50_000);
         }
 
-        $this->assertSame($expected, $openConnections);
+        $this->assertSame($expected, $openedSince);
     }
 
-    private function openConnections(): int
+    private function identifiersOfOpenConnections(): array
     {
         $dsn = parse_url(getenv('REDIS_DSN') ?: 'redis://localhost:6379');
         parse_str($dsn['query'] ?? '', $options);
@@ -84,9 +84,15 @@ final class ApplicationConnectionLifetimeTest extends ConnectionTestCase
         $redis = new Redis();
         $redis->connect($dsn['host'], $dsn['port'] ?? 6379);
         $redis->select($database);
-        $clients = count(array_filter($redis->client('list'), fn (array $client): bool => (int) $client['db'] === $database)) - 1;
+        $ownIdentifier = (int) $redis->client('id');
+        $identifiers = [];
+        foreach ($redis->client('list') as $client) {
+            if ((int) $client['db'] === $database && (int) $client['id'] !== $ownIdentifier) {
+                $identifiers[] = (int) $client['id'];
+            }
+        }
         $redis->close();
 
-        return $clients;
+        return $identifiers;
     }
 }

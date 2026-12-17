@@ -49,7 +49,9 @@ services:
     profiles: ["amqp"]
     image: rabbitmq:4-management
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      # It runs as rabbitmq: asked as root before the broker has started, it creates the Erlang cookie for root only,
+      # and the broker then stops because it cannot read it.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 5s
       timeout: 5s
       retries: 20

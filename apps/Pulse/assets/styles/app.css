@@ -378,6 +378,9 @@ details.snippet>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:.25rem .7
 .home-problems{margin:0 0 1rem}.home-problems .more-problems{margin:.25rem 0 0}
 .home-services>h2{font-size:1.15rem;margin:1.25rem 0 .75rem}
 .service-tile{border-left:4px solid var(--sev);min-width:0}.service-tile.sev-ok,.service-tile.sev-info{border-left-color:var(--line)}.service-tile h3{margin:0 0 .4rem;font-size:1.05rem;overflow-wrap:anywhere}
+.connect-needs{list-style:none;padding:0;margin:.5rem 0 0}.connect-needs li{padding-left:11.5rem;max-width:62rem}.connect-needs li>b{float:left;margin-left:-11.5rem;font-weight:600}
+.connect-name-help{flex-basis:100%;margin:0}
+@media (max-width:40rem){.connect-needs li{padding-left:0}.connect-needs li>b{float:none;margin:0;display:block}}
 .service-tile-state{display:flex;flex-wrap:wrap;gap:.4rem .6rem;align-items:center;margin:0 0 .4rem}
 .tiles .service-facts{display:flex;flex-wrap:wrap;gap:.2rem .9rem;margin:0 0 .4rem;font-size:.9rem}.tiles .service-facts li{margin:0}.service-facts .sev-critical a,.service-facts .sev-error a,.service-facts .sev-warning a{color:var(--sev);font-weight:600}
 .tile-problems>summary{cursor:pointer;color:var(--brand);font-size:.9rem}.tiles .tile-problems ul{margin:.4rem 0 0}.tile-problems li{overflow-wrap:anywhere}

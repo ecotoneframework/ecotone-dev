@@ -110,7 +110,7 @@ final readonly class ConnectGuide
             return [Status::Info, sprintf('No service is in PULSE_SERVICES yet: the %d steps below connect the first one.', self::STEPS), null];
         }
         if ($notAnswering === []) {
-            return [Status::Ok, sprintf('%s %s Pulse. To connect another service, follow the steps below.', self::names($answering), count($answering) === 1 ? 'answers' : 'all answer'), null];
+            return [Status::Ok, sprintf('%d %s Pulse. Follow the steps below to connect another.', count($answering), count($answering) === 1 ? 'service answers' : 'services answer'), null];
         }
 
         $status = Status::worstOf(...array_map(static fn (array $service): Status => $service['status'], $notAnswering));

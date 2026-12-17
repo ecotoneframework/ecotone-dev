@@ -55,7 +55,8 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         $crawler = $this->traceView($client);
 
         self::assertCount(300, $crawler->filter('[data-span]'));
-        self::assertSame('50 steps are left out of the graph and of the step list, at every zoom. Shown are the first steps, and every failed step with the steps that led to it.', $crawler->filter('[data-rows-capped]')->text());
+        self::assertSame('Showing 300 of 350 steps, at every zoom: every failed step with the steps that led to it, then the first steps.', $crawler->filter('[data-rows-capped]')->text());
+        self::assertCount(0, $crawler->filter('[data-steps-missing]'));
         self::assertStringStartsWith('300 of 350 steps', $crawler->filter('#step-list > summary [data-summary-state]')->text());
     }
 
@@ -97,6 +98,21 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         self::assertCount(1, $other);
         self::assertStringContainsString('Orders::ship', $other->text());
         self::assertCount(1, $crawler->filter($other->filter('a[data-other-step]')->attr('href') . '[data-span-panel]'));
+        self::assertCount(0, $other->filter('[data-other-relation]'));
+    }
+
+    public function test_another_failed_step_says_why_it_failed_and_whether_it_is_the_same_message_again(): void
+    {
+        $at = static fn (int $step): string => sprintf('2026-10-20T12:00:00.%06d+00:00', $step);
+        $failed = static fn (string $id, string $name, int $from, string $messageId): array => ['spanId' => $id, 'parentSpanId' => null, 'name' => $name, 'kind' => 'server', 'status' => 'error', 'statusDescription' => 'boom', 'startedAt' => $at($from), 'endedAt' => $at($from + 5), 'attributes' => ['id' => $messageId], 'events' => [['name' => 'exception', 'at' => $at($from + 5), 'attributes' => ['exception.type' => 'App\\CardDeclined', 'exception.message' => 'card of order ' . $messageId . ' declined']]]];
+        $client = $this->pulseWithFakeService([$failed('bbbbbbbbbbbbbbb0', 'process Orders::place', 0, 'message-1'), $failed('bbbbbbbbbbbbbbb1', 'process Orders::place', 10, 'message-1'), $failed('bbbbbbbbbbbbbbb2', 'process Orders::ship', 20, 'message-2')], truncated: false);
+
+        $others = $this->traceView($client)->filter('[data-failure-banner] [data-other-failure]');
+
+        self::assertSame('card of order message-1 declined', $others->eq(0)->filter('[data-other-exception]')->text());
+        self::assertSame('Another failed attempt of the same message.', $others->eq(0)->filter('[data-other-relation]')->text());
+        self::assertSame('card of order message-2 declined', $others->eq(1)->filter('[data-other-exception]')->text());
+        self::assertSame('A separate message.', $others->eq(1)->filter('[data-other-relation]')->text());
     }
 
     public function test_the_failure_that_happened_first_is_the_one_described_even_when_another_branch_is_listed_before_it(): void
@@ -150,7 +166,7 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         self::assertSame('#' . $opened->attr('id'), $crawler->filter('[data-flame]')->attr('data-open-step'));
         self::assertCount(1, $crawler->filter('[data-span-id="bbbbbbbbbbbbb341"]'));
         self::assertStringContainsString('Opened at the run you chose: step 340', $crawler->filter('[data-opened-run]')->text());
-        self::assertStringContainsString('the run you chose with the steps it started', $crawler->filter('[data-rows-capped]')->text());
+        self::assertSame('Showing 300 of 350 steps, at every zoom: every failed step with the steps that led to it, the run you chose with the steps it started, then the first steps.', $crawler->filter('[data-rows-capped]')->text());
     }
 
     public function test_a_service_that_cut_its_reply_says_so(): void
@@ -162,10 +178,12 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
 
         self::assertStringContainsString('5000', $crawler->filter('[data-reply-truncated]')->text());
         self::assertSame('warning', $crawler->filter('details[data-section="trace.answers"]')->attr('data-section-status'));
-        self::assertSame('orders recorded 5000 steps of this trace and sent Pulse the first 1.', $crawler->filter('[data-flame] [data-steps-not-sent]')->text());
+        self::assertSame('orders recorded 5000 steps of this trace and sent Pulse the first 1.', $crawler->filter('[data-flame] details[data-steps-missing] [data-steps-not-sent]')->text());
+        self::assertStringStartsWith('Showing 1 of 5000 steps', $crawler->filter('[data-rows-capped]')->text());
         self::assertStringContainsString('all that Pulse asked', $crawler->filter('[data-summary="services"]')->text());
-        self::assertStringContainsString('5000 steps recorded, 1 sent to Pulse', $crawler->filter('[data-summary="services"]')->text());
-        self::assertStringContainsString('no step failed among the 1 sent to Pulse', $crawler->filter('[data-summary="failed"]')->text());
+        self::assertStringContainsString('5000 steps recorded', $crawler->filter('[data-summary="services"]')->text());
+        self::assertStringNotContainsString('sent to Pulse', $crawler->filter('[data-summary-strip]')->text());
+        self::assertStringContainsString('no step failed among those Pulse received', $crawler->filter('[data-summary="failed"]')->text());
         self::assertSame('1 of 5000 steps', $crawler->filter('[data-flame] [data-steps-shown]')->text());
         self::assertStringStartsWith('1 of 5000 steps', $crawler->filter('#step-list > summary [data-summary-state]')->text());
         self::assertStringContainsString('Pulse asked 1 service and it answered · orders sent only part of its steps', $crawler->filter('details[data-section="trace.answers"] summary')->text());
@@ -179,7 +197,8 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         $crawler = $this->traceView($client);
 
         $explainer = $crawler->filter('[data-pending-explainer]');
-        self::assertStringStartsWith('1 step shows as pending, but may have been handled.', $explainer->text());
+        self::assertSame('1 step shows as pending, but may have been handled: orders did not send every step of this trace, so the step that consumed it may be missing.', $explainer->filter('[data-pending-lead]')->text());
+        self::assertCount(1, $explainer->filter('details[data-pending-meaning]'));
         self::assertStringContainsString('orders did not send every step of this trace', $explainer->text());
         self::assertSame('#span-0', $explainer->filter('a[data-pending-step]')->attr('href'));
     }

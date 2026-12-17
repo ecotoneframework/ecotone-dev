@@ -21,7 +21,7 @@ final readonly class TraceDetail
      * @param list<string> $waitingFor
      * @param list<array{service: string, stored: int, sent: int}> $cutReplies
      * @param array{count: int, channels: list<string>, index: ?int, uncertain: bool}|null $pending
-     * @param list<array{index: int, name: string, service: string, exception: string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}> $otherFailures
+     * @param list<array{index: int, name: string, service: string, exception: string, message: string, relation: ?string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}> $otherFailures
      */
     private function __construct(
         public Status $status,
@@ -46,6 +46,7 @@ final readonly class TraceDetail
         public ?array $pending,
         public ?int $openedStep,
         public bool $openedRunNotShown,
+        public ?string $chosenRun,
     ) {
     }
 
@@ -92,12 +93,13 @@ final readonly class TraceDetail
             $answered < count($asked) || $asked === [],
             $waitingFor,
             $cutReplies,
-            self::otherFailuresOf($rows, $failure['index'] ?? null),
+            self::otherFailuresOf($rows, $failure['index'] ?? null, $failure === null ? null : self::messageIdOf($failure['row'])),
             $failure === null ? null : ReadableDuration::ofMicroseconds($failure['row']['offsetMicro'])->label,
             $trace->totalRows + array_sum(array_map(static fn (array $cut): int => max(0, $cut['stored'] - $cut['sent']), $cutReplies)),
             $trace->pendingCount === 0 ? null : ['count' => $trace->pendingCount, 'channels' => $trace->pendingChannels, 'index' => self::firstIndexOf($rows, static fn (array $row): bool => (bool) $row['pending']), 'uncertain' => $cutReplies !== []],
             $openedStep = $chosenRun === null ? null : self::firstIndexOf($rows, static fn (array $row): bool => $row['spanId'] === $chosenRun && ($chosenScope === null || $row['service'] === $chosenScope->service)),
             $chosenRun !== null && $openedStep === null && $rows !== [],
+            $chosenRun,
         );
     }
 
@@ -179,14 +181,20 @@ final readonly class TraceDetail
 
     /**
      * @param list<array<string, mixed>> $rows
-     * @return list<array{index: int, name: string, service: string, exception: string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}>
+     * @return list<array{index: int, name: string, service: string, exception: string, message: string, relation: ?string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}>
      */
-    private static function otherFailuresOf(array $rows, ?int $describedIndex): array
+    private static function otherFailuresOf(array $rows, ?int $describedIndex, ?string $describedMessageId): array
     {
         $others = [];
         foreach ($rows as $index => $row) {
             if ($row['failed'] && $index !== $describedIndex) {
-                $others[] = ['index' => $index, 'name' => self::handlerOf($row) ?? (string) $row['name'], 'service' => (string) $row['service'], 'exception' => self::exceptionOf($row), 'failedAfter' => ReadableDuration::ofMicroseconds($row['offsetMicro'])->label, 'deadLetter' => $row['deadLetter']];
+                $messageId = self::messageIdOf($row);
+                $error = explode(': ', (string) $row['error'], 2);
+                $others[] = ['message' => count($error) === 2 && ! str_contains($error[0], ' ') ? $error[1] : (string) $row['error'], 'relation' => match (true) {
+                    $messageId === null || $describedMessageId === null => null,
+                    $messageId === $describedMessageId => 'Another failed attempt of the same message.',
+                    default => 'A separate message.',
+                }, 'index' => $index, 'name' => self::handlerOf($row) ?? (string) $row['name'], 'service' => (string) $row['service'], 'exception' => self::exceptionOf($row), 'failedAfter' => ReadableDuration::ofMicroseconds($row['offsetMicro'])->label, 'deadLetter' => $row['deadLetter']];
             }
         }
 
@@ -410,6 +418,14 @@ final readonly class TraceDetail
         }
 
         return implode(' · ', $parts);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function messageIdOf(array $row): ?string
+    {
+        return $row['deadLetter']['messageId'] ?? $row['messageId'];
     }
 
     /**

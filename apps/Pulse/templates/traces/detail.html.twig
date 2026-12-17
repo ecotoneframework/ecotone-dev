@@ -44,13 +44,15 @@
                             {% set deadLetterPath = path('dead_letter', {service: row.deadLetter.service, messageId: row.deadLetter.messageId}) %}
                             <a class="btn pri" data-dead-letter-link href="{{ deadLetterPath }}">Open the failed message to replay or delete it</a>
                         {% endif %}
-                        {% if failure.index is not null %}<a{% if not row.deadLetter %} class="btn pri"{% endif %} data-failing-step href="#span-{{ failure.index }}">Show this step in the graph</a>{% endif %}
+                        {% if failure.index is not null %}<a{% if not row.deadLetter %} class="btn pri"{% endif %} data-failing-step href="#span-{{ failure.index }}">Show this step in the flame graph</a>{% endif %}
                         {% include '_concept.html.twig' with {term: 'dead-letter'} only %}
                     </p>
                     {% for other in detail.otherFailures|slice(0, 3) %}
                         <div class="other-failure" data-other-failure>
                             <h2 class="failed-step"><code>{{ other.name }}</code> in {{ other.service }}{{ other.exception ? ' failed with ' ~ other.exception : ' failed' }}, {{ other.failedAfter }} into the flow</h2>
-                            <p class="problem-actions">{% if other.deadLetter %}<a class="btn" href="{{ path('dead_letter', {service: other.deadLetter.service, messageId: other.deadLetter.messageId}) }}">Open its failed message</a>{% endif %} <a data-other-step href="#span-{{ other.index }}">Show this step in the graph</a></p>
+                            {% if other.message %}<p class="verdict-exception" data-other-exception data-clamp="1">{{ other.message }}</p>{% endif %}
+                            {% if other.relation %}<p class="problem-evidence" data-other-relation>{{ other.relation }}</p>{% endif %}
+                            <p class="problem-actions">{% if other.deadLetter %}<a class="btn" href="{{ path('dead_letter', {service: other.deadLetter.service, messageId: other.deadLetter.messageId}) }}">Open its failed message</a>{% endif %} <a data-other-step href="#span-{{ other.index }}">Show this step in the flame graph</a></p>
                         </div>
                     {% endfor %}
                     {% if detail.otherFailures|length > 3 %}<p class="problem-evidence">{{ detail.otherFailures|length - 3 }} more failed steps are in the <a href="#step-list">step list</a>.</p>{% endif %}
@@ -71,8 +73,8 @@
             {% include '_tile.html.twig' with {kind: 'total', summary: 'total', label: 'Total time', count: detail.total.label, noun: 'from the first step to the last', href: '#flame-graph'} only %}
             {% include '_tile.html.twig' with {kind: 'queue-wait', summary: 'queueWait', label: 'Longest queue wait', count: wait ? wait.duration.label : 'none', noun: wait ? (wait.channel ? 'on ' ~ wait.channel : 'of one message') : 'no queue wait recorded', href: wait ? '#span-' ~ wait.index : '#flame-graph', concept: 'queue-wait'} only %}
             {% if own %}{% set ownNoun %}{{ own.failed ? 'in the failing handler' : 'in' }} {{ own.name|breakable }}{% endset %}{% include '_tile.html.twig' with {kind: 'own-time', summary: 'ownTime', label: own.failed ? 'Failing step ran for' : 'Longest handling', count: own.duration.label, noun: ownNoun, detail: own.service ~ (own.failed ? '' : ', not counting the steps it started'), status: own.failed ? 'error' : null, href: '#span-' ~ own.index} only %}{% endif %}
-            {% include '_tile.html.twig' with {kind: 'services', summary: 'services', label: 'Services in this trace', count: trace.services|length, noun: detail.asked == 0 ? (trace.services|length == 1 ? 'service' : 'services') : (detail.asked == trace.services|length ? 'all that Pulse asked' : 'of ' ~ detail.asked ~ ' asked'), detail: detail.cutReplies ? detail.recordedSteps ~ ' steps recorded, ' ~ trace.totalRows ~ ' sent to Pulse' : trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ ' in total', href: '#trace-answers'} only %}
-            {% include '_tile.html.twig' with {kind: 'failed', summary: 'failed', label: 'Failed steps', count: trace.failedCount, noun: (trace.failedCount == 0 ? 'no step failed' : 'of ' ~ (detail.cutReplies ? 'the ') ~ trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps')) ~ (detail.cutReplies ? (trace.failedCount == 0 ? ' among the ' ~ trace.totalRows ~ ' sent to Pulse' : ' sent to Pulse')), status: trace.failedCount ? 'error' : 'ok', href: trace.failedCount == 1 and failedIndex is not null ? '#span-' ~ failedIndex : '#step-list'} only %}
+            {% include '_tile.html.twig' with {kind: 'services', summary: 'services', label: 'Services in this trace', count: trace.services|length, noun: detail.asked == 0 ? (trace.services|length == 1 ? 'service' : 'services') : (detail.asked == trace.services|length ? 'all that Pulse asked' : 'of ' ~ detail.asked ~ ' asked'), detail: detail.recordedSteps ~ (detail.recordedSteps == 1 ? ' step' : ' steps') ~ (detail.cutReplies ? ' recorded' : ' in total'), href: '#trace-answers'} only %}
+            {% include '_tile.html.twig' with {kind: 'failed', summary: 'failed', label: 'Failed steps', count: trace.failedCount, noun: detail.cutReplies ? (trace.failedCount == 0 ? 'no step failed among those Pulse received' : 'among the steps Pulse received') : (trace.failedCount == 0 ? 'no step failed' : 'of ' ~ trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps')), status: trace.failedCount ? 'error' : 'ok', href: trace.failedCount == 1 and failedIndex is not null ? '#span-' ~ failedIndex : '#step-list'} only %}
         </div>
     {% endif %}
 
@@ -86,17 +88,10 @@
     {% if detail.pending %}
         {% set pending = detail.pending %}
         {% set one = pending.count == 1 %}
-        <div class="notice" data-pending-explainer>
-            {% if pending.uncertain %}
-                <b>{{ pending.count }} {{ one ? 'step shows' : 'steps show' }} as pending, but may have been handled.</b>
-                {{ one ? 'It was' : 'They were' }} sent to {{ pending.channels|map(channel => 'channel ' ~ channel)|join(', ', ' and ') }}, and Pulse received no step that consumed {{ one ? 'it' : 'them' }}. {{ detail.cutReplies|map(cut => cut.service)|join(' and ') }} did not send every step of this trace, so the consuming step may be among those not sent.
-            {% else %}
-                <b>{{ pending.count }} {{ one ? 'step is' : 'steps are' }} pending.</b>
-                {{ one ? 'It was' : 'They were' }} sent to {{ pending.channels|map(channel => 'channel ' ~ channel)|join(', ', ' and ') }} and {{ one ? 'is' : 'are' }} not consumed yet. That is normal while a consumer is catching up.
-            {% endif %}
-            Pending is not the same as stuck: a step that failed on its way shows as failed, with its failed message.
-            If a step stays pending, no consumer is running for its channel — start one with {% for channel in pending.channels|slice(0, 3) %}{{ loop.first ? '' : (loop.last ? ' or ' : ', ') }}<code>ecotone:run {{ channel }}</code>{% endfor %}.
-            {% if pending.index is not null %}<a data-pending-step href="#span-{{ pending.index }}">Show the {{ one ? '' : 'first ' }}pending step in the graph</a>{% else %}<span data-pending-not-shown>No pending step is among the {{ trace.rows|length }} steps shown.</span>{% endif %}
+        <div class="notice pending-notice" data-pending-explainer>
+            <p data-pending-lead>{% if pending.uncertain %}<b>{{ pending.count }} {{ one ? 'step shows' : 'steps show' }} as pending, but may have been handled:</b> {{ detail.cutReplies|map(cut => cut.service)|join(', ', ' and ') }} did not send every step of this trace, so the step that consumed {{ one ? 'it' : 'them' }} may be missing.{% else %}<b>{{ pending.count }} {{ one ? 'step is' : 'steps are' }} pending:</b> sent to {{ pending.channels|map(channel => 'channel ' ~ channel)|join(', ', ' and ') }} and not consumed yet.{% endif %}</p>
+            <p data-pending-actions>{% if pending.index is not null %}<a data-pending-step href="#span-{{ pending.index }}">Show the {{ one ? '' : 'first ' }}pending step in the graph</a>{% else %}<span data-pending-not-shown>No pending step is among the {{ trace.rows|length }} steps shown.</span>{% endif %} · If {{ one ? 'it stays' : 'one stays' }} pending, start a consumer: {% for channel in pending.channels|slice(0, 3) %}{{ loop.first ? '' : (loop.last ? ' or ' : ', ') }}<code>ecotone:run {{ channel }}</code>{% endfor %}</p>
+            <details data-pending-meaning data-disclosure="trace.pending-meaning"><summary>What pending means</summary><p>The step sent a message to {{ pending.channels|map(channel => 'channel ' ~ channel)|join(', ', ' and ') }} and Pulse received no step that consumed it. That is normal while a consumer is catching up, and it is not the same as stuck: a step that failed on its way shows as failed, with its failed message. A step that stays pending has no consumer running for its channel.</p></details>
         </div>
     {% endif %}
     {% endset %}
@@ -132,14 +127,17 @@
                 <a class="btn" href="#step-list" data-open-step-list>Show as a step list</a>
             </div>
             {% if detail.openedStep is not null %}{% set openedRow = trace.rows[detail.openedStep] %}<p class="muted" data-opened-run>Opened at the run you chose: <a href="#span-{{ detail.openedStep }}">{{ openedRow.name }}</a> in {{ openedRow.service }}, started {{ openedRow.startedAt }} UTC.</p>
-            {% elseif detail.openedRunNotShown %}<p class="drift" data-opened-run>The run you chose is not among the {{ trace.rows|length }} steps shown here{{ detail.cutReplies ? ': ' ~ detail.cutReplies|map(cut => cut.service)|join(' and ') ~ ' did not send every step of this trace' : (trace.omittedRows > 0 ? ': ' ~ trace.omittedRows ~ ' steps are left out' : '') }}.</p>{% endif %}
-            {% if trace.omittedRows > 0 or detail.cutReplies %}
+            {% elseif detail.openedRunNotShown %}<p class="muted" data-opened-run>The run you opened from the list (step <code>{{ detail.chosenRun }}</code>) is not among the steps shown, so the graph {{ detail.failure and detail.failure.index is not null ? 'opens on the failed step ' ~ (detail.failure.handler ?? detail.failure.row.name) ~ ' instead' : 'shows the whole trace' }}.</p>{% endif %}
+            {% if detail.recordedSteps > trace.rows|length %}
+                {% set failedBeyond = trace.failedCount - trace.rows|filter(row => row.failed)|length %}
                 <div class="rows-capped">
-                    {% if trace.omittedRows > 0 %}
-                        {% set failedBeyond = trace.failedCount - trace.rows|filter(row => row.failed)|length %}
-                        <p data-rows-capped><strong>{{ trace.omittedRows }} {{ detail.cutReplies ? 'of the ' ~ trace.totalRows ~ ' steps sent to Pulse' : 'steps' }} are left out</strong> of the graph and of the step list, at every zoom. Shown are the first steps, and {{ failedBeyond > 0 ? (trace.failedCount - failedBeyond) ~ ' of the ' ~ trace.failedCount ~ ' failed steps with the steps that led to them' : 'every failed step with the steps that led to it' }}{{ detail.openedStep is not null ? ', and the run you chose with the steps it started' }}.</p>
+                    <p data-rows-capped><strong>Showing {{ trace.rows|length }} of {{ detail.recordedSteps }} steps</strong>, at every zoom: {{ failedBeyond > 0 ? (trace.failedCount - failedBeyond) ~ ' of the ' ~ trace.failedCount ~ ' failed steps with the steps that led to them' : 'every failed step with the steps that led to it' }}{{ detail.openedStep is not null ? ', the run you chose with the steps it started' }}, then the first steps.</p>
+                    {% if detail.cutReplies %}
+                        <details data-steps-missing data-disclosure="trace.steps-missing"><summary>Which steps are missing</summary>
+                            {% for cut in detail.cutReplies %}<p data-steps-not-sent>{{ cut.service }} recorded {{ cut.stored }} steps of this trace and sent Pulse the first {{ cut.sent }}.</p>{% endfor %}
+                            {% if trace.omittedRows > 0 %}<p data-steps-left-out>Of the {{ trace.totalRows }} steps Pulse received, {{ trace.omittedRows }} are left out of the graph and of the step list.</p>{% endif %}
+                        </details>
                     {% endif %}
-                    {% for cut in detail.cutReplies %}<p data-steps-not-sent>{{ cut.service }} recorded {{ cut.stored }} steps of this trace and sent Pulse the first {{ cut.sent }}.</p>{% endfor %}
                 </div>
             {% endif %}
             <div class="flame-controls" data-flame-controls>

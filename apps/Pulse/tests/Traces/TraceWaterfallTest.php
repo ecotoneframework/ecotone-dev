@@ -158,7 +158,8 @@ final class TraceWaterfallTest extends ReleasingWebTestCase
         self::assertCount(1, $explainer);
         self::assertStringContainsString('orders_async', $explainer->text());
         self::assertStringContainsString('not consumed yet', $explainer->text());
-        self::assertStringStartsWith('1 step is pending.', $explainer->text());
+        self::assertSame('1 step is pending: sent to channel orders_async and not consumed yet.', $explainer->filter('[data-pending-lead]')->text());
+        self::assertStringContainsString('ecotone:run orders_async', $explainer->filter('[data-pending-actions]')->text());
         self::assertSame($pending->filter('[data-flame-span][data-pending]')->attr('href'), $explainer->filter('a[data-pending-step]')->attr('href'));
         self::assertStringContainsString('ecotone:run orders_async', $explainer->text());
         self::assertCount(0, $completed->filter('[data-pending-explainer]'));

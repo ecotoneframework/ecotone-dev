@@ -375,7 +375,7 @@ rebuild or backfill shows as info on the home board.
   Opened from a run of the list, it opens on that run instead, and the run with the steps it started (up to 150) is among
   the steps shown. A zoomed graph leaves out the lanes that have nothing in the range. When a service cut its reply, the
   counts name the steps the services recorded apart from the steps sent to Pulse, and a pending step is said to be
-  possibly handled, because the step that consumed it may not have been sent.
+  possibly handled, because the step that consumed it may not have been sent. Each further failed step shows its exception text and, when the message ids are known, whether it is another attempt of the same message or a separate message.
 * `/flow?trace={traceId}` highlights the trace on the cross-service flow graph: passed nodes (green, with the longest
   duration of the step), pending steps (amber, dashed), failed steps (red) and the distributed command and event edges
   between services the trace crossed.

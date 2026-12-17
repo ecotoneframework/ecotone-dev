@@ -214,7 +214,8 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertNull($crawler->filter('[data-flame]')->attr('data-open-step'));
         self::assertCount(0, $crawler->filter('[data-opened-run]'));
         self::assertNull($unknown->filter('[data-flame]')->attr('data-open-step'));
-        self::assertStringContainsString('is not among the', $unknown->filter('[data-opened-run]')->text());
+        self::assertSame('The run you opened from the list (step ffffffffffffffff) is not among the steps shown, so the graph shows the whole trace.', $unknown->filter('[data-opened-run]')->text());
+        self::assertStringNotContainsString('drift', (string) $unknown->filter('[data-opened-run]')->attr('class'));
     }
 
     public function test_the_services_tile_counts_the_services_in_the_trace_apart_from_the_services_asked(): void

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Test;
 
 use DateTimeImmutable;
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
@@ -33,10 +36,12 @@ final class MessengerIntegrationTest extends WebTestCase
 
     public function setUp(): void
     {
-        try {
-            self::bootKernel()->getContainer()->get('Doctrine\DBAL\Connection-public')->executeQuery('DELETE FROM messenger_messages');
-        } catch (Exception $exception) {
-
+        $connection = self::bootKernel()->getContainer()->get('Doctrine\DBAL\Connection-public');
+        foreach (['messenger_messages', 'messenger_notified_messages'] as $table) {
+            try {
+                $connection->executeQuery("DELETE FROM {$table}");
+            } catch (Exception) {
+            }
         }
     }
 
@@ -90,6 +95,40 @@ final class MessengerIntegrationTest extends WebTestCase
         $this->assertEquals($metadata[MessageHeaders::TIMESTAMP], $receivedMessage[0]['headers'][MessageHeaders::TIMESTAMP]);
         $this->assertEquals($channelName, $receivedMessage[0]['headers'][MessageHeaders::POLLED_CHANNEL_NAME]);
         $this->assertEquals(MediaType::createApplicationXPHPWithTypeParameter($messagePayload::class), $receivedMessage[0]['headers'][MessageHeaders::CONTENT_TYPE]);
+    }
+
+    public function test_a_message_sent_after_a_run_emptied_a_channel_with_postgres_notifications_is_handled_by_the_next_run(): void
+    {
+        $consumer = new class () {
+            private array $handled = [];
+
+            #[Asynchronous('messenger_notified')]
+            #[CommandHandler('register', endpointId: 'register.endpoint')]
+            public function register(string $name): void
+            {
+                $this->handled[] = $name;
+            }
+
+            #[QueryHandler('consumer.handled')]
+            public function handled(): array
+            {
+                return $this->handled;
+            }
+        };
+        self::bootKernel();
+        $messaging = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [],
+            containerOrAvailableServices: [$consumer, 'messenger.transport.messenger_notified' => self::getContainer()->get('messenger.transport.messenger_notified')],
+            extensionObjects: [SymfonyMessengerMessageChannelBuilder::create('messenger_notified')],
+            enabledModules: [],
+            initialTime: new DateTimeImmutable('2026-01-01 00:00:00'),
+        );
+        $messaging->sendCommandWithRouting('register', 'first');
+        $messaging->run('messenger_notified', ExecutionPollingMetadata::createWithTestingSetup());
+        $messaging->sendCommandWithRouting('register', 'second');
+        $messaging->run('messenger_notified', ExecutionPollingMetadata::createWithTestingSetup());
+
+        $this->assertSame(['first', 'second'], $messaging->sendQueryWithRouting('consumer.handled'));
     }
 
     public function test_acking_messages()

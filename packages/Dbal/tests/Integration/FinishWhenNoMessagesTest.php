@@ -52,7 +52,7 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
         $ecotone->sendCommandWithRouting('register', 'first');
         $ecotone->run('async', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $this->assertSame(['first', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
@@ -62,7 +62,7 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
 
         $ecotone->run('async', ExecutionPollingMetadata::createWithDefaults()->withHandledMessageLimit(2)->withFinishWhenNoMessages(true));
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'second', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
@@ -70,19 +70,19 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
     {
         $ecotone = $this->bootstrapWithThreeMessages($onDbal);
 
-        $ecotone->run('async', ExecutionPollingMetadata::createWithDefaults()->withExecutionAmountLimit(3)->withFinishWhenNoMessages(true));
+        $ecotone->run('async', ExecutionPollingMetadata::createWithDefaults()->withExecutionAmountLimit(2)->withFinishWhenNoMessages(true));
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'second', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
     public function test_finish_when_no_messages_keeps_the_execution_time_limit(bool $onDbal): void
     {
-        $ecotone = $this->bootstrapWithThreeMessages($onDbal);
+        $ecotone = $this->bootstrapWithThreeMessages($onDbal, PollingMetadata::create('async')->withInitialDelayInMilliseconds(100));
 
-        $ecotone->run('async', ExecutionPollingMetadata::createWithDefaults()->withExecutionTimeLimitInMilliseconds(1)->withFinishWhenNoMessages(true));
+        $ecotone->run('async', ExecutionPollingMetadata::createWithDefaults()->withExecutionTimeLimitInMilliseconds(50)->withFinishWhenNoMessages(true));
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.002'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'stopped at 00:00:00.100'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
@@ -92,7 +92,7 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
 
         $ecotone->run('async', ExecutionPollingMetadata::createWithDefaults()->withHandledMessageLimit(10)->withExecutionAmountLimit(10)->withExecutionTimeLimitInMilliseconds(60000)->withFinishWhenNoMessages(true));
 
-        $this->assertSame(['first', 'second', 'third', 'stopped at 00:00:00.003'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'second', 'third', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
@@ -102,27 +102,27 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
 
         $ecotone->run('async');
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'second', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
     public function test_polling_metadata_of_the_endpoint_keeps_its_execution_amount_limit_with_finish_when_no_messages(bool $onDbal): void
     {
-        $ecotone = $this->bootstrapWithThreeMessages($onDbal, PollingMetadata::create('async')->withExecutionAmountLimit(3)->withFinishWhenNoMessages(true));
+        $ecotone = $this->bootstrapWithThreeMessages($onDbal, PollingMetadata::create('async')->withExecutionAmountLimit(2)->withFinishWhenNoMessages(true));
 
         $ecotone->run('async');
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'second', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
     public function test_polling_metadata_of_the_endpoint_keeps_its_execution_time_limit_with_finish_when_no_messages(bool $onDbal): void
     {
-        $ecotone = $this->bootstrapWithThreeMessages($onDbal, PollingMetadata::create('async')->withExecutionTimeLimitInMilliseconds(1)->withFinishWhenNoMessages(true));
+        $ecotone = $this->bootstrapWithThreeMessages($onDbal, PollingMetadata::create('async')->withInitialDelayInMilliseconds(100)->withExecutionTimeLimitInMilliseconds(50)->withFinishWhenNoMessages(true));
 
         $ecotone->run('async');
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.002'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'stopped at 00:00:00.100'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
@@ -132,7 +132,7 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
 
         $ecotone->run('async', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $this->assertSame(['first', 'second', 'third', 'stopped at 00:00:00.003'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'second', 'third', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
@@ -142,17 +142,17 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
 
         $ecotone->runConsoleCommand('ecotone:run', ['consumerName' => 'async', 'finishWhenNoMessages' => true, 'handledMessageLimit' => 2]);
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'second', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
     public function test_console_run_with_finish_when_no_messages_keeps_the_execution_time_limit(bool $onDbal): void
     {
-        $ecotone = $this->bootstrapWithThreeMessages($onDbal);
+        $ecotone = $this->bootstrapWithThreeMessages($onDbal, PollingMetadata::create('async')->withInitialDelayInMilliseconds(100));
 
-        $ecotone->runConsoleCommand('ecotone:run', ['consumerName' => 'async', 'finishWhenNoMessages' => true, 'executionTimeLimit' => 1]);
+        $ecotone->runConsoleCommand('ecotone:run', ['consumerName' => 'async', 'finishWhenNoMessages' => true, 'executionTimeLimit' => 50]);
 
-        $this->assertSame(['first', 'second', 'stopped at 00:00:00.002'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'stopped at 00:00:00.100'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     #[DataProvider('channels')]
@@ -185,7 +185,7 @@ final class FinishWhenNoMessagesTest extends DbalMessagingTestCase
         $ecotone->run('async', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $this->assertLessThan(5.0, microtime(true) - $startedAt);
-        $this->assertSame(['first', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     public function test_a_console_run_of_an_idle_dbal_channel_stops_without_waiting_for_the_receive_timeout(): void

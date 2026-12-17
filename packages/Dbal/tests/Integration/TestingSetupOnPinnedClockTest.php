@@ -40,7 +40,7 @@ final class TestingSetupOnPinnedClockTest extends DbalMessagingTestCase
 
         $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup());
 
-        $this->assertSame(['first', 'stopped at 00:00:00.101'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'stopped at 00:00:00.200'], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     private function bootstrap(): FlowTestSupport

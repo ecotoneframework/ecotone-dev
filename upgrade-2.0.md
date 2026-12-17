@@ -2153,7 +2153,8 @@ so they left the public classes:
 | Removed from `Api` | Now |
 |---|---|
 | `MessageHeaders::unsetAllFrameworkHeaders()`, `unsetNonUserKeys()`, `unsetEnqueueMetadata()`, `unsetAggregateKeys()`, `propagateContextHeaders()` | internal, `Ecotone\Messaging\Support\FrameworkHeaders` |
-| `MessageHeaders::getFrameworksHeaderNames()`, `unsetCoreFrameworkHeaders()`, `unsetAsyncKeys()`, `unsetDistributionKeys()`, `unsetBusKeys()` | internal and private to `FrameworkHeaders` |
+| `MessageHeaders::getFrameworksHeaderNames()` | gone — the names are a private constant of `FrameworkHeaders` |
+| `MessageHeaders::unsetCoreFrameworkHeaders()`, `unsetAsyncKeys()`, `unsetDistributionKeys()`, `unsetBusKeys()` | internal and private to `FrameworkHeaders` |
 | `MessageHeaders::unsetFrameworkKeys()`, `unsetTransportMessageKeys()` | gone — nothing called them |
 | `ModulePackageList::allPackages()` | internal, `Ecotone\Messaging\Config\ModuleClassList::packageNames()`, which now includes `TEST_PACKAGE` |
 | `ModulePackageList::getModuleClassesForPackage()` | internal, `ModuleClassList::forPackage()` |
@@ -3023,6 +3024,29 @@ that has been empty for a while is picked up at most 2.7 s later than before; a 
 milliseconds is one with a blocking receive (AMQP, DBAL, Redis, SQS). A test that runs a consumer on the pinned clock
 without `finishWhenNoMessages` and asserts the time of a message that arrives while the consumer is idle sees the
 later time.
+
+### A consumer receives its next message without a one-millisecond pause
+
+**Before:** a consumer that polls continuously (an asynchronous channel, `#[KafkaConsumer]`, `#[RabbitConsumer]`)
+planned each receive one millisecond after the previous one, also while messages were waiting, so one consumer handled
+at most 1,000 messages a second however fast the broker and the handler were. The pauses counted as executions, so
+`executionAmountLimit: 3` handled two messages. The initial delay counted as an execution of its own too, so a
+consumer whose delay was longer than its execution time limit stopped without receiving.
+
+**Now:** the next receive starts as soon as a message is handled; a consumer waits only after a receive that found no
+message. `executionAmountLimit` counts receives. The initial delay does not count towards it, and a run always receives
+once after the delay, also when the delay is longer than the execution time limit or the consumer is told to stop
+during it.
+
+Unchanged: a consumer with a cron expression or a fixed rate expression, and `#[Scheduled]` methods, keep their rate.
+
+**How to adapt:** nothing for most applications. A consumer that relied on the pause to limit its throughput sets a
+`cronExpression` or a `fixedRateExpression` on its `#[Poller]`. An `executionAmountLimit` raised to make up for the
+pauses can be lowered to the number of receives wanted. A test that asserts the pinned clock after `run()` no longer
+sees it move one millisecond per message. On a channel with a blocking receive, a run that handled messages and then
+waited until its execution time limit now ends where an idle run ends, after one more empty receive: `00:00:00.200`
+instead of `00:00:00.101` with the testing setup on a DBAL channel. Read the clock before the run, or assert the value
+the run produces.
 
 ### A Kafka consumer with assigned partitions honours a short execution time limit
 

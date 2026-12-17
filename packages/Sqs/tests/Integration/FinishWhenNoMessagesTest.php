@@ -44,7 +44,7 @@ final class FinishWhenNoMessagesTest extends ConnectionTestCase
         $startedAt = hrtime(true);
         $ecotone->run('async', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $this->assertSame(['first', 'stopped at 00:00:00.001'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['first', 'stopped at 00:00:00.000'], $ecotone->sendQueryWithRouting('consumer.log'));
         $this->assertLessThan(5.0, (hrtime(true) - $startedAt) / 1e9);
     }
 

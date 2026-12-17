@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Amqp\Integration;
 
+use DateTimeImmutable;
 use Ecotone\Api\Amqp\AmqpMessagePublisherConfiguration;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\RabbitConsumer;
 use Ecotone\Api\Attribute\MediaTypeConverter;
+use Ecotone\Api\Attribute\OnConsumerStop;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Gateway\MessagePublisher;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\LicensingException;
@@ -278,11 +282,24 @@ final class AmqpConsumerAttributeTest extends AmqpMessagingTestCase
         $consumer = new class () {
             /** @var string[] */
             private array $payloads = [];
+            private string $stoppedAt = '';
 
             #[RabbitConsumer('consumer', 'test_queue')]
             public function collect(string $payload): void
             {
                 $this->payloads[] = $payload;
+            }
+
+            #[OnConsumerStop]
+            public function stopped(string $endpointId, #[Reference] EcotoneClockInterface $clock): void
+            {
+                $this->stoppedAt = $clock->now()->format('H:i:s.v');
+            }
+
+            #[QueryHandler('consumer.stoppedAt')]
+            public function stoppedAt(): string
+            {
+                return $this->stoppedAt;
             }
 
             /**
@@ -305,6 +322,7 @@ final class AmqpConsumerAttributeTest extends AmqpMessagingTestCase
                 AmqpMessagePublisherConfiguration::create()->withAutoDeclareQueueOnSend(true)->withDefaultRoutingKey('test_queue'),
             ],
             enabledModules: [ModulePackageList::AMQP_PACKAGE],
+            initialTime: new DateTimeImmutable('2026-01-01 00:00:00'),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -316,6 +334,7 @@ final class AmqpConsumerAttributeTest extends AmqpMessagingTestCase
         $ecotoneLite->run('consumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 10, executionTimeLimitInMilliseconds: 5000));
 
         $this->assertEquals($payloads, $ecotoneLite->sendQueryWithRouting('consumer.payloads'));
+        $this->assertSame('00:00:00.000', $ecotoneLite->sendQueryWithRouting('consumer.stoppedAt'));
     }
 
     public function test_consuming_with_converter(): void

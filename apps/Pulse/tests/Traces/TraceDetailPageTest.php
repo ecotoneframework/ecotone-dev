@@ -412,7 +412,9 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertMatchesRegularExpression('/^\d+(\.\d+)? ms$/', $ownTime->filter('b')->text());
         self::assertStringStartsWith('#span-', (string) $ownTime->filter('a')->attr('href'));
         self::assertCount(1, $crawler->filter($ownTime->filter('a')->attr('href') . '[data-span-panel]'));
-        self::assertStringContainsString('7 steps', $crawler->filter('[data-summary="services"]')->text());
+        self::assertStringContainsString('7 steps', $crawler->filter('[data-summary="total"]')->text());
+        self::assertStringContainsString('orders, billing', $crawler->filter('[data-summary="services"]')->text());
+        self::assertCount(1, $crawler->filterXPath('//h1/following-sibling::*[1][@data-trace-related]'));
     }
 
     public function test_the_answers_of_the_services_collapse_into_one_line_once_every_asked_service_answered(): void
@@ -458,7 +460,7 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertNull($list->attr('open'));
         $steps = $list->filter('table.waterfall tr[data-span]')->count();
         $sendAndReceive = $list->filter('table.waterfall tr[data-span][data-boilerplate]')->count();
-        self::assertSame(sprintf('%d steps with service, status, queue wait and duration · %d of them folded until opened · 1 failed', $steps, $sendAndReceive), $list->filter('summary [data-summary-state]')->text());
+        self::assertSame(sprintf('%d steps with service, status, queue wait and duration · 1 failed', $steps), $list->filter('summary [data-summary-state]')->text());
         self::assertSame('#step-list', $crawler->filter('[data-flame] a[data-open-step-list]')->attr('href'));
         self::assertCount(1, $list->filter('table.waterfall'));
         self::assertCount(0, $crawler->filter('details details'));

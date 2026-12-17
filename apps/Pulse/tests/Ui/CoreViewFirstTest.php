@@ -36,6 +36,26 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         self::assertCount(1, $bar->filter('[data-view-active] [data-graph-state]'));
     }
 
+    public function test_the_bar_of_the_flow_graph_leads_to_comparing_its_versions(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        self::assertSame('/flow/compare', $client->request('GET', '/flow')->filter('[data-view-bar] [data-compare-flow]')->attr('href'));
+        self::assertSame('/flow/compare?service=billing', $client->request('GET', '/flow?service=billing')->filter('[data-view-bar] [data-compare-flow]')->attr('href'));
+    }
+
+    public function test_the_service_overview_offers_channels_and_queries_on_the_detailed_graph(): void
+    {
+        $client = $this->ordersAndBilling();
+        $more = $client->request('GET', '/flow?view=overview')->filter('[data-view-more]');
+
+        $channels = $client->request('GET', (string) $more->filter('a[data-detail-channels]')->attr('href'));
+        $queries = $client->request('GET', (string) $more->filter('a[data-detail-queries]')->attr('href'));
+
+        self::assertStringContainsString('channels shown', $channels->filter('[data-graph-state]')->text());
+        self::assertStringContainsString('queries shown', $queries->filter('[data-graph-state]')->text());
+    }
+
     public function test_what_explains_the_flow_graph_comes_after_it(): void
     {
         $parts = $this->partsOf($this->ordersAndBilling()->request('GET', '/flow'));

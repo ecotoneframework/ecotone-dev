@@ -255,7 +255,7 @@ final class FlowGraphDistributedNodesTest extends ReleasingWebTestCase
         self::assertSame('Showing: billing alone · show all services', $client->request('GET', '/flow?service=billing')->filter('[data-graph-state]')->text());
         self::assertSame('Showing: billing in detail · show all services', $client->request('GET', '/flow?services[]=billing')->filter('[data-graph-state]')->text());
         $followed = $client->request('GET', '/flow?service=billing&focus=' . urlencode('billing:message:invoice.create'));
-        self::assertSame('Showing: the path through invoice.create, across billing and orders · show all services', $followed->filter('[data-graph-state]')->text());
+        self::assertSame('Up to 5 steps each way, across billing and orders · show all services', $followed->filter('[data-graph-state]')->text());
         self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed.', trim((string) preg_replace('/\s+/', ' ', $followed->filter('[data-scope-note]')->text())));
         $ofAnotherService = $client->request('GET', '/flow?service=billing&focus=' . urlencode('orders:message:order.place'));
         self::assertSame('The path you follow is drawn across every service it crosses; the services other than billing are greyed.', trim((string) preg_replace('/\s+/', ' ', $ofAnotherService->filter('[data-scope-note]')->text())));

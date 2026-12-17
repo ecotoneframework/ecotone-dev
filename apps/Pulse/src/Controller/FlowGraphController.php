@@ -20,6 +20,7 @@ use App\Trace\TraceLoader;
 use App\Ui\FlowGraphSummary;
 use App\Ui\Status;
 use App\Ui\TraceSteps;
+use Ecotone\Api\Messaging\Flow\FlowEdgeKind;
 use Ecotone\Api\Messaging\Flow\FlowNode;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -202,10 +203,10 @@ final class FlowGraphController extends AbstractController
     }
 
     /**
-     * @param list<array{service: string, node: FlowNode}> $steps
+     * @param list<array{service: string, node: FlowNode, distance?: int}> $steps
      * @param list<ServiceFlow> $flows
      * @param array<string, string|list<string>> $carried
-     * @return list<array{label: string, kind: string, service: string, href: string}>
+     * @return list<array{label: string, kind: string, service: string, async: ?string, distance: ?int, href: string}>
      */
     private function stepsOf(array $steps, array $flows, array $carried, string $route): array
     {
@@ -218,15 +219,24 @@ final class FlowGraphController extends AbstractController
             'label' => ShortLabel::of($step['node']->label),
             'kind' => DiagramNode::kindLabelOf(DistributedMessages::kindOf($byName[$step['service']], $step['node']) ?? $step['node']->kind->value),
             'service' => $step['service'],
+            'distance' => $step['distance'] ?? null,
+            'async' => self::channelRunning($byName[$step['service']], $step['node']),
             'href' => $this->focusUrl(service: $step['service'], nodeId: $step['node']->id, carried: $carried, route: $route),
         ], $steps);
     }
 
+    private static function channelRunning(ServiceFlow $flow, FlowNode $step): ?string
+    {
+        $channels = $step->kind->isHandler() ? $flow->graph->edgesOfKind(FlowEdgeKind::ASYNCHRONOUS, to: $step->id) : [];
+
+        return $channels === [] ? null : $flow->graph->node($channels[0]->from)->label;
+    }
+
     /**
-     * @param list<array{service: string, node: FlowNode}> $steps
+     * @param list<array{service: string, node: FlowNode, distance?: int}> $steps
      * @param list<ServiceFlow> $flows
      * @param list<string> $shown
-     * @return list<array{service: string, node: FlowNode}>
+     * @return list<array{service: string, node: FlowNode, distance?: int}>
      */
     private function drawnSteps(array $steps, array $flows, GraphLayers $layers, array $shown): array
     {
@@ -251,7 +261,7 @@ final class FlowGraphController extends AbstractController
     /**
      * @param list<ServiceFlow> $flows
      * @param array<string, string|list<string>> $carried
-     * @return list<array{label: string, kind: string, service: string, href: string}>
+     * @return list<array{label: string, kind: string, service: string, async: ?string, distance: ?int, href: string}>
      */
     private function found(array $flows, string $find, array $carried, string $route): array
     {

@@ -173,8 +173,9 @@ Drag to pan, and zoom with the buttons over the graph, Ctrl and the mouse wheel,
 The page is its heading, one bar of options joined to the graph, and the graph, which takes the rest of the window;
 the summary, the reading guide and the legend follow it. The bar holds **Services** (all services, one alone with
 `service={service}`, or several ticked with `services[]=` once there are more than two), **Find a node**, **Show
-channels**, **Show queries**, the switch between the overview and the detail, and **More** with the dead letters,
-traces and version comparison of each service. Every choice is a link or a small form, so it applies at once and
+channels**, **Show queries**, the switch between the overview and the detail, **Compare versions**, and **More** with the
+dead letters, traces and version comparison of each service. On the service overview, which draws no handlers, channels and
+queries are in that last menu, and each opens every service in detail with them. Every choice is a link or a small form, so it applies at once and
 works without JavaScript; the bar names what is drawn with a link that undoes it, and the scroll position, and the
 zoom when only a layer changed, are kept. The other pages with options use the same bar: see [One bar of options](#one-bar-of-options).
 
@@ -187,8 +188,8 @@ The graph draws handlers and what they expose, not the plumbing between them:
   named by its method; a class with one handler has a box like any other. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
   the box follows the whole class (`focus={service}:class:{class}`). A projection's box names the channel it runs on.
 * **Channels and the Distributed Bus are hidden**, so arrows go from handler to handler. A hop over an asynchronous
-  channel is a thick arrow marked `async` that names its channel on hover and in the list of arrows; a handler merged
-  with its command says `async` on the node. **Show channels** (`channels=show`) draws channels and the Distributed
+  channel is a thick violet arrow marked `async` that names its channel on hover and in the list of arrows, and a hop
+  between services is a thick ochre one; a handler merged with its command says `async` on the node. **Show channels** (`channels=show`) draws channels and the Distributed
   Bus again, and following a channel draws them as well.
 * **Queries and their handlers are hidden** as well, in the graph and in the steps of a followed node. **Show queries**
   (`queries=show`) draws a query with its handler in one node, and following a query draws them as well.
@@ -230,8 +231,11 @@ brings its node into view.
 
 To read one path rather than the whole system, click any node, or type its name into **Find a node** (it suggests every node
 name) and press Enter: `/flow?focus={service}:{node}` draws only what led to that node and what it causes, as far as the services report it, across
-services, with the node outlined, and lists the steps before and after it under the graph, closed until opened, as links
-that re-centre the flow on them. The path
+services, with the node outlined, and lists the steps before and after it under the graph, grouped by their distance from
+it, as links that re-centre the flow on them. A step that runs on an asynchronous channel is marked `async` there. The graph
+opens on the followed node with what comes directly before and after it, at a size its labels can be read at; **Fit** shows
+all of it. It draws up to 5 steps each way until **Draw the whole path** is pressed, and **Stop following** shows the
+graph without the path. The path
 never runs through a Distributed Bus, an interceptor, or an asynchronous channel into the other handlers it runs, which
 many unrelated flows share; following a channel or a Distributed
 Bus itself shows only what feeds it and what it feeds. A step that runs on an asynchronous channel is drawn as an
@@ -297,11 +301,11 @@ new version after upgrading Ecotone too: a release that reads more of the flow s
 
 `/flow/compare?service={service}` (**Compare versions of {service}** under the flow graph) draws two versions as one
 graph, the way the flow graph draws a service (a command with its handler in one node, boxes, no channels and no queries
-until **Show channels** (`channels=show`) or **Show queries** (`queries=show`); the summary counts the changes that are
-not drawn): the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
+until **Show channels** (`channels=show`) or **Show queries** (`queries=show`); the bar above the graph counts the changes
+that are drawn, with a link to each kind in the list, and the ones that are not): the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
 the later version has is marked **added**, a part only the earlier one has is marked **removed** and stays drawn where it
 sat, and a part whose attributes differ is marked **changed**. The **Changes** list under the graph names every one of
-them with the attributes that differ, and pressing an entry brings its node into view. A node is matched by its id (the
+them, grouped into changed, added and removed, with the attributes that differ, and pressing an entry brings its node into view. A node is matched by its id (the
 handler's explicit endpoint id, or its class and method when none is declared; the routing key; the channel name).
 Renaming a handler's class or method with an explicit endpoint id shows one changed node with unchanged arrows. Without
 an explicit endpoint id, the rename shows one removal and one addition. Adding or changing an endpoint id also
@@ -575,7 +579,7 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   A warning, error or critical verdict about the state of the system has no close button.
   `node core-view.mjs http://localhost:8080` checks, at 1440x900 against a Pulse with two services, that the Flow graph is in
   view without scrolling, that a large service offers starting points and the full diagram, that scroll and zoom are kept, that
-  the graph alone fills the window, and that the lists of the catalogue, traces, failed messages, projections, message groups
+  the graph alone fills the window, that a followed node opens readable and in view with no arrow label over a node, and that the lists of the catalogue, traces, failed messages, projections, message groups
   and the version comparison start in the upper half of the window.
   Set `PULSE_TRACE_ID` to an available trace to check the step picker and sub-millisecond zoom.
   CI runs none of these browser scripts: run them against a local Pulse before changing a page or the boxes.

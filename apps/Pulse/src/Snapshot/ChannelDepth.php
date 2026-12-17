@@ -199,11 +199,11 @@ final readonly class ChannelDepth
         ]);
 
         if ($unknown === 0) {
-            return $parts === [] ? 'none stuck' : implode(', ', $parts);
+            return $parts === [] ? 'none stuck' : implode(' · ', $parts);
         }
         $notStuck = count(array_filter($depths, static fn (self $depth): bool => $depth->ready !== null && ! $depth->needsAttention()));
 
-        return implode(', ', [...$parts, ...($notStuck > 0 ? [sprintf('%d not stuck', $notStuck)] : []), sprintf('%d of unknown size', $unknown)]);
+        return implode(' · ', [...$parts, ...($notStuck > 0 ? [sprintf('%d not stuck', $notStuck)] : []), sprintf('%d size unknown', $unknown)]);
     }
 
     /**

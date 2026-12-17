@@ -136,7 +136,7 @@ final readonly class ServiceOverview
      */
     public function channelsSummary(array $channels): string
     {
-        return sprintf('%d %s · %s', count($channels), count($channels) === 1 ? 'channel' : 'channels', ChannelDepth::stateOf($channels));
+        return sprintf('%d %s: %s', count($channels), count($channels) === 1 ? 'channel' : 'channels', ChannelDepth::stateOf($channels));
     }
 
     /**

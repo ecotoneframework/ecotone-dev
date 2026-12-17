@@ -52,7 +52,7 @@ final class ServicesTableTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/services');
 
-        self::assertSame('/dead-letters?service=orders', $crawler->filter('tr[data-service="orders"] [data-dead-letters] a')->attr('href'));
+        self::assertSame('/dead-letters?service=orders', $crawler->filter('tr[data-service="orders"] a[data-dead-letters]')->attr('href'));
     }
 
     public function test_an_unreachable_service_links_to_its_diagnosis(): void

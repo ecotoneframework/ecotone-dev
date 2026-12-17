@@ -339,7 +339,7 @@ final class ServicesPageTest extends ReleasingWebTestCase
         $this->runPulseWorker($client->getKernel());
         $crawler = $client->request('GET', '/services');
 
-        self::assertSame('1', $crawler->filter('[data-service="orders"] [data-dead-letters]')->text());
+        self::assertSame('1 failure group', $crawler->filter('[data-service="orders"] a[data-dead-letters]')->text());
         self::assertCount(0, $crawler->filter('[data-service="billing"] [data-dead-letters]'));
         self::assertCount(0, $crawler->filter('[data-version-drift]'));
     }

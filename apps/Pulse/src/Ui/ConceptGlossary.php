@@ -87,7 +87,7 @@ final class ConceptGlossary
             'question' => 'What is a channel?',
             'what' => 'Where a message waits before a handler takes it. An asynchronous channel, named in #[Asynchronous(\'name\')], is a queue in a broker or a database table.',
             'why' => 'Messages on an asynchronous channel are handled only while a consumer runs it.',
-            'todo' => 'Watch how many messages are ready and whether that number falls.',
+            'todo' => 'Watch how many messages are ready and whether that number falls. "Size unknown" means the transport does not report how many messages wait, so Pulse cannot tell whether that channel is stuck.',
         ],
         'ready' => [
             'name' => 'Ready',

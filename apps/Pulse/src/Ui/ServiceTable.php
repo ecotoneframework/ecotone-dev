@@ -58,9 +58,13 @@ final readonly class ServiceTable
                 ? sprintf('%s needs attention', $named[0])
                 : sprintf('%d services need attention: %s%s', count($attention), implode(', ', $named), $rest > 0 ? sprintf(' and %d more', $rest) : '');
         }
-        $clauses[] = $this->connectionClause($rows);
+        $allConnected = array_all($rows, static fn (ServiceRow $row): bool => $row->service->connection() === ServiceStatus::Connected);
+        $versionsDiffer = array_any($rows, static fn (ServiceRow $row): bool => $row->newerEcotone !== null);
+        if ($attention === [] || ! $allConnected) {
+            $clauses[] = $this->connectionClause($rows);
+        }
         $versions = $this->versionClause($rows);
-        if ($versions !== null) {
+        if ($versions !== null && ($attention === [] || $versionsDiffer)) {
             $clauses[] = $versions;
         }
 

@@ -113,8 +113,8 @@ final class ChannelDepthTest extends ReleasingWebTestCase
             ['name' => 'laravel', 'kind' => 'async', 'transport' => 'laravel_queue', 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
         ]);
 
-        self::assertSame('2 channels · 1 not stuck, 1 of unknown size.', $client->request('GET', '/services/orders/channels')->filter('[data-verdict-sentence]')->text());
-        self::assertSame('2 channels · 1 not stuck, 1 of unknown size', trim((string) preg_replace('/\s+/', ' ', $client->request('GET', '/services')->filter('tr[data-service="orders"] td[data-column="channels"]')->text())));
+        self::assertSame('2 channels: 1 not stuck · 1 size unknown.', $client->request('GET', '/services/orders/channels')->filter('[data-verdict-sentence]')->text());
+        self::assertSame('2 channels · 1 not stuck · 1 size unknown', trim((string) preg_replace('/\s+/', ' ', $client->request('GET', '/services')->filter('tr[data-service="orders"] td[data-column="channels"]')->text())));
     }
 
     public function test_a_channel_that_could_not_be_measured_shows_why(): void

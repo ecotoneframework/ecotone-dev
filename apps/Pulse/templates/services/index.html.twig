@@ -20,7 +20,6 @@
         </div>
         <div class="heading-actions">
             {% if updatedAgo is not null %}<span class="muted" data-updated>Updated {{ updatedAgo }} s ago</span>{% endif %}
-            <a href="{{ path('connect') }}" data-connect-service>+ Connect a service</a>
             <form method="post" action="{{ path('services_refresh') }}"><button type="submit" data-await title="Asks every service for a fresh answer now">Refresh all services</button></form>
         </div>
     </div>
@@ -75,7 +74,7 @@
                                 </details>
                             {% endif %}
                             <details class="row-more" data-row-details data-disclosure="services.{{ service.service }}.details">
-                                <summary>Request channel <span class="visually-hidden">·</span> <span class="muted">{{ service.hasSnapshot ? row.licenceState : 'no answer yet' }}</span></summary>
+                                <summary>Details <span class="visually-hidden">·</span> <span class="muted">{{ service.hasSnapshot ? row.licenceState : 'no answer yet' }}</span></summary>
                                 <dl>
                                     <dt>Request channel</dt><dd><code data-request-channel>{{ service.channel }}</code></dd>
                                     {% if service.hasSnapshot and service.snapshot.serviceName|default(service.service) != service.service %}<dt>Calls itself</dt><dd><code>{{ service.snapshot.serviceName }}</code></dd>{% endif %}
@@ -101,7 +100,7 @@
                                     <span class="quiet">none</span>
                                 {% else %}
                                     <a href="{{ row.links.failures }}" data-failed-messages>{{ row.failedMessages }} failed {{ row.failedMessages == 1 ? 'message' : 'messages' }}</a>
-                                    <span class="muted cell-state">in <span data-dead-letters><a href="{{ row.links.failures }}">{{ row.failureGroups }}</a></span> failure {{ row.failureGroups == 1 ? 'group' : 'groups' }}</span>
+                                    <span class="muted cell-state">in <a href="{{ row.links.failures }}" data-dead-letters>{{ row.failureGroups }} failure {{ row.failureGroups == 1 ? 'group' : 'groups' }}</a></span>
                                 {% endif %}
                             </td>
                             <td data-column="channels" class="sev-{{ row.channelsStatus.value }}" title="{{ row.channelsState }}">
@@ -110,14 +109,14 @@
                                 {% elseif row.channels is empty %}
                                     <span class="quiet">none reported</span>
                                 {% else %}
-                                    <a class="{{ row.channelsStatus.value == 'ok' ? 'quiet' }}" href="{{ row.links.channels }}">{{ row.channels|length }} {{ row.channels|length == 1 ? 'channel' : 'channels' }}</a> <span class="visually-hidden">·</span> <span class="cell-state">{{ row.channelsState }}</span>
+                                    <a class="{{ row.channelsStatus.value == 'ok' ? 'quiet' }}" href="{{ row.links.channels }}">{{ row.channels|length }} {{ row.channels|length == 1 ? 'channel' : 'channels' }}</a> <span class="visually-hidden">·</span> <span class="cell-state cell-counts" data-channels-state>{{ row.channelsState }}</span>
                                 {% endif %}
                             </td>
                             <td data-column="projections" class="sev-{{ row.projectionsStatus.value }}">
                                 {% if row.projections.total == 0 %}
                                     <span class="quiet">none</span>
                                 {% elseif row.projectionsStatus.value == 'ok' %}
-                                    <a class="quiet" href="{{ row.links.projections }}">{{ row.projections.total }}</a> <span class="visually-hidden">·</span> <span class="cell-state">{{ row.projectionsState }}</span>
+                                    <a class="quiet" href="{{ row.links.projections }}">{{ row.projections.total }} {{ row.projections.total == 1 ? 'projection' : 'projections' }}</a> <span class="visually-hidden">·</span> <span class="cell-state">{{ row.projectionsState }}</span>
                                 {% else %}
                                     <a href="{{ row.links.projections }}">{{ row.projectionsState }}</a>
                                 {% endif %}

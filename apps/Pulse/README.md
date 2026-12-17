@@ -481,8 +481,8 @@ The budget cannot interrupt opening a connection that hangs on a database it can
 ### Channels and consumers
 
 The channels tab of a service counts as **not stuck** only the channels whose size it knows and that are set up, below their threshold
-and draining. A channel whose transport does not report its size, or whose size could not be read, is counted as **of unknown size**,
-on the service overview and in the list of services too. A number a transport does not report reads "not reported", never 0.
+and draining. A channel whose transport does not report its size, or whose size could not be read, is counted as **size unknown**,
+on the service overview, in the list of services and on Home too. The counts sit side by side, as in "1 not stuck · 1 size unknown". A number a transport does not report reads "not reported", never 0.
 
 ### Doctor
 

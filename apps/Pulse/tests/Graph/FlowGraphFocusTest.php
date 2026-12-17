@@ -14,6 +14,7 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Projecting\FromStream;
@@ -431,6 +432,53 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         self::assertSame(['Directly after', 'After that'], $focused->filter('[data-focus-downstream] h4')->each(static fn (Crawler $heading): string => $heading->text()));
         self::assertSame(['Furthest back', 'Directly before'], $focused->filter('[data-focus-upstream] h4')->each(static fn (Crawler $heading): string => $heading->text()));
         self::assertStringContainsString('may run in parallel or be alternatives', $focused->filter('[data-focus-branches]')->text());
+    }
+
+    public function test_a_step_the_flow_loops_back_through_says_so_before_and_after_the_followed_node(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->pulseWebClient();
+        $loop = new class () {
+            #[CommandHandler('loop.start', endpointId: 'loop.start.handler')]
+            public function start(array $payload, EventBus $eventBus): void
+            {
+                $eventBus->publishWithRouting('loop.started', []);
+            }
+
+            #[EventHandler('loop.started', endpointId: 'loop.started.handler')]
+            public function again(array $payload, CommandBus $commandBus): void
+            {
+                $commandBus->sendWithRouting('loop.start', []);
+            }
+
+            #[CommandHandler('loop.enter', endpointId: 'loop.enter.handler')]
+            public function enter(array $payload, CommandBus $commandBus): void
+            {
+                $commandBus->sendWithRouting('loop.start', []);
+            }
+        };
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->distributedService(service: 'orders', handler: $loop, serviceMap: DistributedServiceMap::initialize())]);
+
+        $focused = $client->request('GET', '/flow?focus=' . urlencode('orders:message:loop.started'));
+
+        $before = $focused->filter('[data-focus-upstream] li');
+        self::assertGreaterThan(0, count($before->filter('[data-focus-loop]')));
+        self::assertSame('loops back', $before->filter('[data-focus-loop]')->first()->text());
+        $entering = $before->reduce(static fn (Crawler $step): bool => str_contains($step->text(), 'enter'));
+        self::assertGreaterThan(0, count($entering));
+        self::assertCount(0, $entering->filter('[data-focus-loop]'));
+        self::assertGreaterThan(0, count($focused->filter('[data-focus-downstream] li [data-focus-loop]')));
+        self::assertStringContainsString('loops back', $focused->filter('[data-focus-branches]')->text());
+    }
+
+    public function test_a_followed_path_says_on_the_graph_and_above_the_list_how_to_follow_another_node(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
+
+        self::assertSame('Click another node to follow it', $focused->filter('[data-flow-graph] [data-focus-another]')->text());
+        self::assertStringContainsString('Press a name to follow that node instead', $focused->filter('[data-focus-branches]')->text());
     }
 
     public function test_the_steps_name_a_distributed_node_as_the_graph_does(): void

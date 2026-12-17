@@ -20,10 +20,9 @@ no licence key, because it runs on Ecotone's testing licence:
 docker compose -f demo/docker-compose.yml up -d --build
 ```
 
-Open http://localhost:8080 once `docker compose -f demo/docker-compose.yml ps` shows every container healthy. The first
-page a browser opens on a day shows a short splash, the Ecotone logo with a beating heart, before the dashboard (any click
-or key skips it; reduced motion shortens it). The
-**Services** page shows `ticketing` and `storefront` as **Connected**, and a rush of buyers started from the storefront
+Open http://localhost:8080 once `docker compose -f demo/docker-compose.yml ps` shows every container healthy. The dashboard
+links directly to traces, failed messages, flows and routing. Open **Display options** to change the theme or adjust help and warnings.
+The **Services** page shows `ticketing` and `storefront` as **Connected**, and a rush of buyers started from the storefront
 (http://localhost:8000) fills **Dead letters**, **Traces**, the projections and the flow graph. [demo/README.md](../../demo/README.md)
 walks through it. The demo runs on Ecotone's testing licence unless you pass
 `ECOTONE_LICENCE_KEY`: on it every page says **Demo Version** at the top, and a service on the testing licence shows
@@ -207,7 +206,9 @@ The graph draws handlers and what they expose, not the plumbing between them:
   An application that still sends a plain message to a routing key is drawn with a **Distributed Message** node and
   its dashed reply.
 * Choosing one service in **Services** (`service={service}`) draws that service alone. There are no service nodes
-  outside the service overview.
+  outside the service overview. Above 30 visible nodes, **Choose a starting point** lists steps with no incoming arrow
+  in their service. **Find a node** reaches any step. **Show the full graph** reveals the complete diagram.
+  A graph with no starting points opens in full.
 * An **Internal handler** is a handler of the application itself that listens on a named channel, which its node
   names (`listens on {channel}`); no Command, Event or Query Bus reaches it.
 * **Open in a new window**, over the top right corner of the graph, opens `/flow/graph` with the same address
@@ -565,16 +566,16 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
 
 * `tests/Accessibility` crawls a running Pulse from its navigation, then runs axe-core on every page (two per page kind, plus a followed node, shown channels and a Find result on `/flow`), in light
   and dark, at 1440px and 390px, and fails on a serious or critical violation or a horizontal page scroll:
-  `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary). It also audits the
-  first-visit splash. `node intro.mjs http://localhost:8080` checks the splash itself:
-  shown on the first visit of the day, gone on reload, shown again on the next day, skippable, reduced motion and unavailable storage respected.
+  `cd tests/Accessibility && npm ci && node axe.mjs http://localhost:8080` (`CHROME_PATH` selects the Chrome binary).
+  `node intro.mjs http://localhost:8080` checks that the first visit opens directly on the dashboard and the shortcuts work without JavaScript.
   `node warning-boxes.mjs http://localhost:8080` checks the warning, note and info boxes: each one closes, a closed info box or
-  page note stays closed after a reload while a warning box is shown again on the next request, the top bar's **Warning boxes**
+  page note stays closed after a reload while a warning box is shown again on the next request, **Display options → Warning boxes**
   toggle brings the closed ones back (it then says how many are closed),
   hides them all from the first paint of every page and remembers the choice, and the toggle still works without web storage.
   A warning, error or critical verdict about the state of the system has no close button.
   `node core-view.mjs http://localhost:8080` checks, at 1440x900 against a Pulse with two services, that the Flow graph is in
-  view without scrolling and stays so after choosing a service, channels, queries or a node, that scroll and zoom are kept, that
+  view without scrolling, that a large service offers starting points and the full diagram, that scroll and zoom are kept, that
   the graph alone fills the window, and that the lists of the catalogue, traces, failed messages, projections, message groups
   and the version comparison start in the upper half of the window.
-  CI runs none of these browser scripts: run them against a local Pulse before changing a page, the splash or the boxes.
+  Set `PULSE_TRACE_ID` to an available trace to check the step picker and sub-millisecond zoom.
+  CI runs none of these browser scripts: run them against a local Pulse before changing a page or the boxes.

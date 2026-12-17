@@ -11,7 +11,7 @@
         <td><a href="{{ path('trace_list', {service: service, flowType: flowType.flowType}) }}" title="{{ flowType.flowType }}">{{ flowType.shortName }}</a>{% if flowType.kind %} <span class="chip flow-kind" data-flow-kind="{{ flowType.kind }}">{{ flowType.kind }}</span>{% endif %}</td>
         <td data-stat="runs"><a href="{{ path('trace_list', {service: service, flowType: flowType.flowType}) }}" title="{{ flowType.runs }} {{ flowType.runs == 1 ? 'trace' : 'traces' }} of {{ flowType.flowType }} stored in {{ service }}">{{ flowType.runs }}</a></td>
         <td class="{{ flowType.runsWithErrors > 0 ? 'flow-errors' : 'flow-no-errors' }}"><span data-stat="runsWithErrors"><a href="{{ path('trace_list', {service: service, flowType: flowType.flowType}) }}">{{ flowType.runsWithErrors }}</a></span> <span class="muted flow-rate">(<span data-stat="errorRate">{{ flowType.errorRate }}</span>)</span></td>
-        <td><span data-stat="p95">{{ flowType.p95Ms }} ms</span> <span class="muted flow-timing">typical <span data-stat="p50">{{ flowType.p50Ms }} ms</span> · slowest <span data-stat="max">{{ flowType.maxMs }} ms</span></span></td>
+        <td><span data-stat="p95">{{ flowType.p95Ms }} ms</span> <details class="flow-timing"><summary>Timing details</summary>typical <span data-stat="p50">{{ flowType.p50Ms }} ms</span> · slowest <span data-stat="max">{{ flowType.maxMs }} ms</span></details></td>
         <td><time data-stat="lastRun" datetime="{{ flowType.lastStartedAt }}" title="{{ flowType.lastRunUtc }}">{{ flowType.lastRunAgo }}</time></td>
     </tr>
 {% endmacro %}
@@ -37,6 +37,7 @@
         <h1>Traces</h1>
     {% endif %}
 
+    <p class="lead">Choose a flow to see its runs. Open a run to see where it failed or spent time.</p>
     {% set urgent = status_view(list.verdictStatus, list.verdictReason).status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}
     {% embed '_verdict.html.twig' with {status: list.verdictStatus, reason: list.verdictReason, parts: list.verdictParts, meta: list.verdictMeta, action: list.verdictAction} only %}
@@ -46,12 +47,20 @@
     {% endset %}
     {% if urgent %}{{ verdictOfThePage|raw }}{% endif %}
 
-
-    <form method="get" action="{{ path('traces') }}" class="view-bar trace-search" role="search" aria-label="Find a trace" data-view-bar data-trace-search><div class="view-bar-row">
-        {% if scope %}<span class="chip scope-chip" data-scope-chip>service: {{ scope.key|replace({'@': ' · tenant '}) }} <a href="{{ path('traces') }}" aria-label="Show the traces of every service" title="Show the traces of every service">✕</a></span>{% endif %}
-        <label for="trace-id">Find a trace by id <input id="trace-id" type="text" name="traceId" required placeholder="32 hex characters, as the service logged it"></label>
-        <button type="submit">Find trace</button>
-    </div></form>
+    <div class="view-bar trace-toolbar" data-view-bar>
+        {% if list.services|filter(service => service.count > 0) %}
+            <div class="trace-tools" hidden data-trace-tools>
+                <label>Filter flows <input type="search" placeholder="Flow or service" data-flow-filter></label>
+                <label><input type="checkbox" data-errors-only> With errors only</label>
+                <span role="status" data-flow-count></span>
+            </div>
+        {% endif %}
+        <form method="get" action="{{ path('traces') }}" class="trace-search" role="search" aria-label="Find a trace" data-trace-search><div class="view-bar-row">
+            {% if scope %}<span class="chip scope-chip" data-scope-chip>service: {{ scope.key|replace({'@': ' · tenant '}) }} <a href="{{ path('traces') }}" aria-label="Show the traces of every service" title="Show the traces of every service">✕</a></span>{% endif %}
+            <label for="trace-id">Trace ID <input id="trace-id" type="text" name="traceId" required placeholder="Paste a trace ID"></label>
+            <button type="submit">Find trace</button>
+        </div></form>
+    </div>
 
     {% if searchError %}<p class="notice" data-search-error>{{ searchError }}</p>{% endif %}
 

@@ -10,6 +10,7 @@
     {% set catalogueCarry = {q: query, kind: summary.kind}|filter(value => value != '') %}
     {% set catalogueBase = (scope.narrowed ? {service: scope.selected} : {})|merge(query != '' ? {q: query} : {}) %}
     <h1>Message catalogue</h1>
+    <p class="lead">Find a message to see who sends it and which handlers respond.</p>
 
     {% set urgent = summary.status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}

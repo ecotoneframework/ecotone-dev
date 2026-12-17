@@ -206,7 +206,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
         self::assertSame('New to Pulse? How this page works', $introduction->filter('summary')->text());
         self::assertCount(1, $introduction->filter('[data-concept="service"]'));
         self::assertCount(1, $crawler->filter('[data-updated] [data-concept="snapshot"]'));
-        self::assertCount(1, $crawler->filter('[data-intro]'));
+        self::assertCount(1, $crawler->filter('[data-shortcuts]'));
     }
 
     public function test_a_multi_tenant_service_has_one_tile_per_tenant_and_a_single_tenant_one_has_one(): void

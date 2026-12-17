@@ -8,7 +8,6 @@ use App\MultiTenant\Application\Command\RegisterCustomer;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\LicenceTesting;
 use Fiber;
@@ -42,18 +41,18 @@ final class MultiTenantTest extends TestCase
     {
         putenv('LARAVEL_LICENCE_KEY=' . LicenceTesting::VALID_LICENCE);
         $app = require __DIR__ . '/bootstrap/app.php';
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
         runMigrationForTenants(DB::connection('tenant_a_connection'), DB::connection('tenant_b_connection'));
         $this->app = $app;
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
         $this->queryBus = $app->get(QueryBus::class);
         $this->commandBus = $app->get(CommandBus::class);
     }
 
     public function test_optimize_clear_triggers_ecotone_cache_clear_via_event(): void
     {
-        $laravelCacheDirectory = storage_path('framework/cache/data/ecotone');
-        $liteCacheDirectory = storage_path('framework/cache/data/ecotone');
+        $laravelCacheDirectory = storage_path('framework/cache/ecotone');
+        $liteCacheDirectory = storage_path('framework/cache/ecotone');
 
         // Create cache directories and test files
         if (! File::exists($laravelCacheDirectory)) {

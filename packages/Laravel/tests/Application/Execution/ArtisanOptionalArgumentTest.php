@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Test\Ecotone\Laravel\Application\Execution;
 
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Artisan;
@@ -21,9 +20,8 @@ final class ArtisanOptionalArgumentTest extends TestCase
     {
         $app = require __DIR__ . '/../bootstrap/app.php';
 
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
-
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
 
         return $app;
     }

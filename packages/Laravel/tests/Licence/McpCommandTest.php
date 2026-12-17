@@ -55,8 +55,8 @@ final class McpCommandTest extends TestCase
     {
         putenv('LARAVEL_LICENCE_KEY=' . LicenceTesting::VALID_LICENCE);
         $app = require __DIR__ . '/bootstrap/app.php';
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
         $console = $app->make(ConsoleKernel::class);
 
         $console->call('ecotone:mcp', ['--singleJsonRpcMessage' => '{"jsonrpc":"2.0","id":7,"method":"tools/list"}']);

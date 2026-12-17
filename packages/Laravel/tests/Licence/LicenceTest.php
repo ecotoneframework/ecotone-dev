@@ -7,7 +7,6 @@ namespace Test\Ecotone\Laravel\Licence;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Ecotone\Test\LicenceTesting;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Kernel;
@@ -47,8 +46,8 @@ final class LicenceTest extends TestCase
         putenv('LARAVEL_LICENCE_KEY=' . LicenceTesting::VALID_LICENCE);
 
         $app = require __DIR__ . '/bootstrap/app.php';
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
 
         $this->app = $app;
         $this->queryBus = $app->get(QueryBus::class);

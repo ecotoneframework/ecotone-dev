@@ -36,8 +36,8 @@
         </span>
     </nav>
 
-    <section class="card" aria-labelledby="dl-facts" data-detail-facts>
-        <h2 id="dl-facts" class="visually-hidden">Key facts</h2>
+    <details class="card" data-detail-facts data-disclosure="dead-letter.facts">
+        <summary>Message details · ID, channel and handler</summary>
         <dl>
             <dt>Service</dt><dd><a href="{{ path('service_hub', {service: scope.service}|merge(scope.tenant ? {tenant: scope.tenant} : {})) }}" data-detail="service">{{ service }}</a></dd>
             <dt>{% include '_concept.html.twig' with {term: 'channel', text: 'Channel'} only %}</dt><dd>{% if entry.channel ?? false %}<a href="{{ path('service_channels', {service: scope.service}|merge(scope.tenant ? {tenant: scope.tenant} : {})) }}" data-detail="channel" title="The channel the message was consumed from">{{ entry.channel }}</a>{% else %}<span data-detail="channel">not reported</span> <span class="status-reason">the message carries no polled or inbound channel header</span>{% endif %}</dd>
@@ -48,7 +48,7 @@
             <dt>Thrown</dt><dd data-detail="failure"><span class="mono" data-detail="failureClass" title="{{ entry.exceptionClass }}">{{ entry.exceptionClass }}</span>{% if detail.location %} at <span class="mono" data-detail="failureLocation" title="{{ detail.locationTitle }}">{{ detail.location }}</span>{% endif %}</dd>
             <dt>Content type</dt><dd data-detail="contentType">{{ entry.contentType ?? 'not reported' }}</dd>
         </dl>
-    </section>
+    </details>
 
     {% set slip = entry.routingSlip ?? null %}
     {% if slip %}
@@ -80,6 +80,7 @@
                 {% include '_concept.html.twig' with {term: 'delete', text: 'Delete'} only %} removes it without handling it; that cannot be undone.
             </p>
             {% if similar > 0 %}
+                <h4>Entire failure group</h4>
                 <form method="post" action="{{ path('dead_letter_actions') }}" class="actions" data-failure-actions>
                     <button type="submit" name="failure" value="{{ [service, entry.failureId]|json_encode }}" data-await>Replay all {{ failure.count ?? (similar + 1) }} with this failure</button>
                     <button type="submit" name="deleteFailure" value="{{ [service, entry.failureId]|json_encode }}" class="danger">Delete all {{ failure.count ?? (similar + 1) }} with this failure</button>
@@ -89,7 +90,10 @@
         <section class="dl-action-group" data-investigate aria-labelledby="dl-investigate">
             <h3 id="dl-investigate">Investigate: what led to it</h3>
             {% if entry.traceId is defined and entry.traceId %}
-                <p>The {% include '_concept.html.twig' with {term: 'trace', text: 'trace'} only %} of this message records every message its flow sent and handled before the failure, across services, with timing. Start there to see what led to it. Flow tracking records, by default, only the flows started with a traceparent or tracingId header; if the trace shows no step, the flow started without one, and <code>withEveryFlowTracked(true)</code> on the service's <code>FlowTrackingConfiguration</code> records every flow.</p>
+                <details data-disclosure="dead-letter.trace-help">
+                    <summary>What does the trace record?</summary>
+                    <p>The {% include '_concept.html.twig' with {term: 'trace', text: 'trace'} only %} of this message records every message its flow sent and handled before the failure, across services, with timing. Start there to see what led to it. Flow tracking records, by default, only the flows started with a traceparent or tracingId header; if the trace shows no step, the flow started without one, and <code>withEveryFlowTracked(true)</code> on the service's <code>FlowTrackingConfiguration</code> records every flow.</p>
+                </details>
                 <p class="actions">
                     <a class="btn" data-view-trace href="{{ path('trace_detail', {traceId: entry.traceId}) }}">View trace</a>
                     <a class="btn" data-view-graph href="{{ path('flow_graph', {trace: entry.traceId}) }}">View on flow graph</a>

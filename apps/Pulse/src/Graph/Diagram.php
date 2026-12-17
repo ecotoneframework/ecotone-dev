@@ -73,6 +73,29 @@ final readonly class Diagram
         return array_values(array_filter($this->nodes, static fn (DiagramNode $node): bool => $node->group === $group));
     }
 
+    /**
+     * @return array<string, list<DiagramNode>>
+     */
+    public function startingPoints(): array
+    {
+        $byId = array_column($this->nodes, null, 'id');
+        $downstream = [];
+        foreach ($this->edges as $edge) {
+            if (isset($byId[$edge->from], $byId[$edge->to]) && $byId[$edge->from]->group === $byId[$edge->to]->group) {
+                $downstream[$edge->to] = true;
+            }
+        }
+
+        $points = [];
+        foreach ($this->nodes as $node) {
+            if ($node->group !== null && $node->href !== null && ! isset($downstream[$node->id]) && $node->family() !== 'channel') {
+                $points[$node->group][] = $node;
+            }
+        }
+
+        return $points;
+    }
+
     public function node(string $id): ?DiagramNode
     {
         foreach ($this->nodes as $node) {

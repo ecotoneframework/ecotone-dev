@@ -43,14 +43,16 @@ final class BrandTest extends ReleasingWebTestCase
         }
     }
 
-    public function test_the_splash_carries_the_logo_and_a_heart(): void
+    public function test_home_opens_directly_on_investigation_shortcuts(): void
     {
         $client = $this->pulseClient();
 
         $crawler = $client->request('GET', '/');
 
-        self::assertCount(1, $crawler->filter('[data-intro] svg[aria-label="Ecotone"]'));
-        self::assertCount(1, $crawler->filter('[data-intro] [data-intro-heart]'));
+        self::assertCount(0, $crawler->filter('[data-intro]'));
+        foreach (['/traces', '/dead-letters', '/flow', '/service-map'] as $path) {
+            self::assertCount(1, $crawler->filter('main [data-shortcuts] a[href="' . $path . '"]'));
+        }
     }
 
     public function test_pulse_on_the_testing_licence_says_demo_version_at_the_top_of_every_page(): void

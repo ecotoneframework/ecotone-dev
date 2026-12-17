@@ -3,7 +3,6 @@
 namespace Monorepo\Benchmark;
 
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
-use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Kernel as LaravelKernel;
@@ -109,6 +108,10 @@ trait FullAppBenchmarkCaseTrait
     {
         self::deleteFiles(
             static::getProjectDir() . '/Laravel/storage/framework/cache/data',
+            false
+        );
+        self::deleteFiles(
+            static::getProjectDir() . '/Laravel/storage/framework/cache/ecotone',
             false
         );
     }

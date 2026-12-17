@@ -37,6 +37,7 @@ final class FlowGraphController extends AbstractController
         private readonly Snapshots $snapshots,
         private readonly TraceLoader $traces,
         #[Autowire(param: 'pulse.graph_default_node_limit')] private readonly int $defaultNodeLimit,
+        #[Autowire(param: 'pulse.graph_start_point_limit')] private readonly int $startPointLimit,
     ) {
     }
 
@@ -172,6 +173,9 @@ final class FlowGraphController extends AbstractController
             'withinPulseUrl' => $this->generateUrl('flow_graph', $request->query->all()),
             'channelsUrl' => $this->generateUrl($route, array_filter([...$request->query->all(), 'fold' => '', 'channels' => $channelsAsked ? '' : 'show'])),
             'notices' => $serviceFlows->notices,
+            'startingPoints' => $focus === null && $traceId === '' && ! $overview && $view !== 'detail' && count($diagram->nodes) > $this->startPointLimit
+                ? $diagram->startingPoints()
+                : [],
             'diagram' => $diagram,
             'trace' => $highlight,
             'traceSteps' => $highlight === null || $traceView === null || $traceView->trace->isEmpty() ? null : TraceSteps::of($traceView->trace, $highlight, $diagram),

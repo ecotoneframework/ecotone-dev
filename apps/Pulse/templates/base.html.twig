@@ -7,15 +7,10 @@
     <script>try{var t=localStorage.getItem('pulse-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t}}catch(e){}</script>
     <script>try{if(localStorage.getItem('pulse-concepts')==='off'){document.documentElement.dataset.concepts='off'}}catch(e){}</script>
     <script>try{if(localStorage.getItem('pulse-warning-boxes')==='hidden'){document.documentElement.dataset.warningBoxes='hidden'}}catch(e){}</script>
-    <script>try{var r=document.documentElement,n=new Date(),d=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');r.dataset.introDay=d;localStorage.setItem('ecotone-pulse.probe','1');localStorage.removeItem('ecotone-pulse.probe');if(localStorage.getItem('ecotone-pulse.intro-seen-on')!==d){r.classList.add('intro-pending')}}catch(e){}</script>
     {% block head %}{% endblock %}
     {% block importmap %}{{ importmap('app') }}{% endblock %}
 </head>
 <body>
-<div class="intro" data-intro aria-hidden="true">
-    {% include '_logo.html.twig' with {class: 'intro-logo', id: 'intro'} %}
-    <svg class="intro-heart" data-intro-heart viewBox="0 0 32 29" xmlns="http://www.w3.org/2000/svg" focusable="false"><path d="M16 28C3 18 0 12 0 8a8 8 0 0 1 16-2 8 8 0 0 1 16 2c0 4-3 10-16 20Z" fill="currentColor"/></svg>
-</div>
 <a class="skip" href="#content">Skip to content</a>
 <header class="topbar">
     <a class="brand" href="{{ path('home') }}">{% include '_logo.html.twig' with {class: 'brand-logo', id: 'brand', decorative: true} %}<span class="brand-title">Ecotone Pulse</span></a>
@@ -27,9 +22,14 @@
     </form>
     <div class="topbar-tools">
         <a class="btn connect-link" href="{{ path('connect') }}" data-nav-connect{% if current == 'connect' %} aria-current="page"{% endif %}>+ Connect a service</a>
-        <button type="button" class="concepts-toggle" data-concepts-toggle aria-pressed="true">Explain concepts</button>
-        <button type="button" class="warning-boxes-toggle" data-warning-boxes-toggle aria-pressed="true" title="Show or hide the warning, note and info boxes on every page, and bring back the boxes you closed">Warning boxes</button>
-        <button type="button" class="theme-toggle" data-theme-toggle>Theme</button>
+        <details class="display-menu" data-view-menu>
+            <summary class="btn">Display options</summary>
+            <div>
+                <button type="button" class="concepts-toggle" data-concepts-toggle aria-pressed="true">Explain concepts</button>
+                <button type="button" class="warning-boxes-toggle" data-warning-boxes-toggle aria-pressed="true" title="Show or hide the warning, note and info boxes on every page, and bring back the boxes you closed">Warning boxes</button>
+                <button type="button" class="theme-toggle" data-theme-toggle>Theme</button>
+            </div>
+        </details>
     </div>
 </header>
 <div class="shell">

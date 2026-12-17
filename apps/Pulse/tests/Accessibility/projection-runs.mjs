@@ -31,7 +31,6 @@ const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 
 const browser = await chromium.launch({executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox']});
 const context = await browser.newContext({viewport: {width: 1280, height: 900}, deviceScaleFactor: 1});
-await context.addInitScript(() => localStorage.setItem('ecotone-pulse.intro-seen-on', `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`));
 const page = await context.newPage();
 page.setDefaultTimeout(90000);
 page.setDefaultNavigationTimeout(90000);

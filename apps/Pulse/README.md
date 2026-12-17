@@ -112,7 +112,7 @@ the Refresh button, a dead letter replay or delete, a trace list or trace detail
 snapshot older than 60 seconds. The page renders the **fresh** result in the same response, with no Waiting state and no
 auto-refresh. Several services share one 20 second budget: they are asked at the same time, each request has its own tracing id, and the
 wait ends when every reply was processed, so a fast service never makes the page stop waiting for a slow one (a framework call that
-names a destination counts it reached on the first processed reply, which is why Pulse never shares a tracing id between requests). A reply that has not arrived within 20 seconds renders as before: the service is Waiting, the page
+names a destination counts it reached on the first processed reply, which is why Pulse never shares a tracing id between requests). A reply that has not arrived within 20 seconds renders as before: the service is shown as asked again (or Waiting, once its last answer is older than 60 seconds), the page
 refreshes itself until the reply is in, and after `PULSE_REPLY_TIMEOUT` it is Unreachable. The reply continues Pulse's
 trace whether or not the service tracks its own flows.
 
@@ -158,8 +158,8 @@ Service status:
 
 | Status | Meaning |
 |---|---|
-| Connected | A snapshot was received within the last 60 seconds |
-| Waiting | A request is outstanding and `PULSE_REPLY_TIMEOUT` has not passed (also right after Refresh, showing the previous snapshot and its age) |
+| Connected | A snapshot was received within the last 60 seconds. While Pulse asks such a service again (at every `PULSE_REFRESH_INTERVAL`, or after Refresh) it stays Connected, its last answer reads "asking again now", and its problems stay on the page |
+| Waiting | A request is outstanding, `PULSE_REPLY_TIMEOUT` has not passed, and the service has not answered within the last 60 seconds. The previous snapshot, if there is one, is shown with its age, and its problems say they are from the last answer |
 | Unreachable | The request is older than `PULSE_REPLY_TIMEOUT` with no reply, or it could not be sent (the reason is shown). While a new request is outstanding after that, it stays Unreachable and reads "Unreachable — retrying". The last seen time and last snapshot are kept |
 
 The **Refresh** button on the Services page requests new snapshots regardless of their age.

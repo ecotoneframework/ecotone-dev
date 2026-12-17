@@ -88,7 +88,7 @@
                             {{ _self.connection(row) }}
                             {% if service.status.value in ['unreachable', 'channel_missing'] %}<a href="{{ row.links.hub }}#diagnose" data-diagnose>Diagnose</a>{% endif %}
                         </td>
-                        <td data-column="last-answer">{% if service.hasSnapshot %}<span data-age>{{ service.ageSeconds }} s</span> ago{% else %}<span class="muted">never answered</span>{% endif %}</td>
+                        <td data-column="last-answer">{% if service.hasSnapshot %}<span data-age>{{ service.ageSeconds }} s</span> ago{% if service.isAskedAgain %}<span class="muted asking-again" data-asking-again title="Pulse sent it a new request and shows the last answer until the reply arrives">asking again now</span>{% endif %}{% else %}<span class="muted">never answered</span>{% endif %}</td>
                         {% if service.hasSnapshot %}
                             {% set version = service.ecotoneVersion %}
                             <td data-column="ecotone">{% if row.newerEcotone %}<span class="drifted" data-drifted title="This version is older than {{ row.newerEcotone }}, which another service runs">{{ version }}</span>{% else %}{{ version ?? 'not reported' }}{% endif %}</td>

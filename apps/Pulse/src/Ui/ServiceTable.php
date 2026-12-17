@@ -73,7 +73,7 @@ final readonly class ServiceTable
     public static function summary(array $rows): array
     {
         return [
-            'connected' => count(array_filter($rows, static fn (ServiceRow $row): bool => $row->service->status === ServiceStatus::Connected)),
+            'connected' => count(array_filter($rows, static fn (ServiceRow $row): bool => $row->service->connection() === ServiceStatus::Connected)),
             'unreachable' => count(array_filter($rows, static fn (ServiceRow $row): bool => in_array($row->service->status, [ServiceStatus::Unreachable, ServiceStatus::ChannelMissing], true))),
             'drift' => count(array_filter($rows, static fn (ServiceRow $row): bool => $row->newerEcotone !== null)),
         ];
@@ -128,7 +128,7 @@ final readonly class ServiceTable
         $noun = $count === 1 ? 'service' : 'services';
         $states = [];
         foreach ($rows as $row) {
-            $label = match ($row->service->status) {
+            $label = match ($row->service->connection()) {
                 ServiceStatus::Connected => 'connected',
                 ServiceStatus::Waiting => 'waiting for an answer',
                 ServiceStatus::Unreachable => 'unreachable',

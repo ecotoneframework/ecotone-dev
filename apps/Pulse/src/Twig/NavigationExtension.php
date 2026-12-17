@@ -47,7 +47,7 @@ final class NavigationExtension extends AbstractExtension
 
         return array_map(static fn (ServiceSnapshot $snapshot): array => [
             'name' => $snapshot->service,
-            'status' => $snapshot->status->value,
+            'status' => $snapshot->connection()->value,
             'failed' => self::countedIn($scopes[$snapshot->service] ?? []),
         ], $this->snapshots->all());
     }

@@ -62,6 +62,16 @@ final readonly class ServiceSnapshot
         return $this->tenantHeader !== null;
     }
 
+    public function isAskedAgain(): bool
+    {
+        return $this->status === ServiceStatus::Waiting && $this->ageSeconds !== null && $this->ageSeconds < Snapshots::FRESHNESS_SECONDS;
+    }
+
+    public function connection(): ServiceStatus
+    {
+        return $this->isAskedAgain() ? ServiceStatus::Connected : $this->status;
+    }
+
     public function hasSnapshot(): bool
     {
         return $this->lastSeenAt !== null;

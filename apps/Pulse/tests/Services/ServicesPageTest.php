@@ -170,9 +170,30 @@ final class ServicesPageTest extends ReleasingWebTestCase
 
         self::assertSame('waiting', $this->serviceStatusOf($waiting, 'orders'));
         self::assertSame('20 s', $this->ageOf($waiting, 'orders'));
+        self::assertSame('Connected', $waiting->filter('tr[data-service="orders"] .pill[data-status]')->text());
+        self::assertSame('asking again now', $waiting->filter('tr[data-service="orders"] [data-asking-again]')->text());
+        self::assertSame('1', $waiting->filter('[data-summary="connected"] b')->text());
+        self::assertCount(1, $waiting->filter('meta[http-equiv="refresh"]'));
         $this->runService($orders, 'orders');
         $this->runPulseWorker($client->getKernel());
+        self::assertCount(0, $client->request('GET', '/services')->filter('[data-asking-again]'));
         self::assertSame('connected', $this->serviceStatusOf($client->request('GET', '/services'), 'orders'));
+    }
+
+    public function test_a_service_asked_again_whose_last_answer_is_older_than_sixty_seconds_is_waiting_not_connected(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->pulseClient();
+        $orders = $this->realService('orders');
+        $client->request('GET', '/services');
+        $this->runService($orders, 'orders');
+        $this->runPulseWorker($client->getKernel());
+
+        $this->advanceTimeBy(60);
+        $waiting = $client->request('GET', '/services');
+
+        self::assertSame('Waiting', $waiting->filter('tr[data-service="orders"] .pill[data-status]')->text());
+        self::assertSame('0', $waiting->filter('[data-summary="connected"] b')->text());
     }
 
     public function test_a_timed_out_request_is_sent_again_only_after_sixty_seconds_and_that_view_stays_unreachable(): void

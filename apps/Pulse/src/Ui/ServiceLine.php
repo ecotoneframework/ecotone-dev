@@ -20,7 +20,7 @@ final readonly class ServiceLine
 
     public function connectionStatus(): Status
     {
-        return match ($this->tile->scope->status) {
+        return match ($this->tile->scope->connection()) {
             ServiceStatus::Connected => Status::Ok,
             ServiceStatus::Waiting => Status::Info,
             ServiceStatus::Unreachable, ServiceStatus::ChannelMissing => Status::Critical,
@@ -29,7 +29,7 @@ final readonly class ServiceLine
 
     public function connectionLabel(): string
     {
-        return match ($this->tile->scope->status) {
+        return match ($this->tile->scope->connection()) {
             ServiceStatus::Connected => 'Connected',
             ServiceStatus::Waiting => 'Waiting',
             ServiceStatus::Unreachable => 'Unreachable',

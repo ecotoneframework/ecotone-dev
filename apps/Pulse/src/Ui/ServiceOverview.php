@@ -64,7 +64,7 @@ final readonly class ServiceOverview
                 default => new Verdict(Status::Info, sprintf('Waiting for %s to answer for the first time.', $service->service), false),
             };
         }
-        $base = match ($service->status) {
+        $base = match ($service->connection()) {
             ServiceStatus::Connected => sprintf('%s is connected', $scope),
             ServiceStatus::Waiting => sprintf('Pulse is waiting for a fresh answer from %s and shows its last one', $scope),
             ServiceStatus::Unreachable => sprintf('%s did not answer the latest snapshot request', $scope),
@@ -77,7 +77,7 @@ final readonly class ServiceOverview
                 false,
             );
         }
-        if ($service->status !== ServiceStatus::Connected) {
+        if ($service->connection() !== ServiceStatus::Connected) {
             return new Verdict(Status::Info, $base . '.', false);
         }
 
@@ -425,7 +425,12 @@ final readonly class ServiceOverview
             return null;
         }
 
-        return sprintf('From the last answer of %s%s; it is not answering now.', $scope->service, $scope->ageSeconds === null ? '' : sprintf(', %d s ago', $scope->ageSeconds));
+        return sprintf(
+            'From the last answer of %s%s; %s.',
+            $scope->service,
+            $scope->ageSeconds === null ? '' : sprintf(', %d s ago', $scope->ageSeconds),
+            $scope->status === ServiceStatus::Waiting ? 'Pulse asked it again and waits for the reply' : 'it is not answering now',
+        );
     }
 
     /**

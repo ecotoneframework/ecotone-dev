@@ -45,7 +45,7 @@ final readonly class ConnectGuide
             if ($service->service === $focus) {
                 $focusSnapshot = $service;
             }
-            if ($service->status === ServiceStatus::Connected) {
+            if ($service->connection() === ServiceStatus::Connected) {
                 $answering[] = $service->service;
                 continue;
             }
@@ -88,7 +88,7 @@ final readonly class ConnectGuide
             return [Status::Info, sprintf('%s is not in PULSE_SERVICES yet: the %d steps below connect it.', $focus, self::STEPS), null];
         }
 
-        return match ($snapshot->status) {
+        return match ($snapshot->connection()) {
             ServiceStatus::Connected => [Status::Ok, sprintf('%s is connected: it answered Pulse %d s ago. Nothing is left to do.', $focus, (int) $snapshot->ageSeconds), ['label' => 'Open ' . $focus, 'service' => $focus, 'anchor' => null]],
             ServiceStatus::Waiting => [Status::Info, $snapshot->hasSnapshot()
                 ? sprintf('%s is in PULSE_SERVICES and last answered Pulse %d s ago; its page asks it again.', $focus, (int) $snapshot->ageSeconds)

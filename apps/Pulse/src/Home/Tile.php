@@ -28,12 +28,12 @@ final readonly class Tile
 
     public function isHealthy(): bool
     {
-        return ! in_array($this->worst(), [Severity::Critical, Severity::Error, Severity::Warning], true) && $this->scope->status === ServiceStatus::Connected;
+        return ! in_array($this->worst(), [Severity::Critical, Severity::Error, Severity::Warning], true) && $this->scope->connection() === ServiceStatus::Connected;
     }
 
     public function isWaiting(): bool
     {
-        return $this->scope->status === ServiceStatus::Waiting;
+        return $this->scope->connection() === ServiceStatus::Waiting;
     }
 
     public function sortKey(): string

@@ -146,6 +146,41 @@ final class HomeBoardTest extends ReleasingWebTestCase
         self::assertSame('12 failed messages · in 1 failure group', $crawler->filter('[data-tile="bravo"] [data-tile-fact="dead-letters"]')->text());
     }
 
+    public function test_a_service_being_asked_again_keeps_its_problems_on_every_page(): void
+    {
+        $client = $this->boardWith(['alpha' => null, 'bravo' => null]);
+        $this->boardState['bravo']->deadLetters = ['total' => 12, 'groups' => [$this->failureGroup('A', 12)], 'recent' => []];
+        $this->observeBoard($client);
+        $this->advanceTimeBy(5);
+        $client->request('POST', '/refresh');
+
+        $home = $client->request('GET', '/');
+        self::assertSame('1 of 2 services needs attention: bravo has 1 problem.', $home->filter('[data-verdict-sentence]')->text());
+        self::assertSame(['dead-letters'], array_column($this->problemsOf($home, 'bravo'), 'kind'));
+        self::assertCount(0, $home->filter('[data-problem-last-answer]'));
+        self::assertSame('1', $home->filter('[data-summary="healthy"] b')->text());
+
+        $services = $client->request('GET', '/services');
+        self::assertSame('2 services, both connected; Ecotone versions match; bravo needs attention.', $services->filter('[data-verdict-sentence]')->text());
+
+        $hub = $client->request('GET', '/services/bravo');
+        self::assertSame('bravo is connected; 1 problem needs attention.', $hub->filter('[data-verdict-sentence]')->text());
+        self::assertCount(1, $hub->filter('[data-asking-again]'));
+    }
+
+    public function test_the_problems_of_a_service_whose_answer_is_no_longer_fresh_stay_and_say_they_are_from_its_last_answer(): void
+    {
+        $client = $this->boardWith(['alpha' => null, 'bravo' => null]);
+        $this->boardState['bravo']->deadLetters = ['total' => 12, 'groups' => [$this->failureGroup('A', 12)], 'recent' => []];
+        $this->observeBoard($client);
+        $this->advanceTimeBy(60);
+
+        $crawler = $client->request('GET', '/');
+
+        self::assertSame('1 of 2 services needs attention: bravo had 1 problem in its last answer.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('From the last answer of bravo, 60 s ago; Pulse asked it again and waits for the reply.', $crawler->filter('[data-home-problems] [data-problem-last-answer]')->text());
+    }
+
     public function test_the_problems_of_a_service_that_stopped_answering_are_marked_as_from_its_last_answer(): void
     {
         $client = $this->boardWith(['alpha' => null, 'bravo' => null]);

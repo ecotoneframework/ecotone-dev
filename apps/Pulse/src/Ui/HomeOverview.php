@@ -64,12 +64,12 @@ final readonly class HomeOverview
                 false,
             );
         }
-        $waiting = count(array_filter($lines, static fn (ServiceLine $line): bool => $line->tile->scope->status !== ServiceStatus::Connected));
+        $waiting = count(array_filter($lines, static fn (ServiceLine $line): bool => $line->tile->scope->connection() !== ServiceStatus::Connected));
         if ($waiting > 0) {
             return new Verdict(
                 Status::Info,
                 $waiting === count($lines)
-                    ? sprintf('Waiting for the first answer from %d %s.', $waiting, $waiting === 1 ? $one : $many)
+                    ? sprintf('Waiting for an answer from %d %s.', $waiting, $waiting === 1 ? $one : $many)
                     : sprintf('No problem in the %d %s that answered; waiting for %d more.', count($lines) - $waiting, $many, $waiting),
                 false,
             );
@@ -131,7 +131,7 @@ final readonly class HomeOverview
             return sprintf('%s has %d %s', self::labelOf($line), count($line->cards), count($line->cards) === 1 ? 'problem' : 'problems');
         }
 
-        return sprintf('%s is not answering and had %d %s in its last answer', self::labelOf($line), $fromLastAnswer, $fromLastAnswer === 1 ? 'problem' : 'problems');
+        return sprintf($line->tile->isUnreachable() ? '%s is not answering and had %d %s in its last answer' : '%s had %d %s in its last answer', self::labelOf($line), $fromLastAnswer, $fromLastAnswer === 1 ? 'problem' : 'problems');
     }
 
     private static function labelOf(ServiceLine $line): string

@@ -21,10 +21,20 @@
         <h1>Failed message</h1>
     {% endif %}
 
-    {% embed '_verdict.html.twig' with {status: detail.status, sentence: detail.sentence, entry: entry} only %}
-        {% block meta %}<p class="verdict-exception" data-detail="exception"><code title="{{ entry.exceptionClass }}">{{ entry.exceptionClass ?: '(unknown exception)' }}</code>: {{ entry.exceptionMessage }}</p>{% endblock %}
+    {% embed '_verdict.html.twig' with {status: detail.status, sentence: detail.sentence, entry: entry, detail: detail} only %}
+        {% block sentence %}{{ sentence }}{% if detail.location %} at {% if detail.stackTrace.isEmpty %}<code title="{{ detail.locationTitle }}">{{ detail.location }}</code>{% else %}<a href="#dl-stack-title" data-thrown-at title="{{ detail.locationTitle }}">{{ detail.location }}</a>{% endif %}{% endif %}{% endblock %}
+        {% block meta %}
+            <div data-detail="exception">
+                <p class="verdict-meta"><code>{{ entry.exceptionClass ?: '(unknown exception)' }}</code></p>
+                <p class="verdict-exception" data-clamp="4">{{ entry.exceptionMessage }}</p>
+            </div>
+            <dl class="verdict-facts" data-verdict-facts>
+                <div><dt>Failed at</dt><dd>{{ detail.failedAt }}</dd></div>
+                {% if entry.channel ?? false %}<div><dt>Taken from channel</dt><dd><code>{{ entry.channel }}</code></dd></div>{% endif %}
+                {% if detail.handler %}<div><dt>Handler</dt><dd><code title="{{ detail.handler }}">{{ detail.handler|split('\\')|last }}</code></dd></div>{% endif %}
+            </dl>
+        {% endblock %}
     {% endembed %}
-    {% if entry.headers['ecotone.dlq.message_replied'] ?? false %}<p class="notice" data-replayed-before>This message was replayed before and failed again: fix the cause first, or a new replay fails the same way.</p>{% endif %}
 
     <nav class="dl-siblings" aria-label="Failed messages with this failure" data-siblings>
         <a href="{{ listHref }}" data-back-to-list>‹ Back to the {{ detail.listQuery ? 'filtered ' : '' }}failed messages</a>
@@ -35,20 +45,6 @@
             {% if detail.nextMessageId %}<a href="{{ path('dead_letter', {service: service, messageId: detail.nextMessageId}|merge(siblingQuery)) }}" data-sibling="next" rel="next">Older ›</a>{% endif %}
         </span>
     </nav>
-
-    <details class="card" data-detail-facts data-disclosure="dead-letter.facts">
-        <summary>Message details · ID, channel and handler</summary>
-        <dl>
-            <dt>Service</dt><dd><a href="{{ path('service_hub', {service: scope.service}|merge(scope.tenant ? {tenant: scope.tenant} : {})) }}" data-detail="service">{{ service }}</a></dd>
-            <dt>{% include '_concept.html.twig' with {term: 'channel', text: 'Channel'} only %}</dt><dd>{% if entry.channel ?? false %}<a href="{{ path('service_channels', {service: scope.service}|merge(scope.tenant ? {tenant: scope.tenant} : {})) }}" data-detail="channel" title="The channel the message was consumed from">{{ entry.channel }}</a>{% else %}<span data-detail="channel">not reported</span> <span class="status-reason">the message carries no polled or inbound channel header</span>{% endif %}</dd>
-            <dt>Message name</dt><dd>{% if entry.messageName %}<a href="{{ path('catalogue', {q: entry.messageName, service: scope.service}) }}" data-detail="messageName" title="Find {{ entry.messageName }} in the catalogue">{{ entry.messageName }}</a>{% else %}<span data-detail="messageName"></span><span class="muted">unnamed: the message carries no routing key or type</span>{% endif %}</dd>
-            <dt>Message id</dt><dd><span class="mono" data-detail="messageId" id="detail-messageId">{{ entry.messageId }}</span> <button type="button" class="copy" data-copy="#detail-messageId" hidden>Copy</button></dd>
-            <dt>Failed at</dt><dd data-detail="failedAt">{{ detail.failedAt }}</dd>
-            {% if detail.handler or detail.endpoint %}<dt>{% include '_concept.html.twig' with {term: 'handler', text: 'Handler'} only %}</dt><dd>{% if detail.handler %}<span class="mono" data-detail="handler" title="{{ detail.handler }}">{{ detail.handler|split('\\')|last }}</span>{% endif %}{% if detail.endpoint %}{% if detail.handler %} <span class="muted">endpoint</span> {% endif %}<span class="mono" data-detail="endpoint" title="Endpoint id of the handler">{{ detail.endpoint }}</span>{% endif %}</dd>{% endif %}
-            <dt>Thrown</dt><dd data-detail="failure"><span class="mono" data-detail="failureClass" title="{{ entry.exceptionClass }}">{{ entry.exceptionClass }}</span>{% if detail.location %} at <span class="mono" data-detail="failureLocation" title="{{ detail.locationTitle }}">{{ detail.location }}</span>{% endif %}</dd>
-            <dt>Content type</dt><dd data-detail="contentType">{{ entry.contentType ?? 'not reported' }}</dd>
-        </dl>
-    </details>
 
     {% set slip = entry.routingSlip ?? null %}
     {% if slip %}
@@ -64,30 +60,36 @@
         </section>
     {% endif %}
 
+    {% set failedAgain = entry.headers['ecotone.dlq.message_replied'] ?? false %}
     <section class="dl-actions" aria-labelledby="dl-actions-title" data-detail-action-groups>
         <h2 id="dl-actions-title">What you can do</h2>
         <section class="dl-action-group" data-resolve aria-labelledby="dl-resolve">
             <h3 id="dl-resolve">Resolve</h3>
-            <form method="post" action="{{ path('dead_letter_actions') }}" class="actions" data-detail-actions>
+            {% if failedAgain %}<p class="dl-failed-again" data-replayed-before><strong>This message was replayed before and failed again.</strong> Fix the cause first, or a new replay fails the same way.{% if entry.traceId ?? false %} <a href="{{ path('trace_detail', {traceId: entry.traceId}) }}">See what led to it</a>.{% endif %}</p>{% endif %}
+            <form method="post" action="{{ path('dead_letter_actions') }}" class="dl-choices" data-detail-actions data-action-consequences>
                 <input type="hidden" name="scope" value="ids">
                 <input type="hidden" name="service" value="{{ service }}">
                 <input type="hidden" name="selected[{{ service }}][]" value="{{ entry.messageId }}">
-                <button type="submit" name="action" value="replay" class="{{ (entry.headers['ecotone.dlq.message_replied'] ?? false) ? '' : 'pri' }}" data-await>{{ (entry.headers['ecotone.dlq.message_replied'] ?? false) ? 'Replay this message again' : 'Replay this message' }}</button>
-                <button type="submit" name="action" value="delete" class="danger">Delete 1 failed message</button>
+                <div class="dl-choice" data-choice="replay">
+                    <button type="submit" name="action" value="replay" class="{{ failedAgain ? '' : 'pri' }}" data-await>{{ failedAgain ? 'Replay this message again' : 'Replay this message' }}</button>
+                    <p class="muted" data-consequence>Sends it back to {% if entry.channel ?? false %}<code>{{ entry.channel }}</code>{% else %}the channel it failed on{% endif %} right away, to be handled again, and removes it from the failed messages.{% if not failedAgain %} Fix the cause first, or it fails again.{% endif %} {% include '_concept.html.twig' with {term: 'replay'} only %}</p>
+                </div>
+                <div class="dl-choice" data-choice="delete">
+                    <button type="submit" name="action" value="delete" class="danger">Delete this failed message</button>
+                    <p class="muted" data-consequence>Asks you to confirm, then removes it without handling it. This cannot be undone. {% include '_concept.html.twig' with {term: 'delete'} only %}</p>
+                </div>
             </form>
-            <p class="muted" data-action-consequences>
-                {% include '_concept.html.twig' with {term: 'replay', text: 'Replay'} only %} sends it back to {% if entry.channel ?? false %}<code>{{ entry.channel }}</code>, the channel it was consumed from,{% else %}the channel it failed on{% endif %} to be handled again, and removes it from the failed messages. Fix the cause first, or it fails again.
-                {% include '_concept.html.twig' with {term: 'delete', text: 'Delete'} only %} removes it without handling it; that cannot be undone.
-            </p>
             {% if similar > 0 %}
-                <h4>Entire failure group</h4>
+                {% set inGroup = failure.count ?? (similar + 1) %}
+                <h4>All {{ inGroup }} messages with this failure</h4>
+                <p class="muted" data-failure-scope>Acts on this message and the {{ inGroup - 1 }} {{ inGroup == 2 ? 'other' : 'others' }} that failed with {{ detail.shortClass ?: 'the same exception' }}{{ detail.location ? ' at ' ~ detail.location }} in {{ service }}.</p>
                 <form method="post" action="{{ path('dead_letter_actions') }}" class="actions" data-failure-actions>
-                    <button type="submit" name="failure" value="{{ [service, entry.failureId]|json_encode }}" data-await>Replay all {{ failure.count ?? (similar + 1) }} with this failure</button>
-                    <button type="submit" name="deleteFailure" value="{{ [service, entry.failureId]|json_encode }}" class="danger">Delete all {{ failure.count ?? (similar + 1) }} with this failure</button>
+                    <button type="submit" name="failure" value="{{ [service, entry.failureId]|json_encode }}" data-await>Replay all {{ inGroup }} messages</button>
+                    <button type="submit" name="deleteFailure" value="{{ [service, entry.failureId]|json_encode }}" class="danger">Delete all {{ inGroup }} failed messages</button>
                 </form>
             {% endif %}
         </section>
-        <section class="dl-action-group" data-investigate aria-labelledby="dl-investigate">
+        <section class="dl-action-group" data-investigate{% if failedAgain %} data-start-here{% endif %} aria-labelledby="dl-investigate">
             <h3 id="dl-investigate">Investigate: what led to it</h3>
             {% if entry.traceId is defined and entry.traceId %}
                 <details data-disclosure="dead-letter.trace-help">
@@ -121,7 +123,7 @@
             {% endif %}
             {% if stack.frameworkFrames %}
                 <details class="framework-frames" data-framework-frames data-disclosure="dead-letter.framework-frames">
-                    <summary>Show the framework frames <span class="summary-state" data-summary-state>{{ stack.frameworkFrames|length }} framework {{ stack.frameworkFrames|length == 1 ? 'frame' : 'frames' }}</span></summary>
+                    <summary>Show {{ stack.frameworkFrames|length }} framework {{ stack.frameworkFrames|length == 1 ? 'frame' : 'frames' }}</summary>
                     <ol class="frames">{% for frame in stack.frameworkFrames %}{{ page.frame(frame, false) }}{% endfor %}</ol>
                 </details>
             {% endif %}
@@ -132,6 +134,20 @@
             {% endif %}
         </section>
     {% endif %}
+
+    <details class="card" data-detail-facts data-disclosure="dead-letter.facts">
+        <summary>Message details <span class="summary-state">id, channel, handler and content type</span></summary>
+        <dl>
+            <dt>Service</dt><dd><a href="{{ path('service_hub', {service: scope.service}|merge(scope.tenant ? {tenant: scope.tenant} : {})) }}" data-detail="service">{{ service }}</a></dd>
+            <dt>{% include '_concept.html.twig' with {term: 'channel', text: 'Channel'} only %}</dt><dd>{% if entry.channel ?? false %}<a href="{{ path('service_channels', {service: scope.service}|merge(scope.tenant ? {tenant: scope.tenant} : {})) }}" data-detail="channel" title="The channel the message was consumed from">{{ entry.channel }}</a>{% else %}<span data-detail="channel">not reported</span> <span class="status-reason">the message carries no polled or inbound channel header</span>{% endif %}</dd>
+            <dt>Message name</dt><dd>{% if entry.messageName %}<a href="{{ path('catalogue', {q: entry.messageName, service: scope.service}) }}" data-detail="messageName" title="Find {{ entry.messageName }} in the catalogue">{{ entry.messageName }}</a>{% else %}<span data-detail="messageName"></span><span class="muted">unnamed: the message carries no routing key or type</span>{% endif %}</dd>
+            <dt>Message id</dt><dd><span class="mono" data-detail="messageId" id="detail-messageId">{{ entry.messageId }}</span> <button type="button" class="copy" data-copy="#detail-messageId" hidden>Copy</button></dd>
+            <dt>Failed at</dt><dd data-detail="failedAt">{{ detail.failedAt }}</dd>
+            {% if detail.handler or detail.endpoint %}<dt>{% include '_concept.html.twig' with {term: 'handler', text: 'Handler'} only %}</dt><dd>{% if detail.handler %}<span class="mono" data-detail="handler" title="{{ detail.handler }}">{{ detail.handler|split('\\')|last }}</span>{% endif %}{% if detail.endpoint %}{% if detail.handler %} <span class="muted">endpoint</span> {% endif %}<span class="mono" data-detail="endpoint" title="Endpoint id of the handler">{{ detail.endpoint }}</span>{% endif %}</dd>{% endif %}
+            <dt>Thrown</dt><dd data-detail="failure"><span class="mono" data-detail="failureClass" title="{{ entry.exceptionClass }}">{{ entry.exceptionClass }}</span>{% if detail.location %} at <span class="mono" data-detail="failureLocation" title="{{ detail.locationTitle }}">{{ detail.location }}</span>{% endif %}</dd>
+            <dt>Content type</dt><dd data-detail="contentType">{{ entry.contentType ?? 'not reported' }}</dd>
+        </dl>
+    </details>
 
     {% set rawItems = [{name: 'payload', label: 'Payload', content: entry.payload ?? '', contentType: entry.contentType ?? null, detail: 'payload', truncationMarker: constant('App\\Ui\\StackTrace::TRUNCATION_MARKER')}] %}
     {% if detail.headers is not null %}{% set rawItems = rawItems|merge([{name: 'headers', label: 'Headers', content: detail.headers, open: false}]) %}{% endif %}

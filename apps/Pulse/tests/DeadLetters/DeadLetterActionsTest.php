@@ -225,6 +225,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
 
         $select = $list->filter('select[name="targetChannel[orders]"]');
         self::assertCount(1, $select);
+        self::assertStringContainsString('Replay destination for orders', $list->filter('label[for="target-orders"]')->text());
         $options = $select->filter('option')->each(static fn (Crawler $option) => $option->attr('value'));
         self::assertSame('', $options[0]);
         self::assertContains(self::WORK_CHANNEL, $options);
@@ -234,6 +235,20 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         self::assertNotContains($this->pulseChannel, $options);
         self::assertCount(0, $list->filter('input[name^="targetChannel"]'));
         self::assertCount(0, $list->filter('[data-filter-action-form] select'));
+    }
+
+    public function test_the_chosen_channel_receives_the_replay_of_a_whole_failure_group_as_well(): void
+    {
+        $client = $this->pulseWithFailures();
+        $list = $this->freshView($client, '/dead-letters?view=groups');
+        $this->work->failing = false;
+        $group = $list->filter('[data-group][data-message-name="order.cancel"] button[name="failure"]');
+
+        $this->post($client, ['failure' => $group->attr('value'), 'targetChannel' => ['orders' => self::OTHER_CHANNEL]]);
+        $this->deliver($client);
+        $this->replayOtherChannelOf($this->services['orders']);
+
+        self::assertSame(['order.cancel:2'], $this->work->handled);
     }
 
     public function test_a_replay_target_posted_as_a_single_value_with_a_selection_is_refused_with_a_notice(): void

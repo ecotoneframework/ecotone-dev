@@ -131,7 +131,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
         self::assertSame('RuntimeException', $detail->filter('[data-detail="failureClass"]')->text());
         self::assertMatchesRegularExpression('/^DeadLetterServicesTrait\.php:\d+$/', $detail->filter('[data-detail="failureLocation"]')->text());
         self::assertSame('1 more with this failure', trim($detail->filter('[data-similar]')->text()));
-        self::assertSame('Replay all 2 with this failure', trim($detail->filter('[data-failure-actions] button[name="failure"]')->text()));
+        self::assertSame('Replay all 2 messages', trim($detail->filter('[data-failure-actions] button[name="failure"]')->text()));
 
         $client->submit($detail->filter('[data-failure-actions] button[name="failure"]')->form());
         $this->deliver($client);

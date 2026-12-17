@@ -267,7 +267,9 @@ final class DeadLetterListTest extends ReleasingWebTestCase
         $messages = $crawler->filter('[data-group][data-message-name="order.place"] details[data-group-messages]');
         self::assertCount(1, $messages);
         self::assertNull($messages->attr('open'));
-        self::assertStringContainsString('Select messages · 2 of 2 listed', $messages->filter('summary')->text());
+        self::assertStringContainsString('Select single messages to replay or delete · 2 of 2 listed', $messages->filter('summary')->text());
+        $html = $crawler->filter('[data-group][data-message-name="order.place"]')->html();
+        self::assertLessThan(strpos($html, 'data-group-replay'), strpos($html, 'data-group-messages'));
         self::assertSame('2 in the last 15 minutes', $crawler->filter('[data-group][data-message-name="order.place"] [data-group-recent]')->text());
     }
 
@@ -290,8 +292,8 @@ final class DeadLetterListTest extends ReleasingWebTestCase
 
         $group = $crawler->filter('[data-group][data-message-name="order.place"]');
         $where = $group->filter('[data-failure-where] li')->each(static fn (Crawler $place) => $place->text());
-        self::assertSame(['orders', 'pulse_dead_letter_work'], array_slice($where, 0, 2));
-        self::assertMatchesRegularExpression('/^DeadLetterServicesTrait\.php:\d+$/', $where[2]);
+        self::assertSame(['order.place', 'orders', 'pulse_dead_letter_work'], array_slice($where, 0, 3));
+        self::assertMatchesRegularExpression('/^DeadLetterServicesTrait\.php:\d+$/', $where[3]);
         self::assertCount(1, $group->filter('.pri'));
         self::assertSame($group->filter('[data-dead-letter] a')->first()->attr('href'), $group->filter('a.pri[data-group-open]')->attr('href'));
         self::assertSame('Open the latest message', $group->filter('a.pri[data-group-open]')->text());

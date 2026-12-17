@@ -387,7 +387,8 @@ const zoomable = (diagram, firstSize) => {
         const nodes = [...stage.querySelectorAll('[data-diagram-node]:not([hidden])')].map((node) => ({left: node.offsetLeft * scale, right: (node.offsetLeft + node.offsetWidth) * scale}));
         const edge = 16;
         const whole = (at) => nodes.filter((node) => node.left + at >= edge && node.right + at <= view.clientWidth - edge).length;
-        const allowed = (at) => kept.left * scale + at >= edge && (kept.left + kept.width) * scale + at <= view.clientWidth - edge;
+        const middle = followedNodesOf(stage).map((node) => (node.offsetLeft + node.offsetWidth / 2) * scale)[0];
+        const allowed = (at) => kept.left * scale + at >= edge && (kept.left + kept.width) * scale + at <= view.clientWidth - edge && middle + at >= view.clientWidth * 0.35 && middle + at <= view.clientWidth * 0.65;
 
         return [centred, ...nodes.flatMap((node) => [edge - node.left, view.clientWidth - edge - node.right])].filter(allowed).reduce((best, at) => whole(at) > whole(best) ? at : best, centred);
     };
@@ -398,7 +399,7 @@ const zoomable = (diagram, firstSize) => {
         const firstChange = followed.length === 0 ? stage.querySelector('[data-diagram-node][data-change]:not([hidden])') : null;
         const near = followed.length > 0 ? rectAround([...followed, ...besides(followed)]) : (firstChange === null ? null : rectAround(changedTogetherWith(firstChange)));
         const whole = Math.min(mostEnlarged, view.clientWidth / size.width);
-        scale = whole >= (stage.querySelector('[data-kind="service"]') === null ? MIN_READABLE_SCALE : MIN_READABLE_SCALE_OF_SERVICES) ? whole : (near === null ? START_SCALE : (followed.length > 0 ? MIN_READABLE_SCALE : Math.min(START_SCALE, Math.max(MIN_READABLE_SCALE, (view.clientWidth - 24) / near.width))));
+        scale = whole >= (stage.querySelector('[data-kind="service"]') === null ? MIN_READABLE_SCALE : MIN_READABLE_SCALE_OF_SERVICES) ? whole : (near === null ? START_SCALE : Math.min(START_SCALE, Math.max(MIN_READABLE_SCALE, (view.clientWidth - 24) / near.width)));
         const fill = diagram.dataset.diagramFill;
         const rest = Math.max(320, Math.round(window.innerHeight - (view.getBoundingClientRect().top + window.scrollY) - 16));
         view.style.height = (fill === 'window' ? window.innerHeight : Math.min(Math.ceil(size.height * scale) + 8 + UNDER_THE_CONTROLS, fill === 'rest' ? rest : Math.round(window.innerHeight * 0.72))) + 'px';
@@ -468,7 +469,7 @@ const zoomable = (diagram, firstSize) => {
     cropped.dataset.graphCropped = '';
     cropped.textContent = 'Part of the graph is outside the view: drag it to move around, or press Fit to see all of it at once.';
     frame.append(cropped);
-    const outside = followedNodesOf(stage).length === 0 ? [] : [['left', -1], ['right', 1]].map(([side, direction]) => {
+    const outside = followedNodesOf(stage).length === 0 || window.matchMedia('(max-width: 40rem)').matches ? [] : [['left', -1], ['right', 1]].map(([side, direction]) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'graph-outside graph-outside-' + side;
@@ -522,7 +523,7 @@ const zoomable = (diagram, firstSize) => {
                 ...nodes.map((node) => mapPart(node.hasAttribute('data-focused') ? 'graph-map-node graph-map-followed' : 'graph-map-node', rectAround([node]))),
                 mapPart('graph-map-view', {left: 0, top: 0, width: 0, height: 0}),
             );
-            map.firstElementChild.textContent = `The whole path, ${nodes.length} nodes. The frame is the part in view.`;
+            map.firstElementChild.textContent = 'Map of the whole path. The frame is the part in view.';
             map.setAttribute('aria-label', map.firstElementChild.textContent);
             map.title = 'Press a place on this map to move the graph there';
         }
@@ -534,8 +535,8 @@ const zoomable = (diagram, firstSize) => {
         outside.forEach(({button, side}) => {
             const count = nodesOutside(side);
             button.hidden = count === 0;
-            button.textContent = side === 'left' ? `← ${count} more` : `${count} more →`;
-            button.title = `${count} ${count === 1 ? 'node' : 'nodes'} of this path ${count === 1 ? 'is' : 'are'} ${side} of the view: press to move there`;
+            button.textContent = side === 'left' ? `← ${count} off-screen` : `${count} off-screen →`;
+            button.title = `${count} ${count === 1 ? 'node' : 'nodes'} of this path ${count === 1 ? 'is' : 'are'} ${side} of the view: press to move the view there`;
             button.setAttribute('aria-label', button.title);
         });
         const isCropped = scale * size.width > view.clientWidth + 1 || scale * size.height > view.clientHeight + 1;

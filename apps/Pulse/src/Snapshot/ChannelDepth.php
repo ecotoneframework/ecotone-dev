@@ -92,7 +92,7 @@ final readonly class ChannelDepth
     {
         $byTransport = [];
         foreach ($depths as $depth) {
-            if ($depth->transport !== null && $depth->transport !== self::IN_MEMORY && $depth->probeError === null) {
+            if ($depth->isListedByItsTransport()) {
                 $byTransport[$depth->transport][] = $depth;
             }
         }
@@ -112,6 +112,11 @@ final readonly class ChannelDepth
         }
 
         return $sentences;
+    }
+
+    public function isListedByItsTransport(): bool
+    {
+        return $this->transport !== null && $this->transport !== self::IN_MEMORY && $this->probeError === null;
     }
 
     /**

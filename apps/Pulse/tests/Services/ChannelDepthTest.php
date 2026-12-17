@@ -92,6 +92,9 @@ final class ChannelDepthTest extends ReleasingWebTestCase
             'custom' => ['not reported', 'The service does not report which transport holds this channel'],
         ], $transports);
         self::assertSame(['RabbitMQ Streams reports nothing; not waiting, scheduled, being handled or running consumers.', 'Laravel Queue reports nothing; not waiting, scheduled, being handled or running consumers.', 'Symfony Messenger reports nothing; not waiting, scheduled, being handled or running consumers.'], $crawler->filter('[data-transport-reports] li')->each(static fn ($item): string => $item->text()));
+        self::assertSame('4 channels: 4 size unknown.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('Size unknown: see what each transport reports · custom: its transport does not report queue size, so Pulse cannot tell whether messages pile up there; that is a limit of the transport, not a fault', preg_replace('/\s+/', ' ', trim($crawler->filter('[data-verdict-meta]')->text())));
+        self::assertSame('#' . $crawler->filter('[data-transport-reports]')->attr('id'), $crawler->filter('[data-verdict-meta] a')->attr('href'));
     }
 
     public function test_the_channels_view_says_when_pulse_marks_a_channel(): void

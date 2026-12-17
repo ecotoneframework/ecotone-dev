@@ -9,7 +9,7 @@
 {% block body %}
     {% include '_breadcrumbs.html.twig' with {service: scope.service, tenant: scope.tenant, trail: [{label: 'Traces', href: path('traces', {service: scope.key})}, {label: flowType}]} %}
     <h1>Traces of {{ flowType }}</h1>
-    <p class="lead">Each row is one run of this flow. Open a trace ID to see the run on one timeline, with every other run that shares the ID.</p>
+    <p class="lead">Each row is one run of this flow. Its link opens the trace at that run, on one timeline with everything else in the trace. Several runs can belong to one trace: they then share its trace ID.</p>
     <p class="muted">{% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %} <strong>{{ flowType }}</strong> · service <strong data-detail="service">{{ scope.service }}</strong>{% if scope.tenant %} · tenant <strong data-detail="tenant">{{ scope.tenant }}</strong>{% endif %}</p>
 
     {% if not tracing %}
@@ -51,15 +51,33 @@
             <p class="drift" data-not-answering="{{ service }}">{{ service }} is not answering for this query.{% if answer.failure %} {{ answer.failure }}{% endif %} Check that the service is running and consuming its channel.</p>
         {% endif %}
         {% if answer.hasResult %}
+            {% set firstRun = (page - 1) * perPage + 1 %}
+            {% set slowRuns = statistics ? traces|filter(trace => trace.durationMs > statistics.p95Ms)|length : 0 %}
+            {% set tracesOnPage = traces|map(trace => trace.traceId)|reduce((unique, id) => id in unique ? unique : unique|merge([id]), []) %}
+            {% if traces %}
+            <div class="run-pages run-range">
+                <span data-run-range>Runs {{ firstRun }}–{{ firstRun + traces|length - 1 }} of {{ total }}, newest first</span>
+                {% if page > 1 %}<a class="btn btn-sm" data-page-previous-above href="{{ path('trace_list', {service: service, flowType: flowType, page: page - 1}) }}">← Newer</a>{% endif %}
+                {% if page < pages %}<a class="btn btn-sm" data-page-next-above href="{{ path('trace_list', {service: service, flowType: flowType, page: page + 1}) }}">Older →</a>{% endif %}
+                {% if tracesOnPage|length == 1 and traces|length > 1 %}<span data-one-trace>· all {{ traces|length }} belong to one trace</span>{% endif %}
+                {% if slowRuns > 0 %}<span data-slow-run-rule>· <strong>bold</strong> duration: slower than 95% of the runs (over {{ statistics.p95Ms }} ms)</span>{% endif %}
+            </div>
+            {% endif %}
             <table class="runs">
-                <thead><tr><th>Started at (UTC)</th><th>Trace id</th><th>Run duration</th><th>Status</th></tr></thead>
+                <thead><tr><th>Started at (UTC)</th><th>Trace ID</th><th>Run duration</th><th>Status</th></tr></thead>
                 <tbody>
                 {% set previousTraceId = null %}
                 {% for trace in traces %}
                     <tr{% if not loop.first and trace.traceId != previousTraceId %} class="another-trace"{% endif %} data-trace data-trace-id="{{ trace.traceId }}"{% if trace.entrySpanId is defined %} data-entry-span-id="{{ trace.entrySpanId }}"{% endif %}>
                         <td data-column="startedAt">{{ trace.startedAt|date('Y-m-d H:i:s.v', 'UTC') }}</td>
-                        <td data-column="traceId"><a class="mono" href="{{ path('trace_detail', {traceId: trace.traceId, service: service, flowType: flowType}) }}">{{ trace.traceId }}</a></td>
-                        <td data-column="duration">{% if statistics and trace.durationMs > statistics.p95Ms %}<strong data-slow-run title="Slower than 95% of the runs">{{ trace.durationMs }} ms</strong>{% else %}{{ trace.durationMs }} ms{% endif %}</td>
+                        {% set runsOfTrace = traces|filter(other => other.traceId == trace.traceId)|length %}
+                        {% set traceHref = path('trace_detail', {traceId: trace.traceId, service: service, flowType: flowType}|merge(trace.entrySpanId is defined and trace.entrySpanId ? {run: trace.entrySpanId} : {})) %}
+                        <td data-column="traceId">
+                            {% if trace.traceId == previousTraceId %}<a data-same-trace href="{{ traceHref }}" title="Trace {{ trace.traceId }}"><span aria-hidden="true">↳ </span>same trace, open at this run</a>
+                            {% else %}<a class="mono" href="{{ traceHref }}" title="Opens the trace at this run">{{ trace.traceId }}</a>{% if runsOfTrace > 1 %} <span class="chip" data-shared-trace>shared by {{ runsOfTrace }} runs on this page</span>{% endif %}
+                            {% endif %}
+                        </td>
+                        <td data-column="duration">{% if statistics and trace.durationMs > statistics.p95Ms %}<strong data-slow-run>{{ trace.durationMs }} ms</strong> <span class="muted" data-slow-run-reason>slower than 95%</span>{% else %}{{ trace.durationMs }} ms{% endif %}</td>
                         <td data-column="status"><span class="pill {{ trace.status == 'error' ? 'bad' : 'ok' }}">{{ trace.status }}</span></td>
                     </tr>
                     {% set previousTraceId = trace.traceId %}

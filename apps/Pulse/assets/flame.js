@@ -1,6 +1,7 @@
 const MIN_SPAN = 50;
 const HOP = '⇢ ';
 const LANES_BEFORE_A_FAILURE = 12;
+const LANE_HEIGHT = 26;
 
 const niceStep = (range) => {
     const rough = range / 5;
@@ -35,6 +36,8 @@ ready(() => {
     flame.append(tip);
     let view = [0, total];
     let selected = null;
+    let rowOfLane = new Map();
+    const rowOf = (element) => rowOfLane.get(Number(element.dataset.lane)) ?? 0;
 
     bars.forEach((bar) => {
         bar.dataset.tip = bar.title;
@@ -92,8 +95,28 @@ ready(() => {
             label.dataset.side = side;
             label.toggleAttribute('data-hop', bar.hasAttribute('data-hop'));
             label.setAttribute('aria-hidden', 'true');
-            label.style.setProperty('--lane', bar.dataset.lane);
+            label.style.setProperty('--lane', rowOf(bar));
             label.style[side === 'after' ? 'left' : 'right'] = (side === 'after' ? to : frame.width - from) + 'px';
+            lanes.append(label);
+        });
+    };
+
+    const labelLoneWaits = () => {
+        const frame = lanes.getBoundingClientRect();
+        waits.filter((wait) => !wait.hidden).forEach((wait) => {
+            const bar = bars.find((candidate) => candidate.dataset.index === wait.dataset.for);
+            const box = wait.getBoundingClientRect();
+            const text = bar ? 'queue wait of ' + bar.dataset.name : '';
+            measure.font = '400 12px ' + getComputedStyle(lanes).fontFamily;
+            if (!bar || !bar.hidden || Math.min(box.right, frame.right) - Math.max(box.left, frame.left) < measure.measureText(text).width + 28) {
+                return;
+            }
+            const label = Object.assign(document.createElement('span'), {className: 'flame-label', textContent: text});
+            label.dataset.flameLabel = '';
+            label.dataset.waitOf = bar.dataset.index;
+            label.setAttribute('aria-hidden', 'true');
+            label.style.setProperty('--lane', rowOf(wait));
+            label.style.left = (Math.max(0, wait.getBoundingClientRect().left - frame.left) + 8) + 'px';
             lanes.append(label);
         });
     };
@@ -101,7 +124,19 @@ ready(() => {
     const draw = () => {
         bars.forEach((bar) => place(bar, 0.5));
         waits.forEach((wait) => place(wait, 0));
+        const shown = [...bars, ...waits].filter((element) => !element.hidden);
+        rowOfLane = new Map([...new Set(shown.map((element) => Number(element.dataset.lane)))].sort((first, second) => first - second).map((lane, row) => [lane, row]));
+        shown.forEach((element) => element.style.setProperty('--lane', rowOf(element)));
+        lanes.style.height = (Math.max(1, rowOfLane.size) * LANE_HEIGHT + 6) + 'px';
+        if (selected) {
+            laneMark.style.setProperty('--lane', rowOf(selected));
+            laneMark.hidden = selected.hidden;
+            if (!selected.hidden) {
+                showLane(selected);
+            }
+        }
         placeLabels();
+        labelLoneWaits();
         const span = view[1] - view[0];
         const step = niceStep(span);
         axis.replaceChildren();
@@ -146,7 +181,13 @@ ready(() => {
         layout.classList.toggle('has-selection', shown);
         if (changed) {
             placeLabels();
+            labelLoneWaits();
         }
+    };
+
+    const showLane = (bar) => {
+        const lanesAbove = Math.floor(scroll.clientHeight / 3 / LANE_HEIGHT);
+        scroll.scrollTop = Math.max(0, rowOf(bar) - lanesAbove) * LANE_HEIGHT;
     };
 
     const select = (bar) => {
@@ -159,15 +200,15 @@ ready(() => {
         step.value = bar ? bar.hash.slice(1) : location.hash.slice(1);
         zoomToSpan.disabled = bar === null;
         zoomToSpan.classList.toggle('pri', bar !== null);
-        laneMark.hidden = bar === null;
-        laneMark.style.setProperty('--lane', bar ? bar.dataset.lane : 0);
+        laneMark.hidden = bar === null || bar.hidden;
+        laneMark.style.setProperty('--lane', bar ? rowOf(bar) : 0);
         showPanels(bar !== null);
         if (bar !== null) {
             bar.setAttribute('aria-current', 'true');
             const panel = document.getElementById(bar.hash.slice(1));
             panel.classList.add('open');
             panel.dispatchEvent(new CustomEvent('pulse:shown', {bubbles: true}));
-            scroll.scrollTop = bar.offsetTop - scroll.clientHeight / 3;
+            showLane(bar);
         }
     };
 
@@ -302,8 +343,14 @@ ready(() => {
         }
     });
     document.querySelectorAll('a[href="#step-list"]').forEach((link) => link.addEventListener('click', () => { document.getElementById('step-list').open = true; }));
-    openFromHash();
     draw();
+    openFromHash();
+    const opened = location.hash ? null : bars.find((bar) => bar.hash === flame.dataset.openStep);
+    if (opened) {
+        select(opened);
+        zoomToSpan.click();
+        showLane(opened);
+    }
     if (selected === null && !location.hash) {
         const failing = bars.find((bar) => bar.hash === flame.dataset.failingStep);
         if (failing) {
@@ -323,9 +370,9 @@ ready(() => {
                 const from = Math.min(start, ...before.values());
                 const padding = Math.max((start + length - from) * 0.08, MIN_SPAN);
                 zoomTo(from - padding, start + length + padding);
-                scroll.scrollTop = failing.offsetTop - scroll.clientHeight / 3;
+                showLane(failing);
             }
         }
     }
-    window.addEventListener('resize', placeLabels);
+    window.addEventListener('resize', () => { placeLabels(); labelLoneWaits(); });
 });

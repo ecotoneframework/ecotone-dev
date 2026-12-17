@@ -115,10 +115,11 @@ final class TracesController extends AbstractController
     public function detail(string $traceId, Request $request): Response
     {
         $snapshots = $this->snapshots->viewScopesAndRequestStale();
-        $view = $this->traces->load($traceId, $snapshots);
+        $chosenRun = $request->query->getString('run');
+        $view = $this->traces->load($traceId, $snapshots, $chosenRun === '' ? null : $chosenRun);
         $chosenService = $request->query->getString('service');
         $chosenFlowType = $request->query->getString('flowType');
-        $detail = TraceDetail::of(view: $view, snapshots: $snapshots, chosenScope: $chosenService === '' ? null : ServiceScope::fromKey($chosenService), chosenFlowType: $chosenFlowType === '' ? null : $chosenFlowType);
+        $detail = TraceDetail::of(view: $view, snapshots: $snapshots, chosenScope: $chosenService === '' ? null : ServiceScope::fromKey($chosenService), chosenFlowType: $chosenFlowType === '' ? null : $chosenFlowType, chosenRun: $chosenRun === '' ? null : $chosenRun);
 
         return $this->render('traces/detail.html.twig', ['traceId' => $traceId, 'trace' => $view->trace, 'flame' => FlameGraph::of($view->trace), 'detail' => $detail, 'states' => $view->states, 'waiting' => $view->waiting]);
     }
@@ -144,6 +145,8 @@ final class TracesController extends AbstractController
             'tracing' => $tracing,
             'answer' => $answer,
             'page' => $page,
+            'total' => $total,
+            'perPage' => TraceQuery::PER_PAGE,
             'pages' => max(1, (int) ceil($total / TraceQuery::PER_PAGE)),
             'traces' => $answer?->result['traces'] ?? [],
             'statistics' => self::statisticsOf($snapshot, $flowType),

@@ -153,10 +153,10 @@ input[type=search]{width:100%;max-width:32rem}
 .flame-bar[data-label-beside],.flame-bar[data-label-hidden]{padding:0;text-overflow:clip}.flame-bar[data-label-beside] span,.flame-bar[data-label-hidden] span{visibility:hidden}
 .flame-bar[data-hop] span:before,.flame-label[data-hop]:before{content:"⇢ "}
 .js .flame-layout:not(.has-selection){grid-template-columns:minmax(0,1fr)}.js .flame-layout:not(.has-selection) .flame-panels{display:none}
-.js .flame-scroll{max-height:32rem;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.js .flame-scroll{max-height:calc(1.4rem + 501px);overflow:auto;border:1px solid var(--line);border-radius:8px}
 .js .flame-axis{position:sticky;top:0;z-index:3;background:var(--surface)}
 .flame-lane-mark{position:absolute;left:0;right:0;top:calc(var(--lane) * 26px);height:28px;background:var(--brand-soft);border-block:1px solid var(--accent)}.flame-lane-mark[hidden]{display:none}
-.js .flame-layout.has-selection .span-panel{max-height:32rem}
+.js .flame-layout.has-selection .span-panel{max-height:max(32rem,calc(100vh - 5.5rem))}.back-to-flame{display:none}@media (max-width:50rem){.back-to-flame{display:inline}}
 .flame-keys{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;align-items:center;justify-content:space-between}.flame-keys>*{min-width:0;max-width:100%}.flame-keys .step-picker:not([hidden]){margin:.4rem 0}.flame-keys .step-picker select{max-width:min(100%,36rem)}
 .failed-step{font-size:.98rem;margin:.2rem 0 .3rem}.other-failure{margin:.8rem 0 0;padding:.6rem 0 0;border-top:1px solid var(--line)}.other-failure .problem-actions{margin:.2rem 0 0}
 .trace-related a[data-external-trace]:after{content:" ↗"}
@@ -165,7 +165,7 @@ input[type=search]{width:100%;max-width:32rem}
 .span-error{border-top:1px solid var(--line);margin:.5rem 0;padding-top:.5rem;font-size:.92rem;overflow-wrap:anywhere}.span-error p{margin:.2rem 0 0}
 .steps-not-shown td{background:var(--wait-bg);font-size:.88rem;text-align:center}
 .rows-capped p{margin:0}.rows-capped{margin:.5rem 0;padding:.5rem .8rem;border-left:4px solid var(--wait);background:var(--wait-bg);border-radius:8px;font-size:.92rem}
-.flame-label{position:absolute;top:calc(var(--lane) * 26px + 3px);height:22px;line-height:22px;font-size:.75rem;font-weight:600;color:var(--fg);white-space:nowrap;padding:0 .3rem;pointer-events:none}
+.flame-label{position:absolute;top:calc(var(--lane) * 26px + 3px);height:22px;line-height:22px;font-size:.75rem;font-weight:600;color:var(--fg);white-space:nowrap;padding:0 .3rem;pointer-events:none}.flame-label[data-wait-of]{background:var(--surface-2);border-radius:4px;font-weight:400;height:18px;line-height:18px;top:calc(var(--lane) * 26px + 5px)}
 .flame-bar:hover{filter:brightness(1.12);box-shadow:0 0 10px var(--c)}
 .flame-bar.failed{background:var(--bad-bar);color:var(--on-bad)}
 .flame-bar.pending{background:var(--wait-bg);color:var(--wait);border:1px dashed var(--wait)}
@@ -601,6 +601,8 @@ button.clamp-toggle{font:inherit;font-size:.88rem;margin:.15rem 0 0;color:var(--
 .runs thead th{position:sticky;top:3.5rem;background:var(--bg);z-index:2}.runs .another-trace td{border-top:2px solid var(--muted)}
 @media(max-width:40rem){.runs thead th{position:static}}
 .run-pages{display:flex;gap:.75rem;align-items:center}
+.run-range{flex-wrap:wrap;gap:.3rem .6rem;margin:1rem 0 .25rem;color:var(--muted)}.run-range strong{color:var(--fg)}.runs [data-shared-trace]{margin-left:.4rem;white-space:nowrap}.runs [data-slow-run-reason]{font-size:.82rem;margin-left:.3rem}
+@media(max-width:40rem){.runs [data-shared-trace]{white-space:normal;margin-left:0;display:inline-block}.runs [data-column=traceId] a{overflow-wrap:anywhere}.runs [data-slow-run-reason]{display:block;margin-left:0}}
 .view-bar{display:flex;flex-direction:column;gap:.35rem;margin:0 0 1rem;padding:.45rem .6rem;border:1px solid var(--line);border-radius:var(--r);background:color-mix(in srgb,var(--surface) 88%,transparent)}
 .view-bar:has(+.diagram),.view-bar:has(+.view-core){margin-bottom:0;border-bottom:0;border-radius:var(--r) var(--r) 0 0}
 .view-bar+.diagram{margin-top:0}

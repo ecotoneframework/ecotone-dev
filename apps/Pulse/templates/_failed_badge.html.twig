@@ -1,0 +1,2 @@
+{% set messages = failed.messages ~ (failed.messages == 1 ? ' failed message' : ' failed messages') %}
+<span class="badge"{% if hook ?? false %} data-{{ hook }}{% endif %} title="{{ messages }} in {{ failed.groups }} {{ failed.groups == 1 ? 'failure group' : 'failure groups' }}">{{ failed.messages }}<span class="visually-hidden"> {{ failed.messages == 1 ? 'failed message' : 'failed messages' }}</span></span>

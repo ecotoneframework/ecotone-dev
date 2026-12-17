@@ -108,10 +108,10 @@
                 {% if focus %}
                     <section class="view-following focus" data-focus aria-labelledby="focus-heading">
                         <h2 id="focus-heading">Following {{ focus.label }} <span class="muted">in {{ focus.service }}</span></h2>
+                        <span class="graph-state graph-view" data-graph-state>{% if focus.wholePath %}All steps each way{% else %}Up to {{ focus.depth }} steps each way{% endif %}{% if shown|length > 1 %}, across {{ shown|sort|join(' and ') }}{% endif %}{{ block('layers_shown') }}</span>
                         {% if focus.node %}<a class="btn btn-sm" href="{{ path('catalogue_node', {service: focus.service, id: focus.node}) }}" data-focus-page title="Open the page of {{ focus.label }}: what Pulse knows about it, its runs and its errors">Open its page</a>{% endif %}
                         <a class="btn btn-sm" href="{{ focus.clearUrl }}" data-focus-clear title="Shows the graph without following {{ focus.label }}">Stop following</a>
-                        <span class="graph-state graph-view" data-graph-state>{% if focus.wholePath %}All steps each way{% else %}Up to {{ focus.depth }} steps each way{% endif %}{% if shown|length > 1 %}, across {{ shown|sort|join(' and ') }}{% endif %}{{ block('layers_shown') }}</span>
-                        {% if focus.wholePath %}<a class="btn btn-sm" href="{{ focus.nearestStepsUrl }}" data-focus-nearest-steps>Draw only the nearest steps</a>{% else %}<a class="btn btn-sm" href="{{ focus.wholePathUrl }}" data-focus-whole-path>Draw the whole path</a>{% endif %}
+                        {% if focus.wholePath %}<a class="btn btn-sm" href="{{ focus.nearestStepsUrl }}" data-focus-nearest-steps title="Draws up to {{ focus.depth }} steps before and after {{ focus.label }}">Draw only the nearest steps</a>{% else %}<a class="btn btn-sm" href="{{ focus.wholePathUrl }}" data-focus-whole-path title="Now up to {{ focus.depth }} steps before and after {{ focus.label }} are drawn: this draws every step, however far">Draw all steps</a>{% endif %}
                     </section>
                 {% endif %}
                 {% if find != '' %}
@@ -145,7 +145,7 @@
             <details class="full-graph" data-disclosure="flow.full">
                 <summary>Show the full graph · {{ diagram.nodes|length }} nodes</summary>
         {% endif %}
-        {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph', aloneUrl: aloneUrl, fill: 'rest', arrowKey: overview ? false : 'flow', followHint: focus ? 'Click another node to follow it' : false, compact: focus is not null, edgesElsewhere: focus is not null, laneNotes: laneNotes} only %}
+        {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph', aloneUrl: aloneUrl, fill: 'rest', arrowKey: overview ? false : 'flow', followHint: focus ? 'Click another node to follow it' : false, compact: focus is not null, edgesElsewhere: focus is not null, laneNotes: laneNotes, loopingBack: focus ? focus.upstream|merge(focus.downstream)|filter(step => step.loops)|map(step => step.href) : []} only %}
         {% if startingPoints %}</details>{% endif %}
         {% if traceSteps and traceSteps.steps is not empty %}
             <details class="card flush trace-drawer" data-trace-drawer data-disclosure="flow.trace-drawer" open>
@@ -177,7 +177,7 @@
             <details class="card focus" data-focus-steps data-disclosure="flow.focus-steps" open>
                 <summary>The path as a list: {{ focus.upstream|length }} {{ focus.upstream|length == 1 ? 'node' : 'nodes' }} before, {{ focus.downstream|length }} after</summary>
                 <p class="muted" data-focus-branches>Grouped by distance from {{ focus.label }}. Nodes in one group are separate branches: they may run in parallel or be alternatives, such as a success and a refusal.{% if focus.upstream|merge(focus.downstream)|filter(step => step.loops) is not empty %} A node marked "loops back" is in both lists: the flow runs through it again, so it is not where the flow starts.{% endif %} <b>Press a name to follow that node instead.</b></p>
-                {% if focus.sameNode %}<p class="muted" data-focus-anchor>{{ focus.label }} and <a href="{{ focus.sameNode.href }}">{{ focus.sameNode.label }}</a>, {{ focus.sameNode.isHandler ? 'the ' ~ focus.sameNode.kind|lower ~ ' that takes it' : 'the ' ~ focus.sameNode.kind|lower ~ ' it takes' }}, are one node on the graph, so {{ focus.sameNode.isHandler ? 'the handler' : 'the message' }} is not listed as a step of its own.{% if focus.sameNode.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ focus.sameNode.async }}">async</span>{% endif %}</p>{% endif %}
+                {% if focus.sameNode %}<p class="muted" data-focus-anchor>On the graph, {{ focus.label }} and {{ focus.sameNode.isHandler ? 'its handler' : 'the message it takes,' }} <a href="{{ focus.sameNode.href }}">{{ focus.sameNode.label }}</a>{{ focus.sameNode.isHandler ? '' : ',' }} are one node.{% if focus.sameNode.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ focus.sameNode.async }}">async</span>{% endif %}</p>{% endif %}
                 <details data-disclosure="flow.step-order">
                     <summary>How Pulse orders these steps</summary>
                     <p class="muted" data-focus-how>Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there. </p>

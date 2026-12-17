@@ -11,9 +11,8 @@ const STEPS_LEFT_OF_THE_FOLLOWED_NODE = 2;
 const LABEL_FONT = 13;
 const PORT_HEIGHT = 34;
 const LEAD = 22;
-const ROOMY = {nodesep: 28, edgesep: 16, ranksep: 46, marginx: 28, marginy: 34, box: {side: 14, top: 26, bottom: 12}, group: {side: 16, top: 24, bottom: 14}, labelPadding: 14};
-const COMPACT = {nodesep: 10, edgesep: 8, ranksep: 20, marginx: 10, marginy: 24, box: {side: 8, top: 22, bottom: 8}, group: {side: 8, top: 18, bottom: 8}, labelPadding: 6};
-const LABEL_LINE = 15;
+const ROOMY = {nodesep: 28, edgesep: 16, ranksep: 46, marginx: 28, marginy: 34, box: {side: 14, top: 26, bottom: 12}, group: {side: 16, top: 24, bottom: 14},};
+const COMPACT = {nodesep: 16, edgesep: 8, ranksep: 28, marginx: 10, marginy: 24, box: {side: 8, top: 24, bottom: 8}, group: {side: 8, top: 24, bottom: 10},};
 const HUB_KINDS = ['channel', 'distributedBus'];
 const HUB_ABOVE_ARROWS = 4;
 const HUBS_ABOVE_NODES = 40;
@@ -23,10 +22,10 @@ const LAYOUTS = [{acyclicer: 'greedy'}, {}, {ranker: 'longest-path'}];
 const FOLLOWED_LAYOUTS = [{}, {acyclicer: 'greedy'}, {ranker: 'longest-path'}];
 
 const pen = document.createElement('canvas').getContext('2d');
-const labelWidth = (text, padding = ROOMY.labelPadding) => {
+const labelWidth = (text) => {
     pen.font = `600 ${LABEL_FONT}px ${getComputedStyle(document.body).fontFamily}`;
 
-    return Math.ceil(pen.measureText(text).width) + padding;
+    return Math.ceil(pen.measureText(text).width) + 14;
 };
 
 const breakable = (text) => text.split(/(?<=[._:\\])(?=[^._:\\])|(?<=[a-z0-9])(?=[A-Z])/).flatMap((part, index) => index === 0 ? [part] : [document.createElement('wbr'), part]);
@@ -146,15 +145,27 @@ const layout = (diagram, onlyTrace = false) => {
     diagram.classList.add('diagram-ready');
     const compact = diagram.classList.contains('diagram-compact');
     const spacing = compact ? COMPACT : ROOMY;
-    const labelOf = (edge) => {
-        const lines = compact ? edge.dataset.label.split(' ') : [edge.dataset.label];
-
-        return {lines, width: Math.max(...lines.map((line) => labelWidth(line, spacing.labelPadding))), height: 21 + LABEL_LINE * (lines.length - 1)};
-    };
-    const labelled = nodes.length <= HUBS_ABOVE_NODES;
+    const labelled = !compact && nodes.length <= HUBS_ABOVE_NODES;
     const groups = [...stage.querySelectorAll('[data-diagram-group]')];
     const boxes = [...stage.querySelectorAll(compact ? '[data-diagram-box][data-focused]' : '[data-diagram-box]')];
     const edges = [...diagram.querySelectorAll('[data-diagram-edge]')];
+    stage.querySelectorAll('[data-diagram-arrives]').forEach((tag) => tag.remove());
+    if (compact) {
+        const drawn = new Set(nodes.map((node) => node.dataset.diagramNode));
+        nodes.forEach((node) => {
+            const arriving = edges.filter((edge) => edge.dataset.to === node.dataset.diagramNode && drawn.has(edge.dataset.from) && edge.dataset.label !== '');
+            if (arriving.length === 0) {
+                return;
+            }
+            const tag = document.createElement('span');
+            tag.className = 'dn-arrives' + (arriving.every((edge) => edge.hasAttribute('data-between-services')) ? ' dn-arrives-between' : (arriving.every((edge) => edge.dataset.arrow === 'thick') ? ' dn-arrives-async' : ''));
+            tag.dataset.diagramArrives = '';
+            tag.setAttribute('aria-hidden', 'true');
+            tag.textContent = [...new Set(arriving.map((edge) => edge.dataset.label))].join(', ') + ' →';
+            tag.title = 'How the arrows arrive at this node';
+            node.append(tag);
+        });
+    }
     const followed = followedNodesOf(stage);
     const ordered = followed.length === 0 ? nodes : startingLeftOf(followed, nodes, edges);
     nodes.filter((node) => node.dataset.kind === 'service').forEach((node) => {
@@ -165,7 +176,7 @@ const layout = (diagram, onlyTrace = false) => {
     });
     const laidOutWith = (variant) => {
         const graph = new dagre.graphlib.Graph({compound: true, multigraph: true});
-        graph.setGraph({rankdir: 'LR', nodesep: spacing.nodesep, edgesep: spacing.edgesep, ranksep: labelled ? spacing.ranksep : 70, marginx: spacing.marginx, marginy: spacing.marginy, ...variant});
+        graph.setGraph({rankdir: 'LR', nodesep: spacing.nodesep, edgesep: spacing.edgesep, ranksep: labelled || compact ? spacing.ranksep : 70, marginx: spacing.marginx, marginy: spacing.marginy, ...variant});
         graph.setDefaultEdgeLabel(() => ({}));
         groups.forEach((group) => {
             graph.setNode('group:' + group.dataset.diagramGroup, {});
@@ -193,7 +204,7 @@ const layout = (diagram, onlyTrace = false) => {
             if (hubs.has(edge.dataset.from) || hubs.has(edge.dataset.to)) {
                 sideEdges.push(edge);
             } else {
-                graph.setEdge(edge.dataset.from, edge.dataset.to, labelled && edge.dataset.label !== '' ? {index, width: labelOf(edge).width, height: labelOf(edge).height + 3, labelpos: 'c'} : {index}, 'edge' + index);
+                graph.setEdge(edge.dataset.from, edge.dataset.to, labelled && edge.dataset.label !== '' ? {index, width: labelWidth(edge.dataset.label), height: 24, labelpos: 'c'} : {index}, 'edge' + index);
             }
         });
         dagre.layout(graph);
@@ -300,13 +311,13 @@ const layout = (diagram, onlyTrace = false) => {
             path.classList.add('da-via');
         }
         svg.append(path);
-        if (edge.dataset.label !== '') {
+        if (edge.dataset.label !== '' && !compact) {
             const middle = points[Math.floor(points.length / 2)];
             const before = points[Math.max(0, Math.floor(points.length / 2) - 1)];
             const at = labelAt || (points.length % 2 === 0 ? {x: (middle.x + before.x) / 2, y: (middle.y + before.y) / 2} : middle);
-            const {lines, width, height} = labelOf(edge);
+            const width = labelWidth(edge.dataset.label);
             const label = element('g', {class: 'da-label' + (highlighted ? ' da-crossed' : '') + change + extra, 'data-from': edge.dataset.from, 'data-to': edge.dataset.to});
-            label.append(element('rect', {x: at.x - width / 2, y: at.y - height / 2, width, height, rx: 6}), ...lines.map((line, index) => element('text', {x: at.x, y: at.y + 4.5 + LABEL_LINE * (index - (lines.length - 1) / 2)}, line)));
+            label.append(element('rect', {x: at.x - width / 2, y: at.y - 10.5, width, height: 21, rx: 6}), element('text', {x: at.x, y: at.y + 4.5}, edge.dataset.label));
             svg.append(label);
             if (through) {
                 svg.lastChild.append(element('title', {}, through));

@@ -402,7 +402,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $whole = $focused->filter('a[data-focus-whole-path]');
         self::assertCount(1, $whole);
         self::assertStringContainsString('Up to 5 steps each way', $focused->filter('[data-graph-state]')->text());
-        self::assertSame('Draw the whole path', $whole->text());
+        self::assertSame('Draw all steps', $whole->text());
         self::assertSame('Stop following', $focused->filter('a[data-focus-clear]')->text());
         $all = $client->request('GET', (string) $whole->attr('href'));
         self::assertGreaterThan($nearest, count($all->filter('[data-focus-downstream] li')));
@@ -469,6 +469,14 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         self::assertCount(0, $entering->filter('[data-focus-loop]'));
         self::assertGreaterThan(0, count($focused->filter('[data-focus-downstream] li [data-focus-loop]')));
         self::assertStringContainsString('loops back', $focused->filter('[data-focus-branches]')->text());
+        $looping = $focused->filter('[data-flow-graph] [data-diagram-node]')->reduce(static fn (Crawler $node): bool => count($node->filter('[data-diagram-loops]')) > 0);
+        self::assertGreaterThan(0, count($looping));
+        self::assertSame('loops back', $looping->first()->filter('[data-diagram-loops]')->text());
+        self::assertCount(0, $focused->filter('[data-flow-graph] [data-diagram-node]')->reduce(static fn (Crawler $node): bool => str_contains($node->text(), 'enter'))->filter('[data-diagram-loops]'));
+        foreach ($focused->filter('[data-focus-upstream] li, [data-focus-downstream] li')->reduce(static fn (Crawler $step): bool => str_contains($step->text(), '::start') || str_starts_with($step->text(), 'loop.start ')) as $step) {
+            self::assertStringContainsString('loops back', $step->textContent);
+        }
+        self::assertCount(0, $client->request('GET', '/flow?view=detail')->filter('[data-diagram-loops]'));
     }
 
     public function test_a_followed_path_says_on_the_graph_and_above_the_list_how_to_follow_another_node(): void
@@ -478,6 +486,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         self::assertSame('Click another node to follow it', $focused->filter('[data-flow-graph] [data-focus-another]')->text());
+        self::assertSame('Up to 5 steps each way, across billing and orders', $focused->filter('[data-focus] h2 + [data-graph-state]')->text());
         self::assertStringContainsString('Press a name to follow that node instead', $focused->filter('[data-focus-branches]')->text());
     }
 
@@ -493,14 +502,14 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         self::assertStringContainsString('work.do', $focused->filter('[data-flow-graph] [data-diagram-node][data-focused]')->text());
         self::assertStringContainsString('Following work.do', $focused->filter('[data-focus] h2')->text());
         $anchor = $focused->filter('[data-focus-steps] [data-focus-anchor]');
-        self::assertStringStartsWith('work.do and class@anonymous::handle, the command handler that takes it, are one node on the graph', $anchor->text());
+        self::assertStringStartsWith('On the graph, work.do and its handler class@anonymous::handle are one node.', $anchor->text());
         self::assertSame('/flow?focus=orders:handler:work.do.handler', $anchor->filter('a')->attr('href'));
         self::assertNotContains('class@anonymous::handle', $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
         self::assertStringStartsWith('The path as a list: 0 nodes before, 0 after', $focused->filter('[data-focus-steps] > summary')->text());
 
         $handler = $client->request('GET', (string) $anchor->filter('a')->attr('href'));
 
-        self::assertStringStartsWith('class@anonymous::handle and work.do, the command it takes, are one node on the graph', $handler->filter('[data-focus-anchor]')->text());
+        self::assertSame('On the graph, class@anonymous::handle and the message it takes, work.do, are one node.', $handler->filter('[data-focus-anchor]')->text());
         self::assertNotContains('work.do', $handler->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
     }
 

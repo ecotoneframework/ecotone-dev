@@ -69,8 +69,9 @@ const opened = await page.evaluate(() => {
     return {
         scale: Number(scaleOf?.[1] ?? 0),
         compact: document.querySelector('[data-diagram].diagram-compact') !== null,
+        arrivals: [...document.querySelectorAll('[data-diagram-edge]')].filter((edge) => edge.dataset.label !== '').every((edge) => document.querySelector(`[data-diagram-node="${edge.dataset.to}"] [data-diagram-arrives]`)?.textContent.includes(edge.dataset.label) === true),
         everyNodeInside: [...document.querySelectorAll('[data-diagram-node]:not([hidden])')].every(inside),
-        clippedNodes: [...document.querySelectorAll('[data-diagram-node]:not([hidden])')].filter((node) => node.scrollWidth > node.clientWidth + 1).length,
+        clippedNodes: [...document.querySelectorAll('[data-diagram-node]:not([hidden])')].filter((node) => [...node.querySelectorAll('.dn-kind, .dn-label, .dn-secondary, .dn-owner-line')].some((line) => line.getBoundingClientRect().right > node.getBoundingClientRect().right + 1)).length,
         followedInside: followed === null || inside(followed),
         labels: labels.every((label) => { const back = label.querySelector('rect')?.getBoundingClientRect(); const text = label.querySelector('text')?.getBoundingClientRect(); return back !== undefined && text !== undefined && back.left <= text.left && back.right >= text.right; }),
         outsideSaid: [...document.querySelectorAll('[data-graph-outside]:not([hidden])')].reduce((sum, button) => sum + Number(button.textContent.match(/\d+/)[0]), 0),
@@ -83,6 +84,7 @@ const opened = await page.evaluate(() => {
 check('a followed node opens at a readable size', opened.scale >= (opened.compact ? 0.76 : 0.8));
 check('a followed path that is not cropped has every node in view', opened.cropped || opened.everyNodeInside);
 check('no node of a followed path cuts its text off', opened.clippedNodes === 0);
+check('a compact path names every labelled arrow on the node it arrives at', !opened.compact || opened.arrivals);
 check('a followed node opens inside the view', opened.followedInside);
 check('a followed path says how many of its nodes are left and right of the view', opened.outsideSaid === opened.outsideReal);
 check('a followed path larger than the view shows a map of the whole path', opened.mapShown === opened.cropped);

@@ -218,8 +218,13 @@ final class FlowGraphController extends AbstractController
     {
         $onTheOtherSide = array_map(static fn (array $step): string => $step['service'] . ':' . $step['node']->id, $loopingThrough);
         $byName = [];
+        $drawnWith = [];
         foreach ($flows as $flow) {
             $byName[$flow->name] = $flow;
+            foreach (StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: null) as $messageId => $handlerId) {
+                $drawnWith[$flow->name . ':' . $messageId] = $flow->name . ':' . $handlerId;
+                $drawnWith[$flow->name . ':' . $handlerId] = $flow->name . ':' . $messageId;
+            }
         }
 
         return array_map(fn (array $step): array => [
@@ -228,7 +233,7 @@ final class FlowGraphController extends AbstractController
             'service' => $step['service'],
             'distance' => $step['distance'] ?? null,
             'async' => self::channelRunning($byName[$step['service']], $step['node']),
-            'loops' => in_array($step['service'] . ':' . $step['node']->id, $onTheOtherSide, true),
+            'loops' => in_array($step['service'] . ':' . $step['node']->id, $onTheOtherSide, true) || in_array($drawnWith[$step['service'] . ':' . $step['node']->id] ?? null, $onTheOtherSide, true),
             'href' => $this->focusUrl(service: $step['service'], nodeId: $step['node']->id, carried: $carried, route: $route),
         ], $steps);
     }

@@ -1,7 +1,7 @@
-{% macro node(node) %}
+{% macro node(node, loopingBack) %}
     {% set tag = node.href ? 'a' : 'span' %}
     {% set linkAttributes %}{% if node.href %} href="{{ node.href }}"{% endif %}{% if node.title %} title="{{ node.title }}"{% endif %}{% if node.current %} aria-current="true"{% endif %}{% endset %}
-    {% set content %}{% if node.step %}<span class="dn-step" data-diagram-step>{{ node.step }}<span class="visually-hidden">. step of the trace{{ node.state == 'traceFailed' ? ', failed' : (node.state == 'tracePending' ? ', pending' : ', passed') }}: </span></span>{% endif %}<span class="dn-kind">{{ node.kindLabel }}{% if node.state == 'traceFailed' %} · failed{% elseif node.state == 'tracePending' %} · pending{% endif %}{% if node.change %} · {{ node.change }}{% endif %}{% if node.connection %} · {{ node.connection|replace({'-': ' '}) }}{% endif %}{% if node.async %} · <span data-diagram-async="{{ node.async }}" title="Runs asynchronously on channel {{ node.async }}">async</span>{% endif %}</span><b class="dn-label" data-diagram-label>{{ node.label }}</b>{% if node.secondary %}<span class="dn-secondary" data-diagram-secondary>{{ node.secondary }}</span>{% endif %}{% if node.detail %}<span class="dn-note" data-diagram-detail>{{ node.detail }}</span>{% endif %}{% if node.note %}<span class="dn-note" data-diagram-note>{{ node.note }}</span>{% endif %}{% endset %}
+    {% set content %}{% if node.step %}<span class="dn-step" data-diagram-step>{{ node.step }}<span class="visually-hidden">. step of the trace{{ node.state == 'traceFailed' ? ', failed' : (node.state == 'tracePending' ? ', pending' : ', passed') }}: </span></span>{% endif %}<span class="dn-kind">{{ node.kindLabel }}{% if node.state == 'traceFailed' %} · failed{% elseif node.state == 'tracePending' %} · pending{% endif %}{% if node.change %} · {{ node.change }}{% endif %}{% if node.connection %} · {{ node.connection|replace({'-': ' '}) }}{% endif %}{% if node.href and node.href in loopingBack %} · <span data-diagram-loops title="The flow runs through this node again: it is listed both before and after the followed node">loops back</span>{% endif %}{% if node.async %} · <span data-diagram-async="{{ node.async }}" title="Runs asynchronously on channel {{ node.async }}">async</span>{% endif %}</span><b class="dn-label" data-diagram-label>{{ node.label }}</b>{% if node.secondary %}<span class="dn-secondary" data-diagram-secondary>{{ node.secondary }}</span>{% endif %}{% if node.detail %}<span class="dn-note" data-diagram-detail>{{ node.detail }}</span>{% endif %}{% if node.note %}<span class="dn-note" data-diagram-note>{{ node.note }}</span>{% endif %}{% endset %}
     {% if node.peers is empty %}
     <li><{{ tag }} class="dn dn-{{ node.family }}{{ node.messageColour ? ' dn-' ~ node.messageColour : '' }}{{ node.state ? ' dn-' ~ node.state : '' }}{{ node.change ? ' dn-' ~ node.change : '' }}{{ node.connection ? ' dn-conn-' ~ node.connection : '' }}" data-diagram-node="{{ node.id }}" draggable="false" data-kind="{{ node.kind }}"{% if node.step %} data-step="{{ node.step }}"{% endif %}{% if node.state %} data-trace-state="{{ node.state }}"{% endif %}{% if node.change %} data-change="{{ node.change }}"{% endif %}{% if node.connection %} data-connection="{{ node.connection }}"{% endif %}{% if node.greyed %} data-greyed{% endif %}{% if node.focused %} data-focused{% endif %}{{ linkAttributes }}>{{ content }}</{{ tag }}></li>
     {% else %}
@@ -20,14 +20,14 @@
                         {% for box in diagram.boxesIn(group.id) %}
                             <section class="db db-{{ box.kind }}" data-diagram-box="{{ box.id }}" data-kind="{{ box.kind }}" data-title="{{ box.title }}"{% if box.focused %} data-focused{% endif %}{% if box.greyed %} data-greyed{% endif %}>
                                 <h4>{% if box.href %}<a href="{{ box.href }}" data-diagram-box-title draggable="false"{% if box.hint %} title="{{ box.hint }}"{% endif %}{% if box.focused %} aria-current="true"{% endif %}>{% else %}<span data-diagram-box-title>{% endif %}<span class="db-kind">{{ box.kind|capitalize }}</span> {{ box.title }}{{ box.href ? '</a>' : '</span>' }}{% if box.note %} <span class="db-note" data-diagram-box-note>{{ box.note }}</span>{% endif %}</h4>
-                                <ul>{% for node in diagram.nodesInBox(box.id) %}{{ _self.node(node) }}{% endfor %}</ul>
+                                <ul>{% for node in diagram.nodesInBox(box.id) %}{{ _self.node(node, loopingBack ?? []) }}{% endfor %}</ul>
                             </section>
                         {% endfor %}
-                        <ul>{% for node in diagram.looseNodesIn(group.id) %}{{ _self.node(node) }}{% endfor %}</ul>
+                        <ul>{% for node in diagram.looseNodesIn(group.id) %}{{ _self.node(node, loopingBack ?? []) }}{% endfor %}</ul>
                     </section>
                 {% endfor %}
                 {% if diagram.nodesIn(null) is not empty %}
-                    <ul class="dg-loose">{% for node in diagram.nodesIn(null) %}{{ _self.node(node) }}{% endfor %}</ul>
+                    <ul class="dg-loose">{% for node in diagram.nodesIn(null) %}{{ _self.node(node, loopingBack ?? []) }}{% endfor %}</ul>
                 {% endif %}
             </div>
         </div>

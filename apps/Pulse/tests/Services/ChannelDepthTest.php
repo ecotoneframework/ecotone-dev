@@ -102,7 +102,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/services/orders/channels');
 
-        self::assertSame('Pulse marks a channel as a warning at orders:invoices=500, *=1000 waiting messages and as critical at 5000, or as not draining when its waiting messages do not go down for more than 2 min.', $crawler->filter('[data-channel-limits]')->text());
+        self::assertSame('Pulse marks a channel as warning at orders:invoices=500, *=1000 waiting messages, critical at 5,000 and not draining when the waiting messages have not gone down for more than 2 min.', preg_replace('/\s+/', ' ', $crawler->filter('[data-channel-limits]')->text()));
     }
 
     public function test_a_channel_whose_size_is_unknown_is_never_counted_as_not_stuck(): void
@@ -113,8 +113,8 @@ final class ChannelDepthTest extends ReleasingWebTestCase
             ['name' => 'laravel', 'kind' => 'async', 'transport' => 'laravel_queue', 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
         ]);
 
-        self::assertSame('2 channels · none known to be stuck, 1 size unknown.', $client->request('GET', '/services/orders/channels')->filter('[data-verdict-sentence]')->text());
-        self::assertSame('2 channels · none known to be stuck, 1 size unknown', trim((string) preg_replace('/\s+/', ' ', $client->request('GET', '/services')->filter('tr[data-service="orders"] td[data-column="channels"]')->text())));
+        self::assertSame('2 channels · 1 not stuck, 1 of unknown size.', $client->request('GET', '/services/orders/channels')->filter('[data-verdict-sentence]')->text());
+        self::assertSame('2 channels · 1 not stuck, 1 of unknown size', trim((string) preg_replace('/\s+/', ' ', $client->request('GET', '/services')->filter('tr[data-service="orders"] td[data-column="channels"]')->text())));
     }
 
     public function test_a_channel_that_could_not_be_measured_shows_why(): void

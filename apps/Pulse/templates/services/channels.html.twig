@@ -14,7 +14,7 @@
     <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="Channels{% if tenant %} of {{ tenant }}{% endif %}">
         <table class="channels-table">
             <thead>
-            <tr><th scope="col">Channel</th>{{ _self.countHeading('Waiting', 'ready') }}{{ _self.countHeading('Scheduled', 'delayed') }}{{ _self.countHeading('Being handled', 'in-flight') }}<th scope="col">Consumers</th><th scope="col">Run its consumer with</th></tr>
+            <tr><th scope="col">Channel</th>{{ _self.countHeading('Waiting', 'ready') }}{{ _self.countHeading('Scheduled', 'delayed') }}{{ _self.countHeading('Being handled', 'in-flight') }}<th scope="col">Consumers</th><th scope="col">Run its consumer · what it handles</th></tr>
             </thead>
             <tbody>
             {% for channel in channels %}
@@ -34,7 +34,7 @@
                         {% if channel.notDrainingSeconds is not null %} <span class="pill wait" data-not-draining>Not draining for {{ (channel.notDrainingSeconds // 60) }} min</span>{% endif %}
                         {% if channel.handlers %}
                             <details data-disclosure="channels.{{ tenant ?: 'service' }}.{{ channel.name }}.handlers">
-                                <summary>{{ channel.handlers|length }} message → handler {{ channel.handlers|length == 1 ? 'route' : 'routes' }} on this channel</summary>
+                                <summary>{{ channel.handlers|length }} message → handler {{ channel.handlers|length == 1 ? 'route' : 'routes' }}</summary>
                                 <ul data-channel-handlers>{% for handler in channel.handlers %}<li>{{ handler }}</li>{% endfor %}</ul>
                             </details>
                         {% endif %}
@@ -48,6 +48,7 @@
         <div class="transport-reports muted" data-transport-reports>
             <h3>What each transport reports</h3>
             <ul>{% for sentence in unreportedByTransport %}<li>{{ sentence }}</li>{% endfor %}</ul>
+            <p>A declared consumer is one the service can run. Where running consumers are not reported, check its process to know whether it runs.</p>
         </div>
     {% endif %}
 {% endmacro %}
@@ -63,7 +64,7 @@
 {% macro consumer(consumer, overrides, collapsible) %}
     <article class="consumer" data-consumer="{{ consumer.name }}">
         <h3><code>{{ consumer.name }}</code> <span class="pill muted-pill" data-consumer-kind>{{ consumer.kind }}</span></h3>
-        <p class="muted">Run it with <code>ecotone:run {{ consumer.name }}</code>.</p>
+        <p class="muted">Run it with <code>ecotone:run {{ consumer.name }}</code>.{% if overrides is empty %} <span data-consumer-no-overrides>Uses the service-wide settings above.</span>{% endif %}</p>
         {% if consumer.handlers and collapsible %}
             <details data-disclosure="consumers.{{ consumer.name }}.endpoints">
                 <summary>{{ consumer.handlers|length }} {{ consumer.handlers|length == 1 ? 'handler' : 'handlers' }} it runs</summary>
@@ -73,7 +74,6 @@
             <ul class="feature-handlers" data-consumer-handlers>{% for handler in consumer.handlers %}<li><code>{{ handler }}</code></li>{% endfor %}</ul>
         {% endif %}
         {% if overrides is empty %}
-            <p class="muted" data-consumer-no-overrides>Uses the service-wide settings above.</p>
         {% elseif collapsible %}
             <details data-consumer-overrides data-disclosure="consumers.{{ consumer.name }}.overrides">
                 <summary>Consumer settings · {{ overrides|length }} {{ overrides|length == 1 ? 'override' : 'overrides' }}</summary>
@@ -96,8 +96,8 @@
         {% if shownChannels is empty %}
             {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: service.service ~ ' reports no pollable message channel to measure. A channel appears here once a handler is marked #[Asynchronous(\'name\')].'} only %}
         {% else %}
-            <p class="muted" data-channel-limits>Pulse marks a channel as a warning at {{ queueWarning }} waiting messages and as critical at {{ queueCritical }}, or as not draining when its waiting messages do not go down for more than {{ notDrainingAfter % 60 == 0 ? (notDrainingAfter // 60) ~ ' min' : notDrainingAfter ~ ' s' }}.</p>
             {{ _self.channelTable(shownChannels, tenant, perTenantChannels, declaredConsumers, unreportedByTransport) }}
+            <p class="channel-limits muted" data-channel-limits>Pulse marks a channel as <b>warning</b> at {{ queueWarning matches '/^\\d+$/' ? queueWarning|number_format : queueWarning }} waiting messages, <b>critical</b> at {{ queueCritical matches '/^\\d+$/' ? queueCritical|number_format : queueCritical }} and <b>not draining</b> when the waiting messages have not gone down for more than {{ notDrainingAfter % 60 == 0 ? (notDrainingAfter // 60) ~ ' min' : notDrainingAfter ~ ' s' }}.</p>
             {% if service.isMultiTenant and not tenant %}<p class="muted">Channels on the tenant connection are measured per tenant, see below or pick a tenant.</p>{% endif %}
         {% endif %}
     </section>
@@ -117,7 +117,7 @@
 
     {% if focus is not null %}
         <section class="card" id="consumers" data-hub-consumers>
-            <h2>{% include '_concept.html.twig' with {term: 'consumer', text: 'Consumers'} only %} <span class="summary-state" data-summary-state>{{ pollingConsumers|length + inboundConsumers|length }} · {{ pollingConsumers|length }} polling, {{ inboundConsumers|length }} inbound{% if inboundConsumers and pollingConsumers %} (listed last){% endif %}</span></h2>
+            <h2>{% include '_concept.html.twig' with {term: 'consumer', text: 'Consumers'} only %} <span class="summary-state" data-summary-state>{{ pollingConsumers|length + inboundConsumers|length }} · {{ pollingConsumers|length }} polling, {{ inboundConsumers|length }} inbound</span></h2>
             {% if not anyConsumer %}
                 {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: service.service ~ ' reports no consumers. A service on an Ecotone version before Pulse listed consumers does not report them.'} only %}
             {% else %}

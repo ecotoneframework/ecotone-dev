@@ -65,7 +65,7 @@
     <div class="card flush" tabindex="0" role="region" aria-label="{{ label }}">
         <table>
             <thead>
-            <tr><th scope="col">Projection</th><th scope="col">Status</th><th scope="col" class="num">Behind</th><th scope="col" class="hide-narrow">Last change seen</th><th scope="col">Operation</th></tr>
+            <tr><th scope="col">Projection</th><th scope="col">Status</th><th scope="col" class="num">Behind</th><th scope="col" class="hide-narrow">Last change seen</th><th scope="col">Last operation</th></tr>
             </thead>
             <tbody>
             {% for projection in projections %}
@@ -80,12 +80,12 @@
                         {% endif %}
                     </th>
                     <td>{{ _self.pill(projection) }}</td>
-                    <td class="num" data-gap>{{ projection.unavailable ? 'unknown' : projection.gap }}</td>
+                    <td class="num" data-gap>{% if projection.unavailable %}unknown{% elseif projection.partitioned %}<a href="#{{ anchor }}" title="Open {{ projection.name }} with its partitions">{{ projection.gap }}</a>{% else %}{{ projection.gap }}{% endif %}</td>
                     <td class="hide-narrow" data-last-change>{{ projection.changedAgo ?? 'no change seen yet' }}</td>
                     <td>
                         {{ _self.operation(projection, serviceName, requested, list.operationWaitingInMessageGroupOf(projection)) }}
                         {% set actions = projection.canBeBackfilled and projection.canBeRebuilt ? 'Backfill or rebuild' : (projection.canBeRebuilt ? 'Rebuild' : 'Details') %}
-                        <a href="#{{ anchor }}" data-projection-actions aria-label="{{ actions }} {{ projection.name }}">{{ actions }} ›</a>
+                        <a class="projection-actions-link" href="#{{ anchor }}" data-projection-actions aria-label="{{ actions }} {{ projection.name }}">{{ actions }} ›</a>
                     </td>
                 </tr>
             {% endfor %}

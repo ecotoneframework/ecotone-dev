@@ -166,7 +166,7 @@ final readonly class ChannelDepth
             $this->ready !== null => null,
             $this->probeError !== null => 'depth could not be read',
             $measuredPerTenant => 'depth measured per tenant',
-            default => 'its transport does not report queue size, which is normal and not a fault',
+            default => 'its transport does not report queue size, so Pulse cannot tell whether messages pile up there; that is a limit of the transport, not a fault',
         };
     }
 
@@ -201,11 +201,9 @@ final readonly class ChannelDepth
         if ($unknown === 0) {
             return $parts === [] ? 'none stuck' : implode(', ', $parts);
         }
-        if ($parts === [] && $sized === []) {
-            return $unknown === 1 ? 'size unknown' : 'sizes unknown';
-        }
+        $notStuck = count(array_filter($depths, static fn (self $depth): bool => $depth->ready !== null && ! $depth->needsAttention()));
 
-        return implode(', ', [...($parts === [] ? ['none known to be stuck'] : $parts), sprintf('%d %s unknown', $unknown, $unknown === 1 ? 'size' : 'sizes')]);
+        return implode(', ', [...$parts, ...($notStuck > 0 ? [sprintf('%d not stuck', $notStuck)] : []), sprintf('%d of unknown size', $unknown)]);
     }
 
     /**

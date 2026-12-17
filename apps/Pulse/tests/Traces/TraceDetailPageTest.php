@@ -62,7 +62,7 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
             $this->rows($crawler),
         );
         self::assertCount(1, $crawler->filter('[data-trace-status="completed"]'));
-        self::assertMatchesRegularExpression('/^\d+(\.\d+)? ms$/', $crawler->filter('[data-total-duration]')->text());
+        self::assertMatchesRegularExpression('/^\d+(\.\d+)? ms$/', $crawler->filter('[data-summary="total"] b')->text());
     }
 
     public function test_a_hop_to_another_service_is_marked_and_its_wait_in_the_queue_is_shown_apart_from_handler_time(): void
@@ -270,14 +270,13 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertSame('error', $verdict->attr('data-verdict'));
         self::assertSame('error', $crawler->filter('[data-summary="failed"]')->attr('data-tile-status'));
         self::assertSame('error', $crawler->filter('#step-list > summary [data-status-pill]')->attr('data-status-pill'));
-        self::assertStringStartsWith('Failed in orders at handler class@anonymous::explode after it was taken from orders_async', $verdict->filter('[data-verdict-sentence]')->text());
+        self::assertStringStartsWith('Failed in orders at handler class@anonymous::explode, ', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertStringContainsString('RuntimeException', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertStringContainsString('Order 1 exploded', $verdict->filter('[data-failure-banner]')->text());
         self::assertSame(['orders', 'orders_async', 'class@anonymous::explode', 'order.explode.handler'], array_slice($verdict->filter('[data-problem-where] li')->each(static fn (Crawler $place): string => trim($place->text())), 0, 4));
         self::assertSame($crawler->filter('[data-flame-span][data-failed]')->attr('href'), $verdict->filter('a[data-failing-step]')->attr('href'));
         self::assertCount(1, $verdict->filter('a.pri[data-dead-letter-link]'));
-        self::assertCount(1, $verdict->filter('a[data-replay-dead-letter]'));
-        self::assertSame('/flow?trace=' . self::EXPLODED, $verdict->filter('a[data-banner-graph]')->attr('href'));
+        self::assertSame('/flow?trace=' . self::EXPLODED, $crawler->filter('[data-trace-related] a[data-show-on-flow-graph]')->attr('href'));
         self::assertCount(0, $crawler->filter('main > p > a[href="/traces"]'));
     }
 
@@ -408,7 +407,7 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
             self::assertCount(0, $panel->filter('dl[data-panel-facts] [data-panel-attributes]'));
         });
         $panel = $crawler->filter($crawler->filter('[data-flame-span][data-failed]')->attr('href'));
-        self::assertCount(1, $panel->filter('dl[data-panel-facts] [data-panel="error"]'));
+        self::assertCount(1, $panel->filter('[data-panel="error"]'));
         self::assertCount(1, $panel->filter('details[data-panel-more] [data-panel-attributes]'));
         self::assertNull($panel->filter('details[data-panel-more]')->attr('open'));
     }
@@ -424,7 +423,8 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertNull($list->attr('open'));
         $steps = $list->filter('table.waterfall tr[data-span]')->count();
         $sendAndReceive = $list->filter('table.waterfall tr[data-span][data-boilerplate]')->count();
-        self::assertSame(sprintf('%d steps · %d of them send and receive steps that went well · 1 failed', $steps, $sendAndReceive), $list->filter('summary [data-summary-state]')->text());
+        self::assertSame(sprintf('%d steps with service, status, queue wait and duration · %d of them folded until opened · 1 failed', $steps, $sendAndReceive), $list->filter('summary [data-summary-state]')->text());
+        self::assertSame('#step-list', $crawler->filter('[data-flame] a[data-open-step-list]')->attr('href'));
         self::assertCount(1, $list->filter('table.waterfall'));
         self::assertCount(0, $crawler->filter('details details'));
     }

@@ -33,7 +33,7 @@ final class ServicesController extends AbstractController
             'rows' => $rows,
             'verdict' => $this->table->verdict($rows),
             'versions' => Snapshots::ecotoneVersions($services),
-            'summary' => [...ServiceTable::summary($rows), 'deadLetters' => DeadLetterOverview::failures($scopes)],
+            'summary' => [...ServiceTable::summary($rows), 'failed' => ['messages' => DeadLetterOverview::total($scopes), 'groups' => DeadLetterOverview::failures($scopes)]],
             'updatedAgo' => $ages === [] ? null : min($ages),
             'waiting' => Snapshots::needsAutoRefresh($scopes),
         ]);

@@ -30,7 +30,7 @@
             <p class="verdict-meta" data-verdict-meta>
                 <span data-summary="connected"><b>{{ summary.connected }}</b> of {{ total }} connected</span>
                 · <span data-summary="unreachable"><b>{{ summary.unreachable }}</b> unreachable</span>
-                · <a href="{{ path('dead_letters') }}" data-summary="dead-letters"><b>{{ summary.deadLetters }}</b> <span>{{ summary.deadLetters == 1 ? 'failure group' : 'failure groups' }} of failed messages</span></a>
+                · <a href="{{ path('dead_letters') }}" data-summary="dead-letters"><b>{{ summary.failed.messages }}</b> failed {{ summary.failed.messages == 1 ? 'message' : 'messages' }}{% if summary.failed.groups > 0 %} in {{ summary.failed.groups }} failure {{ summary.failed.groups == 1 ? 'group' : 'groups' }}{% endif %}</a>
                 · <span data-summary="drift"><b>{{ summary.drift }}</b> behind on Ecotone</span>
             </p>
         {% endblock %}

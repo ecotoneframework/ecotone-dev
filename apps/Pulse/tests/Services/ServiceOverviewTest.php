@@ -25,7 +25,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         $verdict = $crawler->filter('[data-verdict]');
         self::assertCount(1, $verdict);
         self::assertSame('error', $verdict->attr('data-verdict'));
-        self::assertSame('orders is connected; 1 problem needs attention.', $verdict->filter('[data-verdict-sentence]')->text());
+        self::assertSame('orders is connected; 2 failed messages in 1 failure group need attention.', $verdict->filter('[data-verdict-sentence]')->text());
         self::assertSame('connected', $verdict->filter('[data-hub-status]')->attr('data-hub-status'));
         self::assertStringContainsString('PHP 8.5.3', $verdict->filter('[data-hub-versions]')->text());
         self::assertStringContainsString('Ecotone 2.0.0', $verdict->filter('[data-hub-versions]')->text());
@@ -53,13 +53,28 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/services/orders');
 
         $card = $crawler->filter('[data-hub-problems] [data-failure="f-charge"] [data-problem="dead-letters"]');
-        self::assertSame('2 ChargeCard messages failed after their retries and are kept until you replay or delete them.', $card->filter('[data-problem-text]')->text());
+        self::assertSame('2 ChargeCard messages failed', $card->filter('[data-problem-text]')->text());
         self::assertSame(['orders', 'Checkout.php:35'], $card->filter('[data-problem-where] li')->each(static fn (Crawler $place): string => $place->text()));
         self::assertSame('App\Payment\ChargeCard', $card->filter('[data-problem-text] [title]')->attr('title'));
         self::assertStringContainsString('PaymentProviderUnavailable: provider timed out', $card->filter('[data-problem-evidence]')->text());
+        self::assertSame('PaymentProviderUnavailable', $card->filter('[data-problem-exception]')->text());
+        self::assertStringStartsWith('Last failed ', $card->filter('[data-problem-when]')->text());
+        self::assertStringNotContainsString('last failed', strtolower($card->filter('[data-problem-evidence]')->text()));
+        self::assertStringContainsString('used up their retries', $crawler->filter('[data-hub-problems] [data-failed-note]')->text());
         self::assertSame('Open the 2 failed messages', $card->filter('.pri')->text());
         self::assertSame('/dead-letters?service=orders&failureId=f-charge', $card->filter('.pri')->attr('href'));
         self::assertCount(1, $card->filter('[data-concept="dead-letter"]'));
+    }
+
+    public function test_the_overview_offers_to_ask_the_service_again_beside_the_age_of_its_last_answer(): void
+    {
+        $client = $this->pulseAnswering($this->snapshot());
+
+        $form = $client->request('GET', '/services/orders')->filter('[data-verdict] form[data-hub-refresh]');
+
+        self::assertSame('Ask orders again', $form->filter('button')->text());
+        $client->submit($form->form());
+        self::assertResponseRedirects('/services/orders');
     }
 
     public function test_the_overview_shows_five_summary_tiles_each_linking_to_the_view_it_counts(): void
@@ -130,7 +145,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-hub-consumers]'));
         self::assertCount(0, $crawler->filter('[data-hub-channels]'));
         self::assertCount(0, $crawler->filter('[data-feature]'));
-        self::assertSame('/flow?services%5B0%5D=orders', $crawler->filter('[data-hub-graph] a')->attr('href'));
+        self::assertSame(['/flow?services%5B0%5D=orders', '/catalogue?service=orders'], $crawler->filter('[data-hub-graph] a')->each(static fn (Crawler $link): string => (string) $link->attr('href')));
     }
 
     public function test_the_views_of_a_service_are_tabs_that_keep_the_service_and_mark_the_current_one(): void

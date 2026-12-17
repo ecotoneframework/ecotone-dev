@@ -126,12 +126,13 @@ final readonly class HomeOverview
 
     private static function attentionOf(ServiceLine $line): string
     {
-        $fromLastAnswer = count(array_filter($line->cards, static fn (ProblemCard $card): bool => $card->lastAnswer !== null));
-        if ($fromLastAnswer === 0) {
-            return sprintf('%s has %d %s', self::labelOf($line), count($line->cards), count($line->cards) === 1 ? 'problem' : 'problems');
+        $scope = $line->tile->scope;
+        $fromLastAnswer = array_values(array_filter($line->cards, static fn (ProblemCard $card): bool => $card->lastAnswer !== null));
+        if ($fromLastAnswer === []) {
+            return sprintf('%s has %s', self::labelOf($line), ProblemCount::of($line->cards, [$scope])->sentence);
         }
 
-        return sprintf($line->tile->isUnreachable() ? '%s is not answering and had %d %s in its last answer' : '%s had %d %s in its last answer', self::labelOf($line), $fromLastAnswer, $fromLastAnswer === 1 ? 'problem' : 'problems');
+        return sprintf($line->tile->isUnreachable() ? '%s is not answering and had %s in its last answer' : '%s had %s in its last answer', self::labelOf($line), ProblemCount::of($fromLastAnswer, [$scope])->sentence);
     }
 
     private static function labelOf(ServiceLine $line): string

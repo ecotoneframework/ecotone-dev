@@ -23,6 +23,10 @@ final readonly class ProblemCard
         public ?string $concept,
         public ?string $failureId,
         public ?string $lastAnswer,
+        public ?string $exception = null,
+        public ?string $exceptionClass = null,
+        public ?string $fullEvidence = null,
+        public ?string $when = null,
     ) {
     }
 }

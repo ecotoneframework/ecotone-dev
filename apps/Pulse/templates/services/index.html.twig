@@ -17,20 +17,20 @@
         <div>
             <h1>Services</h1>
             <p class="lead">Open a service to check its queues, projections and failures.</p>
-            {% if updatedAgo is not null %}<p class="muted" data-updated>Updated {{ updatedAgo }} s ago</p>{% endif %}
         </div>
         <div class="heading-actions">
+            {% if updatedAgo is not null %}<span class="muted" data-updated>Updated {{ updatedAgo }} s ago</span>{% endif %}
             <a href="{{ path('connect') }}" data-connect-service>+ Connect a service</a>
-            <form method="post" action="{{ path('services_refresh') }}"><button type="submit" data-await>Refresh</button></form>
+            <form method="post" action="{{ path('services_refresh') }}"><button type="submit" data-await title="Asks every service for a fresh answer now">Refresh all services</button></form>
         </div>
     </div>
 
     {% embed '_verdict.html.twig' with {status: verdict.status, sentence: verdict.sentence, summary: summary, total: rows|length} only %}
         {% block meta %}
             <p class="verdict-meta" data-verdict-meta>
-                <span data-summary="connected"><b>{{ summary.connected }}</b> of {{ total }} connected</span>
+                <a href="{{ path('dead_letters') }}" data-summary="dead-letters"><b>{{ summary.failed.messages }}</b> failed {{ summary.failed.messages == 1 ? 'message' : 'messages' }}{% if summary.failed.groups > 0 %} in {{ summary.failed.groups }} failure {{ summary.failed.groups == 1 ? 'group' : 'groups' }}{% endif %}</a>
+                · <span data-summary="connected"><b>{{ summary.connected }}</b> of {{ total }} connected</span>
                 · <span data-summary="unreachable"><b>{{ summary.unreachable }}</b> unreachable</span>
-                · <a href="{{ path('dead_letters') }}" data-summary="dead-letters"><b>{{ summary.failed.messages }}</b> failed {{ summary.failed.messages == 1 ? 'message' : 'messages' }}{% if summary.failed.groups > 0 %} in {{ summary.failed.groups }} failure {{ summary.failed.groups == 1 ? 'group' : 'groups' }}{% endif %}</a>
                 · <span data-summary="drift"><b>{{ summary.drift }}</b> behind on Ecotone</span>
             </p>
         {% endblock %}
@@ -48,7 +48,7 @@
                 <thead>
                 <tr>
                     <th scope="col">Service</th>
-                    <th scope="col">Connection</th>
+                    <th scope="col">Connection {% include '_concept.html.twig' with {term: 'connection'} only %}</th>
                     <th scope="col">Last answer {% include '_concept.html.twig' with {term: 'snapshot'} only %}</th>
                     <th scope="col">Ecotone</th>
                     <th scope="col" class="hide-narrow">PHP</th>
@@ -75,7 +75,7 @@
                                 </details>
                             {% endif %}
                             <details class="row-more" data-row-details data-disclosure="services.{{ service.service }}.details">
-                                <summary>Details · {{ service.hasSnapshot ? row.licenceState : 'no answer yet' }}</summary>
+                                <summary>Request channel <span class="visually-hidden">·</span> <span class="muted">{{ service.hasSnapshot ? row.licenceState : 'no answer yet' }}</span></summary>
                                 <dl>
                                     <dt>Request channel</dt><dd><code data-request-channel>{{ service.channel }}</code></dd>
                                     {% if service.hasSnapshot and service.snapshot.serviceName|default(service.service) != service.service %}<dt>Calls itself</dt><dd><code>{{ service.snapshot.serviceName }}</code></dd>{% endif %}
@@ -93,7 +93,7 @@
                             {% set version = service.ecotoneVersion %}
                             <td data-column="ecotone">{% if row.newerEcotone %}<span class="drifted" data-drifted title="This version is older than {{ row.newerEcotone }}, which another service runs">{{ version }}</span>{% else %}{{ version ?? 'not reported' }}{% endif %}</td>
                             <td class="hide-narrow" data-column="php">{{ service.snapshot.overview.phpVersion|default('not reported') }}</td>
-                            <td class="hide-narrow" data-column="framework">{{ service.snapshot.overview.framework|default('not reported') }}</td>
+                            <td class="hide-narrow" data-column="framework">{{ service.snapshot.overview.framework|default('not reported')|capitalize }}{% if service.snapshot.overview.framework is defined %} <span class="muted cell-state">version not reported</span>{% endif %}</td>
                             <td data-column="failed-messages" class="sev-{{ row.failedMessagesStatus.value }}">
                                 {% if row.failedMessages is null %}
                                     <a class="quiet" href="{{ row.links.configuration }}" title="Enable it with DbalConfiguration::createWithDefaults()->withDeadLetter(true)">not stored</a>
@@ -101,7 +101,7 @@
                                     <span class="quiet">none</span>
                                 {% else %}
                                     <a href="{{ row.links.failures }}" data-failed-messages>{{ row.failedMessages }} failed {{ row.failedMessages == 1 ? 'message' : 'messages' }}</a>
-                                    <span class="muted">in <span data-dead-letters><a href="{{ row.links.failures }}">{{ row.failureGroups }}</a></span> failure {{ row.failureGroups == 1 ? 'group' : 'groups' }}</span>
+                                    <span class="muted cell-state">in <span data-dead-letters><a href="{{ row.links.failures }}">{{ row.failureGroups }}</a></span> failure {{ row.failureGroups == 1 ? 'group' : 'groups' }}</span>
                                 {% endif %}
                             </td>
                             <td data-column="channels" class="sev-{{ row.channelsStatus.value }}" title="{{ row.channelsState }}">
@@ -110,14 +110,14 @@
                                 {% elseif row.channels is empty %}
                                     <span class="quiet">none reported</span>
                                 {% else %}
-                                    <a class="{{ row.channelsStatus.value == 'ok' ? 'quiet' }}" href="{{ row.links.channels }}">{{ row.channels|length }} {{ row.channels|length == 1 ? 'channel' : 'channels' }}</a> · {{ row.channelsState }}
+                                    <a class="{{ row.channelsStatus.value == 'ok' ? 'quiet' }}" href="{{ row.links.channels }}">{{ row.channels|length }} {{ row.channels|length == 1 ? 'channel' : 'channels' }}</a> <span class="visually-hidden">·</span> <span class="cell-state">{{ row.channelsState }}</span>
                                 {% endif %}
                             </td>
                             <td data-column="projections" class="sev-{{ row.projectionsStatus.value }}">
                                 {% if row.projections.total == 0 %}
                                     <span class="quiet">none</span>
                                 {% elseif row.projectionsStatus.value == 'ok' %}
-                                    <a class="quiet" href="{{ row.links.projections }}">{{ row.projections.total }}</a> · {{ row.projectionsState }}
+                                    <a class="quiet" href="{{ row.links.projections }}">{{ row.projections.total }}</a> <span class="visually-hidden">·</span> <span class="cell-state">{{ row.projectionsState }}</span>
                                 {% else %}
                                     <a href="{{ row.links.projections }}">{{ row.projectionsState }}</a>
                                 {% endif %}

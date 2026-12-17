@@ -35,6 +35,13 @@ final class ConceptGlossary
             'why' => '"Last answer N s ago" tells you how fresh the page is; a section that failed to build is reported instead of left out.',
             'todo' => 'Refresh asks every service again; the periodic refresh does it on its own every PULSE_REFRESH_INTERVAL seconds.',
         ],
+        'connection' => [
+            'name' => 'Connection',
+            'question' => 'What do Connected, Waiting and Unreachable mean?',
+            'what' => 'Connected: the service answered within the last 60 seconds. Waiting: Pulse asked it and has no reply yet. Unreachable: no reply came in time, or the request could not be sent.',
+            'why' => 'It says whether Pulse hears from the service, not whether the service is healthy: a connected service can still have failed messages.',
+            'todo' => 'Open Diagnose of an unreachable service; a waiting one needs nothing until the reply arrives or the time runs out.',
+        ],
         'message' => [
             'name' => 'Message',
             'question' => 'What is a message?',

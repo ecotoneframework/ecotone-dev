@@ -23,6 +23,8 @@ final readonly class ServiceOverview
 {
     public const PROBLEMS_SHOWN = 3;
 
+    private const EVIDENCE_LENGTH = 240;
+
     public function __construct(private PulseSettings $settings, private UrlGeneratorInterface $urls)
     {
     }
@@ -71,11 +73,10 @@ final readonly class ServiceOverview
             ServiceStatus::ChannelMissing => sprintf('%s cannot answer: its request channel %s does not exist on the broker', $scope, $service->channel),
         };
         if ($cards !== []) {
-            return new Verdict(
-                $status,
-                sprintf('%s; %d %s %s attention%s.', $base, count($cards), count($cards) === 1 ? 'problem' : 'problems', count($cards) === 1 ? 'needs' : 'need', $focus === null && $tenantRows !== [] ? ' across its tenants' : ''),
-                false,
-            );
+            $count = ProblemCount::of($cards, $focus === null ? $tenantRows : [$focus]);
+            $separator = str_contains($count->sentence, ', ') ? ',' : '';
+
+            return new Verdict($status, sprintf('%s; %s%s %s attention%s.', $base, $count->sentence, $separator, $count->plural ? 'need' : 'needs', $focus === null && $tenantRows !== [] ? ' across its tenants' : ''), false);
         }
         if ($service->connection() !== ServiceStatus::Connected) {
             return new Verdict(Status::Info, $base . '.', false);
@@ -364,10 +365,7 @@ final readonly class ServiceOverview
         $file = is_string($group['exceptionFile'] ?? null) ? $group['exceptionFile'] : null;
         $line = is_int($group['exceptionLine'] ?? null) ? $group['exceptionLine'] : null;
         $message = trim((string) ($group['exceptionMessage'] ?? ''));
-        $evidence = trim(implode(' · ', array_filter([
-            trim(self::shortName((string) ($group['exceptionClass'] ?? '')) . ($message === '' ? '' : ': ' . self::cutAtWord($message, 140)), ': '),
-            self::lastFailed($group['lastFailedAt'] ?? null),
-        ])));
+        $exceptionClass = (string) ($group['exceptionClass'] ?? '');
 
         return new ProblemCard(
             severity: $problem->severity,
@@ -375,15 +373,19 @@ final readonly class ServiceOverview
             text: [
                 ['text' => $count . ' '],
                 $short === $name ? ['text' => $short] : ['text' => $short, 'title' => $name],
-                ['text' => $count === 1 ? ' message failed after its retries and is kept until you replay or delete it.' : ' messages failed after their retries and are kept until you replay or delete them.'],
+                ['text' => $count === 1 ? ' message failed' : ' messages failed'],
             ],
             where: [...$this->whereOf($scope), ...($file === null ? [] : [['label' => basename($file) . ($line === null ? '' : ':' . $line), 'title' => $file . ($line === null ? '' : ':' . $line)]])],
-            evidence: $evidence === '' ? null : $evidence,
+            evidence: $message === '' ? null : self::cutAtWord($message, self::EVIDENCE_LENGTH),
             actionLabel: $count === 1 ? 'Open the failed message' : sprintf('Open the %d failed messages', $count),
             actionHref: $only === null ? $problem->href : $this->urls->generate('dead_letter', ['service' => $scope->scope(), 'messageId' => $only]),
             concept: 'dead-letter',
             failureId: $problem->subject,
             lastAnswer: $this->lastAnswerOf($scope, $problem),
+            exception: $exceptionClass === '' ? null : self::shortName($exceptionClass),
+            exceptionClass: $exceptionClass === '' ? null : $exceptionClass,
+            fullEvidence: mb_strlen($message) > self::EVIDENCE_LENGTH ? $message : null,
+            when: self::lastFailed($group['lastFailedAt'] ?? null),
         );
     }
 
@@ -465,7 +467,7 @@ final readonly class ServiceOverview
             return null;
         }
         try {
-            return 'last failed ' . (new DateTimeImmutable($at))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC';
+            return 'Last failed ' . (new DateTimeImmutable($at))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC';
         } catch (Throwable) {
             return null;
         }

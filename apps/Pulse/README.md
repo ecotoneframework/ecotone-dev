@@ -162,7 +162,7 @@ Service status:
 | Waiting | A request is outstanding, `PULSE_REPLY_TIMEOUT` has not passed, and the service has not answered within the last 60 seconds. The previous snapshot, if there is one, is shown with its age, and its problems say they are from the last answer |
 | Unreachable | The request is older than `PULSE_REPLY_TIMEOUT` with no reply, or it could not be sent (the reason is shown). While a new request is outstanding after that, it stays Unreachable and reads "Unreachable — retrying". The last seen time and last snapshot are kept |
 
-The **Refresh** button on the Services page requests new snapshots regardless of their age.
+**Refresh all services** on the home and Services pages, and **Ask {service} again** on the page of a service, request new snapshots regardless of their age.
 
 ## Flow graph
 

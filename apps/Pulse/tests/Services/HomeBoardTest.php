@@ -68,6 +68,45 @@ final class HomeBoardTest extends ReleasingWebTestCase
         self::assertSame('1', $crawler->filter('[data-summary="error"] b')->text());
         self::assertSame('1', $crawler->filter('[data-summary="warning"] b')->text());
         self::assertSame('1', $crawler->filter('[data-summary="healthy"] b')->text());
+        self::assertStringStartsWith('Services by their worst problem: 1 critical · 1 with errors · 1 with warnings', trim((string) preg_replace('/\s+/', ' ', $crawler->filter('[data-verdict-meta]')->text())));
+    }
+
+    public function test_the_verdict_names_the_failed_messages_among_other_problems(): void
+    {
+        $client = $this->boardWith(['alpha' => null]);
+        $this->boardState['alpha']->deadLetters = ['total' => 3, 'groups' => [$this->failureGroup('A', 3)], 'recent' => []];
+        $this->boardState['alpha']->channels = [$this->channel('invoices', 20000)];
+
+        $crawler = $this->observeBoard($client);
+
+        self::assertSame('1 of 1 services needs attention: alpha has 2 problems, 3 failed messages among them.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('alpha is connected; 2 problems, 3 failed messages among them, need attention.', $client->request('GET', '/services/alpha')->filter('[data-verdict-sentence]')->text());
+    }
+
+    public function test_a_long_exception_message_is_cut_and_can_be_read_whole_on_the_card(): void
+    {
+        $client = $this->boardWith(['alpha' => null]);
+        $message = str_repeat('The payment provider is unavailable. ', 12) . 'Replay it later.';
+        $this->boardState['alpha']->deadLetters = ['total' => 2, 'groups' => [['exceptionMessage' => $message] + $this->failureGroup('A', 1), $this->failureGroup('B', 1, 'f-b')], 'recent' => []];
+
+        $cards = $this->observeBoard($client)->filter('[data-home-problems] [data-problem]');
+
+        self::assertStringEndsWith('…', $cards->eq(0)->filter('[data-problem-evidence]')->text());
+        self::assertSame($message, $cards->eq(0)->filter('details[data-problem-full] p')->text());
+        self::assertCount(0, $cards->eq(1)->filter('[data-problem-full]'));
+    }
+
+    public function test_the_problems_come_before_the_shortcuts_and_say_once_what_a_failed_message_is(): void
+    {
+        $client = $this->boardWith(['alpha' => null]);
+        $this->boardState['alpha']->deadLetters = ['total' => 3, 'groups' => [$this->failureGroup('A', 1), $this->failureGroup('B', 2, 'f-b')], 'recent' => []];
+
+        $crawler = $this->observeBoard($client);
+
+        $html = (string) $client->getResponse()->getContent();
+        self::assertLessThan(strpos($html, 'data-shortcuts'), strpos($html, 'data-home-problems'));
+        self::assertSame('2 problems · 2 errors', $crawler->filter('[data-tile="alpha"] [data-summary-state]')->text());
+        self::assertCount(1, $crawler->filter('[data-failed-note]'));
     }
 
     public function test_the_summary_strip_explains_that_a_failed_message_is_an_error_and_an_unreachable_service_is_critical(): void
@@ -110,7 +149,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
 
         $list = $crawler->filter('[data-tile="orders"] details[data-tile-problems]');
         self::assertNull($list->attr('open'));
-        self::assertSame('6 problems · 1 critical, 5 warning', $list->filter('summary [data-summary-state]')->text());
+        self::assertSame('6 problems · 1 critical, 5 warnings', $list->filter('summary [data-summary-state]')->text());
         self::assertCount(6, $list->filter('[data-problem]'));
         self::assertCount(0, $crawler->filter('details details'));
     }
@@ -125,7 +164,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
         $verdict = $crawler->filter('[data-verdict]');
         self::assertCount(1, $verdict);
         self::assertSame('error', $verdict->attr('data-verdict'));
-        self::assertSame('1 of 2 services needs attention: bravo has 1 problem.', $verdict->filter('[data-verdict-sentence]')->text());
+        self::assertSame('1 of 2 services needs attention: bravo has 1 failed message in 1 failure group.', $verdict->filter('[data-verdict-sentence]')->text());
         $html = (string) $client->getResponse()->getContent();
         self::assertLessThan(strpos($html, 'data-home-problems'), strpos($html, 'data-verdict='));
         self::assertLessThan(strpos($html, 'data-tile='), strpos($html, 'data-verdict='));
@@ -140,7 +179,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
         $crawler = $this->boardAfterBravoStoppedAnswering($client);
 
         self::assertSame('critical', $crawler->filter('[data-verdict]')->attr('data-verdict'));
-        self::assertSame('1 of 2 services needs attention: bravo is not answering and had 1 problem in its last answer.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('1 of 2 services needs attention: bravo is not answering and had 12 failed messages in 1 failure group in its last answer.', $crawler->filter('[data-verdict-sentence]')->text());
         self::assertSame(['unreachable', 'dead-letters'], array_column($this->problemsOf($crawler, 'bravo'), 'kind'));
         self::assertSame('2 problems · 1 critical, 1 error', $crawler->filter('[data-tile="bravo"] [data-summary-state]')->text());
         self::assertSame('12 failed messages · in 1 failure group', $crawler->filter('[data-tile="bravo"] [data-tile-fact="dead-letters"]')->text());
@@ -155,16 +194,16 @@ final class HomeBoardTest extends ReleasingWebTestCase
         $client->request('POST', '/refresh');
 
         $home = $client->request('GET', '/');
-        self::assertSame('1 of 2 services needs attention: bravo has 1 problem.', $home->filter('[data-verdict-sentence]')->text());
+        self::assertSame('1 of 2 services needs attention: bravo has 12 failed messages in 1 failure group.', $home->filter('[data-verdict-sentence]')->text());
         self::assertSame(['dead-letters'], array_column($this->problemsOf($home, 'bravo'), 'kind'));
         self::assertCount(0, $home->filter('[data-problem-last-answer]'));
         self::assertSame('1', $home->filter('[data-summary="healthy"] b')->text());
 
         $services = $client->request('GET', '/services');
-        self::assertSame('2 services, both connected; Ecotone versions match; bravo needs attention.', $services->filter('[data-verdict-sentence]')->text());
+        self::assertSame('bravo needs attention; 2 services, both connected; Ecotone versions match.', $services->filter('[data-verdict-sentence]')->text());
 
         $hub = $client->request('GET', '/services/bravo');
-        self::assertSame('bravo is connected; 1 problem needs attention.', $hub->filter('[data-verdict-sentence]')->text());
+        self::assertSame('bravo is connected; 12 failed messages in 1 failure group need attention.', $hub->filter('[data-verdict-sentence]')->text());
         self::assertCount(1, $hub->filter('[data-asking-again]'));
     }
 
@@ -177,7 +216,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/');
 
-        self::assertSame('1 of 2 services needs attention: bravo had 1 problem in its last answer.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('1 of 2 services needs attention: bravo had 12 failed messages in 1 failure group in its last answer.', $crawler->filter('[data-verdict-sentence]')->text());
         self::assertSame('From the last answer of bravo, 60 s ago; Pulse asked it again and waits for the reply.', $crawler->filter('[data-home-problems] [data-problem-last-answer]')->text());
     }
 

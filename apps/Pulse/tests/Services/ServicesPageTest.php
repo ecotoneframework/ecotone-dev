@@ -45,7 +45,7 @@ final class ServicesPageTest extends ReleasingWebTestCase
         self::assertSame('connected', $this->serviceStatusOf($crawler, 'billing'));
         $card = $crawler->filter('[data-service="orders"]');
         self::assertStringContainsString(PHP_VERSION, $card->text());
-        self::assertStringContainsString('lite', $card->text());
+        self::assertStringContainsString('Lite', $card->text());
         self::assertStringContainsString('2026-10-20 12:00:00', $card->text());
         self::assertStringContainsString('0 s ago', $card->text());
     }

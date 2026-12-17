@@ -53,7 +53,7 @@ final readonly class ServiceLine
             '%d %s · %s',
             count($this->cards),
             count($this->cards) === 1 ? 'problem' : 'problems',
-            implode(', ', array_map(static fn (string $severity, int $count): string => $count . ' ' . $severity, array_keys($counts), $counts)),
+            implode(', ', array_map(static fn (string $severity, int $count): string => $count . ' ' . $severity . ($count > 1 && in_array($severity, ['error', 'warning'], true) ? 's' : ''), array_keys($counts), $counts)),
         );
     }
 }

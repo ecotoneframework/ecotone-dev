@@ -49,18 +49,19 @@ final readonly class ServiceTable
             return new Verdict(Status::Info, 'No service is configured, so Pulse has nobody to compare.', false);
         }
         $status = Status::worstOf(...array_map(static fn (ServiceRow $row): Status => $row->status(), $rows));
-        $clauses = [$this->connectionClause($rows)];
-        $versions = $this->versionClause($rows);
-        if ($versions !== null) {
-            $clauses[] = $versions;
-        }
+        $clauses = [];
         $attention = array_values(array_filter($rows, static fn (ServiceRow $row): bool => $row->needsAttention()));
         if ($attention !== []) {
             $named = array_map(static fn (ServiceRow $row): string => $row->service->service, array_slice($attention, 0, self::NAMED_IN_VERDICT));
             $rest = count($attention) - count($named);
             $clauses[] = count($attention) === 1
                 ? sprintf('%s needs attention', $named[0])
-                : sprintf('%d need attention: %s%s', count($attention), implode(', ', $named), $rest > 0 ? sprintf(' and %d more', $rest) : '');
+                : sprintf('%d services need attention: %s%s', count($attention), implode(', ', $named), $rest > 0 ? sprintf(' and %d more', $rest) : '');
+        }
+        $clauses[] = $this->connectionClause($rows);
+        $versions = $this->versionClause($rows);
+        if ($versions !== null) {
+            $clauses[] = $versions;
         }
 
         return new Verdict($status, implode('; ', $clauses) . '.', $status === Status::Ok);

@@ -4,6 +4,7 @@
     <div class="problem-body">
         <p class="problem-text" data-problem-text>{% block text %}{{ text }}{% endblock %}</p>
         {% if view.reason %}<p class="status-reason" data-status-reason>{{ view.reason }}</p>{% endif %}
+        {% if when ?? false %}<div class="problem-place">{% endif %}
         {% if where ?? [] %}
             <ol class="where" aria-label="Where" data-problem-where>
                 {% for place in where %}
@@ -11,8 +12,10 @@
                 {% endfor %}
             </ol>
         {% endif %}
+        {% if when ?? false %}<span class="problem-when" data-problem-when>{{ when }}</span></div>{% endif %}
         {% if lastAnswer ?? false %}<p class="problem-evidence" data-problem-last-answer>{{ lastAnswer }}</p>{% endif %}
-        {% if evidence ?? false %}<p class="problem-evidence" data-problem-evidence>{{ evidence }}</p>{% endif %}
+        {% if evidence ?? exception ?? false %}<p class="problem-evidence" data-problem-evidence>{% if exception ?? false %}<b class="problem-exception" data-problem-exception title="{{ exceptionClass ?? exception }}">{{ exception }}</b>{% if evidence %}: {% endif %}{% endif %}{{ evidence }}</p>{% endif %}
+        {% if fullEvidence ?? false %}<details class="problem-full" data-problem-full><summary>Show the whole exception message</summary><p>{{ fullEvidence }}</p></details>{% endif %}
         {% if fix ?? false %}<p class="problem-fix" data-problem-fix><b>What to change:</b> {{ fix }}</p>{% endif %}
         <p class="problem-actions">
             {% block action %}<a class="btn pri" data-problem-action href="{{ action.href }}">{{ action.label }}</a>{% endblock %}

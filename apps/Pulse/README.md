@@ -232,9 +232,12 @@ brings its node into view.
 To read one path rather than the whole system, click any node, or type its name into **Find a node** (it suggests every node
 name) and press Enter: `/flow?focus={service}:{node}` draws only what led to that node and what it causes, as far as the services report it, across
 services, with the node outlined, and lists the steps before and after it under the graph, grouped by their distance from
-it, as links that re-centre the flow on them. A step that runs on an asynchronous channel is marked `async` there. The graph
-opens on the followed node with what comes directly before and after it, at a size its labels can be read at; **Fit** shows
-all of it. It draws up to 5 steps each way until **Draw the whole path** is pressed, and **Stop following** shows the
+it, as links that follow that node instead. A step that runs on an asynchronous channel is marked `async` there, and a step
+listed both before and after the node is marked `loops back` in both lists. The graph
+opens on the followed node with what comes directly before and after it, at a size its labels can be read at. When the path
+is larger than the view and the window is not a narrow one, a button at each side says how many of its nodes are that way and moves there, and a small map in
+the corner shows the whole path with a frame around the part in view (press a place on it to move there); **Fit** shows
+all of it. The page's summary line is left out while a node is followed, unless a trace is highlighted. It draws up to 5 steps each way until **Draw the whole path** is pressed, and **Stop following** shows the
 graph without the path. The path
 never runs through a Distributed Bus, an interceptor, or an asynchronous channel into the other handlers it runs, which
 many unrelated flows share; following a channel or a Distributed

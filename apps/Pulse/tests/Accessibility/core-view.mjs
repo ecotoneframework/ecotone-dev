@@ -70,11 +70,17 @@ const opened = await page.evaluate(() => {
         scale: Number(scaleOf?.[1] ?? 0),
         followedInside: followed === null || inside(followed),
         labels: labels.every((label) => { const back = label.querySelector('rect')?.getBoundingClientRect(); const text = label.querySelector('text')?.getBoundingClientRect(); return back !== undefined && text !== undefined && back.left <= text.left && back.right >= text.right; }),
+        outsideSaid: [...document.querySelectorAll('[data-graph-outside]:not([hidden])')].reduce((sum, button) => sum + Number(button.textContent.match(/\d+/)[0]), 0),
+        outsideReal: [...document.querySelectorAll('[data-diagram-node]:not([hidden])')].filter((node) => { const rect = node.getBoundingClientRect(); const centre = rect.left + rect.width / 2; return centre < view.left || centre > view.right; }).length,
+        mapShown: document.querySelector('[data-graph-map]:not([hidden])') !== null,
+        cropped: document.querySelector('[data-diagram-stage]').getBoundingClientRect().width > view.width + 1 || document.querySelector('[data-diagram-stage]').getBoundingClientRect().height > view.height + 1,
         crossedNodes: [...document.querySelectorAll('[data-diagram-node]')].filter((node) => labels.some((label) => { const a = label.getBoundingClientRect(); const b = node.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; })).length,
     };
 });
 check('a followed node opens at a readable size', opened.scale >= 0.8);
 check('a followed node opens inside the view', opened.followedInside);
+check('a followed path says how many of its nodes are left and right of the view', opened.outsideSaid === opened.outsideReal);
+check('a followed path larger than the view shows a map of the whole path', opened.mapShown === opened.cropped);
 check('every arrow label has a background', opened.labels);
 check('no arrow label covers a node', opened.crossedNodes === 0);
 

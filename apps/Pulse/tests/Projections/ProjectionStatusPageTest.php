@@ -196,6 +196,19 @@ final class ProjectionStatusPageTest extends ReleasingWebTestCase
         self::assertSame('2 projections · all up to date', $quiet->filter('[data-summary-state]')->text());
         self::assertSame(['invoices', 'tickets'], $quiet->filter('tr[data-projection]')->each(static fn (Crawler $row): string => (string) $row->attr('data-projection')));
         self::assertCount(0, $crawler->filter('[data-projections-attention]'));
+        self::assertCount(0, $quiet->filter('[data-projection-reason]'));
+    }
+
+    public function test_backfill_and_rebuild_are_told_apart_without_opening_a_projection(): void
+    {
+        $client = $this->pulseWithOrders();
+        $this->orders->projections = [$this->projection('tickets', events: 0)];
+
+        $explanation = $this->observe($client)->filter('[data-operations-explained]');
+
+        self::assertStringContainsString('projects the events a projection has not seen yet, from the position it stored', $explanation->text());
+        self::assertStringContainsString('projects every event again', $explanation->text());
+        self::assertSame(['backfill', 'rebuild'], $explanation->filter('[data-concept]')->each(static fn (Crawler $concept): string => (string) $concept->attr('data-concept')));
     }
 
     public function test_projections_that_need_attention_are_listed_first_from_the_most_urgent(): void

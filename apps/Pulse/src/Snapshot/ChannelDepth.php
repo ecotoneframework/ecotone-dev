@@ -166,7 +166,7 @@ final readonly class ChannelDepth
             $this->ready !== null => null,
             $this->probeError !== null => 'depth could not be read',
             $measuredPerTenant => 'depth measured per tenant',
-            default => 'its transport does not report queue size, which is normal and not a fault',
+            default => 'its transport does not report queue size, so Pulse cannot tell whether messages pile up there; that is a limit of the transport, not a fault',
         };
     }
 
@@ -190,13 +190,20 @@ final readonly class ChannelDepth
         $over = count(array_filter($depths, static fn (self $depth): bool => in_array($depth->level, ['warning', 'critical'], true)));
         $notDraining = count(array_filter($depths, static fn (self $depth): bool => $depth->notDrainingSeconds !== null));
         $notSetUp = count(array_filter($depths, static fn (self $depth): bool => $depth->setUp === false));
+        $sized = array_map(static fn (self $depth): string => $depth->name, array_filter($depths, static fn (self $depth): bool => $depth->ready !== null));
+        $unknown = count(array_filter($depths, static fn (self $depth): bool => $depth->ready === null && $depth->setUp !== false && ! in_array($depth->name, $sized, true)));
         $parts = array_filter([
             $over > 0 ? sprintf('%d over %s threshold', $over, $over === 1 ? 'its' : 'their') : null,
             $notDraining > 0 ? sprintf('%d not draining', $notDraining) : null,
             $notSetUp > 0 ? sprintf('%d not set up', $notSetUp) : null,
         ]);
 
-        return $parts === [] ? 'none stuck' : implode(', ', $parts);
+        if ($unknown === 0) {
+            return $parts === [] ? 'none stuck' : implode(', ', $parts);
+        }
+        $notStuck = count(array_filter($depths, static fn (self $depth): bool => $depth->ready !== null && ! $depth->needsAttention()));
+
+        return implode(', ', [...$parts, ...($notStuck > 0 ? [sprintf('%d not stuck', $notStuck)] : []), sprintf('%d of unknown size', $unknown)]);
     }
 
     /**

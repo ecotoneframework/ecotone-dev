@@ -103,8 +103,8 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
 
         $channels = $crawler->filter('[data-tile-kind="channels"]');
         self::assertSame('ok', $channels->attr('data-tile-status'));
-        self::assertSame('none stuck', $channels->filter('[data-tile-state]')->text());
-        self::assertSame('orders_async: its transport does not report queue size, which is normal and not a fault', $channels->filter('[data-tile-detail]')->text());
+        self::assertSame('1 not stuck, 1 of unknown size', $channels->filter('[data-tile-state]')->text());
+        self::assertSame('orders_async: its transport does not report queue size, so Pulse cannot tell whether messages pile up there; that is a limit of the transport, not a fault', $channels->filter('[data-tile-detail]')->text());
     }
 
     public function test_how_messages_move_is_collapsed_with_a_count_while_every_channel_is_fine(): void
@@ -115,7 +115,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
 
         $section = $crawler->filter('details[data-section="hub.orders.flow"]');
         self::assertNull($section->attr('open'));
-        self::assertSame('2 channels · none stuck', $section->filter('summary [data-summary-state]')->text());
+        self::assertSame('2 channels · 1 not stuck, 1 of unknown size', $section->filter('summary [data-summary-state]')->text());
         $async = $section->filter('[data-flow-channel="orders_async"]');
         self::assertSame(['orders_async', 'ecotone:run orders_async', '2 handlers'], $async->filter('li')->each(static fn (Crawler $step): string => trim($step->text())));
         self::assertCount(1, $section->filter('[data-concept="consumer"]'));
@@ -178,6 +178,9 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         self::assertSame(['Delayed retries'], $async->filter('[data-consumer-feature]')->each(static fn (Crawler $feature): string => (string) $feature->attr('data-consumer-feature')));
         self::assertSame('Consumer settings · 1 override', trim($async->filter('[data-consumer-overrides] > summary')->text()));
         self::assertCount(0, $crawler->filter('[data-hub-consumers] [data-consumer="orders"] [data-consumer-feature]'));
+        self::assertSame('Uses the service-wide settings above.', $crawler->filter('[data-consumer="orders"] [data-consumer-no-overrides]')->text());
+        $html = (string) $client->getResponse()->getContent();
+        self::assertLessThan(strpos($html, 'data-consumer="orders"'), strpos($html, 'data-service-wide-settings'));
     }
 
     public function test_the_channels_view_puts_the_channel_that_needs_attention_first_and_explains_a_depth_it_cannot_read(): void
@@ -196,7 +199,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         $unmeasured = $crawler->filter('tr[data-channel="b_unmeasured"]');
         self::assertSame('not reported', trim($unmeasured->filter('[data-ready]')->text()));
         self::assertStringContainsString('does not report', (string) $unmeasured->filter('[data-ready]')->attr('title'));
-        self::assertSame('3 channels · 1 over its threshold', trim($crawler->filter('[data-hub-channels] [data-summary-state]')->text()));
+        self::assertSame('3 channels · 1 over its threshold, 1 not stuck, 1 of unknown size.', $crawler->filter('[data-verdict-sentence]')->text());
     }
 
     public function test_the_configuration_view_shows_each_feature_in_use_on_one_line_and_collapses_the_ones_not_in_use(): void
@@ -212,7 +215,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         self::assertSame('On Instant retries · Retry times: 3', preg_replace('/\s+/', ' ', trim($retries->filter('summary')->text())));
         $off = $core->filter('details[data-features-off]');
         self::assertNull($off->attr('open'));
-        self::assertSame('Not in use · 2: Orchestrators, Scheduled endpoints', trim($off->filter('summary')->text()));
+        self::assertSame('Not in use · 2 Orchestrators Scheduled endpoints', preg_replace('/\s+/', ' ', trim($off->filter('summary')->text())));
         self::assertSame('false', $off->filter('[data-feature="Orchestrators"]')->attr('data-feature-enabled'));
         self::assertSame('2 features on · 2 not in use · 1 table and 2 channels set up', $crawler->filter('[data-verdict-sentence]')->text());
     }

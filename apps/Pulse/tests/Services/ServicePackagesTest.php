@@ -61,6 +61,13 @@ final class ServicePackagesTest extends ReleasingWebTestCase
         self::assertSame('2.0.0', trim($crawler->filter('[data-package="core"] [data-package-version]')->text()));
     }
 
+    public function test_a_package_that_reports_no_features_says_so(): void
+    {
+        $crawler = $this->pageOfSnapshot(['packages' => [['name' => 'laravel', 'composerPackage' => 'ecotone/laravel', 'version' => '2.0.0', 'features' => []]]]);
+
+        self::assertSame('orders reports no features for this package, so there is nothing to configure here.', $crawler->filter('[data-package="laravel"] [data-no-features]')->text());
+    }
+
     public function test_a_service_that_reports_no_packages_still_shows_its_tables(): void
     {
         $crawler = $this->pageOfSnapshot([

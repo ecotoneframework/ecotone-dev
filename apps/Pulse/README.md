@@ -326,6 +326,9 @@ The search box in the top bar (`/search?q=`), and the field on the search page i
 keys, endpoint ids and channel names of every node of every service; one match opens its page. The matching text is marked, and a
 result whose name does not contain it says which identifier does, for example a handler found by the routing key it handles.
 
+A message two services share is listed in each of them, so the counts beside the kinds are rows; the bar then says how many
+different messages they stand for. The commands, events and queries of an aggregate link to their own pages.
+
 ## Traces
 
 The **Traces** pages need flow tracking in the service (`FlowTrackingConfiguration::createWithDefaults()` returned from a
@@ -463,6 +466,12 @@ The service page lists, for each database connection a service uses, which Ecoto
 
 The budget cannot interrupt opening a connection that hangs on a database it cannot reach, because that connection belongs to the application. Give every secondary connection a connect timeout in its own configuration (PostgreSQL `connect_timeout`, MySQL `PDO::ATTR_TIMEOUT`), so a dead host fails fast.
 
+### Channels and consumers
+
+The channels tab of a service counts as **not stuck** only the channels whose size it knows and that are set up, below their threshold
+and draining. A channel whose transport does not report its size, or whose size could not be read, is counted as **of unknown size**,
+on the service overview and in the list of services too. A number a transport does not report reads "not reported", never 0.
+
 ### Doctor
 
 `bin/console ecotone:pulse:doctor` checks, and says what to do about every failure in one line: the settings, for each connection the host and port (with the milliseconds it took), the broker login, and for each service that its queue or topic exists (on Redis and the database it cannot be detected, so it says that and shows the configured name), the internal database, the licence and which reply channel Pulse reads. It exits `0` when everything passed and `1` otherwise; `--format=json` prints the same checks as `{"ok": bool, "checks": [{"name", "status": "ok|info|fail", "message", "fix"}]}`.
@@ -544,13 +553,14 @@ docker run --env-file pulse.env -p 8080:8080 ecotone-pulse
 The **Message groups** tab of a service (`/services/{service}/message-groups`) shows the groups reported by its Ecotone
 Enterprise gathering feature: the split groups a gathered flow waits on, the batches a collected handler builds and the
 batches of an asynchronous projection rebuild or backfill. For each group it shows the
-accounted and missing part numbers, the deadline, state and retained late-arrival count. Open groups offer
+recorded parts, its state and why it closed, and, only when there are any, the missing part numbers, the deadline and the
+retained late-arrival count; the full group id and key open under it. Open groups offer
 **Request release** and **Discard**. Release queues a trigger on the gathered handler's asynchronous channel,
 so Pulse says **Release requested** and shows the group state from the service snapshots; discard closes it without invoking
 that handler. Closed groups have no action controls. If the service refuses an action, for example because
 retention cleanup removed a group after the page loaded, the page shows the service's explanation.
 **Find a group** (`?find=`) keeps the groups whose correlation id, group id, group key or endpoint id contains what you
-type, ignoring case. The correlation id is the one of the message that opened the group, so the correlation id from a log
+type, ignoring case, and the summary then counts only those groups. The correlation id is the one of the message that opened the group, so the correlation id from a log
 line or a failed message leads to the group its flow is waiting on.
 
 ## Development

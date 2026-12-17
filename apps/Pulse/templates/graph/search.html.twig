@@ -28,23 +28,31 @@
         <p class="muted">Not sure what it is called? <a href="{{ path('catalogue') }}">Browse the message catalogue</a>.</p>
     {% elseif not answered %}
         {% include '_empty.html.twig' with {cause: 'waiting', sentence: 'No service has answered Pulse yet, so there is nothing to search. Names appear after the first answer.', action: {label: 'See which services Pulse is waiting for', href: path('services')}} only %}
-    {% elseif results is empty %}
+    {% elseif groups is empty %}
         {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'Nothing is named like "' ~ query ~ '". The search looks for every word inside class names, routing keys, handler methods, endpoint ids and channel names, ignoring case.', action: {label: 'Browse the message catalogue', href: path('catalogue')}} only %}
     {% else %}
         <p data-search-count>{{ total }} {{ total == 1 ? 'result matches' : 'results match' }} "{{ query }}"{% if total > limit %}; the first {{ limit }} are listed, so add more of the name to narrow it down{% endif %}.</p>
+        <nav class="search-kinds" data-search-kinds aria-label="Jump to a kind of result">
+            <span class="muted">Jump to</span>
+            {% for group in groups %}<a href="#results-{{ group.kind }}">{{ group.name }} <span class="search-count">{{ group.count }}</span></a>{% endfor %}
+        </nav>
+        <p class="muted" data-search-leads>A name opens its page in the message catalogue: what it is, where it is declared and what it connects to. Flow graph shows it among the messages and handlers around it.</p>
         <div class="card flush search-results">
             <table data-search-results>
-                <thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Service</th><th scope="col">Go to</th></tr></thead>
-                <tbody>
-                {% for result in results %}
+                <thead><tr><th scope="col">Kind</th><th scope="col">Name<span class="search-column-note">, opens its catalogue page</span></th><th scope="col">Service</th><th scope="col">Show in</th></tr></thead>
+                {% for group in groups %}
+                <tbody id="results-{{ group.kind }}" data-search-group="{{ group.kind }}">
+                    <tr class="search-group"><th scope="rowgroup" colspan="4"><span data-search-group-name>{{ group.name }}</span> <span class="search-count" data-search-group-count>{{ group.count }}</span></th></tr>
+                {% for result in group.results %}
                     <tr data-search-result="{{ result.nodeId }}" data-service="{{ result.service }}">
                         <td>{% include 'graph/_kind.html.twig' with {family: result.family, kind: result.kind, label: result.kindLabel} only %}</td>
                         <th scope="row"><a class="mono" href="{{ path('catalogue_node', {service: result.service, id: result.nodeId}) }}"{% if result.fullLabel != result.name %} title="{{ result.fullLabel }}"{% endif %}>{{ result.name|highlighted(query) }}</a>{% if result.matchedBy %}<span class="muted matched-by" data-matched-by>matches in its {{ result.matchedBy.identifier }} <code>{{ result.matchedBy.value|highlighted(query) }}</code></span>{% endif %}</th>
                         <td>{{ result.service }}</td>
-                        <td><a href="{{ path('flow_graph', {focus: result.service ~ ':' ~ result.nodeId}) }}">Flow graph</a></td>
+                        <td><a class="search-graph-link" href="{{ path('flow_graph', {focus: result.service ~ ':' ~ result.nodeId}) }}" aria-label="Show {{ result.name }} in the flow graph">Flow graph</a></td>
                     </tr>
                 {% endfor %}
                 </tbody>
+                {% endfor %}
             </table>
         </div>
     {% endif %}

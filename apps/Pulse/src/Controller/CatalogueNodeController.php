@@ -15,6 +15,7 @@ use App\Settings\PulseSettings;
 use App\Snapshot\ChannelDepth;
 use App\Snapshot\Snapshots;
 use App\Ui\CatalogueNode;
+use App\Ui\SearchGroups;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -90,7 +91,7 @@ final class CatalogueNodeController extends AbstractController
         return $this->render('graph/search.html.twig', [
             'query' => $query,
             'total' => count($search->results),
-            'results' => array_slice($search->results, 0, self::RESULTS_LIMIT),
+            'groups' => SearchGroups::of(array_slice($search->results, 0, self::RESULTS_LIMIT))->groups,
             'limit' => self::RESULTS_LIMIT,
             'answered' => $flows !== [],
         ]);

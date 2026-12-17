@@ -325,6 +325,9 @@ does not show them.
 The search box in the top bar (`/search?q=`), and the field on the search page in its place, looks for every word, ignoring case, in the names, classes, methods, routing
 keys, endpoint ids and channel names of every node of every service; one match opens its page. The matching text is marked, and a
 result whose name does not contain it says which identifier does, for example a handler found by the routing key it handles.
+Results are grouped by kind, commands, events and queries first, each group with its count and a link that jumps to it.
+Inside a group, names that contain the text come before results found by another identifier, in alphabetical order
+whatever the case.
 
 A message two services share is listed in each of them, so the counts beside the kinds are rows; the bar then says how many
 different messages they stand for. The commands, events and queries of an aggregate link to their own pages.

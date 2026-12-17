@@ -746,3 +746,8 @@ main:has(>.trace-toolbar,>[data-dead-letter-core])>.view-bar{margin-bottom:.65re
 .search-results th[scope=row]{overflow-wrap:anywhere}.matched-by{display:block;margin-top:.2rem;font-size:.85rem;font-weight:400}
 @media (min-width:56.01rem){.search-results.card.flush{overflow:visible}.search-results thead th{position:sticky;top:3.55rem;background:var(--surface);z-index:1}.search-results thead th:first-child{border-top-left-radius:var(--r)}.search-results thead th:last-child{border-top-right-radius:var(--r)}}
 .search-results td{white-space:nowrap}.search-results th[scope=row]{min-width:12rem}
+.search-kinds{display:flex;flex-wrap:wrap;gap:.4rem .5rem;align-items:center;margin:0 0 .6rem}.search-kinds a{display:inline-flex;gap:.4rem;align-items:center;padding:.2rem .65rem;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg);text-decoration:none;font-size:.9rem}.search-kinds a:hover{border-color:var(--brand)}
+.search-count{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.search-results .search-group th{padding-top:1rem;font-size:.95rem;font-weight:700;text-align:left;background:var(--surface-2,var(--surface))}.search-results tbody[data-search-group]{scroll-margin-top:7rem}
+.search-column-note{font-weight:400;text-transform:none;letter-spacing:0}
+.search-graph-link{color:var(--muted)}.search-results tr:hover .search-graph-link,.search-graph-link:focus-visible{color:var(--brand)}

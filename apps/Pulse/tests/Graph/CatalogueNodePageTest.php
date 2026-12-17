@@ -35,10 +35,20 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
 
         $page = $this->nodePage($client, 'billing', 'invoice.create');
 
-        self::assertMatchesRegularExpression('/^A distributed command handled by \\S+::create in billing, which runs /', $page->filter('[data-node-sentence]')->text());
+        self::assertMatchesRegularExpression('/^A distributed command that orders sends over the Distributed Bus\. \\S+::create handles it in billing as soon as it arrives\.$/', $page->filter('[data-node-sentence]')->text());
         self::assertStringContainsString('::create', $page->filter('[data-node-outgoing]')->text());
         self::assertStringContainsString('orders', $page->filter('[data-node-incoming]')->text());
         self::assertSame('invoice.create', $page->filter('[data-node-fact="Routing key"]')->text());
+    }
+
+    public function test_each_connection_says_how_it_is_connected_before_naming_the_other_end(): void
+    {
+        $client = $this->pulseWithOrdersAndBilling();
+
+        $page = $this->nodePage($client, 'billing', 'invoice.create');
+
+        self::assertSame(['Arrives through', 'Sent by orders'], $page->filter('[data-node-incoming] li')->each(static fn (Crawler $related): string => $related->children()->first()->text()));
+        self::assertSame(['Handled by'], $page->filter('[data-node-outgoing] li')->each(static fn (Crawler $related): string => $related->children()->first()->text()));
     }
 
     public function test_the_page_draws_the_node_with_its_neighbours_across_services_and_marks_it(): void
@@ -100,7 +110,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         $client = $this->pulseWithOrdersAndBilling();
         $handler = array_values(array_filter(Diagram::fromPage($this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.create'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedCommandHandler'))[0];
 
-        $senders = $client->request('GET', (string) $handler['href'])->filter('[data-node-incoming] li')->reduce(static fn (Crawler $related): bool => str_contains($related->text(), 'sent by orders'));
+        $senders = $client->request('GET', (string) $handler['href'])->filter('[data-node-incoming] li')->reduce(static fn (Crawler $related): bool => str_starts_with($related->text(), 'Sent by orders '));
 
         self::assertCount(1, $senders);
         self::assertStringContainsString('/catalogue/orders/node', (string) $senders->filter('a')->attr('href'));
@@ -209,7 +219,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         $page = $this->nodePage($client, 'billing', 'invoice.created');
 
         self::assertStringContainsString('in orders', $page->filter('[data-node-sentence]')->text());
-        self::assertStringContainsString('handles it in orders', $page->filter('[data-node-outgoing]')->text());
+        self::assertStringContainsString('Handled in orders by', $page->filter('[data-node-outgoing]')->text());
     }
 
     public function test_search_without_a_text_says_what_to_type(): void

@@ -16,7 +16,7 @@
 
     <div class="actions node-actions" data-node-actions>
         <a class="btn" href="{{ path('flow_graph', {focus: node.service ~ ':' ~ node.nodeId}) }}" data-node-flow>Follow the whole flow on the flow graph</a>
-        {% if node.flowType %}<a class="btn" href="{{ path('trace_list', {service: node.flowType.service, flowType: node.flowType.flowType}) }}" data-node-traces>{{ node.flowType.runs == 1 ? '1 trace' : node.flowType.runs ~ ' traces' }}</a>{% endif %}
+        {% if node.flowType %}<a class="btn" href="{{ path('trace_list', {service: node.flowType.service, flowType: node.flowType.flowType}) }}" data-node-traces>{{ node.flowType.runs == 1 ? 'View 1 trace' : 'View ' ~ node.flowType.runs ~ ' traces' }}</a>{% endif %}
         {% if node.deadLetters %}<a class="btn danger-link" href="{{ path('dead_letters', {service: node.service, messageName: node.deadLetters.messageName}) }}" data-node-dead-letters>{{ node.deadLetters.count == 1 ? '1 failed message' : node.deadLetters.count ~ ' failed messages' }}</a>{% endif %}
         {% if node.depth %}<a class="btn" href="{{ path('service_channels', {service: node.service}) }}" data-node-channels>Channels of {{ node.service }}</a>{% endif %}
         {% if node.kind == 'projection' %}<a class="btn" href="{{ path('service_projections', {service: node.service}) }}" data-node-projections>Projections of {{ node.service }}</a>{% endif %}
@@ -25,9 +25,9 @@
     {% if node.flowType or (node.depth and (node.depth.ready is not null or node.depth.consumers is not null or node.depth.delayed is not null)) %}
         <div class="strip node-numbers" data-node-numbers>
             {% if node.flowType %}
-                <div class="card stat"><b>{{ node.flowType.runs }}</b><span>runs stored as flow type {{ node.flowType.flowType }}</span></div>
-                <div class="card stat"><b>{{ node.flowType.p95Ms is null ? 'n/a' : node.flowType.p95Ms|round ~ ' ms' }}</b><span>95% finished within{% if node.flowType.p50Ms is not null %} · typical {{ node.flowType.p50Ms|round }} ms{% endif %}</span></div>
-                <div class="card stat{{ node.flowType.runsWithErrors > 0 ? ' bad' : '' }}"><b>{{ node.flowType.runsWithErrors }}</b><span>runs with errors recorded</span></div>
+                <div class="card stat"><b>{{ node.flowType.runs }}</b><span>recorded {{ node.flowType.runs == 1 ? 'run' : 'runs' }} of {{ node.flowType.flowType }}</span></div>
+                <div class="card stat"><b>{{ node.flowType.p95Ms is null ? 'n/a' : node.flowType.p95Ms|round ~ ' ms' }}</b><span>or less for 95% of runs (p95){% if node.flowType.p50Ms is not null %} · median {{ node.flowType.p50Ms|round }} ms{% endif %}</span></div>
+                <div class="card stat{{ node.flowType.runsWithErrors > 0 ? ' bad' : '' }}"><b>{{ node.flowType.runsWithErrors }}</b><span>{{ node.flowType.runsWithErrors == 1 ? 'run' : 'runs' }} with errors recorded</span></div>
             {% endif %}
             {% if node.depth and (node.depth.ready is not null or node.depth.consumers is not null or node.depth.delayed is not null) %}
                 <div class="card stat" data-node-depth><b>{{ node.depth.ready is null ? 'not reported' : node.depth.ready }}</b><span>messages waiting</span></div>
@@ -46,7 +46,9 @@
 
     <section class="card" aria-labelledby="node-where">
         <h2 id="node-where">Where it sits <span class="summary-state">{{ hops }} steps before and after · click a node to open its page</span></h2>
-        {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'node-neighbourhood', label: 'Neighbourhood of ' ~ node.label} only %}
+        {% set handledBy = node.kind in ['command', 'query'] ? node.outgoing|filter(related => related.relation == 'Handled by') : [] %}
+        {% if handledBy|length == 1 %}<p class="muted node-merged" data-node-merged>The outlined node is {{ node.label }} together with the handler that takes it, {{ (handledBy|first).label }}.</p>{% endif %}
+        {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'node-neighbourhood', label: 'Neighbourhood of ' ~ node.label, arrowKey: 'node'} only %}
     </section>
 
     <div class="node-columns">
@@ -54,7 +56,7 @@
             <h2 id="node-facts">What Pulse knows</h2>
             <dl>
                 {% for fact in node.facts %}
-                    <dt>{{ fact.term }}</dt><dd data-node-fact="{{ fact.term }}"><code>{{ fact.value }}</code></dd>
+                    <dt>{{ fact.term }}</dt><dd data-node-fact="{{ fact.term }}">{% if fact.term in ['Runs', 'Distributed', 'Pollable', 'Storage'] %}{{ fact.value }}{% else %}<code>{{ fact.value }}</code>{% endif %}</dd>
                 {% endfor %}
             </dl>
             {% if node.fullLabel != node.label %}<p class="muted">Full name: <code>{{ node.fullLabel }}</code></p>{% endif %}
@@ -64,7 +66,7 @@
             <h3>Comes from</h3>
             <ul class="node-related" data-node-incoming>
                 {% for related in node.incoming %}
-                    <li>{% include 'graph/_kind.html.twig' with {family: related.family, kind: related.kind, label: related.kindLabel} only %} <a class="mono" href="{{ path('catalogue_node', {service: related.service, id: related.nodeId}) }}">{{ related.label }}</a>{% if related.service != node.service %} <span class="chip">{{ related.service }}</span>{% endif %} <span class="muted">{{ related.relation }}</span></li>
+                    <li><span class="node-relation">{{ related.relation }}</span> <span class="node-related-end"><a class="mono" href="{{ path('catalogue_node', {service: related.service, id: related.nodeId}) }}">{{ related.label }}</a> <span class="node-related-what">{% include 'graph/_kind.html.twig' with {family: related.family, kind: related.kind, label: related.kindLabel} only %} <span class="muted">in {{ related.service }}{{ related.inferred ? ' · read from source code' }}</span></span></span></li>
                 {% else %}
                     <li class="muted">{% if node.kind == 'channel' %}Nothing is drawn into a channel: messages reach it through the handlers that run on it, listed under "Leads to".{% else %}Nothing in what the services report: a flow starts here, or the sender builds the name at runtime.{% endif %}</li>
                 {% endfor %}
@@ -72,7 +74,7 @@
             <h3>Leads to</h3>
             <ul class="node-related" data-node-outgoing>
                 {% for related in node.outgoing %}
-                    <li>{% include 'graph/_kind.html.twig' with {family: related.family, kind: related.kind, label: related.kindLabel} only %} <a class="mono" href="{{ path('catalogue_node', {service: related.service, id: related.nodeId}) }}">{{ related.label }}</a>{% if related.service != node.service %} <span class="chip">{{ related.service }}</span>{% endif %} <span class="muted">{{ related.relation }}</span></li>
+                    <li><span class="node-relation">{{ related.relation }}</span> <span class="node-related-end"><a class="mono" href="{{ path('catalogue_node', {service: related.service, id: related.nodeId}) }}">{{ related.label }}</a> <span class="node-related-what">{% include 'graph/_kind.html.twig' with {family: related.family, kind: related.kind, label: related.kindLabel} only %} <span class="muted">in {{ related.service }}{{ related.inferred ? ' · read from source code' }}</span></span></span></li>
                 {% else %}
                     <li class="muted">Nothing: the flow ends here.</li>
                 {% endfor %}

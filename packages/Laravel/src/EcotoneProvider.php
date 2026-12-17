@@ -54,7 +54,7 @@ class EcotoneProvider extends ServiceProvider
         $environment            = App::environment();
         $rootCatalog            = App::basePath();
         $useProductionCache      = in_array($environment, ['prod', 'production']) || ($this->app instanceof Application && $this->app->configurationIsCached());
-        $cacheDirectory         = $this->getCacheDirectoryPath() . DIRECTORY_SEPARATOR . 'ecotone';
+        $cacheDirectory         = $this->cacheDirectoryOfThisApplication() . DIRECTORY_SEPARATOR . 'ecotone';
         $enableTesting = Config::get('ecotone.test');
 
         $enabledModulePackageNames = Config::get('ecotone.' . FrameworkConfigurationKeys::ENABLED_MODULE_PACKAGE_NAMES);
@@ -173,6 +173,11 @@ class EcotoneProvider extends ServiceProvider
         return App::storagePath() . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'cache';
     }
 
+    private function cacheDirectoryOfThisApplication(): string
+    {
+        return $this->app->storagePath() . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'cache';
+    }
+
     public function prepareFromCache(mixed $useProductionCache, string $rootCatalog, BootstrapConfiguration $applicationConfiguration, mixed $enableTesting, string $cacheDirectory): array
     {
         $externalContainer = new LaravelPsrContainerAdapter($this->app);
@@ -224,7 +229,7 @@ class EcotoneProvider extends ServiceProvider
             function ($event) {
                 // Clear Ecotone cache when optimize commands finishes successfully
                 if (in_array($event->command, ['optimize', 'optimize:clear', 'cache:clear', 'config:cache', 'config:clear']) && $event->exitCode === 0) {
-                    EcotoneCacheClear::clearEcotoneCacheDirectories($this->getCacheDirectoryPath());
+                    EcotoneCacheClear::clearEcotoneCacheDirectories($this->cacheDirectoryOfThisApplication());
                 }
             }
         );

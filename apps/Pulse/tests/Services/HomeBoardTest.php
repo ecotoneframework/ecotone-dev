@@ -96,6 +96,28 @@ final class HomeBoardTest extends ReleasingWebTestCase
         self::assertCount(0, $cards->eq(1)->filter('[data-problem-full]'));
     }
 
+    public function test_all_clear_says_which_channel_sizes_pulse_does_not_know_instead_of_calling_every_channel_not_stuck(): void
+    {
+        $client = $this->boardWith(['alpha' => null, 'bravo' => null]);
+        $this->boardState['alpha']->channels = [$this->channel('emails', 0), ['ready' => null] + $this->channel('storefront_async', 0)];
+        $this->boardState['bravo']->channels = [$this->channel('storefront_async', 0)];
+
+        $crawler = $this->observeBoard($client);
+
+        self::assertSame('ok', $crawler->filter('[data-verdict]')->attr('data-verdict'));
+        self::assertSame('All clear: 2 services answered, 3 channels, none known to be stuck, 1 size unknown, no failed messages, no projections.', $crawler->filter('[data-verdict-sentence]')->text());
+    }
+
+    public function test_all_clear_claims_nothing_about_channels_when_pulse_knows_no_size(): void
+    {
+        $client = $this->boardWith(['alpha' => null]);
+        $this->boardState['alpha']->channels = [['ready' => null] + $this->channel('storefront_async', 0)];
+
+        $crawler = $this->observeBoard($client);
+
+        self::assertSame('All clear: 1 service answered, 1 channel, size unknown, no failed messages, no projections.', $crawler->filter('[data-verdict-sentence]')->text());
+    }
+
     public function test_the_problems_come_before_the_shortcuts_and_say_once_what_a_failed_message_is(): void
     {
         $client = $this->boardWith(['alpha' => null]);

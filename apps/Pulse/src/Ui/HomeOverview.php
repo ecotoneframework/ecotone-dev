@@ -6,6 +6,7 @@ namespace App\Ui;
 
 use App\Home\Severity;
 use App\Home\Tile;
+use App\Snapshot\ChannelDepth;
 use App\Snapshot\ServiceStatus;
 
 final readonly class HomeOverview
@@ -85,21 +86,20 @@ final readonly class HomeOverview
     private function checked(array $lines, string $one, string $many): array
     {
         $channels = 0;
+        $unknownSizes = 0;
         $failed = 0;
         $projections = 0;
         foreach ($lines as $line) {
-            $channels += count($this->overview->channelsOf($line->tile->scope));
+            $depths = $this->overview->channelsOf($line->tile->scope);
+            $channels += count($depths);
+            $unknownSizes += self::unknownSizesOf($depths);
             $failed += (int) $line->tile->scope->deadLetterTotal();
             $projections += $this->overview->projectionCounts($line->tile->scope)['total'];
         }
 
         return [
             sprintf('%d %s answered', count($lines), count($lines) === 1 ? $one : $many),
-            match ($channels) {
-                0 => 'no channels',
-                1 => '1 channel, not stuck',
-                default => sprintf('%d channels, none stuck', $channels),
-            },
+            self::channelsChecked($channels, $unknownSizes),
             $failed === 0 ? 'no failed messages' : sprintf('%d failed %s', $failed, $failed === 1 ? 'message' : 'messages'),
             match ($projections) {
                 0 => 'no projections',
@@ -107,6 +107,30 @@ final readonly class HomeOverview
                 default => sprintf('%d projections, none behind', $projections),
             },
         ];
+    }
+
+    private static function channelsChecked(int $channels, int $unknownSizes): string
+    {
+        if ($channels === 0) {
+            return 'no channels';
+        }
+        $counted = sprintf('%d %s', $channels, $channels === 1 ? 'channel' : 'channels');
+
+        return $counted . ', ' . match (true) {
+            $unknownSizes === 0 => $channels === 1 ? 'not stuck' : 'none stuck',
+            $unknownSizes === $channels => $channels === 1 ? 'size unknown' : 'sizes unknown',
+            default => sprintf('none known to be stuck, %d %s unknown', $unknownSizes, $unknownSizes === 1 ? 'size' : 'sizes'),
+        };
+    }
+
+    /**
+     * @param list<ChannelDepth> $depths
+     */
+    private static function unknownSizesOf(array $depths): int
+    {
+        $sized = array_map(static fn (ChannelDepth $depth): string => $depth->name, array_filter($depths, static fn (ChannelDepth $depth): bool => $depth->ready !== null));
+
+        return count(array_filter($depths, static fn (ChannelDepth $depth): bool => $depth->ready === null && ! in_array($depth->name, $sized, true)));
     }
 
     /**

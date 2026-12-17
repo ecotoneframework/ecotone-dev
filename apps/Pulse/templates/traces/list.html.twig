@@ -9,7 +9,7 @@
 {% block body %}
     {% include '_breadcrumbs.html.twig' with {service: scope.service, tenant: scope.tenant, trail: [{label: 'Traces', href: path('traces', {service: scope.key})}, {label: flowType}]} %}
     <h1>Traces of {{ flowType }}</h1>
-    <p class="lead">Each row shows one run of this flow. Select a trace ID to see all runs that share it on one timeline.</p>
+    <p class="lead">Each row is one run of this flow. Open a trace ID to see the run on one timeline, with every other run that shares the ID.</p>
     <p class="muted">{% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %} <strong>{{ flowType }}</strong> · service <strong data-detail="service">{{ scope.service }}</strong>{% if scope.tenant %} · tenant <strong data-detail="tenant">{{ scope.tenant }}</strong>{% endif %}</p>
 
     {% if not tracing %}
@@ -23,15 +23,22 @@
     {% elseif statistics.runsWithErrors > 0 %}
         {% set verdictStatus = 'warning' %}
         {% set verdictReason = null %}
-        {% set verdictSentence = statistics.runs ~ ' ' ~ (statistics.runs == 1 ? 'run' : 'runs') ~ ', ' ~ statistics.runsWithErrors ~ ' with errors recorded (' ~ statistics.errorRate ~ '); 95% finished within ' ~ statistics.p95Ms ~ ' ms.' %}
+        {% set verdictSentence = statistics.runs ~ ' ' ~ (statistics.runs == 1 ? 'run' : 'runs') ~ ', ' ~ statistics.runsWithErrors ~ ' with errors recorded (' ~ statistics.errorRate ~ ').' %}
     {% else %}
         {% set verdictStatus = 'ok' %}
         {% set verdictReason = null %}
-        {% set verdictSentence = statistics.runs ~ ' ' ~ (statistics.runs == 1 ? 'run' : 'runs') ~ ', none failed; 95% finished within ' ~ statistics.p95Ms ~ ' ms.' %}
+        {% set verdictSentence = statistics.runs ~ ' ' ~ (statistics.runs == 1 ? 'run' : 'runs') ~ ', none with errors recorded.' %}
     {% endif %}
     {% embed '_verdict.html.twig' with {status: verdictStatus, reason: verdictReason, sentence: verdictSentence} %}
-        {% block meta %}{% if statistics %}<p class="verdict-meta" data-verdict-meta data-statistics>typical {{ statistics.p50Ms }} ms (p50) · {{ statistics.p95Ms }} ms (p95) {% include '_concept.html.twig' with {term: 'p95'} only %} · slowest {{ statistics.maxMs }} ms · {{ statistics.runsWithErrors }} of {{ statistics.runs }} with errors recorded ({{ statistics.errorRate }})</p>{% endif %}{% endblock %}
+        {% block meta %}{% if statistics %}
+            <dl class="run-statistics" data-verdict-meta data-statistics>
+                <div><dt>Median run (p50)</dt><dd data-stat="p50">{{ statistics.p50Ms }} ms</dd></div>
+                <div><dt>95% finished within {% include '_concept.html.twig' with {term: 'p95'} only %}</dt><dd data-stat="p95">{{ statistics.p95Ms }} ms</dd></div>
+                <div><dt>Slowest run</dt><dd data-stat="max">{{ statistics.maxMs }} ms</dd></div>
+            </dl>
+        {% endif %}{% endblock %}
     {% endembed %}
+    {% if tracing %}<p class="muted" data-async-failures>Status is the outcome of the run itself. A step that failed later on a channel shows on the trace and among the <a href="{{ path('dead_letters') }}">failed messages</a>.</p>{% endif %}
 
     {% if not tracing %}
         {% include '_empty.html.twig' with {cause: 'not-enabled', hook: 'tracing-disabled', hook_value: service, sentence: service ~ ' does not record traces, so Pulse cannot list the runs of ' ~ flowType ~ '. Enable flow tracking in the service to record them.', snippet: {label: 'Show how to enable flow tracking', code: "#[ServiceContext]\npublic function flowTracking(): FlowTrackingConfiguration\n{\n    return FlowTrackingConfiguration::createWithDefaults();\n}"}} only %}
@@ -44,25 +51,27 @@
             <p class="drift" data-not-answering="{{ service }}">{{ service }} is not answering for this query.{% if answer.failure %} {{ answer.failure }}{% endif %} Check that the service is running and consuming its channel.</p>
         {% endif %}
         {% if answer.hasResult %}
-            <table>
-                <thead><tr><th>Trace id</th><th>Started at (UTC)</th><th>Run duration</th><th>Status</th></tr></thead>
+            <table class="runs">
+                <thead><tr><th>Started at (UTC)</th><th>Trace id</th><th>Run duration</th><th>Status</th></tr></thead>
                 <tbody>
+                {% set previousTraceId = null %}
                 {% for trace in traces %}
-                    <tr data-trace data-trace-id="{{ trace.traceId }}"{% if trace.entrySpanId is defined %} data-entry-span-id="{{ trace.entrySpanId }}"{% endif %}>
-                        <td data-column="traceId"><a href="{{ path('trace_detail', {traceId: trace.traceId, service: service, flowType: flowType}) }}">{{ trace.traceId }}</a></td>
+                    <tr{% if not loop.first and trace.traceId != previousTraceId %} class="another-trace"{% endif %} data-trace data-trace-id="{{ trace.traceId }}"{% if trace.entrySpanId is defined %} data-entry-span-id="{{ trace.entrySpanId }}"{% endif %}>
                         <td data-column="startedAt">{{ trace.startedAt|date('Y-m-d H:i:s.v', 'UTC') }}</td>
-                        <td data-column="duration">{{ trace.durationMs }} ms</td>
+                        <td data-column="traceId"><a class="mono" href="{{ path('trace_detail', {traceId: trace.traceId, service: service, flowType: flowType}) }}">{{ trace.traceId }}</a></td>
+                        <td data-column="duration">{% if statistics and trace.durationMs > statistics.p95Ms %}<strong data-slow-run title="Slower than 95% of the runs">{{ trace.durationMs }} ms</strong>{% else %}{{ trace.durationMs }} ms{% endif %}</td>
                         <td data-column="status"><span class="pill {{ trace.status == 'error' ? 'bad' : 'ok' }}">{{ trace.status }}</span></td>
                     </tr>
+                    {% set previousTraceId = trace.traceId %}
                 {% else %}
                     <tr><td colspan="4" class="muted" data-no-traces>No trace of this flow type is stored in {{ service }}.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
-            <p data-pagination>Page {{ page }} of {{ pages }}</p>
-            <p>
-                {% if page > 1 %}<a data-page-previous href="{{ path('trace_list', {service: service, flowType: flowType, page: page - 1}) }}">← Newer</a>{% endif %}
-                {% if page < pages %}<a data-page-next href="{{ path('trace_list', {service: service, flowType: flowType, page: page + 1}) }}">Older →</a>{% endif %}
+            <p class="run-pages">
+                {% if page > 1 %}<a class="btn" data-page-previous href="{{ path('trace_list', {service: service, flowType: flowType, page: page - 1}) }}">← Newer</a>{% endif %}
+                <span data-pagination>Page {{ page }} of {{ pages }}</span>
+                {% if page < pages %}<a class="btn" data-page-next href="{{ path('trace_list', {service: service, flowType: flowType, page: page + 1}) }}">Older →</a>{% endif %}
             </p>
         {% endif %}
     {% endif %}

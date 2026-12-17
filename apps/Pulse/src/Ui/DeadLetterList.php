@@ -125,7 +125,11 @@ final readonly class DeadLetterList
             'location' => $file === '' ? '' : basename($file) . ':' . $line,
             'locationTitle' => $file === '' ? '' : $file . ':' . $line,
             'channels' => $channels,
-            'seen' => $first === $last ? 'failed ' . $last : 'first ' . $first . ' · last ' . $last,
+            'seen' => match (true) {
+                $first === $last => 'failed ' . $last,
+                substr($first, 0, 10) === substr($last, 0, 10) && str_ends_with($first, ' UTC') && str_ends_with($last, ' UTC') => sprintf('failed %s, from %s to %s', substr($first, 0, 10), substr($first, 11, 8), substr($last, 11)),
+                default => 'first ' . $first . ' · last ' . $last,
+            },
         ];
     }
 

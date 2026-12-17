@@ -114,6 +114,7 @@ final readonly class FlameGraph
                 $labels[$bar['lane']][] = $side === 'after' ? [$end, $end + $needed] : [$start - $needed, $start];
             }
             $bars[$position]['labelSide'] = $side;
+            $bars[$position]['labelHidden'] = $side === null && $bar['width'] < $needed;
             $bars[$position]['labelAt'] = round($side === 'before' ? 100 - $start : $end, 3);
         }
 

@@ -24,10 +24,8 @@
     {% embed '_verdict.html.twig' with {status: detail.status, reason: detail.reason, sentence: detail.sentence, detail: detail, trace: trace, traceId: traceId} only %}
         {% block meta %}
             {% if not trace.isEmpty %}
-                <p class="verdict-meta" data-verdict-meta>
-                    status <span class="pill {{ trace.status == 'failed' ? 'bad' : (trace.status == 'pending' ? 'wait' : 'ok') }}" data-trace-status="{{ trace.status }}">{{ trace.status }}</span>
-                    {% if detail.flowType %} · {% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %} <code title="Named after the first message the flow sent when it entered {{ detail.root.service ?? 'the service' }}">{{ detail.flowType }}</code> <span class="muted" data-flow-type-origin>(the first message it sent in {{ detail.root.service ?? 'its service' }})</span>{% endif %}
-                    · started <span data-started-at>{{ trace.startedAt }}</span> UTC · took <span data-total-duration>{{ trace.durationLabel }}</span>
+                <p class="verdict-meta" data-verdict-meta data-trace-status="{{ trace.status }}">
+                    {% if detail.flowType %}{% include '_concept.html.twig' with {term: 'flow-type', text: 'flow type'} only %} <code title="Named after the first message the flow sent when it entered {{ detail.root.service ?? 'the service' }}">{{ detail.flowType }}</code> · {% endif %}started <span data-started-at>{{ trace.startedAt }}</span> UTC
                 </p>
             {% endif %}
             {% if detail.waitingFor %}<p class="verdict-meta" data-still-waiting>Still waiting for {{ detail.waitingFor|join(', ') }} to answer; the page refreshes every 3 seconds.</p>{% endif %}
@@ -35,21 +33,27 @@
                 {% set failure = detail.failure %}
                 {% set row = failure.row %}
                 <div class="trace-failure" data-failure-banner>
+                    {% if detail.otherFailures %}<h2 class="failed-step" data-described-failure><code>{{ failure.handler ?? row.name }}</code>{{ failure.exception ? ' failed with ' ~ failure.exception : ' failed' }}, {{ detail.failedAfter }} into the flow</h2>{% endif %}
                     <ol class="where" aria-label="Where it failed" data-problem-where>
                         {% for place in failure.where %}<li><code{% if place.title is defined %} title="{{ place.title }}"{% endif %}>{{ place.label }}</code></li>{% endfor %}
                     </ol>
-                    {% if row.error %}<p class="verdict-exception" data-failure-error>{{ row.error }}</p>{% endif %}
+                    {% if row.error %}{% set errorParts = row.error|split(': ', 2) %}<div data-failure-error>{% if errorParts|length == 2 and ' ' not in errorParts[0] %}<code>{{ errorParts[0] }}</code><p class="verdict-exception" data-clamp="2">{{ errorParts[1] }}</p>{% else %}<p class="verdict-exception" data-clamp="2">{{ row.error }}</p>{% endif %}</div>{% endif %}
                     <p class="problem-evidence">{{ failure.explanation }}</p>
                     <p class="problem-actions">
                         {% if row.deadLetter %}
                             {% set deadLetterPath = path('dead_letter', {service: row.deadLetter.service, messageId: row.deadLetter.messageId}) %}
-                            <a class="btn pri" data-dead-letter-link href="{{ deadLetterPath }}">Open the failed message</a>
-                            <a data-replay-dead-letter href="{{ deadLetterPath }}" title="Replay sends the message back to its channel to be handled again; fix the cause first">Replay the failed message</a>
+                            <a class="btn pri" data-dead-letter-link href="{{ deadLetterPath }}">Open the failed message to replay or delete it</a>
                         {% endif %}
-                        {% if failure.index is not null %}<a{% if not row.deadLetter %} class="btn pri"{% endif %} data-failing-step href="#span-{{ failure.index }}">Look at the failing step</a>{% endif %}
-                        <a data-banner-graph href="{{ path('flow_graph', {trace: traceId}) }}">Show on flow graph</a>
+                        {% if failure.index is not null %}<a{% if not row.deadLetter %} class="btn pri"{% endif %} data-failing-step href="#span-{{ failure.index }}">Show this step in the graph</a>{% endif %}
                         {% include '_concept.html.twig' with {term: 'dead-letter'} only %}
                     </p>
+                    {% for other in detail.otherFailures|slice(0, 3) %}
+                        <div class="other-failure" data-other-failure>
+                            <h2 class="failed-step"><code>{{ other.name }}</code> in {{ other.service }}{{ other.exception ? ' failed with ' ~ other.exception : ' failed' }}, {{ other.failedAfter }} into the flow</h2>
+                            <p class="problem-actions">{% if other.deadLetter %}<a class="btn" href="{{ path('dead_letter', {service: other.deadLetter.service, messageId: other.deadLetter.messageId}) }}">Open its failed message</a>{% endif %} <a data-other-step href="#span-{{ other.index }}">Show this step in the graph</a></p>
+                        </div>
+                    {% endfor %}
+                    {% if detail.otherFailures|length > 3 %}<p class="problem-evidence">{{ detail.otherFailures|length - 3 }} more failed steps are in the <a href="#step-list">step list</a>.</p>{% endif %}
                 </div>
             {% endif %}
         {% endblock %}
@@ -64,11 +68,11 @@
         {% set own = detail.ownTime %}
         {% set failedIndex = detail.failure ? detail.failure.index : null %}
         <div class="strip summary-tiles" data-summary-strip>
-            {% include '_tile.html.twig' with {kind: 'total', summary: 'total', label: 'Total time', count: trace.durationLabel, noun: 'from the first step to the last', href: '#flame-graph'} only %}
-            {% include '_tile.html.twig' with {kind: 'queue-wait', summary: 'queueWait', label: 'Waiting in queues', count: wait ? wait.label : 'none', noun: wait ? 'the longest wait' : 'no queue wait recorded', detail: wait and wait.channel ? 'on ' ~ wait.channel : null, href: wait ? '#span-' ~ wait.index : '#flame-graph', concept: 'queue-wait'} only %}
-            {% if own %}{% include '_tile.html.twig' with {kind: 'own-time', summary: 'ownTime', label: 'Handling', count: own.label, noun: (own.failed ? 'in the failing handler ' : 'most time in ') ~ own.name, detail: own.failed ? own.service ~ ', until it threw' : own.service ~ ', not counting the steps it started', status: own.failed ? 'error' : null, href: '#span-' ~ own.index} only %}{% endif %}
-            {% include '_tile.html.twig' with {kind: 'services', summary: 'services', label: 'Services in this trace', count: trace.services|length, noun: (trace.services|length == 1 ? 'service' : 'services') ~ ' ran a step · ' ~ trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps'), detail: detail.asked ? 'of ' ~ detail.asked ~ ' asked' : null, href: '#trace-answers'} only %}
-            {% include '_tile.html.twig' with {kind: 'failed', summary: 'failed', label: 'Failed', count: trace.failedCount, noun: trace.failedCount == 1 ? 'step failed' : 'steps failed', status: trace.failedCount ? 'error' : 'ok', href: failedIndex is not null ? '#span-' ~ failedIndex : '#step-list'} only %}
+            {% include '_tile.html.twig' with {kind: 'total', summary: 'total', label: 'Total time', count: detail.total.label, noun: 'from the first step to the last', href: '#flame-graph'} only %}
+            {% include '_tile.html.twig' with {kind: 'queue-wait', summary: 'queueWait', label: 'Longest queue wait', count: wait ? wait.duration.label : 'none', noun: wait ? (wait.channel ? 'on ' ~ wait.channel : 'of one message') : 'no queue wait recorded', href: wait ? '#span-' ~ wait.index : '#flame-graph', concept: 'queue-wait'} only %}
+            {% if own %}{% set ownNoun %}{{ own.failed ? 'in the failing handler' : 'in' }} {{ own.name|breakable }}{% endset %}{% include '_tile.html.twig' with {kind: 'own-time', summary: 'ownTime', label: own.failed ? 'Failing step ran for' : 'Longest handling', count: own.duration.label, noun: ownNoun, detail: own.service ~ (own.failed ? '' : ', not counting the steps it started'), status: own.failed ? 'error' : null, href: '#span-' ~ own.index} only %}{% endif %}
+            {% include '_tile.html.twig' with {kind: 'services', summary: 'services', label: 'Services in this trace', count: trace.services|length, noun: detail.asked ? 'of ' ~ detail.asked ~ ' asked' : (trace.services|length == 1 ? 'service' : 'services'), detail: trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ ' in total', href: '#trace-answers'} only %}
+            {% include '_tile.html.twig' with {kind: 'failed', summary: 'failed', label: 'Failed steps', count: trace.failedCount, noun: trace.failedCount == 0 ? 'no step failed' : 'of ' ~ trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps'), status: trace.failedCount ? 'error' : 'ok', href: trace.failedCount == 1 and failedIndex is not null ? '#span-' ~ failedIndex : '#step-list'} only %}
         </div>
     {% endif %}
 
@@ -78,13 +82,17 @@
         {% if root and detail.flowType %}<a class="btn btn-sm" data-flow-type-traces href="{{ path('trace_list', {service: root.key, flowType: detail.flowType}) }}">Other traces of {{ detail.flowType }} in {{ root.service }}</a>{% endif %}
     </p>
 
+    {% set pendingExplainer %}
     {% if trace.pendingChannels %}
         <div class="notice" data-pending-explainer>
             <b>Pending is not the same as stuck.</b> {{ trace.pendingChannels|join(', ') }}: the step was sent to a queue and is not consumed yet. That is normal while a consumer is catching up.
-            If it stays pending, no consumer is running for the channel — start one with <code>ecotone:run {{ trace.pendingChannels|first }}</code>. A step that failed on its way shows as failed with its failed message instead.
+            If it stays pending, no consumer is running for the channel — start one with <code>ecotone:run {{ trace.pendingChannels|first }}</code>. A step that failed on its way shows as failed with its failed message instead.{% if detail.cutReplies %} It may have been handled already: {{ detail.cutReplies|map(cut => cut.service)|join(' and ') }} did not send every step of this trace.{% endif %}
         </div>
     {% endif %}
+    {% endset %}
+    {% if not detail.failure %}{{ pendingExplainer }}{% endif %}
 
+    {% set answersOfTheServices %}
     {% embed '_section.html.twig' with {key: 'trace.answers', id: 'trace-answers', title: 'Services asked for this trace', summary: detail.answersSummary, status: detail.answersStatus, open: detail.answersOpen, states: states} only %}
         {% block body %}
             <ul class="service-states">
@@ -104,29 +112,39 @@
             </ul>
         {% endblock %}
     {% endembed %}
+    {% endset %}
+    {% if detail.answersOpen or trace.isEmpty %}{{ answersOfTheServices }}{% endif %}
 
     {% if not trace.isEmpty %}
-        {% if trace.omittedRows > 0 %}
-            <p class="drift" data-rows-capped>Showing the first {{ trace.rows|length }} of {{ trace.totalRows }} steps; the rest are left out.</p>
-        {% endif %}
-        <section class="card flame-card" id="flame-graph" data-flame data-timeline-total="{{ trace.totalMicro }}" aria-labelledby="flame-heading">
+        <section class="card flame-card" id="flame-graph" data-flame data-timeline-total="{{ trace.totalMicro }}"{% if failedIndex is not null %} data-failing-step="#span-{{ failedIndex }}"{% endif %} aria-labelledby="flame-heading">
             <div class="flame-head">
-                <h2 id="flame-heading">Flame graph</h2>
-                <div class="flame-controls" data-flame-controls>
-                    <button type="button" data-zoom="in">Zoom in</button>
-                    <button type="button" data-zoom="out">Zoom out</button>
-                    <button type="button" data-zoom="span" disabled>Zoom to selected</button>
-                    <button type="button" data-zoom="reset">Reset</button>
-                    <span class="muted" data-flame-range>Showing 0 – {{ trace.durationLabel }}. Drag across the graph to zoom to a range.</span>
-                </div>
+                <h2 id="flame-heading">Flame graph <span class="summary-state" data-steps-shown>{{ trace.omittedRows > 0 ? trace.rows|length ~ ' of ' }}{{ trace.totalRows }} {{ trace.totalRows == 1 ? 'step' : 'steps' }}</span></h2>
+                <a class="btn" href="#step-list" data-open-step-list>Show as a step list</a>
             </div>
-            <p class="muted flame-intro">Select a bar to inspect a {% include '_concept.html.twig' with {term: 'span', text: 'step'} only %}. Wider bars took longer. Steps underneath ran as part of the one above.</p>
+            {% if trace.omittedRows > 0 or detail.cutReplies %}
+                <div class="rows-capped">
+                    {% if trace.omittedRows > 0 %}
+                        {% set failedBeyond = trace.failedCount - trace.rows|filter(row => row.failed)|length %}
+                        <p data-rows-capped><strong>{{ trace.omittedRows }} steps are left out</strong> of the graph and of the step list, at every zoom. Shown are the first steps, and {{ failedBeyond > 0 ? (trace.failedCount - failedBeyond) ~ ' of the ' ~ trace.failedCount ~ ' failed steps with the steps that led to them' : 'every failed step with the steps that led to it' }}.</p>
+                    {% endif %}
+                    {% for cut in detail.cutReplies %}<p data-steps-not-sent>{{ cut.service }} holds {{ cut.stored }} steps of this trace and sent only its first ones to Pulse.</p>{% endfor %}
+                </div>
+            {% endif %}
+            <div class="flame-controls" data-flame-controls>
+                <button type="button" data-zoom="in">Zoom in</button>
+                <button type="button" data-zoom="out">Zoom out</button>
+                <button type="button" data-zoom="span" disabled>Zoom to selected</button>
+                <button type="button" data-zoom="reset">Show full time range</button>
+                <span class="muted" data-flame-range>Showing 0 – {{ detail.total.label }}</span>
+            </div>
+            <p class="muted flame-intro">Select a bar to see the details of its {% include '_concept.html.twig' with {term: 'span', text: 'step'} only %}; drag across the graph to zoom to a range. Wider bars took longer. Steps underneath were started by the one above.</p>
+            <div class="flame-keys">
             <ul class="legend-items" data-flame-legend>
                 {% for item in flame.legend %}<li data-legend-service="{{ item.service }}"><span class="chip svc-{{ item.serviceIndex }}">{{ item.service }}</span></li>{% endfor %}
                 <li><span class="flame-swatch flame-wait-swatch"></span> queue wait</li>
                 <li><span class="flame-swatch flame-failed-swatch"></span> failed</li>
                 <li><span class="flame-swatch flame-pending-swatch"></span> pending</li>
-                {% if detail.firstHopIndex is not null %}<li>{% include '_concept.html.twig' with {term: 'hop', text: '⇢ hop'} only %}: a step in another service than the step that sent it</li>{% endif %}
+                {% if detail.firstHopIndex is not null %}<li>{% include '_concept.html.twig' with {term: 'hop', text: '⇢ hop'} only %} the message crossed to another service</li>{% endif %}
             </ul>
             {% if flame.skipped > 0 %}<p class="drift" data-flame-skipped>{{ flame.skipped }} step{{ flame.skipped == 1 ? ' has' : 's have' }} no valid time and appear only in the step list.</p>{% endif %}
             <div class="step-picker" data-step-picker hidden>
@@ -138,6 +156,7 @@
                     {% endfor %}
                 </select>
             </div>
+            </div>
             <div class="flame-layout">
                 <div class="flame-scroll">
                     <div class="flame-canvas">
@@ -148,8 +167,8 @@
                                     {% set row = bar.row %}
                                     {% set label = row.service ~ ': ' ~ row.name ~ ', ' ~ row.offsetLabel ~ ', ' ~ row.durationLabel ~ ', ' ~ row.status %}
                                     {% if row.waitMicro > 0 %}<span class="flame-wait" data-flame-wait data-for="{{ bar.index }}" data-lane="{{ bar.lane }}" data-offset="{{ row.offsetMicro - row.waitMicro }}" data-duration="{{ row.waitMicro }}" title="queue wait {{ row.queueWaitLabel }}" style="--lane: {{ bar.lane }}; left: {{ bar.waitLeft }}%; width: {{ bar.waitWidth }}%"></span>{% endif %}
-                                    <a class="flame-bar svc-{{ row.serviceIndex % 8 }}{{ row.failed or row.failedWithin ? ' failed' : (row.pending ? ' pending' : '') }}" href="#span-{{ bar.index }}" data-flame-span data-index="{{ bar.index }}" data-lane="{{ bar.lane }}" data-service="{{ row.service }}" data-name="{{ row.name }}" data-service-colour="svc-{{ row.serviceIndex % 8 }}" data-offset="{{ row.offsetMicro }}" data-duration="{{ row.durationMicro }}"{% if row.hop %} data-hop{% endif %}{% if row.failed %} data-failed{% endif %}{% if row.failedWithin %} data-failed-within{% endif %}{% if row.pending %} data-pending{% endif %}{% if bar.labelSide %} data-label-beside{% endif %} title="{{ label }}" aria-label="{{ label }}" style="--lane: {{ bar.lane }}; left: {{ bar.left }}%; width: {{ bar.width }}%"><span>{{ row.name }}</span></a>
-                                    {% if bar.labelSide %}<span class="flame-label" data-flame-label data-for="{{ bar.index }}" data-lane="{{ bar.lane }}" data-side="{{ bar.labelSide }}" aria-hidden="true" style="--lane: {{ bar.lane }}; {{ bar.labelSide == 'after' ? 'left' : 'right' }}: {{ bar.labelAt }}%">{{ row.name }}</span>{% endif %}
+                                    <a class="flame-bar svc-{{ row.serviceIndex % 8 }}{{ row.failed or row.failedWithin ? ' failed' : (row.pending ? ' pending' : '') }}" href="#span-{{ bar.index }}" data-flame-span data-index="{{ bar.index }}" data-lane="{{ bar.lane }}" data-service="{{ row.service }}" data-name="{{ row.name }}" data-service-colour="svc-{{ row.serviceIndex % 8 }}" data-offset="{{ row.offsetMicro }}" data-duration="{{ row.durationMicro }}"{% if row.hop %} data-hop{% endif %}{% if row.failed %} data-failed{% endif %}{% if row.failedWithin %} data-failed-within{% endif %}{% if row.pending %} data-pending{% endif %}{% if bar.labelSide %} data-label-beside{% elseif bar.labelHidden %} data-label-hidden{% endif %} title="{{ label }}" aria-label="{{ label }}" style="--lane: {{ bar.lane }}; left: {{ bar.left }}%; width: {{ bar.width }}%"><span>{{ row.name }}</span></a>
+                                    {% if bar.labelSide %}<span class="flame-label" data-flame-label data-for="{{ bar.index }}" data-lane="{{ bar.lane }}" data-side="{{ bar.labelSide }}"{% if row.hop %} data-hop{% endif %} aria-hidden="true" style="--lane: {{ bar.lane }}; {{ bar.labelSide == 'after' ? 'left' : 'right' }}: {{ bar.labelAt }}%">{{ row.name }}</span>{% endif %}
                                 {% endfor %}
                             </div>
                         </div>
@@ -164,14 +183,18 @@
                                 <dt>Service</dt><dd data-panel="service">{{ row.service|breakable }}</dd>
                                 <dt>Status</dt><dd data-panel="status">{{ row.status }}</dd>
                                 <dt>Duration</dt><dd data-panel="duration">{{ row.durationLabel }}</dd>
-                                <dt>Into the flow</dt><dd data-panel="offset">{{ row.offsetLabel }}</dd>
+                                <dt>Into the flow</dt><dd data-panel="offset"{% if row.offsetMicro >= 2000000 %} title="{{ row.offsetLabel }}"{% endif %}>{{ row.offsetMicro >= 2000000 ? '+' ~ (row.offsetMicro / 1000000)|round(1) ~ ' s' : row.offsetLabel }}</dd>
                                 {% if row.queueWaitLabel %}<dt>Queue wait</dt><dd data-panel="queueWait">{{ row.queueWaitLabel }}</dd>{% endif %}
                                 {% if row.channel %}<dt>Channel</dt><dd data-panel="channel">{{ row.channel|breakable }}</dd>{% endif %}
                                 {% if row.endpoint %}<dt>Endpoint</dt><dd data-panel="endpoint">{{ row.endpoint|breakable }}</dd>{% endif %}
-                                {% if row.error %}<dt>Error</dt><dd data-panel="error">{{ row.error|breakable }}</dd>{% endif %}
                                 {% if row.failedWithin %}<dt>Failed</dt><dd data-panel="failedWithin">because a step it started failed</dd>{% endif %}
                                 {% if row.failedAttempt %}<dt>Attempt</dt><dd data-panel="failedAttempt">failed attempt, handed to the error channel</dd>{% endif %}
                             </dl>
+                            {% if row.error %}
+                                {% set errorParts = row.error|split(': ', 2) %}
+                                <div class="span-error" data-panel="error">{% if errorParts|length == 2 and ' ' not in errorParts[0] %}<code>{{ errorParts[0] }}</code>: <p data-clamp="4">{{ errorParts[1] }}</p>{% else %}<p data-clamp="4">{{ row.error }}</p>{% endif %}</div>
+                            {% endif %}
+                            <p class="flame-zoom"><button type="button" data-zoom="span">Zoom to this step</button></p>
                             <p class="flame-links">
                                 {% if row.deadLetter %}<a data-panel-dead-letter href="{{ path('dead_letter', {service: row.deadLetter.service, messageId: row.deadLetter.messageId}) }}">Open the failed message</a> · {% endif %}
                                 <a data-panel-flow-graph href="{{ path('flow_graph', {trace: traceId}) }}">Flow graph</a> ·
@@ -206,7 +229,8 @@
             </div>
         </section>
 
-        {% embed '_section.html.twig' with {key: 'trace.step-list', id: 'step-list', hook: 'list-view', title: 'Step list', summary: trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ ' · ' ~ (trace.rows|filter(row => row.boilerplate)|length) ~ ' of them send and receive steps that went well · ' ~ trace.failedCount ~ ' failed', status: trace.failedCount ? 'error' : 'ok', open: false, trace: trace} only %}
+        {% if detail.failure %}{{ pendingExplainer }}{% endif %}
+        {% embed '_section.html.twig' with {key: 'trace.step-list', id: 'step-list', hook: 'list-view', title: 'Step list', summary: (trace.omittedRows > 0 ? trace.rows|length ~ ' of ' : '') ~ trace.totalRows ~ (trace.totalRows == 1 ? ' step' : ' steps') ~ (trace.omittedRows > 0 ? ', as in the graph,') ~ ' with service, status, queue wait and duration · ' ~ (trace.rows|filter(row => row.boilerplate)|length) ~ ' of ' ~ (trace.omittedRows > 0 ? 'these ' ~ trace.rows|length : 'them') ~ ' folded until opened · ' ~ trace.failedCount ~ ' failed', status: trace.failedCount ? 'error' : 'ok', open: false, trace: trace} only %}
             {% block body %}
                 {% set total = max(1, trace.totalMicro) %}
                 <p class="step-list-tools"><label><input type="checkbox" data-more-columns> Show kind and start time (UTC)</label></p>
@@ -215,6 +239,7 @@
                     <thead><tr><th>Service</th><th>Step</th><th class="hide-narrow">Endpoint</th><th class="detail-col">Kind</th><th class="detail-col">Started (UTC)</th><th class="num">Offset</th><th class="num">Queue wait</th><th class="num">Duration</th><th class="timeline-head">Timeline (0 – {{ trace.durationLabel }})</th><th>Status</th><th>Error</th></tr></thead>
                     <tbody>
                     {% for index, row in trace.rows %}
+                        {% if row.notShownBefore > 0 %}<tr class="steps-not-shown"><td colspan="11" data-steps-not-shown>{{ row.notShownBefore }} {{ row.notShownBefore == 1 ? 'step' : 'steps' }} of this trace {{ row.notShownBefore == 1 ? 'is' : 'are' }} not shown here</td></tr>{% endif %}
                         {% if row.runSize %}
                         <tr data-collapsed-summary="{{ row.run }}" class="collapsed-summary"><td colspan="11"><button type="button" class="link" data-toggle-run="{{ row.run }}" aria-expanded="false">{{ row.service }} · {{ row.runSize }} send/receive step{{ row.runSize == 1 ? '' : 's' }}</button></td></tr>
                         {% endif %}
@@ -236,10 +261,12 @@
                             <td data-column="error">{{ row.error|breakable }}{% if row.failedWithin %}<span class="muted">a step it started failed</span>{% endif %}{% if row.deadLetter %} <a data-dead-letter-link href="{{ path('dead_letter', {service: row.deadLetter.service, messageId: row.deadLetter.messageId}) }}">failed message</a>{% endif %}</td>
                         </tr>
                     {% endfor %}
+                    {% if trace.notShownAfter > 0 %}<tr class="steps-not-shown"><td colspan="11" data-steps-not-shown>{{ trace.notShownAfter }} {{ trace.notShownAfter == 1 ? 'step' : 'steps' }} of this trace {{ trace.notShownAfter == 1 ? 'is' : 'are' }} not shown here</td></tr>{% endif %}
                     </tbody>
                 </table>
                 </div>
             {% endblock %}
         {% endembed %}
+        {% if not detail.answersOpen %}{{ answersOfTheServices }}{% endif %}
     {% endif %}
 {% endblock %}

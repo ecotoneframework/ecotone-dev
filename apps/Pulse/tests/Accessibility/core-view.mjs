@@ -112,7 +112,7 @@ for (const [path, core] of Object.entries(pages)) {
         await page.fill('[data-flow-filter]', last);
         check('filtering includes flows inside collapsed lists', await rows.last().isVisible());
         await page.fill('[data-flow-filter]', 'no-such-flow-anywhere');
-        check('an unmatched filter reports zero flows', await page.innerText('[data-flow-count]') === '0 flows' && !await page.isVisible('tr[data-flow-type]:visible'));
+        check('an unmatched filter reports zero flow types', await page.innerText('[data-flow-count]') === '0 flow types' && !await page.isVisible('tr[data-flow-type]:visible'));
         await page.fill('[data-flow-filter]', '');
         await page.check('[data-errors-only]');
         check('error filter only shows flows with errors', await page.locator('tr[data-flow-type]:visible [data-stat="runsWithErrors"]').evaluateAll(cells => cells.every(cell => Number(cell.textContent) > 0)));

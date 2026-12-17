@@ -47,6 +47,11 @@ final readonly class CrossServiceTrace
         return $this->totalRows - count($this->rows);
     }
 
+    public function notShownAfter(): int
+    {
+        return $this->omittedRows() - array_sum(array_column($this->rows, 'notShownBefore'));
+    }
+
     /**
      * @param array<string, list<array<string, mixed>>> $spansByService
      * @param array<string, array<string, array<string, mixed>>> $deadLettersByService
@@ -107,14 +112,15 @@ final readonly class CrossServiceTrace
         };
 
         $services = array_values(array_unique(array_column($rows, 'service')));
-        $rows = self::collapsible(self::withFailuresAtTheirDeepestStep($rows), $services);
+        $rows = self::withFailuresAtTheirDeepestStep($rows);
         $failures = array_values(array_filter($rows, fn (array $row): bool => $row['failed']));
+        usort($failures, fn (array $first, array $second): int => $first['offsetMicro'] <=> $second['offsetMicro']);
         $waits = array_filter($rows, fn (array $row): bool => $row['waitMicro'] > 0);
         usort($waits, fn (array $first, array $second): int => $second['waitMicro'] <=> $first['waitMicro']);
         $pendingChannels = array_values(array_unique(array_filter(array_column(array_filter($rows, fn (array $row): bool => $row['pending']), 'channel'))));
 
         return new self(
-            array_slice($rows, 0, self::MAX_ROWS),
+            self::collapsible(self::shownOf($rows), $services),
             count($rows),
             $status,
             self::milliseconds($flowEnd - $flowStart),
@@ -126,6 +132,42 @@ final readonly class CrossServiceTrace
             $failures[0] ?? null,
             $pendingChannels,
         );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function shownOf(array $rows): array
+    {
+        if (count($rows) <= self::MAX_ROWS) {
+            return array_map(static fn (array $row): array => [...$row, 'notShownBefore' => 0], $rows);
+        }
+        $leadingToFailures = [];
+        $path = [];
+        foreach ($rows as $index => $row) {
+            $path = [...array_slice($path, 0, $row['depth']), $index];
+            if ($row['failed'] && count($leadingToFailures + array_flip($path)) <= self::MAX_ROWS) {
+                $leadingToFailures += array_flip($path);
+            }
+        }
+        $shown = $leadingToFailures;
+        foreach (array_keys($rows) as $index) {
+            if (count($shown) >= self::MAX_ROWS) {
+                break;
+            }
+            $shown[$index] = true;
+        }
+
+        ksort($shown);
+        $previous = -1;
+        $chosen = [];
+        foreach (array_keys($shown) as $index) {
+            $chosen[] = [...$rows[$index], 'notShownBefore' => $index - $previous - 1];
+            $previous = $index;
+        }
+
+        return $chosen;
     }
 
     /**

@@ -16,9 +16,11 @@ final readonly class TraceDetail
 
     /**
      * @param array{row: array<string, mixed>, index: ?int, exception: string, explanation: string, where: list<array{label: string, title?: string}>, handler: ?string}|null $failure
-     * @param array{label: string, channel: ?string, index: int}|null $longestWait
-     * @param array{label: string, name: string, service: string, index: int, failed: bool}|null $ownTime
+     * @param array{duration: ReadableDuration, channel: ?string, index: int}|null $longestWait
+     * @param array{duration: ReadableDuration, name: string, service: string, index: int, failed: bool}|null $ownTime
      * @param list<string> $waitingFor
+     * @param list<array{service: string, stored: int}> $cutReplies
+     * @param list<array{index: int, name: string, service: string, exception: string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}> $otherFailures
      */
     private function __construct(
         public Status $status,
@@ -26,6 +28,7 @@ final readonly class TraceDetail
         public string $sentence,
         public ?ServiceScope $root,
         public ?string $flowType,
+        public ReadableDuration $total,
         public ?array $failure,
         public ?array $longestWait,
         public ?array $ownTime,
@@ -35,6 +38,9 @@ final readonly class TraceDetail
         public Status $answersStatus,
         public bool $answersOpen,
         public array $waitingFor,
+        public array $cutReplies,
+        public array $otherFailures,
+        public ?string $failedAfter,
     ) {
     }
 
@@ -49,6 +55,7 @@ final readonly class TraceDetail
         $answered = count(array_filter($asked, static fn (array $state): bool => $state['state'] === 'answered'));
         $waitingFor = array_values(array_map(static fn (array $state): string => self::scopeLabel($state), array_filter($asked, static fn (array $state): bool => $state['state'] === 'waiting')));
         $troubled = array_filter($asked, static fn (array $state): bool => in_array($state['state'], ['refused', 'not_answering'], true));
+        $cutReplies = array_values(array_map(static fn (array $state): array => ['service' => self::scopeLabel($state), 'stored' => $state['totalSpans']], array_filter($asked, static fn (array $state): bool => $state['truncated'])));
         $failure = self::failureOf($rows, $trace);
         [$status, $reason, $sentence] = self::verdictOf($trace, $failure, count($asked), $answered, $view->waiting);
         $root = self::rootOf($rows, $view->states);
@@ -63,21 +70,25 @@ final readonly class TraceDetail
             $sentence,
             $flowType === null ? $root : $flowType[1],
             $flowType[0] ?? null,
+            ReadableDuration::ofMicroseconds($trace->totalMicro),
             $failure,
             self::longestWaitOf($rows),
             $failure !== null && $failure['index'] !== null
-                ? ['label' => (string) $failure['row']['durationLabel'], 'name' => $failure['handler'] ?? (string) $failure['row']['name'], 'service' => (string) $failure['row']['service'], 'index' => $failure['index'], 'failed' => true]
+                ? ['duration' => ReadableDuration::ofMicroseconds($failure['row']['durationMicro']), 'name' => $failure['handler'] ?? (string) $failure['row']['name'], 'service' => (string) $failure['row']['service'], 'index' => $failure['index'], 'failed' => true]
                 : self::ownTimeOf($rows),
             self::firstIndexOf($rows, static fn (array $row): bool => (bool) $row['hop']),
             count($asked),
             self::answersSummaryOf($view->states, count($asked), $answered),
             match (true) {
-                $troubled !== [] => Status::Warning,
+                $troubled !== [], $cutReplies !== [] => Status::Warning,
                 $waitingFor !== [] => Status::Info,
                 default => Status::Ok,
             },
             $answered < count($asked) || $asked === [],
             $waitingFor,
+            $cutReplies,
+            self::otherFailuresOf($rows, $failure['index'] ?? null),
+            $failure === null ? null : ReadableDuration::ofMicroseconds($failure['row']['offsetMicro'])->label,
         );
     }
 
@@ -90,7 +101,7 @@ final readonly class TraceDetail
     }
 
     /**
-     * @param array{row: array<string, mixed>, exception: string, handler: ?string}|null $failure
+     * @param array{row: array<string, mixed>, index: ?int, exception: string, handler: ?string}|null $failure
      * @return array{0: Status, 1: ?string, 2: string}
      */
     private static function verdictOf(CrossServiceTrace $trace, ?array $failure, int $asked, int $answered, bool $waiting): array
@@ -100,15 +111,17 @@ final readonly class TraceDetail
                 ? [Status::Info, null, sprintf('Asking %d %s for the steps of this trace; %d answered so far.', $asked, $asked === 1 ? 'service' : 'services', $answered)]
                 : [Status::Unknown, $asked === 0 ? 'no connected service tracks flows, so Pulse could not ask any' : 'no service that answered stored a step of this trace id', 'Pulse found no step of this trace.'];
         }
+        if ($failure !== null && $trace->failedCount > 1 && $failure['index'] !== null) {
+            return [Status::Error, null, sprintf('%d steps of this trace failed.', $trace->failedCount)];
+        }
         if ($failure !== null) {
             $row = $failure['row'];
 
             return [Status::Error, null, sprintf(
-                'Failed in %s at %s%s, %s into the flow%s',
+                'Failed in %s at %s, %s into the flow%s',
                 $row['service'],
                 $failure['handler'] === null ? 'step ' . $row['name'] : 'handler ' . $failure['handler'],
-                $row['takenFrom'] === null ? '' : ' after it was taken from ' . $row['takenFrom'],
-                ltrim((string) $row['offsetLabel'], '+'),
+                ReadableDuration::ofMicroseconds($row['offsetMicro'])->label,
                 $failure['exception'] === '' ? '.' : ': ' . $failure['exception'] . '.',
             )];
         }
@@ -120,7 +133,7 @@ final readonly class TraceDetail
         }
         $services = count($trace->services);
 
-        return [Status::Ok, null, sprintf('Completed in %s across %d %s; no step failed.', $trace->durationLabel, $services, $services === 1 ? 'service' : 'services')];
+        return [Status::Ok, null, sprintf('Completed in %s across %d %s; no step failed.', ReadableDuration::ofMicroseconds($trace->totalMicro)->label, $services, $services === 1 ? 'service' : 'services')];
     }
 
     /**
@@ -135,16 +148,12 @@ final readonly class TraceDetail
         }
         $index = self::firstIndexOf($rows, static fn (array $candidate): bool => $candidate['spanId'] === $row['spanId'] && $candidate['service'] === $row['service']);
         $deadLetter = $row['deadLetter'];
-        $exception = match (true) {
-            $deadLetter !== null => self::shortName($deadLetter['exceptionClass']),
-            str_contains((string) $row['error'], ': ') => self::shortName(explode(': ', (string) $row['error'], 2)[0]),
-            default => '',
-        };
+        $exception = self::exceptionOf($row);
         $unprocessedSend = $row['kind'] === 'producer' && $row['channel'] !== null;
         $handler = self::handlerOf($row);
         $explanation = match (true) {
-            $deadLetter !== null && $unprocessedSend => sprintf('The message sent to %s failed in its handler and is kept as a failed message in %s: its work has not happened until it is replayed. %s stored no step of the failed attempt, so Pulse marks the send instead.', $row['channel'], $deadLetter['service'], $row['service']),
-            $deadLetter !== null => sprintf('The handler threw and its message is kept as a failed message in %s: its work has not happened until it is replayed.', $deadLetter['service']),
+            $deadLetter !== null && $unprocessedSend => sprintf('The message sent to %s failed in its handler and is kept as a failed message in %s until you replay or delete it; a replay runs the handler again. %s stored no step of the failed attempt, so Pulse marks the send instead.', $row['channel'], $deadLetter['service'], $row['service']),
+            $deadLetter !== null => sprintf('The handler threw, and its message is kept as a failed message in %s until you replay or delete it; a replay runs the handler again.', $deadLetter['service']),
             default => sprintf('This step ended with an exception. Pulse found no failed message of it in the latest snapshot of %s.', $row['service']),
         };
         $where = [['label' => (string) $row['service']]];
@@ -161,7 +170,23 @@ final readonly class TraceDetail
 
     /**
      * @param list<array<string, mixed>> $rows
-     * @return array{label: string, channel: ?string, index: int}|null
+     * @return list<array{index: int, name: string, service: string, exception: string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}>
+     */
+    private static function otherFailuresOf(array $rows, ?int $describedIndex): array
+    {
+        $others = [];
+        foreach ($rows as $index => $row) {
+            if ($row['failed'] && $index !== $describedIndex) {
+                $others[] = ['index' => $index, 'name' => self::handlerOf($row) ?? (string) $row['name'], 'service' => (string) $row['service'], 'exception' => self::exceptionOf($row), 'failedAfter' => ReadableDuration::ofMicroseconds($row['offsetMicro'])->label, 'deadLetter' => $row['deadLetter']];
+            }
+        }
+
+        return $others;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return array{duration: ReadableDuration, channel: ?string, index: int}|null
      */
     private static function longestWaitOf(array $rows): ?array
     {
@@ -182,12 +207,12 @@ final readonly class TraceDetail
             }
         }
 
-        return ['label' => self::milliseconds($rows[$longest]['waitMicro']), 'channel' => $rows[$longest]['channel'] ?? $parentChannel, 'index' => $longest];
+        return ['duration' => ReadableDuration::ofMicroseconds($rows[$longest]['waitMicro']), 'channel' => $rows[$longest]['channel'] ?? $parentChannel, 'index' => $longest];
     }
 
     /**
      * @param list<array<string, mixed>> $rows
-     * @return array{label: string, name: string, service: string, index: int, failed: bool}|null
+     * @return array{duration: ReadableDuration, name: string, service: string, index: int, failed: bool}|null
      */
     private static function ownTimeOf(array $rows): ?array
     {
@@ -216,7 +241,7 @@ final readonly class TraceDetail
             }
         }
 
-        return $busiest === null ? null : ['label' => self::milliseconds($busiestOwn), 'name' => (string) $rows[$busiest]['name'], 'service' => (string) $rows[$busiest]['service'], 'index' => $busiest, 'failed' => false];
+        return $busiest === null ? null : ['duration' => ReadableDuration::ofMicroseconds($busiestOwn), 'name' => (string) $rows[$busiest]['name'], 'service' => (string) $rows[$busiest]['service'], 'index' => $busiest, 'failed' => false];
     }
 
     /**
@@ -377,6 +402,18 @@ final readonly class TraceDetail
     /**
      * @param array<string, mixed> $row
      */
+    private static function exceptionOf(array $row): string
+    {
+        return match (true) {
+            $row['deadLetter'] !== null => self::shortName($row['deadLetter']['exceptionClass']),
+            str_contains((string) $row['error'], ': ') => self::shortName(explode(': ', (string) $row['error'], 2)[0]),
+            default => '',
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
     private static function handlerOf(array $row): ?string
     {
         if ($row['kind'] === 'producer' || $row['kind'] === 'consumer') {
@@ -392,10 +429,5 @@ final readonly class TraceDetail
         $position = strrpos($name, '\\');
 
         return $position === false ? $name : substr($name, $position + 1);
-    }
-
-    private static function milliseconds(int $microseconds): string
-    {
-        return rtrim(rtrim(number_format($microseconds / 1000, 1, '.', ''), '0'), '.') . ' ms';
     }
 }

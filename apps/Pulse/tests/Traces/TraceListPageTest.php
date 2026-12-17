@@ -135,8 +135,10 @@ final class TraceListPageTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('[data-verdict]');
         self::assertSame('ok', $verdict->attr('data-verdict'));
-        self::assertMatchesRegularExpression('/^3 runs, none failed; 95% finished within \d+ ms\.$/', $verdict->filter('[data-verdict-sentence]')->text());
-        self::assertMatchesRegularExpression('/^typical \d+ ms \(p50\) · \d+ ms \(p95\) .* · slowest \d+ ms · 0 of 3 with errors recorded \(0%\)$/', $verdict->filter('[data-statistics]')->text());
+        self::assertMatchesRegularExpression('/^3 runs, none with errors recorded\.$/', $verdict->filter('[data-verdict-sentence]')->text());
+        self::assertMatchesRegularExpression('/^\d+ ms$/', $verdict->filter('[data-statistics] [data-stat="p50"]')->text());
+        self::assertMatchesRegularExpression('/^\d+ ms$/', $verdict->filter('[data-statistics] [data-stat="p95"]')->text());
+        self::assertMatchesRegularExpression('/^\d+ ms$/', $verdict->filter('[data-statistics] [data-stat="max"]')->text());
         self::assertCount(1, $verdict->filter('[data-statistics] [data-concept="p95"]'));
         self::assertCount(1, $crawler->filter('main > [data-verdict]'));
         self::assertCount(0, $crawler->filterXPath('//main/*[following-sibling::*[@data-verdict]][self::section or self::table or self::details]'));
@@ -160,8 +162,18 @@ final class TraceListPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/traces/orders/order.place');
 
         self::assertSame('warning', $crawler->filter('[data-verdict]')->attr('data-verdict'));
-        self::assertSame('4 runs, 1 with errors recorded (25%); 95% finished within 9 ms.', $crawler->filter('[data-verdict-sentence]')->text());
-        self::assertStringEndsWith('· slowest 12 ms · 1 of 4 with errors recorded (25%)', $crawler->filter('[data-statistics]')->text());
+        self::assertSame('4 runs, 1 with errors recorded (25%).', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame(['5 ms', '9 ms', '12 ms'], $crawler->filter('[data-statistics] [data-stat]')->each(static fn (Crawler $statistic): string => $statistic->text()));
+    }
+
+    public function test_the_trace_list_says_where_a_step_that_failed_later_on_a_channel_is_found(): void
+    {
+        [$client, $orders] = $this->pulseWithOrders(1);
+
+        $crawler = $this->answered($client, $orders, '/traces/orders/order.place');
+
+        self::assertStringContainsString('failed later on a channel', $crawler->filter('[data-async-failures]')->text());
+        self::assertSame('/dead-letters', $crawler->filter('[data-async-failures] a')->attr('href'));
     }
 
     public function test_the_trace_list_has_breadcrumbs_back_to_the_service_and_its_traces(): void

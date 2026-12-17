@@ -111,7 +111,7 @@
                         <span class="graph-state graph-view" data-graph-state>{% if focus.wholePath %}All steps each way{% else %}Up to {{ focus.depth }} steps each way{% endif %}{% if shown|length > 1 %}, across {{ shown|sort|join(' and ') }}{% endif %}{{ block('layers_shown') }}</span>
                         {% if focus.node %}<a class="btn btn-sm" href="{{ path('catalogue_node', {service: focus.service, id: focus.node}) }}" data-focus-page title="Open the page of {{ focus.label }}: what Pulse knows about it, its runs and its errors">Open its page</a>{% endif %}
                         <a class="btn btn-sm" href="{{ focus.clearUrl }}" data-focus-clear title="Shows the graph without following {{ focus.label }}">Stop following</a>
-                        {% if focus.wholePath %}<a class="btn btn-sm" href="{{ focus.nearestStepsUrl }}" data-focus-nearest-steps title="Draws up to {{ focus.depth }} steps before and after {{ focus.label }}">Draw only the nearest steps</a>{% else %}<a class="btn btn-sm" href="{{ focus.wholePathUrl }}" data-focus-whole-path title="Now up to {{ focus.depth }} steps before and after {{ focus.label }} are drawn: this draws every step, however far">Draw all steps</a>{% endif %}
+                        {% if focus.wholePath %}<a class="btn btn-sm" href="{{ focus.nearestStepsUrl }}" data-focus-nearest-steps title="Draws up to {{ focus.depth }} steps before and after {{ focus.label }}">Draw only the nearest {{ focus.depth }} steps</a>{% else %}<a class="btn btn-sm" href="{{ focus.wholePathUrl }}" data-focus-whole-path title="Now up to {{ focus.depth }} steps before and after {{ focus.label }} are drawn: this draws every step, however far">Remove the {{ focus.depth }}-step limit</a>{% endif %}
                     </section>
                 {% endif %}
                 {% if find != '' %}
@@ -175,8 +175,9 @@
         {% endif %}
         {% if focus %}
             <details class="card focus" data-focus-steps data-disclosure="flow.focus-steps" open>
-                <summary>The path as a list: {{ focus.upstream|length }} {{ focus.upstream|length == 1 ? 'node' : 'nodes' }} before, {{ focus.downstream|length }} after</summary>
-                <p class="muted" data-focus-branches>Grouped by distance from {{ focus.label }}. Nodes in one group are separate branches: they may run in parallel or be alternatives, such as a success and a refusal.{% if focus.upstream|merge(focus.downstream)|filter(step => step.loops) is not empty %} A node marked "loops back" is in both lists: the flow runs through it again, so it is not where the flow starts.{% endif %} <b>Press a name to follow that node instead.</b></p>
+                {% set leading = focus.upstream|filter(step => not step.loops) %}{% set loopingBefore = focus.upstream|filter(step => step.loops) %}
+                <summary>The path as a list: {{ leading|length }} {{ leading|length == 1 ? 'node' : 'nodes' }} before, {{ focus.downstream|length }} after{% if loopingBefore is not empty %}, and {{ loopingBefore|length }} looping back{% endif %}</summary>
+                <p class="muted" data-focus-branches>Grouped by distance from {{ focus.label }}. Nodes in one group are separate branches: they may run in parallel or be alternatives, such as a success and a refusal.{% if focus.upstream|merge(focus.downstream)|filter(step => step.loops) is not empty %} A node marked "loops back" comes after {{ focus.label }} and leads back to it: the flow runs through it again, so it is not where the flow starts.{% endif %} A command drawn in one node with its handler on the graph is two steps here. <b>Press a name to follow that node instead.</b></p>
                 {% if focus.sameNode %}<p class="muted" data-focus-anchor>On the graph, {{ focus.label }} and {{ focus.sameNode.isHandler ? 'its handler' : 'the message it takes,' }} <a href="{{ focus.sameNode.href }}">{{ focus.sameNode.label }}</a>{{ focus.sameNode.isHandler ? '' : ',' }} are one node.{% if focus.sameNode.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ focus.sameNode.async }}">async</span>{% endif %}</p>{% endif %}
                 <details data-disclosure="flow.step-order">
                     <summary>How Pulse orders these steps</summary>
@@ -187,10 +188,15 @@
                     <div>
                         <h3>What led here</h3>
                         {% if focus.upstream is empty %}<p class="muted">Nothing: this is where the flow starts.</p>{% else %}
-                        <div data-focus-upstream>{% for distance in focus.upstream|map(step => step.distance)|reduce((seen, distance) => distance in seen ? seen : seen|merge([distance]), []) %}
+                        <div data-focus-upstream>{% for distance in leading|map(step => step.distance)|reduce((seen, distance) => distance in seen ? seen : seen|merge([distance]), []) %}
                             <h4>{{ loop.last ? 'Directly before' : (loop.first ? 'Furthest back' : 'Then') }}</h4>
-                            <ul>{% for step in focus.upstream|filter(step => step.distance == distance)|sort((one, other) => one.loops <=> other.loops) %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %}{% if step.loops %} <span class="chip" data-focus-loop title="It is also listed under What happens next: the flow loops back through it">loops back</span>{% endif %}</li>{% endfor %}</ul>
-                        {% endfor %}</div>
+                            <ul>{% for step in leading|filter(step => step.distance == distance) %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %}</li>{% endfor %}</ul>
+                        {% endfor %}
+                        {% if loopingBefore is not empty %}
+                            <h4 data-focus-loops-heading>Also loops back here</h4>
+                            <p class="muted">Caused by {{ focus.label }}, and leading to it again.</p>
+                            <ul>{% for step in loopingBefore %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %} <span class="chip" data-focus-loop title="The flow loops back through it: it comes after {{ focus.label }} and leads to it again">loops back</span></li>{% endfor %}</ul>
+                        {% endif %}</div>
                         {% endif %}
                     </div>
                     <div>

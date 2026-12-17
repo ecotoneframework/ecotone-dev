@@ -234,18 +234,19 @@ To read one path rather than the whole system, click any node, or type its name 
 name) and press Enter: `/flow?focus={service}:{node}` draws only what led to that node and what it causes, as far as the services report it, across
 services, with the node outlined, and lists the steps before and after it under the graph, grouped by their distance from
 it, as links that follow that node instead. A step that runs on an asynchronous channel is marked `async` there, and a step
-listed both before and after the node is marked `loops back` in both lists, after the other steps of its group. A message
+that comes after the node and leads back to it is marked `loops back`: before the node it is listed apart, under
+**Also loops back here**, so that the first group holds only where the flow starts. A message
 drawn in one node with its handler is followed as that one node: the list says so in a line of its own and does not list
 the handler (or the message) as a step. The arrows of the path are listed in words at the end of that list. A followed
 path larger than the view is drawn compactly: the aggregate or class of a handler is a line inside its
 node instead of a box around it (the followed class keeps its box), and what an arrow says (`emits`, `sends`, `async`,
 `distributed command`) is a tag on the node it arrives at instead of a label in the middle of the arrow, so that
 the whole path is in view when the page opens, at no less than 0.76 of full size. The followed node carries a
-**Following** tag, and a node the flow loops back through says `loops back` beside its kind, as the list does. A path that is still larger opens on
+**Following** tag, and a node the flow loops back through carries a `loops back` tag, as the list does. A path that is still larger opens on
 the followed node with what comes directly before and after it. Then, when the window is not a narrow one, a button at
 each side says how many of its nodes are that way and moves there, and **Show a map of the path** in
 the corner opens a small map of the whole path with a frame around the part in view (press a place on it to move there); **Fit** shows
-all of it. The page's summary line is left out while a node is followed, unless a trace is highlighted. It draws up to 5 steps each way until **Draw all steps** is pressed, and **Stop following** shows the
+all of it. The page's summary line is left out while a node is followed, unless a trace is highlighted. It draws up to 5 steps each way until **Remove the 5-step limit** is pressed, and **Stop following** shows the
 graph without the path. The path
 never runs through a Distributed Bus, an interceptor, or an asynchronous channel into the other handlers it runs, which
 many unrelated flows share; following a channel or a Distributed

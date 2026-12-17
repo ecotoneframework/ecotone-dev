@@ -402,7 +402,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $whole = $focused->filter('a[data-focus-whole-path]');
         self::assertCount(1, $whole);
         self::assertStringContainsString('Up to 5 steps each way', $focused->filter('[data-graph-state]')->text());
-        self::assertSame('Draw all steps', $whole->text());
+        self::assertSame('Remove the 5-step limit', $whole->text());
         self::assertSame('Stop following', $focused->filter('a[data-focus-clear]')->text());
         $all = $client->request('GET', (string) $whole->attr('href'));
         self::assertGreaterThan($nearest, count($all->filter('[data-focus-downstream] li')));
@@ -469,6 +469,9 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         self::assertCount(0, $entering->filter('[data-focus-loop]'));
         self::assertGreaterThan(0, count($focused->filter('[data-focus-downstream] li [data-focus-loop]')));
         self::assertStringContainsString('loops back', $focused->filter('[data-focus-branches]')->text());
+        self::assertSame('Also loops back here', $focused->filter('[data-focus-upstream] [data-focus-loops-heading]')->text());
+        self::assertCount(count($before->filter('[data-focus-loop]')), $focused->filter('[data-focus-upstream] [data-focus-loops-heading] ~ ul li'));
+        self::assertStringEndsWith(count($before->filter('[data-focus-loop]')) . ' looping back', $focused->filter('[data-focus-steps] > summary')->text());
         $looping = $focused->filter('[data-flow-graph] [data-diagram-node]')->reduce(static fn (Crawler $node): bool => count($node->filter('[data-diagram-loops]')) > 0);
         self::assertGreaterThan(0, count($looping));
         self::assertSame('loops back', $looping->first()->filter('[data-diagram-loops]')->text());

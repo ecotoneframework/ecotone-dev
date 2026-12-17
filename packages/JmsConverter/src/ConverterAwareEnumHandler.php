@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Ecotone\JMSConverter;
 
 use Closure;
+
+use function enum_exists;
+
 use JMS\Serializer\DeserializationContext;
 use JMS\Serializer\EventDispatcher\PreDeserializeEvent;
 use JMS\Serializer\GraphNavigatorInterface;
@@ -14,8 +17,6 @@ use JMS\Serializer\Visitor\DeserializationVisitorInterface;
 use JMS\Serializer\Visitor\SerializationVisitorInterface;
 use SimpleXMLElement;
 use UnitEnum;
-
-use function enum_exists;
 
 /**
  * licence Apache-2.0

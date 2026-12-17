@@ -402,7 +402,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $whole = $focused->filter('a[data-focus-whole-path]');
         self::assertCount(1, $whole);
         self::assertStringContainsString('Up to 5 steps each way', $focused->filter('[data-graph-state]')->text());
-        self::assertSame('Draw the whole path', $whole->text());
+        self::assertSame('Remove the 5-step limit', $whole->text());
         self::assertSame('Stop following', $focused->filter('a[data-focus-clear]')->text());
         $all = $client->request('GET', (string) $whole->attr('href'));
         self::assertGreaterThan($nearest, count($all->filter('[data-focus-downstream] li')));
@@ -416,7 +416,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $client = $this->pulseWebClient();
         $this->pulseHavingHeardFrom($client, ['orders' => $this->serviceHandlingAsynchronousCommand('orders')]);
 
-        $steps = $client->request('GET', '/flow?focus=' . urlencode('orders:message:work.do'))->filter('[data-focus-downstream] li');
+        $steps = $client->request('GET', '/flow?focus=' . urlencode('orders:message:work.do'))->filter('[data-focus-steps]');
 
         self::assertCount(1, $steps->filter('[data-step-async]'));
         self::assertSame('async', $steps->filter('[data-step-async]')->text());
@@ -469,6 +469,17 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         self::assertCount(0, $entering->filter('[data-focus-loop]'));
         self::assertGreaterThan(0, count($focused->filter('[data-focus-downstream] li [data-focus-loop]')));
         self::assertStringContainsString('loops back', $focused->filter('[data-focus-branches]')->text());
+        self::assertSame('Also loops back here', $focused->filter('[data-focus-upstream] [data-focus-loops-heading]')->text());
+        self::assertCount(count($before->filter('[data-focus-loop]')), $focused->filter('[data-focus-upstream] [data-focus-loops-heading] ~ ul li'));
+        self::assertStringEndsWith(count($before->filter('[data-focus-loop]')) . ' looping back', $focused->filter('[data-focus-steps] > summary')->text());
+        $looping = $focused->filter('[data-flow-graph] [data-diagram-node]')->reduce(static fn (Crawler $node): bool => count($node->filter('[data-diagram-loops]')) > 0);
+        self::assertGreaterThan(0, count($looping));
+        self::assertSame('loops back', $looping->first()->filter('[data-diagram-loops]')->text());
+        self::assertCount(0, $focused->filter('[data-flow-graph] [data-diagram-node]')->reduce(static fn (Crawler $node): bool => str_contains($node->text(), 'enter'))->filter('[data-diagram-loops]'));
+        foreach ($focused->filter('[data-focus-upstream] li, [data-focus-downstream] li')->reduce(static fn (Crawler $step): bool => str_contains($step->text(), '::start') || str_starts_with($step->text(), 'loop.start ')) as $step) {
+            self::assertStringContainsString('loops back', $step->textContent);
+        }
+        self::assertCount(0, $client->request('GET', '/flow?view=detail')->filter('[data-diagram-loops]'));
     }
 
     public function test_a_followed_path_says_on_the_graph_and_above_the_list_how_to_follow_another_node(): void
@@ -478,7 +489,68 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
 
         self::assertSame('Click another node to follow it', $focused->filter('[data-flow-graph] [data-focus-another]')->text());
+        self::assertSame('Up to 5 steps each way, across billing and orders', $focused->filter('[data-focus] h2 + [data-graph-state]')->text());
         self::assertStringContainsString('Press a name to follow that node instead', $focused->filter('[data-focus-branches]')->text());
+    }
+
+    public function test_a_followed_message_drawn_in_one_node_with_its_handler_is_named_once_and_its_handler_is_no_step_of_its_own(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->serviceHandlingAsynchronousCommand('orders')]);
+
+        $focused = $client->request('GET', '/flow?focus=' . urlencode('orders:message:work.do'));
+
+        self::assertCount(1, $focused->filter('[data-flow-graph] [data-diagram-node][data-focused]'));
+        self::assertStringContainsString('work.do', $focused->filter('[data-flow-graph] [data-diagram-node][data-focused]')->text());
+        self::assertStringContainsString('Following work.do', $focused->filter('[data-focus] h2')->text());
+        $anchor = $focused->filter('[data-focus-steps] [data-focus-anchor]');
+        self::assertStringStartsWith('On the graph, work.do and its handler class@anonymous::handle are one node.', $anchor->text());
+        self::assertSame('/flow?focus=orders:handler:work.do.handler', $anchor->filter('a')->attr('href'));
+        self::assertNotContains('class@anonymous::handle', $focused->filter('[data-focus-downstream] a')->each(fn (Crawler $link) => $link->text()));
+        self::assertStringStartsWith('The path as a list: 0 nodes before, 0 after', $focused->filter('[data-focus-steps] > summary')->text());
+
+        $handler = $client->request('GET', (string) $anchor->filter('a')->attr('href'));
+
+        self::assertSame('On the graph, class@anonymous::handle and the message it takes, work.do, are one node.', $handler->filter('[data-focus-anchor]')->text());
+        self::assertNotContains('work.do', $handler->filter('[data-focus-upstream] a')->each(fn (Crawler $link) => $link->text()));
+    }
+
+    public function test_a_followed_path_asks_for_the_compact_drawing_and_lists_its_arrows_with_the_path(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        $page = $client->request('GET', '/flow');
+        $focused = $this->follow(client: $client, page: $page, service: 'billing', titleEnding: '::create');
+
+        self::assertCount(0, $page->filter('[data-flow-graph][data-diagram-compact]'));
+        self::assertCount(1, $page->filter('[data-flow-graph] details[data-diagram-edges]'));
+        self::assertCount(1, $page->filter('[data-flow-find] button.pri'));
+        self::assertCount(1, $focused->filter('[data-flow-graph][data-diagram-compact]'));
+        self::assertCount(0, $focused->filter('[data-flow-graph] details[data-diagram-edges]'));
+        $arrows = count($focused->filter('[data-flow-graph] [data-diagram-edge]'));
+        self::assertGreaterThan(0, $arrows);
+        self::assertSame($arrows . ' arrows as a list', $focused->filter('[data-focus-steps] details[data-diagram-edges] > summary')->text());
+        self::assertCount($arrows, $focused->filter('[data-focus-steps] details[data-diagram-edges] li'));
+        self::assertCount(0, $focused->filter('[data-flow-find] button.pri'));
+    }
+
+    public function test_a_service_whose_answer_is_stale_says_so_on_its_name_in_the_graph(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        self::assertCount(0, $client->request('GET', '/flow?view=detail')->filter('[data-diagram-group][data-lane-note]'));
+
+        $this->advanceTimeBy(70);
+        $client->request('GET', '/flow?view=detail');
+        $this->advanceTimeBy(20);
+        $stale = $client->request('GET', '/flow?focus=' . urlencode('orders:message:order.place'));
+
+        self::assertCount(2, $stale->filter('[data-notice="stale"]'));
+        foreach (['orders', 'billing'] as $service) {
+            self::assertMatchesRegularExpression('/^stale, last answer \\d+ s ago$/', (string) $stale->filter('[data-diagram-group][data-service="' . $service . '"]')->attr('data-lane-note'));
+            self::assertMatchesRegularExpression('/^' . $service . ' · stale, last answer \\d+ s ago$/', $stale->filter('[data-diagram-group][data-service="' . $service . '"] > h3')->text());
+        }
     }
 
     public function test_the_steps_name_a_distributed_node_as_the_graph_does(): void

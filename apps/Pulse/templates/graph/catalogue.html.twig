@@ -12,16 +12,13 @@
     {% set catalogueCarry = {q: query, kind: summary.kind}|filter(value => value != '') %}
     {% set catalogueBase = (scope.narrowed ? {service: scope.selected} : {})|merge(query != '' ? {q: query} : {}) %}
     <h1>Message catalogue</h1>
-    <p class="lead">Open a group and select a message to see who sends it and which handlers respond.</p>
+    <p class="lead">Open a group to see who handles and who sends each message; select one for its page.</p>
 
     {% set urgent = summary.status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}
-    {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, serviceCounts: summary.serviceCounts, inferred: summary.inferred, narrowed: scope.narrowed} only %}
+    {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, inferred: summary.inferred} only %}
         {% block meta %}
-            {% if serviceCounts|length > 1 or (serviceCounts|length == 1 and not narrowed) %}
-                <p class="verdict-meta" data-catalogue-service-totals>{% for service in serviceCounts %}{% if not loop.first %} · {% endif %}<a href="{{ path('catalogue', {service: service.service}) }}">{{ service.service }}</a>: {{ service.counts }}{% endfor %}</p>
-            {% endif %}
-            {% if inferred > 0 %}<p class="verdict-meta" data-verdict-meta>{{ inferred }} inferred from handler source code.</p>{% endif %}
+            {% if inferred %}<p class="verdict-meta" data-verdict-meta>{{ inferred|length }} {{ inferred|length == 1 ? 'message is' : 'messages are' }} known only from the source code of a handler and marked inferred in {{ inferred|length == 1 ? 'its group' : 'their groups' }}: {{ inferred|slice(0, 5)|join(', ') }}{% if inferred|length > 5 %} and {{ inferred|length - 5 }} more{% endif %}.</p>{% endif %}
         {% endblock %}
     {% endembed %}
     {% endset %}
@@ -115,7 +112,7 @@
         <section class="catalogue-entities" data-catalogue-entities="{{ list.kind }}" aria-labelledby="catalogue-{{ list.kind }}-heading">
             <h2 id="catalogue-{{ list.kind }}-heading">{{ list.title }} <span class="summary-state">{{ list.entities|length }}</span></h2>
             <div class="card flush" tabindex="0" role="region" aria-label="{{ list.title }}">
-            <table>
+            <table class="entities-{{ list.kind }}">
                 <thead>
                 {% if list.kind == 'aggregate' %}
                     <tr><th scope="col">Aggregate</th><th scope="col">Commands it handles</th><th scope="col">Events it records</th><th scope="col">Queries it answers</th><th scope="col">Go to</th></tr>
@@ -158,7 +155,6 @@
     {% endif %}
     {% include 'graph/_notices.html.twig' with {notices: notices, calm: true} only %}
     {% if not urgent %}{{ verdictOfThePage|raw }}{% endif %}
-    {% if summary.status.value != 'unknown' %}<p class="muted" data-catalogue-kinds-note>Counts are the rows of the lists: a message two services use is listed once in each, so they can add up to more than the message types.</p>{% endif %}
     {% if summary.services is not empty %}
         <details class="flow-reading" id="catalogue-reading" data-catalogue-reading data-disclosure="catalogue.reading">
             <summary>How to read this catalogue</summary>

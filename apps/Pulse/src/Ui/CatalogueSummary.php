@@ -18,19 +18,18 @@ final readonly class CatalogueSummary
     private const NOUNS = ['command' => ['command', 'commands'], 'event' => ['event', 'events'], 'query' => ['query', 'queries']];
 
     /**
+     * @param list<string> $inferred
      * @param list<array{service: string, greyed: bool, counts: string, groups: list<array<string, mixed>>}> $services
      * @param list<array{kind: string, label: string, count: int, current: bool}> $kinds
-     * @param list<array{service: string, counts: string}> $serviceCounts
      * @param list<array{kind: string, title: string, entities: list<array<string, mixed>>}> $entities
      */
     private function __construct(
         public Status $status,
         public ?string $reason,
         public string $sentence,
-        public int $inferred,
+        public array $inferred,
         public string $kind,
         public array $kinds,
-        public array $serviceCounts,
         public array $services,
         public array $entities,
         public ?string $rows,
@@ -73,7 +72,7 @@ final readonly class CatalogueSummary
         $counts = array_fill_keys(self::KINDS, 0);
         $distinct = array_fill_keys(self::KINDS, []);
         $byService = [];
-        $inferred = 0;
+        $inferred = [];
         $explainedInferred = false;
         $explainedAggregate = false;
         foreach ($groups as $group) {
@@ -84,7 +83,9 @@ final readonly class CatalogueSummary
                 $groupCounts[$entryKind] = ($groupCounts[$entryKind] ?? 0) + 1;
                 $counts[$entryKind] = ($counts[$entryKind] ?? 0) + 1;
                 $distinct[$entryKind][(string) $entry['routingKey']][(string) $entry['service']] = true;
-                $inferred += $entry['inferred'] === true ? 1 : 0;
+                if ($entry['inferred'] === true) {
+                    $inferred[(string) $entry['nodeId']] = (string) $entry['name'];
+                }
                 if ($kind !== '' && $entryKind !== $kind) {
                     continue;
                 }
@@ -160,26 +161,25 @@ final readonly class CatalogueSummary
             }
             $sentence = sprintf(
                 '%s in %s: %s%s.',
-                self::counted(array_sum($distinctCounts), 'message', 'messages'),
+                self::counted(array_sum($distinctCounts), 'message', $shared === 0 ? 'messages' : 'different messages'),
                 self::counted(count($byService), 'service', 'services'),
                 self::kindsSentence($distinctCounts),
                 $shared === 0 ? '' : '; ' . self::sharedText($shared, count($byService)),
             );
-            $rows = $shared === 0 ? null : sprintf('%s in %d rows: %s', self::counted(array_sum($distinctCounts), 'message', 'messages'), $total, self::sharedText($shared, count($byService)));
+            $rows = $shared === 0 ? null : sprintf('The counts are rows: %d rows for %s, because %s.', $total, self::counted(array_sum($distinctCounts), 'message', 'different messages'), self::sharedText($shared, count($byService)));
         }
 
         return new self(
             $status,
             $reason,
             $sentence,
-            $inferred,
+            array_values($inferred),
             $kind,
             [
                 ['kind' => '', 'label' => 'All', 'count' => $total, 'current' => $kind === ''],
                 ...array_map(static fn (string $name): array => ['kind' => $name, 'label' => ucfirst(self::NOUNS[$name][1]), 'count' => $counts[$name], 'current' => $kind === $name], self::KINDS),
                 ...array_map(static fn (string $name): array => ['kind' => $name, 'label' => self::ENTITY_NOUNS[$name], 'count' => $entityCounts[$name], 'current' => $kind === $name], array_values(array_filter(self::ENTITY_KINDS, static fn (string $name): bool => $entityCounts[$name] > 0 || $kind === $name))),
             ],
-            array_values(array_map(static fn (array $service): array => ['service' => $service['service'], 'counts' => self::countsText($service['counts'])], $byService)),
             $services,
             $shownEntities,
             $rows,

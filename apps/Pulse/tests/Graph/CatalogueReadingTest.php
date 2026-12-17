@@ -52,9 +52,9 @@ final class CatalogueReadingTest extends ReleasingWebTestCase
         $flow = $client->request('GET', '/flow')->filter('main [data-verdict-sentence]')->text();
 
         self::assertSame(1, preg_match('/know (\d+) message types/', $flow, $known));
-        self::assertStringStartsWith($known[1] . ' messages in 2 services: ', $catalogue);
+        self::assertStringStartsWith($known[1] . ' different messages in 2 services: ', $catalogue);
         self::assertMatchesRegularExpression('/; \d+ (is|are) listed in both services\.$/', $catalogue);
-        self::assertMatchesRegularExpression('/^' . $known[1] . ' messages in \d+ rows: \d+ (is|are) listed in both services$/', $client->request('GET', '/catalogue')->filter('[data-view-bar] [data-catalogue-rows]')->text());
+        self::assertMatchesRegularExpression('/^The counts are rows: \d+ rows for ' . $known[1] . ' different messages, because \d+ (is|are) listed in both services\.$/', $client->request('GET', '/catalogue')->filter('[data-view-bar] [data-catalogue-rows]')->text());
         self::assertCount(0, $client->request('GET', '/catalogue?service=orders')->filter('[data-catalogue-rows]'));
     }
 
@@ -146,7 +146,7 @@ final class CatalogueReadingTest extends ReleasingWebTestCase
         self::assertSame('true', $inferred->attr('data-inferred'));
         self::assertCount(1, $inferred->filter('[data-concept="inferred-message"]'));
         self::assertNull($crawler->filter('[data-service="orders"][data-message="order.place"]')->attr('data-inferred'));
-        self::assertStringContainsString('1 inferred from handler source code', $crawler->filter('main [data-verdict]')->text());
+        self::assertStringContainsString('1 message is known only from the source code of a handler and marked inferred in its group: order.archive.', $crawler->filter('main [data-verdict]')->text());
     }
 
     public function test_before_any_service_answers_the_verdict_is_unknown_with_its_reason(): void

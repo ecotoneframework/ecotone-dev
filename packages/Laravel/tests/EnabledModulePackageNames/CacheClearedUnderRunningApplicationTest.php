@@ -43,6 +43,10 @@ final class CacheClearedUnderRunningApplicationTest extends TestCase
     protected function tearDown(): void
     {
         (new Filesystem())->deleteDirectory($this->storagePath);
+        foreach (['APP_CONFIG_CACHE', 'APP_ROUTES_CACHE', 'APP_EVENTS_CACHE'] as $variable) {
+            putenv($variable);
+            unset($_ENV[$variable], $_SERVER[$variable]);
+        }
     }
 
     public static function clearCommands(): iterable

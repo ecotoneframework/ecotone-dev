@@ -5385,9 +5385,11 @@ rename test-support methods without aliases; the renamed methods are listed in e
 - **Laravel keeps the cached container in `storage/framework/cache/ecotone`.** *Before:*
   `storage/framework/cache/data/ecotone`, inside the directory of Laravel's file cache store, so `cache:clear` and every
   `Cache::flush()` of the application deleted it. *Now:* it is next to that directory and flushing the cache store leaves
-  it alone; `cache:clear` and `optimize:clear` still clear it.
-  **How to adapt:** update a deploy script, image build or volume that names the old path. The old directory is no longer
-  read and can be deleted.
+  it alone; `cache:clear`, `optimize:clear`, `optimize`, `config:cache` and `config:clear` still clear it. In production
+  the cached container is used until one of them runs, so an application that relied on `Cache::flush()` or on deleting
+  `storage/framework/cache/data` keeps the previous messaging configuration after a deploy.
+  **How to adapt:** run one of these commands on every deploy, and update a deploy script, image build or volume that
+  names the old path. The old directory is no longer read and can be deleted.
 
 ## 16. Work planned after 2.0
 

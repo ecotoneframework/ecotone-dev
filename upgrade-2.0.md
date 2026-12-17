@@ -2110,7 +2110,8 @@ so they left the public classes:
 | Removed from `Api` | Now |
 |---|---|
 | `MessageHeaders::unsetAllFrameworkHeaders()`, `unsetNonUserKeys()`, `unsetEnqueueMetadata()`, `unsetAggregateKeys()`, `propagateContextHeaders()` | internal, `Ecotone\Messaging\Support\FrameworkHeaders` |
-| `MessageHeaders::getFrameworksHeaderNames()`, `unsetCoreFrameworkHeaders()`, `unsetAsyncKeys()`, `unsetDistributionKeys()`, `unsetBusKeys()` | internal and private to `FrameworkHeaders` |
+| `MessageHeaders::getFrameworksHeaderNames()` | gone — the names are a private constant of `FrameworkHeaders` |
+| `MessageHeaders::unsetCoreFrameworkHeaders()`, `unsetAsyncKeys()`, `unsetDistributionKeys()`, `unsetBusKeys()` | internal and private to `FrameworkHeaders` |
 | `MessageHeaders::unsetFrameworkKeys()`, `unsetTransportMessageKeys()` | gone — nothing called them |
 | `ModulePackageList::allPackages()` | internal, `Ecotone\Messaging\Config\ModuleClassList::packageNames()`, which now includes `TEST_PACKAGE` |
 | `ModulePackageList::getModuleClassesForPackage()` | internal, `ModuleClassList::forPackage()` |

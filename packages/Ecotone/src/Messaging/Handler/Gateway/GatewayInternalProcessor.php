@@ -17,7 +17,6 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptable;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * Class GatewayInternalHandler
@@ -61,7 +60,7 @@ class GatewayInternalProcessor implements MessageProcessor, AroundInterceptable
         $canReturnValue = $this->returnType?->isVoid() === false;
 
         $requestMessage = $this->messageBuilder->fromMessage($requestMessage);
-        $replyChannel = $this->replyChannel ?: ($canReturnValue ? QueueChannel::create(Uuid::v7()->toRfc4122() . '-replyChannel') : null);
+        $replyChannel = $this->replyChannel ?: ($canReturnValue ? QueueChannel::create('replyChannel') : null);
         if ($replyChannel) {
             $requestMessage = $requestMessage
                 ->setReplyChannel($replyChannel);

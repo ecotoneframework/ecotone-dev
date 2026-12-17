@@ -48,7 +48,7 @@ final class MessageBuilder
             throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}");
         }
 
-        $draft = new self($this->clock);
+        $draft = clone $this;
         $draft->payload = $payload;
         $draft->headerAccessor = $headerAccessor;
 
@@ -201,7 +201,9 @@ final class MessageBuilder
     public function build(): Message
     {
         Assert::notNull($this->payload, 'MessageBuilder is the container service; call withPayload(), fromMessage() or fromParentMessage() on it before build().');
-        $this->headerAccessor->setHeaderIfAbsent(MessageHeaders::TIMESTAMP, $this->clock->now()->unixTime()->inSeconds());
+        if (! $this->headerAccessor->hasHeader(MessageHeaders::TIMESTAMP)) {
+            $this->headerAccessor->setHeader(MessageHeaders::TIMESTAMP, $this->clock->now()->unixTime()->inSeconds());
+        }
 
         return GenericMessage::create(
             $this->payload,

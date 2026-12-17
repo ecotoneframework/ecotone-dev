@@ -4,7 +4,7 @@ const LANES_BEFORE_A_FAILURE = 12;
 const LANE_HEIGHT = 26;
 
 const niceStep = (range) => {
-    const rough = range / 5;
+    const rough = range / 8;
     const magnitude = 10 ** Math.floor(Math.log10(rough));
     return Math.max(1, Math.round([1, 2, 5, 10].map((multiple) => multiple * magnitude).find((step) => step >= rough)));
 };

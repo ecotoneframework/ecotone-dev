@@ -107,12 +107,17 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         $failed = static fn (string $id, string $name, int $from, string $messageId): array => ['spanId' => $id, 'parentSpanId' => null, 'name' => $name, 'kind' => 'server', 'status' => 'error', 'statusDescription' => 'boom', 'startedAt' => $at($from), 'endedAt' => $at($from + 5), 'attributes' => ['id' => $messageId], 'events' => [['name' => 'exception', 'at' => $at($from + 5), 'attributes' => ['exception.type' => 'App\\CardDeclined', 'exception.message' => 'card of order ' . $messageId . ' declined']]]];
         $client = $this->pulseWithFakeService([$failed('bbbbbbbbbbbbbbb0', 'process Orders::place', 0, 'message-1'), $failed('bbbbbbbbbbbbbbb1', 'process Orders::place', 10, 'message-1'), $failed('bbbbbbbbbbbbbbb2', 'process Orders::ship', 20, 'message-2')], truncated: false);
 
-        $others = $this->traceView($client)->filter('[data-failure-banner] [data-other-failure]');
+        $crawler = $this->traceView($client);
+        $others = $crawler->filter('[data-failure-banner] [data-other-failure]');
 
         self::assertSame('card of order message-1 declined', $others->eq(0)->filter('[data-other-exception]')->text());
-        self::assertSame('Another failed attempt of the same message.', $others->eq(0)->filter('[data-other-relation]')->text());
+        self::assertSame('Another failed attempt of the same message as the failure above.', $others->eq(0)->filter('[data-other-relation]')->text());
+        self::assertSame(['orders', 'Orders::place'], $others->eq(0)->filter('[data-other-where] li')->each(static fn (Crawler $place): string => $place->text()));
+        self::assertSame('App\\CardDeclined', $others->eq(0)->filter('[data-other-class]')->text());
+        self::assertStringContainsString('First failing step ran for', $crawler->filter('[data-summary="ownTime"]')->text());
+        self::assertStringContainsString('0 ms into the flow', $crawler->filter('[data-summary="ownTime"]')->text());
         self::assertSame('card of order message-2 declined', $others->eq(1)->filter('[data-other-exception]')->text());
-        self::assertSame('A separate message.', $others->eq(1)->filter('[data-other-relation]')->text());
+        self::assertSame('A different message than the failure above: replaying that one does not run this one again.', $others->eq(1)->filter('[data-other-relation]')->text());
     }
 
     public function test_the_failure_that_happened_first_is_the_one_described_even_when_another_branch_is_listed_before_it(): void
@@ -165,8 +170,8 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         self::assertCount(1, $opened);
         self::assertSame('#' . $opened->attr('id'), $crawler->filter('[data-flame]')->attr('data-open-step'));
         self::assertCount(1, $crawler->filter('[data-span-id="bbbbbbbbbbbbb341"]'));
-        self::assertStringContainsString('Opened at the run you chose: step 340', $crawler->filter('[data-opened-run]')->text());
-        self::assertSame('Showing 300 of 350 steps, at every zoom: every failed step with the steps that led to it, the run you chose with the steps it started, then the first steps.', $crawler->filter('[data-rows-capped]')->text());
+        self::assertStringContainsString('Opened at the run you chose: step 340', $crawler->filter('.rows-capped [data-rows-capped] [data-opened-run]')->text());
+        self::assertStringStartsWith('Showing 300 of 350 steps, at every zoom: every failed step with the steps that led to it, the run you chose with the steps it started, then the first steps.', $crawler->filter('[data-rows-capped]')->text());
     }
 
     public function test_a_service_that_cut_its_reply_says_so(): void
@@ -201,6 +206,21 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         self::assertCount(1, $explainer->filter('details[data-pending-meaning]'));
         self::assertStringContainsString('orders did not send every step of this trace', $explainer->text());
         self::assertSame('#span-0', $explainer->filter('a[data-pending-step]')->attr('href'));
+    }
+
+    public function test_pending_steps_that_are_not_among_the_steps_shown_take_one_line_without_a_consumer_hint(): void
+    {
+        $spans = [];
+        for ($step = 0; $step <= 349; $step++) {
+            $spans[] = ['spanId' => sprintf('bbbbbbbbbbbbb%03d', $step), 'parentSpanId' => null, 'name' => 'send q', 'kind' => $step === 349 ? 'producer' : 'internal', 'status' => 'ok', 'statusDescription' => null, 'startedAt' => sprintf('2026-10-20T12:00:00.%06d+00:00', $step), 'endedAt' => sprintf('2026-10-20T12:00:00.%06d+00:00', $step + 1), 'attributes' => $step === 349 ? ['ecotone.channel.name' => 'q'] : [], 'events' => []];
+        }
+        $client = $this->pulseWithFakeService($spans, truncated: true, totalSpans: 5000);
+
+        $explainer = $this->traceView($client)->filter('[data-pending-explainer]');
+
+        self::assertSame('1 step shows as pending, but may have been handled: orders did not send every step of this trace. It is not among the 300 steps shown.', $explainer->text());
+        self::assertCount(0, $explainer->filter('[data-pending-actions], details'));
+        self::assertStringNotContainsString('notice', (string) $explainer->attr('class'));
     }
 
     public function test_a_receiver_that_started_before_its_sender_ended_is_reported_as_clock_skew_not_as_no_wait(): void

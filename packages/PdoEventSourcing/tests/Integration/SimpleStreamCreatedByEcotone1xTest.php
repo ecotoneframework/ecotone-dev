@@ -6,20 +6,23 @@ namespace Test\Ecotone\EventSourcing\Integration;
 
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
+use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Converter;
+use Ecotone\Api\Attribute\EventSourcingAggregate;
+use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 
 use function sha1;
 
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\CancelLegacyOrder;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrder;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrderConverter;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrderPlaced;
 
 /**
  * licence Apache-2.0
@@ -46,25 +49,27 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
 
     public function test_an_aggregate_on_a_simple_stream_continues_after_the_statements_given_by_the_setup_command(): void
     {
-        $this->createSimpleStreamAsEcotone1xDid(LegacyOrder::LEGACY_STREAM_NAME);
-        $this->storeEventAsEcotone1xDid(LegacyOrder::LEGACY_STREAM_NAME, 'b6f0b1c2-7a62-4a4f-9a3b-0d7b6f6f0001', ['_aggregate_type' => LegacyOrder::class, '_aggregate_id' => 'order-1', '_aggregate_version' => 1]);
-        $this->storeEventAsEcotone1xDid(LegacyOrder::LEGACY_STREAM_NAME, 'b6f0b1c2-7a62-4a4f-9a3b-0d7b6f6f0002', []);
-        $ecotone = $this->bootstrapWithoutSettingTablesUp([LegacyOrder::class]);
+        $this->createSimpleStreamAsEcotone1xDid(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME);
+        $this->storeEventAsEcotone1xDid(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME, 'b6f0b1c2-7a62-4a4f-9a3b-0d7b6f6f0001', ['_aggregate_type' => LegacyOrderForSimpleStreamTest::class, '_aggregate_id' => 'order-1', '_aggregate_version' => 1]);
+        $this->storeEventAsEcotone1xDid(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME, 'b6f0b1c2-7a62-4a4f-9a3b-0d7b6f6f0002', []);
+        $ecotone = $this->bootstrapWithoutSettingTablesUp([LegacyOrderForSimpleStreamTest::class]);
 
         self::assertContains('event_stream', $this->missingFeatures($ecotone));
         $this->runMissingStatements($ecotone);
         self::assertNotContains('event_stream', $this->missingFeatures($ecotone));
 
         self::assertSame('placed', $ecotone->sendQueryWithRouting('legacyOrder.getStatus', metadata: ['aggregate.id' => 'order-1']));
-        $ecotone->sendCommandWithRouting('legacyOrder.cancel', new CancelLegacyOrder('order-1'));
+        $ecotone->sendCommandWithRouting('legacyOrder.cancel', new CancelLegacyOrderForSimpleStreamTest('order-1'));
         self::assertSame('cancelled', $ecotone->sendQueryWithRouting('legacyOrder.getStatus', metadata: ['aggregate.id' => 'order-1']));
-        self::assertCount(3, $ecotone->getGateway(EventStore::class)->load(LegacyOrder::LEGACY_STREAM_NAME, deserialize: false));
+        self::assertCount(3, $ecotone->getGateway(EventStore::class)->load(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME, deserialize: false));
     }
 
     public function test_a_simple_stream_no_aggregate_is_stored_in_needs_no_statement(): void
     {
         $this->createSimpleStreamAsEcotone1xDid('legacy_notifications');
-        $ecotone = $this->bootstrapWithoutSettingTablesUp([LegacyNotifications::class]);
+        $legacyNotifications = new #[Stream(legacyStreamName: 'legacy_notifications')] class () {
+        };
+        $ecotone = $this->bootstrapWithoutSettingTablesUp([$legacyNotifications::class]);
 
         $ecotone->setupDatabaseTables();
 
@@ -92,10 +97,39 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
     {
         return $this->bootstrapFlowTesting(
             classesToResolve: $classes,
-            containerOrAvailableServices: [new LegacyOrderConverter(), self::getConnectionFactory()],
+            containerOrAvailableServices: [$this->legacyOrderConverter(), self::getConnectionFactory()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false),
         );
+    }
+
+    private function legacyOrderConverter(): object
+    {
+        return new class () {
+            #[Converter]
+            public function fromPlaced(LegacyOrderPlacedForSimpleStreamTest $event): array
+            {
+                return ['orderId' => $event->orderId];
+            }
+
+            #[Converter]
+            public function toPlaced(array $event): LegacyOrderPlacedForSimpleStreamTest
+            {
+                return new LegacyOrderPlacedForSimpleStreamTest($event['orderId']);
+            }
+
+            #[Converter]
+            public function fromCancelled(LegacyOrderCancelledForSimpleStreamTest $event): array
+            {
+                return ['orderId' => $event->orderId];
+            }
+
+            #[Converter]
+            public function toCancelled(array $event): LegacyOrderCancelledForSimpleStreamTest
+            {
+                return new LegacyOrderCancelledForSimpleStreamTest($event['orderId']);
+            }
+        };
     }
 
     private function createSimpleStreamAsEcotone1xDid(string $streamName): void
@@ -119,7 +153,7 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
     {
         self::getConnection()->insert('`' . $this->tableOf($streamName) . '`', [
             'event_id' => $eventId,
-            'event_name' => LegacyOrderPlaced::class,
+            'event_name' => LegacyOrderPlacedForSimpleStreamTest::class,
             'payload' => '{"orderId":"order-1"}',
             'metadata' => json_encode((object) $metadata),
             'created_at' => '2025-01-01 12:00:00.000000',
@@ -128,7 +162,7 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
 
     private function dropStreams(): void
     {
-        foreach ([$this->tableOf(LegacyOrder::LEGACY_STREAM_NAME), $this->tableOf('legacy_notifications'), 'ecotone_event_stream'] as $tableName) {
+        foreach ([$this->tableOf(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME), $this->tableOf('legacy_notifications'), 'ecotone_event_stream'] as $tableName) {
             self::getConnection()->executeStatement("DROP TABLE IF EXISTS `{$tableName}`");
         }
     }
@@ -143,7 +177,74 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
  * licence Apache-2.0
  * @internal
  */
-#[Stream(legacyStreamName: 'legacy_notifications')]
-final class LegacyNotifications
+#[EventSourcingAggregate]
+#[Stream(legacyStreamName: self::LEGACY_STREAM_NAME)]
+final class LegacyOrderForSimpleStreamTest
 {
+    use WithAggregateVersioning;
+
+    public const LEGACY_STREAM_NAME = 'Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrder';
+
+    #[Identifier]
+    private string $orderId;
+
+    private string $status;
+
+    #[CommandHandler('legacyOrder.cancel')]
+    public function cancel(CancelLegacyOrderForSimpleStreamTest $command): array
+    {
+        return [new LegacyOrderCancelledForSimpleStreamTest($this->orderId)];
+    }
+
+    #[QueryHandler('legacyOrder.getStatus')]
+    public function getStatus(): string
+    {
+        return $this->status;
+    }
+
+    #[Apply]
+    public function applyPlaced(LegacyOrderPlacedForSimpleStreamTest $event): void
+    {
+        $this->orderId = $event->orderId;
+        $this->status = 'placed';
+    }
+
+    #[Apply]
+    public function applyCancelled(LegacyOrderCancelledForSimpleStreamTest $event): void
+    {
+        $this->status = 'cancelled';
+    }
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+final class CancelLegacyOrderForSimpleStreamTest
+{
+    public function __construct(public string $orderId)
+    {
+    }
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+final class LegacyOrderPlacedForSimpleStreamTest
+{
+    public function __construct(public string $orderId)
+    {
+    }
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+final class LegacyOrderCancelledForSimpleStreamTest
+{
+    public function __construct(public string $orderId)
+    {
+    }
 }

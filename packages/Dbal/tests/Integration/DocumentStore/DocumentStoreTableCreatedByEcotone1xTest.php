@@ -11,9 +11,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
-use Ecotone\Dbal\DocumentStore\DbalDocumentStore;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 
 /**
@@ -50,7 +48,7 @@ final class DocumentStoreTableCreatedByEcotone1xTest extends DbalMessagingTestCa
     public function test_documents_stored_by_ecotone_1x_are_at_version_one_once_the_named_column_is_added(): void
     {
         $this->createTableAsEcotone1xDid();
-        $this->getConnection()->insert(DbalDocumentStore::ECOTONE_DOCUMENT_STORE, [
+        $this->getConnection()->insert('ecotone_document_store', [
             'collection' => 'orders',
             'document_id' => 'o-1',
             'document_type' => 'string',
@@ -75,7 +73,7 @@ final class DocumentStoreTableCreatedByEcotone1xTest extends DbalMessagingTestCa
 
         self::assertContains('document_store', $this->missingFeatures($ecotone));
 
-        $sql = $ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', ['missing' => true, 'sql' => true, 'feature' => ['document_store']])->rows[0][0];
+        $sql = $ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', ['missing' => true, 'sql' => true, 'feature' => ['document_store']])->rows[0][0];
         self::assertSame('ALTER TABLE ecotone_document_store ADD COLUMN version INTEGER NOT NULL DEFAULT 1;', $sql);
 
         $this->getConnection()->executeStatement($sql);
@@ -86,14 +84,14 @@ final class DocumentStoreTableCreatedByEcotone1xTest extends DbalMessagingTestCa
     {
         $this->createTableAsEcotone1xDid();
 
-        $rows = $this->bootstrapWithoutSettingTablesUp()->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', ['initialize' => true, 'feature' => ['document_store']])->rows;
+        $rows = $this->bootstrapWithoutSettingTablesUp()->resultOfConsoleCommand('ecotone:migration:database:setup', ['initialize' => true, 'feature' => ['document_store']])->rows;
 
         self::assertSame([['document_store', DbalConnectionFactory::class, 'Columns missing. Get the statements with --missing --sql']], $rows);
     }
 
     private function missingFeatures(FlowTestSupport $ecotone): array
     {
-        return array_column($ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', ['missing' => true])->rows, 0);
+        return array_column($ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', ['missing' => true])->rows, 0);
     }
 
     private function bootstrapWithoutSettingTablesUp(): FlowTestSupport
@@ -108,7 +106,7 @@ final class DocumentStoreTableCreatedByEcotone1xTest extends DbalMessagingTestCa
 
     private function createTableAsEcotone1xDid(): void
     {
-        $table = new Table(DbalDocumentStore::ECOTONE_DOCUMENT_STORE);
+        $table = new Table('ecotone_document_store');
         $table->addColumn('collection', 'string', ['length' => 255]);
         $table->addColumn('document_id', 'string', ['length' => 255]);
         $table->addColumn('document_type', 'text');

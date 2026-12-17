@@ -39,9 +39,24 @@ final class EnumStoredThroughConverterByEcotone1xTest extends ProjectingTestCase
                 return $this->statuses;
             }
         };
+        $legacyParcels = new #[Stream(legacyStreamName: 'legacy_parcels')] class () {
+        };
+        $converter = new class () {
+            #[Converter]
+            public function from(StoredParcelStatus $status): string
+            {
+                return $status === StoredParcelStatus::Shipped ? 'S1' : 'L1';
+            }
+
+            #[Converter]
+            public function to(string $code): StoredParcelStatus
+            {
+                return $code === 'S1' ? StoredParcelStatus::Shipped : StoredParcelStatus::Lost;
+            }
+        };
         $ecotone = $this->bootstrapFlowTesting(
-            classesToResolve: [LegacyParcels::class, StoredParcelMoved::class, StoredParcelStatusConverter::class, $projection::class],
-            containerOrAvailableServices: [$projection, new StoredParcelStatusConverter(), self::getConnectionFactory()],
+            classesToResolve: [$legacyParcels::class, StoredParcelMoved::class, $converter::class, $projection::class],
+            containerOrAvailableServices: [$projection, $converter, self::getConnectionFactory()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
         );
 
@@ -59,15 +74,6 @@ final class EnumStoredThroughConverterByEcotone1xTest extends ProjectingTestCase
             $ecotone->sendQueryWithRouting('parcelStatuses.all'),
         );
     }
-}
-
-/**
- * licence Apache-2.0
- * @internal
- */
-#[Stream(legacyStreamName: 'legacy_parcels')]
-final class LegacyParcels
-{
 }
 
 /**
@@ -92,24 +98,5 @@ final class StoredParcelMoved
      */
     public function __construct(public StoredParcelStatus $status, public array $previousStatuses)
     {
-    }
-}
-
-/**
- * licence Apache-2.0
- * @internal
- */
-final class StoredParcelStatusConverter
-{
-    #[Converter]
-    public function from(StoredParcelStatus $status): string
-    {
-        return $status === StoredParcelStatus::Shipped ? 'S1' : 'L1';
-    }
-
-    #[Converter]
-    public function to(string $code): StoredParcelStatus
-    {
-        return $code === 'S1' ? StoredParcelStatus::Shipped : StoredParcelStatus::Lost;
     }
 }

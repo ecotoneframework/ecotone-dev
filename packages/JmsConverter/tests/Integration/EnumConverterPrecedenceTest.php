@@ -32,7 +32,7 @@ final class EnumConverterPrecedenceTest extends TestCase
     #[DataProvider('payloads')]
     public function test_a_registered_converter_is_used_for_its_enum_in_json(object $payload, string $json): void
     {
-        $serializer = $this->serializerWith(new ParcelConverters());
+        $serializer = $this->serializerWith($this->parcelConverters());
 
         self::assertSame($json, $serializer->convertFromPHP($payload, MediaType::APPLICATION_JSON));
         self::assertEquals($payload, $serializer->convertToPHP($json, MediaType::APPLICATION_JSON, $payload::class));
@@ -41,7 +41,7 @@ final class EnumConverterPrecedenceTest extends TestCase
     #[DataProvider('payloads')]
     public function test_a_registered_converter_is_used_for_its_enum_in_an_array(object $payload, string $json): void
     {
-        $serializer = $this->serializerWith(new ParcelConverters());
+        $serializer = $this->serializerWith($this->parcelConverters());
         $array = json_decode($json, true);
 
         self::assertSame($array, $serializer->convertFromPHP($payload, MediaType::APPLICATION_X_PHP_ARRAY));
@@ -50,7 +50,7 @@ final class EnumConverterPrecedenceTest extends TestCase
 
     public function test_a_registered_converter_is_used_for_its_enum_in_xml(): void
     {
-        $serializer = $this->serializerWith(new ParcelConverters());
+        $serializer = $this->serializerWith($this->parcelConverters());
 
         foreach ([[new ParcelShipped(ParcelStatus::Shipped), 'S1'], [new ParcelPrioritised(ParcelPriority::High), '102']] as [$payload, $converted]) {
             $xml = $serializer->convertFromPHP($payload, MediaType::APPLICATION_XML);
@@ -62,7 +62,7 @@ final class EnumConverterPrecedenceTest extends TestCase
 
     public function test_an_enum_without_a_converter_keeps_the_default_handling(): void
     {
-        $serializer = $this->serializerWith(new ParcelStatusWriter());
+        $serializer = $this->serializerWith($this->parcelStatusWriter());
 
         self::assertSame('{"size":"Large"}', $serializer->convertFromPHP(new ParcelSized(ParcelSize::Large), MediaType::APPLICATION_JSON));
         self::assertEquals(new ParcelSized(ParcelSize::Large), $serializer->convertToPHP('{"size":"Large"}', MediaType::APPLICATION_JSON, ParcelSized::class));
@@ -71,7 +71,7 @@ final class EnumConverterPrecedenceTest extends TestCase
 
     public function test_a_list_of_enums_without_a_converter_is_read_back_from_what_was_written(): void
     {
-        $serializer = $this->serializerWith(new ParcelStatusWriter());
+        $serializer = $this->serializerWith($this->parcelStatusWriter());
         $sizes = new ParcelSizes([ParcelSize::Small, ParcelSize::Large], ['first' => ParcelPriority::High]);
 
         self::assertSame('{"sizes":["Small","Large"],"priorities":{"first":2}}', $serializer->convertFromPHP($sizes, MediaType::APPLICATION_JSON));
@@ -81,8 +81,8 @@ final class EnumConverterPrecedenceTest extends TestCase
 
     public function test_the_direction_without_a_converter_keeps_the_default_handling(): void
     {
-        $writing = $this->serializerWith(new ParcelStatusWriter());
-        $reading = $this->serializerWith(new ParcelStatusReader());
+        $writing = $this->serializerWith($this->parcelStatusWriter());
+        $reading = $this->serializerWith($this->parcelStatusReader());
 
         self::assertSame('{"status":"S1"}', $writing->convertFromPHP(new ParcelShipped(ParcelStatus::Shipped), MediaType::APPLICATION_JSON));
         self::assertEquals(new ParcelShipped(ParcelStatus::Shipped), $writing->convertToPHP('{"status":"shipped"}', MediaType::APPLICATION_JSON, ParcelShipped::class));
@@ -108,7 +108,7 @@ final class EnumConverterPrecedenceTest extends TestCase
 
     public function test_a_converter_is_used_the_same_way_with_enum_support_switched_off(): void
     {
-        $serializer = $this->serializerWith(new ParcelConverters(), [JMSConverterConfiguration::createWithDefaults()->withDefaultEnumSupport(false)]);
+        $serializer = $this->serializerWith($this->parcelConverters(), [JMSConverterConfiguration::createWithDefaults()->withDefaultEnumSupport(false)]);
 
         self::assertSame('{"statuses":["S1","L1"]}', $serializer->convertFromPHP(new ParcelHistory([ParcelStatus::Shipped, ParcelStatus::Lost]), MediaType::APPLICATION_JSON));
         self::assertEquals(new ParcelShipped(ParcelStatus::Shipped), $serializer->convertToPHP('{"status":"S1"}', MediaType::APPLICATION_JSON, ParcelShipped::class));
@@ -122,6 +122,69 @@ final class EnumConverterPrecedenceTest extends TestCase
             extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::JMS_CONVERTER_PACKAGE],
         )->getGateway(SerializerGateway::class);
+    }
+
+    private function parcelConverters(): object
+    {
+        return new class () {
+            #[Converter]
+            public function fromStatus(ParcelStatus $status): string
+            {
+                return $status === ParcelStatus::Shipped ? 'S1' : 'L1';
+            }
+
+            #[Converter]
+            public function toStatus(string $status): ParcelStatus
+            {
+                return $status === 'S1' ? ParcelStatus::Shipped : ParcelStatus::Lost;
+            }
+
+            #[Converter]
+            public function fromSize(ParcelSize $size): string
+            {
+                return 'size-' . $size->name;
+            }
+
+            #[Converter]
+            public function toSize(string $size): ParcelSize
+            {
+                return $size === 'size-Large' ? ParcelSize::Large : ParcelSize::Small;
+            }
+
+            #[Converter]
+            public function fromPriority(ParcelPriority $priority): int
+            {
+                return $priority->value + 100;
+            }
+
+            #[Converter]
+            public function toPriority(int $priority): ParcelPriority
+            {
+                return ParcelPriority::from($priority - 100);
+            }
+        };
+    }
+
+    private function parcelStatusWriter(): object
+    {
+        return new class () {
+            #[Converter]
+            public function fromStatus(ParcelStatus $status): string
+            {
+                return $status === ParcelStatus::Shipped ? 'S1' : 'L1';
+            }
+        };
+    }
+
+    private function parcelStatusReader(): object
+    {
+        return new class () {
+            #[Converter]
+            public function toStatus(string $status): ParcelStatus
+            {
+                return $status === 'S1' ? ParcelStatus::Shipped : ParcelStatus::Lost;
+            }
+        };
     }
 }
 
@@ -198,65 +261,5 @@ final class ParcelPrioritised
 {
     public function __construct(public ParcelPriority $priority)
     {
-    }
-}
-
-/** licence Apache-2.0 @internal */
-final class ParcelConverters
-{
-    #[Converter]
-    public function fromStatus(ParcelStatus $status): string
-    {
-        return $status === ParcelStatus::Shipped ? 'S1' : 'L1';
-    }
-
-    #[Converter]
-    public function toStatus(string $status): ParcelStatus
-    {
-        return $status === 'S1' ? ParcelStatus::Shipped : ParcelStatus::Lost;
-    }
-
-    #[Converter]
-    public function fromSize(ParcelSize $size): string
-    {
-        return 'size-' . $size->name;
-    }
-
-    #[Converter]
-    public function toSize(string $size): ParcelSize
-    {
-        return $size === 'size-Large' ? ParcelSize::Large : ParcelSize::Small;
-    }
-
-    #[Converter]
-    public function fromPriority(ParcelPriority $priority): int
-    {
-        return $priority->value + 100;
-    }
-
-    #[Converter]
-    public function toPriority(int $priority): ParcelPriority
-    {
-        return ParcelPriority::from($priority - 100);
-    }
-}
-
-/** licence Apache-2.0 @internal */
-final class ParcelStatusWriter
-{
-    #[Converter]
-    public function fromStatus(ParcelStatus $status): string
-    {
-        return $status === ParcelStatus::Shipped ? 'S1' : 'L1';
-    }
-}
-
-/** licence Apache-2.0 @internal */
-final class ParcelStatusReader
-{
-    #[Converter]
-    public function toStatus(string $status): ParcelStatus
-    {
-        return $status === 'S1' ? ParcelStatus::Shipped : ParcelStatus::Lost;
     }
 }

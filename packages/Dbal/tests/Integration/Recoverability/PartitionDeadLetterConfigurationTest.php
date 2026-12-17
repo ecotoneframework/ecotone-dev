@@ -46,7 +46,6 @@ use Ecotone\Api\Projecting\Streaming;
 use Ecotone\Api\Projecting\StreamSource as StreamSourceAttribute;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Projecting\StreamPage;
 use Ecotone\Projecting\StreamSource;
@@ -1089,7 +1088,7 @@ final class PartitionDeadLetterConfigurationTest extends DbalMessagingTestCase
 
     private function setupDatabase(FlowTestSupport $ecotone, array $parameters): array
     {
-        return $ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', $parameters)->rows;
+        return $ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', $parameters)->rows;
     }
 
     private function createDeadLetterTableAsEcotone1xDid(): void

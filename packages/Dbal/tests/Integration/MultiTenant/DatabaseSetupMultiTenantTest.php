@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Dbal\Integration\MultiTenant;
 
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Schema\Table;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Console\ConsoleCommandResultSet;
+use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -15,7 +18,6 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Ecotone\Test\LicenceTesting;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 
@@ -62,6 +64,30 @@ final class DatabaseSetupMultiTenantTest extends DbalMessagingTestCase
         $this->assertSame(2, substr_count($sql, 'ecotone_document_store'));
     }
 
+    public function test_database_setup_gives_the_missing_columns_only_in_the_tenant_database_whose_table_ecotone_1x_created(): void
+    {
+        $ecotone = $this->bootstrapEcotone();
+        $this->executeConsoleCommand($ecotone, 'ecotone:migration:database:delete', ['force' => true]);
+        $this->createDocumentStoreTableAsEcotone1xDid($this->connectionForTenantA()->createContext()->getDbalConnection());
+
+        $sql = $this->executeConsoleCommand($ecotone, 'ecotone:migration:database:setup', ['missing' => true, 'sql' => true, 'feature' => ['document_store']])->rows[0][0];
+
+        self::assertStringContainsString("-- connection 'tenant_a_connection';\nALTER TABLE ecotone_document_store ADD COLUMN version INTEGER NOT NULL DEFAULT 1;", $sql);
+        self::assertStringContainsString("-- connection 'tenant_b_connection';\nCREATE TABLE IF NOT EXISTS ecotone_document_store", $sql);
+        self::assertSame(
+            [['document_store', DbalConnectionFactory::class, 'Columns missing. Get the statements with --missing --sql']],
+            $this->executeConsoleCommand($ecotone, 'ecotone:migration:database:setup', ['initialize' => true, 'feature' => ['document_store']])->rows,
+        );
+
+        $this->connectionForTenantA()->createContext()->getDbalConnection()->executeStatement('ALTER TABLE ecotone_document_store ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
+
+        self::assertNotContains('document_store', array_column($this->executeConsoleCommand($ecotone, 'ecotone:migration:database:setup', ['missing' => true])->rows, 0));
+        $ecotone->sendCommandWithRouting('note.add', 'note-a', metadata: ['tenant' => 'tenant_a']);
+        $ecotone->sendCommandWithRouting('note.add', 'note-b', metadata: ['tenant' => 'tenant_b']);
+        self::assertSame(1, $ecotone->sendQueryWithRouting('note.count', metadata: ['tenant' => 'tenant_a']));
+        self::assertSame(1, $ecotone->sendQueryWithRouting('note.count', metadata: ['tenant' => 'tenant_b']));
+    }
+
     public function test_database_delete_drops_the_tables_in_every_tenant_database(): void
     {
         $ecotone = $this->bootstrapEcotone();
@@ -89,7 +115,20 @@ final class DatabaseSetupMultiTenantTest extends DbalMessagingTestCase
 
     private function executeConsoleCommand(FlowTestSupport $ecotone, string $commandName, array $parameters): ConsoleCommandResultSet
     {
-        return $ecotone->getGateway(ConsoleCommandRunner::class)->execute($commandName, $parameters);
+        return $ecotone->resultOfConsoleCommand($commandName, $parameters);
+    }
+
+    private function createDocumentStoreTableAsEcotone1xDid(Connection $connection): void
+    {
+        $table = new Table('ecotone_document_store');
+        $table->addColumn('collection', 'string', ['length' => 255]);
+        $table->addColumn('document_id', 'string', ['length' => 255]);
+        $table->addColumn('document_type', 'text');
+        $table->addColumn('document', 'json');
+        $table->addColumn('updated_at', 'float', ['length' => 53]);
+        $table->setPrimaryKey(['collection', 'document_id']);
+
+        $connection->createSchemaManager()->createTable($table);
     }
 
     private function bootstrapEcotone(): FlowTestSupport

@@ -4,20 +4,22 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Projecting\Global;
 
+use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\EventSourcingAggregate;
+use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrder;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrderConverter;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrderPlaced;
-use Test\Ecotone\EventSourcing\Fixture\LegacyStream\PlaceLegacyOrder;
 use Test\Ecotone\EventSourcing\Projecting\ProjectingTestCase;
 
 /**
@@ -28,11 +30,11 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
 {
     public function test_a_projection_of_an_aggregate_stream_continues_from_the_position_stored_by_ecotone_1x(): void
     {
-        $projection = new #[Projection('placed_orders'), FromAggregateStream(LegacyOrder::class)] class () {
+        $projection = new #[Projection('placed_orders'), FromAggregateStream(LegacyOrderForPositionTest::class)] class () {
             public array $orderIds = [];
 
             #[EventHandler]
-            public function whenPlaced(LegacyOrderPlaced $event): void
+            public function whenPlaced(LegacyOrderPlacedForPositionTest $event): void
             {
                 $this->orderIds[] = $event->orderId;
             }
@@ -43,14 +45,14 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
                 return $this->orderIds;
             }
         };
-        $writer = $this->bootstrap([LegacyOrder::class], []);
-        $writer->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrder('order-1'));
-        $writer->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrder('order-2'));
-        $ecotone = $this->bootstrap([LegacyOrder::class, $projection::class], [$projection]);
-        $this->storePositionAsEcotone1xDid('placed_orders', LegacyOrder::LEGACY_STREAM_NAME . '=2:;');
+        $writer = $this->bootstrap([LegacyOrderForPositionTest::class], []);
+        $writer->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrderForPositionTest('order-1'));
+        $writer->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrderForPositionTest('order-2'));
+        $ecotone = $this->bootstrap([LegacyOrderForPositionTest::class, $projection::class], [$projection]);
+        $this->storePositionAsEcotone1xDid('placed_orders', LegacyOrderForPositionTest::LEGACY_STREAM_NAME . '=2:;');
 
-        $ecotone->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrder('order-3'));
-        $ecotone->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrder('order-4'));
+        $ecotone->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrderForPositionTest('order-3'));
+        $ecotone->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrderForPositionTest('order-4'));
 
         self::assertSame(['order-3', 'order-4'], $ecotone->sendQueryWithRouting('placedOrders.ids'));
     }
@@ -72,10 +74,14 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
                 return $this->sequences;
             }
         };
-        $writer = $this->bootstrap([LegacyStreamA::class, LegacyStreamB::class], []);
+        $streamA = new #[Stream(legacyStreamName: 'legacy_stream_a')] class () {
+        };
+        $streamB = new #[Stream(legacyStreamName: 'legacy_stream_b')] class () {
+        };
+        $writer = $this->bootstrap([$streamA::class, $streamB::class], []);
         $this->record($writer, 'legacy_stream_a', [1, 2]);
         $this->record($writer, 'legacy_stream_b', [3]);
-        $ecotone = $this->bootstrap([LegacyStreamA::class, LegacyStreamB::class, $projection::class], [$projection]);
+        $ecotone = $this->bootstrap([$streamA::class, $streamB::class, $projection::class], [$projection]);
         $this->storePositionAsEcotone1xDid('both_streams', 'legacy_stream_a=2:;legacy_stream_b=1:;');
 
         $this->record($ecotone, 'legacy_stream_a', [4]);
@@ -102,9 +108,13 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
                 return $this->sequences;
             }
         };
-        $writer = $this->bootstrap([LegacyStreamA::class, LegacyStreamATable::class], []);
+        $streamA = new #[Stream(legacyStreamName: 'legacy_stream_a')] class () {
+        };
+        $streamATable = new #[Stream('_6f916c07dfaec35a9384ac2635a56e898de30595')] class () {
+        };
+        $writer = $this->bootstrap([$streamA::class, $streamATable::class], []);
         $this->record($writer, 'legacy_stream_a', [1, 2]);
-        $ecotone = $this->bootstrap([LegacyStreamA::class, LegacyStreamATable::class, $projection::class], [$projection]);
+        $ecotone = $this->bootstrap([$streamA::class, $streamATable::class, $projection::class], [$projection]);
         $this->storePositionAsEcotone1xDid('aliased_stream', 'legacy_stream_a=2:;');
 
         $this->record($ecotone, 'legacy_stream_a', [3]);
@@ -140,9 +150,26 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
     {
         return $this->bootstrapFlowTesting(
             classesToResolve: $classes,
-            containerOrAvailableServices: [...$services, new LegacyOrderConverter(), self::getConnectionFactory()],
+            containerOrAvailableServices: [...$services, $this->legacyOrderConverter(), self::getConnectionFactory()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
         );
+    }
+
+    private function legacyOrderConverter(): object
+    {
+        return new class () {
+            #[Converter]
+            public function fromPlaced(LegacyOrderPlacedForPositionTest $event): array
+            {
+                return ['orderId' => $event->orderId];
+            }
+
+            #[Converter]
+            public function toPlaced(array $event): LegacyOrderPlacedForPositionTest
+            {
+                return new LegacyOrderPlacedForPositionTest($event['orderId']);
+            }
+        };
     }
 }
 
@@ -150,25 +177,48 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
  * licence Apache-2.0
  * @internal
  */
-#[Stream(legacyStreamName: 'legacy_stream_a')]
-final class LegacyStreamA
+#[EventSourcingAggregate]
+#[Stream(legacyStreamName: self::LEGACY_STREAM_NAME)]
+final class LegacyOrderForPositionTest
 {
+    use WithAggregateVersioning;
+
+    public const LEGACY_STREAM_NAME = 'Test\Ecotone\EventSourcing\Fixture\LegacyStream\LegacyOrder';
+
+    #[Identifier]
+    private string $orderId;
+
+    #[CommandHandler('legacyOrder.place')]
+    public static function place(PlaceLegacyOrderForPositionTest $command): array
+    {
+        return [new LegacyOrderPlacedForPositionTest($command->orderId)];
+    }
+
+    #[Apply]
+    public function applyPlaced(LegacyOrderPlacedForPositionTest $event): void
+    {
+        $this->orderId = $event->orderId;
+    }
 }
 
 /**
  * licence Apache-2.0
  * @internal
  */
-#[Stream(legacyStreamName: 'legacy_stream_b')]
-final class LegacyStreamB
+final class PlaceLegacyOrderForPositionTest
 {
+    public function __construct(public string $orderId)
+    {
+    }
 }
 
 /**
  * licence Apache-2.0
  * @internal
  */
-#[Stream('_6f916c07dfaec35a9384ac2635a56e898de30595')]
-final class LegacyStreamATable
+final class LegacyOrderPlacedForPositionTest
 {
+    public function __construct(public string $orderId)
+    {
+    }
 }

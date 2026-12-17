@@ -13,7 +13,6 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Command\RegisterTicket;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Event\TicketWasRegistered;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Ticket;
@@ -72,7 +71,7 @@ final class ProjectionStateTableWithoutVersionTest extends ProjectingTestCase
 
         self::assertContains('projection_state', $this->missingFeatures($ecotone));
 
-        $sql = $ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', ['missing' => true, 'sql' => true, 'feature' => ['projection_state']])->rows[0][0];
+        $sql = $ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', ['missing' => true, 'sql' => true, 'feature' => ['projection_state']])->rows[0][0];
         self::assertSame('ALTER TABLE ecotone_projection_state ADD COLUMN version INTEGER NOT NULL DEFAULT 0;', $sql);
 
         self::getConnection()->executeStatement($sql);
@@ -81,7 +80,7 @@ final class ProjectionStateTableWithoutVersionTest extends ProjectingTestCase
 
     private function missingFeatures(FlowTestSupport $ecotone): array
     {
-        return array_column($ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', ['missing' => true])->rows, 0);
+        return array_column($ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', ['missing' => true])->rows, 0);
     }
 
     private function bootstrap(): FlowTestSupport

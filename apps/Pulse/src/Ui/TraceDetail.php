@@ -19,7 +19,8 @@ final readonly class TraceDetail
      * @param array{duration: ReadableDuration, channel: ?string, index: int}|null $longestWait
      * @param array{duration: ReadableDuration, name: string, service: string, index: int, failed: bool}|null $ownTime
      * @param list<string> $waitingFor
-     * @param list<array{service: string, stored: int}> $cutReplies
+     * @param list<array{service: string, stored: int, sent: int}> $cutReplies
+     * @param array{count: int, channels: list<string>, index: ?int, uncertain: bool}|null $pending
      * @param list<array{index: int, name: string, service: string, exception: string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}> $otherFailures
      */
     private function __construct(
@@ -41,13 +42,17 @@ final readonly class TraceDetail
         public array $cutReplies,
         public array $otherFailures,
         public ?string $failedAfter,
+        public int $recordedSteps,
+        public ?array $pending,
+        public ?int $openedStep,
+        public bool $openedRunNotShown,
     ) {
     }
 
     /**
      * @param list<ServiceSnapshot> $snapshots
      */
-    public static function of(TraceView $view, array $snapshots, ?ServiceScope $chosenScope = null, ?string $chosenFlowType = null): self
+    public static function of(TraceView $view, array $snapshots, ?ServiceScope $chosenScope = null, ?string $chosenFlowType = null, ?string $chosenRun = null): self
     {
         $trace = $view->trace;
         $rows = $trace->rows;
@@ -55,7 +60,7 @@ final readonly class TraceDetail
         $answered = count(array_filter($asked, static fn (array $state): bool => $state['state'] === 'answered'));
         $waitingFor = array_values(array_map(static fn (array $state): string => self::scopeLabel($state), array_filter($asked, static fn (array $state): bool => $state['state'] === 'waiting')));
         $troubled = array_filter($asked, static fn (array $state): bool => in_array($state['state'], ['refused', 'not_answering'], true));
-        $cutReplies = array_values(array_map(static fn (array $state): array => ['service' => self::scopeLabel($state), 'stored' => $state['totalSpans']], array_filter($asked, static fn (array $state): bool => $state['truncated'])));
+        $cutReplies = array_values(array_map(static fn (array $state): array => ['service' => self::scopeLabel($state), 'stored' => $state['totalSpans'], 'sent' => $state['sentSpans']], array_filter($asked, static fn (array $state): bool => $state['truncated'])));
         $failure = self::failureOf($rows, $trace);
         [$status, $reason, $sentence] = self::verdictOf($trace, $failure, count($asked), $answered, $view->waiting);
         $root = self::rootOf($rows, $view->states);
@@ -78,7 +83,7 @@ final readonly class TraceDetail
                 : self::ownTimeOf($rows),
             self::firstIndexOf($rows, static fn (array $row): bool => (bool) $row['hop']),
             count($asked),
-            self::answersSummaryOf($view->states, count($asked), $answered),
+            self::answersSummaryOf($view->states, count($asked), $answered, $cutReplies),
             match (true) {
                 $troubled !== [], $cutReplies !== [] => Status::Warning,
                 $waitingFor !== [] => Status::Info,
@@ -89,6 +94,10 @@ final readonly class TraceDetail
             $cutReplies,
             self::otherFailuresOf($rows, $failure['index'] ?? null),
             $failure === null ? null : ReadableDuration::ofMicroseconds($failure['row']['offsetMicro'])->label,
+            $trace->totalRows + array_sum(array_map(static fn (array $cut): int => max(0, $cut['stored'] - $cut['sent']), $cutReplies)),
+            $trace->pendingCount === 0 ? null : ['count' => $trace->pendingCount, 'channels' => $trace->pendingChannels, 'index' => self::firstIndexOf($rows, static fn (array $row): bool => (bool) $row['pending']), 'uncertain' => $cutReplies !== []],
+            $openedStep = $chosenRun === null ? null : self::firstIndexOf($rows, static fn (array $row): bool => $row['spanId'] === $chosenRun && ($chosenScope === null || $row['service'] === $chosenScope->service)),
+            $chosenRun !== null && $openedStep === null && $rows !== [],
         );
     }
 
@@ -376,8 +385,9 @@ final readonly class TraceDetail
 
     /**
      * @param list<array<string, mixed>> $states
+     * @param list<array{service: string, stored: int, sent: int}> $cutReplies
      */
-    private static function answersSummaryOf(array $states, int $asked, int $answered): string
+    private static function answersSummaryOf(array $states, int $asked, int $answered, array $cutReplies): string
     {
         $count = static fn (string $state): int => count(array_filter($states, static fn (array $candidate): bool => $candidate['state'] === $state));
         $notAsked = count($states) - $asked;
@@ -391,6 +401,9 @@ final readonly class TraceDetail
             if ($count($state) > 0) {
                 $parts[] = $count($state) . ' ' . $label;
             }
+        }
+        if ($cutReplies !== []) {
+            $parts[] = sprintf('%s sent only part of %s steps', implode(' and ', array_column($cutReplies, 'service')), count($cutReplies) === 1 ? 'its' : 'their');
         }
         if ($notAsked > 0) {
             $parts[] = sprintf('%d not asked: not connected or not tracking flows', $notAsked);

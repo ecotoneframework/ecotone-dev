@@ -354,7 +354,9 @@ rebuild or backfill shows as info on the home board.
   recorded, error rate, p50/p95/max entry duration over the latest runs (**Median**, **95% within**, **Slowest**), and the last run. A flow type is named by how the
   flow entered *that service*, so the same business flow has a different flow type in each service. A failed asynchronous
   step is not counted as an error: it is found among the dead letters.
-* `/traces/{service}/{flowType}?page=N` pages the traces of one flow type, 25 per page, newest first.
+* `/traces/{service}/{flowType}?page=N` pages the traces of one flow type, 25 per page, newest first. Runs that belong to
+  one trace show its id once, with how many runs on the page share it, and every row opens the trace at its own run
+  (`?run={entrySpanId}`). A duration above the 95% mark is bold and says so.
 * `/traces/trace/{traceId}` (also reached by the search box and by **View trace** on a dead letter) asks every Connected
   service with flow tracking for the spans of that trace id and merges them into one waterfall. A receiving service's spans
   are nested under the sender's `send` span, each row names its service and a hop to another service is marked. The queue
@@ -364,6 +366,10 @@ rebuild or backfill shows as info on the home board.
   failed step with the steps that led to it, then the first steps of the trace, and the step list says where steps are
   missing. Above the graph the page says how many are left out, and names a service that cut its reply at 1000 spans. The
   page of a failed trace opens on the failing step, zoomed to the steps just before it; **Show full time range** zooms out.
+  Opened from a run of the list, it opens on that run instead, and the run with the steps it started (up to 150) is among
+  the steps shown. A zoomed graph leaves out the lanes that have nothing in the range. When a service cut its reply, the
+  counts name the steps the services recorded apart from the steps sent to Pulse, and a pending step is said to be
+  possibly handled, because the step that consumed it may not have been sent.
 * `/flow?trace={traceId}` highlights the trace on the cross-service flow graph: passed nodes (green, with the longest
   duration of the step), pending steps (amber, dashed), failed steps (red) and the distributed command and event edges
   between services the trace crossed.

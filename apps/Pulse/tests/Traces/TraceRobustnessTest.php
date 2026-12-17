@@ -133,6 +133,26 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
         self::assertStringStartsWith('Completed in 147.5 s', $crawler->filter('[data-verdict-sentence]')->text());
     }
 
+    public function test_a_run_chosen_from_the_list_is_shown_with_the_steps_it_started_even_when_it_is_beyond_the_first_steps(): void
+    {
+        $spans = [['spanId' => 'bbbbbbbbbbbbbbb0', 'parentSpanId' => null, 'name' => 'root', 'kind' => 'server', 'status' => 'ok', 'statusDescription' => null, 'startedAt' => '2026-10-20T12:00:00.000000+00:00', 'endedAt' => '2026-10-20T12:00:01.000000+00:00', 'attributes' => [], 'events' => []]];
+        for ($step = 1; $step <= 349; $step++) {
+            $spans[] = ['spanId' => sprintf('bbbbbbbbbbbbb%03d', $step), 'parentSpanId' => $step === 341 ? 'bbbbbbbbbbbbb340' : 'bbbbbbbbbbbbbbb0', 'name' => 'step ' . $step, 'kind' => 'internal', 'status' => 'ok', 'statusDescription' => null, 'startedAt' => sprintf('2026-10-20T12:00:00.%06d+00:00', $step), 'endedAt' => sprintf('2026-10-20T12:00:00.%06d+00:00', $step + 1), 'attributes' => [], 'events' => []];
+        }
+        $client = $this->pulseWithFakeService($spans, truncated: false);
+        $this->traceView($client);
+
+        $crawler = $client->request('GET', '/traces/trace/' . self::TRACE . '?run=bbbbbbbbbbbbb340');
+
+        self::assertCount(300, $crawler->filter('[data-span]'));
+        $opened = $crawler->filter('[data-span-id="bbbbbbbbbbbbb340"]');
+        self::assertCount(1, $opened);
+        self::assertSame('#' . $opened->attr('id'), $crawler->filter('[data-flame]')->attr('data-open-step'));
+        self::assertCount(1, $crawler->filter('[data-span-id="bbbbbbbbbbbbb341"]'));
+        self::assertStringContainsString('Opened at the run you chose: step 340', $crawler->filter('[data-opened-run]')->text());
+        self::assertStringContainsString('the run you chose with the steps it started', $crawler->filter('[data-rows-capped]')->text());
+    }
+
     public function test_a_service_that_cut_its_reply_says_so(): void
     {
         $span = ['spanId' => 'ccccccccccccccc1', 'parentSpanId' => null, 'name' => 'root', 'kind' => 'server', 'status' => 'ok', 'statusDescription' => null, 'startedAt' => '2026-10-20T12:00:00.000000+00:00', 'endedAt' => '2026-10-20T12:00:00.100000+00:00', 'attributes' => [], 'events' => []];
@@ -142,7 +162,13 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
 
         self::assertStringContainsString('5000', $crawler->filter('[data-reply-truncated]')->text());
         self::assertSame('warning', $crawler->filter('details[data-section="trace.answers"]')->attr('data-section-status'));
-        self::assertStringContainsString('orders holds 5000 steps of this trace and sent only its first', $crawler->filter('[data-flame] [data-steps-not-sent]')->text());
+        self::assertSame('orders recorded 5000 steps of this trace and sent Pulse the first 1.', $crawler->filter('[data-flame] [data-steps-not-sent]')->text());
+        self::assertStringContainsString('all that Pulse asked', $crawler->filter('[data-summary="services"]')->text());
+        self::assertStringContainsString('5000 steps recorded, 1 sent to Pulse', $crawler->filter('[data-summary="services"]')->text());
+        self::assertStringContainsString('no step failed among the 1 sent to Pulse', $crawler->filter('[data-summary="failed"]')->text());
+        self::assertSame('1 of 5000 steps', $crawler->filter('[data-flame] [data-steps-shown]')->text());
+        self::assertStringStartsWith('1 of 5000 steps', $crawler->filter('#step-list > summary [data-summary-state]')->text());
+        self::assertStringContainsString('Pulse asked 1 service and it answered · orders sent only part of its steps', $crawler->filter('details[data-section="trace.answers"] summary')->text());
     }
 
     public function test_a_pending_step_of_a_service_that_cut_its_reply_may_have_been_handled(): void
@@ -152,7 +178,10 @@ final class TraceRobustnessTest extends ReleasingWebTestCase
 
         $crawler = $this->traceView($client);
 
-        self::assertStringContainsString('may have been handled', $crawler->filter('[data-pending-explainer]')->text());
+        $explainer = $crawler->filter('[data-pending-explainer]');
+        self::assertStringStartsWith('1 step shows as pending, but may have been handled.', $explainer->text());
+        self::assertStringContainsString('orders did not send every step of this trace', $explainer->text());
+        self::assertSame('#span-0', $explainer->filter('a[data-pending-step]')->attr('href'));
     }
 
     public function test_a_receiver_that_started_before_its_sender_ended_is_reported_as_clock_skew_not_as_no_wait(): void

@@ -197,6 +197,26 @@ final class TraceDetailPageTest extends ReleasingWebTestCase
         self::assertSame($crawler->filter('[data-flame-span][data-failed]')->attr('href'), $tile->filter('a')->attr('href'));
     }
 
+    public function test_a_trace_opened_from_a_run_of_the_list_opens_at_the_step_that_run_starts_with(): void
+    {
+        $client = $this->pulseWithAllServices();
+        $crawler = $this->traceView($client, self::INVOICED);
+        $steps = $crawler->filter('[data-span-panel]');
+        $chosen = $steps->count() - 1;
+        $spanId = $steps->eq($chosen)->attr('data-span-id');
+
+        $opened = $client->request('GET', '/traces/trace/' . self::INVOICED . '?run=' . $spanId);
+        $unknown = $client->request('GET', '/traces/trace/' . self::INVOICED . '?run=ffffffffffffffff');
+
+        self::assertSame('#' . $steps->eq($chosen)->attr('id'), $opened->filter('[data-flame]')->attr('data-open-step'));
+        self::assertStringContainsString('open', (string) $opened->filter('#' . $steps->eq($chosen)->attr('id'))->attr('class'));
+        self::assertStringContainsString($steps->eq($chosen)->filter('h3')->text(), $opened->filter('[data-opened-run]')->text());
+        self::assertNull($crawler->filter('[data-flame]')->attr('data-open-step'));
+        self::assertCount(0, $crawler->filter('[data-opened-run]'));
+        self::assertNull($unknown->filter('[data-flame]')->attr('data-open-step'));
+        self::assertStringContainsString('is not among the', $unknown->filter('[data-opened-run]')->text());
+    }
+
     public function test_the_services_tile_counts_the_services_in_the_trace_apart_from_the_services_asked(): void
     {
         $client = $this->pulseWithAllServices();

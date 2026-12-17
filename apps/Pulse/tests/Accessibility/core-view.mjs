@@ -59,6 +59,24 @@ check('a service graph can be explored', await page.isVisible('[data-diagram-vie
 await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
 await follow('[data-diagram-stage] a[data-diagram-node], [data-diagram-stage] a[data-diagram-main]');
 check('the graph is in view after following a node', await graphInView());
+const opened = await page.evaluate(() => {
+    const view = document.querySelector('[data-diagram-view]').getBoundingClientRect();
+    const inside = (element) => { const rect = element.getBoundingClientRect(); return rect.left >= view.left - 1 && rect.right <= view.right + 1 && rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1; };
+    const scaleOf = document.querySelector('[data-diagram-stage]').style.transform.match(/scale\(([\d.]+)\)/);
+    const followed = document.querySelector('[data-diagram-node][data-focused]');
+    const labels = [...document.querySelectorAll('.diagram-arrows .da-label')];
+
+    return {
+        scale: Number(scaleOf?.[1] ?? 0),
+        followedInside: followed === null || inside(followed),
+        labels: labels.every((label) => { const back = label.querySelector('rect')?.getBoundingClientRect(); const text = label.querySelector('text')?.getBoundingClientRect(); return back !== undefined && text !== undefined && back.left <= text.left && back.right >= text.right; }),
+        crossedNodes: [...document.querySelectorAll('[data-diagram-node]')].filter((node) => labels.some((label) => { const a = label.getBoundingClientRect(); const b = node.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; })).length,
+    };
+});
+check('a followed node opens at a readable size', opened.scale >= 0.8);
+check('a followed node opens inside the view', opened.followedInside);
+check('every arrow label has a background', opened.labels);
+check('no arrow label covers a node', opened.crossedNodes === 0);
 
 await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
 await page.click('.graph-tools button[aria-label="Zoom in"]');

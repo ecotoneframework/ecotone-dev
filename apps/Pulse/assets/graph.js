@@ -1,15 +1,92 @@
 import dagre from '@dagrejs/dagre';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const MIN_START_SCALE = 0.9;
-const MIN_FIT_SCALE = 0.6;
-const MIN_FOCUS_FIT_SCALE = 0.4;
+const START_SCALE = 0.9;
+const MIN_READABLE_SCALE = 0.8;
+const MIN_READABLE_SCALE_OF_SERVICES = 0.7;
+const MAX_START_SCALE = 1.25;
+const MAX_START_SCALE_ALONE = 1.7;
+const STEPS_LEFT_OF_THE_FOLLOWED_NODE = 2;
+const LABEL_FONT = 13;
+const PORT_HEIGHT = 34;
+const LEAD = 22;
+const BOX_PADDING = {side: 14, top: 26, bottom: 12};
+const GROUP_PADDING = {side: 16, top: 24, bottom: 14};
 const HUB_KINDS = ['channel', 'distributedBus'];
 const HUB_ABOVE_ARROWS = 4;
 const HUBS_ABOVE_NODES = 40;
 const ONLY_TRACE_ABOVE_NODES = 40;
 const UNDER_THE_CONTROLS = 46;
 const LAYOUTS = [{acyclicer: 'greedy'}, {}, {ranker: 'longest-path'}];
+const FOLLOWED_LAYOUTS = [{}, {acyclicer: 'greedy'}, {ranker: 'longest-path'}];
+
+const pen = document.createElement('canvas').getContext('2d');
+const labelWidth = (text) => {
+    pen.font = `600 ${LABEL_FONT}px ${getComputedStyle(document.body).fontFamily}`;
+
+    return Math.ceil(pen.measureText(text).width) + 14;
+};
+
+const followedNodesOf = (stage) => {
+    const marked = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])');
+    if (marked === null) {
+        return [];
+    }
+    const node = marked.closest('[data-diagram-node]');
+
+    return node ? [node] : [...(marked.closest('[data-diagram-box]')?.querySelectorAll('[data-diagram-node]:not([hidden])') ?? [])];
+};
+
+const startingLeftOf = (followed, nodes, edges) => {
+    const distance = new Map(followed.map((node) => [node.dataset.diagramNode, 0]));
+    for (let steps = 1; steps <= STEPS_LEFT_OF_THE_FOLLOWED_NODE; steps++) {
+        edges.filter((edge) => distance.get(edge.dataset.to) === steps - 1 && !distance.has(edge.dataset.from)).forEach((edge) => distance.set(edge.dataset.from, steps));
+    }
+
+    return [...nodes].sort((one, other) => (distance.get(other.dataset.diagramNode) ?? -1) - (distance.get(one.dataset.diagramNode) ?? -1));
+};
+
+const throughTheLabel = (points, label) => {
+    const at = label === null ? -1 : points.findIndex((point) => Math.abs(point.x - label.x) < 1 && Math.abs(point.y - label.y) < 1);
+    if (at <= 0 || at === points.length - 1) {
+        return points;
+    }
+    const reach = (points[at + 1].x >= points[at - 1].x ? 1 : -1) * (label.width / 2 + 6);
+
+    return [...points.slice(0, at), {x: label.x - reach, y: label.y}, {x: label.x + reach, y: label.y}, ...points.slice(at + 1)];
+};
+
+const portsOf = (node) => {
+    const sides = {left: [], right: []};
+    const edgeOf = {left: node.x - node.width / 2, right: node.x + node.width / 2};
+
+    return {
+        take: (points, end) => {
+            const beside = end === 'start' ? points[1] : points[points.length - 2];
+            const side = beside.x < edgeOf.left - 4 ? 'left' : (beside.x > edgeOf.right + 4 ? 'right' : null);
+            if (side !== null) {
+                sides[side].push({points, end, beside});
+            }
+        },
+        spread: () => Object.entries(sides).forEach(([side, lines]) => lines.sort((one, other) => one.beside.y - other.beside.y).forEach(({points, end, beside}, index) => {
+            const port = {x: edgeOf[side], y: node.y - node.height / 2 + node.height * (index + 1) / (lines.length + 1)};
+            const lead = {x: port.x + (side === 'left' ? -1 : 1) * Math.min(LEAD, Math.abs(beside.x - port.x) / 2), y: port.y};
+            if (end === 'start') {
+                points.splice(0, 1, port, lead);
+            } else {
+                points.splice(points.length - 1, 1, lead, port);
+            }
+        })),
+    };
+};
+
+const around = (rects, padding) => {
+    const left = Math.min(...rects.map((rect) => rect.left)) - padding.side;
+    const top = Math.min(...rects.map((rect) => rect.top)) - padding.top;
+
+    return {left, top, right: Math.max(...rects.map((rect) => rect.right)) + padding.side, bottom: Math.max(...rects.map((rect) => rect.bottom)) + padding.bottom};
+};
+const styleOf = (rect) => `left:${rect.left}px;top:${rect.top}px;width:${rect.right - rect.left}px;height:${rect.bottom - rect.top}px`;
 
 const pathThrough = (points) => {
     if (points.length < 3) {
@@ -48,9 +125,17 @@ const layout = (diagram, onlyTrace = false) => {
     const groups = [...stage.querySelectorAll('[data-diagram-group]')];
     const boxes = [...stage.querySelectorAll('[data-diagram-box]')];
     const edges = [...diagram.querySelectorAll('[data-diagram-edge]')];
+    const followed = followedNodesOf(stage);
+    const ordered = followed.length === 0 ? nodes : startingLeftOf(followed, nodes, edges);
+    nodes.filter((node) => node.dataset.kind === 'service').forEach((node) => {
+        const id = node.dataset.diagramNode;
+        const partners = {};
+        edges.filter((edge) => edge.dataset.from === id || edge.dataset.to === id).forEach((edge) => { const partner = edge.dataset.from === id ? edge.dataset.to : edge.dataset.from; partners[partner] = (partners[partner] || 0) + 1; });
+        node.style.minHeight = (Math.max(0, ...Object.values(partners)) + 1) * PORT_HEIGHT + 'px';
+    });
     const laidOutWith = (variant) => {
         const graph = new dagre.graphlib.Graph({compound: true, multigraph: true});
-        graph.setGraph({rankdir: 'LR', nodesep: 20, edgesep: 10, ranksep: 96, marginx: 28, marginy: 34, ...variant});
+        graph.setGraph({rankdir: 'LR', nodesep: 28, edgesep: 16, ranksep: labelled ? 46 : 70, marginx: 28, marginy: 34, ...variant});
         graph.setDefaultEdgeLabel(() => ({}));
         groups.forEach((group) => {
             graph.setNode('group:' + group.dataset.diagramGroup, {});
@@ -65,7 +150,7 @@ const layout = (diagram, onlyTrace = false) => {
             graph.setParent('box:' + box.dataset.diagramBox, 'group:' + box.closest('[data-diagram-group]').dataset.diagramGroup);
             inside.forEach((node) => graph.setParent(node.dataset.diagramNode, 'box:' + box.dataset.diagramBox));
         });
-        nodes.forEach((node) => graph.setNode(node.dataset.diagramNode, {width: node.offsetWidth, height: node.offsetHeight}));
+        ordered.forEach((node) => graph.setNode(node.dataset.diagramNode, {width: node.offsetWidth, height: node.offsetHeight}));
         groups.forEach((group) => { if (graph.children('group:' + group.dataset.diagramGroup).length === 0) { graph.removeNode('group:' + group.dataset.diagramGroup); } });
         const degree = {};
         edges.filter((edge) => graph.hasNode(edge.dataset.from) && graph.hasNode(edge.dataset.to)).forEach((edge) => [edge.dataset.from, edge.dataset.to].forEach((id) => { degree[id] = (degree[id] || 0) + 1; }));
@@ -78,7 +163,7 @@ const layout = (diagram, onlyTrace = false) => {
             if (hubs.has(edge.dataset.from) || hubs.has(edge.dataset.to)) {
                 sideEdges.push(edge);
             } else {
-                graph.setEdge(edge.dataset.from, edge.dataset.to, labelled && edge.dataset.label !== '' ? {index, width: edge.dataset.label.length * 6.6 + 12, height: 18, labelpos: 'c'} : {index}, 'edge' + index);
+                graph.setEdge(edge.dataset.from, edge.dataset.to, labelled && edge.dataset.label !== '' ? {index, width: labelWidth(edge.dataset.label), height: 24, labelpos: 'c'} : {index}, 'edge' + index);
             }
         });
         dagre.layout(graph);
@@ -86,7 +171,7 @@ const layout = (diagram, onlyTrace = false) => {
         return {graph, sideEdges};
     };
     let laidOut = null;
-    for (const variant of LAYOUTS) {
+    for (const variant of followed.length === 0 ? LAYOUTS : FOLLOWED_LAYOUTS) {
         try {
             laidOut = laidOutWith(variant);
             break;
@@ -114,31 +199,19 @@ const layout = (diagram, onlyTrace = false) => {
         node.style.left = (placed.x - placed.width / 2) + 'px';
         node.style.top = (placed.y - placed.height / 2) + 'px';
     });
-    groups.forEach((group) => {
-        const placed = graph.node('group:' + group.dataset.diagramGroup);
-        if (!placed || !Number.isFinite(placed.x)) {
-            return;
-        }
-        const frame = document.createElement('div');
-        frame.className = 'dg-frame ' + [...group.classList].filter((name) => name.startsWith('svc-')).join(' ');
-        frame.style.cssText = `left:${placed.x - placed.width / 2 - 6}px;top:${placed.y - placed.height / 2 - 12}px;width:${placed.width + 12}px;height:${placed.height + 18}px`;
-        const title = document.createElement('span');
-        title.textContent = group.dataset.service;
-        title.setAttribute('aria-hidden', 'true');
-        frame.append(title);
-        stage.prepend(frame);
-    });
-
+    const rectOf = (node) => { const placed = graph.node(node.dataset.diagramNode); return {left: placed.x - placed.width / 2, top: placed.y - placed.height / 2, right: placed.x + placed.width / 2, bottom: placed.y + placed.height / 2}; };
+    const drawnIn = (part) => [...part.querySelectorAll('[data-diagram-node]:not([hidden])')];
+    const boxRects = new Map();
     boxes.forEach((box) => {
-        const placed = graph.hasNode('box:' + box.dataset.diagramBox) ? graph.node('box:' + box.dataset.diagramBox) : null;
-        if (!placed || !Number.isFinite(placed.x)) {
+        const inside = drawnIn(box);
+        if (inside.length === 0) {
             return;
         }
+        const placed = graph.node('box:' + box.dataset.diagramBox);
         const frame = document.createElement('div');
         frame.className = 'db-frame';
         if (box.hasAttribute('data-focused')) { frame.dataset.focused = ''; }
         if (box.hasAttribute('data-greyed')) { frame.dataset.greyed = ''; }
-        frame.style.cssText = `left:${placed.x - placed.width / 2 - 4}px;top:${placed.y - placed.height / 2 - 10}px;width:${placed.width + 8}px;height:${placed.height + 14}px`;
         const source = box.querySelector('[data-diagram-box-title]');
         const title = document.createElement(source.hasAttribute('href') ? 'a' : 'span');
         title.className = 'db-title';
@@ -156,18 +229,41 @@ const layout = (diagram, onlyTrace = false) => {
         }
         frame.append(title);
         stage.append(frame);
+        const rect = around(inside.map(rectOf), BOX_PADDING);
+        const missing = title.offsetWidth + 24 - (rect.right - rect.left);
+        if (missing > 0) {
+            rect.left = Math.max(rect.left - missing / 2, Math.min(rect.left, placed.x - placed.width / 2));
+            rect.right = Math.max(rect.right, Math.min(rect.left + title.offsetWidth + 24, placed.x + placed.width / 2));
+        }
+        frame.style.cssText = styleOf(rect);
+        boxRects.set(box, rect);
+    });
+    groups.forEach((group) => {
+        const loose = drawnIn(group).filter((node) => node.closest('[data-diagram-box]') === null);
+        const inside = [...loose.map(rectOf), ...[...group.querySelectorAll('[data-diagram-box]')].filter((box) => boxRects.has(box)).map((box) => boxRects.get(box))];
+        if (inside.length === 0) {
+            return;
+        }
+        const frame = document.createElement('div');
+        frame.className = 'dg-frame ' + [...group.classList].filter((name) => name.startsWith('svc-')).join(' ');
+        frame.style.cssText = styleOf(around(inside, GROUP_PADDING));
+        const title = document.createElement('span');
+        title.textContent = group.dataset.service;
+        title.setAttribute('aria-hidden', 'true');
+        frame.append(title);
+        stage.prepend(frame);
     });
 
     const svg = element('svg', {class: 'diagram-arrows', width: size.width, height: size.height, 'aria-hidden': 'true', focusable: 'false'});
     const defs = element('defs');
-    const marker = element('marker', {id: 'diagram-arrow-' + Math.random().toString(36).slice(2), viewBox: '0 0 8 8', refX: '7', refY: '4', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse'});
+    const marker = element('marker', {id: 'diagram-arrow-' + Math.random().toString(36).slice(2), viewBox: '0 0 8 8', refX: '7', refY: '4', markerWidth: '13', markerHeight: '13', markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse'});
     marker.append(element('path', {d: 'M0 0L8 4L0 8z', fill: 'context-stroke'}));
     defs.append(marker);
     svg.append(defs);
     const draw = (edge, points, extra = '', labelAt = null) => {
         const highlighted = edge.hasAttribute('data-highlighted');
         const change = edge.dataset.change ? ` da-${edge.dataset.change}` : '';
-        const path = element('path', {class: `da da-${edge.dataset.arrow}${highlighted ? ' da-crossed' : ''}${change}${extra}`, d: pathThrough(points), 'marker-end': `url(#${marker.id})`, 'data-from': edge.dataset.from, 'data-to': edge.dataset.to});
+        const path = element('path', {class: `da da-${edge.dataset.arrow}${edge.hasAttribute('data-between-services') ? ' da-between' : ''}${highlighted ? ' da-crossed' : ''}${change}${extra}`, d: pathThrough(points), 'marker-end': `url(#${marker.id})`, 'data-from': edge.dataset.from, 'data-to': edge.dataset.to});
         const through = edge.dataset.via ? `Through channel ${edge.dataset.via}` : null;
         if (through) {
             path.append(element('title', {}, through));
@@ -178,14 +274,28 @@ const layout = (diagram, onlyTrace = false) => {
             const middle = points[Math.floor(points.length / 2)];
             const before = points[Math.max(0, Math.floor(points.length / 2) - 1)];
             const at = labelAt || (points.length % 2 === 0 ? {x: (middle.x + before.x) / 2, y: (middle.y + before.y) / 2} : middle);
-            svg.append(element('text', {class: 'da-label' + (highlighted ? ' da-crossed' : '') + change + extra, x: at.x, y: labelAt ? at.y + 4 : at.y - 5, 'data-from': edge.dataset.from, 'data-to': edge.dataset.to}, edge.dataset.label));
+            const width = labelWidth(edge.dataset.label);
+            const label = element('g', {class: 'da-label' + (highlighted ? ' da-crossed' : '') + change + extra, 'data-from': edge.dataset.from, 'data-to': edge.dataset.to});
+            label.append(element('rect', {x: at.x - width / 2, y: at.y - 10.5, width, height: 21, rx: 6}), element('text', {x: at.x, y: at.y + 4.5}, edge.dataset.label));
+            svg.append(label);
             if (through) {
                 svg.lastChild.append(element('title', {}, through));
                 svg.lastChild.classList.add('da-via');
             }
         }
     };
-    graph.edges().forEach((key) => { const placed = graph.edge(key); draw(edges[placed.index], placed.points, '', Number.isFinite(placed.x) && Number.isFinite(placed.y) ? {x: placed.x, y: placed.y} : null); });
+    const ports = new Map(nodes.map((node) => [node.dataset.diagramNode, portsOf(graph.node(node.dataset.diagramNode))]));
+    const lines = graph.edges().map((key) => {
+        const placed = graph.edge(key);
+        const label = Number.isFinite(placed.x) && Number.isFinite(placed.y) ? {x: placed.x, y: placed.y, width: placed.width} : null;
+        const line = {edge: edges[placed.index], points: [...throughTheLabel(placed.points, label)], label};
+        ports.get(key.v).take(line.points, 'start');
+        ports.get(key.w).take(line.points, 'end');
+
+        return line;
+    });
+    ports.forEach((port) => port.spread());
+    lines.forEach((line) => draw(line.edge, line.points, '', line.label));
     sideEdges.forEach((edge) => {
         const from = graph.node(edge.dataset.from);
         const to = graph.node(edge.dataset.to);
@@ -231,7 +341,17 @@ const zoomable = (diagram, firstSize) => {
     let scale = 1;
     let x = 0;
     let y = 0;
-    const apply = () => { stage.style.transform = `translate(${x}px,${y}px) scale(${scale})`; };
+    const keepServiceNamesInView = () => stage.querySelectorAll('.dg-frame').forEach((frame) => {
+        const name = frame.firstElementChild;
+        const hidden = {left: -x / scale - frame.offsetLeft, top: (UNDER_THE_CONTROLS - y) / scale - frame.offsetTop};
+        const across = Math.max(0, Math.min(hidden.left, frame.offsetWidth - name.offsetWidth - 28));
+        const down = hidden.top > 0 ? Math.min(hidden.top + 10, frame.offsetHeight) : 0;
+        name.style.transform = `translate(${across}px,${down}px)`;
+    });
+    const apply = () => {
+        stage.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
+        keepServiceNamesInView();
+    };
     const zoom = (factor, cx = view.clientWidth / 2, cy = view.clientHeight / 2) => {
         const next = Math.min(2.5, Math.max(0.15, scale * factor));
         x = cx - (cx - x) * (next / scale);
@@ -243,24 +363,51 @@ const zoomable = (diagram, firstSize) => {
         x = view.clientWidth / 2 - (node.offsetLeft + node.offsetWidth / 2) * scale;
         y = view.clientHeight / 2 - (node.offsetTop + node.offsetHeight / 2) * scale;
     };
+    const rectAround = (nodes) => {
+        const left = Math.min(...nodes.map((node) => node.offsetLeft));
+        const top = Math.min(...nodes.map((node) => node.offsetTop));
+
+        return {left, top, width: Math.max(...nodes.map((node) => node.offsetLeft + node.offsetWidth)) - left, height: Math.max(...nodes.map((node) => node.offsetTop + node.offsetHeight)) - top};
+    };
+    const besides = (nodes) => {
+        const ids = new Set(nodes.map((node) => node.dataset.diagramNode));
+        const beside = new Set([...diagram.querySelectorAll('[data-diagram-edge]')].flatMap((edge) => ids.has(edge.dataset.from) ? [edge.dataset.to] : (ids.has(edge.dataset.to) ? [edge.dataset.from] : [])));
+
+        return [...stage.querySelectorAll('[data-diagram-node]:not([hidden])')].filter((node) => beside.has(node.dataset.diagramNode));
+    };
+    const changedTogetherWith = (first) => {
+        const together = new Set([first]);
+        together.forEach((node) => besides([node]).filter((beside) => beside.hasAttribute('data-change')).forEach((beside) => together.add(beside)));
+
+        return [...together];
+    };
+    const mostEnlarged = diagram.dataset.diagramFill === 'window' ? MAX_START_SCALE_ALONE : MAX_START_SCALE;
     const reset = (next) => {
         size = next;
-        const whole = Math.min(1, view.clientWidth / size.width);
-        const focusedGraph = stage.querySelector('[data-focused]:not([hidden])') !== null;
-        scale = whole >= (focusedGraph ? MIN_FOCUS_FIT_SCALE : MIN_FIT_SCALE) ? whole : MIN_START_SCALE;
+        const followed = followedNodesOf(stage);
+        const firstChange = followed.length === 0 ? stage.querySelector('[data-diagram-node][data-change]:not([hidden])') : null;
+        const near = followed.length > 0 ? rectAround([...followed, ...besides(followed)]) : (firstChange === null ? null : rectAround(changedTogetherWith(firstChange)));
+        const whole = Math.min(mostEnlarged, view.clientWidth / size.width);
+        scale = whole >= (stage.querySelector('[data-kind="service"]') === null ? MIN_READABLE_SCALE : MIN_READABLE_SCALE_OF_SERVICES) ? whole : (near === null ? START_SCALE : Math.min(START_SCALE, Math.max(MIN_READABLE_SCALE, (view.clientWidth - 24) / near.width)));
         const fill = diagram.dataset.diagramFill;
         const rest = Math.max(320, Math.round(window.innerHeight - (view.getBoundingClientRect().top + window.scrollY) - 16));
         view.style.height = (fill === 'window' ? window.innerHeight : Math.min(Math.ceil(size.height * scale) + 8 + UNDER_THE_CONTROLS, fill === 'rest' ? rest : Math.round(window.innerHeight * 0.72))) + 'px';
         x = scale * size.width < view.clientWidth ? (view.clientWidth - scale * size.width) / 2 : 0;
-        y = UNDER_THE_CONTROLS;
+        y = UNDER_THE_CONTROLS + (fill === 'window' ? Math.max(0, (view.clientHeight - UNDER_THE_CONTROLS - scale * size.height) / 2) : 0);
         const anchor = stage.querySelector('[data-focused]:not([hidden])') || stage.querySelector('[aria-current]:not([hidden])') || stage.querySelector('[data-trace-state="traceFailed"]:not([hidden])') || stage.querySelector('[data-step="1"]:not([hidden])') || stage.querySelector('[data-change]:not([hidden])') || firstNodeOf(stage);
         if (anchor && (scale * size.width > view.clientWidth || scale * size.height > view.clientHeight)) {
-            centreOn(anchor);
-            if (anchor.hasAttribute('data-focused') || anchor.hasAttribute('data-first-node')) {
-                x = view.clientWidth / 4 - (anchor.offsetLeft + anchor.offsetWidth / 2) * scale;
+            if (near !== null) {
+                const shown = near.width * scale <= view.clientWidth ? near : rectAround(followed.length > 0 ? followed : [firstChange]);
+                x = followed.length === 0 && shown !== near ? 24 - shown.left * scale : view.clientWidth / 2 - (shown.left + shown.width / 2) * scale;
+                y = (view.clientHeight + UNDER_THE_CONTROLS) / 2 - (shown.height * scale <= view.clientHeight - UNDER_THE_CONTROLS ? shown.top + shown.height / 2 : rectAround([anchor]).top + anchor.offsetHeight / 2) * scale;
+            } else {
+                centreOn(anchor);
+                if (anchor.hasAttribute('data-first-node')) {
+                    x = view.clientWidth / 4 - (anchor.offsetLeft + anchor.offsetWidth / 2) * scale;
+                }
             }
-            x = Math.min(0, x);
-            y = Math.min(UNDER_THE_CONTROLS, y);
+            x = scale * size.width > view.clientWidth ? Math.min(0, Math.max(view.clientWidth - scale * size.width, x)) : (view.clientWidth - scale * size.width) / 2;
+            y = Math.min(UNDER_THE_CONTROLS, Math.max(view.clientHeight - scale * size.height, y));
         }
         apply();
     };
@@ -277,7 +424,7 @@ const zoomable = (diagram, firstSize) => {
 
     const toolbar = document.createElement('div');
     toolbar.className = 'graph-tools';
-    [['+', 'Zoom in', () => zoom(1.25)], ['−', 'Zoom out', () => zoom(0.8)], ['Fit', 'Fit the whole graph', () => { scale = Math.min(1, view.clientWidth / size.width, (view.clientHeight - UNDER_THE_CONTROLS) / size.height); x = (view.clientWidth - scale * size.width) / 2; y = UNDER_THE_CONTROLS + Math.max(0, (view.clientHeight - UNDER_THE_CONTROLS - scale * size.height) / 2); apply(); }], ['1:1', 'Actual size', () => { zoom(1 / scale); }]].forEach(([text, label, action]) => {
+    [['+', 'Zoom in', () => zoom(1.25)], ['−', 'Zoom out', () => zoom(0.8)], ['Fit', 'Fit the whole graph', () => { scale = Math.min(mostEnlarged, view.clientWidth / size.width, (view.clientHeight - UNDER_THE_CONTROLS) / size.height); x = (view.clientWidth - scale * size.width) / 2; y = UNDER_THE_CONTROLS + Math.max(0, (view.clientHeight - UNDER_THE_CONTROLS - scale * size.height) / 2); apply(); }], ['1:1', 'Actual size', () => { zoom(1 / scale); }]].forEach(([text, label, action]) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = text;
@@ -400,6 +547,11 @@ document.querySelectorAll('[data-diagram]').forEach((diagram) => {
         node.addEventListener('blur', () => light(node, false));
     });
 });
+
+document.querySelectorAll('a[href^="#"]').forEach((link) => link.addEventListener('click', () => {
+    const closed = document.getElementById(link.hash.slice(1))?.closest('details');
+    if (closed) { closed.open = true; }
+}));
 
 document.querySelectorAll('[data-trace-step-button]').forEach((button) => {
     button.addEventListener('click', () => document.querySelectorAll('[data-diagram]').forEach((diagram) => diagram.dispatchEvent(new CustomEvent('pulse:show-step', {detail: button.closest('[data-trace-step]').dataset.traceStep}))));

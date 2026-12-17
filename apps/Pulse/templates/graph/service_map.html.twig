@@ -14,7 +14,7 @@
 
     {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, incomplete: report.incompleteBecause} only %}
         {% block meta %}
-            {% if incomplete %}<p class="verdict-meta" data-notice="incomplete">Incomplete: {{ incomplete|join(', ') }} not answering, so published events and subscriptions cannot be compared yet.</p>{% endif %}
+            {% if incomplete %}<p class="verdict-meta" data-notice="incomplete">Incomplete: {{ incomplete|join(', ') }} not answering. Published events and subscriptions are compared once every service answers.</p>{% endif %}
         {% endblock %}
     {% endembed %}
 
@@ -77,9 +77,8 @@
         {% endif %}
     {% else %}
         {% if report.hasConnections %}
-            {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'service-map', label: 'Service map'} only %}
-            <p class="muted" data-service-map-legend><span>⟶ Command mapping · channel name</span> <span>⇢ Event mapping · matching routing keys</span>
-                <a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Follow individual messages →</a></p>
+            {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'service-map', label: 'Service map', arrowKey: 'service-map'} only %}
+            <p class="muted" data-service-map-legend><a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Follow individual messages on the Flow graph →</a></p>
         {% endif %}
 
         {% set staleCommands = summary.commandRoutes|filter(route => route.stale)|length > 0 %}

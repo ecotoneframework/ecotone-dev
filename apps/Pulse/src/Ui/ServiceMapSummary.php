@@ -78,7 +78,13 @@ final readonly class ServiceMapSummary
         } elseif ($report->isIncomplete()) {
             $status = Status::worstOf($status, Status::Unknown);
             $reason = $status === Status::Unknown ? self::listed($report->incompleteBecause) . (count($report->incompleteBecause) === 1 ? ' is' : ' are') . ' not answering' : null;
-            $sentence = sprintf('No command mismatches in %s; events are not compared yet.', $routes);
+            $unchecked = count(array_filter($commandRoutes, static fn (array $route): bool => $route['stale']));
+            $sentence = match (true) {
+                ! $hasRoutes => 'Mapping checks are incomplete: no routes are known yet.',
+                $unchecked === count($commandRoutes) => sprintf('Mapping checks are incomplete: %s not checked.', $routes . (count($commandRoutes) + count($eventRoutes) === 1 ? ' was' : ' were')),
+                $unchecked > 0 => sprintf('Mapping checks are incomplete: no mismatch in %s, %d not checked; events are not compared yet.', self::counted(count($commandRoutes) - $unchecked, 'command route', 'command routes'), $unchecked),
+                default => sprintf('Mapping checks are incomplete: no mismatch in %s; events are not compared yet.', self::counted(count($commandRoutes), 'command route', 'command routes')),
+            };
         } elseif (! $hasRoutes) {
             $sentence = 'No service routes commands or events to another service over the Distributed Bus.';
         } elseif ($staleServices !== []) {

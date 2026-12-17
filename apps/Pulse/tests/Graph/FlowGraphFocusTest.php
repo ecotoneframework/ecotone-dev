@@ -65,7 +65,7 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $steps = $focused->filter('[data-diagram] ~ details[data-focus-steps]');
         self::assertCount(1, $steps);
         self::assertSame('', $steps->attr('open'));
-        self::assertSame('Steps: 2 before, 2 after', $steps->filter('summary')->text());
+        self::assertSame('The path as a list: 2 nodes before, 2 after', $steps->filter('summary')->text());
         self::assertCount(0, $focused->filter('[data-focus] [data-focus-upstream]'));
     }
 
@@ -400,10 +400,37 @@ final class FlowGraphFocusTest extends ReleasingWebTestCase
         $nearest = count($focused->filter('[data-focus-downstream] li'));
         $whole = $focused->filter('a[data-focus-whole-path]');
         self::assertCount(1, $whole);
-        self::assertStringContainsString('Showing the steps up to 5 away', $focused->filter('[data-focus-depth]')->text());
+        self::assertStringContainsString('Up to 5 steps each way', $focused->filter('[data-graph-state]')->text());
+        self::assertSame('Draw the whole path', $whole->text());
+        self::assertSame('Stop following', $focused->filter('a[data-focus-clear]')->text());
         $all = $client->request('GET', (string) $whole->attr('href'));
         self::assertGreaterThan($nearest, count($all->filter('[data-focus-downstream] li')));
+        self::assertStringContainsString('All steps each way', $all->filter('[data-graph-state]')->text());
         self::assertCount(1, $all->filter('a[data-focus-nearest-steps]'));
+    }
+
+    public function test_a_step_that_runs_asynchronously_says_so_and_names_its_channel(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $this->serviceHandlingAsynchronousCommand('orders')]);
+
+        $steps = $client->request('GET', '/flow?focus=' . urlencode('orders:message:work.do'))->filter('[data-focus-downstream] li');
+
+        self::assertCount(1, $steps->filter('[data-step-async]'));
+        self::assertSame('async', $steps->filter('[data-step-async]')->text());
+        self::assertStringStartsWith('Runs asynchronously on channel ', (string) $steps->filter('[data-step-async]')->attr('title'));
+    }
+
+    public function test_the_steps_are_grouped_by_their_distance_from_the_followed_node(): void
+    {
+        $client = $this->ordersAndBilling();
+
+        $focused = $this->follow(client: $client, page: $client->request('GET', '/flow'), service: 'billing', titleEnding: '::create');
+
+        self::assertSame(['Directly after', 'After that'], $focused->filter('[data-focus-downstream] h4')->each(static fn (Crawler $heading): string => $heading->text()));
+        self::assertSame(['Furthest back', 'Directly before'], $focused->filter('[data-focus-upstream] h4')->each(static fn (Crawler $heading): string => $heading->text()));
+        self::assertStringContainsString('may run in parallel or be alternatives', $focused->filter('[data-focus-branches]')->text());
     }
 
     public function test_the_steps_name_a_distributed_node_as_the_graph_does(): void

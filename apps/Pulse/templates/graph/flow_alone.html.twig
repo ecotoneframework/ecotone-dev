@@ -17,10 +17,10 @@
     {% endif %}
     <header class="graph-alone-bar" data-graph-overlay>
         <h1>Flow graph</h1>
-        <p class="graph-state" data-graph-state>Showing: {% if overview %}the service overview{% elseif focus %}the path through {{ focus.label }}{% if shown|length > 1 %}, across {{ shown|sort|join(' and ') }}{% else %} in {{ focus.service }}{% endif %}{% elseif scope.narrowed %}{{ scope.selected }} alone{% else %}{{ shown|length == services|length ? 'every service' : shown|join(', ') }} in detail{% endif %}{% if trace %} · trace <code>{{ trace.traceId }}</code>{% endif %}{% if showChannels and not overview %} · channels shown{% endif %}{% if showQueries and not overview %} · queries shown{% endif %}</p>
+        <p class="graph-state" data-graph-state>Showing: {% if overview %}the service overview{% elseif focus %}the path through {{ focus.label }}{% if shown|length > 1 %}, across {{ shown|sort|join(' and ') }}{% else %} in {{ focus.service }}{% endif %}{% elseif scope.narrowed %}{{ scope.selected }} alone{% else %}{{ shown|length == services|length ? 'every service' : shown|join(', ') }} in detail{% endif %}{% if trace %} · trace <code>{{ trace.traceId }}</code>{% endif %}{% if showChannels and not overview %} · channels shown{% endif %}{% if showQueries and not overview %} · queries shown{% endif %}. <b>{{ overview ? 'Click a service to open its handlers' : 'Click a node to follow its flow' }}</b></p>
         <p class="graph-alone-links">
             {% if not overview %}{% if channelsAsked %}<a class="btn btn-sm" href="{{ channelsUrl }}" data-hide-channels>Hide channels</a>{% else %}<a class="btn btn-sm" href="{{ channelsUrl }}" data-show-channels>Show channels</a>{% endif %} {% if queriesAsked %}<a class="btn btn-sm" href="{{ queriesUrl }}" data-hide-queries>Hide queries</a>{% else %}<a class="btn btn-sm" href="{{ queriesUrl }}" data-show-queries>Show queries</a>{% endif %}{% endif %}
-            {% if focus %}<a class="btn btn-sm" href="{{ focus.clearUrl }}" data-focus-clear>Show everything</a>{% endif %}
+            {% if focus %}<a class="btn btn-sm" href="{{ focus.clearUrl }}" data-focus-clear>Stop following</a>{% endif %}
             <a class="btn btn-sm" href="{{ withinPulseUrl }}" data-graph-in-pulse title="Opens the Flow graph page of Pulse, with the legend, the steps and Find">Open in Pulse</a>
         </p>
         {% include 'graph/_notices.html.twig' with {notices: notices} only %}

@@ -61,8 +61,8 @@
             <div class="view-bar" role="group" aria-label="What the comparison draws" data-view-bar>
                 <div class="view-bar-row" data-compare-layers>
                     <span class="view-toggles">
-                    {% if layers.channels %}<a class="btn view-toggle" href="{{ channelsUrl }}" data-hide-channels aria-current="true">Hide channels</a>{% else %}<a class="btn view-toggle" href="{{ channelsUrl }}" data-show-channels>Show channels</a>{% endif %}
-                    {% if layers.queries %}<a class="btn view-toggle" href="{{ queriesUrl }}" data-hide-queries aria-current="true">Hide queries</a>{% else %}<a class="btn view-toggle" href="{{ queriesUrl }}" data-show-queries>Show queries</a>{% endif %}
+                    {% if layers.channels %}<a class="btn view-toggle" href="{{ channelsUrl }}" data-hide-channels aria-current="true">Hide channels</a>{% else %}<a class="btn view-toggle" href="{{ channelsUrl }}" data-show-channels>Show channels{% if compared.notDrawn.channels > 0 %} · {{ compared.notDrawn.channels }} {{ compared.notDrawn.channels == 1 ? 'change' : 'changes' }} hidden{% endif %}</a>{% endif %}
+                    {% if layers.queries %}<a class="btn view-toggle" href="{{ queriesUrl }}" data-hide-queries aria-current="true">Hide queries</a>{% else %}<a class="btn view-toggle" href="{{ queriesUrl }}" data-show-queries>Show queries{% if compared.notDrawn.queries > 0 %} · {{ compared.notDrawn.queries }} {{ compared.notDrawn.queries == 1 ? 'change' : 'changes' }} hidden{% endif %}</a>{% endif %}
                     </span>
                     <ul class="legend-items compare-legend" data-compare-legend>
                         <li><span class="pill sq cmp-added">added</span> only in {{ to == '' ? 'the live flow' : 'version ' ~ to }}</li>
@@ -70,27 +70,33 @@
                         <li><span class="pill sq cmp-changed">changed</span> in both, with different attributes</li>
                     </ul>
                 </div>
+                <div class="view-bar-active"><p data-compare-summary><b>{{ sides }}:</b> {% if compared.hasChanges %}{{ compared.changes|length }} {{ compared.changes|length == 1 ? 'change' : 'changes' }} drawn ({% for kind, count in {added: compared.added, removed: compared.removed, changed: compared.changed} %}{% if count > 0 %}<a href="#changes-{{ kind }}" title="Go to the list of what was {{ kind }}">{{ count }} {{ kind }}</a>{% else %}0 {{ kind }}{% endif %}{{ loop.last ? '' : ', ' }}{% endfor %}).{% elseif compared.notDrawnSentence %}nothing changed in what is drawn.{% else %}nothing changed.{% endif %}{{ compared.notDrawnSentence ? ' ' ~ compared.notDrawnSentence }}</p></div>
             </div>
             {% include 'graph/_diagram.html.twig' with {diagram: compared.diagram, hook: 'compare-graph', label: 'Compared flow graph', fill: 'rest'} only %}
             {% if compared.hasChanges %}
                 <details class="card flush compare-changes" data-compare-changes data-disclosure="compare.changes" open>
                     <summary><b>Changes</b> <span class="summary-state">{{ compared.added }} added · {{ compared.removed }} removed · {{ compared.changed }} changed</span></summary>
-                    <ul>
-                        {% for change in compared.changes %}
-                            <li data-compare-change="{{ change.change }}">
-                                <span class="pill sq cmp-{{ change.change }}">{{ change.change }}</span>
-                                <span class="muted">{{ change.kind }}</span>
-                                {% if change.show %}<button type="button" class="link" data-compare-show="{{ change.show }}" title="{{ change.title }}" aria-label="Show {{ change.label }} on the graph">{{ change.label }}</button>{% else %}<span title="{{ change.title }}">{{ change.label }}</span>{% endif %}
-                                {% if change.differences %}<ul class="compare-differences">{% for difference in change.differences %}<li class="mono">{{ difference }}</li>{% endfor %}</ul>{% endif %}
-                            </li>
-                        {% endfor %}
-                    </ul>
+                    <p class="muted compare-how">Press a name to bring it into view on the graph above.</p>
+                    {% for kind, changes in compared.changesByKind %}
+                        <section data-compare-group="{{ kind }}" id="changes-{{ kind }}">
+                            <h3><span class="pill sq cmp-{{ kind }}">{{ changes|length }} {{ kind }}</span></h3>
+                            <ul>
+                                {% for change in changes %}
+                                    <li data-compare-change="{{ change.change }}">
+                                        <span class="muted">{{ change.kind }}</span>
+                                        {% if change.show %}<button type="button" class="link" data-compare-show="{{ change.show }}" title="{{ change.title }}" aria-label="Show {{ change.label }} on the graph">{{ change.label }}</button>{% else %}<span title="{{ change.title }}">{{ change.label }}</span>{% endif %}
+                                        {% if change.differences %}<ul class="compare-differences">{% for difference in change.differences %}<li class="mono">{{ difference }}</li>{% endfor %}</ul>{% endif %}
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </section>
+                    {% endfor %}
                 </details>
             {% endif %}
-            {% embed '_verdict.html.twig' with {status: compared.hasChanges ? 'info' : 'ok', reason: null, sentence: sides ~ ': ' ~ (compared.hasChanges ? compared.added ~ ' added, ' ~ compared.removed ~ ' removed, ' ~ compared.changed ~ ' changed.' : (compared.notDrawnSentence ? 'nothing changed in what is drawn.' : 'nothing changed.')) ~ (compared.notDrawnSentence ? ' ' ~ compared.notDrawnSentence : '')} only %}
-                {% block sentence %}<span data-compare-summary>{{ sentence }}</span>{% endblock %}
-                {% block meta %}<p class="verdict-meta" data-verdict-meta>Both versions are drawn as one graph. A part only the later one has is marked added, a part only the earlier one has is marked removed, and a part whose attributes differ is marked changed. A renamed class or method shows as one removal and one addition. Channels and queries are drawn, and their changes listed, only after "Show channels" and "Show queries".</p>{% endblock %}
-            {% endembed %}
+            <details class="flow-reading" data-compare-reading data-disclosure="compare.reading">
+                <summary>How to read this comparison</summary>
+                <p>Both versions are drawn as one graph. A part only the later one has is marked added, a part only the earlier one has is marked removed, and a part whose attributes differ is marked changed. A renamed class or method shows as one removal and one addition. Channels and queries are drawn, and their changes listed, only after "Show channels" and "Show queries".</p>
+            </details>
         {% endif %}
     {% endif %}
 {% endblock %}

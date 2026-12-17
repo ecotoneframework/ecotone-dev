@@ -16,8 +16,8 @@ final readonly class FlowFocus
 
     /**
      * @param array<string, array<string, true>> $members
-     * @param list<array{service: string, node: FlowNode}> $upstream
-     * @param list<array{service: string, node: FlowNode}> $downstream
+     * @param list<array{service: string, node: FlowNode, distance: int}> $upstream
+     * @param list<array{service: string, node: FlowNode, distance: int}> $downstream
      */
     private function __construct(
         public string $service,
@@ -141,7 +141,7 @@ final readonly class FlowFocus
     /**
      * @param array<string, ServiceFlow> $flows
      * @param list<DistributedLink> $links
-     * @return list<array{service: string, node: FlowNode}>
+     * @return list<array{service: string, node: FlowNode, distance: int}>
      */
     private static function walk(array $flows, array $links, string $service, string $nodeId, bool $downstream, bool $oneStep, ?int $hops): array
     {
@@ -155,7 +155,7 @@ final readonly class FlowFocus
                     continue;
                 }
                 $seen[$nextService][$nextId] = true;
-                $steps[] = ['service' => $nextService, 'node' => $flows[$nextService]->graph->node($nextId)];
+                $steps[] = ['service' => $nextService, 'node' => $flows[$nextService]->graph->node($nextId), 'distance' => $distance + 1];
                 if ($continues && ! $oneStep && ($hops === null || $distance + 1 < $hops)) {
                     $queue[] = [$nextService, $nextId, $distance + 1];
                 }

@@ -164,7 +164,7 @@ input[type=search]{width:100%;max-width:32rem}
 .flame-zoom{display:none;margin:.5rem 0}.js .flame-zoom{display:block}
 .span-error{border-top:1px solid var(--line);margin:.5rem 0;padding-top:.5rem;font-size:.92rem;overflow-wrap:anywhere}.span-error p{margin:.2rem 0 0}
 .steps-not-shown td{background:var(--wait-bg);font-size:.88rem;text-align:center}
-.rows-capped p{margin:0}.rows-capped{margin:.5rem 0;padding:.5rem .8rem;border-left:4px solid var(--wait);background:var(--wait-bg);border-radius:8px;font-size:.92rem}
+.rows-capped p{margin:0}.rows-capped summary{cursor:pointer;margin-top:.2rem}.pending-notice p{margin:0 0 .3rem}.pending-notice details p{margin:.3rem 0 0}.pending-notice summary{cursor:pointer}.other-failure .problem-evidence{margin:.2rem 0}.rows-capped{margin:.5rem 0;padding:.5rem .8rem;border-left:4px solid var(--wait);background:var(--wait-bg);border-radius:8px;font-size:.92rem}
 .flame-label{position:absolute;top:calc(var(--lane) * 26px + 3px);height:22px;line-height:22px;font-size:.75rem;font-weight:600;color:var(--fg);white-space:nowrap;padding:0 .3rem;pointer-events:none}.flame-label[data-wait-of]{background:var(--surface-2);border-radius:4px;font-weight:400;height:18px;line-height:18px;top:calc(var(--lane) * 26px + 5px)}
 .flame-bar:hover{filter:brightness(1.12);box-shadow:0 0 10px var(--c)}
 .flame-bar.failed{background:var(--bad-bar);color:var(--on-bad)}

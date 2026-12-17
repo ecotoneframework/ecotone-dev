@@ -10,14 +10,17 @@ final class ShortLabel
 
     public static function of(string $label): string
     {
-        if (str_contains($label, '::')) {
-            [$class, $method] = explode('::', $label, 2);
-            $class = str_contains($class, '@anonymous') ? 'class@anonymous' : (string) preg_replace('#^.*[\\\\/]#', '', $class);
+        return self::truncated(self::whole($label));
+    }
 
-            return self::truncated($class . '::' . $method);
+    public static function whole(string $label): string
+    {
+        if (! str_contains($label, '::')) {
+            return $label;
         }
+        [$class, $method] = explode('::', $label, 2);
 
-        return self::truncated($label);
+        return (str_contains($class, '@anonymous') ? 'class@anonymous' : (string) preg_replace('#^.*[\\\\/]#', '', $class)) . '::' . $method;
     }
 
     public static function ofClass(string $class): string

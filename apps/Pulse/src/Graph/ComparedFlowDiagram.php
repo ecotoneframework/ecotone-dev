@@ -96,6 +96,19 @@ final readonly class ComparedFlowDiagram
         return array_any($ends, GraphLayers::isQuery(...)) ? 'queries' : 'channels';
     }
 
+    /**
+     * @return array<string, list<array{change: string, kind: string, label: string, title: string, show: ?string, differences: list<string>}>>
+     */
+    public function changesByKind(): array
+    {
+        $byKind = [];
+        foreach (['changed', 'added', 'removed'] as $kind) {
+            $byKind[$kind] = array_values(array_filter($this->changes, static fn (array $change): bool => $change['change'] === $kind));
+        }
+
+        return array_filter($byKind);
+    }
+
     public function hasChanges(): bool
     {
         return $this->changes !== [];
@@ -106,11 +119,15 @@ final readonly class ComparedFlowDiagram
         $parts = [];
         foreach ($this->notDrawn as $layer => $count) {
             if ($count > 0) {
-                $parts[] = sprintf('%d %s in %s', $count, $count === 1 ? 'change' : 'changes', $layer);
+                $parts[] = sprintf('%d in %s', $count, $layer);
             }
         }
+        $total = array_sum($this->notDrawn);
 
-        return $parts === [] ? '' : 'Not drawn: ' . implode(', ', $parts) . '.';
+        return $parts === [] ? '' : sprintf('%d %s not drawn: %s.', $total, match (true) {
+            $this->hasChanges() => $total === 1 ? 'more is' : 'more are',
+            default => $total === 1 ? 'change is' : 'changes are',
+        }, implode(', ', $parts));
     }
 
     /**
@@ -119,7 +136,7 @@ final readonly class ComparedFlowDiagram
      */
     private static function nodeChange(string $change, FlowNode $node, ?string $show, array $differences): array
     {
-        return ['change' => $change, 'kind' => DiagramNode::kindLabelOf($node->kind->value), 'label' => ShortLabel::of($node->label), 'title' => $node->label, 'show' => $show, 'differences' => $differences];
+        return ['change' => $change, 'kind' => DiagramNode::kindLabelOf($node->kind->value), 'label' => ShortLabel::whole($node->label), 'title' => $node->label, 'show' => $show, 'differences' => $differences];
     }
 
     /**
@@ -133,7 +150,7 @@ final readonly class ComparedFlowDiagram
         return [
             'change' => $change,
             'kind' => 'Arrow',
-            'label' => ShortLabel::of($from->label) . ' → ' . ShortLabel::of($to->label) . ($label === '' ? '' : ' (' . $label . ')'),
+            'label' => ShortLabel::whole($from->label) . ' → ' . ShortLabel::whole($to->label) . ($label === '' ? '' : ' (' . $label . ')'),
             'title' => $from->label . ' → ' . $to->label,
             'show' => $show,
             'differences' => $differences,

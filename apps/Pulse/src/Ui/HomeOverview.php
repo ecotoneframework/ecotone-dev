@@ -115,12 +115,12 @@ final readonly class HomeOverview
             return 'no channels';
         }
         $counted = sprintf('%d %s', $channels, $channels === 1 ? 'channel' : 'channels');
+        if ($unknownSizes === 0) {
+            return $counted . ', ' . ($channels === 1 ? 'not stuck' : 'none stuck');
+        }
+        $notStuck = $channels - $unknownSizes;
 
-        return $counted . ', ' . match (true) {
-            $unknownSizes === 0 => $channels === 1 ? 'not stuck' : 'none stuck',
-            $unknownSizes === $channels => $channels === 1 ? 'size unknown' : 'sizes unknown',
-            default => sprintf('none known to be stuck, %d %s unknown', $unknownSizes, $unknownSizes === 1 ? 'size' : 'sizes'),
-        };
+        return $counted . ', ' . ($notStuck > 0 ? sprintf('%d not stuck, ', $notStuck) : '') . sprintf('%d of unknown size', $unknownSizes);
     }
 
     /**

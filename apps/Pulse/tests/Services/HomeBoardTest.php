@@ -105,7 +105,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client);
 
         self::assertSame('ok', $crawler->filter('[data-verdict]')->attr('data-verdict'));
-        self::assertSame('All clear: 2 services answered, 3 channels, 2 not stuck, 1 of unknown size, no failed messages, no projections.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('All clear: 2 services answered, 3 channels (2 not stuck, 1 size unknown), no failed messages, no projections.', $crawler->filter('[data-verdict-sentence]')->text());
     }
 
     public function test_all_clear_claims_nothing_about_channels_when_pulse_knows_no_size(): void
@@ -115,7 +115,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
 
         $crawler = $this->observeBoard($client);
 
-        self::assertSame('All clear: 1 service answered, 1 channel, 1 of unknown size, no failed messages, no projections.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('All clear: 1 service answered, 1 channel (1 size unknown), no failed messages, no projections.', $crawler->filter('[data-verdict-sentence]')->text());
     }
 
     public function test_the_problems_come_before_the_shortcuts_and_say_once_what_a_failed_message_is(): void
@@ -222,7 +222,7 @@ final class HomeBoardTest extends ReleasingWebTestCase
         self::assertSame('1', $home->filter('[data-summary="healthy"] b')->text());
 
         $services = $client->request('GET', '/services');
-        self::assertSame('bravo needs attention; 2 services, both connected; Ecotone versions match.', $services->filter('[data-verdict-sentence]')->text());
+        self::assertSame('bravo needs attention.', $services->filter('[data-verdict-sentence]')->text());
 
         $hub = $client->request('GET', '/services/bravo');
         self::assertSame('bravo is connected; 12 failed messages in 1 failure group need attention.', $hub->filter('[data-verdict-sentence]')->text());

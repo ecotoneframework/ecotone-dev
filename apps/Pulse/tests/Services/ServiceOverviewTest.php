@@ -103,7 +103,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
 
         $channels = $crawler->filter('[data-tile-kind="channels"]');
         self::assertSame('ok', $channels->attr('data-tile-status'));
-        self::assertSame('1 not stuck, 1 of unknown size', $channels->filter('[data-tile-state]')->text());
+        self::assertSame('1 not stuck · 1 size unknown', $channels->filter('[data-tile-state]')->text());
         self::assertSame('orders_async: its transport does not report queue size, so Pulse cannot tell whether messages pile up there; that is a limit of the transport, not a fault', $channels->filter('[data-tile-detail]')->text());
     }
 
@@ -115,7 +115,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
 
         $section = $crawler->filter('details[data-section="hub.orders.flow"]');
         self::assertNull($section->attr('open'));
-        self::assertSame('2 channels · 1 not stuck, 1 of unknown size', $section->filter('summary [data-summary-state]')->text());
+        self::assertSame('2 channels: 1 not stuck · 1 size unknown', $section->filter('summary [data-summary-state]')->text());
         $async = $section->filter('[data-flow-channel="orders_async"]');
         self::assertSame(['orders_async', 'ecotone:run orders_async', '2 handlers'], $async->filter('li')->each(static fn (Crawler $step): string => trim($step->text())));
         self::assertCount(1, $section->filter('[data-concept="consumer"]'));
@@ -131,7 +131,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
 
         $section = $crawler->filter('details[data-section="hub.orders.flow"]');
         self::assertNotNull($section->attr('open'));
-        self::assertSame('1 channel · 1 over its threshold', $section->filter('summary [data-summary-state]')->text());
+        self::assertSame('1 channel: 1 over its threshold', $section->filter('summary [data-summary-state]')->text());
         self::assertSame('warning', $crawler->filter('[data-tile-kind="channels"]')->attr('data-tile-status'));
     }
 
@@ -199,7 +199,7 @@ final class ServiceOverviewTest extends ReleasingWebTestCase
         $unmeasured = $crawler->filter('tr[data-channel="b_unmeasured"]');
         self::assertSame('not reported', trim($unmeasured->filter('[data-ready]')->text()));
         self::assertStringContainsString('does not report', (string) $unmeasured->filter('[data-ready]')->attr('title'));
-        self::assertSame('3 channels · 1 over its threshold, 1 not stuck, 1 of unknown size.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('3 channels: 1 over its threshold · 1 not stuck · 1 size unknown.', $crawler->filter('[data-verdict-sentence]')->text());
     }
 
     public function test_the_configuration_view_shows_each_feature_in_use_on_one_line_and_collapses_the_ones_not_in_use(): void

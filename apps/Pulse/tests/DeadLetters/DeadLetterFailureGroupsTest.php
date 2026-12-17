@@ -149,7 +149,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
         $services = $client->request('GET', '/services');
         self::assertSame('3', $services->filter('[data-summary="dead-letters"] b')->text());
         self::assertSame('3 failed messages in 2 failure groups', $services->filter('[data-summary="dead-letters"]')->text());
-        self::assertSame('2', $services->filter('tr[data-service="orders"] [data-dead-letters]')->text());
+        self::assertSame('2 failure groups', $services->filter('tr[data-service="orders"] a[data-dead-letters]')->text());
         self::assertSame('3 failed messages', $services->filter('nav [data-nav-dead-letters]')->text());
         self::assertSame('3 failed messages', $services->filter('nav [data-nav-service="orders"] .badge')->text());
 

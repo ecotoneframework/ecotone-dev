@@ -52,7 +52,7 @@ final class ServiceConsumersTest extends ReleasingWebTestCase
         $row = $crawler->filter('[data-hub-channels] tr[data-channel="orders_async"]');
         self::assertSame('1 declared running: not reported', $row->filter('[data-consumers]')->text());
         self::assertSame('async', $row->filter('[data-channel-kind]')->text());
-        self::assertSame('1 channel · 1 of unknown size.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('1 channel: 1 size unknown.', $crawler->filter('[data-verdict-sentence]')->text());
         self::assertSame('orders_async: its transport does not report queue size, so Pulse cannot tell whether messages pile up there; that is a limit of the transport, not a fault', $crawler->filter('[data-verdict-meta]')->text());
         self::assertSame('2 message → handler routes', $row->filter('details summary')->text());
         self::assertSame('2 · 1 polling, 1 inbound', $crawler->filter('[data-hub-consumers] h2 [data-summary-state]')->text());

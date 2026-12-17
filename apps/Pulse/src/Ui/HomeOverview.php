@@ -120,7 +120,7 @@ final readonly class HomeOverview
         }
         $notStuck = $channels - $unknownSizes;
 
-        return $counted . ', ' . ($notStuck > 0 ? sprintf('%d not stuck, ', $notStuck) : '') . sprintf('%d of unknown size', $unknownSizes);
+        return $counted . ' (' . ($notStuck > 0 ? sprintf('%d not stuck, ', $notStuck) : '') . sprintf('%d size unknown)', $unknownSizes);
     }
 
     /**

@@ -418,12 +418,12 @@ details.snippet>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:.25rem .7
 .tiles .service-facts{display:flex;flex-wrap:wrap;gap:.2rem .9rem;margin:0 0 .4rem;font-size:.9rem}.tiles .service-facts li{margin:0}.service-facts .sev-critical a,.service-facts .sev-error a,.service-facts .sev-warning a{color:var(--sev);font-weight:600}
 .tile-problems>summary{cursor:pointer;color:var(--brand);font-size:.9rem}.tiles .tile-problems ul{margin:.4rem 0 0}.tile-problems li{overflow-wrap:anywhere}
 .heading-actions{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
-.services-table th[scope=row]{border-left:4px solid transparent;min-width:9rem}.services-table tr.sev-critical th[scope=row],.services-table tr.sev-error th[scope=row],.services-table tr.sev-warning th[scope=row]{border-left-color:var(--sev)}
+.services-table th[scope=row]{border-left:4px solid transparent;min-width:7.5rem}.services-table tr.sev-critical th[scope=row],.services-table tr.sev-error th[scope=row],.services-table tr.sev-warning th[scope=row]{border-left-color:var(--sev)}
 .services-table th[scope=row]>[data-request-error],.services-table th[scope=row]>[data-snapshot-refusal],.services-table th[scope=row]>[data-reply-error]{display:block;font-size:.85rem}
 .services-table td.sev-critical>a,.services-table td.sev-error>a,.services-table td.sev-warning>a{color:var(--sev);font-weight:600}
 .services-table .quiet{color:var(--muted)}.services-table td{vertical-align:top}
-.services-table th[scope=col]{white-space:nowrap;padding-inline:.5rem;letter-spacing:.03em}.services-table td,.services-table th[scope=row]{padding-inline:.5rem}.services-table th:first-child{padding-left:1rem}
-.services-table .cell-state{display:block;font-size:.85rem;margin-top:.2rem}
+.services-table th[scope=col]{white-space:nowrap;padding-inline:.4rem;letter-spacing:.03em}.services-table td,.services-table th[scope=row]{padding-inline:.4rem}.services-table th:first-child{padding-left:1rem}
+.services-table .cell-state{display:block;font-size:.85rem;margin-top:.2rem}.services-table .cell-counts{white-space:nowrap}
 .services-table [data-transport],.services-table .asking-again{display:block;font-size:.85rem;margin-top:.2rem}.services-table [data-row-details]>summary{white-space:nowrap}.services-table [data-row-details]>summary .muted{display:block}
 .services-table tbody tr:last-child>th,.search-results tbody tr:last-child>th{border-bottom:0}
 @media (max-width:40rem){.heading-actions{margin-bottom:.75rem}}

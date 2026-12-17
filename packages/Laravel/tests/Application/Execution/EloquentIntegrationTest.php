@@ -6,7 +6,6 @@ namespace Test\Ecotone\Laravel\Application\Execution;
 
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Schema;
@@ -122,8 +121,8 @@ final class EloquentIntegrationTest extends TestCase
     {
         $app = require __DIR__ . '/../bootstrap/app.php';
 
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
 
         return $app;
     }

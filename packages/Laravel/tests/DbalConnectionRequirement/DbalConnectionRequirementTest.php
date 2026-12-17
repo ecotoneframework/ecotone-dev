@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Test\Ecotone\Laravel\DbalConnectionRequirement;
 
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Illuminate\Foundation\Http\Kernel;
 use PHPUnit\Framework\TestCase;
@@ -28,8 +27,8 @@ final class DbalConnectionRequirementTest extends TestCase
 
         try {
             $app = require __DIR__ . '/bootstrap/app.php';
+            EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
             $app->make(Kernel::class)->bootstrap();
-            EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
         } catch (ConfigurationException $e) {
             $exceptionThrown = true;
             $exceptionMessage = $e->getMessage();

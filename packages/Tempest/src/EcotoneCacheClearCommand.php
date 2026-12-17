@@ -6,6 +6,7 @@ namespace Ecotone\Tempest;
 
 use const DIRECTORY_SEPARATOR;
 
+use Ecotone\SymfonyContainer\DumpedContainerDirectory;
 use Tempest\Console\Console;
 use Tempest\Console\ConsoleCommand;
 
@@ -21,27 +22,8 @@ final class EcotoneCacheClearCommand
     #[ConsoleCommand(name: 'ecotone:cache:clear')]
     public function __invoke(): void
     {
-        $cacheDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ecotone_tempest';
-
-        $this->removeCacheDirectory($cacheDirectory);
+        (new DumpedContainerDirectory(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ecotone_tempest'))->clear();
 
         $this->console->writeln('Ecotone cache cleared.');
-    }
-
-    private function removeCacheDirectory(string $directory): void
-    {
-        if (! is_dir($directory)) {
-            return;
-        }
-
-        foreach (glob($directory . DIRECTORY_SEPARATOR . '*') ?: [] as $item) {
-            if (is_dir($item)) {
-                $this->removeCacheDirectory($item);
-            } else {
-                @unlink($item);
-            }
-        }
-
-        @rmdir($directory);
     }
 }

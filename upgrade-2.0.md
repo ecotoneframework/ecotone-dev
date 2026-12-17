@@ -2266,7 +2266,7 @@ new id, or use `::class`.
 **Clear Ecotone's cache when deploying the upgrade.** A container compiled before it holds the old ids, and the
 gateway proxies generated with it take the old `ConfiguredMessagingSystem` in their constructor. Delete Ecotone's cache
 directory before the first request: `ecotone/` under the kernel's build directory in Symfony (`var/cache/<env>/ecotone`
-by default), `storage/framework/cache/data/ecotone` in Laravel, and the `ServiceConfiguration::withCacheDirectoryPath()`
+by default), `storage/framework/cache/ecotone` in Laravel, and the `ServiceConfiguration::withCacheDirectoryPath()`
 directory in Ecotone Lite.
 
 **What is still internal**, and why each one is not a reason to keep the old imports:
@@ -5355,6 +5355,41 @@ rename test-support methods without aliases; the renamed methods are listed in e
   The only visible effect is that the hashed sub-directory name under the Lite cache directory changes once, so the
   first 2.0 bootstrap rebuilds the container and the directory written by the previous version is left unused.
   **How to adapt:** nothing. Optionally delete old `ecotone/<hash>` directories from the Lite cache directory once.
+- **A process loads only the part of the cached container it uses.** *Before:* the cached container was one PHP class,
+  so every process compiled all of it, even a consumer resolving a few services. Without opcache, which PHP leaves off
+  for the command line, that cost every consumer of a large application up to 200 MB.
+  *Now:* it is a `Container<hash>` folder with one file per service next to `ecotone_container.php`. With 1,000 handler
+  classes a consumer handling one message went from 126 MB to 55 MB of memory, and its boot from about 150 ms to 40 ms.
+  The folder takes more disk space: 26 MB in about 6,100 files instead of 10 MB in 4. With `opcache.preload`, Symfony
+  preloads only the main container class of it; service files are compiled on first use. Each service file a process
+  uses takes one opcache entry.
+  **How to adapt:** nothing in code. If your image build lists cache files by name, copy the cache directory with its
+  sub-folders. If a large application is close to `opcache.max_accelerated_files` (10,000 by default), raise it.
+- **Clearing the cache can stop a process that is still running on it.** *Before:* a running process held the whole cached
+  container in memory, so clearing the cache did not affect it. *Now:* it loads services from the container's folder
+  while it runs, and a clear deletes that folder. In Laravel this is `cache:clear`, `config:clear` and `optimize:clear`,
+  and also `config:cache` and `optimize`; in Tempest `ecotone:cache:clear`; in Symfony `bin/console cache:clear`. Deleting
+  the directory by hand does the same, which is how the cache of Ecotone Lite is cleared. A container replaced by a
+  rebuild stays on disk until the next rebuild, which removes it with the same effect.
+  A process that then needs a service it has not loaded yet fails with an error that says the cached container was
+  deleted and asks to restart the process. A consumer puts the message back to its channel and stops, whatever its
+  `FinalFailureStrategy` or error channel is, so a restarted consumer handles it. A message that cannot be put back, for
+  example on a coroutine message channel, is handled as any other failure. So is a message a handler sends through a
+  command bus with its own `#[ErrorChannel]`: it goes to that channel, and the consumer continues until its own next
+  failure. The process that cleared the cache is affected too, for example a test or a request calling
+  `Artisan::call('cache:clear')` and using Ecotone afterwards.
+  **How to adapt:** run consumers under a process supervisor that starts them again, and restart them, and long-running
+  web workers such as Octane, after every one of these commands. Clear the cache before booting the application that uses
+  it. The Laravel and Symfony commands also clear the default cache directory of Ecotone Lite, `ecotone` in the system's
+  temporary directory, so give an Ecotone Lite application on the same machine its own `cacheDirectoryPath`.
+- **Laravel keeps the cached container in `storage/framework/cache/ecotone`.** *Before:*
+  `storage/framework/cache/data/ecotone`, inside the directory of Laravel's file cache store, so `cache:clear` and every
+  `Cache::flush()` of the application deleted it. *Now:* it is next to that directory and flushing the cache store leaves
+  it alone; `cache:clear`, `optimize:clear`, `optimize`, `config:cache` and `config:clear` still clear it. In production
+  the cached container is used until one of them runs, so an application that relied on `Cache::flush()` or on deleting
+  `storage/framework/cache/data` keeps the previous messaging configuration after a deploy.
+  **How to adapt:** run one of these commands on every deploy, and update a deploy script, image build or volume that
+  names the old path. The old directory is no longer read and can be deleted.
 
 ## 16. Work planned after 2.0
 

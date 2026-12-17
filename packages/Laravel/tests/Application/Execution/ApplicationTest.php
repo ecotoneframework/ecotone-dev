@@ -9,7 +9,6 @@ use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Lite\Test\MessagingTestSupport;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Foundation\Testing\TestCase;
 use Test\Ecotone\Laravel\Fixture\User\User;
@@ -39,9 +38,8 @@ final class ApplicationTest extends TestCase
     {
         $app = require __DIR__ . '/../bootstrap/app.php';
 
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
-
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
 
         return $app;
     }

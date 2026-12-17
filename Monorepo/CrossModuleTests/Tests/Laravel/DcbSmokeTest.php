@@ -9,7 +9,6 @@ use App\DcbSmoke\Laravel\Application\RedeemCoupon;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Laravel\EcotoneProvider;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\LicenceTesting;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
@@ -46,8 +45,8 @@ final class DcbSmokeTest extends TestCase
         putenv('LARAVEL_DCB_SMOKE_LICENCE_KEY=' . LicenceTesting::VALID_LICENCE);
 
         $app = require __DIR__ . '/../../Fixture/Laravel/DcbSmoke/bootstrap/app.php';
+        EcotoneCacheClear::clearEcotoneCacheDirectories($app->storagePath('framework/cache'));
         $app->make(Kernel::class)->bootstrap();
-        EcotoneCacheClear::clearEcotoneCacheDirectories(EcotoneProvider::getCacheDirectoryPath());
 
         $this->app = $app;
 

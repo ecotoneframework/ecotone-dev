@@ -217,6 +217,51 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         self::assertGreaterThan(0, $page->filter('[data-matched-by]')->count());
     }
 
+    public function test_search_results_are_grouped_by_kind_with_messages_first_and_a_count_on_each_group(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        $groups = $page->filter('[data-search-group]');
+        self::assertGreaterThan(2, $groups->count());
+        $kinds = $groups->each(static fn (Crawler $group): string => $group->attr('data-search-group'));
+        self::assertSame($kinds, array_values(array_unique($kinds)));
+        self::assertSame(['command', 'event'], array_slice($kinds, 0, 2));
+        foreach ($groups as $node) {
+            $group = new Crawler($node);
+            $rows = $group->filter('[data-search-result]');
+            self::assertSame([$group->attr('data-search-group')], array_values(array_unique($rows->filter('[data-kind-chip]')->each(static fn (Crawler $chip): string => $chip->attr('data-kind-chip')))));
+            self::assertSame((string) $rows->count(), $group->filter('[data-search-group-count]')->text());
+        }
+        self::assertSame(
+            $groups->each(static fn (Crawler $group): string => $group->filter('[data-search-group-name]')->text() . ' ' . $group->filter('[data-search-group-count]')->text()),
+            $page->filter('[data-search-kinds] a')->each(static fn (Crawler $link): string => $link->text()),
+        );
+        foreach ($page->filter('[data-search-kinds] a') as $link) {
+            self::assertCount(1, $page->filter($link->getAttribute('href')));
+        }
+        self::assertContains('Commands', $groups->each(static fn (Crawler $group): string => $group->filter('[data-search-group-name]')->text()));
+    }
+
+    public function test_a_group_lists_names_that_match_before_other_identifiers_and_ignores_case_in_the_order(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        foreach ($page->filter('[data-search-group]') as $node) {
+            $rows = (new Crawler($node))->filter('[data-search-result]')->each(static fn (Crawler $row): array => [$row->filter('[data-matched-by]')->count(), mb_strtolower($row->filter('th a')->text()), $row->attr('data-service')]);
+            $sorted = $rows;
+            usort($sorted, static fn (array $one, array $other): int => $one <=> $other);
+            self::assertSame($sorted, $rows);
+        }
+    }
+
+    public function test_search_results_say_where_a_name_and_the_flow_graph_link_lead(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        self::assertStringContainsString('A name opens its page in the message catalogue', $page->filter('[data-search-leads]')->text());
+        self::assertSame(['Kind', 'Name, opens its catalogue page', 'Service', 'Show in'], $page->filter('[data-search-results] thead th')->each(static fn (Crawler $heading): string => $heading->text()));
+    }
+
     public function test_the_search_page_has_one_search_field_under_its_heading_holding_the_text(): void
     {
         $client = $this->pulseWithOrdersAndBilling();

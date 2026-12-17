@@ -423,7 +423,7 @@ details.snippet>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:.25rem .7
 .services-table td.sev-critical>a,.services-table td.sev-error>a,.services-table td.sev-warning>a{color:var(--sev);font-weight:600}
 .services-table .quiet{color:var(--muted)}.services-table td{vertical-align:top}
 .services-table th[scope=col]{white-space:nowrap;padding-inline:.5rem;letter-spacing:.03em}.services-table td,.services-table th[scope=row]{padding-inline:.5rem}.services-table th:first-child{padding-left:1rem}
-.services-table .cell-state{display:block;font-size:.85rem;margin-top:.2rem;white-space:nowrap}
+.services-table .cell-state{display:block;font-size:.85rem;margin-top:.2rem}
 .services-table [data-transport],.services-table .asking-again{display:block;font-size:.85rem;margin-top:.2rem}.services-table [data-row-details]>summary{white-space:nowrap}.services-table [data-row-details]>summary .muted{display:block}
 .services-table tbody tr:last-child>th,.search-results tbody tr:last-child>th{border-bottom:0}
 @media (max-width:40rem){.heading-actions{margin-bottom:.75rem}}

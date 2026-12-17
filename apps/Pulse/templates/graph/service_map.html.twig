@@ -10,6 +10,7 @@
 
 {% block body %}
     <h1>Service Map</h1>
+    <p class="lead">Missing a message? Check the command destination or event subscription.</p>
 
     {% embed '_verdict.html.twig' with {status: summary.status, reason: summary.reason, sentence: summary.sentence, incomplete: report.incompleteBecause} only %}
         {% block meta %}
@@ -77,7 +78,8 @@
     {% else %}
         {% if report.hasConnections %}
             {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'service-map', label: 'Service map'} only %}
-            <p class="muted" data-service-map-legend>A solid arrow is a command route, a dashed arrow an event subscription; each is labelled with the channel the commands go over, or the routing keys the events must match.</p>
+            <p class="muted" data-service-map-legend><span>⟶ Command channel</span> <span>⇢ Event subscription</span>
+                <a href="{{ path('flow_graph', scope.selected ? {service: scope.selected} : {}) }}">Follow individual messages →</a></p>
         {% endif %}
 
         {% set staleCommands = summary.commandRoutes|filter(route => route.stale)|length > 0 %}

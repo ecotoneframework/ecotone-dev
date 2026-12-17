@@ -22,6 +22,7 @@ const rememberDisclosures = () => {
                 details.open = preference.open;
             }
             details.addEventListener('toggle', () => {
+                if (details.hasAttribute('data-filter-expanded')) return;
                 store(local, 'pulse-disclosure.' + key, {openByDefault: details.dataset.openByDefault === 'true', open: details.open});
             });
         }
@@ -183,40 +184,8 @@ const keepScrollPosition = () => {
     });
 };
 
-const showIntro = () => {
-    const root = document.documentElement;
-    const intro = document.querySelector('[data-intro]');
-    if (!intro || !root.classList.contains('intro-pending')) {
-        return;
-    }
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timers = [];
-    let ended = false;
-    const end = () => {
-        if (ended) {
-            return;
-        }
-        ended = true;
-        timers.forEach(clearTimeout);
-        try { localStorage.setItem('ecotone-pulse.intro-seen-on', root.dataset.introDay); } catch (error) {}
-        intro.classList.add('intro-leaving');
-        setTimeout(() => { root.classList.remove('intro-pending'); intro.remove(); }, reduced ? 0 : 500);
-    };
-    const later = (action, milliseconds) => timers.push(setTimeout(action, milliseconds));
-    intro.addEventListener('click', end);
-    document.addEventListener('keydown', end, {once: true});
-    if (reduced) {
-        intro.classList.add('intro-beating');
-        later(end, 500);
-        return;
-    }
-    later(() => intro.classList.add('intro-beating'), 500);
-    later(end, 2600);
-};
-
 ready(() => {
     document.documentElement.classList.add('js');
-    showIntro();
     rememberDisclosures();
     explainConcepts();
     warningBoxes();
@@ -266,6 +235,14 @@ ready(() => {
             bar.querySelectorAll('button').forEach((button) => { button.disabled = selected === 0; });
             bar.hidden = selected === 0;
         };
+        const clear = bar.querySelector('[data-clear-selection]');
+        clear.hidden = false;
+        clear.addEventListener('click', () => {
+            const first = boxes.find(box => box.checked);
+            boxes.forEach(box => { box.checked = false; });
+            update();
+            first?.focus();
+        });
         boxes.forEach((box) => box.addEventListener('change', update));
         update();
     }
@@ -283,3 +260,46 @@ ready(() => {
         setTimeout(() => { toast.hidden = true; }, 10000);
     }
 });
+
+const traceTools = document.querySelector('[data-trace-tools]');
+if (traceTools) {
+    traceTools.hidden = false;
+    const search = traceTools.querySelector('[data-flow-filter]');
+    const errors = traceTools.querySelector('[data-errors-only]');
+    const sections = document.querySelectorAll('[data-service-section]');
+    const filter = () => {
+        const query = search.value.trim().toLowerCase();
+        const active = query !== '' || errors.checked;
+        let count = 0;
+        sections.forEach(section => {
+            const rows = section.querySelectorAll('[data-flow-type]');
+            if (!rows.length) return;
+            let matches = 0;
+            rows.forEach(row => {
+                const name = row.dataset.service + ' ' + row.dataset.flowType;
+                const failed = Number(row.querySelector('[data-stat="runsWithErrors"]').textContent) > 0;
+                row.hidden = !name.toLowerCase().includes(query) || (errors.checked && !failed);
+                if (!row.hidden) matches++;
+            });
+            count += matches;
+            section.hidden = matches === 0;
+            section.querySelectorAll('.table-scroll').forEach(table => {
+                table.hidden = !table.querySelector('tr[data-flow-type]:not([hidden])');
+            });
+            const more = section.querySelector('[data-more-flow-types]');
+            if (!more) return;
+            if (active) {
+                more.dataset.filterExpanded ??= String(more.open);
+                more.open = true;
+            } else if (more.hasAttribute('data-filter-expanded')) {
+                more.open = more.dataset.filterExpanded === 'true';
+                delete more.dataset.filterExpanded;
+            }
+            more.hidden = !more.querySelector('tr[data-flow-type]:not([hidden])');
+            more.querySelector('summary').hidden = active;
+        });
+        traceTools.querySelector('[data-flow-count]').textContent = count === 1 ? '1 flow' : count + ' flows';
+    };
+    traceTools.addEventListener('input', filter);
+    filter();
+}

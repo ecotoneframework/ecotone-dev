@@ -20,7 +20,7 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
     {
         $page = $this->ordersAndBilling()->request('GET', '/flow');
 
-        self::assertSame(['h1', 'view-bar', 'diagram'], array_slice($this->partsOf($page), 0, 3));
+        self::assertSame(['h1', 'p.lead', 'view-bar', 'diagram'], array_slice($this->partsOf($page), 0, 4));
         self::assertCount(1, $page->filter('[data-view-bar]'));
     }
 
@@ -50,7 +50,7 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         $client = $this->ordersAndBilling();
 
         foreach (['/flow?service=billing', '/flow?channels=show&queries=show', '/flow?focus=' . urlencode('billing:message:invoice.create'), '/flow?find=invoice'] as $address) {
-            self::assertSame(['h1', 'view-bar', 'diagram'], array_slice($this->partsOf($client->request('GET', $address)), 0, 3));
+            self::assertSame(['h1', 'p.lead', 'view-bar', 'diagram'], array_slice($this->partsOf($client->request('GET', $address)), 0, 4));
         }
     }
 
@@ -58,7 +58,7 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
     {
         $page = $this->ordersAndBilling()->request('GET', '/catalogue');
 
-        self::assertSame(['h1', 'view-bar', 'core'], array_slice($this->partsOf($page), 0, 3));
+        self::assertSame(['h1', 'p.lead', 'view-bar', 'core'], array_slice($this->partsOf($page), 0, 4));
         self::assertCount(1, $page->filter('[data-view-bar] [data-view-services]'));
         self::assertCount(1, $page->filter('[data-view-bar] [data-catalogue-search] input[name="q"]'));
         self::assertCount(1, $page->filter('[data-view-bar] [data-catalogue-kinds]'));
@@ -84,7 +84,7 @@ final class CoreViewFirstTest extends ReleasingWebTestCase
         foreach (['/dead-letters', '/dead-letters?view=groups'] as $address) {
             $page = $client->request('GET', $address);
 
-            self::assertSame(['h1', 'view-bar'], array_slice($this->partsOf($page), 0, 2));
+            self::assertSame(['h1', 'p.lead', 'view-bar'], array_slice($this->partsOf($page), 0, 3));
             $html = (string) $page->html();
             self::assertGreaterThan(strpos($html, 'data-dead-letter-core'), strpos($html, 'data-concept-legend'));
         }

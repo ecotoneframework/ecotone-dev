@@ -8,6 +8,7 @@ const niceStep = (range) => {
 
 const format = (micro, range) => {
     const text = (value) => String(+value.toFixed(2));
+    if (range < 1000) return micro + " µs";
     return range >= 2000000 ? text(micro / 1000000) + ' s' : text(micro / 1000) + ' ms';
 };
 
@@ -71,9 +72,10 @@ ready(() => {
             const to = Math.max(...own.map((box) => box.to));
             const needed = labelWidth(bar);
             const others = taken.filter((box) => box.lane === bar.dataset.lane && box.owner !== bar.dataset.index);
-            const freeAfter = Math.min(frame.width, ...others.filter((box) => box.from >= to - 1).map((box) => box.from)) - to;
-            const freeBefore = from - Math.max(0, ...others.filter((box) => box.to <= from + 1).map((box) => box.to));
-            const side = bar.getBoundingClientRect().width >= needed ? null : (freeAfter >= needed ? 'after' : (freeBefore >= needed ? 'before' : null));
+            const fits = (left, right) => left >= 0 && right <= frame.width
+                && !others.some(box => box.from < right && box.to > left);
+            const side = bar.getBoundingClientRect().width >= needed ? null
+                : fits(to, to + needed) ? 'after' : fits(from - needed, from) ? 'before' : null;
             bar.toggleAttribute('data-label-beside', side !== null);
             if (side === null) {
                 return;
@@ -99,12 +101,12 @@ ready(() => {
         const step = niceStep(span);
         axis.replaceChildren();
         for (let at = Math.ceil(view[0] / step) * step; at <= view[1]; at += step) {
-            const tick = Object.assign(document.createElement('span'), {className: 'flame-tick', textContent: format(at, total)});
+            const tick = Object.assign(document.createElement('span'), {className: 'flame-tick', textContent: format(at, span)});
             tick.dataset.flameTick = '';
             tick.style.left = ((at - view[0]) / span * 100) + '%';
             axis.append(tick);
         }
-        range.textContent = 'Showing ' + format(view[0], total) + ' – ' + format(view[1], total) + '. Drag across the graph to zoom to a range.';
+        range.textContent = 'Showing ' + format(view[0], span) + ' – ' + format(view[1], span) + '. Drag across the graph to zoom to a range.';
     };
 
     const zoomTo = (from, to) => {
@@ -114,6 +116,21 @@ ready(() => {
         draw();
     };
 
+    const picker = flame.querySelector('[data-step-picker]');
+    const step = picker.querySelector('select');
+    picker.hidden = false;
+    step.addEventListener('change', () => {
+        if (!step.value) return;
+        history.replaceState(null, '', '#' + step.value);
+        openFromHash();
+        if (selected) {
+            zoomToSpan.click();
+            selected.scrollIntoView({block: 'center'});
+        } else {
+            document.getElementById(step.value).scrollIntoView({block: 'center'});
+        }
+    });
+
     const select = (bar) => {
         panels.querySelectorAll('.span-panel.open').forEach((panel) => panel.classList.remove('open'));
         bars.forEach((other) => {
@@ -121,6 +138,7 @@ ready(() => {
             other.removeAttribute('aria-current');
         });
         selected = bar;
+        step.value = bar ? bar.hash.slice(1) : location.hash.slice(1);
         zoomToSpan.disabled = bar === null;
         panels.classList.toggle('has-selection', bar !== null);
         if (bar !== null) {

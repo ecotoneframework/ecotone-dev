@@ -16,12 +16,6 @@ const check = (name, condition) => {
 };
 const open = async (init = null) => {
     const context = await browser.newContext({viewport: {width: 1440, height: 900}});
-    await context.addInitScript(() => {
-        try {
-            const now = new Date();
-            localStorage.setItem('ecotone-pulse.intro-seen-on', `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
-        } catch (error) {}
-    });
     if (init !== null) {
         await context.addInitScript(init);
     }
@@ -29,7 +23,12 @@ const open = async (init = null) => {
     return {context, page: await context.newPage()};
 };
 const pageWithANotice = base + '/flow?find=no-such-node-anywhere';
-const tap = (page, selector) => page.click(selector, {timeout: 2000}).catch(() => null);
+const tap = async (page, selector) => {
+    if (selector === '[data-warning-boxes-toggle]' && !await page.isVisible(selector)) {
+        await page.click('.display-menu summary');
+    }
+    await page.click(selector, {timeout: 2000});
+};
 const visible = (page, selector) => page.$eval(selector, (element) => element.checkVisibility()).catch(() => false);
 
 {

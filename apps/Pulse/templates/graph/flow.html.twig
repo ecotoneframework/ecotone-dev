@@ -15,6 +15,7 @@
 {% block body %}
     {% set urgent = summary.status.value not in ['info', 'ok'] %}
     <h1>Flow graph</h1>
+    <p class="lead">Follow a message to see what triggered it and what happens next.</p>
 
     {% set verdictOfThePage %}
     {% if trace %}
@@ -66,9 +67,9 @@
                 {% include '_view_services.html.twig' with {scope: scope, route: app.request.attributes.get('_route'), carry: carried|filter((value, name) => name != 'service')|merge(focus ? {focus: focus.parameter} : {}), shown: shown, several: focus is null, note: scopeNote|trim} only %}
                 <form method="get" action="{{ path('flow_graph') }}" class="flow-find" role="search" data-flow-find>
                     <label for="flow-find">Find a node</label>
-                    <input id="flow-find" type="search" name="find" list="flow-node-names" value="{{ find }}" autocomplete="off">
+                    <input id="flow-find" type="search" name="find" placeholder="Message or handler" list="flow-node-names" value="{{ find }}" autocomplete="off">
                     {% include 'graph/_carried.html.twig' with {carry: carried} only %}
-                    <button type="submit">Follow</button>
+                    <button type="submit" class="pri">Follow</button>
                     <datalist id="flow-node-names">{% for name in nodeNames %}<option value="{{ name }}"></option>{% endfor %}</datalist>
                 </form>
                 {% if not overview %}
@@ -123,7 +124,25 @@
                 {% endif %}
             {% endblock %}
         {% endembed %}
+        {% set browse = not focus and not trace and not overview and diagram.nodes|length > 30 and app.request.query.get('view') != 'detail' %}
+        {% if browse %}
+            <section class="card" data-start-points>
+                <h2>Choose a starting point</h2>
+                <p class="muted">Select a message or handler to see the steps immediately before and after it.</p>
+                {% for group in diagram.groups %}
+                    <h3>{{ group.title }}</h3>
+                    <div class="starts">
+                        {% for node in diagram.nodesIn(group.id)|filter(n => n.href)|sort((a,b) => a.label <=> b.label) %}
+                            <a href="{{ node.href }}"><small>{{ node.kindLabel }}</small>{{ node.label }}</a>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </section>
+            <details class="full-graph" data-disclosure="flow.full">
+                <summary>Show the full graph · {{ diagram.nodes|length }} nodes</summary>
+        {% endif %}
         {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph', aloneUrl: aloneUrl, fill: 'rest'} only %}
+        {% if browse %}</details>{% endif %}
         {% if traceSteps and traceSteps.steps is not empty %}
             <details class="card flush trace-drawer" data-trace-drawer data-disclosure="flow.trace-drawer" open>
                 <summary><b>Trace step by step</b> <span class="summary-state">{{ traceSteps.steps|length }} steps · {{ traceSteps.duration }} from first to last{% if traceSteps.longestWait %} · longest wait before a step {{ traceSteps.longestWait }}{% endif %}</span></summary>
@@ -153,8 +172,11 @@
         {% if focus %}
             <details class="card focus" data-focus-steps data-disclosure="flow.focus-steps" open>
                 <summary>Steps: {{ focus.upstream|length }} before, {{ focus.downstream|length }} after</summary>
-                <p class="muted" data-focus-how>Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there. Click a node, or a step listed here, to re-centre on it.</p>
-                <p class="muted" data-focus-order>Both lists are ordered by distance from {{ focus.label }}, nearest last before it and nearest first after it; parallel branches at the same distance sit together, not in the order they run.</p>
+                <details data-disclosure="flow.step-order">
+                    <summary>How Pulse orders these steps</summary>
+                    <p class="muted" data-focus-how>Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there. Click a node, or a step listed here, to re-centre on it.</p>
+                    <p class="muted" data-focus-order>Both lists are ordered by distance from {{ focus.label }}, nearest last before it and nearest first after it; parallel branches at the same distance sit together, not in the order they run.</p>
+                </details>
                 <div class="focus-steps">
                     <div>
                         <h3>What led here</h3>

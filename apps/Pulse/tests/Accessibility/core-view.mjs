@@ -15,12 +15,6 @@ const check = (name, condition) => {
     }
 };
 const context = await browser.newContext({viewport: {width: 1440, height: 900}});
-await context.addInitScript(() => {
-    try {
-        const now = new Date();
-        localStorage.setItem('ecotone-pulse.intro-seen-on', `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
-    } catch (error) {}
-});
 const page = await context.newPage();
 const box = (selector) => page.$eval(selector, (element) => { const rect = element.getBoundingClientRect(); return {top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height, scrollY: window.scrollY}; }).catch(() => null);
 const graphInView = async () => {
@@ -56,7 +50,12 @@ check('the graph is in view after showing queries', await graphInView());
 await follow('[data-hide-queries]');
 await open('[data-view-services]');
 await follow('[data-view-services] a[data-service-choice]');
-check('the graph is in view after choosing a service', await graphInView());
+if (await page.isVisible('[data-start-points]')) {
+    check('a large service starts with paths to follow', await page.isVisible('.starts a') && !await page.isVisible('[data-diagram-view]'));
+    await open('.full-graph');
+    await page.waitForSelector('.diagram-ready');
+}
+check('a service graph can be explored', await page.isVisible('[data-diagram-view]'));
 await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
 await follow('[data-diagram-stage] a[data-diagram-node], [data-diagram-stage] a[data-diagram-main]');
 check('the graph is in view after following a node', await graphInView());
@@ -89,6 +88,22 @@ for (const [path, core] of Object.entries(pages)) {
     const first = await box(core);
     check(`${path}: what the page is for starts in the upper half of the window`, first !== null && first.top < 380);
     check(`${path}: its options are one bar`, (await page.$$('[data-view-bar]')).length === 1);
+    if (path === '/traces' && await page.isVisible('[data-flow-filter]')) {
+        const rows = page.locator('tr[data-flow-type]');
+        const last = await rows.last().getAttribute('data-flow-type');
+        await page.fill('[data-flow-filter]', last);
+        check('filtering includes flows inside collapsed lists', await rows.last().isVisible());
+        await page.fill('[data-flow-filter]', '');
+        await page.check('[data-errors-only]');
+        check('error filter only shows flows with errors', await page.locator('tr[data-flow-type]:visible [data-stat="runsWithErrors"]').evaluateAll(cells => cells.every(cell => Number(cell.textContent) > 0)));
+    }
+    if (path === '/dead-letters?view=groups' && await page.$('[data-group-messages]')) {
+        await open('[data-group-messages]');
+        await page.check('[data-group-messages] input[type="checkbox"]');
+        check('selecting one message offers actions for one', await page.innerText('[data-selection-bar] .count') === '1 selected');
+        await page.click('[data-clear-selection]');
+        check('clearing the selection hides its actions', !await page.isVisible('[data-selection-bar]'));
+    }
 }
 const service = await page.$eval('[data-nav-service]', (link) => link.dataset.navService);
 for (const [path, core] of Object.entries({[`/services/${service}/projections`]: '[data-projections-core]', [`/services/${service}/message-groups`]: '[data-message-groups-core]', [`/flow/compare?service=${service}`]: '[data-compare-graph] [data-diagram-view]'})) {

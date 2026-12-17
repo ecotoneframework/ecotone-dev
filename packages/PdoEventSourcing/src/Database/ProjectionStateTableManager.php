@@ -94,7 +94,7 @@ final class ProjectionStateTableManager implements DbalTableManager, TableGainin
 
     public function getMissingColumnsSql(Connection $connection): array
     {
-        return ExistingTableColumns::isMissing($connection, $this->tableName, 'version') ? [$this->addVersionColumnSql()] : [];
+        return ExistingTableColumns::isMissing(connection: $connection, tableName: $this->tableName, columnName: 'version') ? [$this->addVersionColumnSql()] : [];
     }
 
     public function getDefinition(): Definition

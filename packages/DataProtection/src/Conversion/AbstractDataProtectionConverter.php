@@ -34,7 +34,7 @@ abstract class AbstractDataProtectionConverter implements Converter
         protected FieldProtection $fieldProtection,
         protected DataProtector $dataProtector,
         protected ?string $keyName,
-        protected ?string $keyNameOfEcotone1Values,
+        protected ?string $backwardCompatibilityKeyFor1x,
     ) {
     }
 }

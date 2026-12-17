@@ -18,7 +18,7 @@ final class Stream
 {
     public function __construct(
         private ?string $name = null,
-        private ?string $legacyStreamName = null,
+        public readonly ?string $legacyStreamName = null,
         private string $connectionReferenceName = DbalConnectionReference::DEFAULT,
     ) {
         Assert::isTrue(
@@ -32,11 +32,6 @@ final class Stream
     public function getName(): string
     {
         return $this->name ?? $this->legacyStreamName;
-    }
-
-    public function getLegacyStreamName(): ?string
-    {
-        return $this->legacyStreamName;
     }
 
     public function getTableName(): string

@@ -18,7 +18,7 @@ final class RenamedLegacyStreamGuard
     public static function assertLegacyStreamsKeepTheirName(array $streamAttributes): void
     {
         foreach ($streamAttributes as $declaredOn => $stream) {
-            $legacyStreamName = $stream->getLegacyStreamName();
+            $legacyStreamName = $stream->legacyStreamName;
             if ($legacyStreamName === null || $legacyStreamName === $stream->getName()) {
                 continue;
             }

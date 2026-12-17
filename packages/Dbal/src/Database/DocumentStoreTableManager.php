@@ -69,7 +69,7 @@ final class DocumentStoreTableManager implements DbalTableManager, TableGainingC
 
     public function getMissingColumnsSql(Connection $connection): array
     {
-        return ExistingTableColumns::isMissing($connection, $this->tableName, 'version') ? [$this->getAddVersionColumnSql()] : [];
+        return ExistingTableColumns::isMissing(connection: $connection, tableName: $this->tableName, columnName: 'version') ? [$this->getAddVersionColumnSql()] : [];
     }
 
     public function getAddVersionColumnSql(): string

@@ -18,7 +18,7 @@ interface EventStreamSchema
     public function createTableSql(string $tableName): array;
 
     /**
-     * @return string[] Statements adding the columns loading an aggregate reads, when the existing table does not have them
+     * @return string[]
      */
     public function missingAggregateColumnsSql(Connection $connection, string $tableName): array;
 

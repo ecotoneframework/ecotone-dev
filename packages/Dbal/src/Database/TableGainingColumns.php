@@ -12,7 +12,7 @@ use Doctrine\DBAL\Connection;
 interface TableGainingColumns
 {
     /**
-     * @return string[] Statements adding the required columns an existing table does not have yet; none for a table that does not exist
+     * @return string[]
      */
     public function getMissingColumnsSql(Connection $connection): array;
 }

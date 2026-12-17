@@ -63,7 +63,7 @@ class DatabaseSetupCommand
             foreach ($matches as $match) {
                 $statements = array_merge(
                     $statements,
-                    $this->sqlStatementsFor($match['feature'], $match['connection'], $missing)
+                    $this->sqlStatementsFor(featureName: $match['feature'], connectionReferenceName: $match['connection'], missing: $missing)
                 );
             }
             return ConsoleCommandResultSet::create(['SQL Statement'], [[$this->runnable($statements)]]);
@@ -108,7 +108,7 @@ class DatabaseSetupCommand
             foreach ($entries as $entry) {
                 $statements = array_merge(
                     $statements,
-                    $this->sqlStatementsFor($entry['feature'], $entry['connection'], $missing)
+                    $this->sqlStatementsFor(featureName: $entry['feature'], connectionReferenceName: $entry['connection'], missing: $missing)
                 );
             }
             return ConsoleCommandResultSet::create(['SQL Statement'], [[$this->runnable($statements)]]);

@@ -46,7 +46,7 @@ class MySqlEventStreamSchema implements EventStreamSchema
 
     public function missingAggregateColumnsSql(Connection $connection, string $tableName): array
     {
-        if (! ExistingTableColumns::isMissing($connection, $tableName, 'aggregate_version')) {
+        if (! ExistingTableColumns::isMissing(connection: $connection, tableName: $tableName, columnName: 'aggregate_version')) {
             return [];
         }
 

@@ -54,25 +54,21 @@ class JMSConverterBuilder implements CompilableBuilder
             ->configureHandlers(function (HandlerRegistry $registry) use ($convertersHandlers, $jmsConverterConfiguration) {
                 $registry->registerSubscribingHandler(new DateHandler(self::DATE_TIME_FORMAT_WITH_MICROSECONDS, 'UTC', true, [self::DATE_TIME_FORMAT_WITH_MICROSECONDS, DateTimeInterface::ATOM]));
                 foreach ($convertersHandlers as $converterHandler) {
-                    $registry->registerHandler(
-                        $converterHandler->getDirection(),
-                        $converterHandler->getRelatedClass(),
-                        'json',
-                        $converterHandler->getSerializerClosure()
-                    );
-                    $registry->registerHandler(
-                        $converterHandler->getDirection(),
-                        $converterHandler->getRelatedClass(),
-                        'xml',
-                        $converterHandler->getSerializerClosure()
-                    );
+                    foreach (['json', 'xml'] as $format) {
+                        $registry->registerHandler(
+                            direction: $converterHandler->getDirection(),
+                            typeName: $converterHandler->getRelatedClass(),
+                            format: $format,
+                            handler: $converterHandler->getSerializerClosure(),
+                        );
+                    }
                 }
                 if ($jmsConverterConfiguration->enableEnumSupport) {
-                    $enumHandler = new ConverterAwareEnumHandler($registry, new EnumHandler());
-                    foreach (['json', 'xml'] as $format) {
-                        $registry->registerHandler(GraphNavigatorInterface::DIRECTION_SERIALIZATION, ConverterAwareEnumHandler::JMS_ENUM_TYPE, $format, $enumHandler->serialize(...));
-                        $registry->registerHandler(GraphNavigatorInterface::DIRECTION_DESERIALIZATION, ConverterAwareEnumHandler::JMS_ENUM_TYPE, $format, $enumHandler->deserialize(...));
-                    }
+                    $enumHandler = ConverterAwareEnumHandler::create($convertersHandlers, new EnumHandler());
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_SERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'json', handler: $enumHandler->serializeToJson(...));
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_SERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'xml', handler: $enumHandler->serializeToXml(...));
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_DESERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'json', handler: $enumHandler->deserializeFromJson(...));
+                    $registry->registerHandler(direction: GraphNavigatorInterface::DIRECTION_DESERIALIZATION, typeName: ConverterAwareEnumHandler::JMS_ENUM_TYPE, format: 'xml', handler: $enumHandler->deserializeFromXml(...));
                 }
             })
             ->addDefaultListeners()

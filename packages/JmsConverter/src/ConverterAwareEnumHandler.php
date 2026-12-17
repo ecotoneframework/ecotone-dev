@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace Ecotone\JMSConverter;
 
+use Closure;
 use JMS\Serializer\DeserializationContext;
 use JMS\Serializer\EventDispatcher\PreDeserializeEvent;
 use JMS\Serializer\GraphNavigatorInterface;
 use JMS\Serializer\Handler\EnumHandler;
-use JMS\Serializer\Handler\HandlerRegistryInterface;
 use JMS\Serializer\SerializationContext;
 use JMS\Serializer\Visitor\DeserializationVisitorInterface;
 use JMS\Serializer\Visitor\SerializationVisitorInterface;
-use JMS\Serializer\XmlSerializationVisitor;
 use SimpleXMLElement;
 use UnitEnum;
+
+use function enum_exists;
 
 /**
  * licence Apache-2.0
@@ -23,8 +24,37 @@ final class ConverterAwareEnumHandler
 {
     public const JMS_ENUM_TYPE = 'enum';
 
-    public function __construct(private HandlerRegistryInterface $handlerRegistry, private EnumHandler $defaultEnumHandler)
+    /**
+     * @param array<class-string, Closure> $serializers
+     * @param array<class-string, Closure> $deserializers
+     */
+    private function __construct(
+        private array $serializers,
+        private array $deserializers,
+        private EnumHandler $defaultEnumHandler,
+    ) {
+    }
+
+    /**
+     * @param JMSHandlerAdapter[] $convertersHandlers
+     */
+    public static function create(array $convertersHandlers, EnumHandler $defaultEnumHandler): self
     {
+        $serializers = [];
+        $deserializers = [];
+        foreach ($convertersHandlers as $converterHandler) {
+            if (! enum_exists($converterHandler->getRelatedClass())) {
+                continue;
+            }
+
+            if ($converterHandler->getDirection() === GraphNavigatorInterface::DIRECTION_SERIALIZATION) {
+                $serializers[$converterHandler->getRelatedClass()] = $converterHandler->getSerializerClosure();
+            } else {
+                $deserializers[$converterHandler->getRelatedClass()] = $converterHandler->getSerializerClosure();
+            }
+        }
+
+        return new self($serializers, $deserializers, $defaultEnumHandler);
     }
 
     public static function readEnumClassAsEnum(PreDeserializeEvent $event): void
@@ -35,26 +65,44 @@ final class ConverterAwareEnumHandler
         }
     }
 
-    public function serialize(SerializationVisitorInterface $visitor, UnitEnum $enum, array $type, SerializationContext $context): mixed
+    public function serializeToJson(SerializationVisitorInterface $visitor, UnitEnum $enum, array $type, SerializationContext $context): mixed
     {
-        $converter = $this->handlerRegistry->getHandler(GraphNavigatorInterface::DIRECTION_SERIALIZATION, $enum::class, $context->getFormat());
-        if ($converter === null) {
-            return $this->defaultEnumHandler->serializeEnum($visitor, $enum, $type, $context);
-        }
+        $converter = $this->serializers[$enum::class] ?? null;
 
-        $converted = $converter($visitor, $enum, $type, $context);
-
-        return $visitor instanceof XmlSerializationVisitor ? $context->getNavigator()->accept($converted) : $converted;
+        return $converter === null
+            ? $this->defaultEnumHandler->serializeEnum($visitor, $enum, $type, $context)
+            : $converter($visitor, $enum);
     }
 
-    public function deserialize(DeserializationVisitorInterface $visitor, mixed $data, array $type, DeserializationContext $context): mixed
+    public function serializeToXml(SerializationVisitorInterface $visitor, UnitEnum $enum, array $type, SerializationContext $context): mixed
     {
-        $enumType = $type['params'][0]['name'] ?? $type['params'][0];
-        $converter = $this->handlerRegistry->getHandler(GraphNavigatorInterface::DIRECTION_DESERIALIZATION, $enumType, $context->getFormat());
-        if ($converter === null) {
-            return $this->defaultEnumHandler->deserializeEnum($visitor, $data, $type);
-        }
+        $converter = $this->serializers[$enum::class] ?? null;
 
-        return $converter($visitor, $data instanceof SimpleXMLElement && $data->count() === 0 ? (string) $data : $data, $type, $context);
+        return $converter === null
+            ? $this->defaultEnumHandler->serializeEnum($visitor, $enum, $type, $context)
+            : $context->getNavigator()->accept($converter($visitor, $enum));
+    }
+
+    public function deserializeFromJson(DeserializationVisitorInterface $visitor, mixed $data, array $type, DeserializationContext $context): mixed
+    {
+        $converter = $this->deserializers[$this->enumClassOf($type)] ?? null;
+
+        return $converter === null
+            ? $this->defaultEnumHandler->deserializeEnum($visitor, $data, $type)
+            : $converter($visitor, $data);
+    }
+
+    public function deserializeFromXml(DeserializationVisitorInterface $visitor, SimpleXMLElement $data, array $type, DeserializationContext $context): mixed
+    {
+        $converter = $this->deserializers[$this->enumClassOf($type)] ?? null;
+
+        return $converter === null
+            ? $this->defaultEnumHandler->deserializeEnum($visitor, $data, $type)
+            : $converter($visitor, $data->count() === 0 ? (string) $data : $data);
+    }
+
+    private function enumClassOf(array $type): string
+    {
+        return $type['params'][0]['name'] ?? $type['params'][0];
     }
 }

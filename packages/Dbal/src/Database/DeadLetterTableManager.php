@@ -124,7 +124,7 @@ class DeadLetterTableManager implements DbalTableManager, TableGainingColumns
 
     public function getMissingColumnsSql(Connection $connection): array
     {
-        if (! $this->holdsPartitions || ! ExistingTableColumns::isMissing($connection, $this->tableName, 'partition_position')) {
+        if (! $this->holdsPartitions || ! ExistingTableColumns::isMissing(connection: $connection, tableName: $this->tableName, columnName: 'partition_position')) {
             return [];
         }
 

@@ -8,14 +8,15 @@
     <li><span class="dn dn-with-peers dn-{{ node.family }}{{ node.messageColour ? ' dn-' ~ node.messageColour : '' }}{{ node.state ? ' dn-' ~ node.state : '' }}{{ node.change ? ' dn-' ~ node.change : '' }}{{ node.connection ? ' dn-conn-' ~ node.connection : '' }}" data-diagram-node="{{ node.id }}" draggable="false" data-kind="{{ node.kind }}"{% if node.step %} data-step="{{ node.step }}"{% endif %}{% if node.state %} data-trace-state="{{ node.state }}"{% endif %}{% if node.change %} data-change="{{ node.change }}"{% endif %}{% if node.connection %} data-connection="{{ node.connection }}"{% endif %}{% if node.greyed %} data-greyed{% endif %}{% if node.focused %} data-focused{% endif %}><{{ tag }} class="dn-main" data-diagram-main draggable="false"{{ linkAttributes }}>{{ content }}</{{ tag }}><span class="dn-peers">{% for peer in node.peers %}{% if peer.href %}<a href="{{ peer.href }}" data-diagram-peer draggable="false" title="Open the flow graph of {{ peer.service }}">{{ peer.label }}</a>{% else %}<span data-diagram-peer title="{{ peer.service }} has not answered Pulse with its flow graph">{{ peer.label }}</span>{% endif %}{{ not loop.last ? ', ' }}{% endfor %}</span></span></li>
     {% endif %}
 {% endmacro %}
-<div class="diagram" data-diagram data-{{ hook }}{% if diagram.hasTrace %} data-traced{% endif %}{% if diagram.isCompared %} data-compared{% endif %}{% if fill ?? false %} data-diagram-fill="{{ fill }}"{% endif %}>
+<div class="diagram" data-diagram data-{{ hook }}{% if diagram.hasTrace %} data-traced{% endif %}{% if diagram.isCompared %} data-compared{% endif %}{% if fill ?? false %} data-diagram-fill="{{ fill }}"{% endif %}{% if compact ?? false %} data-diagram-compact{% endif %}>
     <div class="diagram-frame" data-diagram-frame>
     <div class="diagram-corner" data-diagram-corner>{% block corner %}{% if arrowKey ?? false %}<p class="arrow-key" data-arrow-key>{% if arrowKey == 'service-map' %}<span><i class="key-solid"></i>commands, sent over a channel</span> <span><i class="key-dashed"></i>events, matched by routing key</span>{% else %}{% if followHint ?? false %}<b data-focus-another>{{ followHint }}</b> {% endif %}<span><i class="key-async"></i>async</span> <span><i class="key-distributed"></i>between services</span> <span><i class="key-dashed"></i>read from source code</span>{% if arrowKey == 'flow' %} <a href="#flow-legend">Legend</a>{% endif %}{% endif %}</p>{% endif %}{% if aloneUrl ?? false %}<a class="btn btn-sm" href="{{ aloneUrl }}" target="_blank" rel="noopener" data-graph-alone title="Opens only the graph, as it is drawn now, filling a new window or tab">Open in a new window</a>{% endif %}{% endblock %}</div>
         <div class="diagram-view" data-diagram-view aria-label="{{ label }}">
             <div class="diagram-stage" data-diagram-stage>
                 {% for group in diagram.groups %}
-                    <section class="dg svc-{{ loop.index0 % 8 }}" data-diagram-group="{{ group.id }}" data-service="{{ group.title }}">
-                        <h3>{{ group.title }}</h3>
+                    {% set laneNote = (laneNotes ?? {})[group.title] ?? null %}
+                    <section class="dg svc-{{ loop.index0 % 8 }}" data-diagram-group="{{ group.id }}" data-service="{{ group.title }}"{% if laneNote %} data-lane-note="{{ laneNote }}"{% endif %}>
+                        <h3>{{ group.title }}{% if laneNote %} <span data-diagram-lane-note>· {{ laneNote }}</span>{% endif %}</h3>
                         {% for box in diagram.boxesIn(group.id) %}
                             <section class="db db-{{ box.kind }}" data-diagram-box="{{ box.id }}" data-kind="{{ box.kind }}" data-title="{{ box.title }}"{% if box.focused %} data-focused{% endif %}{% if box.greyed %} data-greyed{% endif %}>
                                 <h4>{% if box.href %}<a href="{{ box.href }}" data-diagram-box-title draggable="false"{% if box.hint %} title="{{ box.hint }}"{% endif %}{% if box.focused %} aria-current="true"{% endif %}>{% else %}<span data-diagram-box-title>{% endif %}<span class="db-kind">{{ box.kind|capitalize }}</span> {{ box.title }}{{ box.href ? '</a>' : '</span>' }}{% if box.note %} <span class="db-note" data-diagram-box-note>{{ box.note }}</span>{% endif %}</h4>
@@ -32,13 +33,6 @@
         </div>
     </div>
     {% if diagram.edges is not empty %}
-        <details class="diagram-edges" data-diagram-edges data-disclosure="diagram.edges.{{ hook }}">
-            <summary>{{ diagram.edges|length }} {{ diagram.edges|length == 1 ? 'arrow' : 'arrows' }} as a list</summary>
-            <ul>
-                {% for edge in diagram.edges %}
-                    <li data-diagram-edge data-from="{{ edge.from }}" data-to="{{ edge.to }}" data-arrow="{{ edge.arrow }}" data-label="{{ edge.label }}"{% if edge.via %} data-via="{{ edge.via }}"{% endif %}{% if edge.label starts with 'distributed ' or (hook == 'flow-graph' and diagram.groups is empty) %} data-between-services{% endif %}{% if edge.highlighted %} data-highlighted{% endif %}{% if edge.change %} data-change="{{ edge.change }}"{% endif %}>{% if edge.change %}<span class="pill sq cmp-{{ edge.change }}">{{ edge.change }}</span> {% endif %}{{ diagram.node(edge.from).label }} → {{ diagram.node(edge.to).label }}{% if edge.label != '' or edge.via %} <span class="muted">({{ [edge.label, edge.via ? 'through channel ' ~ edge.via : '']|filter(part => part != '')|join(', ') }})</span>{% endif %}</li>
-                {% endfor %}
-            </ul>
-        </details>
+        {% include 'graph/_edges.html.twig' with {diagram: diagram, hook: hook, listed: not (edgesElsewhere ?? false)} only %}
     {% endif %}
 </div>

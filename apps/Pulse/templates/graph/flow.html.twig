@@ -70,7 +70,7 @@
                     <label for="flow-find">{{ example ? 'Message or handler' : 'Find a node' }}</label>
                     <input id="flow-find" type="search" name="find" placeholder="{{ example ? 'e.g. ' ~ example : 'Message or handler' }}" list="flow-node-names" value="{{ find }}" autocomplete="off">
                     {% include 'graph/_carried.html.twig' with {carry: carried} only %}
-                    <button type="submit" class="pri">Follow</button>
+                    <button type="submit"{% if not focus %} class="pri"{% endif %}>Follow</button>
                     <datalist id="flow-node-names">{% for name in nodeNames %}<option value="{{ name }}"></option>{% endfor %}</datalist>
                 </form>
                 {% if not overview %}
@@ -79,7 +79,7 @@
                         {% if queriesAsked %}<a class="btn view-toggle" href="{{ queriesUrl }}" data-hide-queries aria-current="true">Hide queries</a>{% else %}<a class="btn view-toggle" href="{{ queriesUrl }}" data-show-queries>Show queries</a>{% endif %}
                     </span>
                 {% endif %}
-                {% if overview %}<a class="btn" href="{{ detailUrl }}" data-view-detail>Every service in detail</a>{% elseif services|length > 1 %}<a class="btn" href="{{ overviewUrl }}" data-view-overview>Overview</a>{% endif %}
+                {% if overview %}<a class="btn" href="{{ detailUrl }}" data-view-detail>Every service in detail</a>{% elseif services|length > 1 %}<a class="btn" href="{{ overviewUrl }}" data-view-overview title="Draws one box per service, with the messages they send each other">Service overview</a>{% endif %}
                 <a class="btn" href="{{ path('flow_compare', scope.narrowed ? {service: scope.selected} : {}) }}" data-compare-flow title="Compares a stored version of a service's flow with the live one, or two stored versions">{{ overview ? 'Compare flow versions' : 'Compare versions' }}</a>
             {% endblock %}
             {% block more %}
@@ -145,7 +145,7 @@
             <details class="full-graph" data-disclosure="flow.full">
                 <summary>Show the full graph · {{ diagram.nodes|length }} nodes</summary>
         {% endif %}
-        {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph', aloneUrl: aloneUrl, fill: 'rest', arrowKey: overview ? false : 'flow', followHint: focus ? 'Click another node to follow it' : false} only %}
+        {% include 'graph/_diagram.html.twig' with {diagram: diagram, hook: 'flow-graph', label: 'Flow graph', aloneUrl: aloneUrl, fill: 'rest', arrowKey: overview ? false : 'flow', followHint: focus ? 'Click another node to follow it' : false, compact: focus is not null, edgesElsewhere: focus is not null, laneNotes: laneNotes} only %}
         {% if startingPoints %}</details>{% endif %}
         {% if traceSteps and traceSteps.steps is not empty %}
             <details class="card flush trace-drawer" data-trace-drawer data-disclosure="flow.trace-drawer" open>
@@ -177,6 +177,7 @@
             <details class="card focus" data-focus-steps data-disclosure="flow.focus-steps" open>
                 <summary>The path as a list: {{ focus.upstream|length }} {{ focus.upstream|length == 1 ? 'node' : 'nodes' }} before, {{ focus.downstream|length }} after</summary>
                 <p class="muted" data-focus-branches>Grouped by distance from {{ focus.label }}. Nodes in one group are separate branches: they may run in parallel or be alternatives, such as a success and a refusal.{% if focus.upstream|merge(focus.downstream)|filter(step => step.loops) is not empty %} A node marked "loops back" is in both lists: the flow runs through it again, so it is not where the flow starts.{% endif %} <b>Press a name to follow that node instead.</b></p>
+                {% if focus.sameNode %}<p class="muted" data-focus-anchor>{{ focus.label }} and <a href="{{ focus.sameNode.href }}">{{ focus.sameNode.label }}</a>, {{ focus.sameNode.isHandler ? 'the ' ~ focus.sameNode.kind|lower ~ ' that takes it' : 'the ' ~ focus.sameNode.kind|lower ~ ' it takes' }}, are one node on the graph, so {{ focus.sameNode.isHandler ? 'the handler' : 'the message' }} is not listed as a step of its own.{% if focus.sameNode.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ focus.sameNode.async }}">async</span>{% endif %}</p>{% endif %}
                 <details data-disclosure="flow.step-order">
                     <summary>How Pulse orders these steps</summary>
                     <p class="muted" data-focus-how>Only what led to it and what it causes, as far as the services report it, is drawn: a send whose routing key is computed at runtime reaches the service it is sent to, but not the message there. </p>
@@ -188,7 +189,7 @@
                         {% if focus.upstream is empty %}<p class="muted">Nothing: this is where the flow starts.</p>{% else %}
                         <div data-focus-upstream>{% for distance in focus.upstream|map(step => step.distance)|reduce((seen, distance) => distance in seen ? seen : seen|merge([distance]), []) %}
                             <h4>{{ loop.last ? 'Directly before' : (loop.first ? 'Furthest back' : 'Then') }}</h4>
-                            <ul>{% for step in focus.upstream|filter(step => step.distance == distance) %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %}{% if step.loops %} <span class="chip" data-focus-loop title="It is also listed under What happens next: the flow loops back through it">loops back</span>{% endif %}</li>{% endfor %}</ul>
+                            <ul>{% for step in focus.upstream|filter(step => step.distance == distance)|sort((one, other) => one.loops <=> other.loops) %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %}{% if step.loops %} <span class="chip" data-focus-loop title="It is also listed under What happens next: the flow loops back through it">loops back</span>{% endif %}</li>{% endfor %}</ul>
                         {% endfor %}</div>
                         {% endif %}
                     </div>
@@ -197,11 +198,12 @@
                         {% if focus.downstream is empty %}<p class="muted">Nothing: the flow ends here.</p>{% else %}
                         <div data-focus-downstream>{% for distance in focus.downstream|map(step => step.distance)|reduce((seen, distance) => distance in seen ? seen : seen|merge([distance]), []) %}
                             <h4>{{ loop.first ? 'Directly after' : 'After that' }}</h4>
-                            <ul>{% for step in focus.downstream|filter(step => step.distance == distance) %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %}{% if step.loops %} <span class="chip" data-focus-loop title="It is also listed under What led here: the flow loops back through it">loops back</span>{% endif %}</li>{% endfor %}</ul>
+                            <ul>{% for step in focus.downstream|filter(step => step.distance == distance)|sort((one, other) => one.loops <=> other.loops) %}<li><a href="{{ step.href }}">{{ step.label }}</a> <span class="muted step-kind">{{ step.kind }} · {{ step.service }}</span>{% if step.async %} <span class="chip" data-step-async title="Runs asynchronously on channel {{ step.async }}">async</span>{% endif %}{% if step.loops %} <span class="chip" data-focus-loop title="It is also listed under What led here: the flow loops back through it">loops back</span>{% endif %}</li>{% endfor %}</ul>
                         {% endfor %}</div>
                         {% endif %}
                     </div>
                 </div>
+                {% if diagram.edges is not empty %}{% include 'graph/_edges_listed.html.twig' with {diagram: diagram, hook: 'flow-graph'} only %}{% endif %}
             </details>
         {% endif %}
     {% endif %}

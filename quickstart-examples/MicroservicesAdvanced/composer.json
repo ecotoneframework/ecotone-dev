@@ -23,9 +23,9 @@
         }
     },
     "require": {
-        "ecotone/amqp": "~2.0.0-beta.15",
-        "ecotone/jms-converter": "~2.0.0-beta.15",
-        "ecotone/pdo-event-sourcing": "~2.0.0-beta.15",
+        "ecotone/amqp": "~2.0.0-beta.16",
+        "ecotone/jms-converter": "~2.0.0-beta.16",
+        "ecotone/pdo-event-sourcing": "~2.0.0-beta.16",
         "ramsey/uuid": "^4.0"
     },
     "require-dev": {

@@ -3,6 +3,20 @@
 All notable changes to Ecotone will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.16] - 2026-12-17
+
+## What's Changed
+* fix(pulse): a command or query drawn with its handler keeps the colour of the message by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/815
+* feat(pulse): the Flow graph comes first and draws only what handlers really emit by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/817
+* feat(data-protection)!: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/813
+* perf(messaging): a process loads only the cached container it uses by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/818
+* feat(pulse): guide users through tracing, message recovery and service flows by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/819
+* feat(upgrade): move a 1.x application to 2.0 without losing data by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/820
+* perf(messaging): a consumer handles waiting messages without a pause, and commands cost less by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/821
+
+
+**Full Changelog**: https://github.com/ecotoneframework/ecotone-dev/compare/2.0.0-beta.15...2.0.0-beta.16
+
 ## [2.0.0-beta.15] - 2026-12-13
 
 ## What's Changed

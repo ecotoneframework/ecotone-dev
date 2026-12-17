@@ -138,7 +138,9 @@ as it finds the key. It rewrites nothing. Never print or commit a key, and do no
   It only chooses that key; reading the 1.x format needs no switch. With `createWithKeysFrom()` set it as well, before the
   service's default key is rotated.
 - Every service reading a protected channel or stream runs 2.0 before any of them writes to it: 1.x cannot read the new format.
-  Services that both read and write one have to be stopped together.
+  Services that both read and write one have to be stopped together. A 1.x consumer that meets a 2.0 value fails with
+  `WrongKeyOrModifiedCiphertextException: Ciphertext has invalid hex encoding.`; the message is not lost if the channel has
+  a dead letter: replay it once that consumer runs 2.0.
 - There is no plain rollback once 2.0 has written encrypted values. 1.x needs the backup, and cannot handle messages 2.0
   left on a broker. Say so in the hand-over.
 - The rehearsal loads encrypted events, documents and waiting messages too, at least one per key name. Look at the values: they

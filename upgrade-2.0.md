@@ -5004,7 +5004,9 @@ handled on a Symfony Messenger channel no longer boots: while still on 1.x, move
 serializes (DBAL, AMQP, SQS, Redis, Kafka, a Laravel queue) and consume what is left on the Messenger channel, then
 upgrade. Keeping it on Messenger means removing the markers, which ends its protection in the event store and on
 every other channel as well. Every service reading a protected channel or stream has to run 2.0 before one of them
-writes the new format, as 1.x cannot read it. For the same reason there is no plain rollback to 1.x once 2.0 has written
+writes the new format, as 1.x cannot read it: a 1.x consumer refuses such a value with
+`WrongKeyOrModifiedCiphertextException: Ciphertext has invalid hex encoding.`, and a message it refused is replayed from the
+dead letter once that consumer runs 2.0. For the same reason there is no plain rollback to 1.x once 2.0 has written
 encrypted values: 1.x needs the database backup from before the upgrade, and cannot handle the messages 2.0 has queued
 on a broker meanwhile. A consumer outside Ecotone that decrypted the hex format has to read the
 new one. When a class starts using `#[DataSubjectId]`, create the table before the first message:

@@ -43,6 +43,13 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
     private const TEXT_STORED_AS_IT_IS = 'def50200542d893dab6b2a88a3f9cc183ad16379a373ac2429181f18a816cf7370ba1b63e6c895d450cfee36d4d28c49dd32d35308c246ce2607abb5c4edc246f4ac1637c1b3a387175bb8d18acb8dd28f60789408809b38fce01cf758908e68';
     private const NUMERIC_TEXT_STORED_AS_IT_IS = 'def5020046b88c439c97ecb9b13d7e22fe1a83b375cea37eb1d6cf7ed60b2436baa10920b15bb4b97f558021889260c6a4629baa5209237ace29a4ee7535234be37f656bac3a9fe2cfa762eb42327fba8975d9d659c423e3';
     private const EMAIL_HEADER = 'def502003a953cbb4c06550cf1b64f001b337318449a6ad19258e98ed5ae51067539c0a8009093d0ca1fa3e84eed45771a965ebf04ba96c2cd7fea814b9c7204a7dd59b0aa7ec584dbefb457a31b8217ef03d780d6e6b4498623946aed7c553764a156ac';
+    private const ARCHIVE_KEY = 'def00000488d126cde407e79651a4d29d0af441fa6da6315d5b4ed65d9e278e435404a370476e57d07f09971ca828c44544a8cda211db22dd3cea3f3e13688dd5d4b3d02';
+    private const CARD_NUMBER_WITH_THE_ARCHIVE_KEY = 'def5020020c6a1c8ca9df222e848f6489cb512311c7c25a666956b323e776ad1b122d63bcdb224c9a8b277183031304e051be91c696b18d129f9a9cf6912c69eb5e58265e87aa1e0277fd67a656cf3520b0858b73ba5a8825e06598220e7d8e6e6ce0f6533ce76';
+    private const WHOLE_PAYLOAD_WITH_THE_ARCHIVE_KEY = 'def50200a6e7d6984b28152eeb7dca4dcc68dc94a7406c7c3362c6fe547bff797283a254f68dbc869abc15a9119d692a294f1948d823b2dd5d0b95be783dc26907df9c6664421fc8e182bced55e263be93819afb31e476233a31de0c5b5f88241e1b78649ec226f7f87e4a576dcf1cbede071dc88e331065d26d1552ce429ab9f90f83175bb8a7500ad14fb1a7fcbd97';
+    private const EMAIL_HEADER_WITH_THE_ARCHIVE_KEY = 'def50200f525d29e29c71aae9b70d89c960686e2df3341fc2a5347164a85866d14f4a48c0c063afe84566167de6cae6cddd2d9454bc370d81f47bcc366327b0fdce3c242e6af6d4bcb56baf02f388e4675857f96ab59c99de016b5fcd775473f35b865af';
+    private const HOLDER_IN_XML = 'def50200c245a5e6642e2ac73b985873f6bb0a0e0ad242d01ab2c565838116152b67b010b5c78b60e035dcca2e47a9b39757c23fe09223a4dcbb52cbd08a793904bf2fed7da882a9b3f61e841d3e472e730a77f4467820c99158f3692005';
+    private const ROW_IN_XML = 'def502005b7c164ad7ceb065caba57d3fbcaf913f76596c04c4b59fdc5d550ce5c2d42975555d3b99994fb49262a5512d0e55aca4d62d82ce382df57a9197782231da040f3557597b61105a0e931582fa8ef5aaf4175';
+    private const WHOLE_PROFILE = '{"customerId":"def5020005a5731db1ba74b55fc7bc6f34ca57dbfe51bfecad371eb8d0e39799a530bae2269087ef1ca85a410f71acbf05eac54c84c7e5e352972e3cfd2864b12841fae1cc2994ae839af9d2635cffbc2a58ebe0cb3e1a0bedd8cf2653a7","email":"def502000e21a647a94cbe487b00d54b69cc2c9b0e6056aaf5b11554f05f83f957d4a5f2b3f12c6a4028dd3659436c4b1882205497f5ce83065fbcb818ba890bce256c02ce5c9433dff87f4ccf4530bb905ccf0030b4379499c863bdcee56c1d048b6ef2","address":"def5020095306157770df524304deeea0f3e0476fcdd865f5d65f109ff32c8eaa0d7dc4c612a499d5e3bb7ed4fa57cc7e87a89eb86379cb2be32abc92d798d7c8728042b22237916e761ab1a951f6576c12cb2b978ba4eb253a9a208451fd071f8d37e553f430c583ad44927c6fd0a817a2728f09a744b05cf7fd9d627"}';
     private const CONVERTED_TIER = 'def5020091ef3d8708e3a704c0345b4ec4ddaf7ba6775c126db7da7f0193b2018c810b7d792fba8a49e7a0beebbcdaf9f6055f62d6fb4fc22db0a27f38d701789f57682e1a39c466a6e1e9a230f7bdf99799e45f94bf13af';
     private const LIST_OF_CONVERTED_TIERS = 'def5020053959b1fd6804bd8432abfba051d6e5d8c114ca2499f361c0a7c6b490d9a8b079fa0099efbaa8941ad017866ed9ede6569b88fbed9faf0e1bd6f93688982dd5a9591951b3d791db9324ad96a116532004a24dc0d56ed607af2bb77';
 
@@ -61,6 +68,52 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             ],
             $payments->handled,
         );
+    }
+
+    public function test_the_fields_of_a_class_ecotone_1_encrypted_as_a_whole_are_read_as_they_were_written(): void
+    {
+        $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()));
+
+        $this->sendWithoutProtection('customer.profile', self::WHOLE_PROFILE);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new CustomerProfile(customerId: 'customer-1', email: 'anna@example.com', address: new ProfileAddress(street: 'Baker Street', city: 'London'))], $payments->handled);
+    }
+
+    public function test_sensitive_fields_ecotone_1_encrypted_in_xml_are_read_as_they_were_written(): void
+    {
+        $xml = SimpleMessageChannelBuilder::createQueueChannel('payments', conversionMediaType: MediaType::APPLICATION_XML);
+        $receiver = $this->bootstrap($payments = $this->payments(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1()), $xml);
+
+        $this->sendWithoutProtection('seat.reserve', sprintf('<?xml version="1.0"?>' . "\n" . '<result><seatId>seat-1</seatId><holder>%s</holder><row>%s</row></result>', self::HOLDER_IN_XML, self::ROW_IN_XML), channel: $xml);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new ReserveSeat(seatId: 'seat-1', holder: 'Anna Nowak', row: 12)], $payments->handled);
+    }
+
+    public function test_a_field_of_a_class_naming_a_second_key_is_read_with_that_key_as_ecotone_1_wrote_it(): void
+    {
+        $receiver = $this->bootstrap($payments = $this->archives(), DataProtectionConfiguration::create('2026', $this->keyOfEcotone1())->withKey('archive', Key::loadFromAsciiSafeString(self::ARCHIVE_KEY)));
+
+        $this->sendWithoutProtection('card.archive', ['paymentId' => 'payment-1', 'cardNumber' => self::CARD_NUMBER_WITH_THE_ARCHIVE_KEY]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new ArchiveCard(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+    }
+
+    public function test_a_payload_and_a_header_ecotone_1_encrypted_on_a_channel_naming_a_second_key_are_read_with_that_key(): void
+    {
+        $receiver = $this->bootstrap(
+            $payments = $this->payments(),
+            DataProtectionConfiguration::create('2026', $this->keyOfEcotone1())->withKey('archive', Key::loadFromAsciiSafeString(self::ARCHIVE_KEY)),
+            ChannelProtectionConfiguration::create('payments', encryptionKey: 'archive')->withSensitiveHeader('customerEmail'),
+        );
+
+        $this->sendWithoutProtection('payment.settle', self::WHOLE_PAYLOAD_WITH_THE_ARCHIVE_KEY, ['customerEmail' => self::EMAIL_HEADER_WITH_THE_ARCHIVE_KEY]);
+        $receiver->run('payments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertEquals([new SettlePayment(paymentId: 'payment-1', cardNumber: '4111-1111-1111-1111')], $payments->handled);
+        self::assertSame(['anna@example.com'], $payments->emails);
     }
 
     public function test_a_renamed_sensitive_field_encrypted_by_ecotone_1_is_read_as_it_was_written(): void
@@ -199,7 +252,7 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
         return Key::loadFromAsciiSafeString(self::ECOTONE_1_KEY);
     }
 
-    private function sendWithoutProtection(string $routingKey, array|string $payload, array $headers = []): void
+    private function sendWithoutProtection(string $routingKey, array|string $payload, array $headers = [], ?SimpleMessageChannelBuilder $channel = null): void
     {
         $sender = new class () {
             #[Asynchronous('payments')]
@@ -245,14 +298,33 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             }
 
             #[Asynchronous('payments')]
+            #[CommandHandler('customer.profile', endpointId: 'profile')]
+            public function profile(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('seat.reserve', endpointId: 'reserveSeat')]
+            public function reserveSeat(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('card.archive', endpointId: 'archive')]
+            public function archive(string $payload): void
+            {
+            }
+
+            #[Asynchronous('payments')]
             #[CommandHandler('payment.tokenize', endpointId: 'tokenize')]
             public function tokenize(string $payload): void
             {
             }
         };
 
-        EcotoneLite::bootstrapFlowTesting([], [$sender], [$this->channel()], enabledModules: [])
-            ->sendCommandWithRouting(routingKey: $routingKey, command: is_array($payload) ? json_encode($payload) : $payload, commandMediaType: MediaType::APPLICATION_JSON, metadata: $headers);
+        $channel ??= $this->channel();
+        EcotoneLite::bootstrapFlowTesting([], [$sender], [$channel], enabledModules: [])
+            ->sendCommandWithRouting(routingKey: $routingKey, command: is_array($payload) ? json_encode($payload) : $payload, commandMediaType: $channel === $this->channel() ? MediaType::APPLICATION_JSON : MediaType::APPLICATION_XML, metadata: $headers);
     }
 
     private function payments(): object
@@ -323,6 +395,20 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
                 $this->handled[] = $command;
             }
 
+            #[Asynchronous('payments')]
+            #[CommandHandler('customer.profile', endpointId: 'profile')]
+            public function profile(CustomerProfile $command): void
+            {
+                $this->handled[] = $command;
+            }
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('seat.reserve', endpointId: 'reserveSeat')]
+            public function reserveSeat(ReserveSeat $command): void
+            {
+                $this->handled[] = $command;
+            }
+
             #[Converter]
             public function codeOfTier(TierOfCard $tier): string
             {
@@ -339,6 +425,20 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
             public function authorizeCardFrom(array $command): AuthorizeCard
             {
                 return new AuthorizeCard(paymentId: $command['paymentId'], cardNumber: $command['card_no']);
+            }
+        };
+    }
+
+    private function archives(): object
+    {
+        return new class () {
+            public array $handled = [];
+
+            #[Asynchronous('payments')]
+            #[CommandHandler('card.archive', endpointId: 'archive')]
+            public function archive(ArchiveCard $command): void
+            {
+                $this->handled[] = $command;
             }
         };
     }
@@ -362,12 +462,14 @@ final class ValuesEncryptedByEcotone1Test extends TestCase
         return $this->channel ??= SimpleMessageChannelBuilder::createQueueChannel('payments', conversionMediaType: MediaType::APPLICATION_JSON);
     }
 
-    private function bootstrap(object $handlers, object ...$dataProtection): FlowTestSupport
+    private function bootstrap(object $handlers, object ...$extensions): FlowTestSupport
     {
+        $channels = array_filter($extensions, static fn (object $extension): bool => $extension instanceof SimpleMessageChannelBuilder);
+
         return EcotoneLite::bootstrapFlowTesting(
             [$handlers::class],
             [$handlers],
-            [...$dataProtection, $this->channel(), JMSConverterConfiguration::createWithDefaults()],
+            [...$extensions, ...($channels === [] ? [$this->channel()] : []), JMSConverterConfiguration::createWithDefaults()],
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
@@ -434,6 +536,36 @@ final class LocateCard
         mixed $billing,
     ) {
         $this->billing = $billing;
+    }
+}
+
+#[Sensitive]
+final class CustomerProfile
+{
+    public function __construct(public string $customerId, public string $email, public ProfileAddress $address)
+    {
+    }
+}
+
+final class ProfileAddress
+{
+    public function __construct(public string $street, public string $city)
+    {
+    }
+}
+
+final class ReserveSeat
+{
+    public function __construct(public string $seatId, #[Sensitive] public string $holder, #[Sensitive] public int $row)
+    {
+    }
+}
+
+#[WithEncryptionKey('archive')]
+final class ArchiveCard
+{
+    public function __construct(public string $paymentId, #[Sensitive] public string $cardNumber)
+    {
     }
 }
 

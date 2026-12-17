@@ -21,7 +21,7 @@ final readonly class TraceDetail
      * @param list<string> $waitingFor
      * @param list<array{service: string, stored: int, sent: int}> $cutReplies
      * @param array{count: int, channels: list<string>, index: ?int, uncertain: bool}|null $pending
-     * @param list<array{index: int, name: string, service: string, exception: string, message: string, relation: ?string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}> $otherFailures
+     * @param list<array{index: int, name: string, service: string, exception: string, where: list<array{label: string, title?: string}>, exceptionClass: string, message: string, relation: ?string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}> $otherFailures
      */
     private function __construct(
         public Status $status,
@@ -167,6 +167,17 @@ final readonly class TraceDetail
             $deadLetter !== null => sprintf('The handler threw, and its message is kept as a failed message in %s until you replay or delete it; a replay runs the handler again.', $deadLetter['service']),
             default => sprintf('This step ended with an exception. Pulse found no failed message of it in the latest snapshot of %s.', $row['service']),
         };
+
+        return ['row' => $row, 'index' => $index, 'exception' => $exception, 'explanation' => $explanation, 'where' => self::whereOf($row), 'handler' => $handler];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return list<array{label: string, title?: string}>
+     */
+    private static function whereOf(array $row): array
+    {
+        $handler = self::handlerOf($row);
         $where = [['label' => (string) $row['service']]];
         if ($row['takenFrom'] !== null) {
             $where[] = ['label' => (string) $row['takenFrom'], 'title' => 'The channel the message was taken from'];
@@ -176,12 +187,12 @@ final readonly class TraceDetail
             $where[] = ['label' => (string) $row['endpoint'], 'title' => 'Endpoint id of the handler'];
         }
 
-        return ['row' => $row, 'index' => $index, 'exception' => $exception, 'explanation' => $explanation, 'where' => $where, 'handler' => $handler];
+        return $where;
     }
 
     /**
      * @param list<array<string, mixed>> $rows
-     * @return list<array{index: int, name: string, service: string, exception: string, message: string, relation: ?string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}>
+     * @return list<array{index: int, name: string, service: string, exception: string, where: list<array{label: string, title?: string}>, exceptionClass: string, message: string, relation: ?string, failedAfter: string, deadLetter: array{service: string, messageId: string, exceptionClass: string, exceptionMessage: string}|null}>
      */
     private static function otherFailuresOf(array $rows, ?int $describedIndex, ?string $describedMessageId): array
     {
@@ -190,10 +201,11 @@ final readonly class TraceDetail
             if ($row['failed'] && $index !== $describedIndex) {
                 $messageId = self::messageIdOf($row);
                 $error = explode(': ', (string) $row['error'], 2);
-                $others[] = ['message' => count($error) === 2 && ! str_contains($error[0], ' ') ? $error[1] : (string) $row['error'], 'relation' => match (true) {
+                $classed = count($error) === 2 && ! str_contains($error[0], ' ');
+                $others[] = ['where' => self::whereOf($row), 'exceptionClass' => $classed ? $error[0] : '', 'message' => $classed ? $error[1] : (string) $row['error'], 'relation' => match (true) {
                     $messageId === null || $describedMessageId === null => null,
-                    $messageId === $describedMessageId => 'Another failed attempt of the same message.',
-                    default => 'A separate message.',
+                    $messageId === $describedMessageId => 'Another failed attempt of the same message as the failure above.',
+                    default => 'A different message than the failure above: replaying that one does not run this one again.',
                 }, 'index' => $index, 'name' => self::handlerOf($row) ?? (string) $row['name'], 'service' => (string) $row['service'], 'exception' => self::exceptionOf($row), 'failedAfter' => ReadableDuration::ofMicroseconds($row['offsetMicro'])->label, 'deadLetter' => $row['deadLetter']];
             }
         }

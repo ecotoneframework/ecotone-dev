@@ -12,6 +12,7 @@ final class MalformedFlowParameter extends InvalidArgumentException
 {
     private const SHAPES = [
         'focus' => ['focus={service}:{node id}', 'to see every service'],
+        'failed' => ['failed={service}:{message id}', 'to mark no failed message'],
         'fold' => ['fold=channels', 'to keep channels hidden'],
         'channels' => ['channels=show', 'to keep channels hidden'],
         'queries' => ['queries=show', 'to keep queries hidden'],
@@ -53,6 +54,11 @@ final class MalformedFlowParameter extends InvalidArgumentException
     public static function focusOverriding(string $focus, string $setting, string $parameter, string $chosen): self
     {
         return new self(sprintf('Cannot follow "%s" and show %s at once: following draws the path of the node across whichever services it crosses. Remove %s to follow the node, or remove focus to choose %s.', $focus, $setting, $parameter, $chosen));
+    }
+
+    public static function failedWithoutServiceAndMessage(string $failed): self
+    {
+        return new self(sprintf('Cannot mark "%s": failed takes {service}:{message id}, the service and the id of its failed message joined by a colon. Open the failed message and press View on flow graph, or remove failed %s.', $failed, self::SHAPES['failed'][1]));
     }
 
     public static function focusWithoutServiceAndNode(string $focus): self

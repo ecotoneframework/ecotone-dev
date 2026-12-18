@@ -29,6 +29,7 @@ final readonly class DiagramNode
         public ?string $box = null,
         public array $peers = [],
         public ?string $detail = null,
+        public bool $holdsFailedMessage = false,
     ) {
     }
 
@@ -57,6 +58,7 @@ final readonly class DiagramNode
             box: $this->box,
             peers: $this->peers,
             detail: $this->detail,
+            holdsFailedMessage: $this->holdsFailedMessage,
         );
     }
 

@@ -400,6 +400,24 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertSame('charge_card', $detail->filter('[data-detail="endpoint"]')->text());
     }
 
+    public function test_a_failed_message_whose_handler_is_not_on_the_flow_graph_shows_its_trace_there_instead(): void
+    {
+        $client = $this->pulseShowing(['headers' => ['id' => 'm-1'], 'traceId' => '5d7501860754beda3f3d35857d1891d5']);
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+
+        self::assertSame('/flow?trace=5d7501860754beda3f3d35857d1891d5', $detail->filter('a[data-view-graph]')->attr('href'));
+    }
+
+    public function test_a_failed_message_with_neither_a_known_handler_nor_a_trace_offers_no_flow_graph(): void
+    {
+        $client = $this->pulseShowing(['headers' => ['id' => 'm-1']]);
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+
+        self::assertCount(0, $detail->filter('a[data-view-graph]'));
+    }
+
     public function test_no_handler_is_named_when_the_headers_carry_none(): void
     {
         $client = $this->pulseShowing(['headers' => ['id' => 'm-1']]);

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\DeadLetter\DeadLetterOverview;
+use App\DeadLetter\FailedMessage;
 use App\Graph\DiagramNode;
 use App\Graph\DistributedMessages;
 use App\Graph\FlowFocus;
@@ -62,6 +64,8 @@ final class FlowGraphController extends AbstractController
         $flows = $serviceFlows->flows;
         $wholePath = $this->oneOf($request, 'path') === 'whole';
         $focus = $this->focusOf(flows: $flows, requested: $this->oneOf($request, 'focus'), wholePath: $wholePath);
+        $failedRequested = $this->oneOf($request, 'failed');
+        [$failed, $failedNotice] = $this->failedMessageOf($flows, $failedRequested);
         $asked = GraphLayers::asked(channels: $this->oneOf($request, 'channels'), queries: $this->oneOf($request, 'queries'), fold: $this->oneOf($request, 'fold'));
         $channelsAsked = $asked->channels;
         $queriesAsked = $asked->queries;
@@ -102,7 +106,7 @@ final class FlowGraphController extends AbstractController
         };
         $highlight = $traceOf($layers, $shown);
 
-        $carried = array_filter(['trace' => $traceId, 'service' => $scope->selected, 'channels' => $channelsAsked ? 'show' : '', 'queries' => $queriesAsked ? 'show' : '']);
+        $carried = array_filter(['failed' => $failedRequested, 'trace' => $traceId, 'service' => $scope->selected, 'channels' => $channelsAsked ? 'show' : '', 'queries' => $queriesAsked ? 'show' : '']);
         $find = trim($this->oneOf($request, 'find'));
         $found = $find === '' ? [] : $this->found(flows: $flows, find: $find, carried: $carried, route: $route);
         if (count($found) === 1) {
@@ -130,9 +134,22 @@ final class FlowGraphController extends AbstractController
             'secondary' => $finding['kind'] === 'trace-failed' ? ['label' => 'Open the trace', 'href' => $this->generateUrl('trace_detail', ['traceId' => $traceId])] : null,
         ], $summary->findings);
 
+        if ($failed !== null) {
+            array_unshift($findings, [
+                'kind' => 'failed-message',
+                'status' => Status::Error,
+                'text' => $failed->sentence(),
+                'where' => [['label' => $failed->scope], ['label' => ShortLabel::of($failed->handler->label), 'title' => $failed->handler->label]],
+                'evidence' => 'Red marks the handler that threw, read from the stack trace and headers of the failed message. The nodes around it are what can lead to it and what it can cause, not the steps of this one run.',
+                'concept' => 'dead-letter',
+                'action' => ['label' => 'Open the failed message', 'href' => $this->generateUrl('dead_letter', ['service' => $failed->scope, 'messageId' => $failed->messageId])],
+                'secondary' => $focus === null ? ['label' => 'Follow ' . ShortLabel::of($failed->handler->label), 'href' => $this->focusUrl(service: $failed->service, nodeId: $failed->handler->id, carried: $carried, route: $route)] : null,
+            ]);
+        }
+
         $doubts = array_values(array_filter($findings, static fn (array $finding): bool => $finding['status'] === Status::Info));
 
-        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight) : StitchedFlowGraph::diagram(flows: $flows, shownServices: $shown, highlight: $highlight, scope: $scope, focus: $focus, layers: $layers))->linked($nodes, array_combine($available, array_map(fn (string $service): string => $this->serviceUrl(service: $service, traceId: $traceId, shown: $carried, route: $route), $available)));
+        $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight, $failed) : StitchedFlowGraph::diagram(flows: $flows, shownServices: $shown, highlight: $highlight, scope: $scope, focus: $focus, layers: $layers, failed: $failed))->linked($nodes, array_combine($available, array_map(fn (string $service): string => $this->serviceUrl(service: $service, traceId: $traceId, shown: $carried, route: $route), $available)));
 
         return $this->render($template, [
             'summary' => $summary,
@@ -158,8 +175,8 @@ final class FlowGraphController extends AbstractController
             ],
             'overview' => $overview,
             'nodes' => $nodes,
-            'overviewUrl' => $this->generateUrl($route, array_filter(['view' => 'overview', 'trace' => $traceId])),
-            'detailUrl' => $this->generateUrl($route, array_filter(['view' => 'detail', 'trace' => $traceId])),
+            'overviewUrl' => $this->generateUrl($route, array_filter(['view' => 'overview', 'failed' => $failedRequested, 'trace' => $traceId])),
+            'detailUrl' => $this->generateUrl($route, array_filter(['view' => 'detail', 'failed' => $failedRequested, 'trace' => $traceId])),
             'services' => $available,
             'shown' => $shown,
             'collapseRetired' => $collapseRetired,
@@ -172,7 +189,7 @@ final class FlowGraphController extends AbstractController
             'aloneUrl' => $this->generateUrl('flow_graph_alone', $request->query->all()),
             'withinPulseUrl' => $this->generateUrl('flow_graph', $request->query->all()),
             'channelsUrl' => $this->generateUrl($route, array_filter([...$request->query->all(), 'fold' => '', 'channels' => $channelsAsked ? '' : 'show'])),
-            'notices' => $serviceFlows->notices,
+            'notices' => $failedNotice === null ? $serviceFlows->notices : [$failedNotice, ...$serviceFlows->notices],
             'startingPoints' => $focus === null && $traceId === '' && ! $overview && $view !== 'detail' && count($diagram->nodes) > $this->startPointLimit
                 ? $diagram->startingPoints()
                 : [],
@@ -183,6 +200,28 @@ final class FlowGraphController extends AbstractController
             'traceEmpty' => $traceView !== null && $traceView->trace->isEmpty(),
             'waiting' => $traceView?->waiting ?? false,
         ]);
+    }
+
+    /**
+     * @param list<ServiceFlow> $flows
+     * @return array{?FailedMessage, array{kind: string, message: string, calm: bool}|null}
+     */
+    private function failedMessageOf(array $flows, string $requested): array
+    {
+        if ($requested === '') {
+            return [null, null];
+        }
+        [$scope, $messageId] = explode(':', $requested, 2) + [1 => ''];
+        if ($scope === '' || $messageId === '') {
+            throw MalformedFlowParameter::failedWithoutServiceAndMessage($requested);
+        }
+        $entry = DeadLetterOverview::entry($this->snapshots->scopes(), $scope, $messageId);
+        if ($entry === null) {
+            return [null, ['kind' => 'failed-message-gone', 'message' => sprintf('Failed message "%s" of %s is not among the latest 100 Pulse lists, so no handler is marked: it was replayed or deleted, or newer failures pushed it out.', $messageId, $scope), 'calm' => false]];
+        }
+        $failed = FailedMessage::of($flows, $scope, $entry);
+
+        return [$failed, $failed !== null ? null : ['kind' => 'failed-handler-unknown', 'message' => sprintf('The handler that failed on message "%s" of %s is not marked: its stack trace and headers name no single handler of the flow graph %s reported.', $messageId, $scope, $scope), 'calm' => false]];
     }
 
     /**
@@ -295,7 +334,7 @@ final class FlowGraphController extends AbstractController
      */
     private function serviceUrl(string $service, string $traceId, array $shown, string $route): string
     {
-        return $this->generateUrl($route, array_filter(['service' => $service, 'trace' => $traceId, 'channels' => $shown['channels'] ?? '', 'queries' => $shown['queries'] ?? '']));
+        return $this->generateUrl($route, array_filter(['service' => $service, 'failed' => $shown['failed'] ?? '', 'trace' => $traceId, 'channels' => $shown['channels'] ?? '', 'queries' => $shown['queries'] ?? '']));
     }
 
     private function oneOf(Request $request, string $name): string

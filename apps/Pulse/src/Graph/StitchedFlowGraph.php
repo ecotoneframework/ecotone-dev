@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Graph;
 
+use App\DeadLetter\FailedMessage;
 use Ecotone\Api\Messaging\Flow\FlowEdge;
 use Ecotone\Api\Messaging\Flow\FlowEdgeKind;
 use Ecotone\Api\Messaging\Flow\FlowNode;
@@ -57,12 +58,12 @@ final class StitchedFlowGraph
     /**
      * @param list<ServiceFlow> $flows
      */
-    public static function overview(array $flows, ?TraceHighlight $highlight = null): Diagram
+    public static function overview(array $flows, ?TraceHighlight $highlight = null, ?FailedMessage $failed = null): Diagram
     {
         $indexes = array_flip(array_map(fn (ServiceFlow $flow) => $flow->name, $flows));
         $nodes = [];
         foreach ($flows as $index => $flow) {
-            $nodes[] = new DiagramNode(id: sprintf('s%d', $index), group: null, kind: 'service', label: ShortLabel::of($flow->name), note: sprintf('%d nodes', count($flow->graph->nodes())), state: $highlight?->stateOfService($flow->name));
+            $nodes[] = new DiagramNode(id: sprintf('s%d', $index), group: null, kind: 'service', label: ShortLabel::of($flow->name), note: sprintf('%d nodes', count($flow->graph->nodes())), state: $highlight?->stateOfService($flow->name), holdsFailedMessage: $failed?->service === $flow->name);
         }
         $counts = [];
         $traversed = [];
@@ -94,10 +95,10 @@ final class StitchedFlowGraph
      * @param list<ServiceFlow> $flows
      * @param list<string> $shownServices
      */
-    public static function diagram(array $flows, array $shownServices, ?TraceHighlight $highlight = null, ?ServiceScopeFilter $scope = null, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers()): Diagram
+    public static function diagram(array $flows, array $shownServices, ?TraceHighlight $highlight = null, ?ServiceScopeFilter $scope = null, ?FlowFocus $focus = null, GraphLayers $layers = new GraphLayers(), ?FailedMessage $failed = null): Diagram
     {
         $shown = self::shownOf($flows, $shownServices);
-        $drawing = new FlowDrawing(highlight: $highlight, scope: $scope, focus: $focus, layers: $layers, distributed: DistributedMessages::of(flows: $flows, shownServices: $shownServices, layers: $layers, focus: $focus));
+        $drawing = new FlowDrawing(highlight: $highlight, scope: $scope, focus: $focus, layers: $layers, distributed: DistributedMessages::of(flows: $flows, shownServices: $shownServices, layers: $layers, focus: $focus), failed: $failed);
         foreach ($shown as $serviceIndex => $flow) {
             $drawing->drawService(serviceIndex: $serviceIndex, flow: $flow);
         }

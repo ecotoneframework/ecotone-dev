@@ -7,6 +7,8 @@ namespace App\Controller;
 use App\DeadLetter\DeadLetterFilter;
 use App\DeadLetter\DeadLetterNotice;
 use App\DeadLetter\DeadLetterOverview;
+use App\DeadLetter\FailedMessage;
+use App\Graph\ServiceFlows;
 use App\Snapshot\Refusals;
 use App\Snapshot\ServiceScope;
 use App\Snapshot\ServiceSnapshot;
@@ -73,6 +75,7 @@ final class DeadLetterController extends AbstractController
         $failureId = (string) ($entry['failureId'] ?? '');
         $failure = DeadLetterOverview::failure($snapshots, $service, $failureId);
         $scope = ServiceScope::fromKey($service);
+        $failed = FailedMessage::of(ServiceFlows::of($this->snapshots->all())->flows, $service, $entry);
 
         return $this->render('dead_letters/detail.html.twig', [
             'service' => $service,
@@ -81,6 +84,11 @@ final class DeadLetterController extends AbstractController
             'detail' => DeadLetterDetail::of($service, $entry, $failure, DeadLetterOverview::entriesOfFailure($snapshots, $service, $failureId), self::listFilterOf($request)),
             'similar' => DeadLetterOverview::similar($snapshots, $service, $entry),
             'failure' => $failure,
+            'flowQuery' => match (true) {
+                $failed !== null => ['focus' => $failed->service . ':' . $failed->handler->id, 'failed' => $service . ':' . $messageId],
+                is_string($entry['traceId'] ?? null) && $entry['traceId'] !== '' => ['trace' => $entry['traceId']],
+                default => null,
+            },
             'header' => $this->serviceHeader($scope, $snapshots),
         ]);
     }

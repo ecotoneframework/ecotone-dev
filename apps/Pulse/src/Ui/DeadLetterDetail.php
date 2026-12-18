@@ -103,7 +103,7 @@ final readonly class DeadLetterDetail
         return $listed;
     }
 
-    private static function endpointOf(mixed $headers): ?string
+    public static function endpointOf(mixed $headers): ?string
     {
         $routingSlip = is_array($headers) && is_string($headers['routingSlip'] ?? null) ? $headers['routingSlip'] : '';
         $first = trim(explode(',', $routingSlip)[0]);

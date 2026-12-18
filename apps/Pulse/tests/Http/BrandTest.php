@@ -62,7 +62,7 @@ final class BrandTest extends ReleasingWebTestCase
         foreach (['/', '/services', '/dead-letters', '/flow', '/service-map', '/traces', '/connect', '/catalogue'] as $path) {
             $crawler = $client->request('GET', $path);
 
-            self::assertStringNotContainsStringIgnoringCase('Demo Version', $crawler->filter('header.topbar')->text(), $path);
+            self::assertStringNotContainsStringIgnoringCase('Demo Version', $crawler->filter('header.topbar')->text());
         }
     }
 

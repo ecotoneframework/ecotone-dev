@@ -8,6 +8,7 @@ use App\Tests\Support\FailureRepliesTrait;
 use App\Tests\Support\MultiTenantServicesTrait;
 use App\Tests\Support\OpenedConnections;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -37,6 +38,34 @@ final class TenantViewsTest extends ReleasingWebTestCase
 
         self::assertSame('3', $hub->filter('[data-hub-tenants] tr[data-channel="' . self::QUEUE . '"][data-tenant="tenant_a"] [data-ready]')->text());
         self::assertSame('1', $hub->filter('[data-hub-tenants] tr[data-channel="' . self::QUEUE . '"][data-tenant="tenant_b"] [data-ready]')->text());
+    }
+
+    public function test_the_scheduled_messages_of_a_tenant_channel_are_listed_for_the_chosen_tenant_only(): void
+    {
+        $client = $this->pulseWithTenants();
+        $this->services['orders']->sendCommandWithRouting('order.queue', ['orderId' => 41], metadata: ['tenant' => 'tenant_a', MessageHeaders::DELIVERY_DELAY => 3_600_000]);
+        $channels = $this->refreshedView($client, '/services/orders/channels');
+        $ofTenantA = '/services/orders/channels/' . self::QUEUE . '/delayed?tenant=tenant_a';
+        $ofTenantB = '/services/orders/channels/' . self::QUEUE . '/delayed?tenant=tenant_b';
+
+        $client->request('GET', $ofTenantA);
+        $client->request('GET', $ofTenantB);
+        $this->deliver($client);
+
+        self::assertSame($ofTenantA, $channels->filter('[data-hub-tenants] tr[data-channel="' . self::QUEUE . '"][data-tenant="tenant_a"] a[data-delayed-messages]')->attr('href'));
+        self::assertStringContainsString('i:41;', $client->request('GET', $ofTenantA)->filter('[data-delayed-payload]')->text());
+        self::assertCount(0, $client->request('GET', $ofTenantB)->filter('[data-delayed-message]'));
+    }
+
+    public function test_the_scheduled_messages_of_a_tenant_channel_ask_for_a_tenant_first(): void
+    {
+        $client = $this->pulseWithTenants();
+        $this->refreshedView($client, '/services/orders/channels');
+
+        $crawler = $client->request('GET', '/services/orders/channels/' . self::QUEUE . '/delayed');
+
+        self::assertSame(['tenant_a', 'tenant_b'], $crawler->filter('[data-delayed-needs-tenant] a[data-delayed-tenant]')->each(static fn ($link): string => $link->text()));
+        self::assertCount(0, $crawler->filter('[data-waiting]'));
     }
 
     public function test_a_channel_is_not_draining_in_the_tenant_whose_ready_count_stopped_going_down_only(): void

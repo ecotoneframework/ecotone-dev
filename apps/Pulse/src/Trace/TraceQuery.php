@@ -15,7 +15,9 @@ final readonly class TraceQuery
     public const TRACKINGS_ROUTING_KEY = 'ecotone.pulse.trackings.list';
     public const FLOW_VERSIONS_ROUTING_KEY = 'ecotone.pulse.flow_versions.list';
     public const FLOW_VERSION_ROUTING_KEY = 'ecotone.pulse.flow_versions.version';
+    public const DELAYED_MESSAGES_ROUTING_KEY = 'ecotone.pulse.channels.delayed';
     public const TRACKINGS_FRESHNESS_SECONDS = 10;
+    public const DELAYED_MESSAGES_FRESHNESS_SECONDS = 10;
     public const PER_PAGE = 25;
 
     /**
@@ -48,6 +50,11 @@ final readonly class TraceQuery
     public static function flowVersion(string $label): self
     {
         return new self(self::FLOW_VERSION_ROUTING_KEY, ['label' => $label]);
+    }
+
+    public static function delayedMessages(string $channel, ?string $search, int $page): self
+    {
+        return new self(self::DELAYED_MESSAGES_ROUTING_KEY, ['channel' => $channel, ...($search === null ? [] : ['search' => $search]), 'page' => $page, 'perPage' => self::PER_PAGE], self::DELAYED_MESSAGES_FRESHNESS_SECONDS);
     }
 
     public function key(): string

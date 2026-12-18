@@ -349,6 +349,24 @@ whatever the case.
 A message two services share is listed in each of them, so the counts beside the kinds are rows; the bar then says how many
 different messages they stand for. The commands, events and queries of an aggregate link to their own pages.
 
+## Scheduled messages of a channel
+
+On **Channels & consumers** (`/services/{name}/channels`) the scheduled count of a channel held in a database (DBAL)
+is a link to `/services/{name}/channels/{channel}/delayed`: the messages held back on that channel until their time
+comes, sent with a delay or waiting for a delayed retry, 25 per page, soonest first. Each row gives the time the message
+is scheduled for, its name (routing key or class), its message id and when it was sent, and opens to its payload (cut
+at 4 KB) and headers. Channels of other transports keep the plain count: their brokers do not list single messages.
+
+The search box (`?q=`, up to 200 characters) lists the scheduled messages that contain the text anywhere in their
+headers or payload, ignoring case: a message id, a correlation id, a routing key, an order id. A payload stored as
+PHP serialization or JSON is searched as it is stored. The page only reads: Pulse never changes, delivers or removes a
+scheduled message. A channel on the tenant connection of a multi-tenant service is listed per tenant (`?tenant=`).
+
+The list is asked from the service over the Distributed Bus (`ecotone.pulse.channels.delayed`, with the query id and
+tracing id of every Pulse query) and reused for 10 seconds. The service reads its queue table through the index
+`<table>_queue_delayed_until_idx` over `(queue, delayed_until)`, which Ecotone creates with the table; a table created
+before that index existed answers the same, only slower, and `upgrade-2.0.md` has the statement that adds it.
+
 ## Traces
 
 The **Traces** pages need flow tracking in the service (`FlowTrackingConfiguration::createWithDefaults()` returned from a

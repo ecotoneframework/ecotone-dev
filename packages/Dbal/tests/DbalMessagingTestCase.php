@@ -127,6 +127,22 @@ abstract class DbalMessagingTestCase extends TestCase
         $this->connectionForTenantB()->createContext()->getDbalConnection()->close();
     }
 
+    protected function identifiersOfOpenConnections(): array
+    {
+        $connection = $this->getConnection();
+
+        return $connection->fetchFirstColumn(
+            $connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform
+                ? "SELECT pid || ' started at ' || backend_start FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend'"
+                : 'SELECT ID FROM information_schema.PROCESSLIST WHERE db = DATABASE()',
+        );
+    }
+
+    protected function connectionsOpenedSince(array $identifiersOfConnectionsOpenBefore): int
+    {
+        return count(array_diff($this->identifiersOfOpenConnections(), $identifiersOfConnectionsOpenBefore));
+    }
+
     protected static function checkIfTableExists(Connection $connection, string $table): bool
     {
         return self::getSchemaManager($connection)->tablesExist([$table]);

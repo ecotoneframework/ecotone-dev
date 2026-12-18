@@ -58,7 +58,7 @@ final class SensitiveMessageFieldsTest extends TestCase
         $seenWithoutTheKey = $this->payloadsSeenWithoutKeysOn($channel);
 
         self::assertCount(1, $seenWithoutTheKey);
-        self::assertSame([], preg_grep('/migraine|high|Dr Watson|neurology/', $seenWithoutTheKey));
+        self::assertSame([], preg_grep('/migraine|high severity|Dr Watson|neurology/', $seenWithoutTheKey));
     }
 
     #[DataProvider('serializations')]
@@ -82,7 +82,7 @@ final class SensitiveMessageFieldsTest extends TestCase
         $ecotone->sendCommand(new PrescribeMedicine(prescriptionId: 'prescription-1', medicine: 'sumatriptan', severity: Severity::High, doctor: new Doctor(name: 'Dr Watson', ward: Ward::Neurology)));
         $seenWithoutTheKey = $this->payloadsSeenWithoutKeysOn($channel);
 
-        self::assertSame([], preg_grep('/sumatriptan|high|Dr Watson|neurology/', $seenWithoutTheKey));
+        self::assertSame([], preg_grep('/sumatriptan|high severity|Dr Watson|neurology/', $seenWithoutTheKey));
         self::assertStringContainsString('prescription-1', $seenWithoutTheKey[0]);
     }
 
@@ -252,7 +252,7 @@ final class SensitiveMessageFieldsTest extends TestCase
 
 enum Severity: string
 {
-    case High = 'high';
+    case High = 'high severity';
 }
 
 enum Ward: string

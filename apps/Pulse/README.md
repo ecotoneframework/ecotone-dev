@@ -24,10 +24,9 @@ Open http://localhost:8080 once `docker compose -f demo/docker-compose.yml ps` s
 links directly to traces, failed messages, flows and routing. Open **Display options** to change the theme or adjust help and warnings.
 The **Services** page shows `ticketing` and `storefront` as **Connected**, and a rush of buyers started from the storefront
 (http://localhost:8000) fills **Dead letters**, **Traces**, the projections and the flow graph. [demo/README.md](../../demo/README.md)
-walks through it. The demo runs on Ecotone's testing licence unless you pass
-`ECOTONE_LICENCE_KEY`: on it every page says **Demo Version** at the top, and a service on the testing licence shows
-"Testing licence" where a service on its own key shows the day its licence expires. Your own services need your Ecotone
-Enterprise key ([trial](https://ecotone.tech/pricing)).
+walks through it. The demo runs on Ecotone's testing licence unless you pass `ECOTONE_LICENCE_KEY`: a service on the
+testing licence shows "Testing licence" where a service on its own key shows the day its licence expires. Your own
+services need your Ecotone Enterprise key ([trial](https://ecotone.tech/pricing)).
 
 To manage your own services, run Pulse with three settings (the broker of your services and their names):
 
@@ -227,6 +226,12 @@ line.
 step** list under the graph, green arrows show the way it went, and above 40 nodes only the nodes the trace passed are
 drawn until **show all** is pressed. The list gives each step's service, queue wait and duration; pressing a step's number
 brings its node into view.
+
+**View on flow graph** on a failed message opens `/flow?focus={service}:{node}&failed={service}:{message id}`: the flow around
+the handler that threw, with that handler in red and the exception named above the graph. The handler is read from the
+failed message itself (its stack trace, then the endpoint in its headers), so it is marked without a trace as well, and it
+stays marked while other nodes are followed. When no single handler matches, the button opens the trace of the message on
+the graph instead, and a message without a trace has no button.
 
 To read one path rather than the whole system, click any node, or type its name into **Find a node** (it suggests every node
 name) and press Enter: `/flow?focus={service}:{node}` draws only what led to that node and what it causes, as far as the services report it, across

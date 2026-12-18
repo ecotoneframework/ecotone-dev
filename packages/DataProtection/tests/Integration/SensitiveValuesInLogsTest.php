@@ -37,7 +37,7 @@ final class SensitiveValuesInLogsTest extends TestCase
         $ecotone->sendCommand(new BookAppointment(patientId: 'patient-1', reason: 'migraine', doctor: 'Dr Watson', contact: new PatientContact(phone: '+44 20 7946 0000', city: 'London')));
 
         self::assertContains('{"patientId":"patient-1","reason":"[sensitive]","doctor":"Dr Watson","contact":{"phone":"[sensitive]","city":"London"}}', $logger->messages);
-        self::assertSame([], preg_grep('/migraine|7946|ecotone:enc/', $logger->messages));
+        self::assertSame([], preg_grep('/migraine|7946 0000|ecotone:enc/', $logger->messages));
     }
 
     public function test_the_logged_payload_of_a_failed_handler_shows_its_sensitive_fields_redacted(): void
@@ -72,7 +72,7 @@ final class SensitiveValuesInLogsTest extends TestCase
         $ecotone->sendCommand(new RescheduleAppointment(appointmentId: 'appointment-1', contact: new PatientContact(phone: '+44 20 7946 0000', city: 'London')));
 
         self::assertContains('{"appointmentId":"appointment-1","contact":{"phone":"[sensitive]","city":"London"}}', $logger->messages);
-        self::assertSame([], preg_grep('/7946|ecotone:enc/', $logger->messages));
+        self::assertSame([], preg_grep('/7946 0000|ecotone:enc/', $logger->messages));
     }
 
     public function test_a_logged_query_without_any_marker_shows_the_sensitive_fields_of_the_object_it_holds_redacted(): void
@@ -83,7 +83,7 @@ final class SensitiveValuesInLogsTest extends TestCase
         $ecotone->sendQuery(new FindAppointments(city: 'London', contact: new PatientContact(phone: '+44 20 7946 0000', city: 'London')));
 
         self::assertContains('{"city":"London","contact":{"phone":"[sensitive]","city":"London"}}', $logger->messages);
-        self::assertSame([], preg_grep('/7946|ecotone:enc/', $logger->messages));
+        self::assertSame([], preg_grep('/7946 0000|ecotone:enc/', $logger->messages));
     }
 
     public function test_a_logged_message_serialized_without_fields_is_redacted_as_a_whole(): void

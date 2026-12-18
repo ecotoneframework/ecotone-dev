@@ -400,6 +400,55 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertSame('charge_card', $detail->filter('[data-detail="endpoint"]')->text());
     }
 
+    public function test_a_failed_message_whose_handler_is_not_on_the_flow_graph_shows_its_trace_there_instead(): void
+    {
+        $client = $this->pulseShowing(['headers' => ['id' => 'm-1'], 'traceId' => '5d7501860754beda3f3d35857d1891d5']);
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+
+        self::assertSame('/flow?trace=5d7501860754beda3f3d35857d1891d5', $detail->filter('a[data-view-graph]')->attr('href'));
+    }
+
+    public function test_a_failed_message_with_neither_a_known_handler_nor_a_trace_offers_no_flow_graph(): void
+    {
+        $client = $this->pulseShowing(['headers' => ['id' => 'm-1']]);
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+
+        self::assertCount(0, $detail->filter('a[data-view-graph]'));
+    }
+
+    public function test_a_failed_message_without_a_stack_trace_marks_the_handler_of_the_endpoint_in_its_headers(): void
+    {
+        $client = $this->pulseShowingOnFlowGraph(['headers' => ['id' => 'm-1', 'routingSlip' => 'audit_order.target.execute']], self::ordersFlowGraph(handlersOfOrderPlace: ['orders.place']));
+
+        $graph = $client->click($client->request('GET', '/dead-letters/orders/m-1')->filter('a[data-view-graph]')->link());
+
+        self::assertSame(['audit'], self::failedNodesOn($graph));
+    }
+
+    public function test_a_failed_message_with_neither_a_stack_trace_nor_an_endpoint_marks_the_only_handler_of_its_message_name(): void
+    {
+        $client = $this->pulseShowingOnFlowGraph(['headers' => ['id' => 'm-1']], self::ordersFlowGraph(handlersOfOrderPlace: ['orders.place']));
+
+        $graph = $client->click($client->request('GET', '/dead-letters/orders/m-1')->filter('a[data-view-graph]')->link());
+
+        self::assertSame(['order.place'], self::failedNodesOn($graph));
+    }
+
+    public function test_a_failed_message_naming_no_single_handler_marks_nothing_and_says_why(): void
+    {
+        $client = $this->pulseShowingOnFlowGraph(['headers' => ['id' => 'm-1']], self::ordersFlowGraph(handlersOfOrderPlace: ['orders.place', 'orders.audit']));
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+        $graph = $client->request('GET', '/flow?failed=orders:m-1');
+
+        self::assertCount(0, $detail->filter('a[data-view-graph]'));
+        self::assertResponseIsSuccessful();
+        self::assertSame([], self::failedNodesOn($graph));
+        self::assertStringContainsString('The handler that failed on message "m-1" of orders is not marked: its stack trace and headers name no single handler of the flow graph orders reported.', $graph->filter('main')->text());
+    }
+
     public function test_no_handler_is_named_when_the_headers_carry_none(): void
     {
         $client = $this->pulseShowing(['headers' => ['id' => 'm-1']]);
@@ -435,6 +484,39 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
      */
     private function pulseShowing(array $overrides): KernelBrowser
     {
+        return $this->pulseShowingOnFlowGraph($overrides, ['nodes' => [], 'edges' => []]);
+    }
+
+    /**
+     * @param list<string> $handlersOfOrderPlace
+     * @return array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}
+     */
+    private static function ordersFlowGraph(array $handlersOfOrderPlace): array
+    {
+        return [
+            'nodes' => [
+                ['id' => 'order.place', 'kind' => 'command', 'label' => 'order.place', 'attributes' => []],
+                ['id' => 'orders.place', 'kind' => 'commandHandler', 'label' => 'Orders::place', 'attributes' => ['class' => 'Orders', 'method' => 'place', 'endpointId' => 'place_order']],
+                ['id' => 'orders.audit', 'kind' => 'commandHandler', 'label' => 'Orders::audit', 'attributes' => ['class' => 'Orders', 'method' => 'audit', 'endpointId' => 'audit_order']],
+            ],
+            'edges' => array_map(static fn (string $handler): array => ['from' => 'order.place', 'to' => $handler, 'kind' => 'routedTo', 'attributes' => []], $handlersOfOrderPlace),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function failedNodesOn(Crawler $page): array
+    {
+        return $page->filter('[data-diagram-node][data-failed-message]')->each(static fn (Crawler $node): string => $node->filter('[data-diagram-label]')->text());
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} $flowGraph
+     */
+    private function pulseShowingOnFlowGraph(array $overrides, array $flowGraph): KernelBrowser
+    {
         $this->configurePulseWithServices('orders');
         $client = static::createClient();
         $client->disableReboot();
@@ -445,7 +527,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
             'serviceName' => 'orders',
             'takenAt' => gmdate('c'),
             'overview' => ['ecotoneVersion' => '2.0.0', 'phpVersion' => '8.5.3', 'framework' => 'symfony', 'licence' => ['enterprise' => true, 'expiresAt' => null]],
-            'flowGraph' => ['nodes' => [], 'edges' => []],
+            'flowGraph' => $flowGraph,
             'topology' => ['serviceMaps' => []],
             'deadLetters' => ['total' => 1, 'groups' => [['failureId' => 'aaaaaaaaaaaa', 'messageName' => 'order.place', 'exceptionClass' => 'RuntimeException', 'exceptionFile' => $entry['exceptionFile'], 'exceptionLine' => $entry['exceptionLine'], 'exceptionMessage' => 'boom', 'count' => 1, 'firstFailedAt' => $entry['failedAt'], 'lastFailedAt' => $entry['failedAt']]], 'recent' => [$entry]],
         ], JSON_THROW_ON_ERROR));

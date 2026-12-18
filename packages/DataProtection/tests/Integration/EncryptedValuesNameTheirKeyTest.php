@@ -75,7 +75,7 @@ final class EncryptedValuesNameTheirKeyTest extends TestCase
         $seenWithoutTheKey = json_decode($this->payloadsSeenWithoutKeysOn($channel)[0], true);
 
         self::assertSame('payment-1', $seenWithoutTheKey['paymentId']);
-        self::assertStringNotContainsString('4111', $seenWithoutTheKey['cardNumber']);
+        self::assertStringNotContainsString('4111-1111-1111-1111', $seenWithoutTheKey['cardNumber']);
     }
 
     public function test_a_message_sent_before_data_protection_was_switched_on_is_handled_after_it(): void

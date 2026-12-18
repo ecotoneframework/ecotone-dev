@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Graph;
 
+use App\DeadLetter\FailedMessage;
 use Ecotone\Api\Messaging\Flow\FlowChange;
 use Ecotone\Api\Messaging\Flow\FlowComparison;
 use Ecotone\Api\Messaging\Flow\FlowEdge;
@@ -41,6 +42,7 @@ final class FlowDrawing
         private readonly GraphLayers $layers,
         private readonly DistributedMessages $distributed,
         private readonly ?FlowComparison $comparison = null,
+        private readonly ?FailedMessage $failed = null,
     ) {
     }
 
@@ -95,6 +97,7 @@ final class FlowDrawing
                     count($named) > 1 => 'handles ' . implode(', ', array_map(static fn (FlowNode $taken): string => ShortLabel::of($taken->label), $named)),
                     default => null,
                 },
+                holdsFailedMessage: $this->failed?->isHandledBy($flow->name, $node->id) === true,
             );
         }
     }

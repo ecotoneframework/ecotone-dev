@@ -29,7 +29,7 @@ final class ApplicationConnectionLifetimeTest extends DbalMessagingTestCase
         }
 
         gc_collect_cycles();
-        $connectionsBefore = $this->openConnections();
+        $connectionsBefore = $this->identifiersOfOpenConnections();
 
         for ($application = 1; $application <= 3; $application++) {
             $ecotoneLite = $this->bootstrapApplicationOn(new DbalConnectionFactory(self::databaseDsn()));
@@ -42,7 +42,7 @@ final class ApplicationConnectionLifetimeTest extends DbalMessagingTestCase
             gc_collect_cycles();
         }
 
-        $this->assertOpenConnectionsSettleAt($connectionsBefore);
+        $this->assertConnectionsOpenedSinceSettleAt(0, $connectionsBefore);
     }
 
     public function test_an_application_shares_one_database_connection_between_its_channels_and_transactions(): void
@@ -52,7 +52,7 @@ final class ApplicationConnectionLifetimeTest extends DbalMessagingTestCase
         }
 
         gc_collect_cycles();
-        $connectionsBefore = $this->openConnections();
+        $connectionsBefore = $this->identifiersOfOpenConnections();
 
         $ecotoneLite = $this->bootstrapApplicationOn(new DbalConnectionFactory(self::databaseDsn()));
         $ecotoneLite->sendCommandWithRouting('order.place', 'order-1');
@@ -61,7 +61,7 @@ final class ApplicationConnectionLifetimeTest extends DbalMessagingTestCase
         $ecotoneLite->run('shipments', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $this->assertSame(['order-1', 'order-2'], $ecotoneLite->sendQueryWithRouting('order.shipped'));
-        $this->assertOpenConnectionsSettleAt($connectionsBefore + 1);
+        $this->assertConnectionsOpenedSinceSettleAt(1, $connectionsBefore);
     }
 
     private function bootstrapApplicationOn(DbalConnectionFactory $connectionFactory): FlowTestSupport
@@ -110,24 +110,13 @@ final class ApplicationConnectionLifetimeTest extends DbalMessagingTestCase
         );
     }
 
-    private function assertOpenConnectionsSettleAt(int $expected): void
+    private function assertConnectionsOpenedSinceSettleAt(int $expected, array $connectionsBefore): void
     {
         $deadline = microtime(true) + 5;
-        while (($openConnections = $this->openConnections()) !== $expected && microtime(true) < $deadline) {
+        while (($openedSince = $this->connectionsOpenedSince($connectionsBefore)) !== $expected && microtime(true) < $deadline) {
             usleep(50_000);
         }
 
-        $this->assertSame($expected, $openConnections);
-    }
-
-    private function openConnections(): int
-    {
-        $connection = $this->getConnection();
-
-        return (int) $connection->fetchOne(
-            $connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform
-                ? 'SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()'
-                : 'SELECT count(*) FROM information_schema.PROCESSLIST WHERE db = DATABASE()',
-        );
+        $this->assertSame($expected, $openedSince);
     }
 }

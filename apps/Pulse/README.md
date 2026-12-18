@@ -354,7 +354,8 @@ different messages they stand for. The commands, events and queries of an aggreg
 On **Channels & consumers** (`/services/{name}/channels`) the scheduled count of a channel held in a database (DBAL)
 is a link to `/services/{name}/channels/{channel}/delayed`: the messages held back on that channel until their time
 comes, sent with a delay or waiting for a delayed retry, 25 per page, soonest first. Each row gives the time the message
-is scheduled for, its name (routing key or class), its message id and when it was sent (the service reports the time as `delayedUntil`), and opens to its payload (cut
+is scheduled for (the service reports it as `delayedUntil`), its name (routing key or class), its message id and when it
+was sent, and opens to its payload (cut
 at 4 KB) and headers. Channels of other transports keep the plain count: their brokers do not list single messages.
 
 The search box (`?q=`, up to 200 characters) lists the scheduled messages that contain the text anywhere in their

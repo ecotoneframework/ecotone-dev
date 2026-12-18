@@ -78,7 +78,7 @@ final class PulseDelayedMessagesModule extends NoExternalConfigurationModule imp
 
         $messagingConfiguration->registerServiceDefinition(PulseDelayedMessages::class, new Definition(PulseDelayedMessages::class, [
             $delayedMessagesByChannel,
-            ExtensionObjectResolver::resolveUnique(ServiceConfiguration::class, $extensionObjects, ServiceConfiguration::createWithDefaults())->serviceName,
+            ExtensionObjectResolver::resolveUnique(className: ServiceConfiguration::class, extensionObjects: $extensionObjects, default: ServiceConfiguration::createWithDefaults())->serviceName,
         ]));
         $messagingConfiguration->registerMessageHandler(
             MessageProcessorActivatorBuilder::createForMethod(PulseDelayedMessages::class, $interfaceToCallRegistry->getFor(PulseDelayedMessages::class, 'list'))

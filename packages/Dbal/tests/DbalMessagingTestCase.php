@@ -133,7 +133,7 @@ abstract class DbalMessagingTestCase extends TestCase
 
         return $connection->fetchFirstColumn(
             $connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform
-                ? "SELECT pid || ' started at ' || backend_start FROM pg_stat_activity WHERE datname = current_database()"
+                ? "SELECT pid || ' started at ' || backend_start FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend'"
                 : 'SELECT ID FROM information_schema.PROCESSLIST WHERE db = DATABASE()',
         );
     }

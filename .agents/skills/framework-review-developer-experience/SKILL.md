@@ -6,8 +6,9 @@ description: >-
   an attribute or a ServiceContext configuration, works with sensible defaults, defaults to
   the resilient choice, and has feature and configuration names an end user understands
   without reading the implementation. Use when running the developer experience (DX) review
-  before a push or PR, or when asked whether a feature, attribute, configuration or console
-  command is easy to use, easy to understand or well named in the ecotone-dev repository.
+  once an implementation is done or before a push or PR, or when asked whether a feature,
+  attribute, configuration or console command is easy to use, easy to understand or well
+  named in the ecotone-dev repository.
 ---
 
 # Developer experience review
@@ -21,7 +22,8 @@ and DX3, X3 for DX4 to DX6, X4 for DX7 and DX8, X5 for DX9 and DX10.
 
 ## Applies when
 
-- Running the developer experience review session before pushing or opening a pull request
+- Running the developer experience review session once an implementation is done, or before pushing or opening a pull
+  request
 - Asked whether a feature, an attribute, a configuration object or a console command is easy to use, easy to
   understand, or well named
 - A change adds or alters anything an application developer writes, configures or reads: an attribute, a

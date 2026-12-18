@@ -5,8 +5,8 @@ description: >-
   upgrade to: no storage format change outside a major version, no break of the public Api/
   surface (classes, attributes, gateways, configuration, console commands), no silent
   behaviour change without an upgrade note. Use when running the breaking-changes review
-  before a push or PR, or when asked whether a diff is backward compatible or safe to
-  release in the ecotone-dev repository.
+  once an implementation is done or before a push or PR, or when asked whether a diff is
+  backward compatible or safe to release in the ecotone-dev repository.
 ---
 
 # Breaking-changes review
@@ -18,7 +18,8 @@ you decide every requirement there (the BC ids), and the rules below say how to 
 
 ## Applies when
 
-- Running the breaking-changes review session before pushing or opening a pull request
+- Running the breaking-changes review session once an implementation is done, or before pushing or opening a pull
+  request
 - Asked whether a change is backward compatible, safe to release, or needs an upgrade note
 
 ## Rules

@@ -24,7 +24,6 @@ main{max-width:76rem;margin:0 auto;padding:1.5rem 1.25rem;min-width:0}
 .topbar{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:center;padding:.6rem 1.25rem;background:color-mix(in srgb,var(--surface) 78%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:6}
 .brand{font-weight:700;letter-spacing:.01em;display:flex;gap:.5rem;align-items:center;color:var(--fg);text-decoration:none}
 .brand-logo{height:28px;width:auto;flex:none}
-.demo-version{flex:none;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.2rem .55rem;border-radius:999px;color:var(--wait);background:var(--wait-bg);border:1px solid var(--wait)}
 nav{display:flex;flex-wrap:wrap;gap:.25rem;flex:1}
 nav a{color:var(--muted);text-decoration:none;padding:.35rem .7rem;border-radius:8px;border:1px solid transparent}
 nav a:hover{color:var(--fg);background:var(--surface-2)}

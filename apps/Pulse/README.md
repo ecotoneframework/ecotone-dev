@@ -24,10 +24,9 @@ Open http://localhost:8080 once `docker compose -f demo/docker-compose.yml ps` s
 links directly to traces, failed messages, flows and routing. Open **Display options** to change the theme or adjust help and warnings.
 The **Services** page shows `ticketing` and `storefront` as **Connected**, and a rush of buyers started from the storefront
 (http://localhost:8000) fills **Dead letters**, **Traces**, the projections and the flow graph. [demo/README.md](../../demo/README.md)
-walks through it. The demo runs on Ecotone's testing licence unless you pass
-`ECOTONE_LICENCE_KEY`: on it every page says **Demo Version** at the top, and a service on the testing licence shows
-"Testing licence" where a service on its own key shows the day its licence expires. Your own services need your Ecotone
-Enterprise key ([trial](https://ecotone.tech/pricing)).
+walks through it. The demo runs on Ecotone's testing licence unless you pass `ECOTONE_LICENCE_KEY`: a service on the
+testing licence shows "Testing licence" where a service on its own key shows the day its licence expires. Your own
+services need your Ecotone Enterprise key ([trial](https://ecotone.tech/pricing)).
 
 To manage your own services, run Pulse with three settings (the broker of your services and their names):
 

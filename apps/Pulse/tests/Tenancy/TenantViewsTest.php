@@ -119,6 +119,21 @@ final class TenantViewsTest extends ReleasingWebTestCase
         self::assertCount(0, $page->filter('[data-service-refusal="orders@tenant_b"]'));
     }
 
+    public function test_a_failed_message_of_a_tenant_opens_the_flow_graph_with_its_handler_marked_and_leads_back_to_that_tenant(): void
+    {
+        $client = $this->pulseWithTenants();
+        $this->failOrderOfTenant($this->services['orders'], 'tenant_a', 1);
+        $list = $this->refreshedView($client, '/dead-letters?view=groups');
+        $detail = $client->click($list->filter('[data-dead-letter] a')->link());
+
+        $graph = $client->click($detail->filter('a[data-view-graph]')->link());
+        $back = $graph->filter('[data-problem="failed-message"] [data-problem-action]')->link()->getUri();
+
+        self::assertSame(['order.place'], $graph->filter('[data-diagram-node][data-failed-message]')->each(static fn (Crawler $node): string => $node->filter('[data-diagram-label]')->text()));
+        self::assertSame(parse_url($detail->getUri(), PHP_URL_PATH), parse_url($back, PHP_URL_PATH));
+        self::assertStringContainsString('/dead-letters/orders@tenant_a/', urldecode($back));
+    }
+
     public function test_the_home_board_and_the_tenant_pages_show_the_dead_letters_of_their_own_tenant(): void
     {
         $client = $this->pulseWithTenants();

@@ -72,7 +72,7 @@ final readonly class FailedMessage
         $onEndpoint = static fn (FlowNode $handler): bool => $endpoint !== null && ($handler->attributes['endpointId'] ?? null) === $endpoint;
         $takesTheMessage = self::takingMessage($flow, (string) ($entry['messageName'] ?? ''));
 
-        $stackTrace = StackTrace::of(is_string($entry['stackTrace'] ?? null) ? $entry['stackTrace'] : null, '', 0);
+        $stackTrace = StackTrace::of(stackTrace: is_string($entry['stackTrace'] ?? null) ? $entry['stackTrace'] : null, thrownInFile: '', thrownAtLine: 0);
         foreach ($stackTrace->invokedMethods() as $method) {
             $invoked = array_values(array_filter($handlers, static fn (FlowNode $handler): bool => ($handler->attributes['class'] ?? '') . '::' . ($handler->attributes['method'] ?? '') === $method));
             if ($invoked !== []) {

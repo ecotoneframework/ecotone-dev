@@ -103,6 +103,30 @@ final class FailedMessageOnFlowGraphTest extends ReleasingWebTestCase
         self::assertSame(['order.place'], $this->failedNodesOn($everything));
     }
 
+    public function test_the_handler_stays_marked_when_another_node_is_followed(): void
+    {
+        $client = $this->pulse();
+        $this->failOrder($this->serviceWithDeadLetters('orders', additionalHandlers: [new PaymentStart(), new PaymentCharge()]), 'payment.start', 7);
+        $page = $this->flowGraphOfTheOnlyFailedMessage($client);
+
+        $followed = $client->click($page->filter('a[data-diagram-node]:not([data-failed-message])')->link());
+
+        self::assertSame(['payment.start'], $followed->filter('[data-diagram-node][data-focused]')->each(static fn (Crawler $node): string => $node->filter('[data-diagram-label]')->text()));
+        self::assertSame(['payment.charge'], $this->failedNodesOn($followed));
+    }
+
+    public function test_the_service_of_the_failed_message_is_marked_on_the_service_overview(): void
+    {
+        $client = $this->pulse();
+        $this->failOrder($this->serviceWithDeadLetters('orders'), 'order.place', 7);
+        $this->flowGraphOfTheOnlyFailedMessage($client);
+
+        $overview = $client->request('GET', '/flow?view=overview&failed=' . $client->getRequest()->query->getString('failed'));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['orders'], $this->failedNodesOn($overview));
+    }
+
     public function test_a_failed_message_pulse_no_longer_lists_marks_nothing_and_says_why(): void
     {
         $client = $this->pulse();

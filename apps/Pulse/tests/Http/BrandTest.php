@@ -55,6 +55,17 @@ final class BrandTest extends ReleasingWebTestCase
         }
     }
 
+    public function test_pulse_on_the_testing_licence_shows_no_demo_version_badge_on_any_page(): void
+    {
+        $client = $this->pulseClient();
+
+        foreach (['/', '/services', '/dead-letters', '/flow', '/service-map', '/traces', '/connect', '/catalogue'] as $path) {
+            $crawler = $client->request('GET', $path);
+
+            self::assertStringNotContainsStringIgnoringCase('Demo Version', $crawler->filter('header.topbar')->text(), $path);
+        }
+    }
+
     private function pulseClient(): KernelBrowser
     {
         $this->configurePulseWithServices('orders');

@@ -75,7 +75,7 @@ final class DeadLetterController extends AbstractController
         $failureId = (string) ($entry['failureId'] ?? '');
         $failure = DeadLetterOverview::failure($snapshots, $service, $failureId);
         $scope = ServiceScope::fromKey($service);
-        $failed = FailedMessage::of(ServiceFlows::of($this->snapshots->all())->flows, $service, $entry);
+        $failed = FailedMessage::of(flows: ServiceFlows::of($this->snapshots->all())->flows, scope: $service, entry: $entry);
 
         return $this->render('dead_letters/detail.html.twig', [
             'service' => $service,

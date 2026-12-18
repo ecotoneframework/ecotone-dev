@@ -215,11 +215,11 @@ final class FlowGraphController extends AbstractController
         if ($scope === '' || $messageId === '') {
             throw MalformedFlowParameter::failedWithoutServiceAndMessage($requested);
         }
-        $entry = DeadLetterOverview::entry($this->snapshots->scopes(), $scope, $messageId);
+        $entry = DeadLetterOverview::entry(snapshots: $this->snapshots->scopes(), service: $scope, messageId: $messageId);
         if ($entry === null) {
             return [null, ['kind' => 'failed-message-gone', 'message' => sprintf('Failed message "%s" of %s is not among the latest 100 Pulse lists, so no handler is marked: it was replayed or deleted, or newer failures pushed it out.', $messageId, $scope), 'calm' => false]];
         }
-        $failed = FailedMessage::of($flows, $scope, $entry);
+        $failed = FailedMessage::of(flows: $flows, scope: $scope, entry: $entry);
 
         return [$failed, $failed !== null ? null : ['kind' => 'failed-handler-unknown', 'message' => sprintf('The handler that failed on message "%s" of %s is not marked: its stack trace and headers name no single handler of the flow graph %s reported.', $messageId, $scope, $scope), 'calm' => false]];
     }

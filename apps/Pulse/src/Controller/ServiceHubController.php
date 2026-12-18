@@ -127,7 +127,7 @@ final class ServiceHubController extends AbstractController
         $search = mb_substr(trim($request->query->getString('q')), 0, self::DELAYED_SEARCH_MAX_LENGTH);
         $page = max(1, $request->query->getInt('page', 1));
         $scope = $context['tenant'] === null ? ServiceScope::ofService($snapshot->service) : ServiceScope::ofTenant($snapshot->service, $context['tenant']);
-        $answer = $needsTenant ? null : $this->queries->askAll([$scope], TraceQuery::delayedMessages($channel, $search === '' ? null : $search, $page))[0];
+        $answer = $needsTenant ? null : $this->queries->askAll([$scope], TraceQuery::delayedMessages(channel: $channel, search: $search === '' ? null : $search, page: $page))[0];
         $total = (int) ($answer?->result['total'] ?? 0);
 
         return $this->render('services/delayed.html.twig', [
@@ -147,7 +147,7 @@ final class ServiceHubController extends AbstractController
 
     /**
      * @param array<string, mixed> $message
-     * @return array{messageId: ?string, messageName: string, scheduledAt: ?string, publishedAt: ?string, expiresAt: ?string, payload: string, headers: array<string, string>}
+     * @return array{messageId: ?string, messageName: string, delayedUntil: ?string, publishedAt: ?string, expiresAt: ?string, payload: string, headers: array<string, string>}
      */
     private static function delayedMessageOf(array $message): array
     {
@@ -161,7 +161,7 @@ final class ServiceHubController extends AbstractController
         return [
             'messageId' => $text('messageId'),
             'messageName' => $text('messageName') ?? '',
-            'scheduledAt' => $text('scheduledAt'),
+            'delayedUntil' => $text('delayedUntil'),
             'publishedAt' => $text('publishedAt'),
             'expiresAt' => $text('expiresAt'),
             'payload' => $text('payload') ?? '',

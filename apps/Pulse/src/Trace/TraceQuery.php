@@ -54,7 +54,7 @@ final readonly class TraceQuery
 
     public static function delayedMessages(string $channel, ?string $search, int $page): self
     {
-        return new self(self::DELAYED_MESSAGES_ROUTING_KEY, ['channel' => $channel, ...($search === null ? [] : ['search' => $search]), 'page' => $page, 'perPage' => self::PER_PAGE], self::DELAYED_MESSAGES_FRESHNESS_SECONDS);
+        return new self(routingKey: self::DELAYED_MESSAGES_ROUTING_KEY, payload: ['channel' => $channel, ...($search === null ? [] : ['search' => $search]), 'page' => $page, 'perPage' => self::PER_PAGE], freshnessSeconds: self::DELAYED_MESSAGES_FRESHNESS_SECONDS);
     }
 
     public function key(): string

@@ -64,7 +64,7 @@
                         <tbody>
                         {% for message in messages %}
                             <tr data-delayed-message{% if message.messageId %} data-message-id="{{ message.messageId }}"{% endif %}>
-                                <td data-column="scheduledAt">{{ message.scheduledAt ? message.scheduledAt|date('Y-m-d H:i:s', 'UTC') : 'not reported' }}</td>
+                                <td data-column="delayedUntil">{{ message.delayedUntil ? message.delayedUntil|date('Y-m-d H:i:s', 'UTC') : 'not reported' }}</td>
                                 <td data-column="messageName">{{ message.messageName ?: '(unnamed)' }}</td>
                                 <td data-column="messageId" class="mono">{{ message.messageId ?: 'not reported' }}</td>
                                 <td data-column="publishedAt">{{ message.publishedAt ? message.publishedAt|date('Y-m-d H:i:s', 'UTC') : 'not reported' }}</td>

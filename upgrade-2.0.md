@@ -4584,8 +4584,8 @@ ALTER TABLE ecotone_error_messages
 No column changed and nothing is written differently. A service with `PulseConfiguration` (Enterprise) answers
 `ecotone.pulse.channels.delayed` (payload `{"channel": "orders", "search": "order-123", "page": 1, "perPage": 25}`,
 `search` optional, `perPage` at most 25) with the delayed messages of that DBAL channel, soonest first: for each its
-message id, name, the time it is scheduled for, its headers and its payload cut at 4 KB. `search` is matched as text,
-ignoring case, anywhere in the headers and the payload. Pulse lists them at
+message id, name, the time it is delayed until (`delayedUntil`), its headers and its payload cut at 4 KB. `search` is matched as text,
+ignoring case, anywhere in the headers and the payload; on SQLite the case of letters outside ASCII has to match. Pulse lists them at
 `/services/{service}/channels/{channel}/delayed`, linked from the scheduled count of the channel, and only reads them.
 
 A table created by Ecotone 1.x or an earlier 2.0 beta keeps working without the index: messages are sent, delayed and
@@ -4594,7 +4594,9 @@ messages of one channel. `ecotone:migration:database:setup` does not add the ind
 already exists as it is.
 
 **How to adapt:** nothing is required. To keep the list and the channel depth of Pulse fast on a table that holds many
-messages, add the index, replacing `enqueue` with your table name. The statement is safe to run on a table in use.
+messages, add the index, replacing `enqueue` with your table name. It changes no row. On PostgreSQL a plain
+`CREATE INDEX` blocks sends to the table while it builds, so on a table that holds many messages run
+`CREATE INDEX CONCURRENTLY`, outside a transaction; MySQL and MariaDB build it without blocking writes.
 
 ```sql
 CREATE INDEX enqueue_queue_delayed_until_idx ON enqueue (queue, delayed_until);

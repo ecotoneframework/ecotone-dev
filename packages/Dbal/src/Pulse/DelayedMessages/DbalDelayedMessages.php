@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse\DelayedMessages;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Dbal\Connection\DbalContext;
@@ -12,7 +13,6 @@ use Ecotone\Dbal\Connection\DbalType;
 use Ecotone\Dbal\Database\EnqueueTableManager;
 use Ecotone\Dbal\Database\MissingTableFailure;
 use Interop\Queue\ConnectionFactory;
-use LogicException;
 use Throwable;
 
 /**
@@ -52,12 +52,13 @@ final class DbalDelayedMessages
     public function pageOf(string $queue, ?string $search, int $page, int $perPage): array
     {
         $context = $this->connectionFactory->createContext();
-        $connection = $context instanceof DbalContext ? $context->getDbalConnection() : throw new LogicException('Pulse lists the delayed messages of DBAL channels only on a DBAL connection, but the connection reference resolved to ' . $context::class . '.');
+        assert($context instanceof DbalContext);
+        $connection = $context->getDbalConnection();
 
         try {
             return [
-                'total' => (int) $this->delayedIn($connection, $context->getTableName(), $queue, $search)->select('COUNT(*)')->executeQuery()->fetchOne(),
-                'rows' => $this->delayedIn($connection, $context->getTableName(), $queue, $search)
+                'total' => (int) $this->delayedIn(connection: $connection, table: $context->getTableName(), queue: $queue, search: $search)->select('COUNT(*)')->executeQuery()->fetchOne(),
+                'rows' => $this->delayedIn(connection: $connection, table: $context->getTableName(), queue: $queue, search: $search)
                     ->select('id', 'published_at', 'body', 'headers', 'properties', 'priority', 'delayed_until', 'time_to_live')
                     ->orderBy('delayed_until', 'ASC')
                     ->addOrderBy('published_at', 'ASC')
@@ -86,17 +87,18 @@ final class DbalDelayedMessages
         }
 
         $escape = self::LIKE_ESCAPE;
+        $lowered = $connection->getDatabasePlatform() instanceof SQLitePlatform ? strtolower($search) : mb_strtolower($search);
 
         return $delayed
             ->andWhere("(LOWER(body) LIKE :inBody ESCAPE '{$escape}' OR LOWER(properties) LIKE :inProperties ESCAPE '{$escape}' OR LOWER(headers) LIKE :inHeaders ESCAPE '{$escape}')")
-            ->setParameter('inBody', self::containing($search), DbalType::STRING)
-            ->setParameter('inProperties', self::containing(self::asWrittenInJson($search)), DbalType::STRING)
-            ->setParameter('inHeaders', self::containing(self::asWrittenInJson($search)), DbalType::STRING);
+            ->setParameter('inBody', self::containing($lowered), DbalType::STRING)
+            ->setParameter('inProperties', self::containing(self::asWrittenInJson($lowered)), DbalType::STRING)
+            ->setParameter('inHeaders', self::containing(self::asWrittenInJson($lowered)), DbalType::STRING);
     }
 
     private static function containing(string $text): string
     {
-        return '%' . str_replace([self::LIKE_ESCAPE, '%', '_'], [self::LIKE_ESCAPE . self::LIKE_ESCAPE, self::LIKE_ESCAPE . '%', self::LIKE_ESCAPE . '_'], mb_strtolower($text)) . '%';
+        return '%' . str_replace([self::LIKE_ESCAPE, '%', '_'], [self::LIKE_ESCAPE . self::LIKE_ESCAPE, self::LIKE_ESCAPE . '%', self::LIKE_ESCAPE . '_'], $text) . '%';
     }
 
     private static function asWrittenInJson(string $text): string

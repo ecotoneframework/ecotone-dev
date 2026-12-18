@@ -14,9 +14,11 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManager;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\CommandBus;
@@ -25,6 +27,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Pulse\PulseConfiguration;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Test\LicenceTesting;
+use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 
 /**
@@ -69,7 +72,7 @@ final class PulseDelayedMessagesTest extends DbalMessagingTestCase
         self::assertSame(25, $reply['perPage']);
         self::assertCount(1, $reply['messages']);
         $message = $reply['messages'][0];
-        self::assertSame('2026-10-20T12:01:00+00:00', $message['scheduledAt']);
+        self::assertSame('2026-10-20T12:01:00+00:00', $message['delayedUntil']);
         self::assertSame('2026-10-20T12:00:00+00:00', $message['publishedAt']);
         self::assertSame('tea', $message['payload']);
         self::assertSame('order.place', $message['messageName']);
@@ -148,11 +151,55 @@ final class PulseDelayedMessagesTest extends DbalMessagingTestCase
         $this->place('soon', delayInMilliseconds: 60_000);
         $this->place('later', delayInMilliseconds: 600_000);
 
-        $this->orderService->advanceTimeBy(Duration::seconds(61));
+        $this->orderService->advanceTimeBy(Duration::seconds(60));
 
         self::assertSame(['later'], array_column($this->delayedOf(['channel' => 'orders'])['messages'], 'payload'));
         $this->orderService->run('orders', ExecutionPollingMetadata::createWithTestingSetup());
         self::assertSame(['soon'], $this->orders->placed);
+    }
+
+    public function test_a_delayed_message_carries_its_priority_and_the_time_it_expires(): void
+    {
+        $this->bootstrap();
+        $this->place('urgent', delayInMilliseconds: 60_000, metadata: [MessageHeaders::PRIORITY => 5, MessageHeaders::TIME_TO_LIVE => 120_000]);
+        $this->place('usual', delayInMilliseconds: 90_000);
+
+        $messages = array_column($this->delayedOf(['channel' => 'orders'])['messages'], null, 'payload');
+
+        self::assertSame(5, $messages['urgent']['priority']);
+        self::assertSame('2026-10-20T12:02:00+00:00', $messages['urgent']['expiresAt']);
+        self::assertSame(1, $messages['usual']['priority']);
+        self::assertNull($messages['usual']['expiresAt']);
+    }
+
+    public function test_a_delayed_message_is_found_by_a_header_value_with_a_backslash_a_slash_a_quote_or_an_accent(): void
+    {
+        $this->bootstrap();
+        $this->place('by class', delayInMilliseconds: 60_000, metadata: ['origin' => 'App\\Order\\PlaceOrder']);
+        $this->place('by url', delayInMilliseconds: 60_000, metadata: ['origin' => 'https://shop.example/orders/7']);
+        $this->place('by quote', delayInMilliseconds: 60_000, metadata: ['origin' => 'the "gold" plan']);
+        $this->place('by accent', delayInMilliseconds: 60_000, metadata: ['origin' => 'Zoë Żak']);
+
+        $found = fn (string $search): array => array_column($this->delayedOf(['channel' => 'orders', 'search' => $search])['messages'], 'payload');
+
+        self::assertSame(['by class'], $found('app\\order\\placeorder'));
+        self::assertSame(['by url'], $found('shop.example/orders/7'));
+        self::assertSame(['by quote'], $found('"gold"'));
+        self::assertSame(['by accent'], $found('ZOë Żak'));
+    }
+
+    public function test_a_failed_message_waiting_for_its_delayed_retry_is_listed(): void
+    {
+        $this->bootstrap();
+        $this->orders->failing = true;
+        $this->place('fragile');
+
+        $this->orderService->run('orders', ExecutionPollingMetadata::createWithTestingSetup(stopOnError: false));
+        $reply = $this->delayedOf(['channel' => 'orders']);
+
+        self::assertSame(['fragile'], array_column($reply['messages'], 'payload'));
+        self::assertSame('2026-10-20T12:05:00+00:00', $reply['messages'][0]['delayedUntil']);
+        self::assertSame('order.place', $reply['messages'][0]['messageName']);
     }
 
     public function test_only_the_delayed_messages_of_the_asked_channel_are_listed(): void
@@ -313,11 +360,15 @@ final class PulseDelayedMessagesTest extends DbalMessagingTestCase
     {
         $this->orders = new class () {
             public array $placed = [];
+            public bool $failing = false;
 
             #[Asynchronous('orders')]
             #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]
             public function place(string $order): void
             {
+                if ($this->failing) {
+                    throw new RuntimeException("Order {$order} could not be placed");
+                }
                 $this->placed[] = $order;
             }
 
@@ -352,7 +403,8 @@ final class PulseDelayedMessagesTest extends DbalMessagingTestCase
                 DbalBackedMessageChannelBuilder::create('orders'),
                 DbalBackedMessageChannelBuilder::create('audit'),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: 'pulse_channel'),
-                ServiceConfiguration::createWithDefaults()->withServiceName('order_service'),
+                ServiceConfiguration::createWithDefaults()->withServiceName('order_service')->withDefaultErrorChannel('errorChannel'),
+                ErrorHandlerConfiguration::create('errorChannel', RetryTemplateBuilder::fixedBackOff(300_000)->maxRetries(1)),
                 PulseConfiguration::createWithDefaults('ecotone_pulse'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],

@@ -219,7 +219,9 @@ CREATE INDEX IF NOT EXISTS enqueue_queue_delayed_until_idx ON enqueue (queue, de
   this index and never adds it to a table that exists, and `--missing --sql` does not print it, so add it here. It is
   what Ecotone Pulse reads the delayed messages and the depth of a channel through; without it both read the whole
   table. Name it `<table name>_queue_delayed_until_idx`. On MySQL write `CREATE INDEX enqueue_queue_delayed_until_idx
-  ON enqueue (queue, delayed_until)`: MySQL has no `IF NOT EXISTS` for an index.
+  ON enqueue (queue, delayed_until)`: MySQL has no `IF NOT EXISTS` for an index. On PostgreSQL a plain `CREATE INDEX`
+  blocks sends to the table while it builds: where the table holds many messages, run `CREATE INDEX CONCURRENTLY` in a
+  migration that is not wrapped in a transaction.
 - `ecotone_event_stream`: with event sourcing. The statements are for PostgreSQL. On MySQL and MariaDB print them from a
   throw-away branch on 2.0: `ecotone:migration:database:setup --missing --sql`.
 - On 2.0 that command also gives the `ALTER TABLE` for a missing `version` column. On 1.x it checks tables only, so check

@@ -6,6 +6,8 @@ namespace App\Tests\Services;
 
 use App\Tests\Support\PulseServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use DateTimeImmutable;
+use DateTimeZone;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
@@ -58,7 +60,8 @@ final class DelayedMessagesPageTest extends ReleasingWebTestCase
         $row = $crawler->filter('[data-delayed-message]');
         self::assertCount(1, $row);
         self::assertSame('parcel.send', $row->filter('[data-column="messageName"]')->text());
-        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $row->filter('[data-column="scheduledAt"]')->text());
+        self::assertSame('2026-10-20 13:00:00', $row->filter('[data-column="delayedUntil"]')->text());
+        self::assertSame('2026-10-20 12:00:00', $row->filter('[data-column="publishedAt"]')->text());
         self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $row->filter('[data-column="messageId"]')->text());
         self::assertSame('parcel for Anna', $crawler->filter('[data-delayed-payload]')->text());
         self::assertSame('parcel-7', $crawler->filter('[data-delayed-header="parcelId"]')->text());
@@ -120,6 +123,36 @@ final class DelayedMessagesPageTest extends ReleasingWebTestCase
         self::assertSame('/services/orders/channels/parcels/delayed?q=parcel', $second->filter('[data-page-previous]')->attr('href'));
     }
 
+    public function test_the_scheduled_count_of_a_channel_of_another_transport_is_not_a_link_and_has_no_list(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->setUpPulseDatabase($client->getKernel());
+        $orders = $this->serviceAnsweringWith('orders', json_encode([
+            'schemaVersion' => 2,
+            'serviceName' => 'orders',
+            'takenAt' => '2026-10-20T12:00:00+00:00',
+            'overview' => ['ecotoneVersion' => '2.0.0', 'phpVersion' => '8.5.3', 'framework' => 'symfony', 'licence' => ['enterprise' => true, 'expiresAt' => null]],
+            'flowGraph' => ['nodes' => [], 'edges' => []],
+            'topology' => ['serviceMaps' => []],
+            'channels' => [
+                ['name' => 'emails', 'kind' => 'async', 'transport' => 'redis', 'ready' => 1, 'delayed' => 3, 'inFlight' => 0, 'consumers' => null, 'probeError' => null],
+                ['name' => 'parcels', 'kind' => 'async', 'transport' => 'dbal', 'ready' => 1, 'delayed' => 2, 'inFlight' => 0, 'consumers' => null, 'probeError' => null],
+            ],
+        ], JSON_THROW_ON_ERROR));
+        $this->snapshotTaken($client, $orders);
+
+        $crawler = $client->request('GET', '/services/orders/channels');
+        $client->request('GET', '/services/orders/channels/emails/delayed');
+
+        self::assertSame('3', $crawler->filter('tr[data-channel="emails"] [data-delayed]')->text());
+        self::assertCount(0, $crawler->filter('tr[data-channel="emails"] [data-delayed] a'));
+        self::assertCount(1, $crawler->filter('tr[data-channel="parcels"] [data-delayed] a[data-delayed-messages]'));
+        self::assertResponseStatusCodeSame(404);
+        self::assertStringContainsString('Its database channels: parcels.', (string) $client->getResponse()->getContent());
+    }
+
     public function test_a_channel_the_service_does_not_report_is_not_found_naming_its_database_channels(): void
     {
         [$client, $orders] = $this->pulseWithOrders();
@@ -148,7 +181,7 @@ final class DelayedMessagesPageTest extends ReleasingWebTestCase
             }
         };
 
-        return [$client, $this->serviceApplication('orders', [$handler::class], [$handler], extensionObjects: [DbalBackedMessageChannelBuilder::create('parcels')])];
+        return [$client, $this->serviceApplication('orders', [$handler::class], [$handler], extensionObjects: [DbalBackedMessageChannelBuilder::create('parcels')], initialTime: new DateTimeImmutable('2026-10-20 12:00:00', new DateTimeZone('UTC')))];
     }
 
     /**

@@ -154,7 +154,7 @@ trait PulseServicesTrait
      * @param array<object> $handlers
      * @param array<object> $extensionObjects
      */
-    private function serviceApplication(string $service, array $classes, array $handlers, bool $withPulseResponder = true, bool $databaseTablesSetUpOnBootstrap = true, array $extensionObjects = []): FlowTestSupport
+    private function serviceApplication(string $service, array $classes, array $handlers, bool $withPulseResponder = true, bool $databaseTablesSetUpOnBootstrap = true, array $extensionObjects = [], ?DateTimeImmutable $initialTime = null): FlowTestSupport
     {
         $dsn = $_SERVER['PULSE_TRANSPORT_DSN'];
 
@@ -172,6 +172,7 @@ trait PulseServicesTrait
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withSpyOnChannel($this->pulseChannel)->withDatabaseTablesSetUpOnBootstrap($databaseTablesSetUpOnBootstrap),
+            initialTime: $initialTime,
         );
     }
 }

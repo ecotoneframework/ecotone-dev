@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse\DelayedMessages;
 
 use DateTimeInterface;
+use Ecotone\Api\Attribute\Priority;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\DatePoint;
@@ -64,16 +65,10 @@ final class PulseDelayedMessages
         $query = $this->objectOf($payload);
         $channel = $this->channelOf($query);
         $search = $this->searchOf($query);
-        $page = $query->page ?? 1;
-        if (! is_int($page) || $page < 1) {
-            throw InvalidArgumentException::create('The `page` of a Pulse delayed messages query is `' . self::printable($page) . '`, but pages start at 1. Send ' . self::EXAMPLE . '.');
-        }
-        $perPage = $query->perPage ?? self::MAX_PER_PAGE;
-        if (! is_int($perPage) || $perPage < 1 || $perPage > self::MAX_PER_PAGE) {
-            throw InvalidArgumentException::create('The `perPage` of a Pulse delayed messages query is `' . self::printable($perPage) . '`, but it must be a number from 1 to ' . self::MAX_PER_PAGE . '. Send a smaller `perPage`, or ask for the next `page`.');
-        }
+        $page = $this->pageOf($query);
+        $perPage = $this->perPageOf($query);
 
-        $delayed = $this->delayedMessagesByChannel[$channel]->pageOf($channel, $search, $page, $perPage);
+        $delayed = $this->delayedMessagesByChannel[$channel]->pageOf(queue: $channel, search: $search, page: $page, perPage: $perPage);
 
         return json_encode([
             'queryId' => $queryId,
@@ -134,6 +129,26 @@ final class PulseDelayedMessages
         return $search === null || trim($search) === '' ? null : trim($search);
     }
 
+    private function pageOf(stdClass $query): int
+    {
+        $page = $query->page ?? 1;
+        if (! is_int($page) || $page < 1) {
+            throw InvalidArgumentException::create('The `page` of a Pulse delayed messages query is `' . self::printable($page) . '`, but pages start at 1. Send ' . self::EXAMPLE . '.');
+        }
+
+        return $page;
+    }
+
+    private function perPageOf(stdClass $query): int
+    {
+        $perPage = $query->perPage ?? self::MAX_PER_PAGE;
+        if (! is_int($perPage) || $perPage < 1 || $perPage > self::MAX_PER_PAGE) {
+            throw InvalidArgumentException::create('The `perPage` of a Pulse delayed messages query is `' . self::printable($perPage) . '`, but it must be a number from 1 to ' . self::MAX_PER_PAGE . '. Send a smaller `perPage`, or ask for the next `page`.');
+        }
+
+        return $perPage;
+    }
+
     /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
@@ -146,10 +161,10 @@ final class PulseDelayedMessages
             'id' => (string) $row['id'],
             'messageId' => is_string($headers[MessageHeaders::MESSAGE_ID] ?? null) ? $headers[MessageHeaders::MESSAGE_ID] : null,
             'messageName' => self::messageNameOf($headers),
-            'scheduledAt' => self::timeOf((int) $row['delayed_until'] * 1_000_000),
+            'delayedUntil' => self::timeOf((int) $row['delayed_until'] * 1_000_000),
             'publishedAt' => self::timeOf((int) $row['published_at'] * 100),
             'expiresAt' => $row['time_to_live'] === null ? null : self::timeOf((int) $row['time_to_live'] * 1_000_000),
-            'priority' => $row['priority'] === null ? null : -1 * (int) $row['priority'],
+            'priority' => $row['priority'] === null ? null : Priority::DEFAULT_PRIORITY - (int) $row['priority'],
             'headers' => (object) self::boundedValues($headers),
             'payload' => self::truncated((string) $row['body']),
         ];

@@ -25,7 +25,7 @@ final readonly class FlowTypeList
      * @param list<array<string, mixed>> $services
      * @param list<array{text: string, service?: string}> $verdictParts
      * @param list<string> $verdictMeta
-     * @param array{service: string, flowType: string, label: string}|null $verdictAction
+     * @param array{service: string, flowType: string, label: string, reason: string}|null $verdictAction
      */
     private function __construct(
         public array $services,
@@ -238,6 +238,10 @@ final readonly class FlowTypeList
         if ($failing !== []) {
             $flowTypes = array_sum(array_map(static fn (array $section): int => $section['failing'], $failing));
             $worst = self::mostFailingOf($failing[0]) ?? $failing[0]['shown'][0];
+            $onEveryRun = count(array_filter(array_merge(...array_map(static fn (array $section): array => [...$section['shown'], ...$section['more']], $failing)), static fn (array $row): bool => $row['runsWithErrors'] > 0 && $row['runsWithErrors'] === $row['windowRuns']));
+            if ($onEveryRun > 0) {
+                array_unshift($meta, sprintf('%d flow %s recorded errors on every run', $onEveryRun, $onEveryRun === 1 ? 'type' : 'types'));
+            }
 
             return new self(
                 $sections,
@@ -245,7 +249,7 @@ final readonly class FlowTypeList
                 $reason,
                 self::perService(sprintf('%d %s with errors recorded', $flowTypes, $flowTypes === 1 ? 'flow type' : 'flow types'), $failing),
                 $meta,
-                ['service' => $failing[0]['service'], 'flowType' => $worst['flowType'], 'label' => sprintf('Traces of %s in %s', $worst['shortName'], $failing[0]['service'])],
+                ['service' => $failing[0]['service'], 'flowType' => $worst['flowType'], 'label' => sprintf('Open the runs of %s', $worst['shortName']), 'reason' => sprintf('Highest error count: %d of %d runs in %s', $worst['runsWithErrors'], $worst['windowRuns'], $failing[0]['service'])],
             );
         }
         if ($traced !== []) {

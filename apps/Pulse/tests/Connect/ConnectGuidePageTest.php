@@ -54,6 +54,39 @@ final class ConnectGuidePageTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('details details'));
     }
 
+    public function test_the_other_frameworks_come_after_the_four_steps_of_the_chosen_one(): void
+    {
+        $crawler = $this->pulseWith('orders')->request('GET', '/connect?framework=laravel');
+
+        self::assertCount(1, $crawler->filter('[data-connect-steps] [data-snippet]'));
+        self::assertSame(['symfony', 'lite', 'tempest'], $crawler->filter('[data-other-frameworks] [data-snippet]')->each(static fn (Crawler $snippet): string => (string) $snippet->attr('data-snippet')));
+    }
+
+    public function test_the_licence_snippet_says_it_is_configuration_and_which_variable_holds_the_key(): void
+    {
+        $snippet = $this->pulseWith('orders')->request('GET', '/connect')->filter('[data-snippet="symfony"]');
+
+        self::assertSame('Copy the licence configuration', $snippet->filter('button[data-copy="#snippet-symfony-wiring"]')->text());
+        self::assertStringContainsString('Set ECOTONE_LICENCE_KEY in the environment of the service to its Ecotone Enterprise licence key', $snippet->filter('[data-licence-note]')->text());
+    }
+
+    public function test_the_form_says_what_the_service_name_changes_and_which_name_the_snippets_use_until_then(): void
+    {
+        $client = $this->pulseWith('orders');
+
+        $form = $client->request('GET', '/connect')->filter('form.connect-form');
+        self::assertSame('Generate snippets', $form->filter('button')->text());
+        self::assertStringContainsString('the example name my_service', $form->filter('[data-name-help]')->text());
+        self::assertStringNotContainsString('example name', $client->request('GET', '/connect?service=shipping')->filter('[data-name-help]')->text());
+    }
+
+    public function test_the_class_is_introduced_with_the_transport_its_channels_use(): void
+    {
+        $crawler = $this->pulseWith('orders')->request('GET', '/connect');
+
+        self::assertStringContainsString('over the database', $crawler->filter('[data-step="configure"] [data-transport-note]')->text());
+    }
+
     public function test_without_a_choice_the_page_starts_with_symfony(): void
     {
         $client = $this->pulseWith('orders');
@@ -79,7 +112,7 @@ final class ConnectGuidePageTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/connect?service=orders');
 
-        $blocks = $crawler->filter('[data-connect-steps] pre');
+        $blocks = $crawler->filter('[data-connect-steps] pre, [data-other-frameworks] pre');
         self::assertGreaterThan(8, $blocks->count());
         foreach ($blocks as $block) {
             $id = (string) $block->getAttribute('id');
@@ -96,7 +129,7 @@ final class ConnectGuidePageTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client, '/connect');
 
         self::assertSame('ok', $crawler->filter('[data-verdict]')->attr('data-verdict'));
-        self::assertSame('orders answers Pulse. To connect another service, follow the steps below.', trim($crawler->filter('[data-verdict-sentence]')->text()));
+        self::assertSame('1 service answers Pulse. Follow the steps below to connect another.', trim($crawler->filter('[data-verdict-sentence]')->text()));
         self::assertSame('/services/orders', $crawler->filter('[data-connect-answering] a')->attr('href'));
     }
 

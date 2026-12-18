@@ -147,6 +147,9 @@ final class ServiceMapPageTest extends ReleasingWebTestCase
         self::assertSame('true', $crawler->filter('[data-command-route="orders>billing"]')->attr('data-stale'));
         self::assertSame('true', $crawler->filter('[data-event-subscription="orders"]')->attr('data-stale'));
         self::assertCount(2, $crawler->filter('[data-notice="stale"]'));
+        self::assertStringStartsWith('Mapping checks are incomplete: ', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertStringContainsString('not checked', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertStringNotContainsString('No command mismatches', $crawler->filter('main')->text());
         self::assertCount(0, $crawler->filter('[data-mismatch="silent-command-target"]'));
     }
 }

@@ -59,6 +59,37 @@ check('a service graph can be explored', await page.isVisible('[data-diagram-vie
 await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
 await follow('[data-diagram-stage] a[data-diagram-node], [data-diagram-stage] a[data-diagram-main]');
 check('the graph is in view after following a node', await graphInView());
+const opened = await page.evaluate(() => {
+    const view = document.querySelector('[data-diagram-view]').getBoundingClientRect();
+    const inside = (element) => { const rect = element.getBoundingClientRect(); return rect.left >= view.left - 1 && rect.right <= view.right + 1 && rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1; };
+    const scaleOf = document.querySelector('[data-diagram-stage]').style.transform.match(/scale\(([\d.]+)\)/);
+    const followed = document.querySelector('[data-diagram-node][data-focused]');
+    const labels = [...document.querySelectorAll('.diagram-arrows .da-label')];
+
+    return {
+        scale: Number(scaleOf?.[1] ?? 0),
+        compact: document.querySelector('[data-diagram].diagram-compact') !== null,
+        arrivals: [...document.querySelectorAll('[data-diagram-edge]')].filter((edge) => edge.dataset.label !== '').every((edge) => document.querySelector(`[data-diagram-node="${edge.dataset.to}"] [data-diagram-arrives]`)?.textContent.includes(edge.dataset.label) === true),
+        everyNodeInside: [...document.querySelectorAll('[data-diagram-node]:not([hidden])')].every(inside),
+        clippedNodes: [...document.querySelectorAll('[data-diagram-node]:not([hidden])')].filter((node) => [...node.querySelectorAll('.dn-kind, .dn-label, .dn-secondary, .dn-owner-line')].some((line) => line.getBoundingClientRect().right > node.getBoundingClientRect().right + 1)).length,
+        followedInside: followed === null || inside(followed),
+        labels: labels.every((label) => { const back = label.querySelector('rect')?.getBoundingClientRect(); const text = label.querySelector('text')?.getBoundingClientRect(); return back !== undefined && text !== undefined && back.left <= text.left && back.right >= text.right; }),
+        outsideSaid: [...document.querySelectorAll('[data-graph-outside]:not([hidden])')].reduce((sum, button) => sum + Number(button.textContent.match(/\d+/)[0]), 0),
+        outsideReal: [...document.querySelectorAll('[data-diagram-node]:not([hidden])')].filter((node) => { const rect = node.getBoundingClientRect(); const centre = rect.left + rect.width / 2; return centre < view.left || centre > view.right; }).length,
+        mapShown: document.querySelector('[data-graph-map]:not([hidden])') !== null,
+        cropped: document.querySelector('[data-diagram-stage]').getBoundingClientRect().width > view.width + 1 || document.querySelector('[data-diagram-stage]').getBoundingClientRect().height > view.height + 1,
+        crossedNodes: [...document.querySelectorAll('[data-diagram-node]')].filter((node) => labels.some((label) => { const a = label.getBoundingClientRect(); const b = node.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; })).length,
+    };
+});
+check('a followed node opens at a readable size', opened.scale >= (opened.compact ? 0.76 : 0.8));
+check('a followed path that is not cropped has every node in view', opened.cropped || opened.everyNodeInside);
+check('no node of a followed path cuts its text off', opened.clippedNodes === 0);
+check('a compact path names every labelled arrow on the node it arrives at', !opened.compact || opened.arrivals);
+check('a followed node opens inside the view', opened.followedInside);
+check('a followed path says how many of its nodes are left and right of the view', opened.outsideSaid === opened.outsideReal);
+check('a followed path larger than the view shows a map of the whole path', opened.mapShown === opened.cropped);
+check('every arrow label has a background', opened.labels);
+check('no arrow label covers a node', opened.crossedNodes === 0);
 
 await page.goto(base + '/flow?view=detail', {waitUntil: 'networkidle'});
 await page.click('.graph-tools button[aria-label="Zoom in"]');
@@ -94,7 +125,7 @@ for (const [path, core] of Object.entries(pages)) {
         await page.fill('[data-flow-filter]', last);
         check('filtering includes flows inside collapsed lists', await rows.last().isVisible());
         await page.fill('[data-flow-filter]', 'no-such-flow-anywhere');
-        check('an unmatched filter reports zero flows', await page.innerText('[data-flow-count]') === '0 flows' && !await page.isVisible('tr[data-flow-type]:visible'));
+        check('an unmatched filter reports zero flow types', await page.innerText('[data-flow-count]') === '0 flow types' && !await page.isVisible('tr[data-flow-type]:visible'));
         await page.fill('[data-flow-filter]', '');
         await page.check('[data-errors-only]');
         check('error filter only shows flows with errors', await page.locator('tr[data-flow-type]:visible [data-stat="runsWithErrors"]').evaluateAll(cells => cells.every(cell => Number(cell.textContent) > 0)));

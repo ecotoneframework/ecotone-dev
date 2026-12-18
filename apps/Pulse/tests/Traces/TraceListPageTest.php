@@ -70,6 +70,56 @@ final class TraceListPageTest extends ReleasingWebTestCase
         self::assertNotContains(null, $entrySpanIds);
     }
 
+    public function test_runs_that_share_a_trace_show_its_id_once_with_how_many_runs_share_it_and_each_opens_the_trace_at_its_own_run(): void
+    {
+        $this->configurePulseWithServices('orders', 'billing', 'shipping');
+        $client = $this->pulseWebClient();
+        $orders = $this->tracedOrders();
+        $traceparent = (new SpanContext('0af7651916cd43dd8448eb211c80319c', 'b7ad6b7169203331'))->toTraceparent();
+        $orders->sendCommandWithRouting('order.place', ['orderId' => 1], metadata: [MessageHeaders::TRACEPARENT => $traceparent]);
+        $orders->advanceTimeBy(Duration::milliseconds(2));
+        $orders->sendCommandWithRouting('order.place', ['orderId' => 2], metadata: [MessageHeaders::TRACEPARENT => $traceparent]);
+        $orders->advanceTimeBy(Duration::milliseconds(2));
+        $orders->sendCommandWithRouting('order.place', ['orderId' => 3]);
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+        $this->advanceTimeBy(0);
+
+        $crawler = $this->answered($client, $orders, '/traces/orders/order.place');
+        $rows = $crawler->filter('[data-trace]');
+
+        self::assertCount(0, $rows->eq(0)->filter('[data-shared-trace], [data-same-trace]'));
+        self::assertSame('0af7651916cd43dd8448eb211c80319c', $rows->eq(1)->filter('[data-column="traceId"] a')->text());
+        self::assertSame('shared by 2 runs on this page', $rows->eq(1)->filter('[data-shared-trace]')->text());
+        self::assertSame('↳ same trace, open at this run', $rows->eq(2)->filter('[data-column="traceId"] a[data-same-trace]')->text());
+        foreach ([0, 1, 2] as $row) {
+            self::assertStringContainsString('run=' . $rows->eq($row)->attr('data-entry-span-id'), $rows->eq($row)->filter('[data-column="traceId"] a')->attr('href'));
+        }
+    }
+
+    public function test_the_trace_list_says_which_runs_of_how_many_it_shows_above_the_table(): void
+    {
+        [$client, $orders] = $this->pulseWithOrders(30);
+
+        $first = $this->answered($client, $orders, '/traces/orders/order.place');
+        $second = $this->answered($client, $orders, '/traces/orders/order.place?page=2');
+
+        self::assertSame('Runs 1–25 of 30, newest first', $first->filter('[data-run-range]')->text());
+        self::assertSame('Runs 26–30 of 30, newest first', $second->filter('[data-run-range]')->text());
+        self::assertCount(1, $first->filter('[data-run-range] ~ [data-page-next-above]'));
+    }
+
+    public function test_a_run_slower_than_ninety_five_percent_of_the_runs_says_so_beside_its_duration(): void
+    {
+        [$client, $orders] = $this->pulseWithOrders(3);
+
+        $crawler = $this->answered($client, $orders, '/traces/orders/order.place');
+
+        $slow = $crawler->filter('[data-slow-run]');
+        self::assertSame($slow->count(), $crawler->filter('[data-slow-run-reason]')->count());
+        self::assertCount(min(1, $slow->count()), $crawler->filter('[data-slow-run-rule]'));
+        self::assertCount(0, $crawler->filter('[data-slow-run][title]'));
+    }
+
     public function test_traces_are_paged_by_twenty_five_with_controls_to_move_between_pages(): void
     {
         [$client, $orders] = $this->pulseWithOrders(30);
@@ -135,8 +185,10 @@ final class TraceListPageTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('[data-verdict]');
         self::assertSame('ok', $verdict->attr('data-verdict'));
-        self::assertMatchesRegularExpression('/^3 runs, none failed; 95% finished within \d+ ms\.$/', $verdict->filter('[data-verdict-sentence]')->text());
-        self::assertMatchesRegularExpression('/^typical \d+ ms \(p50\) · \d+ ms \(p95\) .* · slowest \d+ ms · 0 of 3 with errors recorded \(0%\)$/', $verdict->filter('[data-statistics]')->text());
+        self::assertMatchesRegularExpression('/^3 runs, none with errors recorded\.$/', $verdict->filter('[data-verdict-sentence]')->text());
+        self::assertMatchesRegularExpression('/^\d+ ms$/', $verdict->filter('[data-statistics] [data-stat="p50"]')->text());
+        self::assertMatchesRegularExpression('/^\d+ ms$/', $verdict->filter('[data-statistics] [data-stat="p95"]')->text());
+        self::assertMatchesRegularExpression('/^\d+ ms$/', $verdict->filter('[data-statistics] [data-stat="max"]')->text());
         self::assertCount(1, $verdict->filter('[data-statistics] [data-concept="p95"]'));
         self::assertCount(1, $crawler->filter('main > [data-verdict]'));
         self::assertCount(0, $crawler->filterXPath('//main/*[following-sibling::*[@data-verdict]][self::section or self::table or self::details]'));
@@ -160,8 +212,18 @@ final class TraceListPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/traces/orders/order.place');
 
         self::assertSame('warning', $crawler->filter('[data-verdict]')->attr('data-verdict'));
-        self::assertSame('4 runs, 1 with errors recorded (25%); 95% finished within 9 ms.', $crawler->filter('[data-verdict-sentence]')->text());
-        self::assertStringEndsWith('· slowest 12 ms · 1 of 4 with errors recorded (25%)', $crawler->filter('[data-statistics]')->text());
+        self::assertSame('4 runs, 1 with errors recorded (25%).', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame(['5 ms', '9 ms', '12 ms'], $crawler->filter('[data-statistics] [data-stat]')->each(static fn (Crawler $statistic): string => $statistic->text()));
+    }
+
+    public function test_the_trace_list_says_where_a_step_that_failed_later_on_a_channel_is_found(): void
+    {
+        [$client, $orders] = $this->pulseWithOrders(1);
+
+        $crawler = $this->answered($client, $orders, '/traces/orders/order.place');
+
+        self::assertStringContainsString('failed later on a channel', $crawler->filter('[data-async-failures]')->text());
+        self::assertSame('/dead-letters', $crawler->filter('[data-async-failures] a')->attr('href'));
     }
 
     public function test_the_trace_list_has_breadcrumbs_back_to_the_service_and_its_traces(): void

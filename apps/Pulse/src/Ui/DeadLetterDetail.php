@@ -60,10 +60,9 @@ final readonly class DeadLetterDetail
             $entry,
             Status::Error,
             sprintf(
-                'This %s failed in %s at %s and is kept until you replay or delete it: %s.',
-                $messageName === '' ? 'unnamed message' : self::shortName($messageName) . ' message',
+                '%s failed in %s with %s',
+                $messageName === '' ? 'An unnamed message' : self::shortName($messageName),
                 $service,
-                $failedAt,
                 $exceptionClass === '' ? 'an exception of an unreported class' : self::shortName($exceptionClass),
             ),
             self::shortName($messageName),

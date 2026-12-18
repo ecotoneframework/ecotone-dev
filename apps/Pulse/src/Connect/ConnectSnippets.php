@@ -104,6 +104,11 @@ final readonly class ConnectSnippets
         return PulseSettings::replyChannelName($this->connectionOf($service), $this->settings->channel);
     }
 
+    public function transport(string $service): string
+    {
+        return $this->connectionOf($service)->transport->label();
+    }
+
     private function connectionOf(string $service): Connection
     {
         $route = $this->settings->routes[$service] ?? null;

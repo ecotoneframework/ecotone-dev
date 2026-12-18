@@ -10,6 +10,7 @@
     </nav>
 {% endif %}
 
+{% set failed = nav_failed_messages(service.service, tenant) %}
 {% set serviceTabs = [
     {key: 'overview', label: 'Overview'},
     {key: 'channels', label: 'Channels & consumers'},
@@ -21,7 +22,7 @@
 ] %}
 <nav aria-label="Views of {{ service.service }}" class="subnav" data-service-tabs>
     {% for tab in serviceTabs %}
-        <a href="{{ tabs[tab.key] }}" data-service-tab="{{ tab.key }}"{% if tab.key == current %} aria-current="page"{% endif %}>{{ tab.label }}{% if tab.key == 'failures' and failureCount %} <span class="badge" title="{{ failureCount }} {{ failureCount == 1 ? 'failure group' : 'failure groups' }} of failed messages">{{ failureCount }}<span class="visually-hidden"> {{ failureCount == 1 ? 'failure group' : 'failure groups' }}</span></span>{% endif %}</a>
+        <a href="{{ tabs[tab.key] }}" data-service-tab="{{ tab.key }}"{% if tab.key == current %} aria-current="page"{% endif %}>{{ tab.label }}{% if tab.key == 'failures' and failed.messages > 0 %} {{ include('_failed_badge.html.twig', {failed: failed}, with_context = false) }}{% endif %}</a>
     {% endfor %}
 </nav>
 {% if service.status.value in ['unreachable', 'channel_missing'] and current != 'overview' %}

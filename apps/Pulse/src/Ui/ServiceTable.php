@@ -49,18 +49,23 @@ final readonly class ServiceTable
             return new Verdict(Status::Info, 'No service is configured, so Pulse has nobody to compare.', false);
         }
         $status = Status::worstOf(...array_map(static fn (ServiceRow $row): Status => $row->status(), $rows));
-        $clauses = [$this->connectionClause($rows)];
-        $versions = $this->versionClause($rows);
-        if ($versions !== null) {
-            $clauses[] = $versions;
-        }
+        $clauses = [];
         $attention = array_values(array_filter($rows, static fn (ServiceRow $row): bool => $row->needsAttention()));
         if ($attention !== []) {
             $named = array_map(static fn (ServiceRow $row): string => $row->service->service, array_slice($attention, 0, self::NAMED_IN_VERDICT));
             $rest = count($attention) - count($named);
             $clauses[] = count($attention) === 1
                 ? sprintf('%s needs attention', $named[0])
-                : sprintf('%d need attention: %s%s', count($attention), implode(', ', $named), $rest > 0 ? sprintf(' and %d more', $rest) : '');
+                : sprintf('%d services need attention: %s%s', count($attention), implode(', ', $named), $rest > 0 ? sprintf(' and %d more', $rest) : '');
+        }
+        $allConnected = array_all($rows, static fn (ServiceRow $row): bool => $row->service->connection() === ServiceStatus::Connected);
+        $versionsDiffer = array_any($rows, static fn (ServiceRow $row): bool => $row->newerEcotone !== null);
+        if ($attention === [] || ! $allConnected) {
+            $clauses[] = $this->connectionClause($rows);
+        }
+        $versions = $this->versionClause($rows);
+        if ($versions !== null && ($attention === [] || $versionsDiffer)) {
+            $clauses[] = $versions;
         }
 
         return new Verdict($status, implode('; ', $clauses) . '.', $status === Status::Ok);
@@ -73,7 +78,7 @@ final readonly class ServiceTable
     public static function summary(array $rows): array
     {
         return [
-            'connected' => count(array_filter($rows, static fn (ServiceRow $row): bool => $row->service->status === ServiceStatus::Connected)),
+            'connected' => count(array_filter($rows, static fn (ServiceRow $row): bool => $row->service->connection() === ServiceStatus::Connected)),
             'unreachable' => count(array_filter($rows, static fn (ServiceRow $row): bool => in_array($row->service->status, [ServiceStatus::Unreachable, ServiceStatus::ChannelMissing], true))),
             'drift' => count(array_filter($rows, static fn (ServiceRow $row): bool => $row->newerEcotone !== null)),
         ];
@@ -128,7 +133,7 @@ final readonly class ServiceTable
         $noun = $count === 1 ? 'service' : 'services';
         $states = [];
         foreach ($rows as $row) {
-            $label = match ($row->service->status) {
+            $label = match ($row->service->connection()) {
                 ServiceStatus::Connected => 'connected',
                 ServiceStatus::Waiting => 'waiting for an answer',
                 ServiceStatus::Unreachable => 'unreachable',

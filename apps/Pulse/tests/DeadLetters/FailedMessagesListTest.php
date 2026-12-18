@@ -36,6 +36,41 @@ final class FailedMessagesListTest extends ReleasingWebTestCase
         self::assertCount(0, $list->filter('[data-filter-actions]'));
     }
 
+    public function test_a_row_tells_messages_of_the_same_name_apart_by_their_id_and_keeps_the_whole_exception_message(): void
+    {
+        $client = $this->pulseWithFailures();
+
+        $list = $this->freshView($client, '/dead-letters');
+
+        $places = $list->filter('[data-failed-message][data-message-name="order.place"]');
+        self::assertSame($places->extract(['data-message-id']), $places->filter('[data-row-message-id]')->each(static fn (Crawler $id): string => $id->text()));
+        self::assertEqualsCanonicalizing(['place failed for order 3', 'place failed for order 1'], $places->filter('[data-failure-message]')->each(static fn (Crawler $message): string => $message->text()));
+    }
+
+    public function test_the_list_says_what_replay_and_delete_do_before_they_are_pressed_and_where_to_select_several(): void
+    {
+        $client = $this->pulseWithFailures();
+
+        $list = $this->freshView($client, '/dead-letters');
+
+        self::assertSame('These messages still failed after their retries. Open one to see why. Replay sends it back to its channel right away, to be handled again. Delete removes it for good, after you confirm.', $list->filter('.lead')->text());
+        self::assertStringContainsString('select several messages', $list->filter('[data-view-bar] [data-bulk-hint]')->text());
+        $row = $list->filter('[data-failed-message]')->first();
+        self::assertSame('/dead-letters/orders/' . $row->attr('data-message-id'), $row->filter('a[data-open-one]')->attr('href'));
+    }
+
+    public function test_a_service_that_answered_seconds_ago_is_connected_while_pulse_asks_it_again(): void
+    {
+        $client = $this->pulseWithFailures();
+        $this->freshView($client, '/dead-letters');
+        $this->advanceTimeBy(5);
+        $client->request('POST', '/refresh');
+
+        foreach (['/dead-letters', '/dead-letters?view=groups'] as $uri) {
+            self::assertStringEndsWith('· connected · asking again now', trim($client->request('GET', $uri)->filter('[data-service-section="orders"] .service-head')->children('span')->text()));
+        }
+    }
+
     public function test_replay_on_one_row_replays_only_that_message(): void
     {
         $client = $this->pulseWithFailures();
@@ -73,6 +108,8 @@ final class FailedMessagesListTest extends ReleasingWebTestCase
 
         self::assertSame('Single messages', $list->filter('[data-view-bar] strong')->first()->text());
         self::assertSame('Failure groups & bulk actions', $grouped->filter('[data-view-bar] strong')->first()->text());
+        self::assertSame('true', $list->filter('[data-view-bar] strong')->first()->attr('aria-current'));
+        self::assertSame('true', $grouped->filter('[data-view-bar] strong')->first()->attr('aria-current'));
         self::assertSame('Clear selection', $grouped->filter('[data-selection-bar] [data-clear-selection]')->text());
         self::assertSame('Failure groups & bulk actions', $list->filter('[data-view-groups]')->text());
         self::assertSame('Single messages', $grouped->filter('[data-view-list]')->text());

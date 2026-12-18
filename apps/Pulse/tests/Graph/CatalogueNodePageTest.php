@@ -35,10 +35,20 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
 
         $page = $this->nodePage($client, 'billing', 'invoice.create');
 
-        self::assertMatchesRegularExpression('/^A distributed command handled by \\S+::create in billing, which runs /', $page->filter('[data-node-sentence]')->text());
+        self::assertMatchesRegularExpression('/^A distributed command that orders sends over the Distributed Bus\. \\S+::create handles it in billing as soon as it arrives\.$/', $page->filter('[data-node-sentence]')->text());
         self::assertStringContainsString('::create', $page->filter('[data-node-outgoing]')->text());
         self::assertStringContainsString('orders', $page->filter('[data-node-incoming]')->text());
         self::assertSame('invoice.create', $page->filter('[data-node-fact="Routing key"]')->text());
+    }
+
+    public function test_each_connection_says_how_it_is_connected_before_naming_the_other_end(): void
+    {
+        $client = $this->pulseWithOrdersAndBilling();
+
+        $page = $this->nodePage($client, 'billing', 'invoice.create');
+
+        self::assertSame(['Arrives through', 'Sent by orders'], $page->filter('[data-node-incoming] li')->each(static fn (Crawler $related): string => $related->children()->first()->text()));
+        self::assertSame(['Handled by'], $page->filter('[data-node-outgoing] li')->each(static fn (Crawler $related): string => $related->children()->first()->text()));
     }
 
     public function test_the_page_draws_the_node_with_its_neighbours_across_services_and_marks_it(): void
@@ -100,7 +110,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         $client = $this->pulseWithOrdersAndBilling();
         $handler = array_values(array_filter(Diagram::fromPage($this->nodePage(client: $client, service: 'billing', routingKey: 'invoice.create'))->nodes, static fn (array $node): bool => $node['kind'] === 'distributedCommandHandler'))[0];
 
-        $senders = $client->request('GET', (string) $handler['href'])->filter('[data-node-incoming] li')->reduce(static fn (Crawler $related): bool => str_contains($related->text(), 'sent by orders'));
+        $senders = $client->request('GET', (string) $handler['href'])->filter('[data-node-incoming] li')->reduce(static fn (Crawler $related): bool => str_starts_with($related->text(), 'Sent by orders '));
 
         self::assertCount(1, $senders);
         self::assertStringContainsString('/catalogue/orders/node', (string) $senders->filter('a')->attr('href'));
@@ -182,6 +192,84 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         self::assertEqualsCanonicalizing(['orders', 'billing'], array_values(array_unique($page->filter('[data-search-result]')->each(static fn (Crawler $row): string => $row->attr('data-service')))));
     }
 
+    public function test_a_result_shows_its_whole_name_and_marks_the_text_that_matched(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        $marks = $page->filter('[data-search-result] th a mark')->each(static fn (Crawler $mark): string => strtolower($mark->text()));
+        self::assertNotSame([], $marks);
+        self::assertSame(['invoice'], array_values(array_unique($marks)));
+        self::assertSame([], array_filter($page->filter('[data-search-result] th a')->each(static fn (Crawler $name): string => $name->text()), static fn (string $name): bool => str_contains($name, '…')));
+    }
+
+    public function test_a_result_whose_name_does_not_contain_the_text_says_which_identifier_does(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        foreach ($page->filter('[data-search-result]') as $row) {
+            $result = new Crawler($row);
+            $named = str_contains(strtolower($result->filter('th a')->text()), 'invoice');
+            self::assertCount($named ? 0 : 1, $result->filter('[data-matched-by]'));
+            if (! $named) {
+                self::assertStringContainsString('invoice', strtolower($result->filter('[data-matched-by] mark')->text()));
+            }
+        }
+        self::assertGreaterThan(0, $page->filter('[data-matched-by]')->count());
+    }
+
+    public function test_search_results_are_grouped_by_kind_with_messages_first_and_a_count_on_each_group(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        $groups = $page->filter('[data-search-group]');
+        self::assertGreaterThan(2, $groups->count());
+        $kinds = $groups->each(static fn (Crawler $group): string => $group->attr('data-search-group'));
+        self::assertSame($kinds, array_values(array_unique($kinds)));
+        self::assertSame(['command', 'event'], array_slice($kinds, 0, 2));
+        foreach ($groups as $node) {
+            $group = new Crawler($node);
+            $rows = $group->filter('[data-search-result]');
+            self::assertSame([$group->attr('data-search-group')], array_values(array_unique($rows->filter('[data-kind-chip]')->each(static fn (Crawler $chip): string => $chip->attr('data-kind-chip')))));
+            self::assertSame((string) $rows->count(), $group->filter('[data-search-group-count]')->text());
+        }
+        self::assertSame(
+            $groups->each(static fn (Crawler $group): string => $group->filter('[data-search-group-name]')->text() . ' ' . $group->filter('[data-search-group-count]')->text()),
+            $page->filter('[data-search-kinds] a')->each(static fn (Crawler $link): string => $link->text()),
+        );
+        foreach ($page->filter('[data-search-kinds] a') as $link) {
+            self::assertCount(1, $page->filter($link->getAttribute('href')));
+        }
+        self::assertContains('Commands', $groups->each(static fn (Crawler $group): string => $group->filter('[data-search-group-name]')->text()));
+    }
+
+    public function test_a_group_lists_names_that_match_before_other_identifiers_and_ignores_case_in_the_order(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        foreach ($page->filter('[data-search-group]') as $node) {
+            $rows = (new Crawler($node))->filter('[data-search-result]')->each(static fn (Crawler $row): array => [$row->filter('[data-matched-by]')->count(), mb_strtolower($row->filter('th a')->text()), $row->attr('data-service')]);
+            $sorted = $rows;
+            usort($sorted, static fn (array $one, array $other): int => $one <=> $other);
+            self::assertSame($sorted, $rows);
+        }
+    }
+
+    public function test_search_results_say_where_a_name_and_the_flow_graph_link_lead(): void
+    {
+        $page = $this->pulseWithOrdersAndBilling()->request('GET', '/search?q=invoice');
+
+        self::assertStringContainsString('A name opens its page in the message catalogue', $page->filter('[data-search-leads]')->text());
+        self::assertSame(['Kind', 'Name, opens its catalogue page', 'Service', 'Show in'], $page->filter('[data-search-results] thead th')->each(static fn (Crawler $heading): string => $heading->text()));
+    }
+
+    public function test_the_search_page_has_one_search_field_under_its_heading_holding_the_text(): void
+    {
+        $client = $this->pulseWithOrdersAndBilling();
+
+        self::assertSame('invoice', $client->request('GET', '/search?q=invoice')->filter('main form[role="search"] input[name="q"]')->attr('value'));
+        self::assertCount(1, $client->request('GET', '/search')->filter('input[name="q"]'));
+    }
+
     public function test_search_with_one_match_opens_its_page(): void
     {
         $client = $this->pulseWithOrdersAndBilling();
@@ -209,7 +297,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         $page = $this->nodePage($client, 'billing', 'invoice.created');
 
         self::assertStringContainsString('in orders', $page->filter('[data-node-sentence]')->text());
-        self::assertStringContainsString('handles it in orders', $page->filter('[data-node-outgoing]')->text());
+        self::assertStringContainsString('Handled in orders by', $page->filter('[data-node-outgoing]')->text());
     }
 
     public function test_search_without_a_text_says_what_to_type(): void
@@ -219,7 +307,7 @@ final class CatalogueNodePageTest extends ReleasingWebTestCase
         $page = $client->request('GET', '/search');
 
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('routing key', $page->filter('[data-empty]')->text());
+        self::assertStringContainsString('Routing key', $page->filter('[data-empty]')->text());
         self::assertCount(0, $page->filter('[data-search-result]'));
     }
 

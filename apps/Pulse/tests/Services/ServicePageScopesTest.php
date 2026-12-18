@@ -35,7 +35,7 @@ final class ServicePageScopesTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client, '/services/orders');
 
         self::assertSame(['queue-critical', 'dead-letters', 'projection-behind'], $crawler->filter('[data-hub-problems] [data-problem]')->each(static fn (Crawler $problem): string => $problem->attr('data-problem')));
-        self::assertSame('3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', $crawler->filter('[data-hub-problems] [data-failure="f-placed"] [data-problem-text]')->text());
+        self::assertSame('3 OrderPlaced messages failed', $crawler->filter('[data-hub-problems] [data-failure="f-placed"] [data-problem-text]')->text());
         self::assertSame('/dead-letters?service=orders&failureId=f-placed', $crawler->filter('[data-hub-problems] [data-failure="f-placed"] [data-problem-action]')->attr('href'));
         self::assertSame('/dead-letters?service=orders', $crawler->filter('[data-hub-dead-letters] a.tile-link')->attr('href'));
         self::assertSame('/services/orders/projections', $crawler->filter('[data-hub-projections] a.tile-link')->attr('href'));

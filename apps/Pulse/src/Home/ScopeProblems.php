@@ -36,10 +36,10 @@ final readonly class ScopeProblems
      */
     public function of(ServiceSnapshot $scope, ?string $newestVersion): array
     {
-        $problems = match ($scope->status) {
+        $problems = match ($scope->connection()) {
             ServiceStatus::Unreachable => [new Problem(Severity::Critical, 'unreachable', 'Not answering the snapshot request' . ($scope->requestFailure === null ? '' : ': ' . $scope->requestFailure), $this->hub($scope)), ...$this->fromLastAnswer($scope, $newestVersion)],
             ServiceStatus::ChannelMissing => [new Problem(Severity::Critical, 'channel-missing', sprintf('Request channel "%s" does not exist on the broker', $scope->channel), $this->hub($scope)), ...$this->fromLastAnswer($scope, $newestVersion)],
-            ServiceStatus::Waiting => [],
+            ServiceStatus::Waiting => $this->fromLastAnswer($scope, $newestVersion),
             ServiceStatus::Connected => $scope->hasSnapshot() ? $this->measured($scope, $newestVersion) : [],
         };
         $refusal = $scope->refusalOf(SnapshotRequester::ROUTING_KEY);

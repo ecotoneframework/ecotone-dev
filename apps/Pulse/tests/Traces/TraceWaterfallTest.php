@@ -107,7 +107,7 @@ final class TraceWaterfallTest extends ReleasingWebTestCase
         self::assertCount(0, $crawler->filter('[data-span][data-service="orders"]')->first()->filter('[data-wait-bar]'));
     }
 
-    public function test_a_failed_step_is_announced_in_a_banner_with_links_to_its_dead_letter_to_replay_it_and_to_the_graph(): void
+    public function test_a_failed_step_is_announced_in_a_banner_with_a_link_to_its_dead_letter_to_replay_it_and_the_graph_is_one_click_away(): void
     {
         $client = $this->pulseWithAllServices();
 
@@ -119,8 +119,9 @@ final class TraceWaterfallTest extends ReleasingWebTestCase
         self::assertStringContainsString('RuntimeException', $banner->text());
         $deadLetter = $banner->filter('a[data-dead-letter-link]');
         self::assertCount(1, $deadLetter);
-        self::assertSame($deadLetter->attr('href'), $banner->filter('a[data-replay-dead-letter]')->attr('href'));
-        self::assertSame('/flow?trace=' . self::EXPLODED, $banner->filter('a[data-banner-graph]')->attr('href'));
+        self::assertSame('Open the failed message to replay or delete it', $deadLetter->text());
+        self::assertStringContainsString('a replay runs the handler again', $banner->text());
+        self::assertSame('/flow?trace=' . self::EXPLODED, $crawler->filter('[data-trace-related] a[data-show-on-flow-graph]')->attr('href'));
         self::assertCount(0, $this->traceView($client, self::INVOICED)->filter('[data-failure-banner]'));
     }
 
@@ -157,6 +158,9 @@ final class TraceWaterfallTest extends ReleasingWebTestCase
         self::assertCount(1, $explainer);
         self::assertStringContainsString('orders_async', $explainer->text());
         self::assertStringContainsString('not consumed yet', $explainer->text());
+        self::assertSame('1 step is pending: sent to channel orders_async and not consumed yet.', $explainer->filter('[data-pending-lead]')->text());
+        self::assertStringContainsString('ecotone:run orders_async', $explainer->filter('[data-pending-actions]')->text());
+        self::assertSame($pending->filter('[data-flame-span][data-pending]')->attr('href'), $explainer->filter('a[data-pending-step]')->attr('href'));
         self::assertStringContainsString('ecotone:run orders_async', $explainer->text());
         self::assertCount(0, $completed->filter('[data-pending-explainer]'));
     }

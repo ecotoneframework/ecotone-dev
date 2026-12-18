@@ -132,11 +132,39 @@ final class ChannelConsumptionTest extends ReleasingWebTestCase
 
         $crawler = $client->request('GET', '/services/orders/channels');
 
-        self::assertSame('ecotone:run invoices', $crawler->filter('tr[data-channel="invoices"] [data-run-command]')->text());
-        self::assertSame(['OrderPlaced → notifyCustomer'], $crawler->filter('tr[data-channel="invoices"] [data-channel-handlers] li')->extract(['_text']));
-        self::assertSame('No polling consumer', $crawler->filter('tr[data-channel="emails"] [data-run-command]')->text());
+        self::assertSame('bin/console ecotone:run invoices', $crawler->filter('[data-channel-routes="invoices"] [data-run-command]')->text());
+        self::assertSame(['OrderPlaced → notifyCustomer'], $crawler->filter('[data-channel-routes="invoices"] [data-channel-handlers] li')->extract(['_text']));
+        self::assertSame('No message → handler route is reported for this channel.', $crawler->filter('[data-channel-routes="emails"] [data-no-routes]')->text());
+        self::assertSame('No polling consumer', $crawler->filter('[data-channel-routes="emails"] [data-run-command]')->text());
         self::assertSame('Not draining for 5 min', trim($crawler->filter('tr[data-channel="invoices"] [data-not-draining]')->text()));
         self::assertCount(0, $crawler->filter('tr[data-channel="emails"] [data-not-draining]'));
+    }
+
+    public function test_the_consumer_command_follows_the_framework_the_service_runs_on(): void
+    {
+        $client = $this->boardWith(['orders' => null]);
+        $this->boardState['orders']->channels = [$this->channel('invoices', 0)];
+        $commands = [];
+        foreach (['laravel', 'tempest', 'lite'] as $framework) {
+            $this->boardState['orders']->framework = $framework;
+            $this->settleBoard($client);
+            $commands[$framework] = $client->request('GET', '/services/orders/channels')->filter('[data-channel-routes="invoices"] [data-run-command]')->text();
+        }
+
+        self::assertSame(['laravel' => 'php artisan ecotone:run invoices', 'tempest' => './tempest ecotone:run invoices', 'lite' => "\$ecotone->run('invoices');"], $commands);
+    }
+
+    public function test_a_channel_with_many_routes_shows_the_first_twelve_and_keeps_the_rest_one_click_away(): void
+    {
+        $client = $this->boardWith(['orders' => null]);
+        $this->boardState['orders']->channels = [[...$this->channel('invoices', 0), 'handlers' => array_map(static fn (int $number): string => sprintf('Event%d → handle%d', $number, $number), range(1, 14))]];
+        $this->settleBoard($client);
+
+        $routes = $client->request('GET', '/services/orders/channels')->filter('[data-channel-routes="invoices"]');
+
+        self::assertCount(12, $routes->filter('[data-channel-handlers] > li'));
+        self::assertSame('2 more', $routes->filter('details summary')->text());
+        self::assertSame(['Event13 → handle13', 'Event14 → handle14'], $routes->filter('details li')->extract(['_text']));
     }
 
     public function test_a_channel_whose_setup_is_unknown_is_not_reported_as_not_set_up(): void

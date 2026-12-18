@@ -17,7 +17,7 @@
         <h1>Failed messages</h1>
     {% endif %}
 
-    <p class="lead">{% if grouped %}Select individual messages below. Failure group actions also affect unlisted messages.{% else %}Open a message to inspect the failure. Replay retries delivery. Delete permanently removes the message without retrying.{% endif %}</p>
+    <p class="lead">{% if grouped %}Each group holds messages that failed with the same exception at the same place. Act on the whole group, unlisted messages included, or select messages in it. Delete asks you to confirm.{% else %}These messages still failed after their retries. Open one to see why. Replay sends it back to its channel right away, to be handled again. Delete removes it for good, after you confirm.{% endif %}</p>
     {% set urgent = status_view(list.verdictStatus, list.verdictReason).status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}
     {% embed '_verdict.html.twig' with {status: list.verdictStatus, reason: list.verdictReason, parts: list.verdictParts} only %}
@@ -40,7 +40,7 @@
     <form method="get" action="{{ path('dead_letters') }}" class="view-bar" role="search" aria-label="Which failed messages are listed" data-view-bar data-filter-form>
         <div class="view-bar-row">
         <a class="btn" href="{{ path('dead_letters', filter.service ? {service: filter.service} : {}) }}" data-view-switch data-view-list>Single messages</a>
-        <strong>Failure groups &amp; bulk actions</strong>
+        <strong class="btn view-toggle" aria-current="true">Failure groups &amp; bulk actions</strong>
         {% if filter.service %}
             <input type="hidden" name="service" value="{{ filter.service }}">
             <span class="chip scope-chip" data-scope-chip>service: {{ filter.service|replace({'@': ' · tenant '}) }} <a href="{{ path('dead_letters', filter.toQuery|filter((value, name) => name != 'service')) }}" aria-label="Show the failed messages of every service" title="Show the failed messages of every service">✕</a></span>
@@ -81,7 +81,7 @@
     </form>
 
     {% else %}
-        <div class="view-bar" role="group" aria-label="How the failed messages are listed" data-view-bar><div class="view-bar-row"><strong>Single messages</strong> <a class="btn" href="{{ path('dead_letters', (filter.service ? {service: filter.service} : {})|merge({view: 'groups'})) }}" data-view-switch data-view-groups>Failure groups &amp; bulk actions</a></div></div>
+        <div class="view-bar" role="group" aria-label="How the failed messages are listed" data-view-bar><div class="view-bar-row"><strong class="btn view-toggle" aria-current="true">Single messages</strong> <a class="btn" href="{{ path('dead_letters', (filter.service ? {service: filter.service} : {})|merge({view: 'groups'})) }}" data-view-switch data-view-groups>Failure groups &amp; bulk actions</a> <span class="muted" data-bulk-hint>Switch to failure groups {% include '_concept.html.twig' with {term: 'failure'} only %} to select several messages, search or filter.</span></div></div>
     {% endif %}
 
     {% for group in sharedStores %}
@@ -125,15 +125,15 @@
     <div data-dead-letter-core>
     {% for service in list.services %}
         {% set state = service.state %}
-        {% set connection = service.status.status.value|replace({'_': ' '}) %}
+        {% set connection = service.status.connection.value|replace({'_': ' '}) %}
         {% if state == 'failures' %}
             <section class="card flush dl-service" data-service-section="{{ service.service }}">
                 <div class="service-head">
                     <h2>{{ service.name }}{% if service.tenant %} <span class="chip" data-tenant="{{ service.tenant }}">tenant {{ service.tenant }}</span>{% endif %}</h2>
-                    <span>{% if filter.hasStoredConditions or filter.narrowsEntries %}<span data-service-matching>{{ service.shownMessages }} matching the filter, of </span>{% endif %}<a href="{{ path('dead_letters', {service: service.service}) }}" data-service-count><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }} in <strong data-service-failures="{{ service.service }}">{{ service.groups|length }}</strong> failure {{ service.groups|length == 1 ? 'group' : 'groups' }}</a> <span class="muted">· {{ connection }}</span></span>
-                    {% if grouped %}<label class="field replay-target" for="target-{{ service.service }}">Replay ticked messages to
+                    <span>{% if filter.hasStoredConditions or filter.narrowsEntries %}<span data-service-matching>{{ service.shownMessages }} matching the filter, of </span>{% endif %}<a href="{{ path('dead_letters', {service: service.service}) }}" data-service-count><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }} in <strong data-service-failures="{{ service.service }}">{{ service.groups|length }}</strong> failure {{ service.groups|length == 1 ? 'group' : 'groups' }}</a> <span class="muted">· {{ connection }}{% if service.status.isAskedAgain %} · <span data-asking-again>asking again now</span>{% endif %}</span></span>
+                    {% if grouped %}<label class="field replay-target" for="target-{{ service.service }}">Replay destination for {{ service.name }}
                         <select id="target-{{ service.service }}" form="selection" name="targetChannel[{{ service.service }}]">
-                            <option value="">original channel</option>
+                            <option value="">the channel it failed from</option>
                             {% for name in channels[service.service] ?? [] %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
                         </select>
                     </label>{% endif %}
@@ -169,11 +169,12 @@
                     <tbody>
                     {% for entry in service.latestEntries %}
                         <tr data-failed-message data-dead-letter data-service="{{ service.service }}" data-message-id="{{ entry.messageId }}" data-message-name="{{ entry.messageName }}">
-                            <td><a href="{{ path('dead_letter', {service: service.service, messageId: entry.messageId}) }}" title="{{ entry.messageName }}">{{ entry.messageName ?: '(unnamed)' }}</a>{% if entry.headers['ecotone.dlq.message_replied'] ?? false %} <span class="pill wait" data-replayed-before>failed again after a replay</span>{% endif %}</td>
-                            <td><b class="mono" data-failure-class title="{{ entry.exceptionClass }}">{{ entry.shortClass ?: '(unknown exception)' }}</b> <span class="muted">{{ entry.failureMessage|length > 75 ? entry.failureMessage|slice(0, 75) ~ '…' : entry.failureMessage }}</span></td>
-                            <td>{{ entry.failedAt|date('Y-m-d H:i:s', 'UTC') }}</td>
+                            <td><a href="{{ path('dead_letter', {service: service.service, messageId: entry.messageId}) }}" title="{{ entry.messageName }}">{{ entry.messageName|split('\\')|last ?: '(unnamed)' }}</a>{% if entry.headers['ecotone.dlq.message_replied'] ?? false %} <span class="pill wait" data-replayed-before>failed again after a replay</span>{% endif %}<span class="muted mono dl-row-id" data-row-message-id>{{ entry.messageId }}</span></td>
+                            <td><b class="mono" data-failure-class title="{{ entry.exceptionClass }}">{{ entry.shortClass ?: '(unknown exception)' }}</b><p class="muted dl-row-message" data-failure-message title="{{ entry.failureMessage }}">{{ entry.failureMessage }}</p></td>
+                            <td class="dl-row-time">{{ entry.failedAt|date('Y-m-d H:i:s', 'UTC') }}</td>
                             <td class="dl-row-actions">
                                 <form method="post" action="{{ path('dead_letter_actions') }}">
+                                    <a class="btn" data-open-one href="{{ path('dead_letter', {service: service.service, messageId: entry.messageId}) }}" aria-label="Open {{ entry.messageName ?: '(unnamed)' }} {{ entry.messageId }}">Open</a>
                                     <input type="hidden" name="scope" value="ids">
                                     <input type="hidden" name="selected[{{ service.service }}][]" value="{{ entry.messageId }}">
                                     <button type="submit" name="action" value="replay" data-replay-one data-await>Replay</button>
@@ -193,38 +194,28 @@
                     <article class="group sev-warning" data-group data-failure="{{ group.failureId }}" data-service="{{ service.service }}" data-message-name="{{ group.messageName }}">
                         <p class="group-title">
                             <b class="mono" data-failure-class title="{{ group.exceptionClass }}">{{ group.shortClass ?: '(unknown exception)' }}</b>
-                            <span class="chip mono" data-failure-message-name title="{{ group.messageName }}">{{ group.shortName ?: '(unnamed)' }}</span>
                             <a href="{{ path('dead_letters', filter.toQuery|merge({service: service.service, failureId: group.failureId})) }}" data-failure-count data-only-failure title="List only the failed messages of this failure group">{{ page.plural(group.count, 'message', 'messages') }}</a>
-                            <span class="muted" data-failure-seen>{{ group.seen }}</span>
-                            {% set recent = group.entries|filter(entry => (entry.failedAt|date('U')) >= recentSince)|length %}{% if recent > 0 %}<span class="pill wait" data-group-recent>{{ recent }} in the last 15 minutes</span>{% endif %}
                             {% set failedAgain = group.entries|filter(entry => entry.headers['ecotone.dlq.message_replied'] ?? false)|length %}{% if failedAgain > 0 %}<span class="pill wait" data-group-failed-again>{{ failedAgain }} failed again after a replay</span>{% endif %}
+                            {% set recent = group.entries|filter(entry => (entry.failedAt|date('U')) >= recentSince)|length %}{% if recent > 0 %}<span class="pill wait" data-group-recent>{{ recent }} in the last 15 minutes</span>{% endif %}
+                            <span class="muted group-seen" data-failure-seen>{{ group.seen }}</span>
                         </p>
                         <ol class="where" aria-label="Where it failed" data-failure-where>
+                            <li><span class="chip mono" data-failure-message-name title="{{ group.messageName }}">{{ group.shortName ?: '(unnamed)' }}</span></li>
                             <li><a href="{{ path('service_hub', {service: service.name}|merge(service.tenant ? {tenant: service.tenant} : {})) }}">{{ service.service }}</a></li>
                             {% for channel in group.channels %}<li><code title="The channel the message was consumed from">{{ channel }}</code></li>{% endfor %}
                             {% if group.location %}<li><code data-failure-location title="{{ group.locationTitle }}">{{ group.location }}</code></li>{% endif %}
                         </ol>
-                        {% if group.exceptionMessage|length > 140 %}
-                            <details class="group-message" data-failure-message data-disclosure="dead-letters.{{ service.service }}.{{ group.failureId }}.message"><summary>{{ group.exceptionMessage|slice(0, 140) }}…</summary><pre>{{ group.exceptionMessage }}</pre></details>
-                        {% else %}
-                            <p class="group-message" data-failure-message>{{ group.exceptionMessage }}</p>
-                        {% endif %}
-                        <p class="group-actions">
-                            {% if group.latest %}
-                                <a class="btn pri" data-group-open href="{{ path('dead_letter', {service: service.service, messageId: group.latest.messageId, listFilter: filter.toQuery|url_encode}) }}">{{ group.count == 1 ? 'Open the message' : 'Open the latest message' }}</a>
-                            {% else %}
-                                <span class="muted" data-group-unlisted>None of its messages is among the {{ filter.narrowsEntries ? 'failed messages matching the search or time range' : 'latest 100 listed' }}.</span>
-                            {% endif %}
-                            <strong>Entire failure group</strong> <span data-group-replay><button type="submit" form="selection" name="failure" value="{{ failureValue }}" data-await>Replay {{ page.plural(group.count, 'message', 'messages') }}</button></span>
-                            <button type="submit" form="selection" name="deleteFailure" value="{{ failureValue }}" class="danger" data-group-delete>Delete {{ page.plural(group.count, 'failed message', 'failed messages') }}</button>
-                        </p>
+                        <div class="group-preview">
+                            {% if group.count > 1 %}<span class="group-preview-of muted" data-failure-message-of>{{ group.latest and group.latest.exceptionMessage|default('') == group.exceptionMessage ? 'Latest message' : 'One of its messages' }}:</span>{% endif %}
+                            <p class="group-message" data-failure-message data-clamp="2">{{ group.exceptionMessage }}</p>
+                        </div>
                         {% set heldRows = rows|filter(row => row.heldPartition is defined)|length %}
                         {% if heldRows %}
                             <p class="muted" data-group-held-note>{{ rows|length == 1 ? 'The listed message belongs' : heldRows == rows|length ? 'All ' ~ heldRows ~ ' listed messages belong' : heldRows ~ ' of the ' ~ rows|length ~ ' listed messages ' ~ (heldRows == 1 ? 'belongs' : 'belong') }} to a held partition key: a replay starts each key with its oldest message, and the rest follow in order.</p>
                         {% endif %}
                         {% if rows %}
                         <details class="group-messages" data-group-messages data-disclosure="dead-letters.{{ service.service }}.{{ group.failureId }}.messages"{% if filter.failureId or filter.narrowsEntries %} open{% endif %}>
-                            <summary>Select messages · {{ rows|length }} of {{ group.count }} listed</summary>
+                            <summary>Select single messages to replay or delete · {{ rows|length }} of {{ group.count }} listed</summary>
                             <table>
                                 <thead><tr><th scope="col"><span class="visually-hidden">Select</span></th><th scope="col">Message</th>{% if service.heldPartitions %}<th scope="col">Partition key</th>{% endif %}<th scope="col">Failed at (UTC)</th></tr></thead>
                                 <tbody>
@@ -240,6 +231,15 @@
                             </table>
                         </details>
                         {% endif %}
+                        <p class="group-actions">
+                            {% if group.latest %}
+                                <a class="btn pri" data-group-open href="{{ path('dead_letter', {service: service.service, messageId: group.latest.messageId, listFilter: filter.toQuery|url_encode}) }}">{{ group.count == 1 ? 'Open the message' : 'Open the latest message' }}</a>
+                            {% else %}
+                                <span class="muted" data-group-unlisted>None of its messages is among the {{ filter.narrowsEntries ? 'failed messages matching the search or time range' : 'latest 100 listed' }}.</span>
+                            {% endif %}
+                            <strong>Entire failure group</strong> <span data-group-replay><button type="submit" form="selection" name="failure" value="{{ failureValue }}" data-await>Replay {{ page.plural(group.count, 'message', 'messages') }}</button></span>
+                            <button type="submit" form="selection" name="deleteFailure" value="{{ failureValue }}" class="danger" data-group-delete>Delete {{ page.plural(group.count, 'failed message', 'failed messages') }}</button>
+                        </p>
                     </article>
                 {% endfor %}
                 </div>
@@ -250,7 +250,7 @@
                 <h2>{{ service.name }}{% if service.tenant %} <span class="chip" data-tenant="{{ service.tenant }}">tenant {{ service.tenant }}</span>{% endif %}
                     {% if state == 'not-configured' %}<span class="summary-state" data-not-configured="{{ service.service }}">dead letter not configured</span>
                     {% elseif state == 'waiting' %}<span class="summary-state" data-not-configured="{{ service.service }}">no snapshot yet ({{ connection }})</span>
-                    {% else %}<span class="summary-state"><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }}{{ state == 'quiet' ? '' : ', none matching the filter' }} · {{ connection }}</span>{% endif %}
+                    {% else %}<span class="summary-state"><strong data-service-total="{{ service.service }}">{{ service.total }}</strong> failed {{ service.total == 1 ? 'message' : 'messages' }}{{ state == 'quiet' ? '' : ', none matching the filter' }} · {{ connection }}{% if service.status.isAskedAgain %} · <span data-asking-again>asking again now</span>{% endif %}</span>{% endif %}
                 </h2>
                 {% if state == 'quiet' %}
                     {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'No message has failed in ' ~ service.service ~ ' after its retries.', action: {href: path('service_hub', {service: service.name}|merge(service.tenant ? {tenant: service.tenant} : {})), label: 'Open the overview of ' ~ service.service}} only %}

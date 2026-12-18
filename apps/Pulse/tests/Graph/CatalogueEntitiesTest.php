@@ -43,6 +43,8 @@ final class CatalogueEntitiesTest extends ReleasingWebTestCase
         self::assertStringContainsString('CatalogueEntityCartOpened', $aggregate->filter('[data-entity-events]')->text());
         self::assertStringContainsString('cart.items', $aggregate->filter('[data-entity-queries]')->text());
         self::assertStringStartsWith('/catalogue/orders/node?id=', (string) $aggregate->filter('[data-entity-page]')->attr('href'));
+        self::assertSame('/catalogue/orders/node?id=' . urlencode('message:cart.open'), str_replace('message:', urlencode('message:'), (string) $aggregate->filter('[data-entity-commands] a')->attr('href')));
+        self::assertSame(['CatalogueEntityCartOpened'], $aggregate->filter('[data-entity-events] a')->each(static fn (Crawler $message): string => $message->text()));
         self::assertCount(0, $crawler->filter('[data-catalogue-entity="projection"]'));
         self::assertCount(0, $crawler->filter('[data-message]'));
     }

@@ -48,6 +48,7 @@ final class ConnectController extends AbstractController
             'servicesValue' => $this->snippets->pulseServicesValueWith($service),
             'requestChannel' => $this->snippets->requestChannel($service),
             'replyChannel' => $this->snippets->replyChannel($service),
+            'transport' => $this->snippets->transport($service),
             'pulseServiceName' => $this->settings->serviceName,
             'guide' => ConnectGuide::of($requested === '' ? null : $service, $this->snapshots->all(), array_keys($snippets), $framework),
         ]);

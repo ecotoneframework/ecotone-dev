@@ -45,8 +45,8 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/services/orders/channels');
 
         self::assertSame('2', $crawler->filter('tr[data-channel="invoices"] [data-consumers]')->text());
-        self::assertSame('–', $crawler->filter('tr[data-channel="emails"] [data-consumers]')->text());
-        self::assertSame('–', $crawler->filter('tr[data-channel="small"] [data-consumers]')->text());
+        self::assertSame('not reported', $crawler->filter('tr[data-channel="emails"] [data-consumers]')->text());
+        self::assertSame('not reported', $crawler->filter('tr[data-channel="small"] [data-consumers]')->text());
         self::assertSame('3', $crawler->filter('tr[data-channel="emails"] [data-delayed]')->text());
     }
 
@@ -65,7 +65,7 @@ final class ChannelDepthTest extends ReleasingWebTestCase
         self::assertSame('RabbitMQ', $crawler->filter('tr[data-channel="invoices"] [data-channel-transport]')->text());
         self::assertSame('in memory', $crawler->filter('tr[data-channel="local"] [data-channel-transport]')->text());
         self::assertSame(["Kafka reports waiting (the consumer group's lag); not scheduled, being handled or running consumers.", 'RabbitMQ reports waiting and running consumers; not scheduled or being handled.'], $crawler->filter('[data-transport-reports] li')->each(static fn ($item): string => $item->text()));
-        self::assertSame('What each transport reports; – marks a number it does not report:', $crawler->filter('[data-transport-reports] p')->text());
+        self::assertSame('What each transport reports', $crawler->filter('[data-transport-reports] h3')->text());
     }
 
     public function test_a_channel_held_by_a_transport_without_a_depth_probe_is_named_after_it_and_one_whose_transport_the_service_does_not_name_says_not_reported(): void
@@ -92,6 +92,32 @@ final class ChannelDepthTest extends ReleasingWebTestCase
             'custom' => ['not reported', 'The service does not report which transport holds this channel'],
         ], $transports);
         self::assertSame(['RabbitMQ Streams reports nothing; not waiting, scheduled, being handled or running consumers.', 'Laravel Queue reports nothing; not waiting, scheduled, being handled or running consumers.', 'Symfony Messenger reports nothing; not waiting, scheduled, being handled or running consumers.'], $crawler->filter('[data-transport-reports] li')->each(static fn ($item): string => $item->text()));
+        self::assertSame('4 channels: 4 size unknown.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('Size unknown: see what each transport reports · custom: its transport does not report queue size, so Pulse cannot tell whether messages pile up there; that is a limit of the transport, not a fault', preg_replace('/\s+/', ' ', trim($crawler->filter('[data-verdict-meta]')->text())));
+        self::assertSame('#' . $crawler->filter('[data-transport-reports]')->attr('id'), $crawler->filter('[data-verdict-meta] a')->attr('href'));
+    }
+
+    public function test_the_channels_view_says_when_pulse_marks_a_channel(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $this->configurePulse([...$this->currentEnvironment(), 'PULSE_QUEUE_WARNING' => 'orders:invoices=500,*=1000', 'PULSE_QUEUE_CRITICAL' => '5000', 'PULSE_CHANNEL_STALLED_AFTER' => '120']);
+        $client = $this->clientAnswering($this->channels());
+
+        $crawler = $client->request('GET', '/services/orders/channels');
+
+        self::assertSame('Pulse marks a channel as warning at orders:invoices=500, *=1000 waiting messages, critical at 5,000 and not draining when the waiting messages have not gone down for more than 2 min.', preg_replace('/\s+/', ' ', $crawler->filter('[data-channel-limits]')->text()));
+    }
+
+    public function test_a_channel_whose_size_is_unknown_is_never_counted_as_not_stuck(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $client = $this->clientAnswering([
+            ['name' => 'small', 'kind' => 'queue', 'ready' => 5, 'delayed' => 0, 'inFlight' => 0, 'consumers' => null, 'probeError' => null],
+            ['name' => 'laravel', 'kind' => 'async', 'transport' => 'laravel_queue', 'ready' => null, 'delayed' => null, 'inFlight' => null, 'consumers' => null, 'probeError' => null],
+        ]);
+
+        self::assertSame('2 channels: 1 not stuck · 1 size unknown.', $client->request('GET', '/services/orders/channels')->filter('[data-verdict-sentence]')->text());
+        self::assertSame('2 channels · 1 not stuck · 1 size unknown', trim((string) preg_replace('/\s+/', ' ', $client->request('GET', '/services')->filter('tr[data-service="orders"] td[data-column="channels"]')->text())));
     }
 
     public function test_a_channel_that_could_not_be_measured_shows_why(): void

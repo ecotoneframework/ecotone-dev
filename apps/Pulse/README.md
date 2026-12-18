@@ -111,7 +111,7 @@ the Refresh button, a dead letter replay or delete, a trace list or trace detail
 snapshot older than 60 seconds. The page renders the **fresh** result in the same response, with no Waiting state and no
 auto-refresh. Several services share one 20 second budget: they are asked at the same time, each request has its own tracing id, and the
 wait ends when every reply was processed, so a fast service never makes the page stop waiting for a slow one (a framework call that
-names a destination counts it reached on the first processed reply, which is why Pulse never shares a tracing id between requests). A reply that has not arrived within 20 seconds renders as before: the service is Waiting, the page
+names a destination counts it reached on the first processed reply, which is why Pulse never shares a tracing id between requests). A reply that has not arrived within 20 seconds renders as before: the service is shown as asked again (or Waiting, once its last answer is older than 60 seconds), the page
 refreshes itself until the reply is in, and after `PULSE_REPLY_TIMEOUT` it is Unreachable. The reply continues Pulse's
 trace whether or not the service tracks its own flows.
 
@@ -121,7 +121,7 @@ trace whether or not the service tracks its own flows.
   no new request is sent. While waiting for a reply, the page keeps showing the service's previous snapshot.
 * A request Pulse sent that the service refuses or fails (an unknown projection, an unadvertised tenant, a missing table) is never retried as a message or written to the service's dead letters: the service answers it with a failure reply, and Pulse shows the service's message as an error notice on the page where the action was taken (projections, dead letters, traces), or on the home board and the service page when a snapshot request failed; the last good snapshot stays. A refused request is answered after the endpoint's instant retries: an asynchronous endpoint tries the message again a few times before the failure reply is sent, and a refusal fails the same way each time, so the answer only arrives later.
 * A replay sends one more snapshot request about 5 seconds later (the replayed message may fail again): the next page view at or after that time sends it even when the last snapshot is younger than 60 seconds, and the page keeps refreshing until it is answered.
-* The **replay target** of a dead letter is a `<select>` of the asynchronous channels the service reports in its snapshot's `channels`: each one is `{name, kind}`, kind `async` for a channel an `#[Asynchronous]` handler consumes and `queue` for a pollable channel no handler is bound to. The message goes through that channel with its routing slip, so once the channel is consumed the original handler runs; empty means the channel it was polled from. A filter replay offers the select only when a single service is chosen; a channel the service does not report is refused.
+* The **replay target** of a dead letter is a `<select>` of the asynchronous channels the service reports in its snapshot's `channels`: each one is `{name, kind}`, kind `async` for a channel an `#[Asynchronous]` handler consumes and `queue` for a pollable channel no handler is bound to. The message goes through that channel with its routing slip, so once the channel is consumed the original handler runs; empty means the channel it was polled from. In the failure groups, **Replay destination for {service}** applies to every replay of that service: the selected messages, a whole group and a held partition key. A filter replay offers the select only when a single service is chosen; a channel the service does not report is refused.
 * The channel a service answers Pulse through is left out of that service's channel list, its channel counts and the home board while Pulse reads it. It is listed, with the reason, only when no consumer reads it or its answers pile up past a queue threshold, because that is why a service stops reporting; Pulse finds the channel in the service's own Service Map, so a channel renamed with `PulseConfiguration::withReplyChannel()` is treated the same.
 * Every `PULSE_REFRESH_INTERVAL` seconds (default 20) `ecotone:pulse:refresh` requests a snapshot from every service, so pages normally open on a snapshot younger than the 60 second freshness limit without a page view triggering a request. A tick skips a service whose request is outstanding and has not yet passed `PULSE_REPLY_TIMEOUT`; it goes through the same transactional bookkeeping as page views, so the refresh and the web never double-request. A service whose request timed out is requested again by the first tick after the timeout and stays Unreachable (shown as "Unreachable — retrying", with its last seen time and last snapshot) until a reply arrives, so a dead service does not flip between Waiting and Unreachable.
   The refresh is a plain console loop rather than an Ecotone `#[Scheduled]` endpoint, because `ecotone:run` consumes one endpoint per process; its tick (`ecotone:pulse:refresh --ticks=1`) runs in tests on the pinned clock. Ticks are scheduled on a deadline, so the cadence is `PULSE_REFRESH_INTERVAL` seconds, not the interval plus the tick's own run time.
@@ -157,23 +157,25 @@ Service status:
 
 | Status | Meaning |
 |---|---|
-| Connected | A snapshot was received within the last 60 seconds |
-| Waiting | A request is outstanding and `PULSE_REPLY_TIMEOUT` has not passed (also right after Refresh, showing the previous snapshot and its age) |
+| Connected | A snapshot was received within the last 60 seconds. While Pulse asks such a service again (at every `PULSE_REFRESH_INTERVAL`, or after Refresh) it stays Connected, its last answer reads "asking again now", and its problems stay on the page |
+| Waiting | A request is outstanding, `PULSE_REPLY_TIMEOUT` has not passed, and the service has not answered within the last 60 seconds. The previous snapshot, if there is one, is shown with its age, and its problems say they are from the last answer |
 | Unreachable | The request is older than `PULSE_REPLY_TIMEOUT` with no reply, or it could not be sent (the reason is shown). While a new request is outstanding after that, it stays Unreachable and reads "Unreachable — retrying". The last seen time and last snapshot are kept |
 
-The **Refresh** button on the Services page requests new snapshots regardless of their age.
+**Refresh all services** on the home and Services pages, and **Ask {service} again** on the page of a service, request new snapshots regardless of their age.
 
 ## Flow graph
 
 `/flow` joins every service's message flow along the distributed commands, events and messages between them. Above six
 services, or above 150 nodes, it opens as the service overview, one node per service; a click on a service opens the graph of that service.
 Drag to pan, and zoom with the buttons over the graph, Ctrl and the mouse wheel, or `+` and `-` once the graph has keyboard focus.
+A service whose answer is stale says so beside its name on the graph (`stale, last answer 40 s ago`), as the notice under the graph does.
 
 The page is its heading, one bar of options joined to the graph, and the graph, which takes the rest of the window;
 the summary, the reading guide and the legend follow it. The bar holds **Services** (all services, one alone with
 `service={service}`, or several ticked with `services[]=` once there are more than two), **Find a node**, **Show
-channels**, **Show queries**, the switch between the overview and the detail, and **More** with the dead letters,
-traces and version comparison of each service. Every choice is a link or a small form, so it applies at once and
+channels**, **Show queries**, the switch between the overview and the detail (**Service overview**, **Every service in detail**), **Compare versions**, and **More** with the
+dead letters, traces and version comparison of each service. On the service overview, which draws no handlers, channels and
+queries are in that last menu, and each opens every service in detail with them. Every choice is a link or a small form, so it applies at once and
 works without JavaScript; the bar names what is drawn with a link that undoes it, and the scroll position, and the
 zoom when only a layer changed, are kept. The other pages with options use the same bar: see [One bar of options](#one-bar-of-options).
 
@@ -186,8 +188,8 @@ The graph draws handlers and what they expose, not the plumbing between them:
   named by its method; a class with one handler has a box like any other. An arrow ends at the exact handler; clicking a handler follows its flow and clicking the title of
   the box follows the whole class (`focus={service}:class:{class}`). A projection's box names the channel it runs on.
 * **Channels and the Distributed Bus are hidden**, so arrows go from handler to handler. A hop over an asynchronous
-  channel is a thick arrow marked `async` that names its channel on hover and in the list of arrows; a handler merged
-  with its command says `async` on the node. **Show channels** (`channels=show`) draws channels and the Distributed
+  channel is a thick violet arrow marked `async` that names its channel on hover and in the list of arrows, and a hop
+  between services is a thick ochre one; a handler merged with its command says `async` on the node. **Show channels** (`channels=show`) draws channels and the Distributed
   Bus again, and following a channel draws them as well.
 * **Queries and their handlers are hidden** as well, in the graph and in the steps of a followed node. **Show queries**
   (`queries=show`) draws a query with its handler in one node, and following a query draws them as well.
@@ -235,8 +237,22 @@ the graph instead, and a message without a trace has no button.
 
 To read one path rather than the whole system, click any node, or type its name into **Find a node** (it suggests every node
 name) and press Enter: `/flow?focus={service}:{node}` draws only what led to that node and what it causes, as far as the services report it, across
-services, with the node outlined, and lists the steps before and after it under the graph, closed until opened, as links
-that re-centre the flow on them. The path
+services, with the node outlined, and lists the steps before and after it under the graph, grouped by their distance from
+it, as links that follow that node instead. A step that runs on an asynchronous channel is marked `async` there, and a step
+that comes after the node and leads back to it is marked `loops back`: before the node it is listed apart, under
+**Also loops back here**, so that the first group holds only where the flow starts. A message
+drawn in one node with its handler is followed as that one node: the list says so in a line of its own and does not list
+the handler (or the message) as a step. The arrows of the path are listed in words at the end of that list. A followed
+path larger than the view is drawn compactly: the aggregate or class of a handler is a line inside its
+node instead of a box around it (the followed class keeps its box), and what an arrow says (`emits`, `sends`, `async`,
+`distributed command`) is a tag on the node it arrives at instead of a label in the middle of the arrow, so that
+the whole path is in view when the page opens, at no less than 0.76 of full size. The followed node carries a
+**Following** tag, and a node the flow loops back through carries a `loops back` tag, as the list does. A path that is still larger opens on
+the followed node with what comes directly before and after it. Then, when the window is not a narrow one, a button at
+each side says how many of its nodes are that way and moves there, and **Show a map of the path** in
+the corner opens a small map of the whole path with a frame around the part in view (press a place on it to move there); **Fit** shows
+all of it. The page's summary line is left out while a node is followed, unless a trace is highlighted. It draws up to 5 steps each way until **Remove the 5-step limit** is pressed, and **Stop following** shows the
+graph without the path. The path
 never runs through a Distributed Bus, an interceptor, or an asynchronous channel into the other handlers it runs, which
 many unrelated flows share; following a channel or a Distributed
 Bus itself shows only what feeds it and what it feeds. A step that runs on an asynchronous channel is drawn as an
@@ -302,11 +318,11 @@ new version after upgrading Ecotone too: a release that reads more of the flow s
 
 `/flow/compare?service={service}` (**Compare versions of {service}** under the flow graph) draws two versions as one
 graph, the way the flow graph draws a service (a command with its handler in one node, boxes, no channels and no queries
-until **Show channels** (`channels=show`) or **Show queries** (`queries=show`); the summary counts the changes that are
-not drawn): the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
+until **Show channels** (`channels=show`) or **Show queries** (`queries=show`); the bar above the graph counts the changes
+that are drawn, with a link to each kind in the list, and the ones that are not): the version stored most recently against the live flow by default, or any two stored versions (`from`, `to`). A part only
 the later version has is marked **added**, a part only the earlier one has is marked **removed** and stays drawn where it
 sat, and a part whose attributes differ is marked **changed**. The **Changes** list under the graph names every one of
-them with the attributes that differ, and pressing an entry brings its node into view. A node is matched by its id (the
+them, grouped into changed, added and removed, with the attributes that differ, and pressing an entry brings its node into view. A node is matched by its id (the
 handler's explicit endpoint id, or its class and method when none is declared; the routing key; the channel name).
 Renaming a handler's class or method with an explicit endpoint id shows one changed node with unchanged arrows. Without
 an explicit endpoint id, the rename shows one removal and one addition. Adding or changing an endpoint id also
@@ -323,8 +339,15 @@ own page. A message a stored flow starts with shows that flow type's runs and ti
 consumer command. Handler file paths, payload properties and numbers per message are not reported by services, so the page
 does not show them.
 
-The search box in the top bar (`/search?q=`) looks for every word, ignoring case, in the names, classes, methods, routing
-keys, endpoint ids and channel names of every node of every service; one match opens its page.
+The search box in the top bar (`/search?q=`), and the field on the search page in its place, looks for every word, ignoring case, in the names, classes, methods, routing
+keys, endpoint ids and channel names of every node of every service; one match opens its page. The matching text is marked, and a
+result whose name does not contain it says which identifier does, for example a handler found by the routing key it handles.
+Results are grouped by kind, commands, events and queries first, each group with its count and a link that jumps to it.
+Inside a group, names that contain the text come before results found by another identifier, in alphabetical order
+whatever the case.
+
+A message two services share is listed in each of them, so the counts beside the kinds are rows; the bar then says how many
+different messages they stand for. The commands, events and queries of an aggregate link to their own pages.
 
 ## Traces
 
@@ -348,17 +371,25 @@ Each operation is one row in the service's own tracking table (category `ecotone
 rebuild or backfill shows as info on the home board.
 
 * `/traces` lists the flow types of every service from the `tracing` section of its snapshot, with runs, runs with errors
-  recorded, error rate, p50/p95/max entry duration over the latest runs, and the last run. A flow type is named by how the
+  recorded, error rate, p50/p95/max entry duration over the latest runs (**Median**, **95% within**, **Slowest**), and the last run. A flow type is named by how the
   flow entered *that service*, so the same business flow has a different flow type in each service. A failed asynchronous
   step is not counted as an error: it is found among the dead letters.
-* `/traces/{service}/{flowType}?page=N` pages the traces of one flow type, 25 per page, newest first.
+* `/traces/{service}/{flowType}?page=N` pages the traces of one flow type, 25 per page, newest first. Runs that belong to
+  one trace show its id once, with how many runs on the page share it, and every row opens the trace at its own run
+  (`?run={entrySpanId}`). A duration above the 95% mark is bold and says so.
 * `/traces/trace/{traceId}` (also reached by the search box and by **View trace** on a dead letter) asks every Connected
   service with flow tracking for the spans of that trace id and merges them into one waterfall. A receiving service's spans
   are nested under the sender's `send` span, each row names its service and a hop to another service is marked. The queue
   wait of an asynchronous step or a hop (send end to consume start) is shown apart from the handler duration. A step sent
   and not processed yet is *pending*; a pending step whose message is among a service's dead letters is shown as *failed*
-  with the dead letter's exception and a link to it. At most 300 steps are shown, and a service that cut its reply at 1000
-  spans says so.
+  with the dead letter's exception and a link to it. At most 300 steps are shown, in the graph and in the step list: every
+  failed step with the steps that led to it, then the first steps of the trace, and the step list says where steps are
+  missing. Above the graph the page says how many are left out, and names a service that cut its reply at 1000 spans. The
+  page of a failed trace opens on the failing step, zoomed to the steps just before it; **Show full time range** zooms out.
+  Opened from a run of the list, it opens on that run instead, and the run with the steps it started (up to 150) is among
+  the steps shown. A zoomed graph leaves out the lanes that have nothing in the range. When a service cut its reply, the
+  counts name the steps the services recorded apart from the steps sent to Pulse, and a pending step is said to be
+  possibly handled, because the step that consumed it may not have been sent. Each further failed step shows its exception text and, when the message ids are known, whether it is another attempt of the same message or a separate message.
 * `/flow?trace={traceId}` highlights the trace on the cross-service flow graph: passed nodes (green, with the longest
   duration of the step), pending steps (amber, dashed), failed steps (red) and the distributed command and event edges
   between services the trace crossed.
@@ -461,6 +492,17 @@ The service page lists, for each database connection a service uses, which Ecoto
 
 The budget cannot interrupt opening a connection that hangs on a database it cannot reach, because that connection belongs to the application. Give every secondary connection a connect timeout in its own configuration (PostgreSQL `connect_timeout`, MySQL `PDO::ATTR_TIMEOUT`), so a dead host fails fast.
 
+### Channels and consumers
+
+The channels tab of a service counts as **not stuck** only the channels whose size it knows and that are set up, below their threshold
+and draining. A channel whose transport does not report its size, or whose size could not be read, is counted as **size unknown**,
+on the service overview, in the list of services and on Home too. The counts sit side by side, as in "1 not stuck · 1 size unknown". A number a transport does not report reads "not reported", never 0.
+
+Under each channel the tab shows the command that runs its consumer, written for the framework the service reports
+(`bin/console`, `php artisan`, `./tempest`, or `$ecotone->run()` for Ecotone Lite) with a copy button, and the
+message → handler routes the channel handles; a channel with none says so. The consumers are listed in two groups,
+polling and inbound, each under its own heading; a consumer whose command is already beside its channel points there.
+
 ### Doctor
 
 `bin/console ecotone:pulse:doctor` checks, and says what to do about every failure in one line: the settings, for each connection the host and port (with the milliseconds it took), the broker login, and for each service that its queue or topic exists (on Redis and the database it cannot be detected, so it says that and shows the configured name), the internal database, the licence and which reply channel Pulse reads. It exits `0` when everything passed and `1` otherwise; `--format=json` prints the same checks as `{"ok": bool, "checks": [{"name", "status": "ok|info|fail", "message", "fix"}]}`.
@@ -542,13 +584,14 @@ docker run --env-file pulse.env -p 8080:8080 ecotone-pulse
 The **Message groups** tab of a service (`/services/{service}/message-groups`) shows the groups reported by its Ecotone
 Enterprise gathering feature: the split groups a gathered flow waits on, the batches a collected handler builds and the
 batches of an asynchronous projection rebuild or backfill. For each group it shows the
-accounted and missing part numbers, the deadline, state and retained late-arrival count. Open groups offer
+recorded parts, its state and why it closed, and, only when there are any, the missing part numbers, the deadline and the
+retained late-arrival count; the full group id and key open under it. Open groups offer
 **Request release** and **Discard**. Release queues a trigger on the gathered handler's asynchronous channel,
 so Pulse says **Release requested** and shows the group state from the service snapshots; discard closes it without invoking
 that handler. Closed groups have no action controls. If the service refuses an action, for example because
 retention cleanup removed a group after the page loaded, the page shows the service's explanation.
 **Find a group** (`?find=`) keeps the groups whose correlation id, group id, group key or endpoint id contains what you
-type, ignoring case. The correlation id is the one of the message that opened the group, so the correlation id from a log
+type, ignoring case, and the summary then counts only those groups. The correlation id is the one of the message that opened the group, so the correlation id from a log
 line or a failed message leads to the group its flow is waiting on.
 
 ## Development
@@ -580,7 +623,7 @@ One check needs a browser engine, so it runs on the host (Node 22; 20 or newer w
   A warning, error or critical verdict about the state of the system has no close button.
   `node core-view.mjs http://localhost:8080` checks, at 1440x900 against a Pulse with two services, that the Flow graph is in
   view without scrolling, that a large service offers starting points and the full diagram, that scroll and zoom are kept, that
-  the graph alone fills the window, and that the lists of the catalogue, traces, failed messages, projections, message groups
+  the graph alone fills the window, that a followed node opens readable and in view with no arrow label over a node, and that the lists of the catalogue, traces, failed messages, projections, message groups
   and the version comparison start in the upper half of the window.
   Set `PULSE_TRACE_ID` to an available trace to check the step picker and sub-millisecond zoom.
   CI runs none of these browser scripts: run them against a local Pulse before changing a page or the boxes.

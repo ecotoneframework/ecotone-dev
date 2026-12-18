@@ -22,6 +22,7 @@ use App\Trace\TraceLoader;
 use App\Ui\FlowGraphSummary;
 use App\Ui\Status;
 use App\Ui\TraceSteps;
+use Ecotone\Api\Messaging\Flow\FlowEdgeKind;
 use Ecotone\Api\Messaging\Flow\FlowNode;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -151,6 +152,9 @@ final class FlowGraphController extends AbstractController
 
         $diagram = ($overview ? StitchedFlowGraph::overview($flows, $highlight, $failed) : StitchedFlowGraph::diagram(flows: $flows, shownServices: $shown, highlight: $highlight, scope: $scope, focus: $focus, layers: $layers, failed: $failed))->linked($nodes, array_combine($available, array_map(fn (string $service): string => $this->serviceUrl(service: $service, traceId: $traceId, shown: $carried, route: $route), $available)));
 
+        $sameNode = $focus === null ? null : $this->drawnInTheFollowedNode($focus, $flows);
+        $apartFromTheFollowedNode = static fn (array $steps): array => array_values(array_filter($steps, static fn (array $step): bool => $sameNode === null || $step['service'] !== $sameNode['service'] || $step['node']->id !== $sameNode['node']->id));
+
         return $this->render($template, [
             'summary' => $summary,
             'findings' => array_values(array_filter($findings, static fn (array $finding): bool => $finding['status'] !== Status::Info)),
@@ -160,6 +164,7 @@ final class FlowGraphController extends AbstractController
             'carried' => $carried,
             'found' => $found,
             'nodeNames' => $this->nodeNamesOf($flows),
+            'laneNotes' => array_reduce($flows, static fn (array $notes, ServiceFlow $flow): array => $flow->isStale() ? [...$notes, $flow->name => 'stale, last answer ' . $flow->ageSeconds . ' s ago'] : $notes, []),
             'focus' => $focus === null ? null : [
                 'label' => ShortLabel::of($focus->label),
                 'parameter' => $focus->service . ':' . $focus->nodeId,
@@ -170,8 +175,9 @@ final class FlowGraphController extends AbstractController
                 'depth' => self::NEAREST_STEPS,
                 'wholePathUrl' => $this->generateUrl($route, ['focus' => $focus->service . ':' . $focus->nodeId, 'path' => 'whole', ...$carried]),
                 'nearestStepsUrl' => $this->focusUrl(service: $focus->service, nodeId: $focus->nodeId, carried: $carried, route: $route),
-                'upstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->upstream, flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route),
-                'downstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $focus->downstream, flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route),
+                'sameNode' => $sameNode === null ? null : [...$this->stepsOf(steps: [$sameNode], flows: $flows, carried: $carried, route: $route, loopingThrough: [])[0], 'isHandler' => $sameNode['node']->kind->isHandler()],
+                'upstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $apartFromTheFollowedNode($focus->upstream), flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route, loopingThrough: $this->drawnSteps(steps: $focus->downstream, flows: $flows, layers: $layers, shown: $shown)),
+                'downstream' => $this->stepsOf(steps: $this->drawnSteps(steps: $apartFromTheFollowedNode($focus->downstream), flows: $flows, layers: $layers, shown: $shown), flows: $flows, carried: $carried, route: $route, loopingThrough: $this->drawnSteps(steps: $focus->upstream, flows: $flows, layers: $layers, shown: $shown)),
             ],
             'overview' => $overview,
             'nodes' => $nodes,
@@ -241,31 +247,68 @@ final class FlowGraphController extends AbstractController
     }
 
     /**
-     * @param list<array{service: string, node: FlowNode}> $steps
+     * @param list<array{service: string, node: FlowNode, distance?: int}> $steps
      * @param list<ServiceFlow> $flows
      * @param array<string, string|list<string>> $carried
-     * @return list<array{label: string, kind: string, service: string, href: string}>
+     * @param list<array{service: string, node: FlowNode, distance?: int}> $loopingThrough
+     * @return list<array{label: string, kind: string, service: string, async: ?string, distance: ?int, loops: bool, href: string}>
      */
-    private function stepsOf(array $steps, array $flows, array $carried, string $route): array
+    private function stepsOf(array $steps, array $flows, array $carried, string $route, array $loopingThrough): array
     {
+        $onTheOtherSide = array_map(static fn (array $step): string => $step['service'] . ':' . $step['node']->id, $loopingThrough);
         $byName = [];
+        $drawnWith = [];
         foreach ($flows as $flow) {
             $byName[$flow->name] = $flow;
+            foreach (StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: null) as $messageId => $handlerId) {
+                $drawnWith[$flow->name . ':' . $messageId] = $flow->name . ':' . $handlerId;
+                $drawnWith[$flow->name . ':' . $handlerId] = $flow->name . ':' . $messageId;
+            }
         }
 
         return array_map(fn (array $step): array => [
             'label' => ShortLabel::of($step['node']->label),
             'kind' => DiagramNode::kindLabelOf(DistributedMessages::kindOf($byName[$step['service']], $step['node']) ?? $step['node']->kind->value),
             'service' => $step['service'],
+            'distance' => $step['distance'] ?? null,
+            'async' => self::channelRunning($byName[$step['service']], $step['node']),
+            'loops' => in_array($step['service'] . ':' . $step['node']->id, $onTheOtherSide, true) || in_array($drawnWith[$step['service'] . ':' . $step['node']->id] ?? null, $onTheOtherSide, true),
             'href' => $this->focusUrl(service: $step['service'], nodeId: $step['node']->id, carried: $carried, route: $route),
         ], $steps);
     }
 
     /**
-     * @param list<array{service: string, node: FlowNode}> $steps
+     * @param list<ServiceFlow> $flows
+     * @return array{service: string, node: FlowNode}|null
+     */
+    private function drawnInTheFollowedNode(FlowFocus $focus, array $flows): ?array
+    {
+        foreach ($flows as $flow) {
+            if ($flow->name !== $focus->service || $focus->node === null) {
+                continue;
+            }
+            foreach (StitchedFlowGraph::mergedIntoHandlers(flow: $flow, focus: $focus) as $messageId => $handlerId) {
+                if ($messageId === $focus->node->id || $handlerId === $focus->node->id) {
+                    return ['service' => $flow->name, 'node' => $flow->graph->node($messageId === $focus->node->id ? $handlerId : $messageId)];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static function channelRunning(ServiceFlow $flow, FlowNode $step): ?string
+    {
+        $channels = $step->kind->isHandler() ? $flow->graph->edgesOfKind(FlowEdgeKind::ASYNCHRONOUS, to: $step->id) : [];
+
+        return $channels === [] ? null : $flow->graph->node($channels[0]->from)->label;
+    }
+
+    /**
+     * @param list<array{service: string, node: FlowNode, distance?: int}> $steps
      * @param list<ServiceFlow> $flows
      * @param list<string> $shown
-     * @return list<array{service: string, node: FlowNode}>
+     * @return list<array{service: string, node: FlowNode, distance?: int}>
      */
     private function drawnSteps(array $steps, array $flows, GraphLayers $layers, array $shown): array
     {
@@ -290,7 +333,7 @@ final class FlowGraphController extends AbstractController
     /**
      * @param list<ServiceFlow> $flows
      * @param array<string, string|list<string>> $carried
-     * @return list<array{label: string, kind: string, service: string, href: string}>
+     * @return list<array{label: string, kind: string, service: string, async: ?string, distance: ?int, href: string}>
      */
     private function found(array $flows, string $find, array $carried, string $route): array
     {
@@ -305,7 +348,7 @@ final class FlowGraphController extends AbstractController
                 }
             }
         }
-        $steps = $this->stepsOf(steps: $exact === [] ? $containing : $exact, flows: $flows, carried: $carried, route: $route);
+        $steps = $this->stepsOf(steps: $exact === [] ? $containing : $exact, flows: $flows, carried: $carried, route: $route, loopingThrough: []);
         usort($steps, fn (array $one, array $other): int => [$one['label'], $one['service']] <=> [$other['label'], $other['service']]);
 
         return $steps;

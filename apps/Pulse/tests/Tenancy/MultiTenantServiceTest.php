@@ -50,7 +50,10 @@ final class MultiTenantServiceTest extends ReleasingWebTestCase
         self::assertCount(1, $list->filter('[data-service-section="orders@tenant_a"] [data-dead-letter]'));
         self::assertCount(2, $list->filter('[data-service-section="orders@tenant_b"] [data-dead-letter]'));
         self::assertSame('tenant_a', $list->filter('[data-service-section="orders@tenant_a"] [data-tenant]')->attr('data-tenant'));
-        self::assertSame('2', $client->request('GET', '/services')->filter('[data-summary="dead-letters"] b')->text());
+        $services = $client->request('GET', '/services');
+        self::assertSame('3', $services->filter('[data-summary="dead-letters"] b')->text());
+        self::assertSame('3 failed messages', $services->filter('nav [data-nav-service="orders"] .badge')->text());
+        self::assertSame('2 failed messages', $client->request('GET', '/services/orders?tenant=tenant_b')->filter('[data-service-tab="failures"] .badge')->text());
     }
 
     public function test_a_replay_runs_the_dead_letter_in_the_tenant_it_belongs_to(): void

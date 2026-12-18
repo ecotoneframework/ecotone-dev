@@ -55,7 +55,7 @@ final readonly class ServiceRow
 
     public function connectionStatus(): Status
     {
-        return match ($this->service->status) {
+        return match ($this->service->connection()) {
             ServiceStatus::Connected => Status::Ok,
             ServiceStatus::Waiting => Status::Info,
             ServiceStatus::Unreachable, ServiceStatus::ChannelMissing => Status::Critical,
@@ -64,7 +64,7 @@ final readonly class ServiceRow
 
     public function connectionLabel(): string
     {
-        return match ($this->service->status) {
+        return match ($this->service->connection()) {
             ServiceStatus::Connected => 'Connected',
             ServiceStatus::Waiting => 'Waiting',
             ServiceStatus::Unreachable => 'Unreachable',
@@ -91,7 +91,7 @@ final readonly class ServiceRow
         $count = count($tenants) + count($this->service->unadvertisedTenants);
         $states = [];
         foreach ($tenants as $tenant) {
-            $label = match ($tenant->status) {
+            $label = match ($tenant->connection()) {
                 ServiceStatus::Connected => 'connected',
                 ServiceStatus::Waiting => 'waiting',
                 ServiceStatus::Unreachable => 'unreachable',
@@ -110,7 +110,7 @@ final readonly class ServiceRow
     public function tenantsNeedAttention(): bool
     {
         foreach ($this->tenantScopes() as $tenant) {
-            if ($tenant->status !== ServiceStatus::Connected) {
+            if ($tenant->connection() !== ServiceStatus::Connected) {
                 return true;
             }
         }

@@ -22,14 +22,16 @@ final class DeadLetterTriageTest extends ReleasingWebTestCase
 {
     use DeadLetterServicesTrait;
 
-    public function test_the_navigation_badge_counts_failures_not_dead_letters(): void
+    public function test_the_navigation_badge_counts_failed_messages_like_the_pages_do(): void
     {
         $client = $this->pulseWithFailures();
 
         $list = $this->freshView($client, '/dead-letters?view=groups');
 
-        self::assertSame('2 failure groups', $list->filter('nav [data-nav-dead-letters]')->text());
-        self::assertSame('2 failure groups', $client->request('GET', '/services')->filter('nav [data-nav-dead-letters]')->text());
+        $badge = $list->filter('nav [data-nav-dead-letters]');
+        self::assertSame('3 failed messages', $badge->text());
+        self::assertSame('3 failed messages in 2 failure groups', $badge->attr('title'));
+        self::assertSame('3 failed messages', $client->request('GET', '/services')->filter('nav [data-nav-dead-letters]')->text());
     }
 
     public function test_the_navigation_has_no_badge_without_dead_letters(): void

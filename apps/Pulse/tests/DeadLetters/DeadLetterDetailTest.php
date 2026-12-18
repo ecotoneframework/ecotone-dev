@@ -246,7 +246,7 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertStringContainsString('order.place', $sentence);
         self::assertStringContainsString('orders', $sentence);
         self::assertStringContainsString('RuntimeException', $sentence);
-        self::assertStringContainsString('UTC', $sentence);
+        self::assertStringContainsString('UTC', $verdict->filter('[data-verdict-facts]')->text());
         self::assertStringContainsString('place failed for order 7', $verdict->filter('[data-detail="exception"]')->text());
     }
 
@@ -259,14 +259,14 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         self::assertSame('page', $detail->filter('[data-service-tab="failures"]')->attr('aria-current'));
     }
 
-    public function test_the_page_reads_from_the_verdict_through_facts_actions_and_related_links_to_the_raw_data(): void
+    public function test_the_page_reads_from_the_verdict_through_actions_the_place_it_failed_and_the_facts_to_the_raw_data(): void
     {
         $client = $this->pulseWithOneFailureInTrace('5d7501860754beda3f3d35857d1891d5', null);
 
         $detail = $this->detailOfTheOnlyDeadLetter($client);
 
         $html = $detail->filter('main')->html();
-        $positions = array_map(static fn (string $hook): int|false => strpos($html, $hook), ['data-verdict=', 'data-detail-facts', 'data-detail-actions', 'data-investigate', 'data-raw-data']);
+        $positions = array_map(static fn (string $hook): int|false => strpos($html, $hook), ['data-verdict=', 'data-detail-actions', 'data-investigate', 'data-stack-frames', 'data-detail-facts', 'data-raw-data']);
         self::assertNotContains(false, $positions);
         $sorted = $positions;
         sort($sorted);
@@ -293,7 +293,8 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         $list = $this->freshView($client, '/dead-letters?view=groups');
 
         $newest = $client->click($list->filter('[data-group-open]')->link());
-        self::assertSame('Entire failure group', $newest->filter('[data-resolve] h4')->text());
+        self::assertSame('All 2 messages with this failure', $newest->filter('[data-resolve] h4')->text());
+        self::assertStringContainsString('Acts on this message and the 1 other that failed with RuntimeException', $newest->filter('[data-resolve] [data-failure-scope]')->text());
         self::assertSame('1 of 2 with this failure', trim($newest->filter('[data-sibling-position]')->text()));
         self::assertCount(0, $newest->filter('a[data-sibling="previous"]'));
 
@@ -368,8 +369,43 @@ final class DeadLetterDetailTest extends ReleasingWebTestCase
         $detail = $client->request('GET', '/dead-letters/orders/m-1');
 
         self::assertSame(['PaymentProvider.php:24', 'Checkout.php:35'], $detail->filter('[data-stack-frames] [data-frame="application"] [data-frame-location]')->each(static fn (Crawler $frame): string => $frame->text()));
-        self::assertSame('3 framework frames', $detail->filter('[data-stack-frames] details[data-framework-frames] summary [data-summary-state]')->text());
+        self::assertSame('Show 3 framework frames', $detail->filter('[data-stack-frames] details[data-framework-frames] summary')->text());
         self::assertSame($stackTrace, $detail->filter('[data-detail="stackTrace"]')->text('', false));
+    }
+
+    public function test_the_verdict_names_the_line_that_threw_and_leads_to_its_stack_frames(): void
+    {
+        $client = $this->pulseShowing(['exceptionFile' => '/data/app/src/Payment/PaymentProvider.php', 'exceptionLine' => 24, 'headers' => ['id' => 'm-1']]);
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+
+        $thrownAt = $detail->filter('[data-verdict-sentence] a[data-thrown-at]');
+        self::assertSame('PaymentProvider.php:24', $thrownAt->text());
+        self::assertCount(1, $detail->filter((string) $thrownAt->attr('href')));
+    }
+
+    public function test_a_message_that_failed_again_after_a_replay_says_so_beside_the_replay_button_and_leads_to_the_trace_first(): void
+    {
+        $client = $this->pulseShowing(['headers' => ['id' => 'm-1', 'ecotone.dlq.message_replied' => '1'], 'traceId' => '5d7501860754beda3f3d35857d1891d5']);
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+
+        self::assertStringContainsString('replayed before and failed again', $detail->filter('[data-resolve] [data-replayed-before]')->text());
+        self::assertSame('/traces/trace/5d7501860754beda3f3d35857d1891d5', $detail->filter('[data-replayed-before] a')->attr('href'));
+        self::assertCount(1, $detail->filter('[data-investigate][data-start-here] a[data-view-trace]'));
+        self::assertCount(0, $detail->filter('[data-resolve] button.pri'));
+    }
+
+    public function test_a_message_that_was_never_replayed_offers_the_replay_first(): void
+    {
+        $client = $this->pulseShowing(['headers' => ['id' => 'm-1'], 'traceId' => '5d7501860754beda3f3d35857d1891d5']);
+
+        $detail = $client->request('GET', '/dead-letters/orders/m-1');
+
+        self::assertCount(0, $detail->filter('[data-replayed-before], [data-start-here]'));
+        self::assertSame('Replay this message', $detail->filter('[data-resolve] button.pri')->text());
+        self::assertStringContainsString('Sends it back to orders_async', $detail->filter('[data-choice="replay"] [data-consequence]')->text());
+        self::assertStringContainsString('cannot be undone', $detail->filter('[data-choice="delete"] [data-consequence]')->text());
     }
 
     public function test_the_message_headers_are_listed_collapsed_in_the_raw_data_without_the_stack_trace(): void

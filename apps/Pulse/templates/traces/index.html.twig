@@ -9,10 +9,12 @@
 {% macro row(service, flowType) %}
     <tr data-flow-type="{{ flowType.flowType }}" data-service="{{ service }}">
         <td><a href="{{ path('trace_list', {service: service, flowType: flowType.flowType}) }}" title="{{ flowType.flowType }}">{{ flowType.shortName }}</a>{% if flowType.kind %} <span class="chip flow-kind" data-flow-kind="{{ flowType.kind }}">{{ flowType.kind }}</span>{% endif %}</td>
-        <td data-stat="runs"><a href="{{ path('trace_list', {service: service, flowType: flowType.flowType}) }}" title="{{ flowType.runs }} {{ flowType.runs == 1 ? 'trace' : 'traces' }} of {{ flowType.flowType }} stored in {{ service }}">{{ flowType.runs }}</a></td>
-        <td class="{{ flowType.runsWithErrors > 0 ? 'flow-errors' : 'flow-no-errors' }}"><span data-stat="runsWithErrors"><a href="{{ path('trace_list', {service: service, flowType: flowType.flowType}) }}">{{ flowType.runsWithErrors }}</a></span> <span class="muted flow-rate">(<span data-stat="errorRate">{{ flowType.errorRate }}</span>)</span></td>
-        <td><span data-stat="p95">{{ flowType.p95Ms }} ms</span> <details class="flow-timing"><summary>Timing details</summary>typical <span data-stat="p50">{{ flowType.p50Ms }} ms</span> · slowest <span data-stat="max">{{ flowType.maxMs }} ms</span></details></td>
-        <td><time data-stat="lastRun" datetime="{{ flowType.lastStartedAt }}" title="{{ flowType.lastRunUtc }}">{{ flowType.lastRunAgo }}</time></td>
+        <td data-stat="runs"><a href="{{ path('trace_list', {service: service, flowType: flowType.flowType}) }}" title="Open the {{ flowType.runs == 1 ? 'run' : 'runs' }} of {{ flowType.flowType }} stored in {{ service }}">{{ flowType.runs }} {{ flowType.runs == 1 ? 'run' : 'runs' }}</a></td>
+        <td class="{{ flowType.runsWithErrors > 0 ? 'flow-errors' : 'flow-no-errors' }}"><span data-stat="runsWithErrors">{{ flowType.runsWithErrors }}</span> <span class="muted flow-rate">(<span data-stat="errorRate">{{ flowType.errorRate }}</span>)</span></td>
+        <td class="flow-typical" data-stat="p50">{{ flowType.p50Ms }} ms</td>
+        <td data-stat="p95">{{ flowType.p95Ms }} ms</td>
+        <td class="flow-slowest" data-stat="max">{{ flowType.maxMs }} ms</td>
+        <td class="flow-last-run"><time data-stat="lastRun" datetime="{{ flowType.lastStartedAt }}" title="{{ flowType.lastRunUtc }}">{{ flowType.lastRunAgo }}</time></td>
     </tr>
 {% endmacro %}
 
@@ -20,7 +22,7 @@
     {% import _self as page %}
     <div class="table-scroll" tabindex="0" role="region" aria-label="{{ label }}">
         <table class="flow-types">
-            <thead><tr><th scope="col">Flow type</th><th scope="col" title="Traces stored for this flow type">Runs</th><th scope="col">Errors recorded</th><th scope="col" title="95% of runs finished within this time (p95)">95% finished within</th><th scope="col">Last run</th></tr></thead>
+            <thead><tr><th scope="col">Flow type</th><th scope="col" title="Traces stored for this flow type">Runs</th><th scope="col">Errors recorded</th><th scope="col" class="flow-typical" title="Half of the runs finished within this time (p50)">Median</th><th scope="col" title="95% of runs finished within this time (p95)">95% within</th><th scope="col" class="flow-slowest" title="The slowest run">Slowest</th><th scope="col" class="flow-last-run">Last run</th></tr></thead>
             <tbody>
             {% for flowType in rows %}{{ page.row(service, flowType) }}{% endfor %}
             </tbody>
@@ -37,12 +39,12 @@
         <h1>Traces</h1>
     {% endif %}
 
-    <p class="lead">Choose a flow to see its runs. Open a run to see where it failed or spent time.</p>
+    <p class="lead">Runs are grouped by the message that started them. Open a flow type, then a run, to see where it failed or spent its time.</p>
     {% set urgent = status_view(list.verdictStatus, list.verdictReason).status.value not in ['info', 'ok'] %}
     {% set verdictOfThePage %}
     {% embed '_verdict.html.twig' with {status: list.verdictStatus, reason: list.verdictReason, parts: list.verdictParts, meta: list.verdictMeta, action: list.verdictAction} only %}
         {% block sentence %}{% for part in parts %}{% if part.service is defined %}<a href="{{ path('traces', {service: part.service}) }}">{{ part.text }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}{% endblock %}
-        {% block action %}{% if action %}<a class="btn pri verdict-action" data-verdict-action href="{{ path('trace_list', {service: action.service, flowType: action.flowType}) }}">{{ action.label }}</a>{% endif %}{% endblock %}
+        {% block action %}{% if action %}<div class="verdict-action trace-start"><span class="muted" data-verdict-action-reason>{{ action.reason }}</span> <a class="btn pri" data-verdict-action href="{{ path('trace_list', {service: action.service, flowType: action.flowType}) }}">{{ action.label }}</a></div>{% endif %}{% endblock %}
     {% endembed %}
     {% endset %}
     {% if urgent %}{{ verdictOfThePage|raw }}{% endif %}
@@ -90,11 +92,14 @@
                 {{ page.table(service.service, service.shown, 'Most urgent flow types of ' ~ service.service) }}
                 {% if service.more %}
                     <details class="more-flow-types" data-more-flow-types data-disclosure="traces.{{ service.service }}.more">
-                        <summary>Show all {{ service.count }} flow types <span class="summary-state">{{ service.moreSummary }}</span></summary>
+                        <summary>Show all {{ service.count }} flow types <span class="summary-state">· {{ service.moreSummary }}</span></summary>
                         {{ page.table(service.service, service.more, 'Other flow types of ' ~ service.service) }}
                     </details>
                 {% endif %}
-                <p class="muted flow-note" data-retention>Errors and timings cover the newest {{ service.statsWindow }} runs of each flow type.{% if service.retention %} {{ service.service }} keeps traces for {{ service.retention }} (<code>FlowTrackingConfiguration::withRetention()</code>); <code>ecotone:tracing:remove-expired-traces</code> removes older ones.{% endif %}{% if service.reportsLimit %} {{ service.service }} reports its {{ service.count }} most-run flow types.{% endif %}</p>
+                <div class="muted flow-note" data-retention>
+                    <p>{% if service.retention %}{{ service.service }} keeps traces for <strong>{{ service.retention }}</strong>. {% endif %}Errors and timings cover the newest {{ service.statsWindow }} runs of each flow type.{% if service.reportsLimit %} {{ service.service }} reports its {{ service.count }} most-run flow types.{% endif %}</p>
+                    {% if service.retention %}<details data-disclosure="traces.{{ service.service }}.retention"><summary>Change how long</summary> Set it with <code>FlowTrackingConfiguration::withRetention()</code> in {{ service.service }}; <code>ecotone:tracing:remove-expired-traces</code> removes the older ones.</details>{% endif %}
+                </div>
             {% endif %}
         </section>
     {% endfor %}

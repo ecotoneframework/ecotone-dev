@@ -1,15 +1,18 @@
 const MIN_SPAN = 50;
+const HOP = '⇢ ';
+const LANES_BEFORE_A_FAILURE = 12;
+const LANE_HEIGHT = 26;
 
 const niceStep = (range) => {
-    const rough = range / 5;
+    const rough = range / 8;
     const magnitude = 10 ** Math.floor(Math.log10(rough));
     return Math.max(1, Math.round([1, 2, 5, 10].map((multiple) => multiple * magnitude).find((step) => step >= rough)));
 };
 
 const format = (micro, range) => {
-    const text = (value) => String(+value.toFixed(2));
+    const text = (value, digits = 2) => String(+value.toFixed(digits));
     if (range < 1000) return Math.round(micro) + ' µs';
-    return range >= 2000000 ? text(micro / 1000000) + ' s' : text(micro / 1000) + ' ms';
+    return range >= 2000000 || micro >= 2000000 ? text(micro / 1000000, range >= 200000 ? 2 : 4) + ' s' : text(micro / 1000) + ' ms';
 };
 
 const ready = (fn) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : fn());
@@ -33,6 +36,8 @@ ready(() => {
     flame.append(tip);
     let view = [0, total];
     let selected = null;
+    let rowOfLane = new Map();
+    const rowOf = (element) => rowOfLane.get(Number(element.dataset.lane)) ?? 0;
 
     bars.forEach((bar) => {
         bar.dataset.tip = bar.title;
@@ -56,7 +61,7 @@ ready(() => {
     const labelWidth = (bar) => {
         const style = getComputedStyle(bar);
         measure.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
-        return measure.measureText(bar.dataset.name).width + 18;
+        return measure.measureText((bar.hasAttribute('data-hop') ? HOP : '') + bar.dataset.name).width + 18;
     };
 
     const placeLabels = () => {
@@ -74,21 +79,43 @@ ready(() => {
             const others = taken.filter((box) => box.lane === bar.dataset.lane && box.owner !== bar.dataset.index);
             const fits = (left, right) => left >= 0 && right <= frame.width
                 && !others.some(box => box.from < right && box.to > left);
-            const side = bar.getBoundingClientRect().width >= needed ? null
-                : fits(to, to + needed) ? 'after' : fits(from - needed, from) ? 'before' : null;
+            const inside = bar.getBoundingClientRect().width >= needed;
+            const side = !inside && fits(to, to + needed) ? 'after' : null;
             bar.toggleAttribute('data-label-beside', side !== null);
+            bar.toggleAttribute('data-label-hidden', !inside && side === null);
             if (side === null) {
                 return;
             }
-            taken.push({lane: bar.dataset.lane, from: side === 'after' ? to : from - needed, to: side === 'after' ? to + needed : from, owner: 'label'});
+            taken.push({lane: bar.dataset.lane, from: to, to: to + needed, owner: 'label'});
             const label = Object.assign(document.createElement('span'), {className: 'flame-label', textContent: bar.dataset.name});
             label.dataset.flameLabel = '';
             label.dataset.for = bar.dataset.index;
             label.dataset.lane = bar.dataset.lane;
             label.dataset.side = side;
+            label.toggleAttribute('data-hop', bar.hasAttribute('data-hop'));
             label.setAttribute('aria-hidden', 'true');
-            label.style.setProperty('--lane', bar.dataset.lane);
-            label.style[side === 'after' ? 'left' : 'right'] = (side === 'after' ? to : frame.width - from) + 'px';
+            label.style.setProperty('--lane', rowOf(bar));
+            label.style.left = to + 'px';
+            lanes.append(label);
+        });
+    };
+
+    const labelLoneWaits = () => {
+        const frame = lanes.getBoundingClientRect();
+        waits.filter((wait) => !wait.hidden).forEach((wait) => {
+            const bar = bars.find((candidate) => candidate.dataset.index === wait.dataset.for);
+            const box = wait.getBoundingClientRect();
+            const text = bar ? 'queue wait of ' + bar.dataset.name : '';
+            measure.font = '400 12px ' + getComputedStyle(lanes).fontFamily;
+            if (!bar || !bar.hidden || Math.min(box.right, frame.right) - Math.max(box.left, frame.left) < measure.measureText(text).width + 28) {
+                return;
+            }
+            const label = Object.assign(document.createElement('span'), {className: 'flame-label', textContent: text});
+            label.dataset.flameLabel = '';
+            label.dataset.waitOf = bar.dataset.index;
+            label.setAttribute('aria-hidden', 'true');
+            label.style.setProperty('--lane', rowOf(wait));
+            label.style.left = (Math.max(0, wait.getBoundingClientRect().left - frame.left) + 8) + 'px';
             lanes.append(label);
         });
     };
@@ -96,7 +123,19 @@ ready(() => {
     const draw = () => {
         bars.forEach((bar) => place(bar, 0.5));
         waits.forEach((wait) => place(wait, 0));
+        const shown = [...bars, ...waits].filter((element) => !element.hidden);
+        rowOfLane = new Map([...new Set(shown.map((element) => Number(element.dataset.lane)))].sort((first, second) => first - second).map((lane, row) => [lane, row]));
+        shown.forEach((element) => element.style.setProperty('--lane', rowOf(element)));
+        lanes.style.height = (Math.max(1, rowOfLane.size) * LANE_HEIGHT + 6) + 'px';
+        if (selected) {
+            laneMark.style.setProperty('--lane', rowOf(selected));
+            laneMark.hidden = selected.hidden;
+            if (!selected.hidden) {
+                showLane(selected);
+            }
+        }
         placeLabels();
+        labelLoneWaits();
         const span = view[1] - view[0];
         const step = niceStep(span);
         axis.replaceChildren();
@@ -106,7 +145,7 @@ ready(() => {
             tick.style.left = ((at - view[0]) / span * 100) + '%';
             axis.append(tick);
         }
-        range.textContent = 'Showing ' + format(view[0], span) + ' – ' + format(view[1], span) + '. Drag across the graph to zoom to a range.';
+        range.textContent = 'Showing ' + format(view[0], span) + ' – ' + format(view[1], span) + (span < total ? ' of ' + format(total, total) : '');
     };
 
     const zoomTo = (from, to) => {
@@ -131,6 +170,25 @@ ready(() => {
         }
     });
 
+    const layout = flame.querySelector('.flame-layout');
+    const laneMark = Object.assign(document.createElement('div'), {className: 'flame-lane-mark', hidden: true});
+    lanes.prepend(laneMark);
+    const scroll = flame.querySelector('.flame-scroll');
+    const showPanels = (shown) => {
+        const changed = layout.classList.contains('has-selection') !== shown;
+        panels.classList.toggle('has-selection', shown);
+        layout.classList.toggle('has-selection', shown);
+        if (changed) {
+            placeLabels();
+            labelLoneWaits();
+        }
+    };
+
+    const showLane = (bar) => {
+        const lanesAbove = Math.floor(scroll.clientHeight / 3 / LANE_HEIGHT);
+        scroll.scrollTop = Math.max(0, rowOf(bar) - lanesAbove) * LANE_HEIGHT;
+    };
+
     const select = (bar) => {
         panels.querySelectorAll('.span-panel.open').forEach((panel) => panel.classList.remove('open'));
         bars.forEach((other) => {
@@ -140,11 +198,16 @@ ready(() => {
         selected = bar;
         step.value = bar ? bar.hash.slice(1) : location.hash.slice(1);
         zoomToSpan.disabled = bar === null;
-        panels.classList.toggle('has-selection', bar !== null);
+        zoomToSpan.classList.toggle('pri', bar !== null);
+        laneMark.hidden = bar === null || bar.hidden;
+        laneMark.style.setProperty('--lane', bar ? rowOf(bar) : 0);
+        showPanels(bar !== null);
         if (bar !== null) {
             bar.setAttribute('aria-current', 'true');
             const panel = document.getElementById(bar.hash.slice(1));
             panel.classList.add('open');
+            panel.dispatchEvent(new CustomEvent('pulse:shown', {bubbles: true}));
+            showLane(bar);
         }
     };
 
@@ -203,7 +266,7 @@ ready(() => {
         }
     });
 
-    flame.querySelector('[data-flame-controls]').addEventListener('click', (event) => {
+    flame.addEventListener('click', (event) => {
         const action = event.target.closest('[data-zoom]')?.dataset.zoom;
         const middle = (view[0] + view[1]) / 2;
         const half = (view[1] - view[0]) / 2;
@@ -267,7 +330,8 @@ ready(() => {
         if (panel) {
             select(null);
             panel.classList.add('open');
-            panels.classList.add('has-selection');
+            showPanels(true);
+            panel.dispatchEvent(new CustomEvent('pulse:shown', {bubbles: true}));
         }
     };
     window.addEventListener('hashchange', () => {
@@ -277,7 +341,37 @@ ready(() => {
             panel.scrollIntoView({block: 'nearest'});
         }
     });
-    openFromHash();
+    document.querySelectorAll('a[href="#step-list"]').forEach((link) => link.addEventListener('click', () => { document.getElementById('step-list').open = true; }));
     draw();
-    window.addEventListener('resize', placeLabels);
+    openFromHash();
+    const opened = location.hash ? null : bars.find((bar) => bar.hash === flame.dataset.openStep);
+    if (opened) {
+        select(opened);
+        zoomToSpan.click();
+        showLane(opened);
+    }
+    if (selected === null && !location.hash) {
+        const failing = bars.find((bar) => bar.hash === flame.dataset.failingStep);
+        if (failing) {
+            select(failing);
+            const start = Number(failing.dataset.offset);
+            const length = Number(failing.dataset.duration);
+            if (length < total / 100) {
+                const lane = Number(failing.dataset.lane);
+                const before = new Map();
+                bars.forEach((bar) => {
+                    const distance = lane - Number(bar.dataset.lane);
+                    const offset = Number(bar.dataset.offset);
+                    if (distance > 0 && distance <= LANES_BEFORE_A_FAILURE && offset <= start) {
+                        before.set(distance, Math.max(before.get(distance) ?? 0, offset));
+                    }
+                });
+                const from = Math.min(start, ...before.values());
+                const shown = start + length - from;
+                zoomTo(from - Math.max(shown * 0.08, MIN_SPAN), start + length + Math.max(shown * 0.4, MIN_SPAN));
+                showLane(failing);
+            }
+        }
+    }
+    window.addEventListener('resize', () => { placeLabels(); labelLoneWaits(); });
 });

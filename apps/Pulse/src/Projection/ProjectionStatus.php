@@ -79,6 +79,11 @@ final readonly class ProjectionStatus
         };
     }
 
+    public function explainsMoreThanItsStatus(): bool
+    {
+        return $this->state !== ProjectionState::UpToDate || $this->latestRebuild?->unfinishedLabel() !== null || ($this->partitions !== null && $this->initialization === 'uninitialized');
+    }
+
     public function initializationLabel(): string
     {
         if ($this->partitioned) {

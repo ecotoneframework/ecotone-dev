@@ -49,7 +49,7 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client, '/services');
 
         self::assertSame('error', $crawler->filter('[data-verdict]')->attr('data-verdict'));
-        self::assertSame('2 services, both connected; Ecotone versions match; orders needs attention.', $crawler->filter('[data-verdict-sentence]')->text());
+        self::assertSame('orders needs attention.', $crawler->filter('[data-verdict-sentence]')->text());
     }
 
     public function test_rows_are_sorted_worst_first(): void
@@ -93,9 +93,19 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
         self::assertSame('ok', $row->attr('data-row-status'));
         self::assertSame('none', $this->squashed($row->filter('td[data-column="failed-messages"]')));
         self::assertSame('1 channel · none stuck', $this->squashed($row->filter('td[data-column="channels"]')));
-        self::assertSame('1 · up to date', $this->squashed($row->filter('td[data-column="projections"]')));
+        self::assertSame('1 projection · up to date', $this->squashed($row->filter('td[data-column="projections"]')));
         self::assertCount(0, $row->filter('[data-dead-letters]'));
         self::assertCount(0, $row->filter('[data-channels-over]'));
+    }
+
+    public function test_a_framework_is_named_with_the_version_it_does_not_report(): void
+    {
+        $client = $this->boardWith(['orders' => null]);
+        $this->boardState['orders']->framework = 'laravel';
+
+        $row = $this->observeBoard($client, '/services')->filter('tr[data-service="orders"]');
+
+        self::assertSame('Laravel version not reported', $this->squashed($row->filter('td[data-column="framework"]')));
     }
 
     public function test_licence_and_request_channel_are_shown_on_demand(): void
@@ -105,7 +115,9 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
         $details = $this->observeBoard($client, '/services')->filter('tr[data-service="orders"] details[data-row-details]');
 
         self::assertNull($details->attr('open'));
+        self::assertStringStartsWith('Details', $details->filter('summary')->text());
         self::assertStringContainsString('licence', $details->filter('summary')->text());
+        self::assertSame('Request channel', $details->filter('dt')->first()->text());
         self::assertSame($this->serviceChannels['orders'], $details->filter('[data-request-channel]')->text());
         self::assertCount(1, $details->filter('[data-licence]'));
     }
@@ -133,8 +145,8 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
 
         $crawler = $this->observeBoard($client, '/services');
 
-        self::assertSame('+ Connect a service', $crawler->filter('main [data-connect-service]')->text());
-        self::assertSame('/connect', $crawler->filter('main [data-connect-service]')->attr('href'));
+        self::assertCount(1, $crawler->filter('a[href="/connect"]'));
+        self::assertSame('+ Connect a service', $crawler->filter('a[href="/connect"]')->text());
         self::assertSame(['Home', 'Services'], $crawler->filter('nav[aria-label="Breadcrumb"] li')->each(static fn (Crawler $crumb): string => trim($crumb->text())));
     }
 
@@ -144,7 +156,7 @@ final class ServicesComparisonTest extends ReleasingWebTestCase
 
         $head = $this->observeBoard($client, '/services')->filter('table thead');
 
-        foreach (['snapshot', 'channel', 'dead-letter', 'projection'] as $term) {
+        foreach (['connection', 'snapshot', 'channel', 'dead-letter', 'projection'] as $term) {
             self::assertCount(1, $head->filter(sprintf('[data-concept="%s"]', $term)), $term);
         }
     }

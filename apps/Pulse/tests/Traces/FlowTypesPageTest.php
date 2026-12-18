@@ -37,7 +37,7 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
         self::assertCount(1, $crawler->filter('[data-trace-tools] input[type="checkbox"][data-errors-only]'));
         $row = $crawler->filter('[data-flow-type="order.place"][data-service="orders"]');
         self::assertCount(1, $row);
-        self::assertSame('2', $row->filter('[data-stat="runs"]')->text());
+        self::assertSame('2 runs', $row->filter('[data-stat="runs"]')->text());
         self::assertSame('0', $row->filter('[data-stat="runsWithErrors"]')->text());
         self::assertSame('0%', $row->filter('[data-stat="errorRate"]')->text());
         self::assertNotSame('', $row->filter('[data-stat="p50"]')->text());
@@ -181,7 +181,9 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
 
         $verdict = $crawler->filter('[data-verdict]');
         self::assertSame('/traces/billing/invoice.pay', $verdict->filter('[data-verdict-action]')->attr('href'));
-        self::assertSame('Traces of invoice.pay in billing', trim($verdict->filter('[data-verdict-action]')->text()));
+        self::assertStringContainsString('3 flow types recorded errors on every run', $verdict->filter('[data-verdict-meta]')->text());
+        self::assertSame('Open the runs of invoice.pay', trim($verdict->filter('[data-verdict-action]')->text()));
+        self::assertSame('Highest error count: 3 of 3 runs in billing', trim($verdict->filter('[data-verdict-action-reason]')->text()));
         self::assertSame(['billing', 'orders'], array_slice($crawler->filter('[data-service-section]')->each(static fn (Crawler $section): string => (string) $section->attr('data-service-section')), 0, 2));
     }
 
@@ -222,7 +224,7 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
         self::assertStringContainsString('Show all 6 flow types', $section->filter('[data-more-flow-types] > summary')->text());
     }
 
-    public function test_every_count_of_a_flow_type_links_to_its_traces(): void
+    public function test_the_count_of_runs_links_to_them_and_the_errors_do_not_promise_a_list_of_their_own(): void
     {
         $this->configurePulseWithServices('orders', 'billing', 'shipping');
         $client = $this->pulseWebClient();
@@ -233,7 +235,8 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
         $crawler = $client->request('GET', '/traces');
 
         self::assertSame('/traces/orders/work.fail', $crawler->filter('[data-flow-type="work.fail"] [data-stat="runs"] a')->attr('href'));
-        self::assertSame('/traces/orders/work.fail', $crawler->filter('[data-flow-type="work.fail"] [data-stat="runsWithErrors"] a')->attr('href'));
+        self::assertSame('1', $crawler->filter('[data-flow-type="work.fail"] [data-stat="runsWithErrors"]')->text());
+        self::assertCount(0, $crawler->filter('[data-stat="runsWithErrors"] a'));
         self::assertSame('/traces?service=orders', $crawler->filter('[data-service-section="orders"] [data-summary-state] a')->attr('href'));
     }
 
@@ -253,7 +256,7 @@ final class FlowTypesPageTest extends ReleasingWebTestCase
         self::assertSame('/traces?service=orders', $crawler->filter('[data-service-tab="traces"][aria-current="page"]')->attr('href'));
         self::assertSame('/traces', $crawler->filter('[data-scope-chip] a')->attr('href'));
         self::assertSame('orders', $crawler->filter('[data-crumbs] li')->eq(2)->text());
-        self::assertSame('1', $crawler->filter('[data-flow-type="order.place"] [data-stat="runs"]')->text());
+        self::assertSame('1 run', $crawler->filter('[data-flow-type="order.place"] [data-stat="runs"]')->text());
     }
 
     public function test_a_service_that_pulse_does_not_know_is_reported_with_the_way_back_to_every_service(): void

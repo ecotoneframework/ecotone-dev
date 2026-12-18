@@ -86,7 +86,7 @@ final class FlowComparePageTest extends ReleasingWebTestCase
 
         self::assertSame('1.0.0', $crawler->filter('select[name="from"] option[selected]')->attr('value'));
         self::assertSame('', $crawler->filter('select[name="to"] option[selected]')->attr('value'));
-        self::assertSame('From version 1.0.0 to the live flow of orders: 3 added, 3 removed, 0 changed.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertSame('From version 1.0.0 to the live flow of orders: 6 changes drawn (3 added, 3 removed, 0 changed).', trim($crawler->filter('[data-compare-summary]')->text()));
         self::assertCount(0, $crawler->filter('meta[http-equiv="refresh"]'));
     }
 
@@ -118,7 +118,7 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         $labels = $crawler->filter('[data-diagram-node] [data-diagram-label]')->each(fn (Crawler $label): string => $label->text());
         sort($labels);
         self::assertSame(['order.place', 'order.placed', 'record'], $labels);
-        self::assertSame('From version 1.0.0 to the live flow of orders: 3 added, 0 removed, 0 changed. Not drawn: 2 changes in channels, 3 changes in queries.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertSame('From version 1.0.0 to the live flow of orders: 3 changes drawn (3 added, 0 removed, 0 changed). 5 more are not drawn: 2 in channels, 3 in queries.', trim($crawler->filter('[data-compare-summary]')->text()));
         self::assertSame(['added', 'added', 'added'], $crawler->filter('[data-compare-change]')->each(fn (Crawler $change): string => (string) $change->attr('data-compare-change')));
         self::assertSame('/flow/compare?service=orders&channels=show', $crawler->filter('[data-show-channels]')->attr('href'));
         self::assertSame('/flow/compare?service=orders&queries=show', $crawler->filter('[data-show-queries]')->attr('href'));
@@ -131,7 +131,7 @@ final class FlowComparePageTest extends ReleasingWebTestCase
         $labels = $crawler->filter('[data-diagram-node] [data-diagram-label]')->each(fn (Crawler $label): string => $label->text());
         sort($labels);
         self::assertSame(['audit_lane', 'order.find', 'order.place', 'order.placed', 'record'], $labels);
-        self::assertSame('From version 1.0.0 to the live flow of orders: 8 added, 0 removed, 0 changed.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertSame('From version 1.0.0 to the live flow of orders: 8 changes drawn (8 added, 0 removed, 0 changed).', trim($crawler->filter('[data-compare-summary]')->text()));
         self::assertSame('/flow/compare?service=orders&queries=show', $crawler->filter('[data-hide-channels]')->attr('href'));
         self::assertSame('/flow/compare?service=orders&channels=show', $crawler->filter('[data-hide-queries]')->attr('href'));
         self::assertSame('show', $crawler->filter('[data-compare-form] input[name="channels"]')->attr('value'));
@@ -191,8 +191,37 @@ final class FlowComparePageTest extends ReleasingWebTestCase
 
         $crawler = $this->compared(client: $client, orders: $orders, url: '/flow/compare?service=orders');
 
-        self::assertSame('From version 1.0.0 to the live flow of orders: nothing changed in what is drawn. Not drawn: 3 changes in queries.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertSame('From version 1.0.0 to the live flow of orders: nothing changed in what is drawn. 3 changes are not drawn: 3 in queries.', trim($crawler->filter('[data-compare-summary]')->text()));
         self::assertCount(0, $crawler->filter('[data-compare-change]'));
+    }
+
+    public function test_the_bar_above_the_graph_says_how_much_changed_and_how_many_changes_are_hidden(): void
+    {
+        $bar = $this->comparedWithAuditingOnAChannelAndFinding('/flow/compare?service=orders')->filter('[data-view-bar]');
+
+        self::assertStringContainsString('3 added, 0 removed, 0 changed', $bar->filter('[data-compare-summary]')->text());
+        self::assertSame('#changes-added', $bar->filter('[data-compare-summary] a')->attr('href'));
+        self::assertSame('Show channels · 2 changes hidden', $bar->filter('[data-show-channels]')->text());
+        self::assertSame('Show queries · 3 changes hidden', $bar->filter('[data-show-queries]')->text());
+    }
+
+    public function test_the_changes_are_listed_by_kind_of_change_with_their_whole_names(): void
+    {
+        $this->configurePulseWithServices('orders');
+        $this->orders([FlowVersionsConfiguration::createWithLocation($this->location)])->runConsoleCommand('ecotone:flow:store', ['label' => '1.0.0']);
+        $orders = $this->orders([FlowVersionsConfiguration::createWithLocation($this->location)], new class () {
+            #[CommandHandler('order.archive')]
+            public function archiveEveryOrderThatWasDeliveredLongAgo(array $payload): void
+            {
+            }
+        });
+        $client = $this->pulseWebClient();
+        $this->pulseHavingHeardFrom($client, ['orders' => $orders]);
+
+        $crawler = $this->compared(client: $client, orders: $orders, url: '/flow/compare?service=orders');
+
+        self::assertSame(['3 added'], $crawler->filter('[data-compare-group]#changes-added > h3')->each(static fn (Crawler $heading): string => $heading->text()));
+        self::assertStringContainsString('class@anonymous::archiveEveryOrderThatWasDeliveredLongAgo', $crawler->filter('[data-compare-group="added"]')->text());
     }
 
     public function test_a_command_and_its_handler_are_compared_as_one_node(): void
@@ -352,7 +381,7 @@ final class FlowComparePageTest extends ReleasingWebTestCase
 
         $crawler = $this->compared(client: $client, orders: $orders, url: '/flow/compare?service=orders&from=1.1.0&to=1.0.0');
 
-        self::assertSame('From version 1.1.0 to version 1.0.0 of orders: 3 added, 3 removed, 0 changed.', trim($crawler->filter('[data-compare-summary]')->text()));
+        self::assertSame('From version 1.1.0 to version 1.0.0 of orders: 6 changes drawn (3 added, 3 removed, 0 changed).', trim($crawler->filter('[data-compare-summary]')->text()));
         self::assertSame(['Event handler · added', 'Event · added'], $this->nodesMarked($crawler, 'added'));
     }
 

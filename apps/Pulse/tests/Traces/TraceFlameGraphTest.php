@@ -57,7 +57,7 @@ final class TraceFlameGraphTest extends ReleasingWebTestCase
             self::assertCount(1, $label);
             self::assertSame($bar->attr('data-name'), $label->text());
             self::assertSame($bar->attr('data-lane'), $label->attr('data-lane'));
-            self::assertContains($label->attr('data-side'), ['after', 'before']);
+            self::assertSame('after', $label->attr('data-side'));
         });
         self::assertSame($beside->count(), $crawler->filter('[data-flame-label]')->count());
     }

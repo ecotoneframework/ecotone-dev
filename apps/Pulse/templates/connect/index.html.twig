@@ -43,7 +43,8 @@
             <input type="hidden" name="framework" value="{{ guide.framework }}">
             <label for="c-service">Service name <input id="c-service" type="text" name="service" value="{{ guide.focus }}" placeholder="{{ service }}" list="known-services"></label>
             <datalist id="known-services">{% for name in known %}<option value="{{ name }}">{% endfor %}</datalist>
-            <button type="submit" class="pri">Generate</button>
+            <button type="submit" class="pri">Generate snippets</button>
+            <p class="muted connect-name-help" data-name-help>{% if guide.focus %}The configuration, the consumer command and <code>PULSE_SERVICES</code> below are written for {{ guide.focus }}.{% else %}Writes the configuration, the consumer command and <code>PULSE_SERVICES</code> below for your service. Until then they use the example name <code>{{ service }}</code>.{% endif %}</p>
         </form>
     </section>
 
@@ -52,19 +53,16 @@
             <li class="connect-step" data-step="needs">
                 <h2><span class="step-number">1</span> What Pulse needs from {{ connectName }}</h2>
                 <ul class="connect-needs">
-                    <li>An Ecotone Enterprise {% include '_concept.html.twig' with {term: 'licence-key', text: 'licence key'} only %}: a service with a <code>PulseConfiguration</code> and no key refuses to boot.</li>
-                    <li>A {% include '_concept.html.twig' with {term: 'service-name', text: 'service name'} only %}, <code>{{ service }}</code>: Pulse ignores an answer whose name is not in PULSE_SERVICES.</li>
-                    <li>A <code>PulseConfiguration</code> naming this Pulse, <code>{{ pulseServiceName }}</code>, so {{ connectName }} answers each request for a {% include '_concept.html.twig' with {term: 'snapshot', text: 'snapshot'} only %} over the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %} and replies on channel <code>{{ replyChannel }}</code>.</li>
-                    <li>A running consumer of its {% include '_concept.html.twig' with {term: 'request-channel', text: 'request channel'} only %}, <code>{{ requestChannel }}</code>, on the broker Pulse uses: Pulse writes its requests there.</li>
+                    <li><b>{% include '_concept.html.twig' with {term: 'licence-key', text: 'Licence key'} only %}</b> Ecotone Enterprise. A service with a <code>PulseConfiguration</code> and no key refuses to boot.</li>
+                    <li><b>{% include '_concept.html.twig' with {term: 'service-name', text: 'Service name'} only %}</b> <code>{{ service }}</code>, the same as in <code>PULSE_SERVICES</code>. Pulse ignores an answer under another name.</li>
+                    <li><b>{% include '_concept.html.twig' with {term: 'request-channel', text: 'Request channel'} only %}</b> <code>{{ requestChannel }}</code>. Pulse asks for a {% include '_concept.html.twig' with {term: 'snapshot', text: 'snapshot'} only %} here, and {{ connectName }} keeps a consumer running on it.</li>
+                    <li><b>Reply channel</b> <code>{{ replyChannel }}</code>. {{ guide.focus ?? 'Your service' }} answers here, over the {% include '_concept.html.twig' with {term: 'distributed-bus', text: 'Distributed Bus'} only %}</li>
                 </ul>
             </li>
             <li class="connect-step" data-step="configure">
                 <h2><span class="step-number">2</span> Add the Pulse configuration to {{ connectName }}</h2>
-                <p>For {{ snippets[guide.framework].title }}: one class with three <code>#[ServiceContext]</code> methods, the licence key, and the command that consumes the request channel.</p>
-                {% for framework in guide.frameworkOrder %}
-                    {% if loop.index == 2 %}<h3 class="other-frameworks" data-other-frameworks>Other frameworks · {{ guide.frameworkOrder|length - 1 }}</h3>{% endif %}
-                    {% include 'connect/_framework.html.twig' with {framework: framework, snippet: snippets[framework], open: loop.first} only %}
-                {% endfor %}
+                <p>For {{ snippets[guide.framework].title }}: one class, the licence configuration and the consumer command. <span data-transport-note>The two channels in the class go over {{ transport }}, as Pulse does, so both must connect to the same one.</span></p>
+                {% include 'connect/_framework.html.twig' with {framework: guide.framework, snippet: snippets[guide.framework], open: true} only %}
             </li>
             <li class="connect-step" data-step="pulse-services">
                 <h2><span class="step-number">3</span> Add {{ connectName }} to {% include '_concept.html.twig' with {term: 'pulse-services', text: 'PULSE_SERVICES'} only %}</h2>
@@ -88,5 +86,13 @@
                 <p class="muted">Still not Connected after a few seconds? While a service does not answer, its Overview shows a Diagnose section with what Pulse checked, and <code>bin/console ecotone:pulse:doctor</code> in the Pulse container runs the same checks.</p>
             </li>
         </ol>
+        {% if guide.frameworkOrder|length > 1 %}
+            <section data-other-frameworks>
+                <h2 class="other-frameworks">Step 2 for other frameworks · {{ guide.frameworkOrder|length - 1 }}</h2>
+                {% for framework in guide.frameworkOrder|slice(1) %}
+                    {% include 'connect/_framework.html.twig' with {framework: framework, snippet: snippets[framework], open: false} only %}
+                {% endfor %}
+            </section>
+        {% endif %}
     {% endif %}
 {% endblock %}

@@ -17,11 +17,11 @@ final readonly class TraceLoader
     /**
      * @param list<ServiceSnapshot> $snapshots
      */
-    public function load(string $traceId, array $snapshots): TraceView
+    public function load(string $traceId, array $snapshots, ?string $chosenRun = null): TraceView
     {
         $asked = [];
         foreach ($snapshots as $snapshot) {
-            if ($snapshot->status === ServiceStatus::Connected && is_array($snapshot->snapshot['tracing'] ?? null)) {
+            if ($snapshot->connection() === ServiceStatus::Connected && is_array($snapshot->snapshot['tracing'] ?? null)) {
                 $asked[] = ServiceScope::fromKey($snapshot->scope());
             }
         }
@@ -40,13 +40,14 @@ final readonly class TraceLoader
                 'tenant' => $snapshot->tenant,
                 'state' => match (true) {
                     $answer !== null => $answer->state->value,
-                    $snapshot->status !== ServiceStatus::Connected => 'not_connected',
+                    $snapshot->connection() !== ServiceStatus::Connected => 'not_connected',
                     default => 'tracing_disabled',
                 },
-                'status' => $snapshot->status->name,
+                'status' => $snapshot->connection()->name,
                 'failure' => $answer?->failure,
                 'truncated' => (bool) ($answer?->result['truncated'] ?? false),
                 'totalSpans' => (int) ($answer?->result['totalSpans'] ?? 0),
+                'sentSpans' => count($answer?->result['spans'] ?? []),
             ];
             $spans[$snapshot->service] = [...($spans[$snapshot->service] ?? []), ...($answer?->result['spans'] ?? [])];
             foreach ($snapshot->snapshot['deadLetters']['recent'] ?? [] as $entry) {
@@ -56,6 +57,6 @@ final readonly class TraceLoader
             }
         }
 
-        return new TraceView($traceId, CrossServiceTrace::merge($spans, $deadLetters), $states, TraceQueries::anyWaiting(array_values($answers)));
+        return new TraceView($traceId, CrossServiceTrace::merge($spans, $deadLetters, $chosenRun), $states, TraceQueries::anyWaiting(array_values($answers)));
     }
 }

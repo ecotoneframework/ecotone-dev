@@ -93,8 +93,8 @@ final class HomeProblemsTest extends ReleasingWebTestCase
         $crawler = $this->observeBoard($client);
 
         self::assertSame([
-            ['text' => '3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', 'href' => '/dead-letters?service=orders&failureId=f-placed', 'severity' => 'error', 'kind' => 'dead-letters'],
-            ['text' => '1 OrderCancelled message failed after its retries and is kept until you replay or delete it.', 'href' => '/dead-letters?service=orders&failureId=f-cancelled', 'severity' => 'error', 'kind' => 'dead-letters'],
+            ['text' => '3 OrderPlaced messages failed', 'href' => '/dead-letters?service=orders&failureId=f-placed', 'severity' => 'error', 'kind' => 'dead-letters'],
+            ['text' => '1 OrderCancelled message failed', 'href' => '/dead-letters?service=orders&failureId=f-cancelled', 'severity' => 'error', 'kind' => 'dead-letters'],
         ], $this->problemsOf($crawler, 'orders'));
     }
 
@@ -195,7 +195,7 @@ final class HomeProblemsTest extends ReleasingWebTestCase
 
         self::assertSame([
             ['text' => 'invoices: 12 400 ready (critical)', 'href' => '/services/orders/channels?tenant=tenant_a', 'severity' => 'critical', 'kind' => 'queue-critical'],
-            ['text' => '3 OrderPlaced messages failed after their retries and are kept until you replay or delete them.', 'href' => '/dead-letters?service=orders@tenant_a&failureId=f-placed', 'severity' => 'error', 'kind' => 'dead-letters'],
+            ['text' => '3 OrderPlaced messages failed', 'href' => '/dead-letters?service=orders@tenant_a&failureId=f-placed', 'severity' => 'error', 'kind' => 'dead-letters'],
             ['text' => 'totals behind: 2 events behind', 'href' => '/services/orders@tenant_a/projections#projection-orders@tenant_a-totals', 'severity' => 'warning', 'kind' => 'projection-behind'],
         ], $this->problemsOf($crawler, 'orders@tenant_a'));
         self::assertSame([], $this->problemsOf($crawler, 'orders@tenant_b'));

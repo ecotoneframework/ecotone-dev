@@ -225,6 +225,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
 
         $select = $list->filter('select[name="targetChannel[orders]"]');
         self::assertCount(1, $select);
+        self::assertStringContainsString('Replay destination for orders', $list->filter('label[for="target-orders"]')->text());
         $options = $select->filter('option')->each(static fn (Crawler $option) => $option->attr('value'));
         self::assertSame('', $options[0]);
         self::assertContains(self::WORK_CHANNEL, $options);
@@ -234,6 +235,20 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         self::assertNotContains($this->pulseChannel, $options);
         self::assertCount(0, $list->filter('input[name^="targetChannel"]'));
         self::assertCount(0, $list->filter('[data-filter-action-form] select'));
+    }
+
+    public function test_the_chosen_channel_receives_the_replay_of_a_whole_failure_group_as_well(): void
+    {
+        $client = $this->pulseWithFailures();
+        $list = $this->freshView($client, '/dead-letters?view=groups');
+        $this->work->failing = false;
+        $group = $list->filter('[data-group][data-message-name="order.cancel"] button[name="failure"]');
+
+        $this->post($client, ['failure' => $group->attr('value'), 'targetChannel' => ['orders' => self::OTHER_CHANNEL]]);
+        $this->deliver($client);
+        $this->replayOtherChannelOf($this->services['orders']);
+
+        self::assertSame(['order.cancel:2'], $this->work->handled);
     }
 
     public function test_a_replay_target_posted_as_a_single_value_with_a_selection_is_refused_with_a_notice(): void
@@ -420,7 +435,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         self::assertSame(['Home', 'Services', 'orders', 'Failed messages', 'Confirm delete'], $confirmation->filter('[data-crumbs] li')->each(static fn (Crawler $crumb) => $crumb->text()));
     }
 
-    public function test_a_sent_action_shows_a_notice_and_the_service_as_waiting_until_its_snapshot_arrives(): void
+    public function test_a_sent_action_shows_a_notice_and_that_the_service_is_asked_again_until_its_snapshot_arrives(): void
     {
         $client = $this->pulseWithFailures();
         $list = $this->freshView($client, '/dead-letters?view=groups');
@@ -430,7 +445,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
         $waiting = $client->followRedirect();
 
         self::assertStringContainsString('Action sent', $waiting->filter('[data-notice]')->text());
-        self::assertStringContainsString('waiting', $waiting->filter('[data-service-section="orders"]')->text());
+        self::assertStringContainsString('connected · asking again now', $waiting->filter('[data-service-section="orders"]')->text());
         $this->deliver($client);
         self::assertStringContainsString('connected', $client->request('GET', '/dead-letters?view=groups')->filter('[data-service-section="orders"]')->text());
     }
@@ -448,7 +463,7 @@ final class DeadLetterActionsTest extends ReleasingWebTestCase
 
         self::assertStringContainsString('billing', $refused->filter('[data-notice-error]')->text());
         self::assertStringContainsString('dead letter', $refused->filter('[data-notice-error]')->text());
-        self::assertStringNotContainsString('waiting', $refused->filter('[data-service-section="billing"]')->text());
+        self::assertStringNotContainsString('asking again', $refused->filter('[data-service-section="billing"]')->text());
     }
 
     public function test_a_filter_action_without_any_condition_is_refused_instead_of_matching_everything(): void

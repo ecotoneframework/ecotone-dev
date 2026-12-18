@@ -131,7 +131,7 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
         self::assertSame('RuntimeException', $detail->filter('[data-detail="failureClass"]')->text());
         self::assertMatchesRegularExpression('/^DeadLetterServicesTrait\.php:\d+$/', $detail->filter('[data-detail="failureLocation"]')->text());
         self::assertSame('1 more with this failure', trim($detail->filter('[data-similar]')->text()));
-        self::assertSame('Replay all 2 with this failure', trim($detail->filter('[data-failure-actions] button[name="failure"]')->text()));
+        self::assertSame('Replay all 2 messages', trim($detail->filter('[data-failure-actions] button[name="failure"]')->text()));
 
         $client->submit($detail->filter('[data-failure-actions] button[name="failure"]')->form());
         $this->deliver($client);
@@ -141,18 +141,21 @@ final class DeadLetterFailureGroupsTest extends ReleasingWebTestCase
         self::assertSame(['order.reserve'], $this->remainingNames($client));
     }
 
-    public function test_the_navigation_the_services_table_and_the_hub_count_failures(): void
+    public function test_the_navigation_the_services_table_and_the_hub_count_the_same_failed_messages(): void
     {
         $client = $this->pulseWithSharedException();
         $this->freshView($client, '/dead-letters?view=groups');
 
         $services = $client->request('GET', '/services');
-        self::assertSame('2', $services->filter('[data-summary="dead-letters"] b')->text());
-        self::assertStringContainsString('failure groups', $services->filter('[data-summary="dead-letters"] span')->text());
-        self::assertSame('2', $services->filter('tr[data-service="orders"] [data-dead-letters]')->text());
-        self::assertSame('2 failure groups', $services->filter('nav [data-nav-dead-letters]')->text());
+        self::assertSame('3', $services->filter('[data-summary="dead-letters"] b')->text());
+        self::assertSame('3 failed messages in 2 failure groups', $services->filter('[data-summary="dead-letters"]')->text());
+        self::assertSame('2 failure groups', $services->filter('tr[data-service="orders"] a[data-dead-letters]')->text());
+        self::assertSame('3 failed messages', $services->filter('nav [data-nav-dead-letters]')->text());
+        self::assertSame('3 failed messages', $services->filter('nav [data-nav-service="orders"] .badge')->text());
 
         $hub = $client->request('GET', '/services/orders');
+        self::assertSame('3 failed messages', $hub->filter('[data-service-tab="failures"] .badge')->text());
+        self::assertSame('3 failed messages', $client->request('GET', '/services/orders/message-groups')->filter('[data-service-tab="failures"] .badge')->text());
         self::assertSame('3', $hub->filter('[data-hub-dead-letters] a.tile-link b')->text());
         self::assertStringContainsString('3 failed messages in 2 failure groups', preg_replace('/\s+/', ' ', $hub->filter('[data-hub-dead-letters] a.tile-link')->text()));
     }

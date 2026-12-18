@@ -184,8 +184,34 @@ const keepScrollPosition = () => {
     });
 };
 
+let clampedTexts = 0;
+const clampLongTexts = (within) => within.querySelectorAll('[data-clamp]:not([data-clamp-ready])').forEach((text) => {
+    if (text.clientHeight === 0) {
+        return;
+    }
+    text.dataset.clampReady = '';
+    text.style.setProperty('--clamp', text.dataset.clamp);
+    text.classList.add('clamped');
+    if (text.scrollHeight <= text.clientHeight + 2) {
+        text.classList.remove('clamped');
+        return;
+    }
+    text.id ||= 'clamped-' + (clampedTexts++);
+    const toggle = Object.assign(document.createElement('button'), {type: 'button', className: 'link clamp-toggle', textContent: 'Show full exception text'});
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', text.id);
+    toggle.addEventListener('click', () => {
+        const open = text.classList.toggle('clamped') === false;
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.textContent = open ? 'Show less' : 'Show full exception text';
+    });
+    text.after(toggle);
+});
+
 ready(() => {
     document.documentElement.classList.add('js');
+    clampLongTexts(document);
+    document.addEventListener('pulse:shown', (event) => clampLongTexts(event.target));
     rememberDisclosures();
     explainConcepts();
     warningBoxes();
@@ -298,7 +324,7 @@ if (traceTools) {
             more.hidden = !more.querySelector('tr[data-flow-type]:not([hidden])');
             more.querySelector('summary').hidden = active;
         });
-        traceTools.querySelector('[data-flow-count]').textContent = count === 1 ? '1 flow' : count + ' flows';
+        traceTools.querySelector('[data-flow-count]').textContent = count === 1 ? '1 flow type' : count + ' flow types';
     };
     traceTools.addEventListener('input', filter);
     filter();

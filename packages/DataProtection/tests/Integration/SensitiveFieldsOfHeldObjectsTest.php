@@ -144,7 +144,7 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
     {
         $travel = $this->travel();
         $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON));
-        $sent = new Itinerary(leg: new Leg(itinerary: new Itinerary(leg: null, owner: new Owner(ownerId: 'owner-7', name: 'Anna'))), owner: new Owner(ownerId: 'owner-8', name: 'Ben'));
+        $sent = new Itinerary(leg: new Leg(itinerary: new Itinerary(leg: null, owner: new Owner(ownerId: 'owner-7', name: 'Anna Nowak'))), owner: new Owner(ownerId: 'owner-8', name: 'Ben Kowalski'));
 
         $ecotone->sendCommand($sent);
         $ecotone->sendCommand($sent);
@@ -152,9 +152,9 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         $ecotone->getGateway(DataSubjects::class)->forget('owner-7');
         $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        self::assertSame([], preg_grep('/Anna|Ben/', $seenWithoutKeys));
+        self::assertSame([], preg_grep('/Anna Nowak|Ben Kowalski/', $seenWithoutKeys));
         self::assertEquals(
-            [new Itinerary(leg: new Leg(itinerary: new Itinerary(leg: null, owner: new Owner(ownerId: 'owner-7', name: 'forgotten'))), owner: new Owner(ownerId: 'owner-8', name: 'Ben'))],
+            [new Itinerary(leg: new Leg(itinerary: new Itinerary(leg: null, owner: new Owner(ownerId: 'owner-7', name: 'forgotten'))), owner: new Owner(ownerId: 'owner-8', name: 'Ben Kowalski'))],
             $travel->handled,
         );
     }
@@ -521,12 +521,12 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
         $travel = $this->travel();
         $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_JSON), classes: [TripCancelled::class]);
 
-        $ecotone->publishEvent($published = new TripCancelled(tripId: 'trip-1', traveller: new Traveller(passport: 'AB1234567', country: 'PL')));
+        $ecotone->publishEvent($published = new TripCancelled(tripId: 'trip-1', traveller: new Traveller(passport: 'AB1234567', country: 'Republic of Poland')));
         $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $ecotone->publishEvent($published);
 
         self::assertEquals([$published], $travel->handled);
-        self::assertSame([], preg_grep('/AB1234567|PL/', $this->payloadsSeenWithoutKeysOn($channel)));
+        self::assertSame([], preg_grep('/AB1234567|Republic of Poland/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
     public static function xmlShapes(): iterable
@@ -552,14 +552,14 @@ final class SensitiveFieldsOfHeldObjectsTest extends TestCase
     {
         $travel = $this->travel();
         $ecotone = $this->bootstrap($travel, $channel = $this->channel(MediaType::APPLICATION_XML));
-        $sent = new GuestList(listId: 'list-1', guests: [new Parcel(recipient: 'Tom & <Jerry>'), new Parcel(recipient: 'Ben')]);
+        $sent = new GuestList(listId: 'list-1', guests: [new Parcel(recipient: 'Tom & <Jerry Mouse>'), new Parcel(recipient: 'Ben Kowalski')]);
 
         $ecotone->sendCommand($sent);
         $ecotone->run('travel', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $ecotone->sendCommand($sent);
 
         self::assertEquals([$sent], $travel->handled);
-        self::assertSame([], preg_grep('/Jerry|Ben/', $this->payloadsSeenWithoutKeysOn($channel)));
+        self::assertSame([], preg_grep('/Jerry Mouse|Ben Kowalski/', $this->payloadsSeenWithoutKeysOn($channel)));
     }
 
     private function channel(string $mediaType): SimpleMessageChannelBuilder

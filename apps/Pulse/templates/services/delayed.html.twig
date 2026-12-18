@@ -58,8 +58,7 @@
                 <div class="run-pages run-range">
                     <span data-delayed-range>Scheduled messages {{ first }}–{{ first + messages|length - 1 }} of {{ total }}, soonest first</span>
                 </div>
-                <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="Scheduled messages of {{ channel }}">
-                    <table class="runs" data-delayed-messages>
+                <table class="runs" data-delayed-messages aria-label="Scheduled messages of {{ channel }}">
                         <thead><tr><th scope="col">Scheduled for (UTC)</th><th scope="col">Message</th><th scope="col">Message ID</th><th scope="col">Sent at (UTC)</th></tr></thead>
                         <tbody>
                         {% for message in messages %}
@@ -85,8 +84,7 @@
                             </tr>
                         {% endfor %}
                         </tbody>
-                    </table>
-                </div>
+                </table>
                 <p class="run-pages">
                     {% if page > 1 %}<a class="btn" data-page-previous href="{{ path('service_channel_delayed', searchParameters|merge(page > 2 ? {page: page - 1} : {})) }}">← Sooner</a>{% endif %}
                     <span data-pagination>Page {{ page }} of {{ pages }}</span>

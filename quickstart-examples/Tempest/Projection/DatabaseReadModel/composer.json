@@ -22,10 +22,10 @@
         }
     },
     "require": {
-        "ecotone/tempest": "~2.0.0-beta.16",
-        "ecotone/pdo-event-sourcing": "~2.0.0-beta.16",
-        "ecotone/dbal": "~2.0.0-beta.16",
-        "ecotone/jms-converter": "~2.0.0-beta.16",
+        "ecotone/tempest": "~2.0.0-beta.17",
+        "ecotone/pdo-event-sourcing": "~2.0.0-beta.17",
+        "ecotone/dbal": "~2.0.0-beta.17",
+        "ecotone/jms-converter": "~2.0.0-beta.17",
         "tempest/framework": "^3.11",
         "ramsey/uuid": "^4.0"
     },

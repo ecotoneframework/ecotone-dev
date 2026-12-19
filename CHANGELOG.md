@@ -3,6 +3,18 @@
 All notable changes to Ecotone will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.17] - 2026-12-19
+
+## What's Changed
+* fix(ci): the RabbitMQ health check no longer stops the broker from starting by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/822
+* docs(skills): the four reviews start when an implementation is done, not when a pull request is asked for by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/823
+* fix(pulse): a failed message opens the flow around the handler that failed by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/824
+* feat(pulse): every page says what it shows, what state it is in and what to do next by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/825
+* feat(pulse): the scheduled messages of a DBAL channel are listed and searched in Pulse by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/826
+
+
+**Full Changelog**: https://github.com/ecotoneframework/ecotone-dev/compare/2.0.0-beta.16...2.0.0-beta.17
+
 ## [2.0.0-beta.16] - 2026-12-17
 
 ## What's Changed

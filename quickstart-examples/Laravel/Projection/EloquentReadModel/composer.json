@@ -22,10 +22,10 @@
         }
     },
     "require": {
-        "ecotone/dbal": "~2.0.0-beta.16",
-        "ecotone/jms-converter": "~2.0.0-beta.16",
-        "ecotone/laravel": "~2.0.0-beta.16",
-        "ecotone/pdo-event-sourcing": "~2.0.0-beta.16",
+        "ecotone/dbal": "~2.0.0-beta.17",
+        "ecotone/jms-converter": "~2.0.0-beta.17",
+        "ecotone/laravel": "~2.0.0-beta.17",
+        "ecotone/pdo-event-sourcing": "~2.0.0-beta.17",
         "laravel/laravel": "^12.0",
         "ramsey/uuid": "^4.0",
         "symfony/expression-language": "^8.0"

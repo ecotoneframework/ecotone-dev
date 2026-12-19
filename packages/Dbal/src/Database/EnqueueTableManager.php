@@ -106,8 +106,14 @@ final class EnqueueTableManager implements DbalTableManager
         $table->addIndex(['redeliver_after', 'delivery_id']);
         $table->addIndex(['time_to_live', 'delivery_id']);
         $table->addIndex(['delivery_id']);
+        $table->addIndex(['queue', 'delayed_until'], $this->getDelayedMessagesIndexName());
 
         return $table;
+    }
+
+    public function getDelayedMessagesIndexName(): string
+    {
+        return $this->tableName . '_queue_delayed_until_idx';
     }
 
     public function getDropTableSql(Connection $connection): string

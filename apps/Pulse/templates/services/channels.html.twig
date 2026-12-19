@@ -14,7 +14,7 @@
 
 {% macro commandId(scope, name) %}run-{{ (scope ~ '-' ~ name)|url_encode|replace({'%': '_', '.': '_', '~': '_'}) }}{% endmacro %}
 
-{% macro channelTable(channels, tenant, perTenantChannels, commands, declaredConsumers = {}, unreportedByTransport = []) %}
+{% macro channelTable(serviceName, channels, tenant, perTenantChannels, commands, declaredConsumers = {}, unreportedByTransport = []) %}
     <div class="flush" style="overflow-x:auto" tabindex="0" role="region" aria-label="Channels{% if tenant %} of {{ tenant }}{% endif %}">
         <table class="channels-table">
             <thead>
@@ -30,7 +30,7 @@
                         {% if channel.notDrainingSeconds is not null %} <span class="pill wait" data-not-draining>Not draining for {{ (channel.notDrainingSeconds // 60) }} min</span>{% endif %}
                         {% if channel.probeError %}<br><span class="drift" data-probe-error>{{ channel.probeError }}</span>{% endif %}
                     </td>
-                    <td class="num" data-delayed>{{ channel.delayed is null ? _self.notReported(unreported) : channel.delayed|number_format }}</td>
+                    <td class="num" data-delayed>{% if channel.delayed is null %}{{ _self.notReported(unreported) }}{% elseif channel.listsDelayedMessages %}<a data-delayed-messages href="{{ path('service_channel_delayed', {service: serviceName, channel: channel.name}|merge(tenant ? {tenant: tenant} : {})) }}" title="List the scheduled messages of {{ channel.name }}">{{ channel.delayed|number_format }}</a>{% else %}{{ channel.delayed|number_format }}{% endif %}</td>
                     <td class="num" data-in-flight>{{ channel.inFlight is null ? _self.notReported(unreported) : channel.inFlight|number_format }}</td>
                     <td data-consumers>{% if channel.consumers is not null %}{{ channel.consumers|number_format }}{% elseif declaredConsumers[channel.name] is defined %}<span title="The transport of {{ channel.name }} does not report how many consumers read it; the service declares this consumer, start it with the consumer command below.">{{ declaredConsumers[channel.name] }} declared</span> <br><span class="not-reported">running: not reported</span>{% else %}{{ _self.notReported('The transport of ' ~ channel.name ~ ' does not report how many consumers read it.') }}{% endif %}</td>
                 </tr>
@@ -110,7 +110,7 @@
         {% if shownChannels is empty %}
             {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: service.service ~ ' reports no pollable message channel to measure. A channel appears here once a handler is marked #[Asynchronous(\'name\')].'} only %}
         {% else %}
-            {{ _self.channelTable(shownChannels, tenant, perTenantChannels, commands, declaredConsumers, unreportedByTransport) }}
+            {{ _self.channelTable(service.service, shownChannels, tenant, perTenantChannels, commands, declaredConsumers, unreportedByTransport) }}
             <p class="channel-limits muted" data-channel-limits>Pulse marks a channel as <b>warning</b> at {{ queueWarning matches '/^\\d+$/' ? queueWarning|number_format : queueWarning }} waiting messages, <b>critical</b> at {{ queueCritical matches '/^\\d+$/' ? queueCritical|number_format : queueCritical }} and <b>not draining</b> when the waiting messages have not gone down for more than {{ notDrainingAfter % 60 == 0 ? (notDrainingAfter // 60) ~ ' min' : notDrainingAfter ~ ' s' }}.</p>
             {% if service.isMultiTenant and not tenant %}<p class="muted">Channels on the tenant connection are measured per tenant, see below or pick a tenant.</p>{% endif %}
         {% endif %}
@@ -123,7 +123,7 @@
                 {% set ofTenant = tenantChannels[row.tenant] ?? [] %}
                 {% if ofTenant %}
                     <h3>{{ row.tenant }}</h3>
-                    {{ _self.channelTable(ofTenant, row.tenant, perTenantChannels, commands) }}
+                    {{ _self.channelTable(service.service, ofTenant, row.tenant, perTenantChannels, commands) }}
                 {% endif %}
             {% endfor %}
         </section>

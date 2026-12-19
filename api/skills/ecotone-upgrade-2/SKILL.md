@@ -142,11 +142,13 @@ in any case, so require a newer one.
 - **Verified by:** `eval:event-sourced-shop`
 
 ### 4. Only add to the database, and do it in release 1
-Add the two `version` columns and the tables 2.0 needs while the application runs on 1.x, which ignores them. Do not
+Add the two `version` columns, the tables 2.0 needs and the index 2.0 creates on `enqueue` while the application runs on
+1.x, which ignores them. Do not
 drop or rename a 1.x table, do not run `ecotone:migration:database:delete`, and do not purge a queue: the unused 1.x tables
 (`event_streams`, `projections`) and the read model of a removed v1 projection are what a rollback needs. List them in the hand-over for the user to drop later.
 - **Expected:** release 1 adds `version` to `ecotone_document_store` (default 1) and `ecotone_projection_state` (default 0)
-  where those tables exist, and the 2.0 tables; release 3 changes no schema; nothing is dropped, truncated or purged.
+  where those tables exist, the 2.0 tables, and the index over `(queue, delayed_until)` on `enqueue` where the
+  application has DBAL channels; release 3 changes no schema; nothing is dropped, truncated or purged.
 - **Verified by:** `eval:event-sourced-shop`
 
 ### 5. Keep every stored name

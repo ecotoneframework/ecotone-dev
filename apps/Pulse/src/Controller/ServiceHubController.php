@@ -17,6 +17,9 @@ use App\Snapshot\ServiceScope;
 use App\Snapshot\ServiceSnapshot;
 use App\Snapshot\ServiceStatus;
 use App\Snapshot\Snapshots;
+use App\Trace\TraceAnswerState;
+use App\Trace\TraceQueries;
+use App\Trace\TraceQuery;
 use App\Ui\ConsumerCommand;
 use App\Ui\ServiceOverview;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -27,6 +30,8 @@ use Throwable;
 
 final class ServiceHubController extends AbstractController
 {
+    private const DELAYED_SEARCH_MAX_LENGTH = 200;
+
     public function __construct(
         private readonly Snapshots $snapshots,
         private readonly PulseSettings $settings,
@@ -34,6 +39,7 @@ final class ServiceHubController extends AbstractController
         private readonly ConnectSnippets $snippets,
         private readonly ProblemBoard $board,
         private readonly ServiceOverview $overview,
+        private readonly TraceQueries $queries,
     ) {
     }
 
@@ -100,6 +106,67 @@ final class ServiceHubController extends AbstractController
                 array_map(fn (ServiceSnapshot $row): array => ChannelDepth::byUrgency(array_values(array_filter($this->depthsOf($row), static fn (ChannelDepth $depth): bool => $depth->perTenant))), $context['tenantRows']),
             ),
         ]);
+    }
+
+    #[Route('/services/{service}/channels/{channel}/delayed', name: 'service_channel_delayed', methods: ['GET'], requirements: ['service' => '[^/]+', 'channel' => '.+'])]
+    public function delayed(string $service, string $channel, Request $request): Response
+    {
+        $context = $this->contextOf($service, $request);
+        $snapshot = $context['service'];
+        $databaseChannels = array_values(array_filter($context['channels'], static fn (ChannelDepth $depth): bool => $depth->listsDelayedMessages()));
+        if (! in_array($channel, array_map(static fn (ChannelDepth $depth): string => $depth->name, $databaseChannels), true)) {
+            throw $this->createNotFoundException(sprintf(
+                '%s reports no database (DBAL) channel named "%s", and Pulse lists scheduled messages only for a channel held in a database. %s',
+                $snapshot->service,
+                $channel,
+                $databaseChannels === [] ? 'It reports no database channel.' : 'Its database channels: ' . implode(', ', array_map(static fn (ChannelDepth $depth): string => $depth->name, $databaseChannels)) . '.',
+            ));
+        }
+
+        $needsTenant = $context['tenant'] === null && in_array($channel, $context['perTenantChannels'], true);
+        $search = mb_substr(trim($request->query->getString('q')), 0, self::DELAYED_SEARCH_MAX_LENGTH);
+        $page = max(1, $request->query->getInt('page', 1));
+        $scope = $context['tenant'] === null ? ServiceScope::ofService($snapshot->service) : ServiceScope::ofTenant($snapshot->service, $context['tenant']);
+        $answer = $needsTenant ? null : $this->queries->askAll([$scope], TraceQuery::delayedMessages(channel: $channel, search: $search === '' ? null : $search, page: $page))[0];
+        $total = (int) ($answer?->result['total'] ?? 0);
+
+        return $this->render('services/delayed.html.twig', [
+            ...$context,
+            'channel' => $channel,
+            'needsTenant' => $needsTenant,
+            'search' => $search,
+            'answer' => $answer,
+            'page' => $page,
+            'total' => $total,
+            'perPage' => TraceQuery::PER_PAGE,
+            'pages' => max(1, (int) ceil($total / TraceQuery::PER_PAGE)),
+            'messages' => array_map(self::delayedMessageOf(...), array_values(array_filter($answer?->result['messages'] ?? [], is_array(...)))),
+            'waiting' => $context['waiting'] || ($answer !== null && $answer->state === TraceAnswerState::Waiting),
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $message
+     * @return array{messageId: ?string, messageName: string, delayedUntil: ?string, publishedAt: ?string, expiresAt: ?string, payload: string, headers: array<string, string>}
+     */
+    private static function delayedMessageOf(array $message): array
+    {
+        $headers = [];
+        foreach (is_array($message['headers'] ?? null) ? $message['headers'] : [] as $name => $value) {
+            $headers[(string) $name] = is_string($value) ? $value : (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        ksort($headers);
+        $text = static fn (string $field): ?string => is_string($message[$field] ?? null) && $message[$field] !== '' ? $message[$field] : null;
+
+        return [
+            'messageId' => $text('messageId'),
+            'messageName' => $text('messageName') ?? '',
+            'delayedUntil' => $text('delayedUntil'),
+            'publishedAt' => $text('publishedAt'),
+            'expiresAt' => $text('expiresAt'),
+            'payload' => $text('payload') ?? '',
+            'headers' => $headers,
+        ];
     }
 
     #[Route('/services/{service}/configuration', name: 'service_configuration', methods: ['GET'], requirements: ['service' => '[^/]+'])]

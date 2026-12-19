@@ -338,6 +338,29 @@ final class PulseMultiTenantTest extends DbalMessagingTestCase
         self::assertSame('tenant_b', $inTenantB['tenant']);
     }
 
+    public function test_the_delayed_messages_of_a_channel_on_the_tenant_connection_are_listed_for_the_tenant_that_was_asked(): void
+    {
+        $this->bootstrap();
+        $this->orderService->sendCommandWithRouting('order.queue', 'milk', metadata: ['tenant' => 'tenant_a', MessageHeaders::DELIVERY_DELAY => 60_000]);
+
+        $inTenantA = $this->ask('ecotone.pulse.channels.delayed', json_encode(['channel' => 'tenant_queue']), 'tenant_a');
+        $inTenantB = $this->ask('ecotone.pulse.channels.delayed', json_encode(['channel' => 'tenant_queue']), 'tenant_b');
+
+        self::assertSame('tenant_a', $inTenantA['tenant']);
+        self::assertSame(['milk'], array_column($inTenantA['messages'], 'payload'));
+        self::assertSame('tenant_b', $inTenantB['tenant']);
+        self::assertSame([], $inTenantB['messages']);
+    }
+
+    public function test_the_delayed_messages_of_a_channel_on_the_tenant_connection_are_refused_without_a_tenant(): void
+    {
+        $this->bootstrap();
+
+        $reply = $this->ask('ecotone.pulse.channels.delayed', json_encode(['channel' => 'tenant_queue']));
+
+        self::assertStringContainsString('Lack of context about tenant', $reply['message']);
+    }
+
     public function test_a_rebuild_of_one_tenant_records_its_tracking_and_replays_in_that_tenant_only(): void
     {
         $this->bootstrap();

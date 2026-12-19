@@ -73,10 +73,16 @@ final readonly class ChannelDepth
     }
 
     private const IN_MEMORY = 'in_memory';
+    private const DATABASE = 'dbal';
 
     public function transportLabel(): string
     {
         return $this->transport === null ? 'not reported' : Transport::labelOf($this->transport);
+    }
+
+    public function listsDelayedMessages(): bool
+    {
+        return $this->transport === self::DATABASE;
     }
 
     public function transportIsReported(): bool

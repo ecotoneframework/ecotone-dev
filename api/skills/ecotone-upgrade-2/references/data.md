@@ -11,7 +11,7 @@ backticks on MySQL and MariaDB.
 | `ecotone_projection_state` (v2 positions) | kept; needs a `version` column; the positions are found [under the stream's 1.x name](#release-3-the-cutover) |
 | `ecotone_document_store` (documents, document-store aggregates and sagas, snapshots, and in the collection `ecotone_consumer_positions` the offsets of RabbitMQ stream consumers) | kept; needs a `version` column |
 | aggregate snapshots | ignored until the aggregate reaches its next snapshot threshold and writes a new one. Until then each load replays its events and logs the warning `Snapshot ignored to self-heal system`: expect it in the logs, and slower loads of aggregates with long streams |
-| `enqueue` (waiting messages) | kept, no change, except [PHP-serialized messages holding an Ecotone class](#messages-to-drain-on-1x) |
+| `enqueue` (waiting messages) | kept, except [PHP-serialized messages holding an Ecotone class](#messages-to-drain-on-1x); gains [one index](#release-1-the-schema) for delayed messages, which `ecotone:migration:database:setup` does not add to a table that exists |
 | `ecotone_error_messages` (dead letters) | kept; three new columns are needed only for `#[PartitionDeadLetter]`, and `ecotone:migration:database:setup --missing --sql` gives them once it is used |
 | values encrypted by `ecotone/data-protection` | read with their 1.x key and left as they are; [the keys need a check first](#encrypted-values-data-protection) |
 | `ecotone_deduplication` | kept, no change |
@@ -207,12 +207,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS ix_ecotone_event_stream_95cb5bbc_unique_event 
     ((metadata->>'_aggregate_type'), (metadata->>'_aggregate_id'), (metadata->>'_aggregate_version'));
 CREATE INDEX IF NOT EXISTS ix_ecotone_event_stream_95cb5bbc_aggregate ON ecotone_event_stream
     ((metadata->>'_aggregate_type'), (metadata->>'_aggregate_id'), no);
+
+CREATE INDEX IF NOT EXISTS enqueue_queue_delayed_until_idx ON enqueue (queue, delayed_until);
 ```
 
 - `ecotone_document_store`: where the application has the table. `ecotone_projection_state`: where it has the table, or
   gets a first v2 projection in this release. 1.x creates it without the column, so create it first
   (`ecotone:migration:database:setup --initialize`), then add the column.
 - Streams of the `simple` strategy on MySQL and MariaDB: the columns [above](#streams-of-the-simple-strategy-on-mysql-and-mariadb).
+- `enqueue`: where the application has the table, which is where it uses DBAL channels. 2.0 creates the table with
+  this index and never adds it to a table that exists, and `--missing --sql` does not print it, so add it here. It is
+  what Ecotone Pulse reads the delayed messages and the depth of a channel through; without it both read the whole
+  table. Name it `<table name>_queue_delayed_until_idx`. On MySQL write `CREATE INDEX enqueue_queue_delayed_until_idx
+  ON enqueue (queue, delayed_until)`: MySQL has no `IF NOT EXISTS` for an index. On PostgreSQL a plain `CREATE INDEX`
+  blocks sends to the table while it builds: where the table holds many messages, run `CREATE INDEX CONCURRENTLY` in a
+  migration that is not wrapped in a transaction.
 - `ecotone_event_stream`: with event sourcing. The statements are for PostgreSQL. On MySQL and MariaDB print them from a
   throw-away branch on 2.0: `ecotone:migration:database:setup --missing --sql`.
 - On 2.0 that command also gives the `ALTER TABLE` for a missing `version` column. On 1.x it checks tables only, so check

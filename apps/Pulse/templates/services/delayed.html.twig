@@ -1,0 +1,96 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Scheduled messages · {{ channel }} · {{ service.service }} · Ecotone Pulse{% endblock %}
+
+{% block head %}
+    {% if waiting %}<meta http-equiv="refresh" content="3">{% endif %}
+{% endblock %}
+
+{% block body %}
+    {% set channelsHref = path('service_channels', {service: service.service}|merge(tenant ? {tenant: tenant} : {})) %}
+    {% set scopeParameters = {service: service.service, channel: channel}|merge(tenant ? {tenant: tenant} : {}) %}
+    {% set searchParameters = scopeParameters|merge(search ? {q: search} : {}) %}
+    {% include 'services/_header.html.twig' with {service: service, tenant: tenant, trail: [{label: 'Channels & consumers', href: channelsHref}, {label: 'Scheduled on ' ~ channel}], route: 'service_channels', tabs: tabs, current: 'channels', heading: 'Scheduled messages', failureCount: failureCount} only %}
+
+    <p class="lead">Messages held back on <strong data-detail="channel">{{ channel }}</strong> until their time comes: sent with a delay, or waiting for a {% include '_concept.html.twig' with {term: 'delayed', text: 'delayed retry'} only %}. Soonest first. Pulse only reads them; nothing here changes the channel.</p>
+
+    {% if needsTenant %}
+        {% embed '_empty.html.twig' with {cause: 'pick-scope', hook: 'delayed-needs-tenant', hook_value: channel} %}
+            {% block sentence %}{{ channel }} is held in the database of each tenant, so its scheduled messages are listed per tenant. Pick a tenant:{% for choice in service.tenants %} <a data-delayed-tenant="{{ choice }}" href="{{ path('service_channel_delayed', {service: service.service, channel: channel, tenant: choice}) }}">{{ choice }}</a>{% if not loop.last %},{% endif %}{% endfor %}.{% endblock %}
+        {% endembed %}
+    {% else %}
+        <form method="get" action="{{ path('service_channel_delayed', {service: service.service, channel: channel}) }}" class="view-bar" role="search" aria-label="Search the scheduled messages of {{ channel }}" data-delayed-search>
+            <div class="view-bar-row">
+                {% if tenant %}<input type="hidden" name="tenant" value="{{ tenant }}">{% endif %}
+                <label for="delayed-q">Search headers and payload <input id="delayed-q" type="search" name="q" value="{{ search }}" maxlength="200" placeholder="message id, order id, any text"></label>
+                <button type="submit" class="btn">Search</button>
+                {% if search %}<a class="btn" data-delayed-search-clear href="{{ path('service_channel_delayed', scopeParameters) }}">Clear</a>{% endif %}
+            </div>
+        </form>
+
+        {% if answer.state.value == 'waiting' and not answer.hasResult %}
+            <p class="muted" data-waiting="{{ service.service }}">Waiting for {{ service.service }} to answer…</p>
+        {% elseif answer.state.value == 'refused' %}
+            <p class="drift" role="alert" data-refused="{{ service.service }}">{{ service.service }} refused this query: {{ answer.failure }}</p>
+        {% elseif answer.state.value == 'not_answering' %}
+            <p class="drift" data-not-answering="{{ service.service }}">{{ service.service }} is not answering for this query.{% if answer.failure %} {{ answer.failure }}{% endif %} Check that the service is running and consuming its channel.</p>
+        {% endif %}
+
+        {% if answer.hasResult %}
+            {% if messages is empty and search %}
+                {% embed '_empty.html.twig' with {cause: 'no-match'} %}
+                    {% block sentence %}No message scheduled on {{ channel }} contains "{{ search }}". The search looks in the headers and the payload of every scheduled message, ignoring case.{% endblock %}
+                    {% block action %}<p class="empty-action"><a class="btn" href="{{ path('service_channel_delayed', scopeParameters) }}">Show every scheduled message</a></p>{% endblock %}
+                {% endembed %}
+            {% elseif messages is empty and page > 1 %}
+                {% embed '_empty.html.twig' with {cause: 'no-match'} %}
+                    {% block sentence %}Page {{ page }} is past the last scheduled message of {{ channel }}: {{ total }} {{ total == 1 ? 'is' : 'are' }} scheduled now.{% endblock %}
+                    {% block action %}<p class="empty-action"><a class="btn" href="{{ path('service_channel_delayed', searchParameters) }}">Back to the first page</a></p>{% endblock %}
+                {% endembed %}
+            {% elseif messages is empty %}
+                {% include '_empty.html.twig' with {cause: 'nothing-yet', sentence: 'No message is scheduled on ' ~ channel ~ '. A message appears here when it is sent with a delay, or when a failed message waits for its delayed retry.'} only %}
+            {% else %}
+                {% set countSentence = search
+                    ? total|number_format ~ ' ' ~ (total == 1 ? 'message' : 'messages') ~ ' scheduled on ' ~ channel ~ ' ' ~ (total == 1 ? 'contains' : 'contain') ~ ' "' ~ search ~ '".'
+                    : total|number_format ~ ' ' ~ (total == 1 ? 'message is' : 'messages are') ~ ' scheduled on ' ~ channel ~ '.' %}
+                {% include '_verdict.html.twig' with {status: 'ok', sentence: countSentence} only %}
+                {% set first = (page - 1) * perPage + 1 %}
+                <div class="run-pages run-range">
+                    <span data-delayed-range>Scheduled messages {{ first }}–{{ first + messages|length - 1 }} of {{ total }}, soonest first</span>
+                </div>
+                <table class="runs" data-delayed-messages aria-label="Scheduled messages of {{ channel }}">
+                        <thead><tr><th scope="col">Scheduled for (UTC)</th><th scope="col">Message</th><th scope="col">Message ID</th><th scope="col">Sent at (UTC)</th></tr></thead>
+                        <tbody>
+                        {% for message in messages %}
+                            <tr data-delayed-message{% if message.messageId %} data-message-id="{{ message.messageId }}"{% endif %}>
+                                <td data-column="delayedUntil">{{ message.delayedUntil ? message.delayedUntil|date('Y-m-d H:i:s', 'UTC') : 'not reported' }}</td>
+                                <td data-column="messageName">{{ message.messageName ?: '(unnamed)' }}</td>
+                                <td data-column="messageId" class="mono">{{ message.messageId ?: 'not reported' }}</td>
+                                <td data-column="publishedAt">{{ message.publishedAt ? message.publishedAt|date('Y-m-d H:i:s', 'UTC') : 'not reported' }}</td>
+                            </tr>
+                            <tr class="channel-routes" data-delayed-content>
+                                <td colspan="4">
+                                    <details data-disclosure="delayed.{{ service.service }}.{{ channel }}.{{ message.messageId ?: loop.index }}"{% if messages|length == 1 or search %} open{% endif %}>
+                                        <summary>Payload and {{ message.headers|length }} {{ message.headers|length == 1 ? 'header' : 'headers' }}{% if message.expiresAt %} · expires {{ message.expiresAt|date('Y-m-d H:i:s', 'UTC') }} UTC{% endif %}</summary>
+                                        <pre><code data-delayed-payload>{{ message.payload }}</code></pre>
+                                        {% if message.headers %}
+                                            <table class="consumer-features">
+                                                <thead><tr><th scope="col">Header</th><th scope="col">Value</th></tr></thead>
+                                                <tbody>{% for name, value in message.headers %}<tr><td class="mono">{{ name }}</td><td class="mono" data-delayed-header="{{ name }}">{{ value }}</td></tr>{% endfor %}</tbody>
+                                            </table>
+                                        {% endif %}
+                                    </details>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                </table>
+                <p class="run-pages">
+                    {% if page > 1 %}<a class="btn" data-page-previous href="{{ path('service_channel_delayed', searchParameters|merge(page > 2 ? {page: page - 1} : {})) }}">← Sooner</a>{% endif %}
+                    <span data-pagination>Page {{ page }} of {{ pages }}</span>
+                    {% if page < pages %}<a class="btn" data-page-next href="{{ path('service_channel_delayed', searchParameters|merge({page: page + 1})) }}">Later →</a>{% endif %}
+                </p>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+{% endblock %}

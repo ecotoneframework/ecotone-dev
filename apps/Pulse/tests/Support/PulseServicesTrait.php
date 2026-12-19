@@ -152,8 +152,9 @@ trait PulseServicesTrait
     /**
      * @param array<class-string> $classes
      * @param array<object> $handlers
+     * @param array<object> $extensionObjects
      */
-    private function serviceApplication(string $service, array $classes, array $handlers, bool $withPulseResponder = true, bool $databaseTablesSetUpOnBootstrap = true): FlowTestSupport
+    private function serviceApplication(string $service, array $classes, array $handlers, bool $withPulseResponder = true, bool $databaseTablesSetUpOnBootstrap = true, array $extensionObjects = [], ?DateTimeImmutable $initialTime = null): FlowTestSupport
     {
         $dsn = $_SERVER['PULSE_TRANSPORT_DSN'];
 
@@ -166,10 +167,12 @@ trait PulseServicesTrait
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ecotone_pulse', channelName: $this->pulseChannel),
                 ServiceConfiguration::createWithDefaults()->withServiceName($service),
                 ...($withPulseResponder ? [PulseConfiguration::createWithDefaults('ecotone_pulse')] : []),
+                ...$extensionObjects,
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withSpyOnChannel($this->pulseChannel)->withDatabaseTablesSetUpOnBootstrap($databaseTablesSetUpOnBootstrap),
+            initialTime: $initialTime,
         );
     }
 }

@@ -57,7 +57,7 @@ final class DbalDocumentStorePulseFeatures
             ] : [],
             handlers: [],
             hint: $dbalConfiguration->enableDbalDocumentStore
-                ? sprintf('The document store keeps JSON documents in named collections (%s), read and written by id through the DocumentStore gateway.', $storage) . ($dbalConfiguration->enableDocumentStoreStateStoredRepository ? ' State-stored aggregates are saved in it too, one document per aggregate.' : ' State-stored aggregates are not saved in it; withDocumentStore(enableDocumentStoreStateStoredRepository: true) does that.')
+                ? sprintf('The document store keeps JSON documents in named collections (%s), read and written by id through the DocumentStore gateway.', $storage) . ($dbalConfiguration->enableDocumentStoreStateStoredRepository ? ' State-based aggregates are saved in it too, one document per aggregate.' : ' State-based aggregates are not saved in it; withDocumentStore(enableDocumentStoreStateStoredRepository: true) does that.')
                 : 'No DocumentStore is registered on the database, so neither the application nor Ecotone can keep documents there.',
             configuration: 'DbalConfiguration::createWithDefaults()->withDocumentStore(isDocumentStoreEnabled: true)',
         )];

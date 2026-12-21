@@ -24,6 +24,7 @@ class MethodInvokerBuilder implements InterceptedMessageProcessorBuilder
 {
     private bool $shouldPassTroughMessageIfVoid = false;
     private bool $changeHeaders = false;
+    private bool $refusesDroppedResult = false;
 
     private ?CompilableBuilder $resultToMessageConverter = null;
 
@@ -81,6 +82,13 @@ class MethodInvokerBuilder implements InterceptedMessageProcessorBuilder
         return $this;
     }
 
+    public function withDroppedResultRefused(bool $refusesDroppedResult): self
+    {
+        $this->refusesDroppedResult = $refusesDroppedResult;
+
+        return $this;
+    }
+
     public function compile(MessagingContainerBuilder $builder, array $aroundInterceptors = []): Definition|Reference
     {
         $interfaceToCall = $builder->getInterfaceToCall($this->interfaceToCallReference);
@@ -120,6 +128,7 @@ class MethodInvokerBuilder implements InterceptedMessageProcessorBuilder
             $this->buildParameterConverters($interfaceToCall),
             $interfaceToCall->getInterfaceParametersNames(),
             $aroundInterceptors,
+            $this->refusesDroppedResult,
         ]);
     }
 

@@ -7,6 +7,7 @@ namespace Ecotone\Api\Modelling;
 use Ecotone\Api\Attribute\AggregateEvents;
 use Ecotone\Modelling\ImmutableEventsProperty;
 use Ecotone\Modelling\ReadonlyObjectCopy;
+use NoDiscard;
 
 /**
  * licence Apache-2.0
@@ -16,6 +17,7 @@ trait WithImmutableEvents
     #[ImmutableEventsProperty]
     private readonly array $recordedEvents;
 
+    #[NoDiscard('it returns a new object carrying the event, and $this stays without it. Return it from the handler: return $this->recordThat($event)')]
     public function recordThat(object $event): static
     {
         return ReadonlyObjectCopy::with($this, ['recordedEvents' => [...$this->recordedEvents(), $event]]);

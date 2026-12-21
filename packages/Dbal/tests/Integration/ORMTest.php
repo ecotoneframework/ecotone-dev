@@ -78,24 +78,69 @@ final class ORMTest extends DbalMessagingTestCase
         );
     }
 
-    #[DataProvider('ormRepositoryConfigurations')]
-    public function test_an_entity_returning_its_next_state_is_refused_at_bootstrap(DbalConfiguration $dbalConfiguration): void
+    public function test_an_entity_returning_its_next_state_is_refused_at_bootstrap(): void
     {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage('EntityReturningNextStateForOrmTest::rename returns the next state of the aggregate, but the aggregate is stored with Doctrine ORM, which saves the changes made to the object it loaded and cannot replace it with another one. Return void and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository].');
+        $entity = $this->entityReturningItsNextState();
 
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($entity::class . '::rename returns the next state of the aggregate, which is stored with Doctrine ORM. Doctrine ORM saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: remove #[ORM\\Entity] from the class, or name only the classes Doctrine ORM keeps in DbalConfiguration::withDoctrineORMRepositories(true, [...]), then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
+
+        $this->bootstrapEntity($entity, DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true));
+    }
+
+    public function test_an_entity_named_for_doctrine_orm_returning_its_next_state_is_refused_at_bootstrap(): void
+    {
+        $entity = $this->entityReturningItsNextState();
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('or store it elsewhere: remove the class from the list given to DbalConfiguration::withDoctrineORMRepositories(true, [...]), then use the document store');
+
+        $this->bootstrapEntity($entity, DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true, [$entity::class]));
+    }
+
+    public function test_an_entity_left_out_of_the_doctrine_orm_classes_can_return_its_next_state(): void
+    {
+        $ecotone = $this->bootstrapFlowTesting(
+            [EntityKeptInTheDocumentStoreForOrmTest::class],
+            [DbalConnectionFactory::class => $this->getORMConnectionFactory([__DIR__ . '/../Fixture/ORM/Person'])],
+            extensionObjects: [
+                DbalConfiguration::createWithDefaults()
+                    ->withDoctrineORMRepositories(true, [Person::class])
+                    ->withDocumentStore(enableDocumentStoreStateStoredRepository: true),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+        );
+        $ecotone->sendCommandWithRouting('kept_in_document_store.register', 100);
+
+        $ecotone->sendCommandWithRouting('kept_in_document_store.rename', 'Franco', metadata: ['aggregate.id' => 100]);
+
+        self::assertSame('Franco', $ecotone->getAggregate(EntityKeptInTheDocumentStoreForOrmTest::class, 100)->name);
+    }
+
+    private function entityReturningItsNextState(): object
+    {
+        return new #[Aggregate] #[ORM\Entity] class () {
+            #[ORM\Id]
+            #[ORM\Column(type: 'integer')]
+            #[Identifier]
+            public int $personId = 0;
+
+            #[CommandHandler('entity_returning_next_state.rename')]
+            public function rename(): self
+            {
+                return $this;
+            }
+        };
+    }
+
+    private function bootstrapEntity(object $entity, DbalConfiguration $dbalConfiguration): void
+    {
         EcotoneLite::bootstrapFlowTesting(
-            [EntityReturningNextStateForOrmTest::class],
+            [$entity::class],
             [DbalConnectionFactory::class => $this->getORMConnectionFactory([__DIR__ . '/../Fixture/ORM/Person'])],
             extensionObjects: [$dbalConfiguration],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
         );
-    }
-
-    public static function ormRepositoryConfigurations(): iterable
-    {
-        yield 'every entity' => [DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true)];
-        yield 'named classes' => [DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true, [EntityReturningNextStateForOrmTest::class])];
     }
 
     public function test_an_entity_mapped_outside_its_class_returning_its_next_state_is_refused_before_anything_is_written(): void
@@ -115,7 +160,7 @@ final class ORMTest extends DbalMessagingTestCase
             $ecotone->sendCommandWithRouting('mapped_person.rename', metadata: ['aggregate.id' => 100]);
             self::fail('Expected the returned state to be refused');
         } catch (InvalidArgumentException $exception) {
-            self::assertStringContainsString(PersonMappedOutsideItsClassForOrmTest::class . ' 100 was loaded with Doctrine ORM, but another object of the same identity was given to save. Doctrine ORM saves the changes made to the object it loaded and cannot replace it with another one. Return void from the handler and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository].', $exception->getMessage());
+            self::assertStringContainsString(PersonMappedOutsideItsClassForOrmTest::class . ' 100 was loaded with Doctrine ORM, but another object of the same identity was given to save. Doctrine ORM saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository].', $exception->getMessage());
         }
 
         self::assertSame('Johny', $ecotone->sendQueryWithRouting('mapped_person.name', metadata: ['aggregate.id' => 100]));
@@ -524,17 +569,22 @@ final class ORMTest extends DbalMessagingTestCase
 
 #[Aggregate]
 #[ORM\Entity]
-final class EntityReturningNextStateForOrmTest
+final readonly class EntityKeptInTheDocumentStoreForOrmTest
 {
-    #[ORM\Id]
-    #[ORM\Column(type: 'integer')]
-    #[Identifier]
-    public int $personId = 0;
-
-    #[CommandHandler('entity_returning_next_state.rename')]
-    public function rename(): self
+    public function __construct(#[ORM\Id] #[ORM\Column(type: 'integer')] #[Identifier] public int $personId, #[ORM\Column] public string $name)
     {
-        return $this;
+    }
+
+    #[CommandHandler('kept_in_document_store.register')]
+    public static function register(int $personId): self
+    {
+        return new self($personId, 'Johny');
+    }
+
+    #[CommandHandler('kept_in_document_store.rename')]
+    public function rename(string $name): self
+    {
+        return new self($this->personId, $name);
     }
 }
 

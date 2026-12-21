@@ -5,6 +5,10 @@ namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\MethodInvocationException;
 use Ecotone\Messaging\Handler\ParameterConverter;
+use Ecotone\Messaging\Support\InvalidArgumentException;
+
+use function sprintf;
+
 use Throwable;
 
 /**
@@ -21,13 +25,16 @@ final class MethodInvoker implements AroundInterceptable
         private string $methodName,
         private array $methodParameterConverters,
         private array $methodParameterNames,
-        private array $aroundInterceptors = [],
+        private array $aroundInterceptors,
+        private bool $refusesDroppedResult,
     ) {
     }
 
     public function execute(Message $message): mixed
     {
-        if ($this->aroundInterceptors) {
+        if ($this->aroundInterceptors && $this->refusesDroppedResult) {
+            return $this->executeKeepingResult($message);
+        } elseif ($this->aroundInterceptors) {
             return (new AroundMethodInvocation(
                 $message,
                 $this->aroundInterceptors,
@@ -39,6 +46,26 @@ final class MethodInvoker implements AroundInterceptable
                 ? $objectToInvokeOn::{$this->getMethodName()}(...$this->getArguments($message))
                 : $objectToInvokeOn->{$this->getMethodName()}(...$this->getArguments($message));
         }
+    }
+
+    private function executeKeepingResult(Message $message): mixed
+    {
+        $handlerReturn = new HandlerReturn();
+        $invocation = new AroundMethodInvocation(
+            requestMessage: $message,
+            aroundMethodInterceptors: [...$this->aroundInterceptors, $handlerReturn->asInnermostInterceptor()],
+            interceptedMethodInvocation: $this,
+        );
+        $result = $invocation->proceed();
+
+        if ($result === null && $handlerReturn->hasResult()) {
+            throw InvalidArgumentException::create(sprintf(
+                '%s returned a result that has to be saved, but an #[Around] interceptor calling proceed() did not return it. Return the result of proceed() from every #[Around] interceptor of this handler.',
+                $invocation->getName(),
+            ));
+        }
+
+        return $result;
     }
 
     public function getMethodName(): string

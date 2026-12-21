@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Modelling;
 
+use Ecotone\Api\Attribute\After;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\AggregateEvents;
 use Ecotone\Api\Attribute\Around;
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\Before;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
@@ -24,10 +26,12 @@ use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConcurrencyException;
+use Ecotone\Api\Modelling\WithEvents;
 use Ecotone\Api\Modelling\WithImmutableEvents;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -86,10 +90,10 @@ final class StateBasedAggregateReturningStateTest extends TestCase
     {
         $ecotone = $this->bootstrap(OrderForReturnedState::class);
         $ecotone->sendCommand(new PlaceOrderForReturnedState('o-1'));
-        $ecotone->sendCommand(new RenameOrderForReturnedState('o-1', 1, 'first'));
+        $ecotone->sendCommand(new RenameOrderForReturnedState(orderId: 'o-1', version: 1, status: 'first'));
 
         try {
-            $ecotone->sendCommand(new RenameOrderForReturnedState('o-1', 1, 'second'));
+            $ecotone->sendCommand(new RenameOrderForReturnedState(orderId: 'o-1', version: 1, status: 'second'));
             $this->fail('Expected the stale version to be refused');
         } catch (ConcurrencyException $exception) {
             $this->assertStringContainsString('was loaded at version 1, but it is at version 2 now', $exception->getMessage());
@@ -219,7 +223,7 @@ final class StateBasedAggregateReturningStateTest extends TestCase
             $this->fail('Expected the changed identifier to be refused');
         } catch (InvalidArgumentException $exception) {
             $this->assertStringContainsString(
-                $aggregateClass . '::renumber was called on the aggregate with identifiers {"id":"r-1"}, but returned a state with identifiers {"id":"r-2"}. A returned state replaces the one that was loaded, so its identifiers cannot change. Pass the identifiers on unchanged, or, to create another aggregate, record an event or send a command handled by a static factory method.',
+                $aggregateClass . '::renumber was called on identifiers {"id":"r-1"}, but returned a state with identifiers {"id":"r-2"}. A returned state replaces the one that was loaded, so its identifiers cannot change. Pass the identifiers on unchanged, or, to create another aggregate, record an event or send a command handled by a static factory method.',
                 $exception->getMessage(),
             );
         }
@@ -258,7 +262,7 @@ final class StateBasedAggregateReturningStateTest extends TestCase
         $ecotone->sendCommandWithRouting('undeclared.open', 'u-1');
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('returned an object of its own class without declaring it. Declare the return type self on a readonly class to have the returned object saved as the next state, or return void and change $this.');
+        $this->expectExceptionMessage($aggregate::class . '::change returned an object of its own class without declaring it. Declare the return type self on a readonly class to have the returned object saved as the next state, or return void on a class that is not readonly and change $this instead. To create another ' . $aggregate::class . ', record an event or send a command handled by a static factory method.');
 
         $ecotone->sendCommandWithRouting('undeclared.change', metadata: ['aggregate.id' => 'u-1']);
     }
@@ -278,7 +282,7 @@ final class StateBasedAggregateReturningStateTest extends TestCase
         $ecotone->sendCommandWithRouting('counter.open', 'c-1');
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(CounterForReturnedState::class . '::increase has to return the next state of ' . CounterForReturnedState::class . ', but an interceptor replaced it with string. Return the result of proceed() from the #[Around] interceptor.');
+        $this->expectExceptionMessage(CounterForReturnedState::class . '::increase has to return the next state of ' . CounterForReturnedState::class . ', but the result is string. Return an object of the same class from the handler, and the result of proceed() from every #[Around] interceptor.');
 
         $ecotone->sendCommandWithRouting('counter.increase', metadata: ['aggregate.id' => 'c-1']);
     }
@@ -299,6 +303,103 @@ final class StateBasedAggregateReturningStateTest extends TestCase
         $this->assertSame(0, $ecotone->sendQueryWithRouting('counter.value', metadata: ['aggregate.id' => 'c-1']));
     }
 
+    public function test_an_interceptor_dropping_the_returned_state_is_refused_and_nothing_is_saved(): void
+    {
+        $interceptor = new class () {
+            #[Around(pointcut: OrderForReturnedState::class . '::ship')]
+            public function drop(MethodInvocation $invocation): void
+            {
+                $invocation->proceed();
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([OrderForReturnedState::class, $interceptor::class], [$interceptor]);
+        $ecotone->sendCommand(new PlaceOrderForReturnedState('o-1'));
+        $ecotone->popRecordedEvents();
+
+        try {
+            $ecotone->sendCommand(new ShipOrderForReturnedState('o-1'));
+            $this->fail('Expected the dropped state to be refused');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString(
+                OrderForReturnedState::class . '::ship returned a result that has to be saved, but an #[Around] interceptor calling proceed() did not return it. Return the result of proceed() from every #[Around] interceptor of this handler.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertSame([], $ecotone->popRecordedEvents());
+        $this->assertSame('placed', $ecotone->getAggregate(OrderForReturnedState::class, 'o-1')->status);
+        $this->assertSame(1, $ecotone->getAggregate(OrderForReturnedState::class, 'o-1')->version);
+    }
+
+    public function test_before_and_after_interceptors_run_around_a_handler_returning_its_next_state(): void
+    {
+        $interceptor = new class () {
+            public array $payloads = [];
+
+            #[Before(pointcut: OrderForReturnedState::class . '::ship')]
+            public function before(ShipOrderForReturnedState $command): void
+            {
+                $this->payloads[] = ['before', $command];
+            }
+
+            #[After(pointcut: OrderForReturnedState::class . '::ship')]
+            public function after(ShipOrderForReturnedState $command): void
+            {
+                $this->payloads[] = ['after', $command];
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([OrderForReturnedState::class, $interceptor::class], [$interceptor]);
+        $ecotone->sendCommand(new PlaceOrderForReturnedState('o-1'));
+
+        $ecotone->sendCommand(new ShipOrderForReturnedState('o-1'));
+
+        $this->assertEquals([['before', new ShipOrderForReturnedState('o-1')], ['after', new ShipOrderForReturnedState('o-1')]], $interceptor->payloads);
+        $this->assertSame('shipped', $ecotone->getAggregate(OrderForReturnedState::class, 'o-1')->status);
+    }
+
+    public function test_an_action_returning_another_aggregate_through_their_parent_class_creates_it(): void
+    {
+        $ecotone = $this->bootstrap(BasicAccountForReturnedState::class, PremiumAccountForReturnedState::class);
+        $ecotone->sendCommandWithRouting('basic_account.open', 'a-1');
+
+        $ecotone->sendCommandWithRouting('basic_account.upgrade', 'a-2', metadata: ['aggregate.id' => 'a-1']);
+
+        $this->assertSame('a-1', $ecotone->getAggregate(BasicAccountForReturnedState::class, 'a-1')->accountId);
+        $this->assertSame('a-2', $ecotone->getAggregate(PremiumAccountForReturnedState::class, 'a-2')->accountId);
+    }
+
+    public function test_a_handler_inherited_from_a_parent_class_returns_the_next_state(): void
+    {
+        $ecotone = $this->bootstrap(InheritingCounterForReturnedState::class);
+        $ecotone->sendCommandWithRouting('inherited_counter.open', 'c-1');
+
+        $ecotone->sendCommandWithRouting('inherited_counter.increase', metadata: ['aggregate.id' => 'c-1']);
+        $ecotone->sendCommandWithRouting('inherited_counter.increase', metadata: ['aggregate.id' => 'c-1']);
+
+        $this->assertSame(2, $ecotone->getAggregate(InheritingCounterForReturnedState::class, 'c-1')->value);
+    }
+
+    #[RequiresPhp('>= 8.5.0')]
+    public function test_ignoring_the_object_carrying_the_recorded_event_is_warned_about(): void
+    {
+        $order = new OrderForReturnedState('o-1', 'placed');
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+
+        try {
+            $order->recordThat(new OrderPackedForReturnedState('o-1'));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('it returns a new object carrying the event, and $this stays without it. Return it from the handler: return $this->recordThat($event)', $warnings[0]);
+    }
+
     public function test_an_aggregate_returning_its_next_state_has_to_be_readonly(): void
     {
         $aggregate = new #[Aggregate] class () {
@@ -314,7 +415,7 @@ final class StateBasedAggregateReturningStateTest extends TestCase
 
         $this->assertRefused(
             $aggregate::class,
-            '::change returns the next state of the aggregate, so its class must be declared readonly: otherwise the loaded object could be changed too, and it would be unclear which of the two is saved. Add the readonly modifier to the class, or return void and change $this instead.',
+            '::change returns the next state of the aggregate, so its class must be declared readonly: otherwise the loaded object could be changed too, and it would be unclear which of the two is saved. Add the readonly modifier to the class, or return void on a class that is not readonly and change $this instead.',
         );
     }
 
@@ -331,7 +432,7 @@ final class StateBasedAggregateReturningStateTest extends TestCase
             }
         };
 
-        $this->assertRefused($saga::class, '::whenPlaced returns the next state of the aggregate, so its class must be declared readonly');
+        $this->assertRefused($saga::class, '::whenPlaced returns the next state of the saga, so its class must be declared readonly');
     }
 
     #[DataProvider('aggregatesReturningTheirStateOrSomethingElse')]
@@ -354,6 +455,14 @@ final class StateBasedAggregateReturningStateTest extends TestCase
         $this->assertRefused(
             OutputChannelForReturnedState::class,
             '::change returns the next state of the aggregate and has the output channel `next.step`, so it is unclear what to send there. Remove outputChannelName and record an event the next step handles (use the ' . WithImmutableEvents::class . ' trait), or move the message for `next.step` to a handler that does not return self.',
+        );
+    }
+
+    public function test_an_output_channel_beside_the_state_a_saga_returns_is_refused(): void
+    {
+        $this->assertRefused(
+            SagaWithOutputChannelForReturnedState::class,
+            '::whenPlaced returns the next state of the saga and has the output channel `next.step`, so it is unclear what to send there.',
         );
     }
 
@@ -384,7 +493,7 @@ final class StateBasedAggregateReturningStateTest extends TestCase
 
         $this->assertRefused(
             $aggregate::class,
-            ' uses ' . WithImmutableEvents::class . ', whose recordThat() returns a new object, so its class must be declared readonly. Add the readonly modifier to the class, or use ' . \Ecotone\Api\Modelling\WithEvents::class . ', which records the events on $this.',
+            ' uses ' . WithImmutableEvents::class . ', whose recordThat() returns a new object, so its class must be declared readonly. Add the readonly modifier to the class, or use ' . WithEvents::class . ', which records the events on $this.',
         );
     }
 
@@ -401,6 +510,14 @@ final class StateBasedAggregateReturningStateTest extends TestCase
         $this->assertRefused(
             OwnEventsMethodForReturnedState::class,
             '::events is an #[AggregateEvents] method of an aggregate returning its next state. A readonly object cannot forget the events it returned, so they would be stored with the state and published again. Remove the method and use the ' . WithImmutableEvents::class . ' trait, whose events Ecotone publishes and leaves out of the stored state.',
+        );
+    }
+
+    public function test_an_own_events_method_beside_immutable_events_is_refused(): void
+    {
+        $this->assertRefused(
+            OwnEventsMethodBesideImmutableEventsForReturnedState::class,
+            '::events is a second #[AggregateEvents] method beside recordedEvents() of ' . WithImmutableEvents::class . ', and the events of only one of them would be published. Remove the method and record its events with recordThat(), or remove the trait.',
         );
     }
 
@@ -703,6 +820,93 @@ final readonly class OwnEventsMethodForReturnedState
     public function events(): array
     {
         return $this->events;
+    }
+}
+
+#[Aggregate]
+final readonly class OwnEventsMethodBesideImmutableEventsForReturnedState
+{
+    use WithImmutableEvents;
+
+    public function __construct(#[Identifier] public string $id)
+    {
+    }
+
+    #[CommandHandler('own_events_beside_trait.open')]
+    public static function open(string $id): self
+    {
+        return new self($id);
+    }
+
+    #[AggregateEvents]
+    public function events(): array
+    {
+        return [];
+    }
+}
+
+#[Saga]
+final readonly class SagaWithOutputChannelForReturnedState
+{
+    public function __construct(#[Identifier] public string $orderId)
+    {
+    }
+
+    #[EventHandler(outputChannelName: 'next.step')]
+    public function whenPlaced(OrderPlacedForReturnedState $event): self
+    {
+        return $this;
+    }
+}
+
+abstract readonly class AccountForReturnedState
+{
+    public function __construct(#[Identifier] public string $accountId)
+    {
+    }
+}
+
+#[Aggregate]
+final readonly class BasicAccountForReturnedState extends AccountForReturnedState
+{
+    #[CommandHandler('basic_account.open')]
+    public static function open(string $accountId): self
+    {
+        return new self($accountId);
+    }
+
+    #[CommandHandler('basic_account.upgrade')]
+    public function upgrade(string $premiumAccountId): AccountForReturnedState
+    {
+        return new PremiumAccountForReturnedState($premiumAccountId);
+    }
+}
+
+#[Aggregate]
+final readonly class PremiumAccountForReturnedState extends AccountForReturnedState
+{
+}
+
+abstract readonly class IncreasableForReturnedState
+{
+    final public function __construct(#[Identifier] public string $counterId, public int $value = 0)
+    {
+    }
+
+    #[CommandHandler('inherited_counter.increase')]
+    public function increase(): self
+    {
+        return new static($this->counterId, $this->value + 1);
+    }
+}
+
+#[Aggregate]
+final readonly class InheritingCounterForReturnedState extends IncreasableForReturnedState
+{
+    #[CommandHandler('inherited_counter.open')]
+    public static function open(string $counterId): self
+    {
+        return new self($counterId);
     }
 }
 

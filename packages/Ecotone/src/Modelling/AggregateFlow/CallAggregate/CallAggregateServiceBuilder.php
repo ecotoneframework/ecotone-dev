@@ -116,8 +116,14 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
             InterfaceToCallReference::fromInstance($this->interfaceToCall),
             $this->methodParameterConverterBuilders
         )
+            ->withDroppedResultRefused($this->returnsNextState())
             ->withResultToMessageConverter($this->resultToMessageConverter())
             ->compile($builder, $aroundInterceptors);
+    }
+
+    private function returnsNextState(): bool
+    {
+        return $this->isCommandHandler && ReturnedNextState::isReturnedBy($this->interfaceToCall);
     }
 
     private function resultToMessageConverter(): Definition
@@ -129,9 +135,11 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
             $this->interfaceToCall->isFactoryMethod() ?? false,
             $this->aggregateVersionProperty,
             new Reference(MessageBuilder::class),
+            $this->isEventSourced,
+            (string) $this->interfaceToCall,
         ]);
 
-        if (! $this->isCommandHandler || ! ReturnedNextState::isReturnedBy($this->interfaceToCall)) {
+        if (! $this->returnsNextState()) {
             return $resultToMessageConverter;
         }
 

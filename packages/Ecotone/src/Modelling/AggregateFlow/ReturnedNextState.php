@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\AggregateEvents;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
+use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\Modelling\WithEvents;
 use Ecotone\Api\Modelling\WithImmutableEvents;
@@ -23,7 +24,10 @@ use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\ImmutableEventsProperty;
 use Ecotone\Modelling\RepositoryChangingLoadedObject;
 
-use function is_a;
+use function in_array;
+
+use ReflectionMethod;
+
 use function sprintf;
 
 /**
@@ -55,14 +59,15 @@ final class ReturnedNextState
     public static function assertCanBeSaved(ClassDefinition $aggregateClass, InterfaceToCallRegistry $interfaceToCallRegistry, array $repositoriesChangingLoadedObject): void
     {
         self::assertImmutableEventsAreRead($aggregateClass);
+        self::assertNoEventsMethodBesideImmutableEvents($aggregateClass, $interfaceToCallRegistry);
 
         foreach (self::handlersReturningNextState($aggregateClass, $interfaceToCallRegistry) as $handler) {
-            self::assertRepositoryReplacesLoadedObject($handler, $aggregateClass, $repositoriesChangingLoadedObject);
+            self::assertRepositoryReplacesLoadedObject(handler: $handler, aggregateClass: $aggregateClass, repositoriesChangingLoadedObject: $repositoriesChangingLoadedObject);
             self::assertNextStateIsTheOnlyResult($handler);
             self::assertReadonly($handler, $aggregateClass);
             self::assertNoSplitter($handler);
             self::assertNoOutputChannel($handler);
-            self::assertNoOwnEventsMethod($aggregateClass, $interfaceToCallRegistry);
+            self::assertNoOwnEventsMethod(handler: $handler, aggregateClass: $aggregateClass, interfaceToCallRegistry: $interfaceToCallRegistry);
         }
     }
 
@@ -73,8 +78,9 @@ final class ReturnedNextState
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s returns the next state of the aggregate and shares its message with the factory %s, whose output channel `%s` is used for both, so it is unclear what to send there. Remove outputChannelName from the factory and record an event the next step handles (use the %s trait), or give the action its own message.',
+            '%s returns the next state of the %s and shares its message with the factory %s, whose output channel `%s` is used for both, so it is unclear what to send there. Remove outputChannelName from the factory and record an event the next step handles (use the %s trait), or give the action its own message.',
             $action,
+            self::kindOf($action),
             $factory,
             $factoryOutputChannelName,
             WithImmutableEvents::class,
@@ -113,10 +119,20 @@ final class ReturnedNextState
      */
     private static function possibleNextStatesOf(InterfaceToCall $handler): array
     {
+        $ownClasses = [
+            $handler->getInterfaceName(),
+            (new ReflectionMethod($handler->getInterfaceName(), $handler->getMethodName()))->getDeclaringClass()->getName(),
+        ];
+
         return array_values(array_filter(
             $handler->getReturnType()?->getUnionTypes() ?? [],
-            static fn (Type $returnType): bool => $returnType->isClassNotInterface() && is_a($handler->getInterfaceName(), $returnType->toString(), true),
+            static fn (Type $returnType): bool => $returnType->isClassNotInterface() && in_array($returnType->toString(), $ownClasses, true),
         ));
+    }
+
+    private static function kindOf(InterfaceToCall $handler): string
+    {
+        return $handler->hasClassAnnotation(Type::attribute(Saga::class)) ? 'saga' : 'aggregate';
     }
 
     private static function isEventSourced(InterfaceToCall $handler): bool
@@ -148,6 +164,26 @@ final class ReturnedNextState
         }
     }
 
+    private static function assertNoEventsMethodBesideImmutableEvents(ClassDefinition $aggregateClass, InterfaceToCallRegistry $interfaceToCallRegistry): void
+    {
+        if (self::immutableEventsPropertyOf($aggregateClass) === null) {
+            return;
+        }
+
+        foreach ($aggregateClass->getPublicMethodNames() as $methodName) {
+            $method = $interfaceToCallRegistry->getFor($aggregateClass->getClassType()->toString(), $methodName);
+            if ($methodName === 'recordedEvents' || ! $method->hasMethodAnnotation(Type::attribute(AggregateEvents::class))) {
+                continue;
+            }
+
+            throw ConfigurationException::create(sprintf(
+                '%s is a second #[AggregateEvents] method beside recordedEvents() of %s, and the events of only one of them would be published. Remove the method and record its events with recordThat(), or remove the trait.',
+                $method,
+                WithImmutableEvents::class,
+            ));
+        }
+    }
+
     /**
      * @param RepositoryChangingLoadedObject[] $repositoriesChangingLoadedObject
      */
@@ -159,9 +195,11 @@ final class ReturnedNextState
             }
 
             throw ConfigurationException::create(sprintf(
-                '%s returns the next state of the aggregate, but the aggregate is stored with %s, which saves the changes made to the object it loaded and cannot replace it with another one. Return void and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository].',
+                '%1$s returns the next state of the %2$s, which is stored with %3$s. %3$s saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: %4$s, then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].',
                 $handler,
+                self::kindOf($handler),
                 $repository->getStorageName(),
+                $repository->howToStoreElsewhere(),
             ));
         }
     }
@@ -173,8 +211,9 @@ final class ReturnedNextState
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s may return the next state of the aggregate or something else, so it is unclear what to save. Return self on every path (return $this keeps the state), or return void on a class that is not readonly and change $this instead.',
+            '%s may return the next state of the %s or something else, so it is unclear what to save. Return self on every path (return $this keeps the state), or return void on a class that is not readonly and change $this instead.',
             $handler,
+            self::kindOf($handler),
         ));
     }
 
@@ -185,8 +224,9 @@ final class ReturnedNextState
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s returns the next state of the aggregate, so its class must be declared readonly: otherwise the loaded object could be changed too, and it would be unclear which of the two is saved. Add the readonly modifier to the class, or return void and change $this instead.',
+            '%s returns the next state of the %s, so its class must be declared readonly: otherwise the loaded object could be changed too, and it would be unclear which of the two is saved. Add the readonly modifier to the class, or return void on a class that is not readonly and change $this instead.',
             $handler,
+            self::kindOf($handler),
         ));
     }
 
@@ -197,8 +237,9 @@ final class ReturnedNextState
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s returns the next state of the aggregate and is marked #[Splitter], so there is nothing to split. Remove #[Splitter], or move the split to a handler that does not return self.',
+            '%s returns the next state of the %s and is marked #[Splitter], so there is nothing to split. Remove #[Splitter], or move the split to a handler that does not return self.',
             $handler,
+            self::kindOf($handler),
         ));
     }
 
@@ -210,15 +251,16 @@ final class ReturnedNextState
             }
 
             throw ConfigurationException::create(sprintf(
-                '%s returns the next state of the aggregate and has the output channel `%s`, so it is unclear what to send there. Remove outputChannelName and record an event the next step handles (use the %s trait), or move the message for `%2$s` to a handler that does not return self.',
+                '%s returns the next state of the %s and has the output channel `%s`, so it is unclear what to send there. Remove outputChannelName and record an event the next step handles (use the %s trait), or move the message for `%3$s` to a handler that does not return self.',
                 $handler,
+                self::kindOf($handler),
                 $attribute->getOutputChannelName(),
                 WithImmutableEvents::class,
             ));
         }
     }
 
-    private static function assertNoOwnEventsMethod(ClassDefinition $aggregateClass, InterfaceToCallRegistry $interfaceToCallRegistry): void
+    private static function assertNoOwnEventsMethod(InterfaceToCall $handler, ClassDefinition $aggregateClass, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
         $eventsMethodName = $aggregateClass->getMethodWithAnnotation(Type::attribute(AggregateEvents::class), $interfaceToCallRegistry);
         if ($eventsMethodName === null || self::immutableEventsPropertyOf($aggregateClass) !== null) {
@@ -226,8 +268,9 @@ final class ReturnedNextState
         }
 
         throw ConfigurationException::create(sprintf(
-            '%s is an #[AggregateEvents] method of an aggregate returning its next state. A readonly object cannot forget the events it returned, so they would be stored with the state and published again. Remove the method and use the %s trait, whose events Ecotone publishes and leaves out of the stored state.',
+            '%s is an #[AggregateEvents] method of %s returning its next state. A readonly object cannot forget the events it returned, so they would be stored with the state and published again. Remove the method and use the %s trait, whose events Ecotone publishes and leaves out of the stored state.',
             $interfaceToCallRegistry->getFor($aggregateClass->getClassType()->toString(), $eventsMethodName),
+            self::kindOf($handler) === 'saga' ? 'a saga' : 'an aggregate',
             WithImmutableEvents::class,
         ));
     }

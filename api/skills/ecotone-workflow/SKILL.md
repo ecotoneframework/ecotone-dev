@@ -1,7 +1,7 @@
 ---
 name: ecotone-workflow
 description: >-
-  Implements workflows in Ecotone: Sagas (state-based process managers),
+  Implements workflows in Ecotone: Sagas (stateful process managers),
   stateless workflows with InternalHandler and outputChannelName chaining,
   and Orchestrators (Enterprise) with routing slip pattern. Use when
   building Sagas, process managers, multi-step workflows, long-running
@@ -12,7 +12,7 @@ description: >-
 
 ## Overview
 
-Ecotone provides three workflow patterns: Sagas (state-based process managers that react to events), stateless workflows (handler chains via `outputChannelName` and `#[InternalHandler]`), and Orchestrators (Enterprise, routing slip pattern). Use this skill when coordinating multi-step processes.
+Ecotone provides three workflow patterns: Sagas (stateful process managers that react to events), stateless workflows (handler chains via `outputChannelName` and `#[InternalHandler]`), and Orchestrators (Enterprise, routing slip pattern). Use this skill when coordinating multi-step processes.
 
 ## Applies when
 
@@ -22,7 +22,7 @@ Ecotone provides three workflow patterns: Sagas (state-based process managers th
 - Splitting a synchronous or asynchronous pipeline into steps (validate → resize → upload) without keeping state
 - Defining the list of steps separately from the steps themselves (Orchestrator, Enterprise)
 
-## 1. Sagas (State-Based Process Managers)
+## 1. Sagas (Stateful Process Managers)
 
 A Saga coordinates long-running processes by reacting to events and maintaining state. `#[Saga]` extends the aggregate concept -- sagas have `#[Identifier]` and are stored like aggregates.
 

@@ -49,7 +49,7 @@ final class NextStateToMessageConverter implements ResultToMessageConverter
     {
         if (! $nextState instanceof $loadedAggregate) {
             throw InvalidArgumentException::create(sprintf(
-                '%s has to return the next state of %s, but an interceptor replaced it with %s. Return the result of proceed() from the #[Around] interceptor.',
+                '%s has to return the next state of %s, but the result is %s. Return an object of the same class from the handler, and the result of proceed() from every #[Around] interceptor.',
                 $this->handlerName,
                 $loadedAggregate::class,
                 get_debug_type($nextState),
@@ -63,7 +63,7 @@ final class NextStateToMessageConverter implements ResultToMessageConverter
         }
 
         throw InvalidArgumentException::create(sprintf(
-            '%s was called on the aggregate with identifiers %s, but returned a state with identifiers %s. A returned state replaces the one that was loaded, so its identifiers cannot change. Pass the identifiers on unchanged, or, to create another aggregate, record an event or send a command handled by a static factory method.',
+            '%s was called on identifiers %s, but returned a state with identifiers %s. A returned state replaces the one that was loaded, so its identifiers cannot change. Pass the identifiers on unchanged, or, to create another aggregate, record an event or send a command handled by a static factory method.',
             $this->handlerName,
             json_encode($loadedIdentifiers),
             json_encode($returnedIdentifiers),

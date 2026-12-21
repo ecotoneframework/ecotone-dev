@@ -30,6 +30,7 @@ use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Modelling\WithEvents;
 use Ecotone\Api\Modelling\WithImmutableEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 use Throwable;
 
@@ -210,7 +211,7 @@ final class StateStoredRepositoryConformanceTest extends DbalMessagingTestCase
                 [new ParcelOpenedForRepositoryConformance('p-1'), new ParcelWeighedForRepositoryConformance('p-1', 5), new ParcelWeighedForRepositoryConformance('p-1', 7)],
                 $ecotone->popRecordedEvents(),
             );
-            self::assertEquals(new ParcelForRepositoryConformance('p-1', 7, 3), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+            self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 7, version: 3), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
             self::assertEquals(new ParcelScaleForRepositoryConformance('p-1', 2), $ecotone->getSaga(ParcelScaleForRepositoryConformance::class, 'p-1'));
         });
     }
@@ -228,6 +229,73 @@ final class StateStoredRepositoryConformanceTest extends DbalMessagingTestCase
                 self::assertStringContainsString('Aggregate ' . ParcelForRepositoryConformance::class . ' p-1 was loaded at version 1, but it is at version 2 now', $exception->getMessage());
             }
         });
+    }
+
+    public function test_a_returned_state_is_rolled_back_when_a_subscriber_of_its_event_fails(): void
+    {
+        $subscriber = $this->subscriberFailingOnTheFirstWeighing();
+        $ecotone = $this->bootstrapParcelWith($subscriber, instantRetries: false);
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.open', 'p-1');
+
+        try {
+            $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => 'p-1']);
+            self::fail('Expected the subscriber to fail');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('the scale is offline', $exception->getMessage());
+        }
+        self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 0, version: 1), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => 'p-1']);
+
+        self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 5, version: 2), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+        self::assertSame([5], $subscriber->weighed);
+    }
+
+    public function test_a_retried_command_saves_the_returned_state_once(): void
+    {
+        $subscriber = $this->subscriberFailingOnTheFirstWeighing();
+        $ecotone = $this->bootstrapParcelWith($subscriber, instantRetries: true);
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.open', 'p-1');
+
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => 'p-1']);
+
+        self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 5, version: 2), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+        self::assertSame(2, $subscriber->attempts);
+        self::assertSame([5], $subscriber->weighed);
+    }
+
+    private function subscriberFailingOnTheFirstWeighing(): object
+    {
+        return new class () {
+            public int $attempts = 0;
+
+            public array $weighed = [];
+
+            #[EventHandler]
+            public function whenWeighed(ParcelWeighedForRepositoryConformance $event): void
+            {
+                if (++$this->attempts === 1) {
+                    throw new RuntimeException('the scale is offline');
+                }
+
+                $this->weighed[] = $event->weight;
+            }
+        };
+    }
+
+    private function bootstrapParcelWith(object $subscriber, bool $instantRetries): FlowTestSupport
+    {
+        return $this->bootstrapFlowTesting(
+            classesToResolve: [ParcelForRepositoryConformance::class, $subscriber::class],
+            containerOrAvailableServices: [$subscriber, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            extensionObjects: [
+                DbalConfiguration::createWithDefaults()
+                    ->withDocumentStore(enableDocumentStoreStateStoredRepository: true)
+                    ->withTransactionOnCommandBus(true),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries($instantRetries),
+        );
     }
 
     private function conformanceCase(string $implementation, Closure $case): void

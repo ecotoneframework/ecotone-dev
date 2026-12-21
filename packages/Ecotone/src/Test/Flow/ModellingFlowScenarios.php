@@ -283,7 +283,7 @@ final class ModellingFlowScenarios
     {
         $subscriber = self::orderPlacedSubscriber();
 
-        return new FlowScenario('state-based aggregate returning its next state', [FlowImmutableOrder::class, $subscriber::class, FlowOrderPlaced::class, FlowOrderCancelled::class], [$subscriber], [], [
+        return new FlowScenario(name: 'state-based aggregate returning its next state', classesToResolve: [FlowImmutableOrder::class, $subscriber::class, FlowOrderPlaced::class, FlowOrderCancelled::class], services: [$subscriber], extensionObjects: [], stages: [
             FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('immutable_order.create', ['orderId' => '1'], metadata: $metadata))
                 ->expect(
                     ExpectedSpan::named('send command')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => 'immutable_order.create'])->containing(

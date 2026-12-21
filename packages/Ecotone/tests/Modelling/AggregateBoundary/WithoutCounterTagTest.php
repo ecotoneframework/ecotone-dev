@@ -121,7 +121,7 @@ final class WithoutCounterTagTest extends TestCase
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage(
             'DynamicConsistencyBoundaryConfiguration::withoutCounterTagFor() names ' . BasketCheckedOutForWithoutCounterTag::class
-            . ', which is not a state-stored #[Aggregate]'
+            . ', which is not a state-based #[Aggregate]'
         );
 
         $this->bootstrap(

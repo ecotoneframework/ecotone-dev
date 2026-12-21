@@ -18,7 +18,7 @@ Locking is a version check on a write, never a pessimistic lock and never a besp
 - Because the check and the write must commit together, tagged appends require an active transaction and say so
   when there is none (`78bb0d244`, and `TagTransactionRequirement` in rule 1).
 
-Switching a lock off is guarded, not free. `withoutCounterTagFor()` exists for state-stored aggregates only,
+Switching a lock off is guarded, not free. `withoutCounterTagFor()` exists for state-based aggregates only,
 and `AggregateCounterTagGuard` refuses it for an `#[EventSourcingAggregate]` ("its stream's own version check
 guards it, and that cannot be switched off") or for anything that is not an aggregate. It drops the DCB counter
 tag, not every lock: a `#[Version]` on the aggregate is still checked by its repository. `33d927ac9` went further: a

@@ -61,7 +61,7 @@ class ManagerRegistryRepository implements StateStoredRepository
     private function anotherObjectOfTheSameIdentity(object $aggregate, array $identifiers): string
     {
         return sprintf(
-            '%1$s %2$s was loaded with %3$s, but another object of the same identity was given to save. %3$s saves the changes made to the object it loaded and cannot replace it with another one. Return void from the handler and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository]. If you meant to create another aggregate, give it an identifier that is not used yet.',
+            '%1$s %2$s was loaded with %3$s, but another object of the same identity was given to save. %3$s saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository]. If you meant to create another aggregate, give it an identifier that is not used yet.',
             $aggregate::class,
             AggregateIdString::from($identifiers),
             DoctrineORMRepositoryBuilder::STORAGE_NAME,

@@ -694,7 +694,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
         /** @var CommandHandler|EventHandler $actionAnnotation */
         $actionAnnotation = $actionRegistration->getAnnotationForMethod();
         $actionInterface = $this->interfaceToCallRegistry->getFor($actionRegistration->getClassName(), $actionRegistration->getMethodName());
-        ReturnedNextState::assertFactorySharingTheMessageHasNoOutputChannel($factoryInterface, $factoryAnnotation->getOutputChannelName(), $actionInterface);
+        ReturnedNextState::assertFactorySharingTheMessageHasNoOutputChannel(factory: $factoryInterface, factoryOutputChannelName: $factoryAnnotation->getOutputChannelName(), action: $actionInterface);
         $actionParameterConverters = $parameterConverterAnnotationFactory->createParameterWithDefaults($actionInterface);
         $actionProcessor = ChainedMessageProcessorBuilder::create()->chainInterceptedProcessor(
             CallAggregateServiceBuilder::create($aggregateClassDefinition, $actionRegistration->getMethodName(), true, $this->interfaceToCallRegistry)

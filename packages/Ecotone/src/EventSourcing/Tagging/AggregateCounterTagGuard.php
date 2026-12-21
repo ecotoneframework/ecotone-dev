@@ -48,7 +48,7 @@ final class AggregateCounterTagGuard
         foreach ($classesWithoutCounterTag as $className) {
             if (! class_exists($className) || ! array_key_exists($className, $aggregateTypesByClass)) {
                 throw ConfigurationException::create(sprintf(
-                    'DynamicConsistencyBoundaryConfiguration::withoutCounterTagFor() names %s, which is not a state-stored #[Aggregate] -- only a state-stored aggregate has a counter tag to opt out of. Sagas carry no counter, and an event-sourced aggregate is guarded by its own stream.',
+                    'DynamicConsistencyBoundaryConfiguration::withoutCounterTagFor() names %s, which is not a state-based #[Aggregate] -- only a state-based aggregate has a counter tag to opt out of. Sagas carry no counter, and an event-sourced aggregate is guarded by its own stream.',
                     $className,
                 ));
             }

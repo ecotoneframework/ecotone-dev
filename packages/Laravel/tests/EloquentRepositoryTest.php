@@ -68,10 +68,24 @@ class EloquentRepositoryTest extends TestCase
 
     public function test_an_eloquent_model_returning_its_next_state_is_refused_at_bootstrap(): void
     {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(EloquentRepositoryModelReturningNextState::class . '::rename returns the next state of the aggregate, but the aggregate is stored with Eloquent, which saves the changes made to the object it loaded and cannot replace it with another one. Return void and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository].');
+        $aggregate = new #[Aggregate] class () extends Model {
+            #[IdentifierMethod('ticket_id')]
+            public function identifier(): string
+            {
+                return $this->getAttribute('ticket_id');
+            }
 
-        $this->bootstrapWith(EloquentRepositoryModelReturningNextState::class);
+            #[CommandHandler('model_returning_next_state.rename')]
+            public function rename(): self
+            {
+                return $this;
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($aggregate::class . '::rename returns the next state of the aggregate, which is stored with Eloquent. Eloquent saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: stop extending ' . Model::class . ', then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
+
+        $this->bootstrapWith($aggregate::class);
     }
 
     public function test_a_versioned_eloquent_aggregate_loaded_twice_refuses_the_second_save_naming_the_way_out(): void
@@ -791,20 +805,4 @@ interface EloquentRepositoryTicketRepository
 
     #[Repository]
     public function save(EloquentRepositoryTicket $ticket): void;
-}
-
-#[Aggregate]
-class EloquentRepositoryModelReturningNextState extends Model
-{
-    #[IdentifierMethod('ticket_id')]
-    public function identifier(): string
-    {
-        return $this->getAttribute('ticket_id');
-    }
-
-    #[CommandHandler('model_returning_next_state.rename')]
-    public function rename(): self
-    {
-        return $this;
-    }
 }

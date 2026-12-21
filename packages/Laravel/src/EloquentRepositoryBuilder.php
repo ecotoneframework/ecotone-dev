@@ -31,6 +31,11 @@ final class EloquentRepositoryBuilder implements RepositoryChangingLoadedObject
         return 'Eloquent';
     }
 
+    public function howToStoreElsewhere(): string
+    {
+        return 'stop extending ' . Model::class;
+    }
+
     public function compile(MessagingContainerBuilder $builder): Definition|Reference
     {
         return new Definition(EloquentRepository::class, [

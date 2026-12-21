@@ -14,4 +14,6 @@ interface RepositoryChangingLoadedObject extends RepositoryBuilder
     public function changesLoadedObjectOf(ClassDefinition $aggregateClass): bool;
 
     public function getStorageName(): string;
+
+    public function howToStoreElsewhere(): string;
 }

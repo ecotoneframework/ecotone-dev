@@ -13,6 +13,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Messaging\Config\ConfigurationException;
+use Ecotone\Tempest\TempestRepositoryBuilder;
 use PHPUnit\Framework\TestCase;
 use Tempest\Database\IsDatabaseModel;
 
@@ -99,6 +100,27 @@ final class VersionedTempestModelTest extends TestCase
         $ecotone->sendCommandWithRouting('basket.open', 'b-1');
 
         $this->assertSame('b-1', $ecotone->getAggregate($aggregate::class, 'b-1')->basketId);
+    }
+
+    public function test_a_tempest_model_returning_its_next_state_is_refused_at_bootstrap(): void
+    {
+        $aggregate = new #[Aggregate] class () {
+            use IsDatabaseModel;
+
+            #[Identifier]
+            public string $basketId;
+
+            #[CommandHandler('basket.rename')]
+            public function rename(): self
+            {
+                return $this;
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($aggregate::class . '::rename returns the next state of the aggregate, which is stored with Tempest. Tempest saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: remove the ' . IsDatabaseModel::class . ' trait from the class, then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
+
+        EcotoneLite::bootstrapFlowTesting([$aggregate::class], extensionObjects: [new TempestRepositoryBuilder()], enabledModules: [ModulePackageList::TEMPEST_PACKAGE]);
     }
 
     private function assertRefused(object $fixture, string $what): void

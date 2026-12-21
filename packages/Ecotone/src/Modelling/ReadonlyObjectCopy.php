@@ -21,7 +21,7 @@ final class ReadonlyObjectCopy
      */
     public static function with(object $object, array $changedProperties): object
     {
-        return self::copy($object, $changedProperties, null);
+        return self::copy(object: $object, changedProperties: $changedProperties, omittedProperty: null);
     }
 
     /**
@@ -31,7 +31,7 @@ final class ReadonlyObjectCopy
      */
     public static function without(object $object, string $propertyName): object
     {
-        return self::copy($object, [], $propertyName);
+        return self::copy(object: $object, changedProperties: [], omittedProperty: $propertyName);
     }
 
     /**

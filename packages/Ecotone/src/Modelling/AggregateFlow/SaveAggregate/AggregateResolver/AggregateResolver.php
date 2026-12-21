@@ -17,12 +17,9 @@ use Ecotone\Messaging\Handler\Enricher\PropertyReaderAccessor;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\SaveAggregateServiceTemplate;
 use Ecotone\Modelling\AggregateMessage;
 use Ecotone\Modelling\EventSourcingExecutor\GroupedEventSourcingExecutor;
-
-use function sprintf;
 
 /**
  * licence Apache-2.0
@@ -117,8 +114,6 @@ final class AggregateResolver
 
         $returnType = Type::createFromVariable($message->getPayload());
         if ($this->isNewAggregateInstanceReturned($returnType)) {
-            $this->assertNotAnUndeclaredNextState($aggregateDefinition, $calledAggregateInstance, $message->getPayload());
-
             $returnedResolvedAggregates = $this->resolveMultipleAggregates(
                 $this->messageBuilder->fromMessage($message)
                     ->setPayload([])
@@ -162,7 +157,7 @@ final class AggregateResolver
         $instance = $this->resolveAggregateInstance($events, $aggregateDefinition, $calledAggregateInstance);
 
         if ($aggregateDefinition->isReadonly()) {
-            $instance = SaveAggregateServiceTemplate::readonlyStateToSave($instance, $aggregateDefinition, SaveAggregateServiceTemplate::resolveVersionBeforeHandling($message));
+            $instance = SaveAggregateServiceTemplate::readonlyStateToSave(aggregate: $instance, aggregateDefinition: $aggregateDefinition, versionBeforeHandling: SaveAggregateServiceTemplate::resolveVersionBeforeHandling($message));
         } else {
             SaveAggregateServiceTemplate::enrichVersionIfNeeded(
                 $this->propertyEditorAccessor,
@@ -201,18 +196,6 @@ final class AggregateResolver
                 ? $message->getHeaders()->get(AggregateMessage::CALLED_AGGREGATE_COUNTER_CAPTURED_AT_LOAD)
                 : AppendCondition::empty()
         );
-    }
-
-    private function assertNotAnUndeclaredNextState(AggregateClassDefinition $aggregateDefinition, ?object $calledAggregateInstance, object $returnedAggregate): void
-    {
-        if ($calledAggregateInstance === null || $aggregateDefinition->isEventSourced() || $returnedAggregate::class !== $calledAggregateInstance::class) {
-            return;
-        }
-
-        throw InvalidArgumentException::create(sprintf(
-            'A handler of %s returned an object of its own class without declaring it. Declare the return type self on a readonly class to have the returned object saved as the next state, or return void and change $this.',
-            $aggregateDefinition->getClassName(),
-        ));
     }
 
     public function isNewAggregateInstanceReturned(Type $returnType): bool

@@ -231,7 +231,7 @@ final readonly class CatalogueNode
             $facts[] = ['term' => 'Pollable', 'value' => $node->attributes['pollable'] ? 'yes, a consumer has to run to drain it' : 'no, messages are handled as they are sent'];
         }
         if (is_bool($node->attributes['eventSourced'] ?? null)) {
-            $facts[] = ['term' => 'Storage', 'value' => $node->attributes['eventSourced'] ? 'event sourced' : 'state stored'];
+            $facts[] = ['term' => 'Storage', 'value' => $node->attributes['eventSourced'] ? 'event sourced' : 'state based'];
         }
 
         return $facts;

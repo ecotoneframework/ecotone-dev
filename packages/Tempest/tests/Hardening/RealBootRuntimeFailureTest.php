@@ -17,11 +17,13 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Tempest\Core\FrameworkKernel;
 use Tempest\Core\KernelEvent;
+use Tempest\Database\IsDatabaseModel;
 use Tempest\Discovery\AutoloadDiscoveryLocations;
 use Tempest\Discovery\Composer;
 use Tempest\Discovery\DiscoveryConfig;
 use Tempest\Discovery\DiscoveryLocation;
 use Test\Ecotone\Tempest\Hardening\Fixture\InitializerService\GreetingServiceInitializer;
+use Test\Ecotone\Tempest\Hardening\Fixture\ModelReturningNextState\RenamedBasket;
 use Test\Ecotone\Tempest\Hardening\Fixture\VersionedModel\VersionedBasket;
 use Test\Ecotone\Tempest\TempestTestPaths;
 use Throwable;
@@ -135,6 +137,14 @@ final class RealBootRuntimeFailureTest extends TestCase
                 $exception->getMessage(),
             );
         }
+    }
+
+    public function test_a_tempest_model_returning_its_next_state_is_refused_when_ecotone_boots_in_the_kernel(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(RenamedBasket::class . '::rename returns the next state of the aggregate, which is stored with Tempest. Tempest saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: remove the ' . IsDatabaseModel::class . ' trait from the class, then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
+
+        $this->bootTempestKernel('Test\\Ecotone\\Tempest\\Hardening\\Fixture\\ModelReturningNextState\\');
     }
 
     private function dispatchAndCaptureFailure(CommandBus $commandBus): Throwable

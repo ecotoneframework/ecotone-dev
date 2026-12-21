@@ -156,14 +156,18 @@ final class AggregateResolver
         $versionBeforeHandling = $this->getVersionBeforeHandling($message, $aggregateDefinition, $calledAggregateInstance);
         $instance = $this->resolveAggregateInstance($events, $aggregateDefinition, $calledAggregateInstance);
 
-        SaveAggregateServiceTemplate::enrichVersionIfNeeded(
-            $this->propertyEditorAccessor,
-            SaveAggregateServiceTemplate::resolveVersionBeforeHandling($message),
-            $instance,
-            $message,
-            $aggregateDefinition->getAggregateVersionProperty(),
-            $aggregateDefinition->isAggregateVersionAutomaticallyIncreased(),
-        );
+        if ($aggregateDefinition->isReadonly()) {
+            $instance = SaveAggregateServiceTemplate::readonlyStateToSave(aggregate: $instance, aggregateDefinition: $aggregateDefinition, versionBeforeHandling: SaveAggregateServiceTemplate::resolveVersionBeforeHandling($message));
+        } else {
+            SaveAggregateServiceTemplate::enrichVersionIfNeeded(
+                $this->propertyEditorAccessor,
+                SaveAggregateServiceTemplate::resolveVersionBeforeHandling($message),
+                $instance,
+                $message,
+                $aggregateDefinition->getAggregateVersionProperty(),
+                $aggregateDefinition->isAggregateVersionAutomaticallyIncreased(),
+            );
+        }
 
         $identifiers = SaveAggregateServiceTemplate::getAggregateIds(
             $this->propertyReaderAccessor,

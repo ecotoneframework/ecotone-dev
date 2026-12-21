@@ -11,7 +11,11 @@ use Ecotone\Messaging\Handler\Enricher\PropertyPath;
 use Ecotone\Messaging\Handler\Enricher\PropertyReaderAccessor;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\ResultToMessageConverter;
 use Ecotone\Messaging\Handler\Type;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateMessage;
+
+use function is_object;
+use function sprintf;
 
 /**
  * licence Apache-2.0
@@ -25,6 +29,8 @@ final class CallAggregateResultToMessageConverter implements ResultToMessageConv
         private bool                   $isFactoryMethod,
         private ?string                $aggregateVersionProperty,
         private MessageBuilder         $messageBuilder,
+        private bool                   $isEventSourced,
+        private string                 $handlerName,
     ) {
     }
 
@@ -39,6 +45,7 @@ final class CallAggregateResultToMessageConverter implements ResultToMessageConv
 
         if ($this->isCommandHandler) {
             $calledAggregate = $requestMessage->getHeaders()->containsKey(AggregateMessage::CALLED_AGGREGATE_INSTANCE) ? $requestMessage->getHeaders()->get(AggregateMessage::CALLED_AGGREGATE_INSTANCE) : null;
+            $this->assertNotAnUndeclaredNextState($calledAggregate, $result);
             $versionBeforeHandling = $requestMessage->getHeaders()->containsKey(AggregateMessage::TARGET_VERSION) ? $requestMessage->getHeaders()->get(AggregateMessage::TARGET_VERSION) : null;
 
             if (is_null($versionBeforeHandling) && $this->aggregateVersionProperty) {
@@ -69,5 +76,18 @@ final class CallAggregateResultToMessageConverter implements ResultToMessageConv
         }
 
         return null;
+    }
+
+    private function assertNotAnUndeclaredNextState(?object $calledAggregate, mixed $result): void
+    {
+        if ($calledAggregate === null || $this->isEventSourced || $this->isFactoryMethod || ! is_object($result) || $result::class !== $calledAggregate::class) {
+            return;
+        }
+
+        throw InvalidArgumentException::create(sprintf(
+            '%s returned an object of its own class without declaring it. Declare the return type self on a readonly class to have the returned object saved as the next state, or return void on a class that is not readonly and change $this instead. To create another %s, record an event or send a command handled by a static factory method.',
+            $this->handlerName,
+            $calledAggregate::class,
+        ));
     }
 }

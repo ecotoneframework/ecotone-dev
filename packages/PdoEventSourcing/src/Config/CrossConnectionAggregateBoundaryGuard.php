@@ -54,7 +54,7 @@ final class CrossConnectionAggregateBoundaryGuard
             }
 
             throw ConfigurationException::create(sprintf(
-                "State-stored aggregate %s is saved by the %s on connection '%s', but Dynamic Consistency Boundary keeps the aggregate's counter on the event store's connection '%s' -- "
+                "State-based aggregate %s is saved by the %s on connection '%s', but Dynamic Consistency Boundary keeps the aggregate's counter on the event store's connection '%s' -- "
                 . 'the counter and the aggregate would commit in two transactions, so a failure between them would leave the boundary broken. '
                 . 'Save the aggregate on the event store connection, or move the event store onto the repository connection.',
                 $aggregateClass,

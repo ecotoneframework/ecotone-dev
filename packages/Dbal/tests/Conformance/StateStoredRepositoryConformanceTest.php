@@ -15,6 +15,7 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\TargetIdentifier;
 use Ecotone\Api\Attribute\TargetVersion;
@@ -23,10 +24,13 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Modelling\WithEvents;
+use Ecotone\Api\Modelling\WithImmutableEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 use Throwable;
 
@@ -195,6 +199,105 @@ final class StateStoredRepositoryConformanceTest extends DbalMessagingTestCase
         });
     }
 
+    #[DataProvider('implementations')]
+    public function test_the_state_an_aggregate_and_a_saga_return_is_stored_with_its_version_and_without_the_published_events(string $implementation): void
+    {
+        $this->conformanceCase($implementation, function (FlowTestSupport $ecotone): void {
+            $ecotone->sendCommandWithRouting('repositoryConformance.parcel.open', 'p-1');
+            $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => 'p-1']);
+            $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 7, metadata: ['aggregate.id' => 'p-1']);
+
+            self::assertEquals(
+                [new ParcelOpenedForRepositoryConformance('p-1'), new ParcelWeighedForRepositoryConformance('p-1', 5), new ParcelWeighedForRepositoryConformance('p-1', 7)],
+                $ecotone->popRecordedEvents(),
+            );
+            self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 7, version: 3), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+            self::assertEquals(new ParcelScaleForRepositoryConformance('p-1', 2), $ecotone->getSaga(ParcelScaleForRepositoryConformance::class, 'p-1'));
+        });
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_returned_state_decided_on_a_stale_version_is_refused(string $implementation): void
+    {
+        $this->conformanceCase($implementation, function (FlowTestSupport $ecotone): void {
+            $ecotone->sendCommandWithRouting('repositoryConformance.parcel.open', 'p-1');
+
+            try {
+                $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weighWhileAnotherWeighingLands', metadata: ['aggregate.id' => 'p-1']);
+                self::fail('Expected the stale state to be refused');
+            } catch (ConcurrencyException $exception) {
+                self::assertStringContainsString('Aggregate ' . ParcelForRepositoryConformance::class . ' p-1 was loaded at version 1, but it is at version 2 now', $exception->getMessage());
+            }
+        });
+    }
+
+    public function test_a_returned_state_is_rolled_back_when_a_subscriber_of_its_event_fails(): void
+    {
+        $subscriber = $this->subscriberFailingOnTheFirstWeighing();
+        $ecotone = $this->bootstrapParcelWith($subscriber, instantRetries: false);
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.open', 'p-1');
+
+        try {
+            $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => 'p-1']);
+            self::fail('Expected the subscriber to fail');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('the scale is offline', $exception->getMessage());
+        }
+        self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 0, version: 1), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => 'p-1']);
+
+        self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 5, version: 2), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+        self::assertSame([5], $subscriber->weighed);
+    }
+
+    public function test_a_retried_command_saves_the_returned_state_once(): void
+    {
+        $subscriber = $this->subscriberFailingOnTheFirstWeighing();
+        $ecotone = $this->bootstrapParcelWith($subscriber, instantRetries: true);
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.open', 'p-1');
+
+        $ecotone->sendCommandWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => 'p-1']);
+
+        self::assertEquals(new ParcelForRepositoryConformance(parcelId: 'p-1', weight: 5, version: 2), $ecotone->getAggregate(ParcelForRepositoryConformance::class, 'p-1'));
+        self::assertSame(2, $subscriber->attempts);
+        self::assertSame([5], $subscriber->weighed);
+    }
+
+    private function subscriberFailingOnTheFirstWeighing(): object
+    {
+        return new class () {
+            public int $attempts = 0;
+
+            public array $weighed = [];
+
+            #[EventHandler]
+            public function whenWeighed(ParcelWeighedForRepositoryConformance $event): void
+            {
+                if (++$this->attempts === 1) {
+                    throw new RuntimeException('the scale is offline');
+                }
+
+                $this->weighed[] = $event->weight;
+            }
+        };
+    }
+
+    private function bootstrapParcelWith(object $subscriber, bool $instantRetries): FlowTestSupport
+    {
+        return $this->bootstrapFlowTesting(
+            classesToResolve: [ParcelForRepositoryConformance::class, $subscriber::class],
+            containerOrAvailableServices: [$subscriber, DbalConnectionFactory::class => $this->getConnectionFactory()],
+            extensionObjects: [
+                DbalConfiguration::createWithDefaults()
+                    ->withDocumentStore(enableDocumentStoreStateStoredRepository: true)
+                    ->withTransactionOnCommandBus(true),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries($instantRetries),
+        );
+    }
+
     private function conformanceCase(string $implementation, Closure $case): void
     {
         $target = $this->targetOf($implementation);
@@ -251,7 +354,7 @@ final class StateStoredRepositoryConformanceTest extends DbalMessagingTestCase
 
     private function bootstrap(string $implementation): FlowTestSupport
     {
-        $classesToResolve = [TicketForRepositoryConformance::class, OpenTicketForRepositoryConformance::class, RenameTicketForRepositoryConformance::class, NoteForRepositoryConformance::class, JournalForRepositoryConformance::class, JourneyForRepositoryConformance::class];
+        $classesToResolve = [TicketForRepositoryConformance::class, OpenTicketForRepositoryConformance::class, RenameTicketForRepositoryConformance::class, NoteForRepositoryConformance::class, JournalForRepositoryConformance::class, JourneyForRepositoryConformance::class, ParcelForRepositoryConformance::class, ParcelScaleForRepositoryConformance::class];
 
         if ($implementation === 'in-memory') {
             return $this->bootstrapFlowTesting(classesToResolve: $classesToResolve, enabledModules: [], testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false));
@@ -453,6 +556,73 @@ final readonly class JournalOpenedForRepositoryConformance
 final readonly class JournalEntryWrittenForRepositoryConformance
 {
     public function __construct(public string $journalId, public string $entry)
+    {
+    }
+}
+
+#[Aggregate]
+final readonly class ParcelForRepositoryConformance
+{
+    use WithImmutableEvents;
+
+    public function __construct(
+        #[Identifier] public string $parcelId,
+        public int $weight,
+        #[Version] public int $version = 0,
+    ) {
+    }
+
+    #[CommandHandler('repositoryConformance.parcel.open')]
+    public static function open(string $parcelId): self
+    {
+        return (new self($parcelId, 0))->recordThat(new ParcelOpenedForRepositoryConformance($parcelId));
+    }
+
+    #[CommandHandler('repositoryConformance.parcel.weigh')]
+    public function weigh(int $weight): self
+    {
+        return (new self($this->parcelId, $weight))->recordThat(new ParcelWeighedForRepositoryConformance($this->parcelId, $weight));
+    }
+
+    #[CommandHandler('repositoryConformance.parcel.weighWhileAnotherWeighingLands')]
+    public function weighWhileAnotherWeighingLands(#[Reference] CommandBus $commandBus): self
+    {
+        $commandBus->sendWithRouting('repositoryConformance.parcel.weigh', 5, metadata: ['aggregate.id' => $this->parcelId]);
+
+        return new self($this->parcelId, 9);
+    }
+}
+
+#[Saga]
+final readonly class ParcelScaleForRepositoryConformance
+{
+    public function __construct(#[Identifier] public string $parcelId, public int $weighings)
+    {
+    }
+
+    #[EventHandler]
+    public static function start(ParcelOpenedForRepositoryConformance $event): self
+    {
+        return new self($event->parcelId, 0);
+    }
+
+    #[EventHandler]
+    public function whenWeighed(ParcelWeighedForRepositoryConformance $event): self
+    {
+        return new self($this->parcelId, $this->weighings + 1);
+    }
+}
+
+final readonly class ParcelOpenedForRepositoryConformance
+{
+    public function __construct(public string $parcelId)
+    {
+    }
+}
+
+final readonly class ParcelWeighedForRepositoryConformance
+{
+    public function __construct(public string $parcelId, public int $weight)
     {
     }
 }

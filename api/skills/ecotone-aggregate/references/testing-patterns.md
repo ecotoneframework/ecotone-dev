@@ -2,7 +2,7 @@
 
 All aggregate tests use `EcotoneLite::bootstrapFlowTesting()` to bootstrap the framework with only the aggregate classes needed for the test.
 
-## State-Stored Aggregate Testing
+## State-Based Aggregate Testing
 
 ```php
 use Ecotone\Api\Lite\EcotoneLite;
@@ -18,7 +18,7 @@ public function test_order_placement(): void
 }
 ```
 
-## State-Stored with Multiple Commands
+## State-Based with Multiple Commands
 
 ```php
 $ecotone = EcotoneLite::bootstrapFlowTesting([Customer::class]);

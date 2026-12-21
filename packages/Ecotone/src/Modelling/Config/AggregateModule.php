@@ -59,6 +59,7 @@ use Ecotone\Modelling\AggregateFlow\AggregateIdMetadataConverter;
 use Ecotone\Modelling\AggregateFlow\CallAggregate\CallAggregateServiceBuilder;
 use Ecotone\Modelling\AggregateFlow\LoadAggregate\LoadAggregateMode;
 use Ecotone\Modelling\AggregateFlow\LoadAggregate\LoadAggregateServiceBuilder;
+use Ecotone\Modelling\AggregateFlow\ReturnedNextState;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateClassDefinition;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
@@ -79,6 +80,7 @@ use Ecotone\Modelling\FetchAggregate;
 use Ecotone\Modelling\Repository\AggregateRepositoryBuilder;
 use Ecotone\Modelling\Repository\StateStoredRepositoryAdapterBuilder;
 use Ecotone\Modelling\RepositoryBuilder;
+use Ecotone\Modelling\RepositoryChangingLoadedObject;
 use Ecotone\Modelling\RepositoryUsedWhenNoneIsConfigured;
 use Symfony\Component\Uid\Uuid;
 
@@ -273,6 +275,15 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
      */
     public function prepare(Configuration $messagingConfiguration, array $moduleExtensions, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
+        $repositoriesChangingLoadedObject = array_filter($moduleExtensions, static fn (object $extension): bool => $extension instanceof RepositoryChangingLoadedObject);
+        foreach ($this->aggregateClasses as $aggregateClass) {
+            ReturnedNextState::assertCanBeSaved(
+                aggregateClass: $interfaceToCallRegistry->getClassDefinitionFor(Type::object($aggregateClass)),
+                interfaceToCallRegistry: $interfaceToCallRegistry,
+                repositoriesChangingLoadedObject: $repositoriesChangingLoadedObject,
+            );
+        }
+
         $messagingConfiguration->registerServiceDefinition(EventMapper::class, $this->eventMapper->compile());
         $messagingConfiguration->registerConverter(new AggregateIdMetadataConverter());
         $this->initialization($messagingConfiguration, $interfaceToCallRegistry);
@@ -683,6 +694,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
         /** @var CommandHandler|EventHandler $actionAnnotation */
         $actionAnnotation = $actionRegistration->getAnnotationForMethod();
         $actionInterface = $this->interfaceToCallRegistry->getFor($actionRegistration->getClassName(), $actionRegistration->getMethodName());
+        ReturnedNextState::assertFactorySharingTheMessageHasNoOutputChannel(factory: $factoryInterface, factoryOutputChannelName: $factoryAnnotation->getOutputChannelName(), action: $actionInterface);
         $actionParameterConverters = $parameterConverterAnnotationFactory->createParameterWithDefaults($actionInterface);
         $actionProcessor = ChainedMessageProcessorBuilder::create()->chainInterceptedProcessor(
             CallAggregateServiceBuilder::create($aggregateClassDefinition, $actionRegistration->getMethodName(), true, $this->interfaceToCallRegistry)

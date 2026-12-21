@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\Version;
 use Ecotone\Api\EventSourcing\DecisionModelConcurrencyException;
@@ -56,6 +57,21 @@ final class StateStoredAggregateCounterTest extends TestCase
         }
 
         $this->assertSame(2, $this->counterOf($ecotone, 'p-1'));
+    }
+
+    public function test_two_concurrent_commands_on_one_aggregate_returning_its_next_state_let_one_succeed_and_raise_on_the_other(): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+        $ecotone->sendCommandWithRouting('voucher.issue', 'v-1');
+
+        try {
+            $ecotone->sendCommandWithRouting('voucher.useWhileAnotherUseLands', metadata: ['aggregate.id' => 'v-1']);
+            $this->fail('Expected a DecisionModelConcurrencyException');
+        } catch (DecisionModelConcurrencyException $exception) {
+            $this->assertStringContainsString('Voucher v-1 changed since it was loaded', $exception->getMessage());
+        }
+
+        $this->assertSame(1, $ecotone->getAggregate(ReadonlyVoucher::class, 'v-1')->uses);
     }
 
     public function test_sequential_commands_on_a_state_stored_aggregate_each_move_its_counter_and_leave_its_own_version_untouched(): void
@@ -130,7 +146,7 @@ final class StateStoredAggregateCounterTest extends TestCase
     private function bootstrapWithDcb(): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [Purse::class, PurseAudited::class, RefundSaga::class],
+            classesToResolve: [Purse::class, PurseAudited::class, RefundSaga::class, ReadonlyVoucher::class],
             extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
             enabledModules: [],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -222,5 +238,34 @@ final class RefundSaga
     public function approvals(): int
     {
         return $this->approvals;
+    }
+}
+
+#[Aggregate]
+#[AggregateType('Voucher')]
+final readonly class ReadonlyVoucher
+{
+    public function __construct(#[Identifier] public string $voucherId, public int $uses = 0)
+    {
+    }
+
+    #[CommandHandler('voucher.issue')]
+    public static function issue(string $voucherId): self
+    {
+        return new self($voucherId);
+    }
+
+    #[CommandHandler('voucher.use')]
+    public function use(): self
+    {
+        return new self($this->voucherId, $this->uses + 1);
+    }
+
+    #[CommandHandler('voucher.useWhileAnotherUseLands')]
+    public function useWhileAnotherUseLands(#[Reference] CommandBus $commandBus): self
+    {
+        $commandBus->sendWithRouting('voucher.use', metadata: ['aggregate.id' => $this->voucherId]);
+
+        return new self($this->voucherId, $this->uses + 10);
     }
 }

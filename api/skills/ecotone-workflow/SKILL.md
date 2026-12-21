@@ -86,6 +86,36 @@ class OrderProcess
 }
 ```
 
+### Immutable saga
+
+A `readonly` saga returns its next state (`self`) from its event handlers instead of changing `$this`. Such a handler
+cannot have an `outputChannelName`: it records an event the next step handles, or the step moves to a handler that
+returns the command and leaves the state alone. See the `ecotone-aggregate` skill for `WithImmutableEvents`.
+
+```php
+use Ecotone\Api\Modelling\WithImmutableEvents;
+
+#[Saga]
+final readonly class OrderShipping
+{
+    use WithImmutableEvents;
+
+    public function __construct(#[Identifier] public string $orderId, public bool $paid = false) {}
+
+    #[EventHandler]
+    public static function start(OrderWasPlaced $event): self
+    {
+        return new self($event->orderId);
+    }
+
+    #[EventHandler]
+    public function whenPaid(OrderWasPaid $event): self
+    {
+        return (new self($this->orderId, paid: true))->recordThat(new OrderIsReadyToShip($this->orderId));
+    }
+}
+```
+
 ## 2. Stateless Workflows (InternalHandler Chaining)
 
 Chain handlers using `outputChannelName` and `#[InternalHandler]` for multi-step stateless processing:

@@ -26,6 +26,8 @@ final class AggregateClassDefinition implements DefinedObject
         private array   $aggregateIdentifierGetMethods,
         private string  $aggregateClassType,
         private string  $aggregateStreamName,
+        private bool    $isReadonly,
+        private ?string $immutableEventsProperty,
     ) {
     }
 
@@ -95,6 +97,16 @@ final class AggregateClassDefinition implements DefinedObject
         return $this->aggregateStreamName;
     }
 
+    public function isReadonly(): bool
+    {
+        return $this->isReadonly;
+    }
+
+    public function getImmutableEventsProperty(): ?string
+    {
+        return $this->immutableEventsProperty;
+    }
+
     public function getDefinition(): Definition
     {
         return new Definition(self::class, [
@@ -107,6 +119,8 @@ final class AggregateClassDefinition implements DefinedObject
             $this->aggregateIdentifierGetMethods,
             $this->aggregateClassType,
             $this->aggregateStreamName,
+            $this->isReadonly,
+            $this->immutableEventsProperty,
         ]);
     }
 }

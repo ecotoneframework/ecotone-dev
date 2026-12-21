@@ -51,6 +51,7 @@ use Ecotone\Messaging\Handler\Router\InvocationRouter;
 use Ecotone\Messaging\Handler\Router\Router;
 use Ecotone\Messaging\Handler\Router\RouterProcessor;
 use Ecotone\Messaging\Handler\Splitter\SplitterHandler;
+use Ecotone\Modelling\AggregateFlow\CallAggregate\NextStateHandlerProcessor;
 use Ecotone\Modelling\AggregateFlow\LoadAggregate\LoadAggregateMessageProcessor;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\SaveAggregateService;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\SaveAggregateTestSetupService;
@@ -166,7 +167,7 @@ final class MessageFlowChainReader
             DirectChannel::class => $this->layersOf($arguments[1], $role),
             AroundMessageProcessor::class => [...$this->aroundInterceptors($arguments[2]), ...$this->layersOf($arguments[0], $role)],
             ChainedMessageProcessor::class => array_merge(...array_map(fn (mixed $processor): array => $this->layersOf($processor, $role), array_values($arguments[0]))),
-            MethodInvokerProcessor::class, InvocationRouter::class => $this->layersOf($arguments[0], $role),
+            MethodInvokerProcessor::class, NextStateHandlerProcessor::class, InvocationRouter::class => $this->layersOf($arguments[0], $role),
             MethodInvoker::class => [...$this->aroundInterceptors($arguments[4] ?? []), $this->invoked(objectResolver: $arguments[0], method: (string) $arguments[1], role: $role)],
             RouterProcessor::class => ['router ' . ($arguments[0] instanceof Definition ? $arguments[0]->getClassName() : self::UNRECOGNISED . get_debug_type($arguments[0]))],
             RequestReplyProducer::class => [

@@ -71,7 +71,7 @@ public function test_command_handler_receives_command(): void
 }
 ```
 
-## State-Stored Aggregate Testing
+## State-Based Aggregate Testing
 
 ```php
 public function test_aggregate_creation_and_action(): void

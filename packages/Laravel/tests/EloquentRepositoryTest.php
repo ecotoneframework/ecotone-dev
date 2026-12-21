@@ -22,6 +22,7 @@ use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Modelling\StateStoredRepository;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Laravel\EloquentRepositoryBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -63,6 +64,28 @@ class EloquentRepositoryTest extends TestCase
             $table->string('note_id')->primary();
             $table->string('text');
         });
+    }
+
+    public function test_an_eloquent_model_returning_its_next_state_is_refused_at_bootstrap(): void
+    {
+        $aggregate = new #[Aggregate] class () extends Model {
+            #[IdentifierMethod('ticket_id')]
+            public function identifier(): string
+            {
+                return $this->getAttribute('ticket_id');
+            }
+
+            #[CommandHandler('model_returning_next_state.rename')]
+            public function rename(): self
+            {
+                return $this;
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($aggregate::class . '::rename returns the next state of the aggregate, which is stored with Eloquent. Eloquent saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: stop extending ' . Model::class . ', then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
+
+        $this->bootstrapWith($aggregate::class);
     }
 
     public function test_a_versioned_eloquent_aggregate_loaded_twice_refuses_the_second_save_naming_the_way_out(): void

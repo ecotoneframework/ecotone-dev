@@ -1,5 +1,5 @@
 ---
-description: "Writing a state-stored Order aggregate that publishes an event and an event-sourced Wallet aggregate"
+description: "Writing a state-based Order aggregate that publishes an event and an event-sourced Wallet aggregate"
 tags: [ecotone-aggregate]
 max_turns: 15
 allowed_tools: [Read, Glob, Grep, Skill]

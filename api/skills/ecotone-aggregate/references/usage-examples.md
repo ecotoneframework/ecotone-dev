@@ -2,9 +2,9 @@
 
 Complete, runnable code examples for Ecotone aggregates.
 
-## State-Stored Aggregate: Customer
+## State-Based Aggregate: Customer
 
-A full state-stored aggregate with multiple command handlers and a query handler.
+A full state-based aggregate with multiple command handlers and a query handler.
 
 ```php
 use Ecotone\Api\Attribute\Aggregate;
@@ -163,9 +163,9 @@ class AddShelfItem
 }
 ```
 
-## State-Stored Aggregate with Event Publishing
+## State-Based Aggregate with Event Publishing
 
-State-stored aggregates that also publish domain events using the `WithEvents` trait.
+State-based aggregates that also publish domain events using the `WithEvents` trait.
 
 ```php
 use Ecotone\Api\Attribute\Aggregate;

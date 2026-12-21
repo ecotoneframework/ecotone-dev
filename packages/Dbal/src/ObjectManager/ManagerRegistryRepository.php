@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\ObjectManager;
 
+use Doctrine\ORM\Exception\EntityIdentityCollisionException;
 use Doctrine\Persistence\ObjectManager;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Modelling\StateStoredRepository;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
 use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Modelling\AggregateIdString;
 use Interop\Queue\ConnectionFactory;
+
+use function sprintf;
 
 /**
  * licence Apache-2.0
@@ -41,10 +45,28 @@ class ManagerRegistryRepository implements StateStoredRepository
     {
         $objectManager = $this->getManagerRegistry(get_class($aggregate));
 
-        $objectManager->persist($aggregate);
+        try {
+            $objectManager->persist($aggregate);
+        } catch (EntityIdentityCollisionException $exception) {
+            throw InvalidArgumentException::createFromPreviousException($this->anotherObjectOfTheSameIdentity($aggregate, $identifiers), $exception);
+        }
         if ($this->autoFlushOnCommand) {
             $objectManager->flush();
         }
+    }
+
+    /**
+     * @param array<string, mixed> $identifiers
+     */
+    private function anotherObjectOfTheSameIdentity(object $aggregate, array $identifiers): string
+    {
+        return sprintf(
+            '%1$s %2$s was loaded with %3$s, but another object of the same identity was given to save. %3$s saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: %4$s, then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository]. If you meant to create another aggregate, give it an identifier that is not used yet.',
+            $aggregate::class,
+            AggregateIdString::from($identifiers),
+            DoctrineORMRepositoryBuilder::STORAGE_NAME,
+            DoctrineORMRepositoryBuilder::howToTakeAClassOut(areClassesNamed: $this->relatedClasses !== null),
+        );
     }
 
     private function getManagerRegistry(string $aggregateClass): ?ObjectManager

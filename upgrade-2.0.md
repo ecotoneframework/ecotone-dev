@@ -629,7 +629,7 @@ is current. An explicit `AppendCondition`/decision-model version always wins ove
 Outside the third rule above, a counter is never bumped blindly, except by `backfill-tags`.
 
 **Aggregates are inside the boundary.** With DCB enabled, every aggregate class — `#[EventSourcingAggregate]` and
-state-stored `#[Aggregate]` alike; `#[Saga]` and `#[EventSourcingSaga]` are process managers and are exempt — keeps
+state-based `#[Aggregate]` alike; `#[Saga]` and `#[EventSourcingSaga]` are process managers and are exempt — keeps
 one counter per instance in `ecotone_tag_versions`: tag name `aggregate_<AggregateType>`, tag value the aggregate's
 identifier (the string the stream's `aggregate_id` column stores; a composite identifier is the JSON map of its
 parts). Every save of the aggregate bumps it with the same guarded `UPDATE` a tag uses. The counter is never indexed:
@@ -647,7 +647,7 @@ own stream or repository, snapshots included.
   concurrent saves of the *same* aggregate therefore usually fail on that index, as a plain `ConcurrencyException`
   with the database's message; on `REPEATABLE READ` (InnoDB) the counter catches it first and the message names the
   aggregate.
-- **State-stored aggregates get an optimistic lock — new behaviour.** The counter is captured before the repository's
+- **State-based aggregates get an optimistic lock — new behaviour.** The counter is captured before the repository's
   `findBy()` and bumped guarded before the repository's `save()`. Two concurrent commands on one instance, which
   used to end in a silent last-write-wins, now let one succeed and fail the other with
   `DecisionModelConcurrencyException` — configure retry (below). The aggregate's own `#[Version]` property is not
@@ -656,7 +656,7 @@ own stream or repository, snapshots included.
   and the aggregate commit together: a Dbal document-store or Doctrine ORM repository on another connection is a
   bootstrap `ConfigurationException`; for a repository Ecotone cannot inspect (your own, Eloquent, Tempest) this is
   your responsibility.
-- **Opting a state-stored aggregate out of the new lock.** If callers of a particular state-stored aggregate rely on
+- **Opting a state-based aggregate out of the new lock.** If callers of a particular state-based aggregate rely on
   last write wins, name it and it keeps no counter at all — nothing captured at `findBy()`, nothing bumped at
   `save()`, exactly the 1.x behaviour:
 
@@ -733,7 +733,7 @@ own stream or repository, snapshots included.
   Two models backed by the same instance share one read of its stream.
 
   Checked at bootstrap: `aggregate:` and `tags:` are exclusive; the named class must be an `#[EventSourcingAggregate]`
-  (a state-stored `#[Aggregate]` records no events — fetch it with `#[Fetch]` instead; a saga is outside the
+  (a state-based `#[Aggregate]` records no events — fetch it with `#[Fetch]` instead; a saga is outside the
   boundary); every event the model handles must be recorded by that aggregate; the identifier must resolve from a
   concrete message class; and the aggregate's stream must be on the handler's connection.
 
@@ -2740,7 +2740,7 @@ use Ecotone\Api\Scheduling\Duration;
   `#[Identifier]` recorded a JSON integer, while `EventStore::loadAggregateEvents()` takes the id as a `string`.
   **Now:** a single identifier is cast to its string form when the events are enriched — in the metadata an
   event-sourced aggregate records, on every event store, and on the event messages published after any aggregate's
-  save, state-stored ones included; `#[Identifier] int $id = 42` carries `'42'`.
+  save, state-based ones included; `#[Identifier] int $id = 42` carries `'42'`.
   Ids already recorded as integers stay readable: SQLite and the in-memory store compare metadata by its text form, as
   PostgreSQL, MySQL and MariaDB always did, so an aggregate whose history mixes both forms still loads. A composite
   identifier is unchanged. **How to adapt:** a handler reading the header with `#[Header('_aggregate_id')] int $id`
@@ -3701,7 +3701,7 @@ The parameter is required rather than optional so that no call can skip the chec
 an application that calls these methods fails loudly at the call site after upgrading, instead of keeping 1.x
 semantics silently. `addDocument()` is unchanged — adding already means the document must not exist.
 
-**State-stored aggregates:** an aggregate or saga saved through the document-store repository
+**State-based aggregates:** an aggregate or saga saved through the document-store repository
 (`DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)`), or through the in-memory
 repository of a flow test, is now checked against the version it was loaded at:
 
@@ -3730,7 +3730,7 @@ repository of a flow test, is now checked against the version it was loaded at:
   version, but its database API does not report whether a guarded update matched a row
   (`UpdateQueryBuilder::execute()` returns `?PrimaryKey`, `Database::execute()` returns `void`), so a conflict could
   not be observed and a stale save silently overwrote a newer one while the class promised a check. **Now:** a
-  state-stored aggregate or saga that uses `Tempest\Database\IsDatabaseModel` and declares `#[Version]` is a
+  state-based aggregate or saga that uses `Tempest\Database\IsDatabaseModel` and declares `#[Version]` is a
   `ConfigurationException` when Ecotone boots, naming the class, the version property, why the check cannot work and
   the three ways out. **How to adapt:** remove `#[Version]` and accept last write wins, which is what such a model got
   until now; or stop making the class a Tempest model and store it through the DBAL document-store repository
@@ -4639,6 +4639,75 @@ Unreachable, and is asked again once the 60 seconds after which a snapshot stops
 **How to adapt:** nothing is required. A service that replies to Pulse over AMQP or SQS needs Pulse to have started
 consuming its reply channel first; until then the reply fails with the exception above, goes through the service's instant retries and error handling like any failure of a handler, and the request is processed again once Pulse's queue exists.
 
+### A state-based aggregate or saga can be a readonly class returning its next state
+
+**Before:** an action method of an `#[Aggregate]` or `#[Saga]` changed `$this`. One returning an object of its own class
+had it saved as a second, new aggregate next to the loaded one, so it failed with `ConcurrencyException`;
+`return $this` on an aggregate with a `#[Version]` property reset its version to 1. A `readonly` aggregate with a
+`#[Version]` property could not be saved.
+
+**Now:** an action method declaring `self`, `static` or its class on a `readonly` class returns the next state, which
+replaces the loaded aggregate in one save checked against the loaded version. Ecotone writes the version itself. Events
+are recorded with the new `Ecotone\Api\Modelling\WithImmutableEvents` trait, whose `recordThat()` returns a new object;
+they are published after the save and never stored with the state. The state is not the reply of the command: the command
+bus returns `null`, as for a `void` handler.
+
+```php
+#[Aggregate]
+final readonly class Order
+{
+    use WithImmutableEvents;
+
+    public function __construct(#[Identifier] public string $orderId, public bool $shipped = false, #[Version] public int $version = 0)
+    {
+    }
+
+    #[CommandHandler]
+    public function ship(ShipOrder $command): self
+    {
+        return (new self($this->orderId, shipped: true))->recordThat(new OrderWasShipped($this->orderId));
+    }
+}
+```
+
+`recordThat()` leaves `$this` as it was, so an ignored result loses the event. PHP 8.5 warns about it (`#[\NoDiscard]`), and a
+PHPStan version that knows the attribute reports it on every PHP version:
+
+```php
+$this->recordThat(new OrderWasShipped($this->orderId)); // lost: the object carrying the event is thrown away
+return new self($this->orderId, shipped: true);
+
+return (new self($this->orderId, shipped: true))->recordThat(new OrderWasShipped($this->orderId)); // published
+```
+
+PHPStan reports the trait's property as an uninitialized readonly property, and an older PHPStan on PHP below 8.5 reports
+`NoDiscard` as a missing attribute class. With `phpstan/extension-installer` the configuration shipped with
+`ecotone/ecotone` silences both reports; without it, add
+`vendor/ecotone/ecotone/phpstan-extension.neon` to the `includes` of your `phpstan.neon`.
+
+Refused at bootstrap with a `ConfigurationException`, for `#[Aggregate]` and `#[Saga]` (event-sourced ones are
+unchanged), when a non-static `#[CommandHandler]` or `#[EventHandler]` returns its own class and:
+
+- the class is not `readonly`, also when the method only does `return $this`;
+- the return type is nullable or a union;
+- the handler has an `outputChannelName` or `#[Splitter]`, or shares its message with a static factory that has an
+  `outputChannelName`;
+- the class has its own `#[AggregateEvents]` method instead of, or beside, `WithImmutableEvents`;
+- the aggregate is stored with Doctrine ORM, Eloquent or Tempest, which save the object they loaded.
+
+A returned state with another identifier, and an object of the own class returned from a method that does not declare
+it (for example `: object`), are refused when the message is handled. So is an `#[Around]` interceptor that calls
+`proceed()` without returning its result, because the next state would be lost; one that does not call `proceed()` keeps
+the state. An entity Doctrine ORM maps outside its class
+(XML) is refused on save. That refusal, an `InvalidArgumentException`, also replaces Doctrine's
+`EntityIdentityCollisionException` when a second aggregate is created with an identifier the entity manager already holds.
+
+**How to adapt:** change an action method returning `$this` or `self` on a mutable aggregate or saga to return `void`, or
+make the class `readonly` and return the next state. An action that returned another aggregate of its own class now
+records an event, or sends a command handled by the static factory. Static factories returning `self`, `void` actions and
+actions returning another class are not affected, also when they declare a parent class shared with the aggregate they
+return. A handler inherited from a parent class that declares `self` there returns the next state of the class inheriting it.
+
 ### Splitter stacked on a handler
 
 **Before:** In 1.x a method carrying a handler attribute and `#[Splitter(inputChannelName: ...)]` registered two
@@ -5114,12 +5183,12 @@ rename test-support methods without aliases; the renamed methods are listed in e
 - **A flow test resolves aggregate repositories the way the application does.**
   **Before:** `EcotoneLite::bootstrapFlowTesting()` took `addInMemoryStateStoredRepository` and
   `addInMemoryEventSourcedRepository`, both `true` by default. The in-memory repository stood beside the configured
-  ones and took every state-stored aggregate and saga ahead of them, so a test with
+  ones and took every state-based aggregate and saga ahead of them, so a test with
   `DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true)` or
   `->withDoctrineORMRepositories(true, [Order::class])` kept its aggregates in memory, even when it was given the
   connection, unless it passed `addInMemoryStateStoredRepository: false`.
-  **Now:** both arguments are removed. A flow test keeps state-stored aggregates and sagas in memory only when the
-  application registers no state-stored repository, and event-sourced aggregates in memory only when it registers no
+  **Now:** both arguments are removed. A flow test keeps state-based aggregates and sagas in memory only when the
+  application registers no state-based repository, and event-sourced aggregates in memory only when it registers no
   event-sourced one. Once a repository of that kind is configured (the document-store repository, Doctrine ORM,
   Eloquent or Tempest models, a `#[Repository]` service) the in-memory one is left out and the test resolves
   repositories exactly as the application does: a single repository is the default for every aggregate of its kind,
@@ -5131,13 +5200,13 @@ rename test-support methods without aliases; the renamed methods are listed in e
   through the database, so it needs its table and its casts (a `boolean` column is read back as `0`/`1` on MySQL and
   SQLite without `$casts`). A test with two or more repositories and an aggregate none of them claims registered that
   aggregate's repository in the application too, or the application fails the same way.
-- **The document-store repository enabled without a list of aggregates takes every state-stored aggregate and saga
+- **The document-store repository enabled without a list of aggregates takes every state-based aggregate and saga
   no other repository takes.**
   **Before:** `withDocumentStore(enableDocumentStoreStateStoredRepository: true)` without
-  `documentStoreRelatedAggregates` stored aggregates only when it was the application's single state-stored
+  `documentStoreRelatedAggregates` stored aggregates only when it was the application's single state-based
   repository. Beside another one (a `#[Repository]` service, Doctrine ORM, Eloquent, Tempest) it took none, and an
   aggregate the other repository did not take failed with `There is no repository available for aggregate`.
-  **Now:** it takes the state-stored aggregates and sagas the repositories before it leave: your `#[Repository]`
+  **Now:** it takes the state-based aggregates and sagas the repositories before it leave: your `#[Repository]`
   services, Eloquent and Tempest models and Doctrine ORM classes are asked first. An application with the document
   store as its only repository, or with `documentStoreRelatedAggregates` set, behaves as before.
   **How to adapt:** nothing, unless another repository's `canHandle()` wrongly refuses an aggregate it is meant to

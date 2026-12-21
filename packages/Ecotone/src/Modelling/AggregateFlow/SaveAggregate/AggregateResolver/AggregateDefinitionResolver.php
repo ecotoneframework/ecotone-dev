@@ -15,6 +15,7 @@ use Ecotone\Messaging\Handler\ClassDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\AggregateFlow\AggregateVersionProperty;
+use Ecotone\Modelling\AggregateFlow\ReturnedNextState;
 use Ecotone\Modelling\NoCorrectIdentifierDefinedException;
 
 /**
@@ -65,6 +66,8 @@ final class AggregateDefinitionResolver
             $calledAggregateIdentifierGetMethods,
             self::getAggregateType($aggregateClassDefinition),
             self::getAggregateStreamName($aggregateClassDefinition),
+            $aggregateClassDefinition->isReadonly(),
+            ReturnedNextState::immutableEventsPropertyOf($aggregateClassDefinition),
         );
     }
 

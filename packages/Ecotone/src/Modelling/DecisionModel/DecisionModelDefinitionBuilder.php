@@ -256,7 +256,7 @@ final class DecisionModelDefinitionBuilder
 
         if ($reflectionClass->getAttributes(Aggregate::class, ReflectionAttribute::IS_INSTANCEOF) !== []) {
             throw ConfigurationException::create(sprintf(
-                'DecisionModel %s is backed by %s, which is a state-stored #[Aggregate] and records no events, so there is no history to fold. Fetch it with #[Fetch] instead, which is already guarded by its counter.',
+                'DecisionModel %s is backed by %s, which is a state-based #[Aggregate] and records no events, so there is no history to fold. Fetch it with #[Fetch] instead, which is already guarded by its counter.',
                 $className,
                 $aggregateClassName,
             ));

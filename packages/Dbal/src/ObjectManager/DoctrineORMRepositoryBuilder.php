@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\ObjectManager;
 
+use Doctrine\ORM\Mapping\Entity;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
-use Ecotone\Modelling\RepositoryBuilder;
+use Ecotone\Messaging\Handler\ClassDefinition;
+use Ecotone\Messaging\Handler\Type;
+use Ecotone\Modelling\RepositoryChangingLoadedObject;
 
 /**
  * licence Apache-2.0
  */
-class DoctrineORMRepositoryBuilder implements RepositoryBuilder
+class DoctrineORMRepositoryBuilder implements RepositoryChangingLoadedObject
 {
+    public const STORAGE_NAME = 'Doctrine ORM';
+
     public function __construct(private DbalConfiguration $dbalConfiguration)
     {
     }
@@ -26,6 +31,20 @@ class DoctrineORMRepositoryBuilder implements RepositoryBuilder
         }
 
         return in_array($aggregateClassName, $this->dbalConfiguration->doctrineORMClasses);
+    }
+
+    public function changesLoadedObjectOf(ClassDefinition $aggregateClass): bool
+    {
+        if ($this->dbalConfiguration->doctrineORMClasses !== null) {
+            return $this->canHandle($aggregateClass->getClassType()->toString());
+        }
+
+        return class_exists(Entity::class) && $aggregateClass->hasClassAnnotation(Type::attribute(Entity::class));
+    }
+
+    public function getStorageName(): string
+    {
+        return self::STORAGE_NAME;
     }
 
     public function compile(MessagingContainerBuilder $builder): Definition

@@ -4639,6 +4639,61 @@ Unreachable, and is asked again once the 60 seconds after which a snapshot stops
 **How to adapt:** nothing is required. A service that replies to Pulse over AMQP or SQS needs Pulse to have started
 consuming its reply channel first; until then the reply fails with the exception above, goes through the service's instant retries and error handling like any failure of a handler, and the request is processed again once Pulse's queue exists.
 
+### A state-based aggregate or saga can be a readonly class returning its next state
+
+**Before:** an action method of an `#[Aggregate]` or `#[Saga]` changed `$this`. One returning an object of its own class
+had it saved as a second, new aggregate next to the loaded one, so it failed with `ConcurrencyException`;
+`return $this` on an aggregate with a `#[Version]` property reset its version to 1. A `readonly` aggregate with a
+`#[Version]` property could not be saved.
+
+**Now:** an action method declaring `self`, `static` or its class on a `readonly` class returns the next state, which
+replaces the loaded aggregate in one save checked against the loaded version. Ecotone writes the version itself. Events
+are recorded with the new `Ecotone\Api\Modelling\WithImmutableEvents` trait, whose `recordThat()` returns a new object;
+they are published after the save and never stored with the state. The state is not the reply of the command: the command
+bus returns `null`, as for a `void` handler.
+
+```php
+#[Aggregate]
+final readonly class Order
+{
+    use WithImmutableEvents;
+
+    public function __construct(#[Identifier] public string $orderId, public bool $shipped = false, #[Version] public int $version = 0)
+    {
+    }
+
+    #[CommandHandler]
+    public function ship(ShipOrder $command): self
+    {
+        return (new self($this->orderId, shipped: true))->recordThat(new OrderWasShipped($this->orderId));
+    }
+}
+```
+
+PHPStan reports the trait's property as an uninitialized readonly property. With `phpstan/extension-installer` the
+configuration shipped with `ecotone/ecotone` silences that one report; without it, add
+`vendor/ecotone/ecotone/phpstan-extension.neon` to the `includes` of your `phpstan.neon`.
+
+Refused at bootstrap with a `ConfigurationException`, for `#[Aggregate]` and `#[Saga]` (event-sourced ones are
+unchanged), when a non-static `#[CommandHandler]` or `#[EventHandler]` returns its own class and:
+
+- the class is not `readonly`, also when the method only does `return $this`;
+- the return type is nullable or a union;
+- the handler has an `outputChannelName` or `#[Splitter]`, or shares its message with a static factory that has an
+  `outputChannelName`;
+- the class has its own `#[AggregateEvents]` method instead of `WithImmutableEvents`;
+- the aggregate is stored with Doctrine ORM or Eloquent, which save the object they loaded.
+
+A returned state with another identifier, and an object of the own class returned from a method that does not declare
+it (for example `: object`), are refused when the message is handled. An entity Doctrine ORM maps outside its class
+(XML) is refused on save. That refusal, an `InvalidArgumentException`, also replaces Doctrine's
+`EntityIdentityCollisionException` when a second aggregate is created with an identifier the entity manager already holds.
+
+**How to adapt:** change an action method returning `$this` or `self` on a mutable aggregate or saga to return `void`, or
+make the class `readonly` and return the next state. An action that returned another aggregate of its own class now
+records an event, or sends a command handled by the static factory. Static factories returning `self`, `void` actions and
+actions returning another class are not affected.
+
 ### Splitter stacked on a handler
 
 **Before:** In 1.x a method carrying a handler attribute and `#[Splitter(inputChannelName: ...)]` registered two

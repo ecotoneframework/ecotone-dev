@@ -22,6 +22,7 @@ use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Modelling\StateStoredRepository;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Laravel\EloquentRepositoryBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -63,6 +64,14 @@ class EloquentRepositoryTest extends TestCase
             $table->string('note_id')->primary();
             $table->string('text');
         });
+    }
+
+    public function test_an_eloquent_model_returning_its_next_state_is_refused_at_bootstrap(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(EloquentRepositoryModelReturningNextState::class . '::rename returns the next state of the aggregate, but the aggregate is stored with Eloquent, which saves the changes made to the object it loaded and cannot replace it with another one. Return void and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository].');
+
+        $this->bootstrapWith(EloquentRepositoryModelReturningNextState::class);
     }
 
     public function test_a_versioned_eloquent_aggregate_loaded_twice_refuses_the_second_save_naming_the_way_out(): void
@@ -782,4 +791,20 @@ interface EloquentRepositoryTicketRepository
 
     #[Repository]
     public function save(EloquentRepositoryTicket $ticket): void;
+}
+
+#[Aggregate]
+class EloquentRepositoryModelReturningNextState extends Model
+{
+    #[IdentifierMethod('ticket_id')]
+    public function identifier(): string
+    {
+        return $this->getAttribute('ticket_id');
+    }
+
+    #[CommandHandler('model_returning_next_state.rename')]
+    public function rename(): self
+    {
+        return $this;
+    }
 }

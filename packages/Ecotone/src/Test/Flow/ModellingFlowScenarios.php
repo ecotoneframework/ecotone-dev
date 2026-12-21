@@ -20,6 +20,7 @@ use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
 use Ecotone\Api\Tracing\SpanStatus;
+use Ecotone\Test\Flow\Fixture\FlowImmutableOrder;
 use Ecotone\Test\Flow\Fixture\FlowOrder;
 use Ecotone\Test\Flow\Fixture\FlowOrderCancelled;
 use Ecotone\Test\Flow\Fixture\FlowOrderPlaced;
@@ -44,6 +45,7 @@ final class ModellingFlowScenarios
             self::stateStoredAggregateRecordingAnEvent(),
             self::eventSourcedAggregateReturningAnEvent(),
             self::readonlyEventSourcedAggregateFoldedByTheStateEachApplyReturns(),
+            self::stateBasedAggregateReturningItsNextState(),
             self::sagaStartedByAnEventSendingACommand(),
             self::sagaContinuedByASecondEventMappedToIt(),
             self::eventForAnUnknownSagaIsDropped(),
@@ -270,6 +272,34 @@ final class ModellingFlowScenarios
                 ->expect(
                     ExpectedSpan::named('send command')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => 'readonly_order.cancel'])->containing(
                         ExpectedSpan::named('process FlowReadonlyOrder::cancel')->withAttributes([SpanAttribute::ENDPOINT_ID => 'readonly_order.cancelling']),
+                        ExpectedSpan::named('send event')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => FlowOrderCancelled::class]),
+                    ),
+                )
+                ->withNoOtherSpans(),
+        ]);
+    }
+
+    private static function stateBasedAggregateReturningItsNextState(): FlowScenario
+    {
+        $subscriber = self::orderPlacedSubscriber();
+
+        return new FlowScenario('state-based aggregate returning its next state', [FlowImmutableOrder::class, $subscriber::class, FlowOrderPlaced::class, FlowOrderCancelled::class], [$subscriber], [], [
+            FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('immutable_order.create', ['orderId' => '1'], metadata: $metadata))
+                ->expect(
+                    ExpectedSpan::named('send command')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => 'immutable_order.create'])->containing(
+                        ExpectedSpan::named('process FlowImmutableOrder::create')->withAttributes([SpanAttribute::ENDPOINT_ID => 'immutable_order.creating']),
+                        ExpectedSpan::named('send event')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => FlowOrderPlaced::class])->containing(
+                            ExpectedSpan::named('route order.placed.handling')->ofKind(SpanKind::Producer)->containing(
+                                ExpectedSpan::named('process class@anonymous::on')->withAttributes([SpanAttribute::ENDPOINT_ID => 'order.placed.handling']),
+                            ),
+                        ),
+                    ),
+                )
+                ->withNoOtherSpans(),
+            FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('immutable_order.cancel', metadata: [...$metadata, 'aggregate.id' => '1']))
+                ->expect(
+                    ExpectedSpan::named('send command')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => 'immutable_order.cancel'])->containing(
+                        ExpectedSpan::named('process FlowImmutableOrder::cancel')->withAttributes([SpanAttribute::ENDPOINT_ID => 'immutable_order.cancelling']),
                         ExpectedSpan::named('send event')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => FlowOrderCancelled::class]),
                     ),
                 )

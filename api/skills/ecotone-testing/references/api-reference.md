@@ -83,7 +83,7 @@ public static function bootstrap(
 | `getAggregate(string $class, string\|int\|array\|object $ids)` | `object` | Load aggregate by ID |
 | `getSaga(string $class, string\|array $ids)` | `object` | Load saga by ID |
 | `withEventsFor(string\|object\|array $ids, string $class, array $events, int $aggregateVersion = 0, ?DateTimeImmutable $at = null)` | `self` | Set up event-sourced aggregate state; `at` records the events as of that time |
-| `withStateFor(object $aggregate)` | `self` | Set up state-stored aggregate |
+| `withStateFor(object $aggregate)` | `self` | Set up state-based aggregate |
 
 ### Event Store
 

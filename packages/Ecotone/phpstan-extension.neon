@@ -1,0 +1,6 @@
+parameters:
+	ignoreErrors:
+		-
+			identifier: property.uninitializedReadonly
+			message: '#an uninitialized readonly property \$recordedEvents\.#'
+			reportUnmatched: false

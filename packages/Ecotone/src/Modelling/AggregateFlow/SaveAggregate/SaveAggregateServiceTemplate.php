@@ -25,6 +25,7 @@ use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateCla
 use Ecotone\Modelling\AggregateIdResolver;
 use Ecotone\Modelling\AggregateMessage;
 use Ecotone\Modelling\NoCorrectIdentifierDefinedException;
+use Ecotone\Modelling\ReadonlyObjectCopy;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -45,7 +46,7 @@ class SaveAggregateServiceTemplate
         Message $message,
         ?string $aggregateVersionProperty,
         bool    $isAggregateVersionAutomaticallyIncreased,
-    ) {
+    ): void {
         if ($aggregateVersionProperty && $isAggregateVersionAutomaticallyIncreased) {
             $propertyEditorAccessor->enrichDataWith(
                 PropertyPath::createWith($aggregateVersionProperty),
@@ -55,6 +56,24 @@ class SaveAggregateServiceTemplate
                 null
             );
         }
+    }
+
+    public static function readonlyStateToSave(object $aggregate, AggregateClassDefinition $aggregateDefinition, int $versionBeforeHandling): object
+    {
+        if ($aggregateDefinition->getAggregateVersionProperty() !== null && $aggregateDefinition->isAggregateVersionAutomaticallyIncreased()) {
+            $aggregate = ReadonlyObjectCopy::with($aggregate, [$aggregateDefinition->getAggregateVersionProperty() => $versionBeforeHandling + 1]);
+        }
+
+        return self::withoutRecordedEvents($aggregate, $aggregateDefinition);
+    }
+
+    public static function withoutRecordedEvents(object $aggregate, AggregateClassDefinition $aggregateDefinition): object
+    {
+        if ($aggregateDefinition->getImmutableEventsProperty() === null || $aggregate->{$aggregateDefinition->getEventRecorderMethod()}() === []) {
+            return $aggregate;
+        }
+
+        return ReadonlyObjectCopy::without($aggregate, $aggregateDefinition->getImmutableEventsProperty());
     }
 
     public static function getAggregateIds(

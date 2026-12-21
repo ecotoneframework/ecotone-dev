@@ -1,7 +1,7 @@
 ---
 name: ecotone-workflow
 description: >-
-  Implements workflows in Ecotone: Sagas (stateful process managers),
+  Implements workflows in Ecotone: Sagas (state-based process managers),
   stateless workflows with InternalHandler and outputChannelName chaining,
   and Orchestrators (Enterprise) with routing slip pattern. Use when
   building Sagas, process managers, multi-step workflows, long-running
@@ -12,7 +12,7 @@ description: >-
 
 ## Overview
 
-Ecotone provides three workflow patterns: Sagas (stateful process managers that react to events), stateless workflows (handler chains via `outputChannelName` and `#[InternalHandler]`), and Orchestrators (Enterprise, routing slip pattern). Use this skill when coordinating multi-step processes.
+Ecotone provides three workflow patterns: Sagas (state-based process managers that react to events), stateless workflows (handler chains via `outputChannelName` and `#[InternalHandler]`), and Orchestrators (Enterprise, routing slip pattern). Use this skill when coordinating multi-step processes.
 
 ## Applies when
 
@@ -22,7 +22,7 @@ Ecotone provides three workflow patterns: Sagas (stateful process managers that 
 - Splitting a synchronous or asynchronous pipeline into steps (validate → resize → upload) without keeping state
 - Defining the list of steps separately from the steps themselves (Orchestrator, Enterprise)
 
-## 1. Sagas (Stateful Process Managers)
+## 1. Sagas (State-Based Process Managers)
 
 A Saga coordinates long-running processes by reacting to events and maintaining state. `#[Saga]` extends the aggregate concept -- sagas have `#[Identifier]` and are stored like aggregates.
 
@@ -82,6 +82,36 @@ class OrderProcess
         }
         $this->paymentAttempt++;
         return new TakePayment($this->orderId, $orderService->getTotalPriceFor($this->orderId));
+    }
+}
+```
+
+### Immutable saga
+
+A `readonly` saga returns its next state (`self`) from its event handlers instead of changing `$this`. Such a handler
+cannot have an `outputChannelName`: it records an event the next step handles, or the step moves to a handler that
+returns the command and leaves the state alone. See the `ecotone-aggregate` skill for `WithImmutableEvents`.
+
+```php
+use Ecotone\Api\Modelling\WithImmutableEvents;
+
+#[Saga]
+final readonly class OrderShipping
+{
+    use WithImmutableEvents;
+
+    public function __construct(#[Identifier] public string $orderId, public bool $paid = false) {}
+
+    #[EventHandler]
+    public static function start(OrderWasPlaced $event): self
+    {
+        return new self($event->orderId);
+    }
+
+    #[EventHandler]
+    public function whenPaid(OrderWasPaid $event): self
+    {
+        return (new self($this->orderId, paid: true))->recordThat(new OrderIsReadyToShip($this->orderId));
     }
 }
 ```

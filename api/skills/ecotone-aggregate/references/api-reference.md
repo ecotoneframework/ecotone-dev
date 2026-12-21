@@ -9,7 +9,7 @@ Source: `Ecotone\Api\Attribute\Aggregate`
 class Aggregate {}
 ```
 
-Class-level attribute. Marks a class as a state-stored aggregate.
+Class-level attribute. Marks a class as a state-based aggregate.
 
 ## EventSourcingAggregate Attribute
 
@@ -93,7 +93,7 @@ class MyAggregate
 
 Source: `Ecotone\Api\Modelling\WithEvents`
 
-Allows state-stored aggregates to publish domain events.
+Allows state-based aggregates to publish domain events.
 
 ```php
 #[Aggregate]
@@ -127,3 +127,26 @@ class TargetIdentifier
 Applied to command/event properties (including promoted constructor parameters) to explicitly mark which
 property maps to the aggregate identifier. `identifierName` overrides which aggregate `#[Identifier]` it targets
 when the names differ; empty matches the property name.
+
+## WithImmutableEvents Trait
+
+Source: `Ecotone\Api\Modelling\WithImmutableEvents`
+
+Allows `readonly` state-based aggregates and sagas to publish domain events. `recordThat()` returns a new object
+holding the event, `recordedEvents()` returns the events recorded on this object.
+
+```php
+#[Aggregate]
+final readonly class MyAggregate
+{
+    use WithImmutableEvents;
+
+    public function __construct(#[Identifier] public string $id, public bool $done = false) {}
+
+    #[CommandHandler]
+    public function doSomething(DoSomething $command): self
+    {
+        return (new self($this->id, done: true))->recordThat(new SomethingHappened($this->id));
+    }
+}
+```

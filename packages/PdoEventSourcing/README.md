@@ -19,7 +19,7 @@ From `#[CommandHandler]` on day one, to event sourcing, sagas, outbox, and distr
 
 Full Event Sourcing support for Ecotone, backed by your relational database via PDO. Event-sourced aggregates, projections, upcasting, and replay — all driven by attributes on your existing classes.
 
-- **Event-sourced aggregates** via `#[EventSourcingAggregate]` — one attribute flips state-stored to event-sourced
+- **Event-sourced aggregates** via `#[EventSourcingAggregate]` — one attribute flips state-based to event-sourced
 - **Event-sourced sagas** via `#[EventSourcingSaga]` — [durable workflows](https://ecotone.tech/durable-workflows) where every state transition is a replayable event in your database
 - **Projections** via `#[Projection]` — catch-up, reset, partition, and streaming variants
 - **Event versioning and upcasting** — evolve your event schema without rewriting history

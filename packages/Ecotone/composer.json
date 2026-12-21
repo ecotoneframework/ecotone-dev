@@ -88,6 +88,11 @@
         "ecotone": {
             "repository": "ecotone"
         },
+        "phpstan": {
+            "includes": [
+                "phpstan-extension.neon"
+            ]
+        },
         "license-info": {
             "Apache-2.0": {
                 "name": "Apache License 2.0",

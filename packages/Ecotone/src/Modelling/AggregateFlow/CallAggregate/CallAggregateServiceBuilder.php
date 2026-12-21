@@ -21,6 +21,9 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInvokerBuilder;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Modelling\AggregateFlow\AggregateVersionProperty;
+use Ecotone\Modelling\AggregateFlow\ReturnedNextState;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateClassDefinition;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
 use Ecotone\Modelling\EventSourcingExecutor\ApplyStyle;
 
 /**
@@ -39,6 +42,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
     private bool $isCommandHandler;
     private ?string $aggregateVersionProperty;
     private bool $isEventSourced = false;
+    private AggregateClassDefinition $aggregateDefinition;
 
     private function __construct(ClassDefinition $aggregateClassDefinition, string $methodName, bool $isCommandHandler, InterfaceToCallRegistry $interfaceToCallRegistry)
     {
@@ -67,6 +71,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
         }
 
         $this->interfaceToCall = $interfaceToCall;
+        $this->aggregateDefinition = AggregateDefinitionResolver::resolve($aggregateClassDefinition->getClassType()->toString(), $interfaceToCallRegistry);
         $isFactoryMethod = $this->interfaceToCall->isFactoryMethod();
         if ($isFactoryMethod) {
             if ($this->isEventSourced && ! $eventSourcingAttribute->withInternalEventRecorder) {
@@ -111,17 +116,32 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
             InterfaceToCallReference::fromInstance($this->interfaceToCall),
             $this->methodParameterConverterBuilders
         )
-            ->withResultToMessageConverter(
-                new Definition(CallAggregateResultToMessageConverter::class, [
-                    $this->interfaceToCall->getReturnType(),
-                    new Reference(PropertyReaderAccessor::class),
-                    $this->isCommandHandler,
-                    $this->interfaceToCall->isFactoryMethod() ?? false,
-                    $this->aggregateVersionProperty,
-                    new Reference(MessageBuilder::class),
-                ])
-            )
+            ->withResultToMessageConverter($this->resultToMessageConverter())
             ->compile($builder, $aroundInterceptors);
+    }
+
+    private function resultToMessageConverter(): Definition
+    {
+        $resultToMessageConverter = new Definition(CallAggregateResultToMessageConverter::class, [
+            $this->interfaceToCall->getReturnType(),
+            new Reference(PropertyReaderAccessor::class),
+            $this->isCommandHandler,
+            $this->interfaceToCall->isFactoryMethod() ?? false,
+            $this->aggregateVersionProperty,
+            new Reference(MessageBuilder::class),
+        ]);
+
+        if (! $this->isCommandHandler || ! ReturnedNextState::isReturnedBy($this->interfaceToCall)) {
+            return $resultToMessageConverter;
+        }
+
+        return new Definition(NextStateToMessageConverter::class, [
+            $resultToMessageConverter,
+            $this->aggregateDefinition,
+            new Reference(PropertyReaderAccessor::class),
+            new Reference(MessageBuilder::class),
+            (string) $this->interfaceToCall,
+        ]);
     }
 
     /**

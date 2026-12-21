@@ -1,5 +1,6 @@
 includes:
 	- phpstan-baseline.neon
+	- packages/Ecotone/phpstan-extension.neon
 
 parameters:
 	level: 3

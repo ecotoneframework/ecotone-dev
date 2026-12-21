@@ -102,7 +102,7 @@ final class SaveAggregateTestSetupService implements MessageProcessor
         return new ResolvedAggregate(
             aggregateClassDefinition: $aggregateDefinition,
             isNewInstance: true,
-            aggregateInstance: $aggregateInstance,
+            aggregateInstance: SaveAggregateServiceTemplate::withoutRecordedEvents($aggregateInstance, $aggregateDefinition),
             versionBeforeHandling: $versionBeforeHandling,
             identifiers: $identifiers,
             events: $enrichedEvents,

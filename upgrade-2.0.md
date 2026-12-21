@@ -4670,8 +4670,8 @@ final readonly class Order
 }
 ```
 
-`recordThat()` leaves `$this` as it was, so an ignored result loses the event. PHP 8.5 warns about it (`#[\NoDiscard]`), and
-PHPStan reports it on every PHP version:
+`recordThat()` leaves `$this` as it was, so an ignored result loses the event. PHP 8.5 warns about it (`#[\NoDiscard]`), and a
+PHPStan version that knows the attribute reports it on every PHP version:
 
 ```php
 $this->recordThat(new OrderWasShipped($this->orderId)); // lost: the object carrying the event is thrown away
@@ -4680,8 +4680,9 @@ return new self($this->orderId, shipped: true);
 return (new self($this->orderId, shipped: true))->recordThat(new OrderWasShipped($this->orderId)); // published
 ```
 
-PHPStan reports the trait's property as an uninitialized readonly property. With `phpstan/extension-installer` the
-configuration shipped with `ecotone/ecotone` silences that one report; without it, add
+PHPStan reports the trait's property as an uninitialized readonly property, and an older PHPStan on PHP below 8.5 reports
+`NoDiscard` as a missing attribute class. With `phpstan/extension-installer` the configuration shipped with
+`ecotone/ecotone` silences both reports; without it, add
 `vendor/ecotone/ecotone/phpstan-extension.neon` to the `includes` of your `phpstan.neon`.
 
 Refused at bootstrap with a `ConfigurationException`, for `#[Aggregate]` and `#[Saga]` (event-sourced ones are

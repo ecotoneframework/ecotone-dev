@@ -105,11 +105,12 @@ final readonly class Parcel
 - The class must be `readonly`, and the return type `self`, `static` or the class. A nullable or union return type is
   refused at bootstrap; `return $this` keeps the state.
 - `recordThat()` returns a new object: chain it on the returned state, because an ignored result loses the event (PHP 8.5
-  and PHPStan warn about it). Ecotone publishes the events after the save and stores the state without them.
+  and a recent PHPStan warn about it). Ecotone publishes the events after the save and stores the state without them.
 - `#[Version]` is optional. Ecotone takes the version from the loaded aggregate and writes the next one, so the handler
   does not pass it on.
 - PHPStan needs `vendor/ecotone/ecotone/phpstan-extension.neon` in its `includes` (automatic with
-  `phpstan/extension-installer`), otherwise it reports the trait's `$recordedEvents` as uninitialized.
+  `phpstan/extension-installer`), otherwise it reports the trait's `$recordedEvents` as uninitialized
+  and, in older versions, `NoDiscard` as a missing class.
 - The identifier cannot change. To create another aggregate, record an event or send a command handled by a static factory.
 - An action returning its next state cannot have an `outputChannelName`; record an event for the next step instead.
 - An `#[Around]` interceptor on such a handler has to return the result of `proceed()`; dropping it is refused.

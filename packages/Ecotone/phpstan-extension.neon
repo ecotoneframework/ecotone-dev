@@ -4,3 +4,7 @@ parameters:
 			identifier: property.uninitializedReadonly
 			message: '#an uninitialized readonly property \$recordedEvents\.#'
 			reportUnmatched: false
+		-
+			identifier: attribute.notFound
+			message: '#^Attribute class NoDiscard does not exist\.$#'
+			reportUnmatched: false

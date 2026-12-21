@@ -145,9 +145,6 @@ final class ExecutionRecordingTest extends TracingTestCase
         yield 'with an #[Around] interceptor' => [true];
     }
 
-    /**
-     * @return list<string>
-     */
     private function linesOfIncreasing(string $aggregateClass, bool $isIntercepted): array
     {
         $interceptor = new class () {

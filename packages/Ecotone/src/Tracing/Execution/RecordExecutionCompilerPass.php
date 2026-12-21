@@ -45,7 +45,6 @@ use Ecotone\Messaging\Handler\Router\Router;
 use Ecotone\Messaging\Handler\Router\RouterProcessor;
 use Ecotone\Messaging\Handler\Transformer\TransformerResultToMessageConverter;
 use Ecotone\Messaging\MessageHandler;
-use Ecotone\Modelling\AggregateFlow\CallAggregate\NextStateHandlerProcessor;
 use Ecotone\Modelling\AggregateFlow\LoadAggregate\LoadAggregateMessageProcessor;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\SaveAggregateService;
 use Ecotone\Modelling\AggregateIdentifierRetrevingService;
@@ -239,7 +238,7 @@ final class RecordExecutionCompilerPass implements CompilerPass
         } else {
             $arguments = match ($value->getClassName()) {
                 MethodInvoker::class => $this->withRecordedInvocation(arguments: $arguments, aroundInterceptorsPosition: 4, role: $role ?? InterceptedChainDefinition::HANDLER, builder: $builder),
-                AroundMessageProcessor::class, NextStateHandlerProcessor::class => $this->withRecordedInvocation(arguments: $arguments, aroundInterceptorsPosition: 2, role: null, builder: $builder),
+                AroundMessageProcessor::class => $this->withRecordedInvocation(arguments: $arguments, aroundInterceptorsPosition: 2, role: null, builder: $builder),
                 Gateway::class => $this->withRecordedEntry($arguments, $builder),
                 BeforeSendChannelInterceptor::class => $this->recorded(value: $arguments, role: self::PRESEND, builder: $builder),
                 InvocationRouter::class => $this->recorded(value: $arguments, role: self::ROUTER, builder: $builder),

@@ -119,9 +119,9 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
 
         if ($this->returnsNextState()) {
             return new Definition(NextStateHandlerProcessor::class, [
-                $handlerInvoker->compileWithoutProcessor($builder),
+                $handlerInvoker->compileWithoutProcessor($builder, $aroundInterceptors),
                 $this->nextStateToMessageConverter(),
-                $aroundInterceptors,
+                (string) $this->interfaceToCall,
             ]);
         }
 

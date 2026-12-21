@@ -33,6 +33,7 @@ use Ecotone\Api\Tracing\TracingConfiguration;
 use Ecotone\Api\Tracing\TracingLevel;
 use Ecotone\Test\Flow\FlowScenarioCatalogue;
 use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 /**
@@ -101,6 +102,70 @@ final class ExecutionRecordingTest extends TracingTestCase
             ],
             $ecotone->popExecutionRecording()->lines,
         );
+    }
+
+    #[DataProvider('aroundInterceptorsOfAnAggregate')]
+    public function test_a_handler_returning_the_next_state_is_recorded_like_one_changing_its_aggregate(bool $isIntercepted): void
+    {
+        $meter = new #[Aggregate] class () {
+            #[Identifier]
+            public string $meterId = '';
+
+            public int $value = 0;
+
+            #[CommandHandler('meter.open')]
+            public static function open(string $meterId): self
+            {
+                $meter = new self();
+                $meter->meterId = $meterId;
+
+                return $meter;
+            }
+
+            #[CommandHandler('meter.increase')]
+            public function increase(int $by): void
+            {
+                $this->value += $by;
+            }
+        };
+
+        $linesOfNextState = $this->linesOfIncreasing(ReadonlyMeterForExecutionRecording::class, $isIntercepted);
+
+        self::assertSame('process 1: send command meter.increase, ReadonlyMeterForExecutionRecording::increase', $linesOfNextState[0]);
+        self::assertContains('handler ReadonlyMeterForExecutionRecording::increase', array_map(trim(...), $linesOfNextState));
+        self::assertSame(
+            $this->linesOfIncreasing($meter::class, $isIntercepted),
+            str_replace('ReadonlyMeterForExecutionRecording', 'class@anonymous', $linesOfNextState),
+        );
+    }
+
+    public static function aroundInterceptorsOfAnAggregate(): iterable
+    {
+        yield 'without an interceptor' => [false];
+        yield 'with an #[Around] interceptor' => [true];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function linesOfIncreasing(string $aggregateClass, bool $isIntercepted): array
+    {
+        $interceptor = new class () {
+            #[Around(pointcut: CommandHandler::class)]
+            public function aroundIncreasing(MethodInvocation $invocation): mixed
+            {
+                return $invocation->proceed();
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [$aggregateClass],
+            $isIntercepted ? [$interceptor] : [],
+            [TracingConfiguration::createWithDefaults()->withLevel(TracingLevel::Framework)],
+            enabledModules: [],
+        )->sendCommandWithRouting('meter.open', 'm-1');
+        $ecotone->popExecutionRecording();
+
+        return $ecotone->sendCommandWithRouting('meter.increase', 2, metadata: ['aggregate.id' => 'm-1'])->popExecutionRecording()->lines;
     }
 
     public function test_a_presend_interceptor_is_recorded_with_its_role_class_and_method(): void
@@ -787,5 +852,25 @@ final class ExecutionRecordingTest extends TracingTestCase
             return $withEveryHint ? $recording->linesWithEveryHint : $recording->lines;
         }
         self::fail("No scenario named {$scenarioName} in the flow scenario catalogue");
+    }
+}
+
+#[Aggregate]
+final readonly class ReadonlyMeterForExecutionRecording
+{
+    public function __construct(#[Identifier] public string $meterId, public int $value = 0)
+    {
+    }
+
+    #[CommandHandler('meter.open')]
+    public static function open(string $meterId): self
+    {
+        return new self($meterId);
+    }
+
+    #[CommandHandler('meter.increase')]
+    public function increase(int $by): self
+    {
+        return new self($this->meterId, $this->value + $by);
     }
 }

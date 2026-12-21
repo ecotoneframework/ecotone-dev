@@ -25,12 +25,13 @@ final class MethodInvoker implements AroundInterceptable
     ) {
     }
 
-    public function execute(Message $message): mixed
+    public function execute(Message $message, AroundMethodInterceptor ...$innermostInterceptors): mixed
     {
-        if ($this->aroundInterceptors) {
+        $aroundInterceptors = [...$this->aroundInterceptors, ...$innermostInterceptors];
+        if ($aroundInterceptors) {
             return (new AroundMethodInvocation(
                 $message,
-                $this->aroundInterceptors,
+                $aroundInterceptors,
                 $this,
             ))->proceed();
         } else {

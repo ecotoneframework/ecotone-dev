@@ -109,14 +109,23 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
 
     public function compile(MessagingContainerBuilder $builder, array $aroundInterceptors = []): Definition
     {
-        return MethodInvokerBuilder::create(
+        $handlerInvoker = MethodInvokerBuilder::create(
             $this->interfaceToCall->isStaticallyCalled()
                 ? $this->interfaceToCall->getInterfaceName()
                 : new Definition(MethodInvokerAggregateObjectResolver::class),
             InterfaceToCallReference::fromInstance($this->interfaceToCall),
             $this->methodParameterConverterBuilders
-        )
-            ->withDroppedResultRefused($this->returnsNextState())
+        );
+
+        if ($this->returnsNextState()) {
+            return new Definition(NextStateHandlerProcessor::class, [
+                $handlerInvoker->compileWithoutProcessor($builder),
+                $this->nextStateToMessageConverter(),
+                $aroundInterceptors,
+            ]);
+        }
+
+        return $handlerInvoker
             ->withResultToMessageConverter($this->resultToMessageConverter())
             ->compile($builder, $aroundInterceptors);
     }
@@ -128,7 +137,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
 
     private function resultToMessageConverter(): Definition
     {
-        $resultToMessageConverter = new Definition(CallAggregateResultToMessageConverter::class, [
+        return new Definition(CallAggregateResultToMessageConverter::class, [
             $this->interfaceToCall->getReturnType(),
             new Reference(PropertyReaderAccessor::class),
             $this->isCommandHandler,
@@ -138,13 +147,12 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
             $this->isEventSourced,
             (string) $this->interfaceToCall,
         ]);
+    }
 
-        if (! $this->returnsNextState()) {
-            return $resultToMessageConverter;
-        }
-
+    private function nextStateToMessageConverter(): Definition
+    {
         return new Definition(NextStateToMessageConverter::class, [
-            $resultToMessageConverter,
+            $this->resultToMessageConverter(),
             $this->aggregateDefinition,
             new Reference(PropertyReaderAccessor::class),
             new Reference(MessageBuilder::class),

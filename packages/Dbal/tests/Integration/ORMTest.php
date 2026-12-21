@@ -83,7 +83,7 @@ final class ORMTest extends DbalMessagingTestCase
         $entity = $this->entityReturningItsNextState();
 
         $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage($entity::class . '::rename returns the next state of the aggregate, which is stored with Doctrine ORM. Doctrine ORM saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: remove #[ORM\\Entity] from the class, or name only the classes Doctrine ORM keeps in DbalConfiguration::withDoctrineORMRepositories(true, [...]), then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
+        $this->expectExceptionMessage($entity::class . '::rename returns the next state of the aggregate, which is stored with Doctrine ORM. Doctrine ORM saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: remove the Doctrine ORM mapping of the class, or name only the classes Doctrine ORM keeps in DbalConfiguration::withDoctrineORMRepositories(true, [...]), then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
 
         $this->bootstrapEntity($entity, DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true));
     }
@@ -160,7 +160,7 @@ final class ORMTest extends DbalMessagingTestCase
             $ecotone->sendCommandWithRouting('mapped_person.rename', metadata: ['aggregate.id' => 100]);
             self::fail('Expected the returned state to be refused');
         } catch (InvalidArgumentException $exception) {
-            self::assertStringContainsString(PersonMappedOutsideItsClassForOrmTest::class . ' 100 was loaded with Doctrine ORM, but another object of the same identity was given to save. Doctrine ORM saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store the aggregate in the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or in your own #[Repository].', $exception->getMessage());
+            self::assertStringContainsString(PersonMappedOutsideItsClassForOrmTest::class . ' 100 was loaded with Doctrine ORM, but another object of the same identity was given to save. Doctrine ORM saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: remove the Doctrine ORM mapping of the class, or name only the classes Doctrine ORM keeps in DbalConfiguration::withDoctrineORMRepositories(true, [...]), then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].', $exception->getMessage());
         }
 
         self::assertSame('Johny', $ecotone->sendQueryWithRouting('mapped_person.name', metadata: ['aggregate.id' => 100]));

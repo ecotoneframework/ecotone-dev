@@ -49,9 +49,14 @@ class DoctrineORMRepositoryBuilder implements RepositoryChangingLoadedObject
 
     public function howToStoreElsewhere(): string
     {
-        return $this->dbalConfiguration->doctrineORMClasses !== null
+        return self::howToTakeAClassOut(areClassesNamed: $this->dbalConfiguration->doctrineORMClasses !== null);
+    }
+
+    public static function howToTakeAClassOut(bool $areClassesNamed): string
+    {
+        return $areClassesNamed
             ? 'remove the class from the list given to DbalConfiguration::withDoctrineORMRepositories(true, [...])'
-            : 'remove #[ORM\\Entity] from the class, or name only the classes Doctrine ORM keeps in DbalConfiguration::withDoctrineORMRepositories(true, [...])';
+            : 'remove the Doctrine ORM mapping of the class, or name only the classes Doctrine ORM keeps in DbalConfiguration::withDoctrineORMRepositories(true, [...])';
     }
 
     public function compile(MessagingContainerBuilder $builder): Definition

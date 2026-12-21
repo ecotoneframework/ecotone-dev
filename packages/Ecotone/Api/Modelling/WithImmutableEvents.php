@@ -17,7 +17,7 @@ trait WithImmutableEvents
     #[ImmutableEventsProperty]
     private readonly array $recordedEvents;
 
-    #[NoDiscard('it returns a new object carrying the event, and $this stays without it. Return it from the handler: return $this->recordThat($event)')]
+    #[NoDiscard('it returns a new object carrying the event, and $this stays without it. Call recordThat() on the state the handler returns: return (new self(...))->recordThat($event)')]
     public function recordThat(object $event): static
     {
         return ReadonlyObjectCopy::with($this, ['recordedEvents' => [...$this->recordedEvents(), $event]]);

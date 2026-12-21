@@ -397,7 +397,7 @@ final class StateBasedAggregateReturningStateTest extends TestCase
         }
 
         $this->assertCount(1, $warnings);
-        $this->assertStringContainsString('it returns a new object carrying the event, and $this stays without it. Return it from the handler: return $this->recordThat($event)', $warnings[0]);
+        $this->assertStringContainsString('it returns a new object carrying the event, and $this stays without it. Call recordThat() on the state the handler returns: return (new self(...))->recordThat($event)', $warnings[0]);
     }
 
     public function test_an_aggregate_returning_its_next_state_has_to_be_readonly(): void

@@ -32,12 +32,10 @@ final class EnterpriseAggregateMethodInvoker implements AggregateMethodInvoker
     public function executeMethod(mixed $aggregate, ApplyMethod $applyMethod, Message $message): mixed
     {
         return (new MethodInvoker(
-            methodInvokerObjectResolver: new MethodInvokerStaticObjectResolver($aggregate),
-            methodName: $applyMethod->getMethodName(),
-            methodParameterConverters: $applyMethod->getParameterConverters(),
-            methodParameterNames: $applyMethod->getInterfaceParametersNames(),
-            aroundInterceptors: [],
-            refusesDroppedResult: false,
+            new MethodInvokerStaticObjectResolver($aggregate),
+            $applyMethod->getMethodName(),
+            $applyMethod->getParameterConverters(),
+            $applyMethod->getInterfaceParametersNames(),
         ))->execute($message);
     }
 }

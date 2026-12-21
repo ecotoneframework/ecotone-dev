@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
+namespace Ecotone\Modelling\AggregateFlow\CallAggregate;
 
 use Ecotone\Api\Interceptor\MethodInvocation;
+use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundMethodInterceptor;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\MethodInvocationConverter;
 
 /**

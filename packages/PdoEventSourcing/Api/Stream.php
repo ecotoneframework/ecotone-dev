@@ -25,10 +25,10 @@ final class Stream
         Assert::isTrue(
             $name !== null || $legacyStreamName !== null,
             'Stream attribute requires either a name or a legacyStreamName',
-            DbalEventSourcingErrorCode::StreamWithoutName
+            code: DbalEventSourcingErrorCode::StreamWithoutName
         );
-        Assert::isTrue($name !== '', "Stream name can't be empty", DbalEventSourcingErrorCode::StreamNameEmpty);
-        Assert::isTrue($legacyStreamName !== '', "Legacy stream name can't be empty", DbalEventSourcingErrorCode::LegacyStreamNameEmpty);
+        Assert::isTrue($name !== '', "Stream name can't be empty", code: DbalEventSourcingErrorCode::StreamNameEmpty);
+        Assert::isTrue($legacyStreamName !== '', "Legacy stream name can't be empty", code: DbalEventSourcingErrorCode::LegacyStreamNameEmpty);
     }
 
     public function getName(): string

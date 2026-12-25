@@ -6,7 +6,6 @@ namespace App\Workflow\Application;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\InternalHandler;
-use Ecotone\Messaging\Support\Assert;
 use Ecotone\Api\Attribute\CommandHandler;
 
 final readonly class ImageProcessingWorkflow
@@ -37,9 +36,8 @@ final readonly class ImageProcessingWorkflow
 
     private function validateExtension(string $path): void
     {
-        Assert::isTrue(
-            in_array(pathinfo($path)['extension'], ['jpg', 'jpeg', 'png', 'gif']),
-            "Unsupported file format"
-        );
+        if (! in_array(pathinfo($path)['extension'], ['jpg', 'jpeg', 'png', 'gif'])) {
+            throw new \InvalidArgumentException("Unsupported file format");
+        }
     }
 }

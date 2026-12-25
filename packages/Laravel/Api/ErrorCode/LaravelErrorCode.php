@@ -17,6 +17,5 @@ enum LaravelErrorCode: int implements ErrorCode
     case EloquentVersionNotIncreased = 70002;
     case QueueDoesNotSupportMessageRelease = 70003;
     case ConnectionWithoutDbalInstalled = 70004;
-    case TenantActivatedWhileAnotherIsActive = 70005;
     case QueueSyncModeNotSupported = 70006;
 }

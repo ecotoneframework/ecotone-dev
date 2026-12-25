@@ -120,7 +120,7 @@ final class CollectingMessageHandler implements MessageHandler
             $key = $this->groupBy->execute($this->messageBuilder->fromMessage($message)->setPayload($this->payloadOf($message))->setContentType(MediaType::createApplicationXPHP())->build());
             $groupKey = is_string($key) || is_int($key) || $key instanceof Stringable ? (string) $key : null;
         } catch (Throwable $failure) {
-            throw InvalidArgumentException::createFromPreviousException("Collected handler {$this->context->description} groupBy '{$this->context->groupByDescription}' failed to evaluate. Correct groupBy or the message payload/headers, or remove groupBy to collect every message together.", HandlerErrorCode::GatheringCollectedGroupByEvaluationFailed, $failure);
+            throw InvalidArgumentException::createFromPreviousException("Collected handler {$this->context->description} groupBy '{$this->context->groupByDescription}' failed to evaluate. Correct groupBy or the message payload/headers, or remove groupBy to collect every message together.", code: HandlerErrorCode::GatheringCollectedGroupByEvaluationFailed, throwable: $failure);
         }
         if ($groupKey === null || $groupKey === '') {
             throw InvalidArgumentException::create("Collected handler {$this->context->description} groupBy '{$this->context->groupByDescription}' must return a non-empty string, an integer or a stringable object. Correct groupBy or the message payload/headers, or remove groupBy to collect every message together.", HandlerErrorCode::GatheringCollectedGroupByResultInvalid);

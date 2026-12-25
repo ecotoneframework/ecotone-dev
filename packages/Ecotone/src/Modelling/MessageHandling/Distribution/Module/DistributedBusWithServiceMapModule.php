@@ -98,7 +98,7 @@ final class DistributedBusWithServiceMapModule extends NoExternalConfigurationMo
 
     private function registerDistributedBus(ServiceConfiguration $applicationConfiguration, Configuration $configuration, DistributedServiceMap $distributedServiceMap, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
-        Assert::isFalse($applicationConfiguration->serviceName === ServiceConfiguration::DEFAULT_SERVICE_NAME, 'Service name must be provided in ServiceConfiguration to make use of Distributed Bus', DistributionErrorCode::ServiceNameNotProvided, true);
+        Assert::isFalse($applicationConfiguration->serviceName === ServiceConfiguration::DEFAULT_SERVICE_NAME, 'Service name must be provided in ServiceConfiguration to make use of Distributed Bus', code: DistributionErrorCode::ServiceNameNotProvided, configurationException: true);
 
         $distributedChannelName = self::outboundDistributionChannelFor($distributedServiceMap);
         $outboundRouterReference = $distributedServiceMap->getReferenceName() . '_' . DistributedOutboundRouter::class;

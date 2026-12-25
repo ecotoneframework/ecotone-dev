@@ -14,12 +14,10 @@ enum AmqpErrorCode: int implements ErrorCode
     public const GROUP = 60;
 
     case ConnectionNotRegistered = 60001;
-    case ConfirmationTimeoutNotPositive = 60002;
     case NonBlockingConfirmationWithoutPublisherConfirms = 60003;
     case StreamChannelOverNonLibConnection = 60004;
     case PublisherAcknowledgmentsWithTransactions = 60005;
     case PublishingNotConfirmed = 60006;
-    case MessageGroupIdAlreadyUsed = 60007;
     case TransactionOnUnconfiguredConnection = 60008;
     case ExchangeNotDefined = 60009;
     case QueueDeclarationWithoutDefinition = 60010;

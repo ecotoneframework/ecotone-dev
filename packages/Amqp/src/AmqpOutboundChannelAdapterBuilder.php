@@ -7,6 +7,7 @@ namespace Ecotone\Amqp;
 use Ecotone\Amqp\Transaction\AmqpTransactionInterceptor;
 use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Enqueue\EnqueueOutboundChannelAdapterBuilder;
@@ -80,7 +81,7 @@ class AmqpOutboundChannelAdapterBuilder extends EnqueueOutboundChannelAdapterBui
 
     public function withHighThroughputPublishing(bool $batchPublishing = true, bool $nonBlockingConfirmation = true, ?int $confirmationTimeoutInMilliseconds = null): self
     {
-        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.', AmqpErrorCode::ConfirmationTimeoutNotPositive);
+        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.', code: MessagingErrorCode::ConfirmationTimeoutNotPositive);
         $this->batchPublishing = $batchPublishing;
         $this->nonBlockingConfirmation = $nonBlockingConfirmation;
         if ($confirmationTimeoutInMilliseconds !== null) {
@@ -165,7 +166,7 @@ class AmqpOutboundChannelAdapterBuilder extends EnqueueOutboundChannelAdapterBui
             }
         }
         if ($this->nonBlockingConfirmation) {
-            Assert::isTrue($this->publisherConfirms, 'Non blocking confirmation requires publisher confirms to be enabled.', AmqpErrorCode::NonBlockingConfirmationWithoutPublisherConfirms);
+            Assert::isTrue($this->publisherConfirms, 'Non blocking confirmation requires publisher confirms to be enabled.', code: AmqpErrorCode::NonBlockingConfirmationWithoutPublisherConfirms);
         }
 
         $connectionFactory = CachedConnectionFactory::compileIn(

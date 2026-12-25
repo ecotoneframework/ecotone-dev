@@ -34,7 +34,7 @@ class RequestReplyProducer implements MessageHandler
 
         if (! $replyMessage) {
             if ($this->isReplyRequired) {
-                throw MessageDeliveryException::createWithFailedMessage("Requires response but got none. {$this}", HandlerErrorCode::HandlerReplyRequiredButMissing, $message);
+                throw MessageDeliveryException::createWithFailedMessage("Requires response but got none. {$this}", code: HandlerErrorCode::HandlerReplyRequiredButMissing, failedMessage: $message);
             }
             $this->partCompletion->complete($message, null);
             return;
@@ -67,7 +67,7 @@ class RequestReplyProducer implements MessageHandler
 
         if (! $replyChannel) {
             if ($this->isReplyRequired) {
-                throw MessageDeliveryException::createWithFailedMessage("Can't process " . MessageDescription::of($message) . ", no output channel during delivery in {$this}", HandlerErrorCode::HandlerOutputChannelMissing, $message);
+                throw MessageDeliveryException::createWithFailedMessage("Can't process " . MessageDescription::of($message) . ", no output channel during delivery in {$this}", code: HandlerErrorCode::HandlerOutputChannelMissing, failedMessage: $message);
             }
             return;
         }

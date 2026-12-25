@@ -79,7 +79,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
                     && $alreadyRegistered->getEndpointId() === $outboxForwardingChannel->getEndpointId()
                     && $alreadyRegistered->getFinalFailureStrategy() === $outboxForwardingChannel->getFinalFailureStrategy(),
                     "Outbox forwarding Message Channels sharing source `{$sourceChannelName}` must configure the same batch size, endpoint id and failure strategy.",
-                    DatabaseErrorCode::OutboxForwardingSharedSourceConfiguredDifferently,
+                    code: DatabaseErrorCode::OutboxForwardingSharedSourceConfiguredDifferently,
                 );
 
                 continue;

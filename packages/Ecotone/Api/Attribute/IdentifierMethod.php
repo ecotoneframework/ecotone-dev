@@ -16,7 +16,7 @@ final class IdentifierMethod
 
     public function __construct(string $identifierPropertyName)
     {
-        Assert::notNullAndEmpty($identifierPropertyName, 'Property name must be defined for ' . self::class, HandlerAttributeErrorCode::IdentifierMethodPropertyNameEmpty);
+        Assert::notNullAndEmpty($identifierPropertyName, 'Property name must be defined for ' . self::class, code: HandlerAttributeErrorCode::IdentifierMethodPropertyNameEmpty);
         $this->identifierPropertyName = $identifierPropertyName;
     }
 }

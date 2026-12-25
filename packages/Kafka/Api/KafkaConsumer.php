@@ -29,7 +29,7 @@ final class KafkaConsumer extends MessageConsumer implements DefinedObject
         private FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::STOP,
         public readonly int $commitIntervalInMessages = 1,
     ) {
-        Assert::notNullAndEmpty($topics, "Topics can't be empty", KafkaErrorCode::ConsumerTopicsEmpty);
+        Assert::notNullAndEmpty($topics, "Topics can't be empty", code: KafkaErrorCode::ConsumerTopicsEmpty);
 
         parent::__construct($endpointId);
 

@@ -27,12 +27,12 @@ class GapAwarePosition
         private int $position,
         private array $gaps = []
     ) {
-        Assert::isTrue($this->position >= 0, 'Position must be a non-negative integer', DbalProjectingErrorCode::NegativePosition);
+        Assert::isTrue($this->position >= 0, 'Position must be a non-negative integer', code: DbalProjectingErrorCode::NegativePosition);
         $this->gaps = array_values(array_unique($gaps));
         sort($this->gaps);
         if (! empty($this->gaps)) {
             $maxGap = $this->gaps[array_key_last($this->gaps)];
-            Assert::isTrue($maxGap <= $this->position, 'Max gap must be less than or equal to position', DbalProjectingErrorCode::MaxGapAbovePosition);
+            Assert::isTrue($maxGap <= $this->position, 'Max gap must be less than or equal to position', code: DbalProjectingErrorCode::MaxGapAbovePosition);
         }
     }
 
@@ -43,7 +43,7 @@ class GapAwarePosition
         }
 
         $parts = explode(':', $position);
-        Assert::isTrue(count($parts) === 2, 'Invalid position format. Expected "position:gaps"', DbalProjectingErrorCode::MalformedPosition);
+        Assert::isTrue(count($parts) === 2, 'Invalid position format. Expected "position:gaps"', code: DbalProjectingErrorCode::MalformedPosition);
 
         $position = (int) $parts[0];
         if (empty($parts[1])) {

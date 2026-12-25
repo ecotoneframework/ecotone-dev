@@ -205,7 +205,7 @@ final class EcotoneLite
         $messagingSystem = $container->get(ConfiguredMessagingSystem::class);
 
         if ($allowGatewaysToBeRegisteredInContainer) {
-            Assert::isTrue(method_exists($externalContainer, 'set'), 'Gateways registration was enabled however given container has no `set` method. Please add it or turn off the option.', TestSupportErrorCode::GatewayRegistrationContainerWithoutSet);
+            Assert::isTrue(method_exists($externalContainer, 'set'), 'Gateways registration was enabled however given container has no `set` method. Please add it or turn off the option.', code: TestSupportErrorCode::GatewayRegistrationContainerWithoutSet);
             $container->registerBridgesInto(
                 fn (string $referenceName, string $interfaceName, callable $factory) => $externalContainer->set($referenceName, $factory()),
             );

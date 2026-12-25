@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config\Annotation\ModuleConfiguration\Orchestrator;
 
-use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -30,7 +30,7 @@ final class OrchestratorGatewayEntrypoint
     public function handle(array $routingSlip): array
     {
         foreach ($routingSlip as $index => $channelName) {
-            Assert::isTrue(is_string($channelName), 'Orchestrator returned array must contain only strings, but found ' . gettype($channelName) . " at index {$index}", HandlerAttributeErrorCode::OrchestratorReturnedNonStringChannel);
+            Assert::isTrue(is_string($channelName), 'Orchestrator returned array must contain only strings, but found ' . gettype($channelName) . " at index {$index}", code: HandlerErrorCode::OrchestratorResultItemNotString);
         }
 
         return $routingSlip;

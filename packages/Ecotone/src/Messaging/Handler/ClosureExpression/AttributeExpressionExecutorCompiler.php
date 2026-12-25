@@ -57,7 +57,7 @@ final class AttributeExpressionExecutorCompiler
     public static function compile(WithExpression $attributeWithExpression, ?AttributeDeclaration $attributeDeclaration, InterfaceToCall $owner, string $targetParameterName): Definition
     {
         if ($attributeDeclaration === null) {
-            Assert::isFalse($attributeWithExpression->getExpression() instanceof Closure, sprintf('Closure expression inside %s attribute requires attribute declaration to compile.', get_class($attributeWithExpression)), HandlerErrorCode::ClosureExpressionRequiresAttributeDeclaration);
+            Assert::isFalse($attributeWithExpression->getExpression() instanceof Closure, sprintf('Closure expression inside %s attribute requires attribute declaration to compile.', get_class($attributeWithExpression)), code: HandlerErrorCode::ClosureExpressionRequiresAttributeDeclaration);
 
             return self::executorDefinition(
                 AttributeDefinition::fromObject($attributeWithExpression),

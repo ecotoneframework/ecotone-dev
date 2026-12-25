@@ -2,7 +2,7 @@
 
 namespace Ecotone\Api\Amqp;
 
-use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Gateway\MessagePublisher;
 use Ecotone\Messaging\Support\Assert;
 
@@ -135,7 +135,7 @@ class AmqpMessagePublisherConfiguration
      */
     public function withHighThroughputPublishing(bool $batchPublishing = true, bool $nonBlockingConfirmation = true, ?int $confirmationTimeoutInMilliseconds = null): AmqpMessagePublisherConfiguration
     {
-        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.', AmqpErrorCode::ConfirmationTimeoutNotPositive);
+        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.', code: MessagingErrorCode::ConfirmationTimeoutNotPositive);
         $this->batchPublishing = $batchPublishing;
         $this->nonBlockingConfirmation = $nonBlockingConfirmation;
         if ($confirmationTimeoutInMilliseconds !== null) {

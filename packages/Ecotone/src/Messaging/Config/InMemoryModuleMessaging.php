@@ -26,7 +26,7 @@ class InMemoryModuleMessaging implements ModuleRetrievingService
      */
     private function __construct(array $moduleMessagingConfigurations, array $extensionObjects)
     {
-        Assert::allInstanceOfType($moduleMessagingConfigurations, Module::class, MessagingSystemErrorCode::ModuleMessagingGivenNonModule);
+        Assert::allInstanceOfType($moduleMessagingConfigurations, Module::class, code: MessagingSystemErrorCode::ModuleMessagingGivenNonModule);
 
         $this->moduleConfigurations = $moduleMessagingConfigurations;
         $this->extensionObjects = $extensionObjects;

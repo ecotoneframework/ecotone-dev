@@ -29,7 +29,7 @@ final class PriorityBasedOnType
         Assert::isTrue(
             in_array($type, [self::STANDARD_TYPE, self::AGGREGATE_TYPE, self::PROJECTION_TYPE]),
             "Type {$type} is not supported",
-            MessagingSystemErrorCode::PriorityTypeNotSupported
+            code: MessagingSystemErrorCode::PriorityTypeNotSupported
         );
     }
 

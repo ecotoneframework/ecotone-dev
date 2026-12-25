@@ -92,7 +92,7 @@ class RouterBuilder implements MessageHandlerBuilderWithParameterConverters
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, HandlerErrorCode::RouterParameterConverterOfWrongType);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, code: HandlerErrorCode::RouterParameterConverterOfWrongType);
 
         $this->methodParameterConverters = $methodParameterConverterBuilders;
 

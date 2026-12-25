@@ -84,13 +84,13 @@ class AnnotationModuleRetrievingService implements ModuleRetrievingService
             $extensionObjectToResolve = $newInstance->{$interfaceToCall->getMethodName()}(...$parameters);
 
             if (! is_array($extensionObjectToResolve)) {
-                Assert::isObject($extensionObjectToResolve, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.", HandlerAttributeErrorCode::ServiceContextReturnedNonObject);
+                Assert::isObject($extensionObjectToResolve, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.", code: HandlerAttributeErrorCode::ServiceContextReturnedNonObject);
 
                 $extensionObjectToResolve = [$extensionObjectToResolve];
             }
 
             foreach ($extensionObjectToResolve as $singleMessagingComponent) {
-                Assert::isObject($singleMessagingComponent, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.", HandlerAttributeErrorCode::ServiceContextReturnedNonObject);
+                Assert::isObject($singleMessagingComponent, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.", code: HandlerAttributeErrorCode::ServiceContextReturnedNonObject);
 
                 if ($singleMessagingComponent instanceof ServiceConfiguration) {
                     $singleMessagingComponent = new ServiceConfigurationFromServiceContext($singleMessagingComponent, $annotationRegistration->getClassName(), $annotationRegistration->getMethodName());

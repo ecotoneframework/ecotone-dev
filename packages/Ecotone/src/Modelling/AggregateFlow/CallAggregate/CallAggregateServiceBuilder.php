@@ -68,7 +68,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
         $this->aggregateVersionProperty = AggregateVersionProperty::resolveFor($aggregateClassDefinition)?->propertyName;
 
         if ($this->isEventSourced && ! ApplyStyle::resolveFor($aggregateClassDefinition, $interfaceToCallRegistry)->returnsNextState()) {
-            Assert::isTrue((bool)$this->aggregateVersionProperty, "{$interfaceToCall->getInterfaceName()} is event sourced aggregate. Event Sourced aggregates are required to define version property. Make use of " . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitialState] and static #[Apply] methods returning the next state, which needs no version property.', ModellingErrorCode::EventSourcedAggregateWithoutVersionProperty, true);
+            Assert::isTrue((bool)$this->aggregateVersionProperty, "{$interfaceToCall->getInterfaceName()} is event sourced aggregate. Event Sourced aggregates are required to define version property. Make use of " . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitialState] and static #[Apply] methods returning the next state, which needs no version property.', code: ModellingErrorCode::EventSourcedAggregateWithoutVersionProperty, configurationException: true);
         }
 
         $this->interfaceToCall = $interfaceToCall;
@@ -79,7 +79,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
                 return;
             }
 
-            Assert::isTrue($this->interfaceToCall->getReturnType()->isClassNotInterface(), "Factory method {$this->interfaceToCall} for standard aggregate should return object. Did you wanted to register Event Sourced Aggregate?", ModellingErrorCode::AggregateFactoryMethodNotReturningObject, true);
+            Assert::isTrue($this->interfaceToCall->getReturnType()->isClassNotInterface(), "Factory method {$this->interfaceToCall} for standard aggregate should return object. Did you wanted to register Event Sourced Aggregate?", code: ModellingErrorCode::AggregateFactoryMethodNotReturningObject, configurationException: true);
         }
     }
 
@@ -101,7 +101,7 @@ class CallAggregateServiceBuilder implements InterceptedMessageProcessorBuilder
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, ModellingErrorCode::AggregateParameterConverterOfWrongType);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, code: ModellingErrorCode::AggregateParameterConverterOfWrongType);
 
         $this->methodParameterConverterBuilders = $methodParameterConverterBuilders;
 

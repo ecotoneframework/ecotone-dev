@@ -22,7 +22,7 @@ class ConsoleCommandRunner
 
         foreach ($parameters as $argumentName => $value) {
             if ($argumentName === ConsoleCommandConfiguration::HEADER_PARAMETER_NAME) {
-                Assert::isIterable($value, 'Header parameter should be iterable', FlowErrorCode::ConsoleCommandHeaderNotIterable);
+                Assert::isIterable($value, 'Header parameter should be iterable', code: FlowErrorCode::ConsoleCommandHeaderNotIterable);
 
                 foreach ($value as $header) {
                     $result = explode(':', $header);

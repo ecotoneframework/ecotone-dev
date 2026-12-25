@@ -16,7 +16,7 @@ class NamedEvent
 
     public function __construct(string $name)
     {
-        Assert::notNullAndEmpty($name, 'Name for event should not be empty, otherwise remove attribute.', HandlerAttributeErrorCode::NamedEventNameEmpty);
+        Assert::notNullAndEmpty($name, 'Name for event should not be empty, otherwise remove attribute.', code: HandlerAttributeErrorCode::NamedEventNameEmpty);
 
         $this->name = $name;
     }

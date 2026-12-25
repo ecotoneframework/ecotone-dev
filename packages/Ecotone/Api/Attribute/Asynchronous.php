@@ -25,8 +25,8 @@ class Asynchronous implements DefinedObject
      */
     public function __construct(string|array $channelName, array $asynchronousExecution = [])
     {
-        Assert::notNullAndEmpty($channelName, 'Channel name can not be empty string', HandlerAttributeErrorCode::ChannelNameEmpty);
-        Assert::allInstanceOfType($asynchronousExecution, AsynchronousEndpointAttribute::class, HandlerAttributeErrorCode::AsynchronousExecutionAttributeOfWrongType);
+        Assert::notNullAndEmpty($channelName, 'Channel name can not be empty string', code: HandlerAttributeErrorCode::ChannelNameEmpty);
+        Assert::allInstanceOfType($asynchronousExecution, AsynchronousEndpointAttribute::class, code: HandlerAttributeErrorCode::AsynchronousExecutionAttributeOfWrongType);
         $this->channelName = $channelName;
         $this->asynchronousExecution = $asynchronousExecution;
     }

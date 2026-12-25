@@ -44,7 +44,7 @@ class EventDrivenChannelInterceptorAdapter extends SendingInterceptorAdapter imp
      */
     protected function initialize(MessageChannel $messageChannel): void
     {
-        Assert::isSubclassOf($messageChannel, SubscribableChannel::class, 'Event driven interceptor expects subscribable channel', MessagingErrorCode::ChannelInterceptorExpectsSubscribableChannel);
+        Assert::isSubclassOf($messageChannel, SubscribableChannel::class, 'Event driven interceptor expects subscribable channel', code: MessagingErrorCode::ChannelInterceptorExpectsSubscribableChannel);
 
         $this->messageChannel = $messageChannel;
     }

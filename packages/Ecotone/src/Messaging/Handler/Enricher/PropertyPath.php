@@ -77,7 +77,7 @@ class PropertyPath
      */
     private function initialize(string $path): void
     {
-        Assert::notNullAndEmpty($path, "Path for Property path can't be empty", HandlerErrorCode::EnricherPropertyPathEmpty);
+        Assert::notNullAndEmpty($path, "Path for Property path can't be empty", code: HandlerErrorCode::EnricherPropertyPathEmpty);
 
         $path = str_replace(["'", '"'], '', $path);
 

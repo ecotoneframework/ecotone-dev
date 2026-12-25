@@ -36,10 +36,10 @@ final class OutboxForwardingMessageChannel extends CombinedMessageChannel implem
         }
 
         $combinedChannels = is_string($sourceChannelName) ? [$sourceChannelName, $targetChannelName] : $sourceChannelName;
-        Assert::isTrue(count($combinedChannels) === 2, "Outbox forwarding Message Channel `{$referenceName}` requires exactly one source outbox channel and one target channel.", DatabaseErrorCode::OutboxForwardingRequiresSourceAndTarget);
+        Assert::isTrue(count($combinedChannels) === 2, "Outbox forwarding Message Channel `{$referenceName}` requires exactly one source outbox channel and one target channel.", code: DatabaseErrorCode::OutboxForwardingRequiresSourceAndTarget);
         [$outboxChannelName, $forwardingTargetChannelName] = $combinedChannels;
-        Assert::isTrue(is_string($outboxChannelName) && is_string($forwardingTargetChannelName), "Outbox forwarding Message Channel `{$referenceName}` requires channel names to be strings.", DatabaseErrorCode::OutboxForwardingChannelNamesNotStrings);
-        Assert::isTrue($outboxChannelName !== $forwardingTargetChannelName, "Outbox forwarding Message Channel `{$referenceName}` requires source and target to be different channels.", DatabaseErrorCode::OutboxForwardingSourceEqualsTarget);
+        Assert::isTrue(is_string($outboxChannelName) && is_string($forwardingTargetChannelName), "Outbox forwarding Message Channel `{$referenceName}` requires channel names to be strings.", code: DatabaseErrorCode::OutboxForwardingChannelNamesNotStrings);
+        Assert::isTrue($outboxChannelName !== $forwardingTargetChannelName, "Outbox forwarding Message Channel `{$referenceName}` requires source and target to be different channels.", code: DatabaseErrorCode::OutboxForwardingSourceEqualsTarget);
 
         $outboxForwardingChannel = new static($referenceName, $combinedChannels);
         $outboxForwardingChannel->embeddedSourceChannelBuilder = $embeddedSourceChannelBuilder;
@@ -49,7 +49,7 @@ final class OutboxForwardingMessageChannel extends CombinedMessageChannel implem
 
     public function withMaxForwardingBatchSize(int $maxForwardingBatchSize): self
     {
-        Assert::isTrue($maxForwardingBatchSize > 0, 'Max forwarding batch size must be a positive number.', DatabaseErrorCode::OutboxForwardingBatchSizeNotPositive);
+        Assert::isTrue($maxForwardingBatchSize > 0, 'Max forwarding batch size must be a positive number.', code: DatabaseErrorCode::OutboxForwardingBatchSizeNotPositive);
         $this->maxForwardingBatchSize = $maxForwardingBatchSize;
 
         return $this;
@@ -57,7 +57,7 @@ final class OutboxForwardingMessageChannel extends CombinedMessageChannel implem
 
     public function withEndpointId(string $endpointId): self
     {
-        Assert::notNullAndEmpty($endpointId, 'Endpoint id for outbox forwarding can not be empty.', DatabaseErrorCode::OutboxForwardingEndpointIdEmpty);
+        Assert::notNullAndEmpty($endpointId, 'Endpoint id for outbox forwarding can not be empty.', code: DatabaseErrorCode::OutboxForwardingEndpointIdEmpty);
         $this->endpointId = $endpointId;
 
         return $this;

@@ -25,26 +25,26 @@ class AssertTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Assert::notNullAndEmpty([], '', MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::notNullAndEmpty([], '', code: MessagingErrorCode::BatchPublishingNotEnabled);
     }
 
     public function test_throwing_exception_if_null()
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Assert::notNullAndEmpty(null, '', MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::notNullAndEmpty(null, '', code: MessagingErrorCode::BatchPublishingNotEnabled);
     }
 
     public function test_throwing_exception_if_wrong_type_in_array_passed()
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Assert::allInstanceOfType([new stdClass()], Assert::class, MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::allInstanceOfType([new stdClass()], Assert::class, code: MessagingErrorCode::BatchPublishingNotEnabled);
     }
 
     public function test_not_throwing_exception_if_type_is_sub_class()
     {
-        Assert::allInstanceOfType([new ExtendedStdClass()], stdClass::class, MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::allInstanceOfType([new ExtendedStdClass()], stdClass::class, code: MessagingErrorCode::BatchPublishingNotEnabled);
 
         $this->assertTrue(true);
     }
@@ -53,20 +53,20 @@ class AssertTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Assert::isObject('test', '', MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::isObject('test', '', code: MessagingErrorCode::BatchPublishingNotEnabled);
     }
 
     public function test_throwing_exception_if_instead_of_object_passed_array()
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Assert::isObject([new stdClass()], '', MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::isObject([new stdClass()], '', code: MessagingErrorCode::BatchPublishingNotEnabled);
     }
 
     public function test_testing_if_subclass_of()
     {
-        Assert::isSubclassOf(new stdClass(), stdClass::class, '', MessagingErrorCode::BatchPublishingNotEnabled);
-        Assert::isSubclassOf(new ExtendedStdClass(), stdClass::class, '', MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::isSubclassOf(new stdClass(), stdClass::class, '', code: MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::isSubclassOf(new ExtendedStdClass(), stdClass::class, '', code: MessagingErrorCode::BatchPublishingNotEnabled);
 
         $this->assertTrue(true);
     }
@@ -75,7 +75,7 @@ class AssertTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Assert::isSubclassOf(new stdClass(), Assert::class, '', MessagingErrorCode::BatchPublishingNotEnabled);
+        Assert::isSubclassOf(new stdClass(), Assert::class, '', code: MessagingErrorCode::BatchPublishingNotEnabled);
     }
 }
 

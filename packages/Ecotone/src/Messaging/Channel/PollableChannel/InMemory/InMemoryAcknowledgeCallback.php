@@ -61,7 +61,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function accept(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
         $this->status = InMemoryAcknowledgeStatus::ACKED;
     }
 
@@ -70,7 +70,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function reject(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
         $this->status = InMemoryAcknowledgeStatus::IGNORED;
     }
 
@@ -81,7 +81,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function resend(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;
         $this->requeueCount++;
@@ -98,7 +98,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function release(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;
         $this->requeueCount++;
@@ -115,7 +115,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function requeue(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;
         $this->requeueCount++;

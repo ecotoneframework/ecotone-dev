@@ -163,7 +163,7 @@ class MessagingContainerBuilder
         array $requiredInterceptorNames = [],
         array $customAroundInterceptors = [],
     ): MethodInterceptorsConfiguration {
-        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, MessagingSystemErrorCode::EndpointAnnotationNotAttributeDefinition);
+        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, code: MessagingSystemErrorCode::EndpointAnnotationNotAttributeDefinition);
         $interceptedInterfaceToCall = $this->getInterfaceToCall($interceptedInterface);
         $endpointAnnotationsInstances = array_map(
             fn (AttributeDefinition $attributeDefinition) => $attributeDefinition->instance(),

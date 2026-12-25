@@ -21,7 +21,7 @@ class ErrorChannel implements AsynchronousEndpointAttribute, DefinedObject
     public function __construct(
         public readonly string   $errorChannelName,
     ) {
-        Assert::notNullAndEmpty($errorChannelName, 'Channel name can not be empty string', HandlerAttributeErrorCode::ChannelNameEmpty);
+        Assert::notNullAndEmpty($errorChannelName, 'Channel name can not be empty string', code: HandlerAttributeErrorCode::ChannelNameEmpty);
     }
 
     public function getDefinition(): Definition

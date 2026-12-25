@@ -38,7 +38,7 @@ final class Duration implements DefinedObject
         Assert::isTrue(
             $dateInterval->y === 0 && $dateInterval->m === 0,
             "Duration can not be created from a DateInterval of {$dateInterval->y} years and {$dateInterval->m} months, as their length depends on the calendar. Pass a DateInterval made of days, hours, minutes and seconds, or build the Duration from those units: new Duration(days: 30).",
-            MessagingErrorCode::SchedulingDurationFromCalendarInterval
+            code: MessagingErrorCode::SchedulingDurationFromCalendarInterval
         );
 
         $duration = new self(

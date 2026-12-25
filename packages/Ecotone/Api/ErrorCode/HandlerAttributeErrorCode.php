@@ -77,7 +77,6 @@ enum HandlerAttributeErrorCode: int implements ErrorCode
     case GatheredProjectionRunChannelNotRegistered = 11064;
     case GatheredProjectionBatchCompletionChannelNotRegistered = 11065;
     case GatewayHeaderWithExpression = 11066;
-    case OrchestratorReturnedNonStringChannel = 11067;
     case OrchestratorGatewayWithTooFewParameters = 11068;
     case OrchestratorGatewayWithTooManyParameters = 11069;
     case OrchestratorGatewayFirstParameterNotArray = 11070;

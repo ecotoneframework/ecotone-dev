@@ -2,6 +2,7 @@
 
 namespace Test\Ecotone\Messaging\Unit\Handler\Gateway;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -299,9 +300,10 @@ class GatewayProxyBuilderTest extends MessagingTestCase
             )
             ->build();
 
-        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred')));
+        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred', 7)));
 
         $this->expectException(MessageHandlingException::class);
+        $this->expectExceptionCode(HandlerErrorCode::GatewayReplyIsErrorMessage->value);
 
         $messaging->getGateway(ServiceInterfaceReceiveOnly::class)
             ->sendMail();
@@ -326,9 +328,10 @@ class GatewayProxyBuilderTest extends MessagingTestCase
             )
             ->build();
 
-        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred')));
+        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred', 7)));
 
         $this->expectException(MessageHandlingException::class);
+        $this->expectExceptionCode(HandlerErrorCode::GatewayReplyIsErrorMessage->value);
 
         $messaging->getGateway(ServiceInterfaceWithFutureReceive::class)
             ->someLongRunningWork()
@@ -356,7 +359,7 @@ class GatewayProxyBuilderTest extends MessagingTestCase
             )
             ->build();
 
-        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred')));
+        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred', 7)));
 
         $messaging->getGateway(ServiceInterfaceReceiveOnlyWithNull::class)->sendMail();
 

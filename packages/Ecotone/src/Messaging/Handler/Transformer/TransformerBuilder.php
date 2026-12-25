@@ -118,7 +118,7 @@ class TransformerBuilder extends InputOutputMessageHandlerBuilder implements Mes
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, HandlerErrorCode::TransformerParameterConverterOfWrongType);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, code: HandlerErrorCode::TransformerParameterConverterOfWrongType);
 
         $this->methodParameterConverterBuilders = $methodParameterConverterBuilders;
 

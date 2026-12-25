@@ -8,7 +8,7 @@ use DateTime;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
-use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
+use Ecotone\Api\Dbal\ErrorCode\DeadLetterErrorCode;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\Message;
@@ -150,7 +150,7 @@ final class DbalDeadLetterStore implements DeadLetterStore
         }
 
         if (1 !== $rowsAffected) {
-            throw new MessagingException('There was a problem inserting exceptional message. Dbal did not confirm that the record is inserted.', RecoverabilityErrorCode::DeadLetterRecordNotConfirmed);
+            throw new MessagingException('There was a problem inserting exceptional message. Dbal did not confirm that the record is inserted.', DeadLetterErrorCode::DeadLetterRecordNotConfirmed);
         }
 
         return $deadLetterId;

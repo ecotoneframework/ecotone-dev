@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Recoverability\Partition;
 
-use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
+use Ecotone\Api\Dbal\ErrorCode\DeadLetterErrorCode;
 use Ecotone\Messaging\MessagingException;
 
 /**
@@ -32,7 +32,7 @@ final class PartitionHeldInDeadLetter extends MessagingException
         return new self(
             "Partition key `{$partition->partitionKey}` of `{$partition->trackingName}` is held in the dead letter since message `{$holdingDeadLetterId}` failed, so this message follows it there without being handled. "
             . "Replay any message of the partition key to handle them all in the order they failed, with DeadLetterGateway::replay('{$holdingDeadLetterId}') or the ecotone:deadletter:replay console command; replay only this message, out of that order, with ignorePartitionOrder: true or --ignorePartitionOrder; or delete the messages of the partition key from the dead letter to let new ones through.",
-            RecoverabilityErrorCode::PartitionHeldInDeadLetter
+            DeadLetterErrorCode::PartitionHeldInDeadLetter
         );
     }
 }

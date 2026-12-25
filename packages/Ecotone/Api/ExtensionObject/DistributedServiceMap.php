@@ -37,7 +37,7 @@ final class DistributedServiceMap implements DefinedObject
         public readonly array $eventSubscriptions = [],
         public readonly array $distributedBusAnnotations = [],
     ) {
-        Assert::allObjects($this->distributedBusAnnotations, 'Annotations passed to DistributedServiceMap, must all be objects', MessagingSystemErrorCode::DistributedServiceMapAnnotationNotObject);
+        Assert::allObjects($this->distributedBusAnnotations, 'Annotations passed to DistributedServiceMap, must all be objects', code: MessagingSystemErrorCode::DistributedServiceMapAnnotationNotObject);
     }
 
     public static function initialize(string $referenceName = DistributedBus::class): self

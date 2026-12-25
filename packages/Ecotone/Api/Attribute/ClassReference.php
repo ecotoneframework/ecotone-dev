@@ -16,7 +16,7 @@ class ClassReference
 
     public function __construct(string $referenceName)
     {
-        Assert::notNullAndEmpty($referenceName, 'Reference name can not be empty string', HandlerAttributeErrorCode::ClassReferenceNameEmpty);
+        Assert::notNullAndEmpty($referenceName, 'Reference name can not be empty string', code: HandlerAttributeErrorCode::ClassReferenceNameEmpty);
         $this->referenceName = $referenceName;
     }
 

@@ -38,7 +38,7 @@ final class CustomReceivingStrategy implements ChannelReceivingStrategy
     public function decide(): string
     {
         $channelToPoll = $this->messagingEntrypoint->send([], $this->channelNameToResolveReceivingMessageChannel);
-        Assert::notNull($channelToPoll, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
+        Assert::notNull($channelToPoll, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
 
         return $channelToPoll;
     }

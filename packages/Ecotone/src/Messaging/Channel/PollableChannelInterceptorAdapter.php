@@ -30,7 +30,7 @@ class PollableChannelInterceptorAdapter extends SendingInterceptorAdapter implem
      */
     protected function initialize(MessageChannel $messageChannel): void
     {
-        Assert::isSubclassOf($messageChannel, PollableChannel::class, 'Pollable interceptor expects pollable channel', MessagingErrorCode::ChannelInterceptorExpectsPollableChannel);
+        Assert::isSubclassOf($messageChannel, PollableChannel::class, 'Pollable interceptor expects pollable channel', code: MessagingErrorCode::ChannelInterceptorExpectsPollableChannel);
 
         $this->messageChannel = $messageChannel;
     }

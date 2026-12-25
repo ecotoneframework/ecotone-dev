@@ -31,7 +31,7 @@ class PointcutParser
         $parsed = $this->parseAnd();
 
         if ($this->nextToken()) {
-            throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. Expected end of expression, got '{$this->tokens[$this->currentTokenIndex - 1]}'", HandlerErrorCode::PointcutExpectedEndOfExpression);
+            throw IncorrectPointcutException::create("Error while parsing pointcut '{$this->expression}'. Expected end of expression, got '{$this->tokens[$this->currentTokenIndex - 1]}'", HandlerErrorCode::PointcutExpectedEndOfExpression);
         }
 
         return $parsed;

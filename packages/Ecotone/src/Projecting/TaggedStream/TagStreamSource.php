@@ -58,7 +58,7 @@ final class TagStreamSource implements StreamSource
 
     public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
     {
-        Assert::notNull($partitionKey, "Projection {$projectionName} is partitioned by a tag's value, so it loads one value of the tag at a time and cannot load without a partition key", ProjectingErrorCode::TaggedStreamLoadWithoutPartitionKey);
+        Assert::notNull($partitionKey, "Projection {$projectionName} is partitioned by a tag's value, so it loads one value of the tag at a time and cannot load without a partition key", code: ProjectingErrorCode::TaggedStreamLoadWithoutPartitionKey);
         $streamFilter = $this->streamFilterRegistry->provide($projectionName)[0];
 
         $criteria = EventCriteria::tag($streamFilter->tag, $partitionKey)->afterTagSequence((int) $lastPosition)->limit($count);

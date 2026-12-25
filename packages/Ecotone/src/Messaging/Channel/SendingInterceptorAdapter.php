@@ -40,7 +40,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
      */
     public function __construct(MessageChannel $messageChannel, array $sortedChannelInterceptors)
     {
-        Assert::allInstanceOfType($sortedChannelInterceptors, ChannelInterceptor::class, MessagingErrorCode::ChannelInterceptorOfWrongType);
+        Assert::allInstanceOfType($sortedChannelInterceptors, ChannelInterceptor::class, code: MessagingErrorCode::ChannelInterceptorOfWrongType);
         $this->sortedChannelInterceptors = $sortedChannelInterceptors;
 
         $this->initialize($messageChannel);

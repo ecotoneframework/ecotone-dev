@@ -49,7 +49,7 @@ class ManagerRegistryRepository implements StateStoredRepository
         try {
             $objectManager->persist($aggregate);
         } catch (EntityIdentityCollisionException $exception) {
-            throw InvalidArgumentException::createFromPreviousException($this->anotherObjectOfTheSameIdentity($aggregate, $identifiers), DatabaseErrorCode::ObjectManagerIdentityCollision, $exception);
+            throw InvalidArgumentException::createFromPreviousException($this->anotherObjectOfTheSameIdentity($aggregate, $identifiers), code: DatabaseErrorCode::ObjectManagerIdentityCollision, throwable: $exception);
         }
         if ($this->autoFlushOnCommand) {
             $objectManager->flush();

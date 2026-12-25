@@ -46,7 +46,7 @@ class ClassDefinition
 
     private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation, bool $isReadonly, array $nonPublicMethodNames)
     {
-        Assert::isTrue($classDescriptor->isClassOrInterface(), 'Cannot create class definition from non class ' . $classDescriptor->toString(), HandlerErrorCode::ClassDefinitionFromNonClass);
+        Assert::isTrue($classDescriptor->isClassOrInterface(), 'Cannot create class definition from non class ' . $classDescriptor->toString(), code: HandlerErrorCode::ClassDefinitionFromNonClass);
 
         $this->classDescriptor = $classDescriptor;
         $this->properties = $properties;
@@ -188,10 +188,10 @@ class ClassDefinition
         $foundAnnotations = $this->getClassAnnotations($annotationType);
 
         if (count($foundAnnotations) < 1) {
-            throw InvalidArgumentException::create("Attribute {$annotationType} was not found for {$this}", HandlerErrorCode::ClassAttributeNotFound);
+            throw InvalidArgumentException::create("Attribute {$annotationType} was not found for {$this}", HandlerErrorCode::AttributeNotFound);
         }
         if (count($foundAnnotations) > 1) {
-            throw InvalidArgumentException::create("Looking for single attribute {$annotationType}, however found more than one", HandlerErrorCode::ClassAttributeNotSingle);
+            throw InvalidArgumentException::create("Looking for single attribute {$annotationType}, however found more than one", HandlerErrorCode::AttributeNotSingle);
         }
 
         return $foundAnnotations[0];

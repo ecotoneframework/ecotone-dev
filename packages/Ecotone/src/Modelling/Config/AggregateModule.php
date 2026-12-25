@@ -19,6 +19,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\RelatedAggregate;
 use Ecotone\Api\Attribute\Repository;
 use Ecotone\Api\Attribute\Splitter;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -250,8 +251,8 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
                             reset($staticChannels) === $bridgeForThisFactoryMethod['factoryChannel']
                             && reset($actionChannels) === $bridgeForThisFactoryMethod['actionChannel'],
                             "Trying to register multiple factory methods for {$staticRegistration->getClassName()} under same route {$routedKey}",
-                            ModellingErrorCode::AggregateMultipleFactoryMethodsOnSameRoute,
-                            true
+                            code: ModellingErrorCode::AggregateMultipleFactoryMethodsOnSameRoute,
+                            configurationException: true
                         );
                     }
                 }
@@ -502,17 +503,17 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
     {
         foreach ($this->gatewayRepositoryMethods as $repositoryGateway) {
             $interface = $interfaceToCallRegistry->getFor($repositoryGateway->getClassName(), $repositoryGateway->getMethodName());
-            Assert::isTrue($interface->getReturnType()->isClassNotInterface() || $interface->getReturnType()->isVoid(), 'Repository should have return type of Aggregate class or void if is save method: ' . $repositoryGateway, ModellingErrorCode::RepositoryGatewayInvalidReturnType, true);
+            Assert::isTrue($interface->getReturnType()->isClassNotInterface() || $interface->getReturnType()->isVoid(), 'Repository should have return type of Aggregate class or void if is save method: ' . $repositoryGateway, code: ModellingErrorCode::RepositoryGatewayInvalidReturnType, configurationException: true);
 
             if ($interface->getReturnType()->isVoid()) {
-                Assert::isTrue($interface->hasFirstParameter(), 'Saving repository should have at least one parameter for aggregate: ' . $repositoryGateway, ModellingErrorCode::SavingRepositoryWithoutAggregateParameter, true);
+                Assert::isTrue($interface->hasFirstParameter(), 'Saving repository should have at least one parameter for aggregate: ' . $repositoryGateway, code: ModellingErrorCode::SavingRepositoryWithoutAggregateParameter, configurationException: true);
 
                 if ($interface->hasMethodAnnotation(Type::attribute(RelatedAggregate::class))) {
-                    Assert::isTrue($interface->hasSecondParameter(), 'Saving repository should have first parameter as identifier and second as array of events in: ' . $repositoryGateway, ModellingErrorCode::SavingRepositoryWithoutEventsParameter, true);
+                    Assert::isTrue($interface->hasSecondParameter(), 'Saving repository should have first parameter as identifier and second as array of events in: ' . $repositoryGateway, code: ModellingErrorCode::SavingRepositoryWithoutEventsParameter, configurationException: true);
 
                     /** @var RelatedAggregate $relatedAggregate */
                     $relatedAggregate = $interface->getSingleMethodAnnotationOf(Type::attribute(RelatedAggregate::class));
-                    Assert::isTrue(in_array($relatedAggregate->className, $this->aggregateClasses), sprintf('Repository for aggregate %s:%s is registered for unknown Aggregate: %s. Have you forgot to add Class or register specific Namespaces?', $repositoryGateway->getClassName(), $repositoryGateway->getMethodName(), $relatedAggregate->className), ModellingErrorCode::RepositoryForUnknownAggregate, true);
+                    Assert::isTrue(in_array($relatedAggregate->className, $this->aggregateClasses), sprintf('Repository for aggregate %s:%s is registered for unknown Aggregate: %s. Have you forgot to add Class or register specific Namespaces?', $repositoryGateway->getClassName(), $repositoryGateway->getMethodName(), $relatedAggregate->className), code: ModellingErrorCode::RepositoryForUnknownAggregate, configurationException: true);
                     $requestChannel = self::getRegisterAggregateSaveRepositoryInputChannel($relatedAggregate->className);
 
                     $aggregateClassDefinition = $interfaceToCallRegistry->getClassDefinitionFor(Type::object($relatedAggregate->className));
@@ -524,8 +525,8 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
                         GatewayHeaderValueBuilder::create(AggregateMessage::CALLED_AGGREGATE_CLASS, $aggregateClassDefinition->getClassType()->toString()),
                     ];
                 } else {
-                    Assert::isTrue($interface->getFirstParameter()->getTypeDescriptor()->isClassNotInterface(), 'Saving repository should type hint for Aggregate or if is Event Sourcing make use of RelatedAggregate attribute in: ' . $repositoryGateway, ModellingErrorCode::SavingRepositoryWithoutAggregateTypeHint, true);
-                    Assert::isTrue(in_array($interface->getFirstParameter()->getTypeDescriptor()->toString(), $this->aggregateClasses), sprintf('Repository for aggregate %s:%s is registered for unknown Aggregate: %s. Have you forgot to add Class or register specific Namespaces?', $repositoryGateway->getClassName(), $repositoryGateway->getMethodName(), $interface->getFirstParameter()->getTypeDescriptor()->toString()), ModellingErrorCode::RepositoryForUnknownAggregate, true);
+                    Assert::isTrue($interface->getFirstParameter()->getTypeDescriptor()->isClassNotInterface(), 'Saving repository should type hint for Aggregate or if is Event Sourcing make use of RelatedAggregate attribute in: ' . $repositoryGateway, code: ModellingErrorCode::SavingRepositoryWithoutAggregateTypeHint, configurationException: true);
+                    Assert::isTrue(in_array($interface->getFirstParameter()->getTypeDescriptor()->toString(), $this->aggregateClasses), sprintf('Repository for aggregate %s:%s is registered for unknown Aggregate: %s. Have you forgot to add Class or register specific Namespaces?', $repositoryGateway->getClassName(), $repositoryGateway->getMethodName(), $interface->getFirstParameter()->getTypeDescriptor()->toString()), code: ModellingErrorCode::RepositoryForUnknownAggregate, configurationException: true);
                     $requestChannel = self::getRegisterAggregateSaveRepositoryInputChannel($interface->getFirstParameter()->getTypeDescriptor()->toString());
 
                     $gatewayParameterConverters = [
@@ -534,8 +535,8 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
                     ];
                 }
             } else {
-                Assert::isTrue($interface->hasFirstParameter(), 'Fetching repository should have at least one parameter for identifiers: ' . $repositoryGateway, ModellingErrorCode::FetchingRepositoryWithoutIdentifierParameter, true);
-                Assert::isTrue(in_array($interface->getReturnType()->toString(), $this->aggregateClasses), sprintf('Repository for aggregate %s:%s is registered for unknown Aggregate: %s. Have you forgot to add Class or register specific Namespaces?', $repositoryGateway->getClassName(), $repositoryGateway->getMethodName(), $interface->getReturnType()->toString()), ModellingErrorCode::RepositoryForUnknownAggregate, true);
+                Assert::isTrue($interface->hasFirstParameter(), 'Fetching repository should have at least one parameter for identifiers: ' . $repositoryGateway, code: ModellingErrorCode::FetchingRepositoryWithoutIdentifierParameter, configurationException: true);
+                Assert::isTrue(in_array($interface->getReturnType()->toString(), $this->aggregateClasses), sprintf('Repository for aggregate %s:%s is registered for unknown Aggregate: %s. Have you forgot to add Class or register specific Namespaces?', $repositoryGateway->getClassName(), $repositoryGateway->getMethodName(), $interface->getReturnType()->toString()), code: ModellingErrorCode::RepositoryForUnknownAggregate, configurationException: true);
 
                 $requestChannel = self::getRegisterAggregateLoadRepositoryInputChannel($interface->getReturnType()->toString(), $interface->canItReturnNull());
                 $gatewayParameterConverters = [GatewayHeaderBuilder::create($interface->getFirstParameter()->getName(), AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER)];
@@ -562,7 +563,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
 
         $messagingConfiguration = $event->getBusRoutingMapBuilder()->getMessagingConfiguration();
 
-        Assert::notNull($messagingConfiguration, 'RoutingEvent should be handled with messaging configuration, but it is null. Did you forget to pass it?', ModellingErrorCode::RoutingEventWithoutMessagingConfiguration);
+        Assert::notNull($messagingConfiguration, 'RoutingEvent should be handled with messaging configuration, but it is null. Did you forget to pass it?', code: ModellingErrorCode::RoutingEventWithoutMessagingConfiguration);
 
         if ($registration->isMagicMethod()) {
             $attribute = $registration->getAnnotationForMethod();
@@ -663,7 +664,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
             if ($registration->hasMethodAnnotation(Splitter::class)) {
                 $name = $registration->getClassName() . '::' . $registration->getMethodName();
                 if ($registration === $factoryRegistration) {
-                    throw ConfigurationException::create("Split handler {$name} is an aggregate or saga factory whose output contains saved identifiers. Split from an action method, use a separate splitter handler receiving the factory output, or remove #[Splitter].", ModellingErrorCode::SplitterOnAggregateFactory);
+                    throw ConfigurationException::create("Split handler {$name} is an aggregate or saga factory whose output contains saved identifiers. Split from an action method, use a separate splitter handler receiving the factory output, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterOnAggregateOrSagaFactory);
                 }
                 throw ConfigurationException::create("Split handler {$name} shares a route with a factory, so its result cannot be split independently. Give the action its own routingKey or listenTo, move the split to a separate handler, or remove #[Splitter].", ModellingErrorCode::SplitterSharingRouteWithFactory);
             }

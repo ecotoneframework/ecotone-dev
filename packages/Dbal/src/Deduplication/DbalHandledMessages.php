@@ -10,7 +10,7 @@ use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
-use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
+use Ecotone\Api\Dbal\ErrorCode\DeduplicationErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DeduplicationTableManager;
@@ -81,7 +81,7 @@ final class DbalHandledMessages implements HandledMessages
         }
 
         if (1 !== $rowsAffected) {
-            throw new MessagingException('There was a problem inserting deduplication. Dbal did not confirm that the record is inserted.', RecoverabilityErrorCode::DeduplicationRecordNotConfirmed);
+            throw new MessagingException('There was a problem inserting deduplication. Dbal did not confirm that the record is inserted.', DeduplicationErrorCode::DeduplicationRecordNotConfirmed);
         }
     }
 

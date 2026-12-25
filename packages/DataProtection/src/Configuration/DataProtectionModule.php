@@ -242,7 +242,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $this->refuseProtectedClassesOnSymfonyMessengerChannels($messagingConfiguration, $extensionObjects);
         foreach (ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects) as $channelProtectionConfiguration) {
             $channelName = $channelProtectionConfiguration->channelName;
-            Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName), DataProtectionErrorCode::ProtectedChannelNotPollable);
+            Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName), code: DataProtectionErrorCode::ProtectedChannelNotPollable);
             if (! in_array($channelName, $channelsSerializingTheirMessages, true)) {
                 throw ConfigurationException::create(sprintf(
                     'ChannelProtectionConfiguration protects channel `%s`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. A Symfony Messenger channel leaves serialization to its Symfony transport, where #[Sensitive] and #[DataSubjectId] are not applied either: send what has to be protected through a channel Ecotone serializes, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.',

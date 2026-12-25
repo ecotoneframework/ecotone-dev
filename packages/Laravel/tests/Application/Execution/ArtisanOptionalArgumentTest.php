@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Laravel\Application\Execution;
 
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Laravel\EcotoneCacheClear;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Artisan;
@@ -28,7 +28,7 @@ final class ArtisanOptionalArgumentTest extends TestCase
 
     public function test_an_optional_console_argument_without_a_default_reaches_the_command_through_artisan(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(ProjectingErrorCode::UnknownProjectionName->value);
         $this->expectExceptionMessage('There is no projection with name unknown_projection');
 
         Artisan::call('ecotone:projection:init', ['name' => 'unknown_projection']);

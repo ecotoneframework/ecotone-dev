@@ -101,8 +101,8 @@ final class ArgumentTypeConversion
         } catch (Throwable $exception) {
             throw ConversionException::createFromPreviousException(
                 sprintf('Converting the expression result from %s to %s failed: %s', $resultType, $parameterType, $exception->getMessage()),
-                HandlerErrorCode::ExpressionResultConversionFailed,
-                $exception,
+                code: HandlerErrorCode::ExpressionResultConversionFailed,
+                throwable: $exception,
             );
         }
     }

@@ -31,14 +31,14 @@ class Assert
 
     public static function keyExists(array $array, $requiredKey, string $exceptionMessage, ErrorCode $code): void
     {
-        if (! array_key_exists($requiredKey, $array)) {
+        if (! isset($array[$requiredKey])) {
             throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 
     public static function keyNotExists(array $array, $key, string $exceptionMessage, ErrorCode $code): void
     {
-        if (array_key_exists($key, $array)) {
+        if (isset($array[$key])) {
             throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }

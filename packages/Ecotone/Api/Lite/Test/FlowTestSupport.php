@@ -284,7 +284,7 @@ final class FlowTestSupport
     public function withEventsFor(string|object|array $identifiers, string $aggregateClass, array $events, int $aggregateVersion = 0, ?DateTimeImmutable $at = null): self
     {
         $aggregateDefinition = $this->aggregateDefinitionRegistry->getFor(Type::object($aggregateClass));
-        Assert::isTrue($aggregateDefinition->isEventSourced(), "Aggregate {$aggregateClass} is not event sourced. Can't store events for it.", TestSupportErrorCode::AggregateNotEventSourced);
+        Assert::isTrue($aggregateDefinition->isEventSourced(), "Aggregate {$aggregateClass} is not event sourced. Can't store events for it.", code: TestSupportErrorCode::AggregateNotEventSourced);
 
         $this->seedAt($at, fn () => $this->messagingEntrypoint->sendWithHeaders(
             [],
@@ -323,7 +323,7 @@ final class FlowTestSupport
             $projectionName = [$projectionName];
         }
 
-        Assert::allStrings($projectionName, '$projectionName must be single or collection of strings', TestSupportErrorCode::ProjectionNameNotString);
+        Assert::allStrings($projectionName, '$projectionName must be single or collection of strings', code: TestSupportErrorCode::ProjectionNameNotString);
 
         foreach ($projectionName as $name) {
             $this->getGateway(ProjectionOperations::class)->trigger($name, $metadata);

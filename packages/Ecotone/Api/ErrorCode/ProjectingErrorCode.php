@@ -45,4 +45,5 @@ enum ProjectingErrorCode: int implements ErrorCode
     case TaggedStreamWithPartitionHeader = 42032;
     case TaggedStreamTagNotDeclared = 42033;
     case TaggedStreamOnFilterOnlyTag = 42034;
+    case ProjectionLifecycleWithoutProjection = 42035;
 }

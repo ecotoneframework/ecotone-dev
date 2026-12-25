@@ -37,7 +37,7 @@ class SpecificHeaderResultMessageConverter implements ResultToMessageConverter
             return null;
         }
 
-        Assert::isFalse($result instanceof Message, 'Message should not be returned when setting specific header in ' . $this->headerName, HandlerErrorCode::SettingHeaderReturnedMessage);
+        Assert::isFalse($result instanceof Message, 'Message should not be returned when setting specific header in ' . $this->headerName, code: HandlerErrorCode::SettingHeaderReturnedMessage);
 
         return $this->messageBuilder->fromMessage($requestMessage)
             ->setHeader($this->headerName, $result)

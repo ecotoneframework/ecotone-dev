@@ -3,7 +3,7 @@
 namespace Ecotone\JMSConverter;
 
 use Ecotone\Api\ExtensionObject\MediaType;
-use Ecotone\Api\JMSConverter\ErrorCode\JmsConverterErrorCode;
+use Ecotone\Api\JMSConverter\ErrorCode\JMSConverterErrorCode;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Messaging\Conversion\ConversionException;
 use Ecotone\Messaging\Conversion\Converter;
@@ -47,7 +47,7 @@ class JMSConverter implements Converter
                 } elseif ($targetType->isIterable()) {
                     return $this->serializer->toArray($source, $context);
                 } else {
-                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JmsConverterErrorCode::UnsupportedConversion);
+                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JMSConverterErrorCode::UnsupportedConversion);
                 }
             }
 
@@ -57,7 +57,7 @@ class JMSConverter implements Converter
                 } elseif ($sourceMediaType->isCompatibleWithParsed(MediaType::APPLICATION_XML)) {
                     return $this->serializer->deserialize($source, $targetType->toString(), 'xml');
                 } else {
-                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JmsConverterErrorCode::UnsupportedConversion);
+                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JMSConverterErrorCode::UnsupportedConversion);
                 }
             } else {
                 if ($targetMediaType->isCompatibleWithParsed(MediaType::APPLICATION_JSON)) {
@@ -65,11 +65,11 @@ class JMSConverter implements Converter
                 } elseif ($targetMediaType->isCompatibleWithParsed(MediaType::APPLICATION_XML)) {
                     return $this->serializer->serialize($source, 'xml', $context);
                 } else {
-                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JmsConverterErrorCode::UnsupportedConversion);
+                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JMSConverterErrorCode::UnsupportedConversion);
                 }
             }
         } catch (RuntimeException|InvalidArgumentException|EcotoneInvalidArgumentException $exception) {
-            throw ConversionException::createFromPreviousException("Can't convert from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType} " . $exception->getMessage(), JmsConverterErrorCode::ConversionFailed, $exception);
+            throw ConversionException::createFromPreviousException("Can't convert from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType} " . $exception->getMessage(), code: JMSConverterErrorCode::ConversionFailed, throwable: $exception);
         }
     }
 

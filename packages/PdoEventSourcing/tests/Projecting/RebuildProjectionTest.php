@@ -9,6 +9,7 @@ use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -23,7 +24,6 @@ use Ecotone\Api\Projecting\ProjectionExecution;
 use Ecotone\Api\Projecting\ProjectionInitialization;
 use Ecotone\Api\Projecting\ProjectionRebuild;
 use Ecotone\Api\Projecting\ProjectionReset;
-use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\LicenceTesting;
 use RuntimeException;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Command\ChangeAssignedPerson;
@@ -221,7 +221,7 @@ final class RebuildProjectionTest extends ProjectingTestCase
 {
     public function test_throws_exception_when_rebuild_batch_size_is_less_than_one(): void
     {
-        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionCode(ProjectingErrorCode::RebuildPartitionBatchSizeTooSmall->value);
         $this->expectExceptionMessage('Rebuild partition batch size must be at least 1');
 
         $connection = $this->getConnection();

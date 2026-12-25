@@ -41,7 +41,7 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
         private string $channelName,
         private MessageBuilder $messageBuilder,
     ) {
-        Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings', DataProtectionErrorCode::SensitiveHeadersNotStrings);
+        Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings', code: DataProtectionErrorCode::SensitiveHeadersNotStrings);
     }
 
     public function postReceive(Message $message, MessageChannel $messageChannel): ?Message

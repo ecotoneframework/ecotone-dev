@@ -46,7 +46,7 @@ final class MessageBuilder
      */
     private function draft(mixed $payload, array $headers): self
     {
-        Assert::notNull($payload, 'Trying to configure message with null payload', MessagingErrorCode::MessageWithNullPayload);
+        Assert::notNull($payload, 'Trying to configure message with null payload', code: MessagingErrorCode::MessageWithNullPayload);
         if ($payload instanceof Message) {
             throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}", MessagingErrorCode::MessagePayloadIsAnotherMessage);
         }
@@ -65,7 +65,7 @@ final class MessageBuilder
 
     public function setPayload($payload): self
     {
-        Assert::notNull($payload, 'Trying to configure message with null payload', MessagingErrorCode::MessageWithNullPayload);
+        Assert::notNull($payload, 'Trying to configure message with null payload', code: MessagingErrorCode::MessageWithNullPayload);
         if ($payload instanceof Message) {
             throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}", MessagingErrorCode::MessagePayloadIsAnotherMessage);
         }
@@ -209,7 +209,7 @@ final class MessageBuilder
 
     public function build(): Message
     {
-        Assert::notNull($this->payload, 'MessageBuilder is the container service; call withPayload(), fromMessage() or fromParentMessage() on it before build().', MessagingErrorCode::MessageBuilderWithoutPayload);
+        Assert::notNull($this->payload, 'MessageBuilder is the container service; call withPayload(), fromMessage() or fromParentMessage() on it before build().', code: MessagingErrorCode::MessageBuilderWithoutPayload);
         if (! array_key_exists(MessageHeaders::TIMESTAMP, $this->headers)) {
             $this->headers[MessageHeaders::TIMESTAMP] = $this->clock->now()->unixTime()->inSeconds();
         }

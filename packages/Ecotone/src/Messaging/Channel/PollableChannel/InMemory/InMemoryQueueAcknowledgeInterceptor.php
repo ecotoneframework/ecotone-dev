@@ -36,7 +36,7 @@ final class InMemoryQueueAcknowledgeInterceptor extends AbstractChannelIntercept
             return $message;
         }
 
-        Assert::isTrue($messageChannel instanceof PollableChannel, 'InMemoryQueueAcknowledgeInterceptor can be used only with PollableChannel', MessagingErrorCode::ChannelInMemoryAcknowledgeRequiresPollableChannel);
+        Assert::isTrue($messageChannel instanceof PollableChannel, 'InMemoryQueueAcknowledgeInterceptor can be used only with PollableChannel', code: MessagingErrorCode::ChannelInMemoryAcknowledgeRequiresPollableChannel);
 
         // Skip for shared channels - they add their own callback in receiveWithTimeout()
         if ($messageChannel instanceof InMemoryStreamingChannel) {

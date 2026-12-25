@@ -13,8 +13,6 @@ enum HandlerErrorCode: int implements ErrorCode
 
     case ClassDefinitionFromNonClass = 21001;
     case ClassPropertyNotFound = 21002;
-    case ClassAttributeNotFound = 21003;
-    case ClassAttributeNotSingle = 21004;
     case ClassPropertyAttributeNotFound = 21005;
     case ExpressionAttributeWithoutExpression = 21006;
     case ClosureExpressionContextParameterNotResolved = 21007;
@@ -64,8 +62,8 @@ enum HandlerErrorCode: int implements ErrorCode
     case InterfaceTypeDeclarationInvalid = 21051;
     case InterfaceMethodAnnotationNotFound = 21052;
     case InterfaceClassAnnotationNotFound = 21053;
-    case InterfaceAttributeNotFound = 21054;
-    case InterfaceAttributeNotSingle = 21055;
+    case AttributeNotFound = 21054;
+    case AttributeNotSingle = 21055;
     case InterfaceWithoutParameters = 21056;
     case InterfaceWithLessThanTwoParameters = 21057;
     case InterfaceWithLessThanThreeParameters = 21058;

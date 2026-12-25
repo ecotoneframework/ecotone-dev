@@ -17,7 +17,7 @@ class ConsoleCommand
 
     public function __construct(string $consoleCommandName, string $description = '')
     {
-        Assert::notNullAndEmpty($consoleCommandName, 'Console command name can not be empty string', FlowErrorCode::ConsoleCommandNameEmpty);
+        Assert::notNullAndEmpty($consoleCommandName, 'Console command name can not be empty string', code: FlowErrorCode::ConsoleCommandNameEmpty);
         $this->name = $consoleCommandName;
         $this->description = $description;
     }

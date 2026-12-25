@@ -21,7 +21,7 @@ class Header implements WithExpression
 
     public function __construct(string $headerName, string|Closure $expression = '')
     {
-        Assert::notNullAndEmpty($headerName, 'Header name must not be empty string', HandlerAttributeErrorCode::HeaderAttributeNameEmpty);
+        Assert::notNullAndEmpty($headerName, 'Header name must not be empty string', code: HandlerAttributeErrorCode::HeaderAttributeNameEmpty);
 
         $this->headerName = $headerName;
         $this->expression = $expression;

@@ -9,16 +9,10 @@ use Ecotone\Api\ErrorCode\ErrorCode;
 /**
  * licence Apache-2.0
  */
-enum RecoverabilityErrorCode: int implements ErrorCode
+enum DeadLetterErrorCode: int implements ErrorCode
 {
     public const GROUP = 51;
 
-    case DeduplicationRecordNotConfirmed = 51001;
-    case DeduplicationRemovalTimeNotPositive = 51002;
-    case DeduplicatedWithWithoutDeduplication = 51003;
-    case WithoutDeduplicationOnNoHandler = 51004;
-    case WithoutDeduplicationOnSynchronousHandler = 51005;
-    case WithoutDeduplicationOnClassWithoutAsynchronousHandler = 51006;
     case DeadLetterRecordNotConfirmed = 51007;
     case DeadLetterMessageNotFound = 51008;
     case DeadLetterReplayToUnknownChannel = 51009;

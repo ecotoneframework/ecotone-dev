@@ -119,7 +119,7 @@ final class ConsoleCommandModule extends NoExternalConfigurationModule implement
         }
 
         foreach ($interfaceToCall->getInterfaceParameters() as $interfaceParameter) {
-            Assert::isFalse($interfaceParameter->getName() === ConsoleCommandConfiguration::HEADER_PARAMETER_NAME, "Parameter name 'header' is reserved for headers and cannot be used as a parameter name", FlowErrorCode::ConsoleCommandHeaderParameterNameReserved, true);
+            Assert::isFalse($interfaceParameter->getName() === ConsoleCommandConfiguration::HEADER_PARAMETER_NAME, "Parameter name 'header' is reserved for headers and cannot be used as a parameter name", code: FlowErrorCode::ConsoleCommandHeaderParameterNameReserved, configurationException: true);
             if ($parameterConverter = $parameterConverterAnnotationFactory->getConverterFor($interfaceParameter, $interfaceToCall)) {
                 $parameterConverters[] = $parameterConverter;
             } elseif ($interfaceParameter->getTypeDescriptor()->isClassOrInterface()) {

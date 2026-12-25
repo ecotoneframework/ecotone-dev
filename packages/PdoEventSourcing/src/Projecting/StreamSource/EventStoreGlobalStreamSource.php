@@ -68,10 +68,10 @@ class EventStoreGlobalStreamSource implements StreamSource
 
     public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
     {
-        Assert::null($partitionKey, 'Partition key is not supported for EventStoreGlobalStreamSource', DbalProjectingErrorCode::GlobalStreamWithPartitionKey);
+        Assert::null($partitionKey, 'Partition key is not supported for EventStoreGlobalStreamSource', code: DbalProjectingErrorCode::GlobalStreamWithPartitionKey);
 
         $streamFilters = $this->streamFilterRegistry->provide($projectionName);
-        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}", DbalProjectingErrorCode::StreamFilterNotFound);
+        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}", code: DbalProjectingErrorCode::StreamFilterNotFound);
 
         return $this->loadFromMultipleStreams($streamFilters, $lastPosition, $count);
     }

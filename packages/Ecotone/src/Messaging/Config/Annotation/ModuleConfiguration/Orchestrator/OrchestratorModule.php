@@ -90,9 +90,9 @@ final class OrchestratorModule implements AnnotationModule
         $orchestratorGateways = [];
         foreach ($annotationRegistrationService->findAnnotatedMethods(OrchestratorGateway::class) as $annotationRegistration) {
             $interfaceToCall = $interfaceToCallRegistry->getFor($annotationRegistration->getClassName(), $annotationRegistration->getMethodName());
-            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) >= 2, "Orchestrator Gateway {$interfaceToCall} must have at least two parameters. First for list of channels, second for payload, and optional third for headers.", HandlerAttributeErrorCode::OrchestratorGatewayWithTooFewParameters, true);
-            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) <= 3, "Orchestrator Gateway {$interfaceToCall} can have maximum three parameters. First for list of channels, second for payload, and optional third for headers.", HandlerAttributeErrorCode::OrchestratorGatewayWithTooManyParameters, true);
-            Assert::isTrue($interfaceToCall->getFirstParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} first parameter must be array of strings for routed channels", HandlerAttributeErrorCode::OrchestratorGatewayFirstParameterNotArray, true);
+            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) >= 2, "Orchestrator Gateway {$interfaceToCall} must have at least two parameters. First for list of channels, second for payload, and optional third for headers.", code: HandlerAttributeErrorCode::OrchestratorGatewayWithTooFewParameters, configurationException: true);
+            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) <= 3, "Orchestrator Gateway {$interfaceToCall} can have maximum three parameters. First for list of channels, second for payload, and optional third for headers.", code: HandlerAttributeErrorCode::OrchestratorGatewayWithTooManyParameters, configurationException: true);
+            Assert::isTrue($interfaceToCall->getFirstParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} first parameter must be array of strings for routed channels", code: HandlerAttributeErrorCode::OrchestratorGatewayFirstParameterNotArray, configurationException: true);
 
             $parameters = [
                 /** Replaces routing slip completely, as gateway should be treated as totally new flow */
@@ -101,7 +101,7 @@ final class OrchestratorModule implements AnnotationModule
             ];
 
             if ($interfaceToCall->hasThirdParameter()) {
-                Assert::isTrue($interfaceToCall->getThirdParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} third parameter must be array of headers", HandlerAttributeErrorCode::OrchestratorGatewayThirdParameterNotArray, true);
+                Assert::isTrue($interfaceToCall->getThirdParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} third parameter must be array of headers", code: HandlerAttributeErrorCode::OrchestratorGatewayThirdParameterNotArray, configurationException: true);
 
                 $parameters[] = GatewayHeadersBuilder::create($interfaceToCall->getThirdParameter()->getName());
             }

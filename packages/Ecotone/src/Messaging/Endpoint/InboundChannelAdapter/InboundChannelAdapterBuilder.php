@@ -152,7 +152,7 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
 
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        Assert::notNullAndEmpty($this->endpointId, "Endpoint Id for inbound channel adapter can't be empty", MessagingErrorCode::ConsumerInboundAdapterWithoutEndpointId);
+        Assert::notNullAndEmpty($this->endpointId, "Endpoint Id for inbound channel adapter can't be empty", code: MessagingErrorCode::ConsumerInboundAdapterWithoutEndpointId);
 
         if (! $this->interfaceToCall->hasNoParameters()) {
             throw ConfigurationException::create("{$this->interfaceToCall} for InboundChannelAdapter should not have any parameters", MessagingErrorCode::ConsumerInboundAdapterWithParameters);

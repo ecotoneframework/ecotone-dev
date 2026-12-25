@@ -51,7 +51,7 @@ class EventSourcingRepository implements EventSourcedRepository
     public function save(array $identifiers, string $aggregateClassName, array $events, array $metadata, int $versionBeforeHandling): void
     {
         $aggregateId = reset($identifiers);
-        Assert::notNullAndEmpty($aggregateId, sprintf('There was a problem when retrieving identifier for %s', $aggregateClassName), DbalEventSourcingErrorCode::AggregateIdentifierMissing);
+        Assert::notNullAndEmpty($aggregateId, sprintf('There was a problem when retrieving identifier for %s', $aggregateClassName), code: DbalEventSourcingErrorCode::AggregateIdentifierMissing);
 
         $appendCondition = AppendCondition::forAggregate($this->getAggregateType($aggregateClassName), AggregateIdString::from($identifiers), $versionBeforeHandling)
             ->mergeWith(DecisionModelLoadedState::appendConditionIn($metadata));

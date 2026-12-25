@@ -23,6 +23,7 @@ use Ecotone\Api\Attribute\EventTag;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\EventSourcing\Tagging\EventTagRegistry;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ClassDefinition;
@@ -364,7 +365,7 @@ final class DecisionModelDefinitionBuilder
             }
 
             if ($interfaceToCall->isStaticallyCalled() && $interfaceToCall->hasReturnTypeVoid()) {
-                throw ConfigurationException::create("{$interfaceToCall} is an #[Apply] method and should not be static.", DecisionModelErrorCode::ApplyMethodStatic);
+                throw ConfigurationException::create("{$interfaceToCall} is an #[Apply] method and should not be static.", ModellingErrorCode::ApplyMethodStatic);
             }
 
             if ($interfaceToCall->getInterfaceParameterAmount() < 1 || ! $interfaceToCall->getFirstParameter()->isClassOrInterface()) {

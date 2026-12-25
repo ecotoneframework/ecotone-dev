@@ -19,8 +19,8 @@ final class CollectorConfiguration
         private array  $togetherCollectedChannelNames,
         private string $sendCollectedToMessageChannelName,
     ) {
-        Assert::notNullAndEmpty($togetherCollectedChannelNames, 'At least one channel name must be provided for Collector.', MessagingErrorCode::CollectorWithoutChannelNames);
-        Assert::notNullAndEmpty($sendCollectedToMessageChannelName, 'Targeted message channel name must be provided for Collector.', MessagingErrorCode::CollectorWithoutTargetChannel);
+        Assert::notNullAndEmpty($togetherCollectedChannelNames, 'At least one channel name must be provided for Collector.', code: MessagingErrorCode::CollectorWithoutChannelNames);
+        Assert::notNullAndEmpty($sendCollectedToMessageChannelName, 'Targeted message channel name must be provided for Collector.', code: MessagingErrorCode::CollectorWithoutTargetChannel);
     }
 
     /**

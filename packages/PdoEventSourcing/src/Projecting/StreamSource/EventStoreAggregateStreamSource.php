@@ -55,13 +55,13 @@ class EventStoreAggregateStreamSource implements StreamSource
 
     public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
     {
-        Assert::notNull($partitionKey, 'Partition key cannot be null for aggregate stream source', DbalProjectingErrorCode::AggregateStreamWithoutPartitionKey);
+        Assert::notNull($partitionKey, 'Partition key cannot be null for aggregate stream source', code: DbalProjectingErrorCode::AggregateStreamWithoutPartitionKey);
 
         $streamFilters = $this->streamFilterRegistry->provide($projectionName);
-        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}", DbalProjectingErrorCode::StreamFilterNotFound);
+        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}", code: DbalProjectingErrorCode::StreamFilterNotFound);
 
         $parts = explode(':', $partitionKey, 3);
-        Assert::isTrue(count($parts) === 3, "Partition key must be in format 'streamName:aggregateType:aggregateId', got: {$partitionKey}", DbalProjectingErrorCode::MalformedAggregatePartitionKey);
+        Assert::isTrue(count($parts) === 3, "Partition key must be in format 'streamName:aggregateType:aggregateId', got: {$partitionKey}", code: DbalProjectingErrorCode::MalformedAggregatePartitionKey);
 
         [$streamName, $aggregateType, $aggregateId] = $parts;
         $streamFilter = null;
@@ -71,7 +71,7 @@ class EventStoreAggregateStreamSource implements StreamSource
                 break;
             }
         }
-        Assert::notNull($streamFilter, "No matching stream filter for: {$streamName}:{$aggregateType}", DbalProjectingErrorCode::NoMatchingStreamFilter);
+        Assert::notNull($streamFilter, "No matching stream filter for: {$streamName}:{$aggregateType}", code: DbalProjectingErrorCode::NoMatchingStreamFilter);
 
         return $this->loadFromStreamFilter($streamFilter, $aggregateId, $lastPosition, $count);
     }

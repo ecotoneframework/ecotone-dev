@@ -81,7 +81,7 @@ class AmqpQueue
 
     public function setDurability(bool $isDurable): self
     {
-        Assert::isFalse($this->isStream, "Can't change durability for stream queue. It's always true.", AmqpErrorCode::StreamQueueDurabilityChange);
+        Assert::isFalse($this->isStream, "Can't change durability for stream queue. It's always true.", code: AmqpErrorCode::StreamQueueDurabilityChange);
         $this->withDurability = $isDurable;
 
         return $this;
@@ -89,7 +89,7 @@ class AmqpQueue
 
     public function setExclusivity(): self
     {
-        Assert::isFalse($this->isStream, "Can't change exclusivity for stream queue. It's always false.", AmqpErrorCode::StreamQueueExclusivityChange);
+        Assert::isFalse($this->isStream, "Can't change exclusivity for stream queue. It's always false.", code: AmqpErrorCode::StreamQueueExclusivityChange);
         $this->enqueueQueue->addFlag(EnqueueQueue::FLAG_EXCLUSIVE);
 
         return $this;
@@ -97,7 +97,7 @@ class AmqpQueue
 
     public function setAutoDeletion(): self
     {
-        Assert::isFalse($this->isStream, "Can't change auto delete for stream queue. It's always false.", AmqpErrorCode::StreamQueueAutoDeleteChange);
+        Assert::isFalse($this->isStream, "Can't change auto delete for stream queue. It's always false.", code: AmqpErrorCode::StreamQueueAutoDeleteChange);
         $this->enqueueQueue->addFlag(EnqueueQueue::FLAG_AUTODELETE);
 
         return $this;

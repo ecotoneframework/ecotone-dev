@@ -52,7 +52,7 @@ class InMemoryChannelResolver implements ChannelResolver
         $resolvableChannels = [];
 
         foreach ($resolvableChannelsArray as $channelName => $messageChannel) {
-            Assert::isSubclassOf($messageChannel, MessageChannel::class, 'Expected Message Channel got ' . get_class($messageChannel), MessagingSystemErrorCode::ChannelResolverGivenNonMessageChannel);
+            Assert::isSubclassOf($messageChannel, MessageChannel::class, 'Expected Message Channel got ' . get_class($messageChannel), code: MessagingSystemErrorCode::ChannelResolverGivenNonMessageChannel);
 
             $resolvableChannels[] = NamedMessageChannel::create($channelName, $messageChannel);
         }
@@ -125,7 +125,7 @@ class InMemoryChannelResolver implements ChannelResolver
      */
     private function initialize($namedMessageChannels): void
     {
-        Assert::allInstanceOfType($namedMessageChannels, NamedMessageChannel::class, MessagingSystemErrorCode::ChannelResolverGivenNonNamedChannel);
+        Assert::allInstanceOfType($namedMessageChannels, NamedMessageChannel::class, code: MessagingSystemErrorCode::ChannelResolverGivenNonNamedChannel);
 
         /** @var NamedMessageChannel[] $namedMessageChannels */
         $namedMessageChannels = array_merge($namedMessageChannels, [NamedMessageChannel::create(NullableMessageChannel::CHANNEL_NAME, NullableMessageChannel::create())]);

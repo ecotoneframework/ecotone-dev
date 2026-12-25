@@ -17,8 +17,8 @@ final class CachedContainerDeletedException extends ConfigurationException
     {
         return self::createFromPreviousException(
             "Ecotone's cached container at \"{$cachePath}\" was deleted while this process was using it, for example by a cache clear or a deploy, so the services this process has not loaded yet can no longer be loaded. Restart the process: it builds the cache again when it boots. In Symfony, if the cache was deleted by hand, run bin/console cache:clear before restarting it.",
-            MessagingSystemErrorCode::CachedContainerDeleted,
-            $failure,
+            code: MessagingSystemErrorCode::CachedContainerDeleted,
+            throwable: $failure,
         );
     }
 

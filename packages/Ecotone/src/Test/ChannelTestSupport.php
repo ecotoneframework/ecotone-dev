@@ -48,7 +48,7 @@ final class ChannelTestSupport
 
     public function sendMessageDirectToChannel(string $targetChannel, Message $message): mixed
     {
-        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method', TestSupportErrorCode::EntrypointHeaderInDirectMessage);
+        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method', code: TestSupportErrorCode::EntrypointHeaderInDirectMessage);
 
         return $this->entrypoint()->sendMessage(
             $this->ecotone->getServiceFromContainer(MessageBuilder::class)->fromMessage($message)
@@ -59,7 +59,7 @@ final class ChannelTestSupport
 
     public function sendMessageDirectToChannelWithMessageReply(string $targetChannel, Message $message): Message
     {
-        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method', TestSupportErrorCode::EntrypointHeaderInDirectMessage);
+        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method', code: TestSupportErrorCode::EntrypointHeaderInDirectMessage);
 
         return $this->entrypoint()->sendWithHeadersWithMessageReply(
             $message->getPayload(),

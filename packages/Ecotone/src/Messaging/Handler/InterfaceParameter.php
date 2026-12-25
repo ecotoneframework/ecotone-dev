@@ -164,7 +164,7 @@ final class InterfaceParameter
      */
     public function getDefaultValue()
     {
-        Assert::isTrue($this->hasDefaultValue(), "Cannot retrieve default value, as it does not exists {$this}", HandlerErrorCode::InterfaceParameterWithoutDefaultValue);
+        Assert::isTrue($this->hasDefaultValue(), "Cannot retrieve default value, as it does not exists {$this}", code: HandlerErrorCode::InterfaceParameterWithoutDefaultValue);
 
         return $this->defaultValue;
     }

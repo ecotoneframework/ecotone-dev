@@ -165,7 +165,7 @@ class PayloadConverter implements ParameterConverter
                 $parameterMediaType
             );
         } catch (ConversionException $exception) {
-            throw ConversionException::createFromPreviousException("There is a problem with conversion for {$this->interfaceName} on parameter {$this->parameterName}: " . $exception->getMessage() . $this->hintForNotInstantiableParameterType($parameterType), HandlerErrorCode::PayloadConversionFailed, $exception);
+            throw ConversionException::createFromPreviousException("There is a problem with conversion for {$this->interfaceName} on parameter {$this->parameterName}: " . $exception->getMessage() . $this->hintForNotInstantiableParameterType($parameterType), code: HandlerErrorCode::PayloadConversionFailed, throwable: $exception);
         }
     }
 }

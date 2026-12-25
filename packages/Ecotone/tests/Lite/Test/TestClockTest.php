@@ -8,11 +8,11 @@ use DateTimeImmutable;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\Delayed;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Scheduling\Duration;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\StaticPsrClock;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
@@ -40,7 +40,7 @@ final class TestClockTest extends TestCase
         $ecotone = $this->bootstrap($this->timeRecordingHandler($clock), $clock);
         $ecotone->changeTimeTo(new DateTimeImmutable('2026-03-01 13:00:00'));
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(TestSupportErrorCode::TimeMovedBackwards->value);
         $this->expectExceptionMessage('Cannot move time backwards: the test clock is at 2026-03-01 13:00:00.000000 and you requested 2026-03-01 12:00:00.000000. Request a later time, or use advanceTimeBy() to move forward relative to the current time.');
 
         $ecotone->changeTimeTo(new DateTimeImmutable('2026-03-01 12:00:00'));

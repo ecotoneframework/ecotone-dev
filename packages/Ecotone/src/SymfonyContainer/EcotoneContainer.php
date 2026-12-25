@@ -73,8 +73,8 @@ final class EcotoneContainer implements ContainerInterface
                 $this->loadedFromCachePath,
                 $failure->getMessage(),
             ),
-            MessagingSystemErrorCode::CachedContainerStale,
-            $failure,
+            code: MessagingSystemErrorCode::CachedContainerStale,
+            throwable: $failure,
         );
     }
 

@@ -45,7 +45,7 @@ final class RetryTemplate implements DefinedObject
      */
     public function calculateNextDelay(int $retryNumber): int
     {
-        Assert::isTrue($this->canBeCalledNextTime($retryNumber), "Retry template exceed number of possible tries {$retryNumber} of {$this->maxAttempts}. Should not be called anymore.", HandlerErrorCode::RetryAttemptsExceeded);
+        Assert::isTrue($this->canBeCalledNextTime($retryNumber), "Retry template exceed number of possible tries {$retryNumber} of {$this->maxAttempts}. Should not be called anymore.", code: HandlerErrorCode::RetryAttemptsExceeded);
 
         return $this->delayForRetryNumber($retryNumber);
     }

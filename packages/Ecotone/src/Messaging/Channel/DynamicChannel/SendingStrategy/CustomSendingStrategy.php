@@ -46,7 +46,7 @@ final class CustomSendingStrategy implements ChannelSendingStrategy
                 ->removeHeader(MessageHeaders::ROUTING_SLIP),
             $this->channelNameToResolveSendingMessageChannel
         );
-        Assert::notNull($channelName, "Channel name to send message to cannot be null. If you want to skip message sending, return 'nullChannel' instead.", MessagingErrorCode::DynamicChannelNoChannelToSendTo);
+        Assert::notNull($channelName, "Channel name to send message to cannot be null. If you want to skip message sending, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToSendTo);
 
         return $channelName;
     }

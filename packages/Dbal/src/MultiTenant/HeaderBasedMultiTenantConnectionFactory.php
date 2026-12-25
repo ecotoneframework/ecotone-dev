@@ -65,14 +65,14 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     {
         if ($tenant !== null) {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull($tenant);
-            Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", DatabaseErrorCode::MultiTenantMappingMissing);
+            Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         } else {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull();
-            Assert::notNull($connectionReference, "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", DatabaseErrorCode::MultiTenantHeaderMissing);
+            Assert::notNull($connectionReference, "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", code: DatabaseErrorCode::MultiTenantHeaderMissing);
         }
 
         $connectionFactory = $this->container->get($this->getConnectionReference($connectionReference));
-        Assert::isTrue($connectionFactory instanceof EcotoneManagerRegistryConnectionFactory, 'Connection factory was not registered by `DbalConnection::createForManagerRegistry()`', DatabaseErrorCode::MultiTenantConnectionNotManagerRegistry);
+        Assert::isTrue($connectionFactory instanceof EcotoneManagerRegistryConnectionFactory, 'Connection factory was not registered by `DbalConnection::createForManagerRegistry()`', code: DatabaseErrorCode::MultiTenantConnectionNotManagerRegistry);
 
         /** @var ManagerRegistry $managerRegistry */
         $managerRegistry = $connectionFactory->getRegistry();
@@ -84,15 +84,15 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     {
         if ($tenant !== null) {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull($tenant);
-            Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", DatabaseErrorCode::MultiTenantMappingMissing);
+            Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         } else {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull();
-            Assert::notNull($connectionReference, "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", DatabaseErrorCode::MultiTenantHeaderMissing);
+            Assert::notNull($connectionReference, "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", code: DatabaseErrorCode::MultiTenantHeaderMissing);
         }
 
         /** @var DbalContext $dbalConnection */
         $dbalConnection = $this->container->get($this->getConnectionReference($connectionReference))->createContext();
-        Assert::isTrue($dbalConnection instanceof DbalContext, 'Connection factory was not registered using by Ecotone\Api\Dbal\DbalConnection::*', DatabaseErrorCode::MultiTenantConnectionNotDbal);
+        Assert::isTrue($dbalConnection instanceof DbalContext, 'Connection factory was not registered using by Ecotone\Api\Dbal\DbalConnection::*', code: DatabaseErrorCode::MultiTenantConnectionNotDbal);
 
         return $dbalConnection->getDbalConnection();
     }
@@ -115,7 +115,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         Assert::isTrue(
             $connection instanceof ConnectionFactory,
             sprintf('Connection reference %s, does not return ConnectionFactory. Please check if you have registered it correctly.', (string)$connectionReference),
-            DatabaseErrorCode::MultiTenantReferenceNotConnectionFactory
+            code: DatabaseErrorCode::MultiTenantReferenceNotConnectionFactory
         );
 
         return $connection;
@@ -150,7 +150,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
         /** @var string|ConnectionReference $connectionReference */
         $connectionReference = $this->getCurrentConnectionReferenceOrNull($tenant);
-        Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", DatabaseErrorCode::MultiTenantMappingMissing);
+        Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         $this->activeTenants()->currentActiveTenant = $tenant;
 
         try {

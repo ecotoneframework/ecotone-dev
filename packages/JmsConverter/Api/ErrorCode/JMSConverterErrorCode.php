@@ -9,7 +9,7 @@ use Ecotone\Api\ErrorCode\ErrorCode;
 /**
  * licence Apache-2.0
  */
-enum JmsConverterErrorCode: int implements ErrorCode
+enum JMSConverterErrorCode: int implements ErrorCode
 {
     public const GROUP = 22;
 

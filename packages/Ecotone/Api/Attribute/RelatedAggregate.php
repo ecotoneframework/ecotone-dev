@@ -16,7 +16,7 @@ class RelatedAggregate
 
     public function __construct(string $className)
     {
-        Assert::notNullAndEmpty($className, 'Class name for aggregate should not be empty.', HandlerAttributeErrorCode::RelatedAggregateClassNameEmpty);
+        Assert::notNullAndEmpty($className, 'Class name for aggregate should not be empty.', code: HandlerAttributeErrorCode::RelatedAggregateClassNameEmpty);
 
         $this->className = $className;
     }

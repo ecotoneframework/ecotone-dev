@@ -22,8 +22,8 @@ class HeaderResultMessageConverter implements ResultToMessageConverter
             return $requestMessage;
         }
 
-        Assert::isFalse($result instanceof Message, 'Message should not be returned when changing headers in ' . $this->interfaceToCallName, HandlerErrorCode::ChangingHeadersReturnedMessage);
-        Assert::isTrue(is_array($result), 'Result should be an array when changing headers in ' . $this->interfaceToCallName, HandlerErrorCode::ChangingHeadersResultNotArray);
+        Assert::isFalse($result instanceof Message, 'Message should not be returned when changing headers in ' . $this->interfaceToCallName, code: HandlerErrorCode::ChangingHeadersReturnedMessage);
+        Assert::isTrue(is_array($result), 'Result should be an array when changing headers in ' . $this->interfaceToCallName, code: HandlerErrorCode::ChangingHeadersResultNotArray);
 
         if ($result === $requestMessage->getHeaders()->headers()) {
             return $requestMessage;

@@ -297,7 +297,7 @@ class AmqpOutboundChannelAdapter implements MessageHandler
             ->setDeliveryMode($this->defaultPersistentDelivery ? AmqpMessage::DELIVERY_MODE_PERSISTENT : AmqpMessage::DELIVERY_MODE_NON_PERSISTENT);
 
         if ($this->publisherConfirms) {
-            Assert::isFalse($this->amqpTransactionInterceptor->isRunningInTransaction(), 'Cannot use publisher acknowledgments together with transactions. Please disable one of them.', AmqpErrorCode::PublisherAcknowledgmentsWithTransactions);
+            Assert::isFalse($this->amqpTransactionInterceptor->isRunningInTransaction(), 'Cannot use publisher acknowledgments together with transactions. Please disable one of them.', code: AmqpErrorCode::PublisherAcknowledgmentsWithTransactions);
             $messageToSend->addFlag(AmqpMessage::FLAG_MANDATORY);
             $messageToSend->setProperty(AmqpPublisherConfirmations::PUBLISH_BATCH_ID_PROPERTY, bin2hex(random_bytes(8)));
         }

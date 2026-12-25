@@ -87,7 +87,7 @@ class GatewayProxyBuilder implements InterceptedEndpoint, CompilableBuilder
      */
     private function __construct(string $referenceName, string $interfaceName, string $methodName, string $requestChannelName)
     {
-        Assert::notNullAndEmpty($requestChannelName, "Request channel for {$interfaceName}:{$methodName} can not be empty.", HandlerErrorCode::GatewayRequestChannelEmpty);
+        Assert::notNullAndEmpty($requestChannelName, "Request channel for {$interfaceName}:{$methodName} can not be empty.", code: HandlerErrorCode::GatewayRequestChannelEmpty);
 
         $this->referenceName = $referenceName;
         $this->interfaceName = $interfaceName;
@@ -182,12 +182,12 @@ class GatewayProxyBuilder implements InterceptedEndpoint, CompilableBuilder
      */
     public function withParameterConverters(array $methodArgumentConverters): self
     {
-        Assert::allInstanceOfType($methodArgumentConverters, GatewayParameterConverterBuilder::class, HandlerErrorCode::GatewayParameterConverterOfWrongType);
+        Assert::allInstanceOfType($methodArgumentConverters, GatewayParameterConverterBuilder::class, code: HandlerErrorCode::GatewayParameterConverterOfWrongType);
         $amount = 0;
         foreach ($methodArgumentConverters as $methodArgumentConverter) {
             $amount += $methodArgumentConverter instanceof GatewayPayloadBuilder || $methodArgumentConverter instanceof GatewayPayloadExpressionBuilder;
         }
-        Assert::isTrue($amount <= 1, "Can't create gateway {$this} with two Payload converters", HandlerErrorCode::GatewayWithTwoPayloadConverters, true);
+        Assert::isTrue($amount <= 1, "Can't create gateway {$this} with two Payload converters", code: HandlerErrorCode::GatewayWithTwoPayloadConverters, configurationException: true);
 
         $this->methodArgumentConverters = $methodArgumentConverters;
 
@@ -217,7 +217,7 @@ class GatewayProxyBuilder implements InterceptedEndpoint, CompilableBuilder
      */
     public function withEndpointAnnotations(iterable $endpointAnnotations): self
     {
-        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, HandlerErrorCode::GatewayEndpointAnnotationOfWrongType);
+        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, code: HandlerErrorCode::GatewayEndpointAnnotationOfWrongType);
         $this->endpointAnnotations = $endpointAnnotations;
 
         return $this;
@@ -287,7 +287,7 @@ class GatewayProxyBuilder implements InterceptedEndpoint, CompilableBuilder
 
         if (! ($interfaceToCall->canItReturnNull() || $interfaceToCall->hasReturnTypeVoid())) {
             $requestChannelDefinition = $builder->getDefinition(ChannelReference::toChannel($this->requestChannelName));
-            Assert::isTrue(is_a($requestChannelDefinition->getClassName(), SubscribableChannel::class, true), 'Gateway request channel should not be pollable if expected return type is not nullable', HandlerErrorCode::GatewayPollableRequestChannelWithNonNullableReturn, true);
+            Assert::isTrue(is_a($requestChannelDefinition->getClassName(), SubscribableChannel::class, true), 'Gateway request channel should not be pollable if expected return type is not nullable', code: HandlerErrorCode::GatewayPollableRequestChannelWithNonNullableReturn, configurationException: true);
         }
 
         $errorChannelName = $errorChannelResolver->getErrorChannel($interfaceToCall, $this->endpointAnnotations, $this->errorChannelName);
@@ -297,7 +297,7 @@ class GatewayProxyBuilder implements InterceptedEndpoint, CompilableBuilder
 
         if ($this->replyChannelName) {
             $replyChannelDefinition = $builder->getDefinition(ChannelReference::toChannel($this->replyChannelName));
-            Assert::isTrue(is_a($replyChannelDefinition->getClassName(), PollableChannel::class, true), 'Reply channel must be pollable', HandlerErrorCode::GatewayReplyChannelNotPollable, true);
+            Assert::isTrue(is_a($replyChannelDefinition->getClassName(), PollableChannel::class, true), 'Reply channel must be pollable', code: HandlerErrorCode::GatewayReplyChannelNotPollable, configurationException: true);
         }
 
         $parameterConverters = $this->parameterConvertersInOrderTheyAreApplied($interfaceToCall);

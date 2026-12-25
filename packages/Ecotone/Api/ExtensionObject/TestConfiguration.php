@@ -44,7 +44,7 @@ final class TestConfiguration
 
     public function withMediaTypeConversion(string $channelName, MediaType $mediaType): self
     {
-        Assert::notNullAndEmpty($channelName, 'Converted channel can not be empty', MessagingSystemErrorCode::TestConvertedChannelNameEmpty);
+        Assert::notNullAndEmpty($channelName, 'Converted channel can not be empty', code: MessagingSystemErrorCode::TestConvertedChannelNameEmpty);
 
         return (new self(...[...get_object_vars($this), 'pollableChannelMediaTypeConversion' => $mediaType, 'channelToConvertOn' => $channelName]))
             ->withSpyOnChannel($channelName);

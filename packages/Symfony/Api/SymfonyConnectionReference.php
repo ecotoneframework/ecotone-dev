@@ -120,7 +120,7 @@ final class SymfonyConnectionReference extends ConnectionReference implements De
 
     public function getManagerRegistryReference(): string
     {
-        Assert::isTrue($this->managerRegistryReference !== null, 'This connection is not manager registry based', SymfonyErrorCode::ConnectionNotManagerRegistryBased);
+        Assert::isTrue($this->managerRegistryReference !== null, 'This connection is not manager registry based', code: SymfonyErrorCode::ConnectionNotManagerRegistryBased);
 
         return $this->managerRegistryReference;
     }

@@ -220,11 +220,11 @@ class InterfaceToCall
         $foundAnnotations = $this->getMethodAnnotationsOf($className);
 
         if (count($foundAnnotations) < 1) {
-            throw InvalidArgumentException::create("Attribute {$className} was not found for {$this}", HandlerErrorCode::InterfaceAttributeNotFound);
+            throw InvalidArgumentException::create("Attribute {$className} was not found for {$this}", HandlerErrorCode::AttributeNotFound);
         }
 
         if (count($foundAnnotations) > 1) {
-            throw InvalidArgumentException::create("Looking for single attribute {$className}, however found more than one", HandlerErrorCode::InterfaceAttributeNotSingle);
+            throw InvalidArgumentException::create("Looking for single attribute {$className}, however found more than one", HandlerErrorCode::AttributeNotSingle);
         }
 
         return $foundAnnotations[0];

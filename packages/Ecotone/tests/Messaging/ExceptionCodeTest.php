@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -33,28 +34,30 @@ final class ExceptionCodeTest extends TestCase
 {
     public function test_a_failure_raised_by_ecotone_carries_the_code_of_that_failure(): void
     {
-        $ecotone = EcotoneLite::bootstrapFlowTesting([OrderWithExceptionCode::class]);
+        $order = new #[Aggregate] class () {
+            #[Identifier]
+            private string $orderId = '';
 
-        try {
-            $ecotone->sendCommandWithRouting('order.cancel', metadata: ['aggregate.id' => 'missing']);
-            self::fail('The order does not exist, so cancelling it has to fail');
-        } catch (AggregateNotFoundException $exception) {
-            self::assertSame(30013, $exception->getCode());
-            self::assertSame(ModellingErrorCode::AggregateNotFound, $exception->errorCode());
-        }
+            #[CommandHandler('order.cancel')]
+            public function cancel(): void
+            {
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([$order::class]);
+
+        $this->expectException(AggregateNotFoundException::class);
+        $this->expectExceptionCode(ModellingErrorCode::AggregateNotFound->value);
+
+        $ecotone->sendCommandWithRouting('order.cancel', metadata: ['aggregate.id' => 'missing']);
     }
 
     public function test_a_configuration_mistake_is_refused_with_its_own_code(): void
     {
-        $ecotone = EcotoneLite::bootstrapFlowTesting([OrderWithExceptionCode::class]);
+        $ecotone = EcotoneLite::bootstrapFlowTesting();
 
-        try {
-            $ecotone->getGateway(GatewayNobodyRegistered::class);
-            self::fail('The gateway is not registered, so asking for it has to fail');
-        } catch (Throwable $exception) {
-            self::assertSame(MessagingSystemErrorCode::GatewayNotRegistered->value, $exception->getCode());
-            self::assertSame(10, intdiv($exception->getCode(), 1000));
-        }
+        $this->expectExceptionCode(MessagingSystemErrorCode::GatewayNotRegistered->value);
+
+        $ecotone->getGateway(GatewayNobodyRegistered::class);
     }
 
     public function test_the_error_message_of_a_failed_message_carries_the_code_of_the_ecotone_failure(): void
@@ -81,14 +84,13 @@ final class ExceptionCodeTest extends TestCase
 
     public function test_an_exception_the_application_throws_needs_no_code_from_it(): void
     {
-        self::assertSame(ModellingErrorCode::AggregateNotFound->value, AggregateNotFoundException::create('The order was not found')->getCode());
-        self::assertSame(2, strlen((string) intdiv((new RejectMessageException('The order is a duplicate'))->getCode(), 1000)));
+        self::assertSame(ModellingErrorCode::AggregateNotFound, AggregateNotFoundException::create('The order was not found')->errorCode());
+        self::assertSame(MessagingErrorCode::MessageRejected->value, (new RejectMessageException('The order is a duplicate'))->getCode());
     }
 
     private function handlersFailingWith(Throwable $failure): object
     {
         return new class ($failure) {
-            /** @var list<int> */
             public array $codes = [];
 
             public function __construct(private Throwable $failure)
@@ -127,16 +129,4 @@ final class ExceptionCodeTest extends TestCase
 interface GatewayNobodyRegistered
 {
     public function call(): void;
-}
-
-#[Aggregate]
-final class OrderWithExceptionCode
-{
-    #[Identifier]
-    private string $orderId = '';
-
-    #[CommandHandler('order.cancel')]
-    public function cancel(): void
-    {
-    }
 }

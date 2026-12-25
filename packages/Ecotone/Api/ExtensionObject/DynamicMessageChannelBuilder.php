@@ -46,7 +46,7 @@ final class DynamicMessageChannelBuilder implements MessageChannelBuilder
         public readonly array       $receivingChannelNames = [],
         public readonly array       $sendingChannelNames = [],
     ) {
-        Assert::allInstanceOfType($internalMessageChannels, MessageChannelBuilder::class, MessagingSystemErrorCode::DynamicChannelInternalChannelNotABuilder);
+        Assert::allInstanceOfType($internalMessageChannels, MessageChannelBuilder::class, code: MessagingSystemErrorCode::DynamicChannelInternalChannelNotABuilder);
     }
 
     /**

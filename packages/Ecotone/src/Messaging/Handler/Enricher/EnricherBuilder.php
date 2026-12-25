@@ -51,7 +51,7 @@ class EnricherBuilder extends InputOutputMessageHandlerBuilder implements Messag
      */
     private function __construct(array $setters)
     {
-        Assert::allInstanceOfType($setters, PropertyEditorBuilder::class, HandlerErrorCode::EnricherPropertyEditorOfWrongType);
+        Assert::allInstanceOfType($setters, PropertyEditorBuilder::class, code: HandlerErrorCode::EnricherPropertyEditorOfWrongType);
 
         $this->propertyEditors   = $setters;
     }

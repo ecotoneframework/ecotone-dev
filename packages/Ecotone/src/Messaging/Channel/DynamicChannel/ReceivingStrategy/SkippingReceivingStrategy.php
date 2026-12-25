@@ -49,7 +49,7 @@ final class SkippingReceivingStrategy implements ChannelReceivingStrategy
             ],
             $this->channelNameToDecideOnTheConsumption
         );
-        Assert::isTrue(is_bool($shouldPoll), 'Result decision should be boolean', MessagingErrorCode::DynamicChannelSkipDecisionNotBoolean);
+        Assert::isTrue(is_bool($shouldPoll), 'Result decision should be boolean', code: MessagingErrorCode::DynamicChannelSkipDecisionNotBoolean);
 
         if ($shouldPoll) {
             return $decidedChannel;

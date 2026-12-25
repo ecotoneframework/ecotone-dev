@@ -63,7 +63,6 @@ enum ModellingErrorCode: int implements ErrorCode
     case RoutingEventWithoutMessagingConfiguration = 30050;
     case AggregateMagicMethodAsHandler = 30051;
     case AggregateCommandHandlerWithUnionType = 30052;
-    case SplitterOnAggregateFactory = 30053;
     case SplitterSharingRouteWithFactory = 30054;
     case AggregateActionHandlerOfUnknownType = 30055;
     case AggregateRepositoryClassNotFound = 30056;

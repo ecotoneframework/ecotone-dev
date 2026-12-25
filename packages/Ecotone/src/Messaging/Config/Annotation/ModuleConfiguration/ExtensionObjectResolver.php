@@ -25,7 +25,7 @@ final class ExtensionObjectResolver
         $resolvedObject = null;
         foreach ($extensionObjects as $extensionObject) {
             if ($extensionObject instanceof $className) {
-                Assert::null($resolvedObject, sprintf('Extension object: `%s` needs to be unique, however was registered twice.', $className), HandlerAttributeErrorCode::ExtensionObjectRegisteredTwice);
+                Assert::null($resolvedObject, sprintf('Extension object: `%s` needs to be unique, however was registered twice.', $className), code: HandlerAttributeErrorCode::ExtensionObjectRegisteredTwice);
                 $resolvedObject = $extensionObject;
             }
         }

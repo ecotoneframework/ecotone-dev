@@ -16,7 +16,7 @@ class RemoveHeader
 
     public function __construct(string $name)
     {
-        Assert::notNullAndEmpty($name, 'Name of the header can not be empty', HandlerAttributeErrorCode::HeaderNameEmpty);
+        Assert::notNullAndEmpty($name, 'Name of the header can not be empty', code: HandlerAttributeErrorCode::HeaderNameEmpty);
 
         $this->headerName = $name;
     }

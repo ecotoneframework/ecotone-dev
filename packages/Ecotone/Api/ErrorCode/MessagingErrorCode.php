@@ -103,4 +103,7 @@ enum MessagingErrorCode: int implements ErrorCode
     case DocumentToUpdateNotFound = 20090;
     case DocumentNotFound = 20091;
     case SchedulingCronExpressionValueIncorrect = 20092;
+    case ConfirmationTimeoutNotPositive = 20093;
+    case TenantActivatedWhileAnotherIsActive = 20094;
+    case MessageGroupIdAlreadyUsed = 20095;
 }

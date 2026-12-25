@@ -48,7 +48,6 @@ enum DecisionModelErrorCode: int implements ErrorCode
     case ModelConstructorNotPublic = 41035;
     case ModelDeclaredAsAggregateOrSaga = 41036;
     case ModelOwnsHandler = 41037;
-    case ApplyMethodStatic = 41038;
     case ApplyMethodWithoutEventParameter = 41039;
     case ApplyMethodEventNotConcreteClass = 41040;
     case ModelNotBackedByAggregate = 41041;

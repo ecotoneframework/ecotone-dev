@@ -70,8 +70,8 @@ final class MethodInvoker implements AroundInterceptable
                         Cannot resolve parameter '{$parameterName}' while calling {$classToInvokeOn}::{$this->getMethodName()}
                         Reason: {$exception->getMessage()}
                         TEXT,
-                    HandlerErrorCode::MethodParameterNotResolved,
-                    $exception
+                    code: HandlerErrorCode::MethodParameterNotResolved,
+                    throwable: $exception
                 );
             }
 

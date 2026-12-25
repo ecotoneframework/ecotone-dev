@@ -66,7 +66,7 @@ final class InMemoryStreamingAcknowledgeCallback implements AcknowledgementCallb
         Assert::isTrue(
             in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true),
             'Message was already acknowledged.',
-            MessagingErrorCode::ChannelMessageAlreadyAcknowledged
+            code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged
         );
 
         $this->status = InMemoryAcknowledgeStatus::ACKED;
@@ -84,7 +84,7 @@ final class InMemoryStreamingAcknowledgeCallback implements AcknowledgementCallb
         Assert::isTrue(
             in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true),
             'Message was already acknowledged.',
-            MessagingErrorCode::ChannelMessageAlreadyAcknowledged
+            code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged
         );
 
         $this->status = InMemoryAcknowledgeStatus::IGNORED;
@@ -102,7 +102,7 @@ final class InMemoryStreamingAcknowledgeCallback implements AcknowledgementCallb
         Assert::isTrue(
             in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true),
             'Message was already acknowledged.',
-            MessagingErrorCode::ChannelMessageAlreadyAcknowledged
+            code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged
         );
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;
@@ -123,7 +123,7 @@ final class InMemoryStreamingAcknowledgeCallback implements AcknowledgementCallb
         Assert::isTrue(
             in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true),
             'Message was already acknowledged.',
-            MessagingErrorCode::ChannelMessageAlreadyAcknowledged
+            code: MessagingErrorCode::ChannelMessageAlreadyAcknowledged
         );
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;

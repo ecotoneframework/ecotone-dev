@@ -64,7 +64,7 @@ final class DbalDocumentStore implements DocumentStore
         } catch (TableNotFoundException $missingTable) {
             throw MissingTableFailure::explained($missingTable, $this->tableManager);
         } catch (DriverException $driverException) {
-            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), DatabaseErrorCode::DocumentStoreDocumentNotAdded, $driverException);
+            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), code: DatabaseErrorCode::DocumentStoreDocumentNotAdded, throwable: $driverException);
         }
 
         if (1 !== $rowsAffected) {
@@ -104,7 +104,7 @@ final class DbalDocumentStore implements DocumentStore
         } catch (TableNotFoundException $missingTable) {
             throw MissingTableFailure::explained($missingTable, $this->tableManager);
         } catch (DriverException $driverException) {
-            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), DatabaseErrorCode::DocumentStoreDocumentNotAdded, $driverException);
+            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), code: DatabaseErrorCode::DocumentStoreDocumentNotAdded, throwable: $driverException);
         }
     }
 
@@ -306,7 +306,7 @@ final class DbalDocumentStore implements DocumentStore
         } catch (TableNotFoundException $missingTable) {
             throw MissingTableFailure::explained($missingTable, $this->tableManager);
         } catch (DriverException $driverException) {
-            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be updated in collection %s', $documentId, $collectionName), DatabaseErrorCode::DocumentStoreDocumentNotUpdated, $driverException);
+            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be updated in collection %s', $documentId, $collectionName), code: DatabaseErrorCode::DocumentStoreDocumentNotUpdated, throwable: $driverException);
         }
     }
 
@@ -356,7 +356,7 @@ final class DbalDocumentStore implements DocumentStore
                 $select['collection'],
                 $select['document_type'],
                 $conversionException->getMessage(),
-            ), DatabaseErrorCode::DocumentStoreDocumentNotConvertible, $conversionException);
+            ), code: DatabaseErrorCode::DocumentStoreDocumentNotConvertible, throwable: $conversionException);
         }
 
         return $data;

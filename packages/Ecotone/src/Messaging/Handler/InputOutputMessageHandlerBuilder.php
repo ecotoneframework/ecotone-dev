@@ -74,7 +74,7 @@ abstract class InputOutputMessageHandlerBuilder implements MessageHandlerBuilder
      */
     public function withEndpointAnnotations(iterable $endpointAnnotations): self
     {
-        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, HandlerErrorCode::HandlerEndpointAnnotationOfWrongType);
+        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, code: HandlerErrorCode::HandlerEndpointAnnotationOfWrongType);
         $self = clone $this;
         $self->endpointAnnotations = $endpointAnnotations;
 

@@ -18,7 +18,7 @@ final class AggregateType
 
     public function __construct(string $name)
     {
-        Assert::notNullAndEmpty($name, "Aggregate type can't be empty", HandlerAttributeErrorCode::AggregateTypeEmpty);
+        Assert::notNullAndEmpty($name, "Aggregate type can't be empty", code: HandlerAttributeErrorCode::AggregateTypeEmpty);
 
         $this->name = $name;
     }

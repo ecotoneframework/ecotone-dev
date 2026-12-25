@@ -87,7 +87,7 @@ class InMemoryReferenceSearchService implements ReferenceSearchService
 
     public function registerReferencedObject(string $referenceName, object $object): void
     {
-        Assert::isObject($object, "Passed reference {$referenceName} must be object", HandlerErrorCode::ReferenceRegisteredIsNotObject);
+        Assert::isObject($object, "Passed reference {$referenceName} must be object", code: HandlerErrorCode::ReferenceRegisteredIsNotObject);
 
         $this->objectsToResolve[$referenceName] = $object;
     }
@@ -136,7 +136,7 @@ class InMemoryReferenceSearchService implements ReferenceSearchService
     private function initialize(array $objects): void
     {
         foreach ($objects as $object) {
-            Assert::isObject($object, 'Passed reference is not an object', HandlerErrorCode::ReferencePassedIsNotObject);
+            Assert::isObject($object, 'Passed reference is not an object', code: HandlerErrorCode::ReferencePassedIsNotObject);
         }
 
         $this->objectsToResolve = $objects;

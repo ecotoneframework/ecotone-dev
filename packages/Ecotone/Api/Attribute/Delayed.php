@@ -33,7 +33,7 @@ class Delayed extends AddHeader
     ) {
         $namedDuration = new Duration(milliseconds: $milliseconds, seconds: $seconds, minutes: $minutes, hours: $hours, days: $days);
         if ($namedDuration->isPositive()) {
-            Assert::isTrue($time === null && $expression === null, '#[Delayed] takes either $time or named durations (milliseconds, seconds, minutes, hours, days), not both.', HandlerAttributeErrorCode::DelayedTimeAndNamedDurationsBothGiven);
+            Assert::isTrue($time === null && $expression === null, '#[Delayed] takes either $time or named durations (milliseconds, seconds, minutes, hours, days), not both.', code: HandlerAttributeErrorCode::DelayedTimeAndNamedDurationsBothGiven);
             $time = $namedDuration;
         }
 

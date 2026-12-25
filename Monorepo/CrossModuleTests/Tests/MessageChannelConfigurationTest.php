@@ -136,7 +136,7 @@ final class MessageChannelConfigurationTest extends TestCase
         array                                  $enabledModulePackageNames,
         Closure                               $closure
     ): void {
-        self::assertTrue(method_exists($messageChannelBuilder, 'withDefaultConversionMediaType'), 'MessageChannelBuilder should have method withDefaultConversionMediaType');
+        self::assertTrue(method_exists($messageChannelBuilder, 'withDefaultConversionMediaType'));
 
         $closure();
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
@@ -190,7 +190,7 @@ final class MessageChannelConfigurationTest extends TestCase
         array                                  $enabledModulePackageNames,
         Closure                               $closure
     ): void {
-        self::assertTrue(method_exists($messageChannelBuilder, 'withHeaderMapping'), 'MessageChannelBuilder should have method withDefaultConversionMediaType');
+        self::assertTrue(method_exists($messageChannelBuilder, 'withHeaderMapping'));
 
         $closure();
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(

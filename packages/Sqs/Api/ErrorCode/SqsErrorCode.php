@@ -15,5 +15,4 @@ enum SqsErrorCode: int implements ErrorCode
 
     case OpenSwooleCurlHookRejectingAwsSdk = 62001;
     case ApplicationClientUsedInsideCoroutine = 62002;
-    case ConfirmationTimeoutNotPositive = 62003;
 }

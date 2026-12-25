@@ -187,7 +187,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
 
         foreach ($files as $key => $value) {
             $fullPath = realpath($dir . DIRECTORY_SEPARATOR . $value);
-            Assert::isTrue($fullPath !== false, "Can't parse contents of " . $dir . DIRECTORY_SEPARATOR . $value, MessagingSystemErrorCode::AnnotationFinderUnreadablePath);
+            Assert::isTrue($fullPath !== false, "Can't parse contents of " . $dir . DIRECTORY_SEPARATOR . $value, code: MessagingSystemErrorCode::AnnotationFinderUnreadablePath);
 
             if (! is_dir($fullPath)) {
                 if (pathinfo($fullPath, PATHINFO_EXTENSION) === self::FILE_EXTENSION) {

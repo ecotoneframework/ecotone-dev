@@ -10,7 +10,7 @@ use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
 use Ecotone\Api\Attribute\WithoutDeduplication;
-use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
+use Ecotone\Api\Dbal\ErrorCode\DeduplicationErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -182,7 +182,7 @@ final class DeduplicationModule implements AnnotationModule
                     '%s::%s has both #[Deduplicated] and #[WithoutDeduplication], which contradict each other. Keep #[Deduplicated] to skip a message the handler already handled, or keep #[WithoutDeduplication] to handle every message that arrives.',
                     $deduplicatedHandler->getClassName(),
                     $deduplicatedHandler->getMethodName(),
-                ), RecoverabilityErrorCode::DeduplicatedWithWithoutDeduplication);
+                ), DeduplicationErrorCode::DeduplicatedWithWithoutDeduplication);
             }
         }
 
@@ -193,7 +193,7 @@ final class DeduplicationModule implements AnnotationModule
                     '%s::%s has #[WithoutDeduplication], but it handles no message. Put #[WithoutDeduplication] on an #[Asynchronous] message handler or on its class, or remove it.',
                     $method->getClassName(),
                     $method->getMethodName(),
-                ), RecoverabilityErrorCode::WithoutDeduplicationOnNoHandler);
+                ), DeduplicationErrorCode::WithoutDeduplicationOnNoHandler);
             }
             if (self::annotationsOf($method, MessageConsumer::class) !== []) {
                 continue;
@@ -203,7 +203,7 @@ final class DeduplicationModule implements AnnotationModule
                     '%s::%s has #[WithoutDeduplication], but it is not handled asynchronously, and only a message consumed from a message channel is deduplicated. Add #[Asynchronous] to the handler, or remove #[WithoutDeduplication].',
                     $method->getClassName(),
                     $method->getMethodName(),
-                ), RecoverabilityErrorCode::WithoutDeduplicationOnSynchronousHandler);
+                ), DeduplicationErrorCode::WithoutDeduplicationOnSynchronousHandler);
             }
             foreach ($handlers as $handler) {
                 $messagingConfiguration->registerAsynchronousExecutionAttribute($handler->getEndpointId(), new WithoutDeduplication());
@@ -231,7 +231,7 @@ final class DeduplicationModule implements AnnotationModule
                 throw ConfigurationException::create(sprintf(
                     '%s has #[WithoutDeduplication], but none of its handlers is handled asynchronously, and only a message consumed from a message channel is deduplicated. Add #[Asynchronous] to the class or to its handlers, or remove #[WithoutDeduplication].',
                     $className,
-                ), RecoverabilityErrorCode::WithoutDeduplicationOnClassWithoutAsynchronousHandler);
+                ), DeduplicationErrorCode::WithoutDeduplicationOnClassWithoutAsynchronousHandler);
             }
         }
     }

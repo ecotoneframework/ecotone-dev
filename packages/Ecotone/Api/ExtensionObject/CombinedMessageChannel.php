@@ -14,10 +14,10 @@ class CombinedMessageChannel
 {
     protected function __construct(private string $referenceName, public readonly array $combinedChannels)
     {
-        Assert::notNull($referenceName, 'Reference name can not be null', MessagingSystemErrorCode::CombinedChannelReferenceNameMissing);
-        Assert::notNullAndEmpty($this->combinedChannels, 'Combined channels can not be empty', MessagingSystemErrorCode::CombinedChannelsEmpty);
+        Assert::notNull($referenceName, 'Reference name can not be null', code: MessagingSystemErrorCode::CombinedChannelReferenceNameMissing);
+        Assert::notNullAndEmpty($this->combinedChannels, 'Combined channels can not be empty', code: MessagingSystemErrorCode::CombinedChannelsEmpty);
         foreach ($this->combinedChannels as $combinedChannel) {
-            Assert::isTrue(is_string($combinedChannel), sprintf('Combined channel for %s should be a name (string). Register concrete Message Channel implementations in Service Context.', $this->referenceName), MessagingSystemErrorCode::CombinedChannelNotAName);
+            Assert::isTrue(is_string($combinedChannel), sprintf('Combined channel for %s should be a name (string). Register concrete Message Channel implementations in Service Context.', $this->referenceName), code: MessagingSystemErrorCode::CombinedChannelNotAName);
         }
     }
 

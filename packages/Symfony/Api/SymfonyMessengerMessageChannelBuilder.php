@@ -109,7 +109,7 @@ final class SymfonyMessengerMessageChannelBuilder implements MessageChannelBuild
 
     public function withFinalFailureStrategy(FinalFailureStrategy $finalFailureStrategy): self
     {
-        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Symfony Messenger does not support message release', SymfonyErrorCode::MessengerDoesNotSupportMessageRelease, true);
+        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Symfony Messenger does not support message release', code: SymfonyErrorCode::MessengerDoesNotSupportMessageRelease, configurationException: true);
 
         $this->finalFailureStrategy = $finalFailureStrategy;
 

@@ -199,8 +199,8 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
             } catch (ConversionException $exception) {
                 throw ConversionException::createFromPreviousException(
                     "Payload of the message sent to {$this->aggregateClassName} could not be converted into {$payloadTargetClass}, the type of the first handler parameter without an attribute. If that parameter is a service rather than the message payload, mark it with #[Reference]. " . $exception->getMessage(),
-                    ModellingErrorCode::AggregatePayloadConversionFailed,
-                    $exception
+                    code: ModellingErrorCode::AggregatePayloadConversionFailed,
+                    throwable: $exception
                 );
             }
         }

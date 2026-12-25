@@ -49,8 +49,8 @@ final class MediaType implements DefinedObject
      */
     private function __construct(string $type, string $subtype, array $parameters)
     {
-        Assert::notNullAndEmpty($type, "Primary type can't be empty", MessagingSystemErrorCode::MediaTypePrimaryTypeEmpty);
-        Assert::notNullAndEmpty($subtype, "Subtype type can't be empty", MessagingSystemErrorCode::MediaTypeSubtypeEmpty);
+        Assert::notNullAndEmpty($type, "Primary type can't be empty", code: MessagingSystemErrorCode::MediaTypePrimaryTypeEmpty);
+        Assert::notNullAndEmpty($subtype, "Subtype type can't be empty", code: MessagingSystemErrorCode::MediaTypeSubtypeEmpty);
 
         $this->type = $type;
         $this->subtype = $subtype;
@@ -131,8 +131,8 @@ final class MediaType implements DefinedObject
         }
         $parsedMediaType = explode('/', $mediaType);
 
-        Assert::keyExists($parsedMediaType, 0, "Passed media type `{$mediaType}` has no type", MessagingSystemErrorCode::MediaTypeWithoutType);
-        Assert::keyExists($parsedMediaType, 1, "Passed media type `{$mediaType}` has no subtype", MessagingSystemErrorCode::MediaTypeWithoutSubtype);
+        Assert::keyExists($parsedMediaType, 0, "Passed media type `{$mediaType}` has no type", code: MessagingSystemErrorCode::MediaTypeWithoutType);
+        Assert::keyExists($parsedMediaType, 1, "Passed media type `{$mediaType}` has no subtype", code: MessagingSystemErrorCode::MediaTypeWithoutSubtype);
         $parametersToParse = explode(';', $parsedMediaType[1]);
         $subtype = array_shift($parametersToParse);
         $parameters = [];

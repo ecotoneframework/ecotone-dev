@@ -80,7 +80,7 @@ class MessageProcessorActivatorBuilder extends InputOutputMessageHandlerBuilder 
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, HandlerErrorCode::HandlerParameterConverterOfWrongType);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, code: HandlerErrorCode::HandlerParameterConverterOfWrongType);
         $this->methodInvoker()->withMethodParameterConverters($methodParameterConverterBuilders);
 
         return $this;

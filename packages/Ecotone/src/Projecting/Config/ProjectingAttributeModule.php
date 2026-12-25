@@ -178,7 +178,7 @@ final class ProjectingAttributeModule implements AnnotationModule
         foreach ($annotationRegistrationService->findCombined(Projection::class, EventHandler::class) as $projectionEventHandler) {
             /** @var Projection $projectionAttribute */
             $projectionAttribute = $projectionEventHandler->getAnnotationForClass();
-            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw ConfigurationException::create('', ProjectingErrorCode::ProjectionBuilderNotRegistered);
+            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw ConfigurationException::create("Projection `{$projectionAttribute->name}` has the event handler {$projectionEventHandler->getClassName()}::{$projectionEventHandler->getMethodName()}, but no projection is registered under that name. Declare it once, with #[Projection('{$projectionAttribute->name}')] on the class holding its handlers.", ProjectingErrorCode::ProjectionBuilderNotRegistered);
             $projectionBuilder->addEventHandler($projectionEventHandler);
             $handlersRequiringProjectionName = array_merge(
                 $handlersRequiringProjectionName,
@@ -196,7 +196,7 @@ final class ProjectingAttributeModule implements AnnotationModule
         foreach ($lifecycleAnnotations as $lifecycleAnnotation) {
             /** @var Projection $projectionAttribute */
             $projectionAttribute = $lifecycleAnnotation->getAnnotationForClass();
-            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw ConfigurationException::create('', ProjectingErrorCode::ProjectionBuilderNotRegistered);
+            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw ConfigurationException::create("Projection `{$projectionAttribute->name}` has the lifecycle method {$lifecycleAnnotation->getClassName()}::{$lifecycleAnnotation->getMethodName()}, but no projection is registered under that name. Declare it once, with #[Projection('{$projectionAttribute->name}')] on the class holding its handlers.", ProjectingErrorCode::ProjectionLifecycleWithoutProjection);
             $projectionReferenceName = AnnotatedDefinitionReference::getReferenceForClassName($annotationRegistrationService, $lifecycleAnnotation->getClassName());
             $inputChannel = 'projecting_lifecycle_handler:' . $projectionAttribute->name . ':' . $lifecycleAnnotation->getMethodName();
             $handlersRequiringProjectionName = array_merge(
@@ -342,7 +342,7 @@ final class ProjectingAttributeModule implements AnnotationModule
         foreach ($attributes as $attribute) {
             if ($attribute instanceof Asynchronous) {
                 $asynchronousChannelName = $attribute->getChannelName();
-                Assert::isTrue(count($asynchronousChannelName) === 1, "Make use of single channel name in Asynchronous annotation for Projection: {$projectionClassName}", ProjectingErrorCode::AsynchronousProjectionWithSeveralChannels, true);
+                Assert::isTrue(count($asynchronousChannelName) === 1, "Make use of single channel name in Asynchronous annotation for Projection: {$projectionClassName}", code: ProjectingErrorCode::AsynchronousProjectionWithSeveralChannels, configurationException: true);
                 return $attribute;
             }
         }

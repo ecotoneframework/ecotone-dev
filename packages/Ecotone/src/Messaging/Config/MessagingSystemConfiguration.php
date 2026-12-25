@@ -424,7 +424,7 @@ final class MessagingSystemConfiguration implements Configuration
      */
     private function getRelatedInterceptors(array $interceptors, InterfaceToCall $interceptedInterface, iterable $endpointAnnotations, iterable $requiredInterceptorNames): iterable
     {
-        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, MessagingSystemErrorCode::EndpointAnnotationNotAttributeDefinition);
+        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, code: MessagingSystemErrorCode::EndpointAnnotationNotAttributeDefinition);
 
         $relatedInterceptors = [];
         foreach ($requiredInterceptorNames as $requiredInterceptorName) {
@@ -628,7 +628,7 @@ final class MessagingSystemConfiguration implements Configuration
         );
 
         foreach ($asynchronousChannels as $asynchronousChannel) {
-            Assert::isTrue($this->channelBuilders[$asynchronousChannel]->isPollable(), "Asynchronous Message Channel {$asynchronousChannel} must be Pollable", MessagingSystemErrorCode::AsynchronousChannelNotPollable);
+            Assert::isTrue($this->channelBuilders[$asynchronousChannel]->isPollable(), "Asynchronous Message Channel {$asynchronousChannel} must be Pollable", code: MessagingSystemErrorCode::AsynchronousChannelNotPollable);
             //        needed for correct around intercepting, otherwise requestReply is outside of around interceptor scope
             /**
              * This is Bridge that will fetch the message and make use of routing_slip to target it
@@ -928,7 +928,7 @@ final class MessagingSystemConfiguration implements Configuration
      */
     public function registerBatchForwardingSourceChannel(string $channelName): Configuration
     {
-        Assert::isTrue(! isset($this->batchForwardingSourceChannels[$channelName]), "Batch forwarding for Message Channel `{$channelName}` is already registered.", MessagingSystemErrorCode::BatchForwardingAlreadyRegistered);
+        Assert::isTrue(! isset($this->batchForwardingSourceChannels[$channelName]), "Batch forwarding for Message Channel `{$channelName}` is already registered.", code: MessagingSystemErrorCode::BatchForwardingAlreadyRegistered);
         $this->batchForwardingSourceChannels[$channelName] = true;
 
         return $this;
@@ -966,7 +966,7 @@ final class MessagingSystemConfiguration implements Configuration
      */
     public function registerMessageHandler(MessageHandlerBuilder $messageHandlerBuilder): Configuration
     {
-        Assert::notNullAndEmpty($messageHandlerBuilder->getInputMessageChannelName(), "Lack information about input message channel for {$messageHandlerBuilder}", MessagingSystemErrorCode::MessageHandlerWithoutInputChannel);
+        Assert::notNullAndEmpty($messageHandlerBuilder->getInputMessageChannelName(), "Lack information about input message channel for {$messageHandlerBuilder}", code: MessagingSystemErrorCode::MessageHandlerWithoutInputChannel);
         if (is_null($messageHandlerBuilder->getEndpointId()) || $messageHandlerBuilder->getEndpointId() === '') {
             $messageHandlerBuilder->withEndpointId(Uuid::v7()->toRfc4122());
         }
@@ -1011,7 +1011,7 @@ final class MessagingSystemConfiguration implements Configuration
      */
     public function registerMessageChannel(MessageChannelBuilder $messageChannelBuilder): Configuration
     {
-        Assert::notNullAndEmpty($messageChannelBuilder->getMessageChannelName(), "Message channel name can't be empty", MessagingSystemErrorCode::MessageChannelNameEmpty);
+        Assert::notNullAndEmpty($messageChannelBuilder->getMessageChannelName(), "Message channel name can't be empty", code: MessagingSystemErrorCode::MessageChannelNameEmpty);
         if (array_key_exists($messageChannelBuilder->getMessageChannelName(), $this->channelBuilders)) {
             throw ConfigurationException::create("Trying to register message channel with name `{$messageChannelBuilder->getMessageChannelName()}` twice.", MessagingSystemErrorCode::MessageChannelRegisteredTwice);
         }

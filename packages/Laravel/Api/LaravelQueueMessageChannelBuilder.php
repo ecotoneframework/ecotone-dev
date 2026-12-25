@@ -114,7 +114,7 @@ final class LaravelQueueMessageChannelBuilder implements MessageChannelWithSeria
 
     public function withFinalFailureStrategy(FinalFailureStrategy $finalFailureStrategy): self
     {
-        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Laravel Queue does not support message release', LaravelErrorCode::QueueDoesNotSupportMessageRelease, true);
+        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Laravel Queue does not support message release', code: LaravelErrorCode::QueueDoesNotSupportMessageRelease, configurationException: true);
 
         $this->finalFailureStrategy = $finalFailureStrategy;
 

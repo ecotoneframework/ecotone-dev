@@ -11,10 +11,10 @@ use Ecotone\Api\Amqp\AmqpBinding;
 use Ecotone\Api\Amqp\AmqpExchange;
 use Ecotone\Api\Amqp\AmqpQueue;
 use Ecotone\Api\Amqp\AmqpStreamChannelBuilder;
-use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Api\Amqp\RabbitConsumer;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -78,7 +78,7 @@ final class AmqpModule implements AnnotationModule
                         "Message group ID '{$messageGroupId}' is already used by channel '{$messageGroupIdToChannelMap[$messageGroupId]}'. " .
                         'Each Message Channel must have a unique message group ID to maintain processing isolation. ' .
                         "Channel '{$channelName}' is trying to use the same message group ID.",
-                        AmqpErrorCode::MessageGroupIdAlreadyUsed
+                        MessagingErrorCode::MessageGroupIdAlreadyUsed
                     );
                 }
 

@@ -27,7 +27,7 @@ class UuidToStringConverter implements Converter
     public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): string
     {
         /** @var UuidInterface $source */
-        Assert::isSubclassOf($source, UuidInterface::class, 'Passed type to String to Uuid converter is not Uuid', ConversionErrorCode::SourceIsNotUuid);
+        Assert::isSubclassOf($source, UuidInterface::class, 'Passed type to String to Uuid converter is not Uuid', code: ConversionErrorCode::SourceIsNotUuid);
 
         return $source->toString();
     }

@@ -50,7 +50,7 @@ final class DataProtectionConfiguration
                 $name,
             ), DataProtectionErrorCode::KeyAddedToConfigurationWithKeysService);
         }
-        Assert::keyNotExists($this->keys, $name, sprintf('Encryption key name `%s` already exists', $name), DataProtectionErrorCode::EncryptionKeyNameAlreadyExists);
+        Assert::keyNotExists($this->keys, $name, sprintf('Encryption key name `%s` already exists', $name), code: DataProtectionErrorCode::EncryptionKeyNameAlreadyExists);
 
         return new self(...[...get_object_vars($this), 'keys' => array_replace($this->keys, [$name => $key]), 'defaultKey' => $asDefault ? $name : $this->defaultKey]);
     }

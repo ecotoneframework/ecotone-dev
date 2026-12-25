@@ -15,7 +15,7 @@ class Event
         private array|object $payload,
         public readonly array $metadata
     ) {
-        Assert::notNull($payload, 'Event can not be null for ' . $eventName, EventSourcingErrorCode::EventPayloadMissing);
+        Assert::notNull($payload, 'Event can not be null for ' . $eventName, code: EventSourcingErrorCode::EventPayloadMissing);
     }
 
     public static function create(object $event, array $metadata = [])

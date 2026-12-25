@@ -104,7 +104,7 @@ class SplitterBuilder extends InputOutputMessageHandlerBuilder implements Messag
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, HandlerErrorCode::SplitterParameterConverterOfWrongType);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, code: HandlerErrorCode::SplitterParameterConverterOfWrongType);
 
         $this->methodParameterConverterBuilders = $methodParameterConverterBuilders;
 
@@ -127,7 +127,7 @@ class SplitterBuilder extends InputOutputMessageHandlerBuilder implements Messag
         $interfaceToCall = $builder->getInterfaceToCall($this->interfaceToCallReference);
 
         if (! $interfaceToCall->doesItReturnIterable()) {
-            throw ConfigurationException::create("Can't create transformer for {$interfaceToCall}, because method has no return value", HandlerErrorCode::SplitterMethodWithoutReturnValue);
+            throw ConfigurationException::create("Can't create splitter for {$interfaceToCall}, because method has no return value", HandlerErrorCode::SplitterMethodWithoutReturnValue);
         }
 
         $interceptorsConfiguration = $this->methodInterceptorsEnabled ? $builder->getRelatedInterceptors(

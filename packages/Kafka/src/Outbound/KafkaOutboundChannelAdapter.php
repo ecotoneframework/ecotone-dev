@@ -114,8 +114,8 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
                     $brokerConfigurationReference,
                     $exception->getMessage(),
                 ),
-                KafkaErrorCode::DestinationCheckFailed,
-                $exception,
+                code: KafkaErrorCode::DestinationCheckFailed,
+                throwable: $exception,
             );
         }
 

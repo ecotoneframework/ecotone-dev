@@ -70,8 +70,8 @@ class MessageHeadersPropagatorInterceptor
 
         $exceptionWithCausationChain = AggregateNotFoundException::createFromPreviousException(
             $exception->getMessage() . '. ' . MessageCausation::describeChain($causationChain, $exception),
-            $exception->errorCode(),
-            $exception
+            code: $exception->errorCode(),
+            throwable: $exception
         );
         $this->exceptionsWithCausationChain[$exceptionWithCausationChain] = true;
 

@@ -5136,10 +5136,12 @@ processing that relied on encrypted values in logged payloads finds `[sensitive]
 
 ### Every Ecotone exception carries its own code, grouped by its first two digits
 
-In 1.x an exception class had one code, several classes shared a code (`MessageHandlingException`,
-`ConcurrencyException` and the Eloquent exceptions were all 205), and every configuration mistake was 104. In 2.0 each
-failure Ecotone raises has its own five-digit code. `getCode()` and the `exception-code` header of a failed message
-return it, and the first two digits name the group:
+**Before:** An exception class had one code. Several classes shared a code (`MessageHandlingException`,
+`ConcurrencyException` and the Eloquent exceptions were all 205), some had none, and every configuration mistake was
+104, so `getCode()` and the `exception-code` header of a failed message could not tell which failure happened.
+
+**Now:** Each failure Ecotone raises has its own five-digit code, returned by `getCode()` and carried in the
+`exception-code` header. The first two digits name the group:
 
 | Prefix | Group | Prefix | Group |
 |---|---|---|---|
@@ -5156,33 +5158,46 @@ return it, and the first two digits name the group:
 | 42 | Projections | | |
 
 The codes are the cases of the `*ErrorCode` enums under each package's `Api/ErrorCode/`
-(`Ecotone\Api\ErrorCode\HandlerAttributeErrorCode::SplitterHandlerWithoutOutputChannel`, `Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode::MissingTable`),
-and `exception-codes.csv` in the repository lists every code with its case. A released code keeps its meaning.
-`MessagingException::errorCode()` returns the case.
+(`Ecotone\Api\ErrorCode\HandlerAttributeErrorCode::SplitterHandlerWithoutOutputChannel`,
+`Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode::MissingTable`), and `exception-codes.csv` in the repository lists every
+code with its case. A released code keeps its meaning. `MessagingException::errorCode()` returns the case. A code
+outside 10000–99999 is not an Ecotone failure: the exception of your handler, of PHP or of a library keeps its own
+class and code.
 
-**What to change:**
+**How to adapt:**
 
-- **Code that compares `getCode()` or the `exception-code` header with a 1.x value** (1, 2, 100–108, 150, 200–207, 300, 400, 999,
-  1000–1003, 2000, 2001, 10000): compare with the enum case instead, for example
+- **Code that compares `getCode()` or the `exception-code` header with a 1.x value** (1, 2, 100–108, 150, 200–207, 300,
+  400, 999, 1000–1003, 2000, 2001, 10000): compare with the enum case instead, for example
   `$exception->getCode() === ModellingErrorCode::AggregateNotFound->value` (30013, was 1000). The constants on
   `MessagingException` (`CONFIGURATION_EXCEPTION`, `MESSAGE_HANDLING_EXCEPTION`, ...) and
   `AggregateNotFoundException::AGGREGATE_NOT_FOUND_EXCEPTION` are removed.
-- **A code outside 10000–99999 is not an Ecotone failure.** The exception of your handler, of PHP or of a library keeps
-  its own class and code; read the exception class header to tell where a failure came from.
 - **A gateway that receives an error message as its reply** throws `MessageHandlingException` with
   `HandlerErrorCode::GatewayReplyIsErrorMessage`; it no longer copies the code of the original exception.
 - **A concurrent append refused by the event store** throws `ConcurrencyException` with an Ecotone code; it no longer
   carries the database driver's code. The driver exception is the previous exception.
 - **Code that creates an Ecotone exception itself** passes a case: `X::create($message, $code)`,
-  `X::createWithFailedMessage($message, $code, $failedMessage)`, `X::createFromPreviousException($message, $code, $previous)`.
-  `AggregateNotFoundException` and `RejectMessageException`, which an application throws, need no code:
-  `throw AggregateNotFoundException::create('...')` and `throw new RejectMessageException('...')` keep working.
+  `X::createWithFailedMessage($message, code: $code, failedMessage: $failedMessage)`,
+  `X::createFromPreviousException($message, code: $code, throwable: $previous)`: the code moved in front of the failed
+  message and of the previous exception. `AggregateNotFoundException` and `RejectMessageException`, which an
+  application throws, need no code: `throw AggregateNotFoundException::create('...')` and
+  `throw new RejectMessageException('...')` keep working. The second argument of `RejectMessageException` is the
+  previous exception, no longer an `int` code.
+- **Your own subclass of `MessagingException`** no longer overrides `errorCode()`, which was a static method returning
+  an `int` and is now an instance method returning the case: remove the override and pass a case of your own
+  int-backed enum implementing `Ecotone\Api\ErrorCode\ErrorCode` where the exception is created. Use values outside
+  10000–99999 so they cannot meet an Ecotone code. `MessagingException::fromOtherException()` is removed.
 - **`catch` blocks for PHP's own exception classes** no longer match the failures below, which are now Ecotone exceptions
-  (`Ecotone\Messaging\MessagingException` or one of its subclasses):
+  (`Ecotone\Messaging\MessagingException` or one of its subclasses). The list names the failures an application is
+  likely to catch; every Ecotone-written failure that threw a PHP exception in 1.x is converted, so catch
+  `MessagingException`, or compare the code, where you caught a PHP class for an Ecotone failure.
   - PHP `InvalidArgumentException`: an unknown projection name, a projection batch size below 1, `EventCriteria`
     misuse, moving the test clock backwards, a missing table manager in the database setup commands, an unknown
     channel in `ecotone:migration:channel:*`, a missing configuration variable, an unsupported DBAL fetch mode, a
-    routing key that is missing or not a string, an undefined RabbitMQ queue, and the JMS converter's "can't convert".
+    routing key that is missing or not a string, more than one handler resolved for one route, `#[Fetch]` of an
+    aggregate with several identifiers, an undefined RabbitMQ queue, a generic type that is not a collection, a
+    missing class or method attribute, a reference missing from the container, the in-memory test converter's
+    "lack of converter", and `Ecotone\AnnotationFinder\ConfigurationException`, which now extends
+    `Ecotone\Messaging\Config\ConfigurationException`.
   - PHP `RuntimeException`: `ConnectionPoolExhausted`, `DatabaseTransactionLost`, `PartitionHeldInDeadLetter`,
     `GatheredGroupNotFound`, "Requeue loop was detected", an unconfirmed Redis or RabbitMQ publish, a missing stream
     source, partition provider or projection state storage, and a bus route registered twice.

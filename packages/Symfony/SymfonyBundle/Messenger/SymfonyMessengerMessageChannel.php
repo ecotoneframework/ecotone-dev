@@ -47,7 +47,7 @@ final class SymfonyMessengerMessageChannel implements PollableChannel
                 return null;
             }
         } else {
-            Assert::isTrue(count($symfonyEnvelope) === 1, 'Symfony messenger transport should be configured to return only one message at a time', SymfonyErrorCode::MessengerTransportReturnedSeveralMessages);
+            Assert::isTrue(count($symfonyEnvelope) === 1, 'Symfony messenger transport should be configured to return only one message at a time', code: SymfonyErrorCode::MessengerTransportReturnedSeveralMessages);
         }
 
         return $this->symfonyMessageConverter->convertFromSymfonyMessage(

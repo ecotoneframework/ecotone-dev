@@ -26,7 +26,7 @@ final class RabbitConsumer extends MessageConsumer implements DefinedObject
         private FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::STOP,
         private string $connectionReference = AmqpConnectionReference::DEFAULT,
     ) {
-        Assert::notNullAndEmpty($queueName, "Queue name can't be empty", AmqpErrorCode::ConsumerQueueNameEmpty);
+        Assert::notNullAndEmpty($queueName, "Queue name can't be empty", code: AmqpErrorCode::ConsumerQueueNameEmpty);
 
         parent::__construct($endpointId);
     }

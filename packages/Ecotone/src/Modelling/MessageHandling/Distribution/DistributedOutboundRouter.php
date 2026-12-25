@@ -55,7 +55,7 @@ final class DistributedOutboundRouter
             Assert::isTrue($targetedServiceName !== null, sprintf('
                 Cannot send commands to shared channel - `%s`. Commands follow point-to-point semantics, and shared channels are reserved for events only.
                 Change your channel to standard pollable channel.
-            ', $targetedServiceName), DistributionErrorCode::CommandSentToSharedChannel);
+            ', $targetedServiceName), code: DistributionErrorCode::CommandSentToSharedChannel);
 
             return [$this->distributedServiceMap->getChannelNameFor($targetedServiceName)];
         } else {

@@ -13,7 +13,7 @@ class Reference implements CompilableBuilder
 {
     public function __construct(protected string $id, protected int $invalidBehavior = ContainerImplementation::EXCEPTION_ON_INVALID_REFERENCE)
     {
-        Assert::notNullAndEmpty($id, "Id can't be empty", MessagingSystemErrorCode::ReferenceIdEmpty);
+        Assert::notNullAndEmpty($id, "Id can't be empty", code: MessagingSystemErrorCode::ReferenceIdEmpty);
     }
 
     public static function to(string $id): self

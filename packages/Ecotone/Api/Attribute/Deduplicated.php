@@ -23,7 +23,7 @@ final class Deduplicated implements WithExpression
             || ($this->deduplicationHeaderName !== '' && $this->expression === null)
             || ($this->deduplicationHeaderName === '' && $this->expression === null),
             'Either deduplicationHeaderName or expression should be provided for Deduplicated attribute, not both',
-            HandlerAttributeErrorCode::DeduplicatedHeaderNameAndExpressionBothGiven
+            code: HandlerAttributeErrorCode::DeduplicatedHeaderNameAndExpressionBothGiven
         );
     }
 

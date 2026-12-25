@@ -64,7 +64,7 @@ final class LaravelQueueMessageChannel implements PollableChannel
             return;
         }
 
-        Assert::isTrue(! $connection instanceof SyncQueue, 'Sync mode is not supported for Laravel Queue Message Channel.', LaravelErrorCode::QueueSyncModeNotSupported);
+        Assert::isTrue(! $connection instanceof SyncQueue, 'Sync mode is not supported for Laravel Queue Message Channel.', code: LaravelErrorCode::QueueSyncModeNotSupported);
         $connection->pushOn(
             $this->queueName,
             $jobName,

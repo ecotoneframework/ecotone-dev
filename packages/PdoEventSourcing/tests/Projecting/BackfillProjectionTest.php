@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -21,7 +22,6 @@ use Ecotone\Api\Projecting\ProjectionBackfill;
 use Ecotone\Api\Projecting\ProjectionDelete;
 use Ecotone\Api\Projecting\ProjectionInitialization;
 use Ecotone\Api\Projecting\ProjectionReset;
-use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\LicenceTesting;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Command\RegisterTicket;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Event\TicketWasRegistered;
@@ -95,7 +95,7 @@ final class BackfillProjectionTest extends ProjectingTestCase
 {
     public function test_throws_exception_when_backfill_batch_size_is_less_than_one(): void
     {
-        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionCode(ProjectingErrorCode::BackfillPartitionBatchSizeTooSmall->value);
         $this->expectExceptionMessage('Backfill partition batch size must be at least 1');
 
         $connection = $this->getConnection();

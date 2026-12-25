@@ -154,7 +154,7 @@ class SaveAggregateServiceTemplate
      */
     public static function buildEcotoneEvents(mixed $events, string $calledInterface, Message $message, HeaderMapper $headerMapper, ConversionService $conversionService, EventMapper $eventMapper, EcotoneClockInterface $clock): array
     {
-        Assert::isIterable($events, "Return value Event Sourced Aggregate {$calledInterface} must return array of events", ModellingErrorCode::EventSourcedAggregateNotReturningEvents);
+        Assert::isIterable($events, "Return value Event Sourced Aggregate {$calledInterface} must return array of events", code: ModellingErrorCode::EventSourcedAggregateNotReturningEvents);
         return array_map(static function ($event) use ($message, $calledInterface, $headerMapper, $conversionService, $eventMapper, $clock): Event {
             if (! is_object($event)) {
                 $typeDescriptor = Type::createFromVariable($event);

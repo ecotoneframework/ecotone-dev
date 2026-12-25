@@ -8,12 +8,12 @@ use Ecotone\AnnotationFinder\AnnotatedMethod;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\MessagePublisher;
-use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer;
 use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
@@ -117,7 +117,7 @@ final class KafkaModule extends NoExternalConfigurationModule implements Annotat
                         "Message group ID '{$messageGroupId}' is already used by channel '{$messageGroupIdToChannelMap[$messageGroupId]}'. " .
                         'Each Message Channel must have a unique message group ID to maintain processing isolation. ' .
                         "Channel '{$channelName}' is trying to use the same message group ID.",
-                        KafkaErrorCode::MessageGroupIdAlreadyUsed
+                        MessagingErrorCode::MessageGroupIdAlreadyUsed
                     );
                 }
 

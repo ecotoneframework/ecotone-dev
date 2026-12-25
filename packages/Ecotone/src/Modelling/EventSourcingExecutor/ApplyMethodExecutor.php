@@ -46,10 +46,10 @@ final class ApplyMethodExecutor
             $metadata = [];
             if ($event instanceof Event) {
                 $eventPayload = $event->getPayload();
-                Assert::isObject($eventPayload, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($eventPayload)->toString(), ModellingErrorCode::EventFromRepositoryNotDeserialized);
+                Assert::isObject($eventPayload, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($eventPayload)->toString(), code: ModellingErrorCode::EventFromRepositoryNotDeserialized);
                 $metadata  = $event->metadata;
             } else {
-                Assert::isObject($event, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($event)->toString(), ModellingErrorCode::EventFromRepositoryNotDeserialized);
+                Assert::isObject($event, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($event)->toString(), code: ModellingErrorCode::EventFromRepositoryNotDeserialized);
                 $eventPayload = $event;
             }
 

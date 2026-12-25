@@ -25,10 +25,10 @@ final class DelayedRetry implements AsynchronousEndpointAttribute, DefinedObject
         public readonly ?int    $maxRetries        = 3,
         public readonly ?string $deadLetterChannel = null,
     ) {
-        Assert::isTrue($initialDelayInMilliseconds >= 0, "DelayedRetry initialDelayInMilliseconds must be 0 or greater, got {$initialDelayInMilliseconds}", HandlerAttributeErrorCode::DelayedRetryNegativeInitialDelay);
-        Assert::isTrue($multiplier > 0, 'DelayedRetry multiplier must be greater than 0', HandlerAttributeErrorCode::DelayedRetryMultiplierNotPositive);
-        Assert::isTrue($maxRetries === null || $maxRetries > 0, 'DelayedRetry maxRetries must be null (unlimited) or greater than 0', HandlerAttributeErrorCode::DelayedRetryMaxRetriesNotPositive);
-        Assert::isTrue($deadLetterChannel === null || $deadLetterChannel !== '', 'DelayedRetry deadLetterChannel must be null or a non-empty channel name', HandlerAttributeErrorCode::DelayedRetryEmptyDeadLetterChannel);
+        Assert::isTrue($initialDelayInMilliseconds >= 0, "DelayedRetry initialDelayInMilliseconds must be 0 or greater, got {$initialDelayInMilliseconds}", code: HandlerAttributeErrorCode::DelayedRetryNegativeInitialDelay);
+        Assert::isTrue($multiplier > 0, 'DelayedRetry multiplier must be greater than 0', code: HandlerAttributeErrorCode::DelayedRetryMultiplierNotPositive);
+        Assert::isTrue($maxRetries === null || $maxRetries > 0, 'DelayedRetry maxRetries must be null (unlimited) or greater than 0', code: HandlerAttributeErrorCode::DelayedRetryMaxRetriesNotPositive);
+        Assert::isTrue($deadLetterChannel === null || $deadLetterChannel !== '', 'DelayedRetry deadLetterChannel must be null or a non-empty channel name', code: HandlerAttributeErrorCode::DelayedRetryEmptyDeadLetterChannel);
     }
 
     public function getDefinition(): Definition

@@ -22,10 +22,10 @@ final class RetryTemplateBuilder implements DefinedObject
 
     public function __construct(int $initialDelay, int $multiplier, ?int $maxDelay, ?int $maxAttempts)
     {
-        Assert::isTrue($maxAttempts > 0 || is_null($maxAttempts), "Retry max retries must be greater than 0, got {$maxAttempts}", MessagingSystemErrorCode::RetryMaxAttemptsNotPositive);
-        Assert::isTrue($maxDelay > 0 || is_null($maxDelay), 'Max delay must be greater than 0', MessagingSystemErrorCode::RetryMaxDelayNotPositive);
-        Assert::isTrue($multiplier > 0, 'Multiplier must be greater than 0', MessagingSystemErrorCode::RetryMultiplierNotPositive);
-        Assert::isTrue($initialDelay >= 0, "Retry initial delay must be 0 or greater, got {$initialDelay} ms", MessagingSystemErrorCode::RetryInitialDelayNegative);
+        Assert::isTrue($maxAttempts > 0 || is_null($maxAttempts), "Retry max retries must be greater than 0, got {$maxAttempts}", code: MessagingSystemErrorCode::RetryMaxAttemptsNotPositive);
+        Assert::isTrue($maxDelay > 0 || is_null($maxDelay), 'Max delay must be greater than 0', code: MessagingSystemErrorCode::RetryMaxDelayNotPositive);
+        Assert::isTrue($multiplier > 0, 'Multiplier must be greater than 0', code: MessagingSystemErrorCode::RetryMultiplierNotPositive);
+        Assert::isTrue($initialDelay >= 0, "Retry initial delay must be 0 or greater, got {$initialDelay} ms", code: MessagingSystemErrorCode::RetryInitialDelayNegative);
 
         $this->initialDelay = $initialDelay;
         $this->multiplier = $multiplier;

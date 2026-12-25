@@ -134,14 +134,14 @@ class PointcutParser
             }
         }
 
-        throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. '$token' is not a valid token", HandlerErrorCode::PointcutInvalidToken);
+        throw IncorrectPointcutException::create("Error while parsing pointcut '{$this->expression}'. '$token' is not a valid token", HandlerErrorCode::PointcutInvalidToken);
     }
 
     private function expect(?string $expectedToken): void
     {
         $token = $this->nextToken();
         if ($token !== $expectedToken) {
-            throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. Expected '$expectedToken', got '$token'", HandlerErrorCode::PointcutUnexpectedToken);
+            throw IncorrectPointcutException::create("Error while parsing pointcut '{$this->expression}'. Expected '$expectedToken', got '$token'", HandlerErrorCode::PointcutUnexpectedToken);
         }
     }
 

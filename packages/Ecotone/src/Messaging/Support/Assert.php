@@ -60,7 +60,7 @@ class Assert
     public static function allInstanceOfType(array $arrayToCheck, string $className, ErrorCode $code): void
     {
         foreach ($arrayToCheck as $classToCompare) {
-            Assert::isSubclassOf($classToCompare, $className, '', $code);
+            Assert::isSubclassOf($classToCompare, $className, '', code: $code);
         }
     }
 
@@ -76,7 +76,7 @@ class Assert
     public static function allStrings(array $arrayToCheck, string $exceptionMessage, ErrorCode $code): void
     {
         foreach ($arrayToCheck as $value) {
-            Assert::isTrue(is_string($value), $exceptionMessage, $code);
+            Assert::isTrue(is_string($value), $exceptionMessage, code: $code);
         }
     }
 

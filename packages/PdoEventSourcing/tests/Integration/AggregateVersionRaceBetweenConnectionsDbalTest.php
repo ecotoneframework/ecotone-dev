@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Integration;
 
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\AppendCondition;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
@@ -56,10 +58,12 @@ final class AggregateVersionRaceBetweenConnectionsDbalTest extends EventSourcing
         $firstConnection->createContext()->getDbalConnection()->commit();
         pcntl_waitpid($second, $status);
 
-        [$refusal, $waitedMilliseconds] = explode('|', file_get_contents($outcome));
+        [$refusal, $waitedMilliseconds, $code, $cause] = explode('|', file_get_contents($outcome));
         unlink($signal);
         unlink($outcome);
         self::assertSame(ConcurrencyException::class, $refusal);
+        self::assertSame(DbalEventSourcingErrorCode::ConcurrentAppendUniqueConstraintViolated->value, (int) $code);
+        self::assertSame(UniqueConstraintViolationException::class, $cause);
         self::assertGreaterThanOrEqual(self::MILLISECONDS_THE_FIRST_TRANSACTION_STAYS_OPEN / 2, (int) $waitedMilliseconds);
         self::assertSame(
             ['opened', 'renamed by the first'],
@@ -70,6 +74,8 @@ final class AggregateVersionRaceBetweenConnectionsDbalTest extends EventSourcing
     private function appendTheSameVersionOnASecondConnection(string $signal, string $outcome): never
     {
         $refusal = 'appended';
+        $code = 0;
+        $cause = 'none';
         $started = hrtime(true);
         try {
             $second = $this->eventStoreOn(new DbalConnectionFactory(getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@127.0.0.1:5432/ecotone'), setUpTables: false);
@@ -78,8 +84,10 @@ final class AggregateVersionRaceBetweenConnectionsDbalTest extends EventSourcing
             $second->appendTo(self::STREAM, [$this->ticketEvent('renamed by the second', 2)], AppendCondition::forAggregate('ticket', 't-1', 1));
         } catch (Throwable $failure) {
             $refusal = $failure::class;
+            $code = $failure->getCode();
+            $cause = $failure->getPrevious() === null ? 'none' : $failure->getPrevious()::class;
         }
-        file_put_contents($outcome, $refusal . '|' . (int) ((hrtime(true) - $started) / 1e6));
+        file_put_contents($outcome, implode('|', [$refusal, (int) ((hrtime(true) - $started) / 1e6), $code, $cause]));
 
         posix_kill(posix_getpid(), SIGKILL);
         exit(1);

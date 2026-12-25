@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Ecotone\Sqs;
 
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Api\Sqs\ErrorCode\SqsErrorCode;
 use Ecotone\Api\Sqs\SqsConnectionReference;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Enqueue\EnqueueOutboundChannelAdapterBuilder;
@@ -41,7 +43,7 @@ final class SqsOutboundChannelAdapterBuilder extends EnqueueOutboundChannelAdapt
 
     public function withHighThroughputPublishing(bool $batchPublishing = true, bool $nonBlockingConfirmation = true, ?int $confirmationTimeoutInMilliseconds = null): self
     {
-        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.');
+        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.', SqsErrorCode::ConfirmationTimeoutNotPositive);
         $this->batchPublishing = $batchPublishing;
         $this->nonBlockingConfirmation = $nonBlockingConfirmation;
         if ($confirmationTimeoutInMilliseconds !== null) {
@@ -64,7 +66,7 @@ final class SqsOutboundChannelAdapterBuilder extends EnqueueOutboundChannelAdapt
     public function compile(MessagingContainerBuilder $builder): Definition
     {
         if (($this->batchPublishing || $this->nonBlockingConfirmation) && ! $builder->getBootstrapConfiguration()->isRunningForEnterprise()) {
-            throw LicensingException::create('High Throughput Publishing is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('High Throughput Publishing is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::HighThroughputPublishing);
         }
 
         $connectionFactory = CachedConnectionFactory::compileIn($builder, $this->connectionFactoryReferenceName, new Definition(HttpReconnectableConnectionFactory::class, [new Reference($this->connectionFactoryReferenceName)]));

@@ -8,7 +8,7 @@ use Ecotone\Api\Attribute\MediaTypeConverter;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Conversion\Converter;
 use Ecotone\Messaging\Handler\Type;
-use Ecotone\Messaging\Support\Assert;
+use InvalidArgumentException;
 
 #[MediaTypeConverter]
 /**
@@ -18,7 +18,9 @@ final class JsonConverter implements Converter
 {
     public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
     {
-        Assert::isTrue($sourceType->isString() || $sourceType->isIterable(), "Json converter can only convert string or array, given {$sourceType}");
+        if (! $sourceType->isString() && ! $sourceType->isIterable()) {
+            throw new InvalidArgumentException("Json converter can only convert string or array, given {$sourceType}");
+        }
 
         if ($targetMediaType->isCompatibleWith(MediaType::createApplicationXPHP())) {
             return json_decode($source, true, 512, JSON_THROW_ON_ERROR);

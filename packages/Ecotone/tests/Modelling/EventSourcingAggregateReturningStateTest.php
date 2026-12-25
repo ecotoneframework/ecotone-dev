@@ -23,7 +23,6 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Messaging\Support\LicensingException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -236,7 +235,7 @@ final class EventSourcingAggregateReturningStateTest extends TestCase
             }
         };
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Event Sourced aggregates are required to define version property. Make use of ' . WithAggregateVersioning::class . ' or implement your own, or make the class readonly with #[InitialState] and static #[Apply] methods returning the next state, which needs no version property.');
 
         EcotoneLite::bootstrapFlowTesting(

@@ -16,11 +16,4 @@ use Ecotone\Messaging\MessagingException;
  */
 class GatewayMessageConversionException extends MessagingException
 {
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return 10000;
-    }
 }

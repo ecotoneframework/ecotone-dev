@@ -6,6 +6,7 @@ namespace Ecotone\Api\EventSourcing;
 
 use Attribute;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 use function sha1;
@@ -23,10 +24,11 @@ final class Stream
     ) {
         Assert::isTrue(
             $name !== null || $legacyStreamName !== null,
-            'Stream attribute requires either a name or a legacyStreamName'
+            'Stream attribute requires either a name or a legacyStreamName',
+            DbalEventSourcingErrorCode::StreamWithoutName
         );
-        Assert::isTrue($name !== '', "Stream name can't be empty");
-        Assert::isTrue($legacyStreamName !== '', "Legacy stream name can't be empty");
+        Assert::isTrue($name !== '', "Stream name can't be empty", DbalEventSourcingErrorCode::StreamNameEmpty);
+        Assert::isTrue($legacyStreamName !== '', "Legacy stream name can't be empty", DbalEventSourcingErrorCode::LegacyStreamNameEmpty);
     }
 
     public function getName(): string

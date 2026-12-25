@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config\Container;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
@@ -69,12 +70,12 @@ class MessagingContainerBuilder
     public function registerPollingEndpoint(string $endpointId, Definition $definition, bool $withContinuousPolling, bool $drainsAQueue, array $streamsConsumed, array $handlersHandlingOneMessageAtATime): void
     {
         if (isset($this->pollingEndpoints[$endpointId])) {
-            throw InvalidArgumentException::create("Endpoint with id {$endpointId} already exists");
+            throw InvalidArgumentException::create("Endpoint with id {$endpointId} already exists", MessagingSystemErrorCode::EndpointAlreadyRegistered);
         }
         $runnerReference = new EndpointRunnerReference($endpointId);
         $className = $definition->getClassName();
         if (! is_a($className, EndpointRunner::class, true)) {
-            throw InvalidArgumentException::create("Endpoint runner {$className} must implement " . EndpointRunner::class);
+            throw InvalidArgumentException::create("Endpoint runner {$className} must implement " . EndpointRunner::class, MessagingSystemErrorCode::EndpointRunnerNotImplementingInterface);
         }
 
         $pollingMetadata = $this->getPollingConfigurationForPolledEndpoint($endpointId, $withContinuousPolling);
@@ -162,7 +163,7 @@ class MessagingContainerBuilder
         array $requiredInterceptorNames = [],
         array $customAroundInterceptors = [],
     ): MethodInterceptorsConfiguration {
-        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class);
+        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, MessagingSystemErrorCode::EndpointAnnotationNotAttributeDefinition);
         $interceptedInterfaceToCall = $this->getInterfaceToCall($interceptedInterface);
         $endpointAnnotationsInstances = array_map(
             fn (AttributeDefinition $attributeDefinition) => $attributeDefinition->instance(),

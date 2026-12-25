@@ -6,6 +6,7 @@ use AMQPBasicProperties;
 use AMQPConnection;
 use Ecotone\Api\Amqp\AmqpExtConnectionFactory;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Enqueue\ReconnectableConnectionFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
@@ -59,7 +60,7 @@ class AmqpReconnectableConnectionFactory implements ReconnectableConnectionFacto
     public static function forRegisteredConnection(AmqpExtConnectionFactory|AmqpLibConnectionFactory|null $connectionFactory, string $connectionReferenceName, ?string $connectionInstanceId, bool $publisherConfirms): self
     {
         if ($connectionFactory === null) {
-            throw ConfigurationException::create(self::refusalOfUnregisteredConnection($connectionReferenceName));
+            throw ConfigurationException::create(self::refusalOfUnregisteredConnection($connectionReferenceName), AmqpErrorCode::ConnectionNotRegistered);
         }
 
         return new self(connectionFactory: $connectionFactory, connectionInstanceId: $connectionInstanceId, publisherConfirms: $publisherConfirms);
@@ -76,7 +77,7 @@ class AmqpReconnectableConnectionFactory implements ReconnectableConnectionFacto
 
     public static function registeredConnection(?AmqpConnectionFactory $connectionFactory, string $connectionReferenceName): AmqpConnectionFactory
     {
-        return $connectionFactory ?? throw ConfigurationException::create(self::refusalOfUnregisteredConnection($connectionReferenceName));
+        return $connectionFactory ?? throw ConfigurationException::create(self::refusalOfUnregisteredConnection($connectionReferenceName), AmqpErrorCode::ConnectionNotRegistered);
     }
 
     public static function refusalOfUnregisteredConnection(string $connectionReferenceName): string

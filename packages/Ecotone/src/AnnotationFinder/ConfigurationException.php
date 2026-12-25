@@ -2,15 +2,11 @@
 
 namespace Ecotone\AnnotationFinder;
 
-use InvalidArgumentException;
+use Ecotone\Messaging\Config\ConfigurationException as MessagingConfigurationException;
 
 /**
  * licence Apache-2.0
  */
-class ConfigurationException extends InvalidArgumentException
+class ConfigurationException extends MessagingConfigurationException
 {
-    public static function create(string $message): self
-    {
-        return new self($message);
-    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Filter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -40,7 +41,7 @@ class MessageFilter implements ResultToMessageConverter
         }
 
         if ($this->throwExceptionOnDiscard) {
-            throw MessageFilterDiscardException::create("Message with id {$requestMessage->getHeaders()->get(MessageHeaders::MESSAGE_ID)} was discarded");
+            throw MessageFilterDiscardException::create("Message with id {$requestMessage->getHeaders()->get(MessageHeaders::MESSAGE_ID)} was discarded", HandlerErrorCode::FilterMessageDiscarded);
         }
 
         return null;

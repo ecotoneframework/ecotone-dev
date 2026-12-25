@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\Dbal\ExtensionObject;
 
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Dbal\Deduplication\DeduplicationModule;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -88,7 +89,7 @@ final class DbalConfiguration
         }
 
         if (count($this->defaultConnectionReferenceNames) !== 1) {
-            throw ConfigurationException::create("Specify exact connection for {$type}. Got: " . implode(',', $this->defaultConnectionReferenceNames));
+            throw ConfigurationException::create("Specify exact connection for {$type}. Got: " . implode(',', $this->defaultConnectionReferenceNames), DatabaseErrorCode::AmbiguousDefaultConnection);
         }
 
         return $this->defaultConnectionReferenceNames[0];

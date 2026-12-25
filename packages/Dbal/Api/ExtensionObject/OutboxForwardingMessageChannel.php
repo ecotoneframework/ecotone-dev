@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Dbal\ExtensionObject;
 
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -35,10 +36,10 @@ final class OutboxForwardingMessageChannel extends CombinedMessageChannel implem
         }
 
         $combinedChannels = is_string($sourceChannelName) ? [$sourceChannelName, $targetChannelName] : $sourceChannelName;
-        Assert::isTrue(count($combinedChannels) === 2, "Outbox forwarding Message Channel `{$referenceName}` requires exactly one source outbox channel and one target channel.");
+        Assert::isTrue(count($combinedChannels) === 2, "Outbox forwarding Message Channel `{$referenceName}` requires exactly one source outbox channel and one target channel.", DatabaseErrorCode::OutboxForwardingRequiresSourceAndTarget);
         [$outboxChannelName, $forwardingTargetChannelName] = $combinedChannels;
-        Assert::isTrue(is_string($outboxChannelName) && is_string($forwardingTargetChannelName), "Outbox forwarding Message Channel `{$referenceName}` requires channel names to be strings.");
-        Assert::isTrue($outboxChannelName !== $forwardingTargetChannelName, "Outbox forwarding Message Channel `{$referenceName}` requires source and target to be different channels.");
+        Assert::isTrue(is_string($outboxChannelName) && is_string($forwardingTargetChannelName), "Outbox forwarding Message Channel `{$referenceName}` requires channel names to be strings.", DatabaseErrorCode::OutboxForwardingChannelNamesNotStrings);
+        Assert::isTrue($outboxChannelName !== $forwardingTargetChannelName, "Outbox forwarding Message Channel `{$referenceName}` requires source and target to be different channels.", DatabaseErrorCode::OutboxForwardingSourceEqualsTarget);
 
         $outboxForwardingChannel = new static($referenceName, $combinedChannels);
         $outboxForwardingChannel->embeddedSourceChannelBuilder = $embeddedSourceChannelBuilder;
@@ -48,7 +49,7 @@ final class OutboxForwardingMessageChannel extends CombinedMessageChannel implem
 
     public function withMaxForwardingBatchSize(int $maxForwardingBatchSize): self
     {
-        Assert::isTrue($maxForwardingBatchSize > 0, 'Max forwarding batch size must be a positive number.');
+        Assert::isTrue($maxForwardingBatchSize > 0, 'Max forwarding batch size must be a positive number.', DatabaseErrorCode::OutboxForwardingBatchSizeNotPositive);
         $this->maxForwardingBatchSize = $maxForwardingBatchSize;
 
         return $this;
@@ -56,7 +57,7 @@ final class OutboxForwardingMessageChannel extends CombinedMessageChannel implem
 
     public function withEndpointId(string $endpointId): self
     {
-        Assert::notNullAndEmpty($endpointId, 'Endpoint id for outbox forwarding can not be empty.');
+        Assert::notNullAndEmpty($endpointId, 'Endpoint id for outbox forwarding can not be empty.', DatabaseErrorCode::OutboxForwardingEndpointIdEmpty);
         $this->endpointId = $endpointId;
 
         return $this;

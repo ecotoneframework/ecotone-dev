@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse\Tracking;
 
 use DateTimeImmutable;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\GatheredReleaseReason;
 use Ecotone\Dbal\Recoverability\DeadLetterStore;
@@ -235,7 +236,7 @@ final class PulseTrackings
     private function queryIdOf(?string $queryId): string
     {
         if ($queryId === null || $queryId === '') {
-            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for trackings without the query id in header `" . self::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . self::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().");
+            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for trackings without the query id in header `" . self::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . self::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().", DbalPulseErrorCode::TrackingsQueryIdMissing);
         }
 
         return $queryId;
@@ -249,7 +250,7 @@ final class PulseTrackings
             $query = null;
         }
         if (! $query instanceof stdClass) {
-            throw InvalidArgumentException::create('A Pulse trackings query payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.");
+            throw InvalidArgumentException::create('A Pulse trackings query payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.", DbalPulseErrorCode::TrackingsPayloadNotJsonObject);
         }
 
         return $query;
@@ -265,7 +266,7 @@ final class PulseTrackings
         } catch (Exception) {
         }
 
-        throw InvalidArgumentException::create('A Pulse trackings query needs `since`, an ISO 8601 time, so the query stays bounded, but the payload had ' . ($since === null ? 'none' : '`' . (is_scalar($since) ? $since : json_encode($since)) . '`') . '. Send ' . self::EXAMPLE . ', with `since` as far back as PULSE_TRACKING_DAYS reaches.');
+        throw InvalidArgumentException::create('A Pulse trackings query needs `since`, an ISO 8601 time, so the query stays bounded, but the payload had ' . ($since === null ? 'none' : '`' . (is_scalar($since) ? $since : json_encode($since)) . '`') . '. Send ' . self::EXAMPLE . ', with `since` as far back as PULSE_TRACKING_DAYS reaches.', DbalPulseErrorCode::TrackingsSinceInvalid);
     }
 
     private function microsecondsOf(DateTimeImmutable $time): int
@@ -277,7 +278,7 @@ final class PulseTrackings
     {
         $limit = $query->limit ?? self::CAP;
         if (! is_int($limit) || $limit < 1 || $limit > self::CAP) {
-            throw InvalidArgumentException::create('The `limit` of a Pulse trackings query is `' . (is_scalar($limit) ? $limit : json_encode($limit)) . '`, but it must be a number from 1 to ' . self::CAP . '. Send a smaller `limit`, or narrow the query with `since`, `type` or `reference`.');
+            throw InvalidArgumentException::create('The `limit` of a Pulse trackings query is `' . (is_scalar($limit) ? $limit : json_encode($limit)) . '`, but it must be a number from 1 to ' . self::CAP . '. Send a smaller `limit`, or narrow the query with `since`, `type` or `reference`.', DbalPulseErrorCode::TrackingsLimitInvalid);
         }
 
         return $limit;
@@ -287,7 +288,7 @@ final class PulseTrackings
     {
         $value = $query->{$field} ?? null;
         if ($value !== null && ! is_string($value)) {
-            throw InvalidArgumentException::create("The `{$field}` of a Pulse trackings query must be text, but `" . json_encode($value) . '` was sent. Send ' . self::EXAMPLE . '.');
+            throw InvalidArgumentException::create("The `{$field}` of a Pulse trackings query must be text, but `" . json_encode($value) . '` was sent. Send ' . self::EXAMPLE . '.', DbalPulseErrorCode::TrackingsFieldNotText);
         }
 
         return $value;

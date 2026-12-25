@@ -7,10 +7,11 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Type;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Handler\Type;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 class GenericType extends Type implements DefinedObject
 {
@@ -22,10 +23,10 @@ class GenericType extends Type implements DefinedObject
     public function __construct(public readonly BuiltinType|ObjectType $type, Type ...$genericTypes)
     {
         if ($type instanceof BuiltinType && ! $type->isIterable()) {
-            throw new InvalidArgumentException('Only collection types can be generic');
+            throw new InvalidArgumentException('Only collection types can be generic', HandlerErrorCode::TypeGenericOnNonCollection);
         }
         if (empty($genericTypes)) {
-            throw new InvalidArgumentException('Generic types cannot be empty');
+            throw new InvalidArgumentException('Generic types cannot be empty', HandlerErrorCode::TypeGenericWithoutTypes);
         }
         $this->genericTypes = $genericTypes;
     }

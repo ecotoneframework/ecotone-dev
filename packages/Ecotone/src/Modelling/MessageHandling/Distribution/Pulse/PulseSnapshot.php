@@ -7,6 +7,7 @@ namespace Ecotone\Modelling\MessageHandling\Distribution\Pulse;
 use Closure;
 use Composer\InstalledVersions;
 use DateTimeInterface;
+use Ecotone\Api\ErrorCode\PulseErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
@@ -123,7 +124,7 @@ final class PulseSnapshot
     {
         if (! is_string($tenant) || ! in_array($tenant, $this->tenancy['tenants'], true)) {
             $named = is_scalar($tenant) ? (string) $tenant : get_debug_type($tenant);
-            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for tenant `{$named}`, but it advertises only " . implode(', ', $this->tenancy['tenants']) . ", so the answer would come from the default connection and be shown as that tenant. Ask for one of the advertised tenants, or add `{$named}` to the tenant mapping of MultiTenantConfiguration.");
+            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for tenant `{$named}`, but it advertises only " . implode(', ', $this->tenancy['tenants']) . ", so the answer would come from the default connection and be shown as that tenant. Ask for one of the advertised tenants, or add `{$named}` to the tenant mapping of MultiTenantConfiguration.", PulseErrorCode::SnapshotTenantNotAdvertised);
         }
 
         return $tenant;
@@ -141,7 +142,7 @@ final class PulseSnapshot
 
         $known = $request['known'];
         if (! is_array($known) || ($known !== [] && array_is_list($known)) || array_filter($known, static fn (mixed $digest): bool => ! is_string($digest)) !== []) {
-            throw InvalidArgumentException::create("A Pulse snapshot request names the sections Pulse already holds as `known`, a JSON object of section name to the digest of that section, but `{$payload}` was sent. Send {\"known\": {\"flowGraph\": \"<digest>\"}}, taking each digest from `digests` of an earlier snapshot, or send {} to receive every section.");
+            throw InvalidArgumentException::create("A Pulse snapshot request names the sections Pulse already holds as `known`, a JSON object of section name to the digest of that section, but `{$payload}` was sent. Send {\"known\": {\"flowGraph\": \"<digest>\"}}, taking each digest from `digests` of an earlier snapshot, or send {} to receive every section.", PulseErrorCode::SnapshotKnownSectionsInvalid);
         }
 
         return $known;
@@ -479,6 +480,6 @@ final class PulseSnapshot
         }
 
         $received = $sourceService ?? 'no service';
-        throw InvalidArgumentException::create("Service {$this->serviceName} was asked for its Pulse snapshot by {$received}, but it only answers the configured Pulse service {$this->pulseServiceName}. Send the request from the Pulse service, or change the accepted service with PulseConfiguration::createWithDefaults(pulseServiceName: '{$received}') in a #[ServiceContext].");
+        throw InvalidArgumentException::create("Service {$this->serviceName} was asked for its Pulse snapshot by {$received}, but it only answers the configured Pulse service {$this->pulseServiceName}. Send the request from the Pulse service, or change the accepted service with PulseConfiguration::createWithDefaults(pulseServiceName: '{$received}') in a #[ServiceContext].", PulseErrorCode::SnapshotRequestedByUnknownService);
     }
 }

@@ -22,6 +22,7 @@ use Ecotone\Api\Attribute\EventSourcingSaga;
 use Ecotone\Api\Attribute\EventTag;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Saga;
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\EventSourcing\Tagging\EventTagRegistry;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ClassDefinition;
@@ -83,7 +84,7 @@ final class DecisionModelDefinitionBuilder
             throw ConfigurationException::create(sprintf(
                 'DecisionModel %s must define at least one #[Apply].',
                 $className
-            ));
+            ), DecisionModelErrorCode::ModelWithoutApplyMethod);
         }
 
         if ($aggregateClassName !== null) {
@@ -99,7 +100,7 @@ final class DecisionModelDefinitionBuilder
                 'DecisionModel %s is scoped by no tag name, so it would fold no event and guard nothing: its handled event(s) %s share no #[EventTag] name. Add #[EventTag] to the event(s) so that every handled event carries a common tag name, scope the model explicitly with #[DecisionModel(tags: [...])], or, if these are one event-sourced aggregate\'s own events, scope the model with #[DecisionModel(aggregate: Wallet::class)].',
                 $className,
                 self::tagNamesPerHandledEvent($handledEventClasses, $eventTagRegistry),
-            ));
+            ), DecisionModelErrorCode::ModelScopedByNoTag);
         }
 
         foreach ($handledEventClasses as $handledEventClass) {
@@ -113,7 +114,7 @@ final class DecisionModelDefinitionBuilder
                     implode(', ', $tagNames),
                     $handledEventClass,
                     implode(', ', $missing)
-                ));
+                ), DecisionModelErrorCode::ModelHandledEventMissingTag);
             }
         }
 
@@ -159,7 +160,7 @@ final class DecisionModelDefinitionBuilder
                     $tagName,
                     $tagName,
                     self::describeDeclaredLiterals($declaredValues),
-                ));
+                ), DecisionModelErrorCode::ModelEventsDeclareDifferentTagLiterals);
             }
 
             $agreedLiteralValues[$tagName] = (string) array_key_first($declaredValues);
@@ -198,7 +199,7 @@ final class DecisionModelDefinitionBuilder
                 $className,
                 $aggregateClassName,
                 implode("', '", $explicitTagNames),
-            ));
+            ), DecisionModelErrorCode::ModelScopedByAggregateAndTags);
         }
 
         if (! class_exists($aggregateClassName)) {
@@ -206,7 +207,7 @@ final class DecisionModelDefinitionBuilder
                 'DecisionModel %s is backed by %s, which is not a loadable class -- back a model with an #[EventSourcingAggregate] class name.',
                 $className,
                 $aggregateClassName,
-            ));
+            ), DecisionModelErrorCode::ModelBackingAggregateNotLoadable);
         }
 
         self::assertBackedByAnEventSourcedAggregate($className, $aggregateClassName);
@@ -223,7 +224,7 @@ final class DecisionModelDefinitionBuilder
                 $aggregateClassName,
                 $aggregateClassName,
                 $recordedEventClasses === [] ? 'no event' : implode(', ', $recordedEventClasses),
-            ));
+            ), DecisionModelErrorCode::ModelEventsNotRecordedByBackingAggregate);
         }
 
         $aggregateDefinition = AggregateDefinitionResolver::resolve($aggregateClassName, $interfaceToCallRegistry);
@@ -247,7 +248,7 @@ final class DecisionModelDefinitionBuilder
                 'DecisionModel %s is backed by %s, which is a saga -- sagas are outside the Dynamic Consistency Boundary, so a decision folded from one would be unguarded. Back the model with an #[EventSourcingAggregate], or scope it by tag names.',
                 $className,
                 $aggregateClassName,
-            ));
+            ), DecisionModelErrorCode::ModelBackedBySaga);
         }
 
         if ($reflectionClass->getAttributes(EventSourcingAggregate::class, ReflectionAttribute::IS_INSTANCEOF) !== []) {
@@ -259,14 +260,14 @@ final class DecisionModelDefinitionBuilder
                 'DecisionModel %s is backed by %s, which is a state-based #[Aggregate] and records no events, so there is no history to fold. Fetch it with #[Fetch] instead, which is already guarded by its counter.',
                 $className,
                 $aggregateClassName,
-            ));
+            ), DecisionModelErrorCode::ModelBackedByStateBasedAggregate);
         }
 
         throw ConfigurationException::create(sprintf(
             'DecisionModel %s is backed by %s, which is not an #[EventSourcingAggregate] -- only an event-sourced aggregate has a stream of its own to fold from.',
             $className,
             $aggregateClassName,
-        ));
+        ), DecisionModelErrorCode::ModelBackedByNonEventSourcingAggregate);
     }
 
     /**
@@ -303,11 +304,11 @@ final class DecisionModelDefinitionBuilder
             $constructor = $reflectionClass->getMethod('__construct');
 
             if ($constructor->getParameters() !== []) {
-                throw ConfigurationException::create("Constructor for DecisionModel {$className} should not have any parameters.");
+                throw ConfigurationException::create("Constructor for DecisionModel {$className} should not have any parameters.", DecisionModelErrorCode::ModelConstructorWithParameters);
             }
 
             if (! $constructor->isPublic()) {
-                throw ConfigurationException::create("Constructor for DecisionModel {$className} should be public.");
+                throw ConfigurationException::create("Constructor for DecisionModel {$className} should be public.", DecisionModelErrorCode::ModelConstructorNotPublic);
             }
         }
     }
@@ -319,7 +320,7 @@ final class DecisionModelDefinitionBuilder
                 'DecisionModel %s is also declared #[%s] -- a class is either a decision model, injected into handlers, or an aggregate/saga, loaded by identifier. Move the model into its own class and inject it into the aggregate\'s handler.',
                 $className,
                 $attribute->getName(),
-            ));
+            ), DecisionModelErrorCode::ModelDeclaredAsAggregateOrSaga);
         }
     }
 
@@ -340,7 +341,7 @@ final class DecisionModelDefinitionBuilder
                         $method,
                         $handlerAnnotationClass,
                         $className,
-                    ));
+                    ), DecisionModelErrorCode::ModelOwnsHandler);
                 }
             }
         }
@@ -363,16 +364,16 @@ final class DecisionModelDefinitionBuilder
             }
 
             if ($interfaceToCall->isStaticallyCalled() && $interfaceToCall->hasReturnTypeVoid()) {
-                throw ConfigurationException::create("{$interfaceToCall} is an #[Apply] method and should not be static.");
+                throw ConfigurationException::create("{$interfaceToCall} is an #[Apply] method and should not be static.", DecisionModelErrorCode::ApplyMethodStatic);
             }
 
             if ($interfaceToCall->getInterfaceParameterAmount() < 1 || ! $interfaceToCall->getFirstParameter()->isClassOrInterface()) {
-                throw ConfigurationException::create("{$interfaceToCall} is an #[Apply] method and should have first parameter as Event Class type hint.");
+                throw ConfigurationException::create("{$interfaceToCall} is an #[Apply] method and should have first parameter as Event Class type hint.", DecisionModelErrorCode::ApplyMethodWithoutEventParameter);
             }
 
             $firstParameterTypeHint = $interfaceToCall->getFirstParameter()->getTypeHint();
             if (interface_exists($firstParameterTypeHint) && ! class_exists($firstParameterTypeHint)) {
-                throw ConfigurationException::create("{$interfaceToCall} is a DecisionModel #[Apply] method and its first parameter must be a concrete Event class, an interface or union type is not allowed, as its tag names could not be derived.");
+                throw ConfigurationException::create("{$interfaceToCall} is a DecisionModel #[Apply] method and its first parameter must be a concrete Event class, an interface or union type is not allowed, as its tag names could not be derived.", DecisionModelErrorCode::ApplyMethodEventNotConcreteClass);
             }
 
             $handledEventClasses[] = $firstParameterTypeHint;

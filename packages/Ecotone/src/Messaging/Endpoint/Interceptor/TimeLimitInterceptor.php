@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Endpoint\Interceptor;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
@@ -36,7 +37,7 @@ class TimeLimitInterceptor implements ConsumerInterceptor
     public function __construct(private EcotoneClockInterface $clock, int $milliseconds)
     {
         if ($milliseconds <= 0) {
-            throw ConfigurationException::create("Time limit is set to incorrect value: {$milliseconds}");
+            throw ConfigurationException::create("Time limit is set to incorrect value: {$milliseconds}", MessagingErrorCode::ConsumerTimeLimitIncorrect);
         }
         $this->timeout = Duration::milliseconds($milliseconds);
     }

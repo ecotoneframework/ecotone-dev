@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\PollableChannel\InMemory;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -35,7 +36,7 @@ final class InMemoryQueueAcknowledgeInterceptor extends AbstractChannelIntercept
             return $message;
         }
 
-        Assert::isTrue($messageChannel instanceof PollableChannel, 'InMemoryQueueAcknowledgeInterceptor can be used only with PollableChannel');
+        Assert::isTrue($messageChannel instanceof PollableChannel, 'InMemoryQueueAcknowledgeInterceptor can be used only with PollableChannel', MessagingErrorCode::ChannelInMemoryAcknowledgeRequiresPollableChannel);
 
         // Skip for shared channels - they add their own callback in receiveWithTimeout()
         if ($messageChannel instanceof InMemoryStreamingChannel) {

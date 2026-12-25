@@ -6,6 +6,7 @@ namespace Ecotone\Api\Kafka;
 
 use Attribute;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
+use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
 use Ecotone\Messaging\Attribute\MessageConsumer;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -28,7 +29,7 @@ final class KafkaConsumer extends MessageConsumer implements DefinedObject
         private FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::STOP,
         public readonly int $commitIntervalInMessages = 1,
     ) {
-        Assert::notNullAndEmpty($topics, "Topics can't be empty");
+        Assert::notNullAndEmpty($topics, "Topics can't be empty", KafkaErrorCode::ConsumerTopicsEmpty);
 
         parent::__construct($endpointId);
 

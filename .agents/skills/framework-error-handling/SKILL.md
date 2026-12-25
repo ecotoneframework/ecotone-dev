@@ -16,6 +16,7 @@ The exception message is what the developer or agent reacts to; it is the delive
 ## Applies when
 
 - Throwing a new exception or rewording an existing one
+- Adding, renumbering or removing an exception code
 - Validating an attribute, a `#[ServiceContext]` configuration, a gateway or a console option
 - Deciding what happens for a placement, a parameter type or a combination the feature was not designed for
 
@@ -56,6 +57,16 @@ with a test, or refused at bootstrap with a message test. When two readings are 
 - **Expected:** for an unsupported or ambiguous usage (e.g. the attribute on a class, a second configuration, a
   contradicting option) the agent adds a bootstrap refusal with a message test rather than picking a reading.
 - **Verified by:** `eval:refuse-misconfiguration`
+
+### 1e. Every failure has its own code, inside its group
+An Ecotone exception is created with a case of an `*ErrorCode` enum under the package's `Api/ErrorCode/`. One case per
+failure (per message template); the same failure thrown from several places shares its case. A code is five digits and
+starts with its enum's two-digit `GROUP`; a new failure takes the next free code of the enum its area owns. A code
+listed in `exception-codes.csv` keeps its meaning: it is never renumbered and never given to another failure. An
+exception of PHP, of a library or of the application is left as it is, unless Ecotone wraps it in its own exception.
+- **Expected:** a new throw passes a new enum case with the next free code of the matching group, the case is added
+  to `exception-codes.csv` with `php bin/check-exception-codes.php --write`, and no existing code changes.
+- **Verified by:** `check:exception-codes`
 
 ## References
 

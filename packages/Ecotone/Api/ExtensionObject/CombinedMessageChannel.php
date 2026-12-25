@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\ExtensionObject;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -13,10 +14,10 @@ class CombinedMessageChannel
 {
     protected function __construct(private string $referenceName, public readonly array $combinedChannels)
     {
-        Assert::notNull($referenceName, 'Reference name can not be null');
-        Assert::notNullAndEmpty($this->combinedChannels, 'Combined channels can not be empty');
+        Assert::notNull($referenceName, 'Reference name can not be null', MessagingSystemErrorCode::CombinedChannelReferenceNameMissing);
+        Assert::notNullAndEmpty($this->combinedChannels, 'Combined channels can not be empty', MessagingSystemErrorCode::CombinedChannelsEmpty);
         foreach ($this->combinedChannels as $combinedChannel) {
-            Assert::isTrue(is_string($combinedChannel), sprintf('Combined channel for %s should be a name (string). Register concrete Message Channel implementations in Service Context.', $this->referenceName));
+            Assert::isTrue(is_string($combinedChannel), sprintf('Combined channel for %s should be a name (string). Register concrete Message Channel implementations in Service Context.', $this->referenceName), MessagingSystemErrorCode::CombinedChannelNotAName);
         }
     }
 

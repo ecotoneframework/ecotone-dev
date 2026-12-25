@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Sqs;
 
 use Ecotone\Api\Gateway\MessagePublisher;
+use Ecotone\Api\Sqs\ErrorCode\SqsErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -80,7 +81,7 @@ final class SqsMessagePublisherConfiguration
      */
     public function withHighThroughputPublishing(bool $batchPublishing = true, bool $nonBlockingConfirmation = true, ?int $confirmationTimeoutInMilliseconds = null): self
     {
-        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.');
+        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.', SqsErrorCode::ConfirmationTimeoutNotPositive);
         $this->batchPublishing = $batchPublishing;
         $this->nonBlockingConfirmation = $nonBlockingConfirmation;
         if ($confirmationTimeoutInMilliseconds !== null) {

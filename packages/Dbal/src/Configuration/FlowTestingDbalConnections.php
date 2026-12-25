@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Configuration;
 
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
@@ -98,7 +99,8 @@ final class FlowTestingDbalConnections
             throw ConfigurationException::create(
                 "Message Channel `{$channelName}` is a DbalBackedMessageChannelBuilder on connection `{$channelBuilder->connectionReferenceName}`, but this flow test was given no such connection, so the channel would have nowhere to store its messages. "
                 . "Either pass the connection: EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: ['{$channelBuilder->connectionReferenceName}' => new DbalConnectionFactory(\$dsn)]), "
-                . "or keep the channel in memory for this test by registering SimpleMessageChannelBuilder::createQueueChannel('{$channelName}') instead of the DbalBackedMessageChannelBuilder."
+                . "or keep the channel in memory for this test by registering SimpleMessageChannelBuilder::createQueueChannel('{$channelName}') instead of the DbalBackedMessageChannelBuilder.",
+                DatabaseErrorCode::FlowTestConnectionMissingForChannel
             );
         }
     }

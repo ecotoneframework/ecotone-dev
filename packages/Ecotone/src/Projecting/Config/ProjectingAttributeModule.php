@@ -17,6 +17,8 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\NamedEvent;
 use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Attribute\WithoutDeduplication;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Projecting\FromAggregateStream;
@@ -55,7 +57,6 @@ use Ecotone\Projecting\EventStoreAdapter\PollingProjectionChannelAdapter;
 use Ecotone\Projecting\EventStoreAdapter\StreamingProjectionMessageHandler;
 use Ecotone\Projecting\ProjectingHeaders;
 use Ecotone\Projecting\TaggedStream\TaggedStreamProjectionGuard;
-use LogicException;
 use ReflectionAttribute;
 use ReflectionMethod;
 
@@ -177,7 +178,7 @@ final class ProjectingAttributeModule implements AnnotationModule
         foreach ($annotationRegistrationService->findCombined(Projection::class, EventHandler::class) as $projectionEventHandler) {
             /** @var Projection $projectionAttribute */
             $projectionAttribute = $projectionEventHandler->getAnnotationForClass();
-            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw new LogicException();
+            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw ConfigurationException::create('', ProjectingErrorCode::ProjectionBuilderNotRegistered);
             $projectionBuilder->addEventHandler($projectionEventHandler);
             $handlersRequiringProjectionName = array_merge(
                 $handlersRequiringProjectionName,
@@ -195,7 +196,7 @@ final class ProjectingAttributeModule implements AnnotationModule
         foreach ($lifecycleAnnotations as $lifecycleAnnotation) {
             /** @var Projection $projectionAttribute */
             $projectionAttribute = $lifecycleAnnotation->getAnnotationForClass();
-            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw new LogicException();
+            $projectionBuilder = $projectionBuilders[$projectionAttribute->name] ?? throw ConfigurationException::create('', ProjectingErrorCode::ProjectionBuilderNotRegistered);
             $projectionReferenceName = AnnotatedDefinitionReference::getReferenceForClassName($annotationRegistrationService, $lifecycleAnnotation->getClassName());
             $inputChannel = 'projecting_lifecycle_handler:' . $projectionAttribute->name . ':' . $lifecycleAnnotation->getMethodName();
             $handlersRequiringProjectionName = array_merge(
@@ -243,16 +244,16 @@ final class ProjectingAttributeModule implements AnnotationModule
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
             if (! empty($this->pollingProjections)) {
-                throw LicensingException::create('#[Polling] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+                throw LicensingException::create('#[Polling] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::PollingProjection);
             }
             if (! empty($this->eventStreamingProjections)) {
-                throw LicensingException::create('#[Streaming] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+                throw LicensingException::create('#[Streaming] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::StreamingProjection);
             }
             if ($this->hasFlushWithProjectionState) {
-                throw LicensingException::create('Using #[ProjectionState] in #[ProjectionFlush] methods requires Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+                throw LicensingException::create('Using #[ProjectionState] in #[ProjectionFlush] methods requires Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::ProjectionStateInFlush);
             }
             foreach ($this->handlersRequiringProjectionName as $required) {
-                throw LicensingException::create("#[ProjectionName] on \${$required['parameter']} of {$required['handler']} requires the projection name, which is passed to a projection handler only under an Ecotone Enterprise licence, and this application runs without one: a parameter that is neither nullable nor defaulted would fail on every call. Either declare it as ?string \${$required['parameter']} = null to receive null without a licence, remove #[ProjectionName] if the handler does not need the name (the projection declares it in #[Projection('{$required['projectionName']}')]), or obtain an Enterprise licence (see https://docs.ecotone.tech/enterprise) and pass it as the licenceKey of your framework's Ecotone configuration or of EcotoneLite::bootstrap().");
+                throw LicensingException::create("#[ProjectionName] on \${$required['parameter']} of {$required['handler']} requires the projection name, which is passed to a projection handler only under an Ecotone Enterprise licence, and this application runs without one: a parameter that is neither nullable nor defaulted would fail on every call. Either declare it as ?string \${$required['parameter']} = null to receive null without a licence, remove #[ProjectionName] if the handler does not need the name (the projection declares it in #[Projection('{$required['projectionName']}')]), or obtain an Enterprise licence (see https://docs.ecotone.tech/enterprise) and pass it as the licenceKey of your framework's Ecotone configuration or of EcotoneLite::bootstrap().", LicenceErrorCode::ProjectionNameParameter);
             }
         }
 
@@ -341,7 +342,7 @@ final class ProjectingAttributeModule implements AnnotationModule
         foreach ($attributes as $attribute) {
             if ($attribute instanceof Asynchronous) {
                 $asynchronousChannelName = $attribute->getChannelName();
-                Assert::isTrue(count($asynchronousChannelName) === 1, "Make use of single channel name in Asynchronous annotation for Projection: {$projectionClassName}");
+                Assert::isTrue(count($asynchronousChannelName) === 1, "Make use of single channel name in Asynchronous annotation for Projection: {$projectionClassName}", ProjectingErrorCode::AsynchronousProjectionWithSeveralChannels, true);
                 return $attribute;
             }
         }
@@ -358,41 +359,47 @@ final class ProjectingAttributeModule implements AnnotationModule
         if ($isPolling && $asynchronousChannelName !== null) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Asynchronous] attributes. " .
-                'A projection must be either polling-based or event-driven (synchronous/asynchronous), not both.'
+                'A projection must be either polling-based or event-driven (synchronous/asynchronous), not both.',
+                ProjectingErrorCode::PollingWithAsynchronous
             );
         }
 
         if ($isEventStreaming && $asynchronousChannelName !== null) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[StreamingProjection] and #[Asynchronous] attributes. " .
-                'Event streaming projections consume directly from streaming channels.'
+                'Event streaming projections consume directly from streaming channels.',
+                ProjectingErrorCode::StreamingWithAsynchronous
             );
         }
 
         if ($isPolling && $isEventStreaming) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Streaming] attributes. " .
-                'A projection must be either polling-based or streaming-based, not both.'
+                'A projection must be either polling-based or streaming-based, not both.',
+                ProjectingErrorCode::PollingWithStreaming
             );
         }
         if ($isPolling && $isPartitioned) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Partitioned] attributes. " .
-                'Polling projections cannot be partitioned.'
+                'Polling projections cannot be partitioned.',
+                ProjectingErrorCode::PollingWithPartitioned
             );
         }
 
         if ($isPartitioned && $isEventStreaming) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Partitioned] and #[Streaming] attributes. " .
-                'Partitioned projections cannot use streaming.'
+                'Partitioned projections cannot use streaming.',
+                ProjectingErrorCode::PartitionedWithStreaming
             );
         }
 
         if ($isPartitioned && $isManualKickOff) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' combines #[Partitioned] with #[ProjectionDeployment(manualKickOff: true)], but a partitioned projection initializes each partition on that partition's first event, so it cannot wait to be kicked off and manualKickOff would be ignored. " .
-                "Either remove manualKickOff: true from #[ProjectionDeployment] and let each partition initialize on its first event, or remove #[Partitioned] to keep the projection waiting until it is kicked off with ecotone:projection:init {$projectionAttribute->name}."
+                "Either remove manualKickOff: true from #[ProjectionDeployment] and let each partition initialize on its first event, or remove #[Partitioned] to keep the projection waiting until it is kicked off with ecotone:projection:init {$projectionAttribute->name}.",
+                ProjectingErrorCode::PartitionedWithManualKickOff
             );
         }
     }

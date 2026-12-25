@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config\Container;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Psr\Container\ContainerInterface;
@@ -23,7 +24,7 @@ class ChannelResolverWithContainer implements ChannelResolver
 
         $channelReference = new ChannelReference($channelName);
         if (! $this->container->has($channelReference)) {
-            throw MessageChannelNotFound::create(sprintf('Channel with name "%s" was not found. Have you used correct name and annotated Message Handler correctly?', $channelName));
+            throw MessageChannelNotFound::create(sprintf('Channel with name "%s" was not found. Have you used correct name and annotated Message Handler correctly?', $channelName), MessagingSystemErrorCode::MessageChannelNotFound);
         }
 
         return $this->container->get($channelReference);

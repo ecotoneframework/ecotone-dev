@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
@@ -57,7 +58,7 @@ class ModuleReferenceSearchService
     public function retrieveRequired(string $referenceName): ?object
     {
         if (! $this->retrieve($referenceName)) {
-            throw InvalidArgumentException::create("Reference with name {$referenceName} does not exist for module reference. Wrong configuration in module.");
+            throw InvalidArgumentException::create("Reference with name {$referenceName} does not exist for module reference. Wrong configuration in module.", MessagingSystemErrorCode::ModuleReferenceNotFound);
         }
 
         return $this->retrieve($referenceName);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config\Container\Compiler;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\ContainerBuilder;
 use Psr\Container\ContainerInterface;
@@ -42,7 +43,7 @@ class ValidateRequiredReferencesPass implements CompilerPass
             $existsInExternalContainer = $this->externalContainer !== null && $this->externalContainer->has($referenceId);
 
             if (! $existsInDefinitions && ! $existsInExternalReferences && ! $existsInExternalContainer) {
-                throw ConfigurationException::create($errorMessage);
+                throw ConfigurationException::create($errorMessage, MessagingSystemErrorCode::RequiredReferenceMissing);
             }
         }
     }

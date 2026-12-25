@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config;
 
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -21,12 +22,12 @@ class ConsoleCommandRunner
 
         foreach ($parameters as $argumentName => $value) {
             if ($argumentName === ConsoleCommandConfiguration::HEADER_PARAMETER_NAME) {
-                Assert::isIterable($value, 'Header parameter should be iterable');
+                Assert::isIterable($value, 'Header parameter should be iterable', FlowErrorCode::ConsoleCommandHeaderNotIterable);
 
                 foreach ($value as $header) {
                     $result = explode(':', $header);
                     if (count($result) !== 2) {
-                        throw InvalidArgumentException::create("Invalid header format. Should be in format 'headerName:headerValue'");
+                        throw InvalidArgumentException::create("Invalid header format. Should be in format 'headerName:headerValue'", FlowErrorCode::ConsoleCommandHeaderFormatInvalid);
                     }
                     [$headerName, $headerValue] = $result;
 
@@ -48,7 +49,7 @@ class ConsoleCommandRunner
                 && $commandParameter->getName() !== ConsoleCommandConfiguration::HEADER_PARAMETER_NAME
             ) {
                 if (! $commandParameter->hasDefaultValue()) {
-                    throw InvalidArgumentException::create("Missing argument with name {$commandParameter->getName()} for console command {$this->commandConfiguration->getName()}");
+                    throw InvalidArgumentException::create("Missing argument with name {$commandParameter->getName()} for console command {$this->commandConfiguration->getName()}", FlowErrorCode::ConsoleCommandArgumentMissing);
                 }
 
                 $arguments[$this->commandConfiguration->getHeaderNameForParameterName($commandParameter->getName())] = $commandParameter->getDefaultValue();

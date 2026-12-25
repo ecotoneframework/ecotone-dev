@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Redis;
 
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Redis\RedisConnectionReference;
 use Ecotone\Enqueue\CachedConnectionFactory;
@@ -51,7 +52,7 @@ final class RedisOutboundChannelAdapterBuilder extends EnqueueOutboundChannelAda
     public function compile(MessagingContainerBuilder $builder): Definition
     {
         if ($this->batchPublishing && ! $builder->getBootstrapConfiguration()->isRunningForEnterprise()) {
-            throw LicensingException::create('High Throughput Publishing is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('High Throughput Publishing is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::HighThroughputPublishing);
         }
 
         $connectionFactory = CachedConnectionFactory::compileIn($builder, $this->connectionFactoryReferenceName, new Definition(HttpReconnectableConnectionFactory::class, [new Reference($this->connectionFactoryReferenceName)]));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Support;
 
+use Ecotone\Api\ErrorCode\ErrorCode;
 use Ecotone\Messaging\MessagingException;
 
 /**
@@ -26,18 +27,13 @@ use Ecotone\Messaging\MessagingException;
  */
 final class LicensingException extends MessagingException
 {
-    public static function create(string $message, ?int $errorCode = null): static
+    public static function create(string $message, ErrorCode $code): static
     {
         return new static(
             $message
             . ' To evaluate Enterprise features, start a trial at https://ecotone.tech/pricing or email us at "support@simplycodedsoftware.com" for a trial key. Production licenses are available at https://ecotone.tech.'
             . " Pass the key with the licenceKey: argument of EcotoneLite::bootstrap() (Ecotone Lite), 'licenceKey' in config/ecotone.php (Laravel), ecotone.licenceKey in your Symfony configuration, or the licenceKey argument of EcotoneConfig (Tempest).",
-            is_null($errorCode) ? static::errorCode() : $errorCode
+            $code
         );
-    }
-
-    protected static function errorCode(): int
-    {
-        return self::LICENSE_EXCEPTION;
     }
 }

@@ -8,6 +8,7 @@ use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
+use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Kafka\Channel\KafkaMessageChannel;
 use Ecotone\Kafka\Configuration\KafkaAdmin;
@@ -166,7 +167,7 @@ final class KafkaMessageChannelBuilder implements MessageChannelWithSerializatio
      */
     public function withHighThroughputPublishing(bool $batchPublishing = true, bool $nonBlockingConfirmation = true, ?int $confirmationTimeoutInMilliseconds = null): self
     {
-        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.');
+        Assert::isTrue($confirmationTimeoutInMilliseconds === null || $confirmationTimeoutInMilliseconds > 0, 'Confirmation timeout must be a positive amount of milliseconds.', KafkaErrorCode::ConfirmationTimeoutNotPositive);
         $this->batchPublishing = $batchPublishing;
         $this->nonBlockingConfirmation = $nonBlockingConfirmation;
         if ($confirmationTimeoutInMilliseconds !== null) {

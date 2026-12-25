@@ -6,6 +6,7 @@ namespace Ecotone\Projecting\Config;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionBackfill;
 use Ecotone\Api\Projecting\ProjectionRebuild;
@@ -77,7 +78,7 @@ final class ProjectionRuns
                 continue;
             }
             $run = $runsByEndpointId[$endpointId];
-            throw ConfigurationException::create("Projection '{$run->projectionName}' tracks its asynchronous {$run->operation} under endpointId '{$endpointId}', which the handler {$registration->getClassName()}::{$registration->getMethodName()} also uses. Give that handler another endpointId, rename the projection, or remove asyncChannelName from {$run->attributeName()}.");
+            throw ConfigurationException::create("Projection '{$run->projectionName}' tracks its asynchronous {$run->operation} under endpointId '{$endpointId}', which the handler {$registration->getClassName()}::{$registration->getMethodName()} also uses. Give that handler another endpointId, rename the projection, or remove asyncChannelName from {$run->attributeName()}.", ProjectingErrorCode::AsynchronousRunEndpointIdTaken);
         }
     }
 }

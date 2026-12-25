@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker\Pointcut;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\PointcutExpression;
 use Ecotone\Messaging\Handler\Type;
 
@@ -30,7 +31,7 @@ class PointcutParser
         $parsed = $this->parseAnd();
 
         if ($this->nextToken()) {
-            throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. Expected end of expression, got '{$this->tokens[$this->currentTokenIndex - 1]}'");
+            throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. Expected end of expression, got '{$this->tokens[$this->currentTokenIndex - 1]}'", HandlerErrorCode::PointcutExpectedEndOfExpression);
         }
 
         return $parsed;
@@ -133,14 +134,14 @@ class PointcutParser
             }
         }
 
-        throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. '$token' is not a valid token");
+        throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. '$token' is not a valid token", HandlerErrorCode::PointcutInvalidToken);
     }
 
     private function expect(?string $expectedToken): void
     {
         $token = $this->nextToken();
         if ($token !== $expectedToken) {
-            throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. Expected '$expectedToken', got '$token'");
+            throw IncorrectPointcutException::create("Error while parsing '{$this->expression}'. Expected '$expectedToken', got '$token'", HandlerErrorCode::PointcutUnexpectedToken);
         }
     }
 

@@ -2,9 +2,10 @@
 
 namespace Ecotone\Messaging\Handler\Router;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\MessageProcessor;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -26,7 +27,7 @@ class RouterProcessor implements MessageProcessor
             if (count($routes) === 0) {
                 return null;
             } elseif (count($routes) > 1) {
-                throw new InvalidArgumentException('Expected only one endpoint to route, but got more. Please verify your Message Handlers for possible duplication.');
+                throw new InvalidArgumentException('Expected only one endpoint to route, but got more. Please verify your Message Handlers for possible duplication.', HandlerErrorCode::RouterMultipleEndpointsResolved);
             }
             $path = $this->routeResolver->resolve($routes[0]);
             return $path->process($message);

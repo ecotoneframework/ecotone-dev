@@ -10,6 +10,7 @@ use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Api\Symfony\ErrorCode\SymfonyErrorCode;
 use Ecotone\Messaging\Channel\ChannelConsumedOneMessageAtATime;
 use Ecotone\Messaging\Channel\FinalFailureStrategyChannelBuilder;
 use Ecotone\Messaging\Channel\TransportTypedMessageChannelBuilder;
@@ -108,7 +109,7 @@ final class SymfonyMessengerMessageChannelBuilder implements MessageChannelBuild
 
     public function withFinalFailureStrategy(FinalFailureStrategy $finalFailureStrategy): self
     {
-        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Symfony Messenger does not support message release', true);
+        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Symfony Messenger does not support message release', SymfonyErrorCode::MessengerDoesNotSupportMessageRelease, true);
 
         $this->finalFailureStrategy = $finalFailureStrategy;
 

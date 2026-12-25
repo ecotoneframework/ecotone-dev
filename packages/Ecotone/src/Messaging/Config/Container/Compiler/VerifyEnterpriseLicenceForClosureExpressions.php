@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Config\Container\Compiler;
 
 use Closure;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Messaging\Attribute\WithExpression;
 use Ecotone\Messaging\Config\Container\AttributeDeclaration;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
@@ -132,6 +133,6 @@ final class VerifyEnterpriseLicenceForClosureExpressions implements CompilerPass
     {
         $declaredAt = $className !== null ? ' declared in ' . $className . ($methodName !== null ? '::' . $methodName : '') : '';
 
-        return LicensingException::create(sprintf('Closure given as expression in %s attribute%s is available as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.', $attributeClassName, $declaredAt));
+        return LicensingException::create(sprintf('Closure given as expression in %s attribute%s is available as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.', $attributeClassName, $declaredAt), LicenceErrorCode::ClosureExpression);
     }
 }

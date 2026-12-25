@@ -12,6 +12,8 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\AsynchronousEndpointAttribute;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ConsoleCommand;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -290,14 +292,16 @@ final class MessagingSystemConfiguration implements Configuration
             throw ConfigurationException::create(
                 'Ecotone was given more than one ServiceConfiguration in the extensionObjects passed to EcotoneLite. '
                 . ServiceConfigurationFromServiceContext::ONLY_ONE_IS_READ
-                . 'Keep one of them and move every with*() call onto it.'
+                . 'Keep one of them and move every with*() call onto it.',
+                MessagingSystemErrorCode::MultipleServiceConfigurationsInExtensionObjects
             );
         }
         if ($fromBootstrap !== [] && $fromServiceContext !== []) {
             throw ConfigurationException::create(
                 'Ecotone was given more than one ServiceConfiguration: one in the extensionObjects passed to EcotoneLite and one returned from ' . $fromServiceContext[0]->origin() . '. '
                 . ServiceConfigurationFromServiceContext::ONLY_ONE_IS_READ
-                . 'Keep one of them and move every with*() call onto it.'
+                . 'Keep one of them and move every with*() call onto it.',
+                MessagingSystemErrorCode::ServiceConfigurationInExtensionObjectsAndServiceContext
             );
         }
 
@@ -395,15 +399,15 @@ final class MessagingSystemConfiguration implements Configuration
 
         foreach ($this->requiredConsumerEndpointIds as $requiredConsumerEndpointId) {
             if (! array_key_exists($requiredConsumerEndpointId, $this->messageHandlerBuilders) && ! array_key_exists($requiredConsumerEndpointId, $this->channelAdapters)) {
-                throw ConfigurationException::create("Consumer with id {$requiredConsumerEndpointId} has no configuration defined. Define consumer configuration and retry.");
+                throw ConfigurationException::create("Consumer with id {$requiredConsumerEndpointId} has no configuration defined. Define consumer configuration and retry.", MessagingSystemErrorCode::ConsumerWithoutConfiguration);
             }
         }
         foreach ($this->pollingMetadata as $pollingMetadata) {
             if (! $this->hasMessageHandlerWithName($pollingMetadata) && ! $this->hasChannelAdapterWithName($pollingMetadata)) {
-                throw ConfigurationException::create("Trying to register polling meta data for non existing endpoint {$pollingMetadata->getEndpointId()}. Verify if there is any asynchronous endpoint with such name.");
+                throw ConfigurationException::create("Trying to register polling meta data for non existing endpoint {$pollingMetadata->getEndpointId()}. Verify if there is any asynchronous endpoint with such name.", MessagingSystemErrorCode::PollingMetadataForMissingEndpoint);
             }
             if ($pollingMetadata->getErrorChannelName() && ! isset($this->channelBuilders[$pollingMetadata->getErrorChannelName()])) {
-                throw ConfigurationException::create("Trying to register polling meta data for non existing error channel `{$pollingMetadata->getErrorChannelName()}` for endpoint `{$pollingMetadata->getEndpointId()}`");
+                throw ConfigurationException::create("Trying to register polling meta data for non existing error channel `{$pollingMetadata->getErrorChannelName()}` for endpoint `{$pollingMetadata->getEndpointId()}`", MessagingSystemErrorCode::PollingMetadataForMissingErrorChannel);
             }
         }
     }
@@ -420,12 +424,12 @@ final class MessagingSystemConfiguration implements Configuration
      */
     private function getRelatedInterceptors(array $interceptors, InterfaceToCall $interceptedInterface, iterable $endpointAnnotations, iterable $requiredInterceptorNames): iterable
     {
-        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class);
+        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, MessagingSystemErrorCode::EndpointAnnotationNotAttributeDefinition);
 
         $relatedInterceptors = [];
         foreach ($requiredInterceptorNames as $requiredInterceptorName) {
             if (! $this->doesInterceptorWithNameExists($requiredInterceptorName)) {
-                throw ConfigurationException::create("Can't find interceptor with name {$requiredInterceptorName} for {$interceptedInterface}");
+                throw ConfigurationException::create("Can't find interceptor with name {$requiredInterceptorName} for {$interceptedInterface}", MessagingSystemErrorCode::RequiredInterceptorNotFound);
             }
         }
 
@@ -481,15 +485,15 @@ final class MessagingSystemConfiguration implements Configuration
         $asyncHandlerAnnotations = [];
 
         if ($this->batchForwardingSourceChannels !== [] && ! $this->isRunningForEnterpriseLicence) {
-            throw LicensingException::create(sprintf('Batch forwarding for Message Channel `%s` is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', array_key_first($this->batchForwardingSourceChannels)));
+            throw LicensingException::create(sprintf('Batch forwarding for Message Channel `%s` is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', array_key_first($this->batchForwardingSourceChannels)), LicenceErrorCode::BatchForwarding);
         }
         foreach ($this->declaredBatchForwardingChannels as $declaredBatchForwardingChannel) {
             if (! isset($this->batchForwardingSourceChannels[$declaredBatchForwardingChannel])) {
-                throw ConfigurationException::create("Outbox forwarding was configured with source Message Channel `{$declaredBatchForwardingChannel}`, yet no module enabled it for that channel. Outbox forwarding requires a Dbal backed Message Channel as the source and the Dbal package enabled.");
+                throw ConfigurationException::create("Outbox forwarding was configured with source Message Channel `{$declaredBatchForwardingChannel}`, yet no module enabled it for that channel. Outbox forwarding requires a Dbal backed Message Channel as the source and the Dbal package enabled.", MessagingSystemErrorCode::OutboxForwardingSourceChannelNotEnabled);
             }
             foreach ($this->plainCombinedChannelUsages as $combinedChannelReferenceName => $referencedChannels) {
                 if (in_array($declaredBatchForwardingChannel, $referencedChannels, true)) {
-                    throw ConfigurationException::create("Message Channel `{$declaredBatchForwardingChannel}` is the outbox source of an Outbox forwarding Message Channel and can not be reused inside Combined Message Channel `{$combinedChannelReferenceName}`. Define that flow with OutboxForwardingMessageChannel as well.");
+                    throw ConfigurationException::create("Message Channel `{$declaredBatchForwardingChannel}` is the outbox source of an Outbox forwarding Message Channel and can not be reused inside Combined Message Channel `{$combinedChannelReferenceName}`. Define that flow with OutboxForwardingMessageChannel as well.", MessagingSystemErrorCode::OutboxSourceChannelReusedInCombinedChannel);
                 }
             }
         }
@@ -499,7 +503,7 @@ final class MessagingSystemConfiguration implements Configuration
             $this->registerOnBehalfOf($this->getRegisteringModule(self::ASYNCHRONOUS_ENDPOINT, $targetEndpointId));
             $asynchronousMessageChannel = array_shift($asynchronousMessageChannels);
             if (! isset($this->channelBuilders[$asynchronousMessageChannel]) && ! isset($this->defaultChannelBuilders[$asynchronousMessageChannel])) {
-                throw ConfigurationException::create("Registered asynchronous endpoint `{$targetEndpointId}`, however channel configuration for `{$asynchronousMessageChannel}` was not provided. Register it with SimpleMessageChannelBuilder::createQueueChannel('{$asynchronousMessageChannel}') from a #[ServiceContext] method, or in the extensionObjects: argument of EcotoneLite::bootstrap().");
+                throw ConfigurationException::create("Registered asynchronous endpoint `{$targetEndpointId}`, however channel configuration for `{$asynchronousMessageChannel}` was not provided. Register it with SimpleMessageChannelBuilder::createQueueChannel('{$asynchronousMessageChannel}') from a #[ServiceContext] method, or in the extensionObjects: argument of EcotoneLite::bootstrap().", MessagingSystemErrorCode::AsynchronousChannelNotConfigured);
             }
 
             $foundEndpoint = false;
@@ -524,7 +528,7 @@ final class MessagingSystemConfiguration implements Configuration
                     $endpointAnnotations = $asyncAttribute ? $asyncAttribute->asynchronousExecution : [];
                     $applicationEndpointAnnotations = array_filter($endpointAnnotations, static fn (object $annotation): bool => ! $annotation instanceof ManagesOwnTransaction);
                     if ($applicationEndpointAnnotations && ! $this->isRunningForEnterpriseLicence) {
-                        throw LicensingException::create(Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::asynchronousExecutionRequiresEnterprise($targetEndpointId));
+                        throw LicensingException::create(Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::asynchronousExecutionRequiresEnterprise($targetEndpointId), LicenceErrorCode::AsynchronousErrorChannel);
                     }
 
                     $hasErrorChannel = false;
@@ -538,19 +542,22 @@ final class MessagingSystemConfiguration implements Configuration
                     }
                     if ($hasErrorChannel && $hasDelayedRetry) {
                         throw ConfigurationException::create(
-                            Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::errorChannelAndDelayedRetryMutuallyExclusiveOnHandler($targetEndpointId)
+                            Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::errorChannelAndDelayedRetryMutuallyExclusiveOnHandler($targetEndpointId),
+                            MessagingSystemErrorCode::ErrorChannelAndDelayedRetryOnAsynchronousHandler
                         );
                     }
 
                     foreach ($handlerInterface->getMethodAnnotations() as $methodAnnotation) {
                         if ($methodAnnotation instanceof \Ecotone\Api\Attribute\ErrorChannel) {
                             throw ConfigurationException::create(
-                                Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::errorChannelDirectlyOnAsyncHandlerMethod($targetEndpointId)
+                                Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::errorChannelDirectlyOnAsyncHandlerMethod($targetEndpointId),
+                                MessagingSystemErrorCode::ErrorChannelDirectlyOnAsynchronousHandler
                             );
                         }
                         if ($methodAnnotation instanceof \Ecotone\Api\Attribute\DelayedRetry) {
                             throw ConfigurationException::create(
-                                Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::delayedRetryDirectlyOnAsyncHandlerMethod($targetEndpointId)
+                                Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::delayedRetryDirectlyOnAsyncHandlerMethod($targetEndpointId),
+                                MessagingSystemErrorCode::DelayedRetryDirectlyOnAsynchronousHandler
                             );
                         }
                     }
@@ -601,7 +608,7 @@ final class MessagingSystemConfiguration implements Configuration
             }
 
             if (! $foundEndpoint) {
-                throw ConfigurationException::create("Registered asynchronous endpoint for not existing id {$targetEndpointId}");
+                throw ConfigurationException::create("Registered asynchronous endpoint for not existing id {$targetEndpointId}", MessagingSystemErrorCode::AsynchronousEndpointNotRegistered);
             }
         }
 
@@ -621,7 +628,7 @@ final class MessagingSystemConfiguration implements Configuration
         );
 
         foreach ($asynchronousChannels as $asynchronousChannel) {
-            Assert::isTrue($this->channelBuilders[$asynchronousChannel]->isPollable(), "Asynchronous Message Channel {$asynchronousChannel} must be Pollable");
+            Assert::isTrue($this->channelBuilders[$asynchronousChannel]->isPollable(), "Asynchronous Message Channel {$asynchronousChannel} must be Pollable", MessagingSystemErrorCode::AsynchronousChannelNotPollable);
             //        needed for correct around intercepting, otherwise requestReply is outside of around interceptor scope
             /**
              * This is Bridge that will fetch the message and make use of routing_slip to target it
@@ -656,13 +663,13 @@ final class MessagingSystemConfiguration implements Configuration
         foreach ($this->asynchronousEndpoints as $targetEndpointId => $asynchronousMessageChannels) {
             $executionChannel = $asynchronousMessageChannels[array_key_last($asynchronousMessageChannels)];
             if (isset($batchForwardingSourceChannels[$executionChannel])) {
-                throw ConfigurationException::create("Channel `{$executionChannel}` is a batched forwarding outbox, which only pushes messages forward to the next channel. It can not be used as execution channel for endpoint `{$targetEndpointId}`. Point the endpoint at the Combined Message Channel instead.");
+                throw ConfigurationException::create("Channel `{$executionChannel}` is a batched forwarding outbox, which only pushes messages forward to the next channel. It can not be used as execution channel for endpoint `{$targetEndpointId}`. Point the endpoint at the Combined Message Channel instead.", MessagingSystemErrorCode::BatchForwardingOutboxAsExecutionChannel);
             }
         }
 
         foreach ($this->messageHandlerBuilders as $messageHandlerBuilder) {
             if ($messageHandlerBuilder instanceof MessageHandlerBuilderWithOutputChannel && isset($batchForwardingSourceChannels[$messageHandlerBuilder->getOutputMessageChannelName()])) {
-                throw ConfigurationException::create("Channel `{$messageHandlerBuilder->getOutputMessageChannelName()}` is a batched forwarding outbox, which only pushes messages forward to the next channel. It can not be used as output channel of {$messageHandlerBuilder}. Point the output at the Combined Message Channel instead.");
+                throw ConfigurationException::create("Channel `{$messageHandlerBuilder->getOutputMessageChannelName()}` is a batched forwarding outbox, which only pushes messages forward to the next channel. It can not be used as output channel of {$messageHandlerBuilder}. Point the output at the Combined Message Channel instead.", MessagingSystemErrorCode::BatchForwardingOutboxAsOutputChannel);
             }
         }
     }
@@ -921,7 +928,7 @@ final class MessagingSystemConfiguration implements Configuration
      */
     public function registerBatchForwardingSourceChannel(string $channelName): Configuration
     {
-        Assert::isTrue(! isset($this->batchForwardingSourceChannels[$channelName]), "Batch forwarding for Message Channel `{$channelName}` is already registered.");
+        Assert::isTrue(! isset($this->batchForwardingSourceChannels[$channelName]), "Batch forwarding for Message Channel `{$channelName}` is already registered.", MessagingSystemErrorCode::BatchForwardingAlreadyRegistered);
         $this->batchForwardingSourceChannels[$channelName] = true;
 
         return $this;
@@ -959,15 +966,15 @@ final class MessagingSystemConfiguration implements Configuration
      */
     public function registerMessageHandler(MessageHandlerBuilder $messageHandlerBuilder): Configuration
     {
-        Assert::notNullAndEmpty($messageHandlerBuilder->getInputMessageChannelName(), "Lack information about input message channel for {$messageHandlerBuilder}");
+        Assert::notNullAndEmpty($messageHandlerBuilder->getInputMessageChannelName(), "Lack information about input message channel for {$messageHandlerBuilder}", MessagingSystemErrorCode::MessageHandlerWithoutInputChannel);
         if (is_null($messageHandlerBuilder->getEndpointId()) || $messageHandlerBuilder->getEndpointId() === '') {
             $messageHandlerBuilder->withEndpointId(Uuid::v7()->toRfc4122());
         }
         if (array_key_exists($messageHandlerBuilder->getEndpointId(), $this->messageHandlerBuilders)) {
-            throw ConfigurationException::create("Trying to register endpoints with same id {$messageHandlerBuilder->getEndpointId()}. {$messageHandlerBuilder} and {$this->messageHandlerBuilders[$messageHandlerBuilder->getEndpointId()]}");
+            throw ConfigurationException::create("Trying to register endpoints with same id {$messageHandlerBuilder->getEndpointId()}. {$messageHandlerBuilder} and {$this->messageHandlerBuilders[$messageHandlerBuilder->getEndpointId()]}", MessagingSystemErrorCode::EndpointIdNotUnique);
         }
         if ($messageHandlerBuilder->getInputMessageChannelName() === $messageHandlerBuilder->getEndpointId()) {
-            throw ConfigurationException::create("Can't register message handler {$messageHandlerBuilder} with same endpointId as inputChannelName.");
+            throw ConfigurationException::create("Can't register message handler {$messageHandlerBuilder} with same endpointId as inputChannelName.", MessagingSystemErrorCode::EndpointIdSameAsInputChannel);
         }
 
         $this->messageHandlerBuilders[$messageHandlerBuilder->getEndpointId()] = $messageHandlerBuilder;
@@ -984,12 +991,12 @@ final class MessagingSystemConfiguration implements Configuration
         foreach ($this->messageHandlerBuilders as $messageHandlerBuilder) {
             foreach ($this->channelBuilders as $channelBuilder) {
                 if ($messageHandlerBuilder->getEndpointId() === $channelBuilder->getMessageChannelName()) {
-                    throw ConfigurationException::create("Endpoint id should not be the same as existing channel name. Got {$messageHandlerBuilder} which use endpoint id same as existing channel name {$channelBuilder->getMessageChannelName()}");
+                    throw ConfigurationException::create("Endpoint id should not be the same as existing channel name. Got {$messageHandlerBuilder} which use endpoint id same as existing channel name {$channelBuilder->getMessageChannelName()}", MessagingSystemErrorCode::EndpointIdSameAsChannelName);
                 }
             }
             foreach ($this->defaultChannelBuilders as $channelBuilder) {
                 if ($messageHandlerBuilder->getEndpointId() === $channelBuilder->getMessageChannelName()) {
-                    throw ConfigurationException::create("Endpoint id should not be the same as existing channel name. Got {$messageHandlerBuilder} which use endpoint id same as existing channel name {$channelBuilder->getMessageChannelName()}");
+                    throw ConfigurationException::create("Endpoint id should not be the same as existing channel name. Got {$messageHandlerBuilder} which use endpoint id same as existing channel name {$channelBuilder->getMessageChannelName()}", MessagingSystemErrorCode::EndpointIdSameAsChannelName);
                 }
             }
         }
@@ -1004,9 +1011,9 @@ final class MessagingSystemConfiguration implements Configuration
      */
     public function registerMessageChannel(MessageChannelBuilder $messageChannelBuilder): Configuration
     {
-        Assert::notNullAndEmpty($messageChannelBuilder->getMessageChannelName(), "Message channel name can't be empty");
+        Assert::notNullAndEmpty($messageChannelBuilder->getMessageChannelName(), "Message channel name can't be empty", MessagingSystemErrorCode::MessageChannelNameEmpty);
         if (array_key_exists($messageChannelBuilder->getMessageChannelName(), $this->channelBuilders)) {
-            throw ConfigurationException::create("Trying to register message channel with name `{$messageChannelBuilder->getMessageChannelName()}` twice.");
+            throw ConfigurationException::create("Trying to register message channel with name `{$messageChannelBuilder->getMessageChannelName()}` twice.", MessagingSystemErrorCode::MessageChannelRegisteredTwice);
         }
 
         $this->channelBuilders[$messageChannelBuilder->getMessageChannelName()] = $messageChannelBuilder;
@@ -1032,7 +1039,7 @@ final class MessagingSystemConfiguration implements Configuration
     public function registerConsumer(ChannelAdapterConsumerBuilder $consumerBuilder): Configuration
     {
         if (array_key_exists($consumerBuilder->getEndpointId(), $this->channelAdapters)) {
-            throw ConfigurationException::create("Trying to register consumers under same endpoint id {$consumerBuilder->getEndpointId()}. Change the name of one of them.");
+            throw ConfigurationException::create("Trying to register consumers under same endpoint id {$consumerBuilder->getEndpointId()}. Change the name of one of them.", MessagingSystemErrorCode::ConsumerEndpointIdNotUnique);
         }
 
         $this->channelAdapters[$consumerBuilder->getEndpointId()] = $consumerBuilder;
@@ -1053,7 +1060,7 @@ final class MessagingSystemConfiguration implements Configuration
                 $registeredGatewayBuilder->getReferenceName() === $gatewayBuilder->getReferenceName()
                 && $registeredGatewayBuilder->getRelatedMethodName() === $gatewayBuilder->getRelatedMethodName()
             ) {
-                throw ConfigurationException::create(sprintf('Registering Gateway for the same class and method twice: %s::%s', $gatewayBuilder->getReferenceName(), $gatewayBuilder->getRelatedMethodName()));
+                throw ConfigurationException::create(sprintf('Registering Gateway for the same class and method twice: %s::%s', $gatewayBuilder->getReferenceName(), $gatewayBuilder->getRelatedMethodName()), MessagingSystemErrorCode::GatewayRegisteredTwice);
             }
         }
 
@@ -1148,13 +1155,13 @@ final class MessagingSystemConfiguration implements Configuration
 
         foreach ($this->gatewayBuilders as $gatewayBuilder) {
             if (! isset($this->channelBuilders[$gatewayBuilder->getRequestChannelName()])) {
-                throw ConfigurationException::create("Gateway {$gatewayBuilder->getInterfaceName()}:{$gatewayBuilder->getRelatedMethodName()} has not existing request channel {$gatewayBuilder->getRequestChannelName()}. Have you forgot to declare some Message Handler for it?");
+                throw ConfigurationException::create("Gateway {$gatewayBuilder->getInterfaceName()}:{$gatewayBuilder->getRelatedMethodName()} has not existing request channel {$gatewayBuilder->getRequestChannelName()}. Have you forgot to declare some Message Handler for it?", MessagingSystemErrorCode::GatewayRequestChannelNotFound);
             }
         }
         foreach ($this->messageHandlerBuilders as $messageHandlerBuilder) {
             if ($messageHandlerBuilder instanceof MessageHandlerBuilderWithOutputChannel) {
                 if (! $this->isChannelDefinedFor($messageHandlerBuilder)) {
-                    throw ConfigurationException::create("Message handler {$messageHandlerBuilder} has not existing output channel {$messageHandlerBuilder->getInputMessageChannelName()}. Have you forgot to declare some Message Handler for it?");
+                    throw ConfigurationException::create("Message handler {$messageHandlerBuilder} has not existing output channel {$messageHandlerBuilder->getInputMessageChannelName()}. Have you forgot to declare some Message Handler for it?", MessagingSystemErrorCode::MessageHandlerOutputChannelNotFound);
                 }
             }
         }
@@ -1219,7 +1226,7 @@ final class MessagingSystemConfiguration implements Configuration
 
         foreach ($this->moduleReferenceSearchService->getAllRegisteredReferences() as $id => $object) {
             if (! $object instanceof CompilableBuilder) {
-                throw ConfigurationException::create("Reference {$id} is not compilable");
+                throw ConfigurationException::create("Reference {$id} is not compilable", MessagingSystemErrorCode::ReferenceNotCompilable);
             }
             $messagingBuilder->register($id, $object->compile($messagingBuilder));
         }
@@ -1229,7 +1236,7 @@ final class MessagingSystemConfiguration implements Configuration
         }
 
         foreach ($this->getMessageHandlersBasedOnPriority() as $messageHandlerBuilder) {
-            $inputChannelBuilder = $this->channelBuilders[$messageHandlerBuilder->getInputMessageChannelName()] ?? throw ConfigurationException::create("Missing channel with name {$messageHandlerBuilder->getInputMessageChannelName()} for {$messageHandlerBuilder}");
+            $inputChannelBuilder = $this->channelBuilders[$messageHandlerBuilder->getInputMessageChannelName()] ?? throw ConfigurationException::create("Missing channel with name {$messageHandlerBuilder->getInputMessageChannelName()} for {$messageHandlerBuilder}", MessagingSystemErrorCode::MessageHandlerInputChannelNotFound);
             foreach ($this->consumerFactories as $consumerFactory) {
                 if ($consumerFactory->isSupporting($messageHandlerBuilder, $inputChannelBuilder)) {
                     $consumerFactory->registerConsumer(

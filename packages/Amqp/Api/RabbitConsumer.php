@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Amqp;
 
 use Attribute;
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Messaging\Attribute\MessageConsumer;
 use Ecotone\Messaging\Config\Container\DefinedObject;
@@ -25,7 +26,7 @@ final class RabbitConsumer extends MessageConsumer implements DefinedObject
         private FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::STOP,
         private string $connectionReference = AmqpConnectionReference::DEFAULT,
     ) {
-        Assert::notNullAndEmpty($queueName, "Queue name can't be empty");
+        Assert::notNullAndEmpty($queueName, "Queue name can't be empty", AmqpErrorCode::ConsumerQueueNameEmpty);
 
         parent::__construct($endpointId);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Enricher;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
@@ -68,7 +69,7 @@ class PropertyEditorAccessor
             $propertyToBeChanged = $this->cutOutCurrentAccessPropertyName($propertyNamePath, '[*]');
             $newPayload = $dataToEnrich;
             foreach ($dataToEnrich as $propertyKey => $context) {
-                Assert::isIterable($dataToEnrichWith, "Data provided to enrich {$propertyNamePath->getPath()} is not iterable. Can't perform enriching.");
+                Assert::isIterable($dataToEnrichWith, "Data provided to enrich {$propertyNamePath->getPath()} is not iterable. Can't perform enriching.", HandlerErrorCode::EnricherDataNotIterable);
 
                 $enriched = false;
                 foreach ($dataToEnrichWith as $replyElement) {
@@ -80,7 +81,7 @@ class PropertyEditorAccessor
                 }
 
                 if (! $enriched) {
-                    throw InvalidArgumentException::createWithFailedMessage("Can't enrich message {$requestMessage}. Can't find mapped data for {$propertyKey} in {$replyMessage}", $requestMessage);
+                    throw InvalidArgumentException::createWithFailedMessage("Can't enrich message {$requestMessage}. Can't find mapped data for {$propertyKey} in {$replyMessage}", HandlerErrorCode::EnricherMappedDataNotFound, $requestMessage);
                 }
             }
 
@@ -99,7 +100,7 @@ class PropertyEditorAccessor
                 if ($extractedPropertyName->getPath() === '[]') {
                     $dataToEnrichWithAsArray = $dataToEnrich[$propertyName];
                     if (! is_array($dataToEnrichWithAsArray)) {
-                        throw EnrichException::createWithFailedMessage("Can't enrich message {$requestMessage}. Enriched element {$accessPropertyName} should be array.", $requestMessage);
+                        throw EnrichException::createWithFailedMessage("Can't enrich message {$requestMessage}. Enriched element {$accessPropertyName} should be array.", HandlerErrorCode::EnricherElementNotArray, $requestMessage);
                     }
 
                     $dataToEnrichWithAsArray[] = $dataToEnrichWith;
@@ -140,7 +141,7 @@ class PropertyEditorAccessor
             $objectReflection = new ReflectionClass($dataToEnrich);
 
             if (! $objectReflection->hasProperty($propertyName)) {
-                throw EnrichException::create("Object for enriching has no property named {$propertyName}");
+                throw EnrichException::create("Object for enriching has no property named {$propertyName}", HandlerErrorCode::EnricherPropertyNotFound);
             }
 
             $classProperty = $objectReflection->getProperty($propertyName);

@@ -3,6 +3,7 @@
 namespace Ecotone\JMSConverter;
 
 use Closure;
+use Ecotone\Api\JMSConverter\ErrorCode\JmsConverterErrorCode;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\Assert;
 use JMS\Serializer\GraphNavigator;
@@ -14,8 +15,8 @@ class JMSHandlerAdapter
 {
     public function __construct(private Type $fromType, private Type $toType, private string|object $object, private string $methodName)
     {
-        Assert::isTrue($fromType->isClassOrInterface() || $toType->isClassOrInterface(), 'At least one side of converter must be class');
-        Assert::isFalse($fromType->isClassOrInterface() && $toType->isClassOrInterface(), 'Both sides of converter cannot to be classes');
+        Assert::isTrue($fromType->isClassOrInterface() || $toType->isClassOrInterface(), 'At least one side of converter must be class', JmsConverterErrorCode::ConverterWithoutClassSide);
+        Assert::isFalse($fromType->isClassOrInterface() && $toType->isClassOrInterface(), 'Both sides of converter cannot to be classes', JmsConverterErrorCode::ConverterWithClassOnBothSides);
     }
 
     public function getSerializerClosure(): Closure

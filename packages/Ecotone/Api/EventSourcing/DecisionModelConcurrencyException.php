@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\EventSourcing;
 
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTag;
 
@@ -60,7 +61,7 @@ final class DecisionModelConcurrencyException extends ConcurrencyException
             . 'transaction did (for example a command sent from inside the handler whose own handler appends to the same tag) '
             . '-- the latter fails on every retry, so decide both in one handler instead. ' . self::RETRY_INSTRUCTION;
 
-        return self::describing(self::create($message), $tagName, $tagValue, $expectedVersion, $decidedBy);
+        return self::describing(self::create($message, DecisionModelErrorCode::ConcurrentAppendConflictOnTag), $tagName, $tagValue, $expectedVersion, $decidedBy);
     }
 
     public static function forAggregateConflict(string $aggregateType, string $aggregateId, int $expectedVersion): self
@@ -72,7 +73,7 @@ final class DecisionModelConcurrencyException extends ConcurrencyException
             $aggregateType,
             $aggregateId,
             $expectedVersion,
-        ));
+        ), DecisionModelErrorCode::AggregateChangedSinceLoaded);
 
         return self::describing($exception, AggregateCounterTag::nameFor($aggregateType), $aggregateId, $expectedVersion, []);
     }

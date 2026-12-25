@@ -7,6 +7,7 @@ namespace Ecotone\Modelling\DecisionModel;
 use function array_key_exists;
 use function array_values;
 
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -122,7 +123,7 @@ final class DecisionModelLoadedState
             throw ConfigurationException::create(sprintf(
                 "Decision model parameter '%s' was not loaded for this message. Decision models are loaded for #[CommandHandler], #[EventHandler] and #[QueryHandler] methods only.",
                 $parameterName,
-            ));
+            ), DecisionModelErrorCode::ModelParameterNotLoaded);
         }
 
         return $state->instancesByParameterName[$parameterName];

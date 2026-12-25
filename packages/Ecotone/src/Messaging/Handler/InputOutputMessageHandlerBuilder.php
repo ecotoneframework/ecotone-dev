@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Attribute\EndpointId;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
 use Ecotone\Messaging\Support\Assert;
@@ -73,7 +74,7 @@ abstract class InputOutputMessageHandlerBuilder implements MessageHandlerBuilder
      */
     public function withEndpointAnnotations(iterable $endpointAnnotations): self
     {
-        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class);
+        Assert::allInstanceOfType($endpointAnnotations, AttributeDefinition::class, HandlerErrorCode::HandlerEndpointAnnotationOfWrongType);
         $self = clone $this;
         $self->endpointAnnotations = $endpointAnnotations;
 

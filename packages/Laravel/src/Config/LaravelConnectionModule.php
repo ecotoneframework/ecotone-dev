@@ -7,6 +7,7 @@ namespace Ecotone\Laravel\Config;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Laravel\LaravelConnectionReference;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
@@ -77,7 +78,7 @@ final class LaravelConnectionModule extends NoExternalConfigurationModule implem
         }
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            throw LicensingException::create('Laravel multi-tenant database switching requires Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise.');
+            throw LicensingException::create('Laravel multi-tenant database switching requires Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise.', LicenceErrorCode::LaravelMultiTenantSwitching);
         }
 
         $messagingConfiguration->registerServiceDefinition(

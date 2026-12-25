@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
@@ -33,7 +34,7 @@ class RequestReplyProducer implements MessageHandler
 
         if (! $replyMessage) {
             if ($this->isReplyRequired) {
-                throw MessageDeliveryException::createWithFailedMessage("Requires response but got none. {$this}", $message);
+                throw MessageDeliveryException::createWithFailedMessage("Requires response but got none. {$this}", HandlerErrorCode::HandlerReplyRequiredButMissing, $message);
             }
             $this->partCompletion->complete($message, null);
             return;
@@ -66,7 +67,7 @@ class RequestReplyProducer implements MessageHandler
 
         if (! $replyChannel) {
             if ($this->isReplyRequired) {
-                throw MessageDeliveryException::createWithFailedMessage("Can't process " . MessageDescription::of($message) . ", no output channel during delivery in {$this}", $message);
+                throw MessageDeliveryException::createWithFailedMessage("Can't process " . MessageDescription::of($message) . ", no output channel during delivery in {$this}", HandlerErrorCode::HandlerOutputChannelMissing, $message);
             }
             return;
         }

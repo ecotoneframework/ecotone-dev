@@ -8,6 +8,7 @@ use Ecotone\Amqp\Configuration\AmqpModule;
 use Ecotone\Amqp\Configuration\RabbitConsumerModule;
 use Ecotone\Amqp\Publisher\AmqpMessagePublisherModule;
 use Ecotone\Amqp\Transaction\AmqpTransactionModule;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\EventBus;
@@ -263,7 +264,7 @@ class ModuleClassList
             ModulePackageList::SYMFONY_PACKAGE => self::SYMFONY_MODULES,
             ModulePackageList::TEMPEST_PACKAGE => self::TEMPEST_MODULES,
             ModulePackageList::DATA_PROTECTION_PACKAGE => self::DATA_PROTECTION_MODULES,
-            default => throw ConfigurationException::create(sprintf('Given unknown package name %s. Available packages name are: %s', $packageName, implode(',', self::packageNames())))
+            default => throw ConfigurationException::create(sprintf('Given unknown package name %s. Available packages name are: %s', $packageName, implode(',', self::packageNames())), MessagingSystemErrorCode::UnknownPackageName)
         };
     }
 
@@ -283,7 +284,7 @@ class ModuleClassList
             ModulePackageList::SYMFONY_PACKAGE => 'ecotone/symfony-bundle',
             ModulePackageList::TEMPEST_PACKAGE => 'ecotone/tempest',
             ModulePackageList::DATA_PROTECTION_PACKAGE => 'ecotone/data-protection',
-            default => throw ConfigurationException::create(sprintf('Given unknown package name %s. Available packages name are: %s', $packageName, implode(',', self::packageNames())))
+            default => throw ConfigurationException::create(sprintf('Given unknown package name %s. Available packages name are: %s', $packageName, implode(',', self::packageNames())), MessagingSystemErrorCode::UnknownPackageName)
         };
     }
 

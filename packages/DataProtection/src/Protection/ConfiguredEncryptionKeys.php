@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace Ecotone\DataProtection\Protection;
 
 use Ecotone\Api\DataProtection\EncryptionKeys;
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Messaging\Config\ConfigurationException;
 
@@ -49,7 +50,7 @@ final class ConfiguredEncryptionKeys implements EncryptionKeys
                 $name,
                 implode(', ', array_keys($this->keys)),
                 $name,
-            ));
+            ), DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured);
         }
 
         return Key::loadFromAsciiSafeString($this->keys[$name]);

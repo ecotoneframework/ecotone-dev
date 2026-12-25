@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse\Tracking;
 
 use Closure;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -101,7 +102,7 @@ final class PulseProjectionActions
             return;
         }
 
-        throw InvalidArgumentException::create("Pulse asked to {$verb} projection {$projection}, but it is not initialized yet, and a request never initializes a projection, because setting it up can run DDL that a transaction cannot hold. Initialize it from the console with `ecotone:projection:init {$projection}` (bin/console in Symfony, php artisan in Laravel, ./tempest in Tempest), then ask again.");
+        throw InvalidArgumentException::create("Pulse asked to {$verb} projection {$projection}, but it is not initialized yet, and a request never initializes a projection, because setting it up can run DDL that a transaction cannot hold. Initialize it from the console with `ecotone:projection:init {$projection}` (bin/console in Symfony, php artisan in Laravel, ./tempest in Tempest), then ask again.", DbalPulseErrorCode::ProjectionNotInitialized);
     }
 
     private function requestOf(string $payload, string $operation): stdClass
@@ -112,7 +113,7 @@ final class PulseProjectionActions
             $request = null;
         }
         if (! $request instanceof stdClass) {
-            throw InvalidArgumentException::create('A Pulse projection ' . $operation . ' request payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.");
+            throw InvalidArgumentException::create('A Pulse projection ' . $operation . ' request payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.", DbalPulseErrorCode::ProjectionRequestPayloadNotJsonObject);
         }
 
         return $request;
@@ -122,13 +123,13 @@ final class PulseProjectionActions
     {
         $projection = $request->projection ?? null;
         if (! is_string($projection) || $projection === '') {
-            throw InvalidArgumentException::create('A Pulse projection ' . $verb . ' request needs the name of the `projection` to ' . $verb . ', but the payload had none. Send ' . self::EXAMPLE . ', taking the name from `projections` of the Pulse snapshot.');
+            throw InvalidArgumentException::create('A Pulse projection ' . $verb . ' request needs the name of the `projection` to ' . $verb . ', but the payload had none. Send ' . self::EXAMPLE . ', taking the name from `projections` of the Pulse snapshot.', DbalPulseErrorCode::ProjectionNameMissing);
         }
         if (! $this->projections->has($projection)) {
             $known = [...$this->projections->projectionNames()];
             sort($known);
 
-            throw InvalidArgumentException::create("Pulse asked to {$verb} projection {$projection}, but there is no such projection. Registered projections: [" . implode(', ', $known) . ']. A streaming projection is not among them: it keeps no position and reads no stored events, so it cannot be backfilled or rebuilt from Pulse. Publish the missing events to its channel again. For any other projection, send the name given in #[Projection] of the projection to ' . $verb . '.');
+            throw InvalidArgumentException::create("Pulse asked to {$verb} projection {$projection}, but there is no such projection. Registered projections: [" . implode(', ', $known) . ']. A streaming projection is not among them: it keeps no position and reads no stored events, so it cannot be backfilled or rebuilt from Pulse. Publish the missing events to its channel again. For any other projection, send the name given in #[Projection] of the projection to ' . $verb . '.', DbalPulseErrorCode::ProjectionNotFound);
         }
 
         return $projection;
@@ -138,7 +139,7 @@ final class PulseProjectionActions
     {
         $normalized = $tracingId === null ? null : TracingId::normalizedOrNull($tracingId);
         if ($normalized === null) {
-            throw InvalidArgumentException::create('A Pulse projection ' . $operation . ' request needs the `' . MessageHeaders::TRACING_ID . '` header with 32 hexadecimal characters or a UUID, because the ' . $operation . ' is tracked under that trace, but the request had ' . ($tracingId === null ? 'none' : "`{$tracingId}`") . '. Send it as ' . self::TRACING_EXAMPLE . '.');
+            throw InvalidArgumentException::create('A Pulse projection ' . $operation . ' request needs the `' . MessageHeaders::TRACING_ID . '` header with 32 hexadecimal characters or a UUID, because the ' . $operation . ' is tracked under that trace, but the request had ' . ($tracingId === null ? 'none' : "`{$tracingId}`") . '. Send it as ' . self::TRACING_EXAMPLE . '.', DbalPulseErrorCode::ProjectionTracingIdInvalid);
         }
 
         return $normalized;

@@ -13,8 +13,10 @@ use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\Attribute\OnTenantActivation;
 use Ecotone\Api\Dbal\Attribute\OnTenantDeactivation;
 use Ecotone\Api\Dbal\Attribute\WithTenantResolver;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -99,7 +101,8 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
             throw ConfigurationException::create(
                 "#[WithTenantResolver] on {$placements} is invalid: it may only be placed on an inbound channel adapter method — #[KafkaConsumer], #[RabbitConsumer] or #[Scheduled] — where messages arrive from outside the application without a tenant header. "
                 . 'Internal Message Channels — including those used by synchronous and asynchronous #[CommandHandler] / #[EventHandler] / #[QueryHandler] / #[InternalHandler] handlers — already carry the tenant context propagated from the originating bus call, so there is no header to derive there. '
-                . "Remove #[WithTenantResolver] from {$placements}; if the handler processes messages that arrive from outside the application, place it on the #[KafkaConsumer], #[RabbitConsumer] or #[Scheduled] method that receives them instead."
+                . "Remove #[WithTenantResolver] from {$placements}; if the handler processes messages that arrive from outside the application, place it on the #[KafkaConsumer], #[RabbitConsumer] or #[Scheduled] method that receives them instead.",
+                DatabaseErrorCode::TenantResolverMisplaced
             );
         }
 
@@ -107,7 +110,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
             throw LicensingException::create(sprintf(
                 'WithTenantResolver attribute on %s requires Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise.',
                 implode(', ', $this->tenantResolverPlacements)
-            ));
+            ), LicenceErrorCode::TenantResolver);
         }
 
         $multiTenantConfigurations = ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects);
@@ -119,14 +122,14 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                 . "A tenant maps to one connection: a second database split by tenant is not switched by Ecotone, so choose its connection in your own code from the tenant header, #[Header('tenant')] string \$tenant.",
                 count($multiTenantConfigurations),
                 implode('`, `', array_map(static fn (MultiTenantConfiguration $configuration): string => $configuration->getReferenceName(), $multiTenantConfigurations)),
-            ));
+            ), DatabaseErrorCode::MultiTenantConfigurationDuplicated);
         }
 
         if (($multiTenantConfigurations !== [] || $this->multiTenantAttributePlacements !== []) && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
             throw LicensingException::create(sprintf(
                 'Multi-tenancy requires Ecotone Enterprise licence when using MultiTenantConfiguration or multi-tenant attributes (%s). See https://docs.ecotone.tech/enterprise.',
                 $this->multiTenantAttributePlacements === [] ? 'configuration present' : implode(', ', $this->multiTenantAttributePlacements)
-            ));
+            ), LicenceErrorCode::MultiTenancy);
         }
 
         $messagingConfiguration->registerMessageChannel(

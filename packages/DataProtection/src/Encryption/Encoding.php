@@ -2,6 +2,7 @@
 
 namespace Ecotone\DataProtection\Encryption;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\DataProtection\Encryption\Exception\BadFormatException;
 use Ecotone\DataProtection\Encryption\Exception\CryptoException;
 
@@ -66,7 +67,7 @@ final class Encoding
             $c_alpha  = ($c & ~32) - 55;
             $c_alpha0 = (($c_alpha - 10) ^ ($c_alpha - 16)) >> 8;
             if (($c_num0 | $c_alpha0) === 0) {
-                throw new BadFormatException('Encoding::hexToBin() input is not a hex string.');
+                throw new BadFormatException('Encoding::hexToBin() input is not a hex string.', DataProtectionErrorCode::HexInputInvalid);
             }
             $c_val = ($c_num0 & $c_num) | ($c_alpha & $c_alpha0);
             if ($state === 0) {
@@ -187,14 +188,14 @@ final class Encoding
 
         // Make sure we have enough bytes to get the version header and checksum.
         if (strlen($bytes) < self::SERIALIZE_HEADER_BYTES + self::CHECKSUM_BYTE_SIZE) {
-            throw new BadFormatException('Encoded data is shorter than expected.');
+            throw new BadFormatException('Encoded data is shorter than expected.', DataProtectionErrorCode::EncodedDataTooShort);
         }
 
         // Grab the version header.
         $actual_header = (string) substr($bytes, 0, self::SERIALIZE_HEADER_BYTES);
 
         if ($actual_header !== $expected_header) {
-            throw new BadFormatException('Invalid header.');
+            throw new BadFormatException('Invalid header.', DataProtectionErrorCode::EncodedHeaderInvalid);
         }
 
         // Grab the bytes that are part of the checksum.
@@ -208,7 +209,7 @@ final class Encoding
 
         // Check if the checksum matches.
         if (! hash_equals($checksum_a, $checksum_b)) {
-            throw new BadFormatException("Data is corrupted, the checksum doesn't match");
+            throw new BadFormatException("Data is corrupted, the checksum doesn't match", DataProtectionErrorCode::EncodedChecksumMismatch);
         }
 
         return (string) substr($bytes, self::SERIALIZE_HEADER_BYTES, strlen($bytes) - self::SERIALIZE_HEADER_BYTES - self::CHECKSUM_BYTE_SIZE);

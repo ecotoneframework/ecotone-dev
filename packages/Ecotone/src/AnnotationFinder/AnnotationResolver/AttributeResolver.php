@@ -6,6 +6,7 @@ use Ecotone\AnnotationFinder\AnnotationResolver;
 use Ecotone\AnnotationFinder\ConfigurationException;
 use Ecotone\AnnotationFinder\TypeResolver;
 use Ecotone\Api\Attribute\IsAbstract;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Error;
 
 use function preg_match;
@@ -39,7 +40,7 @@ class AttributeResolver implements AnnotationResolver
                 return $carry;
             }, []);
         } catch (ReflectionException $e) {
-            throw ConfigurationException::create("Class {$className} with method {$methodName} does not exists or got annotation configured wrong: " . $e->getMessage());
+            throw ConfigurationException::create("Class {$className} with method {$methodName} does not exists or got annotation configured wrong: " . $e->getMessage(), MessagingSystemErrorCode::AnnotatedMethodNotResolvable);
         }
     }
 
@@ -114,6 +115,6 @@ class AttributeResolver implements AnnotationResolver
             }
         } while ($parentClass = $parentClass->getParentClass());
 
-        throw ConfigurationException::create("Can't resolve property {$propertyName} for class {$className}");
+        throw ConfigurationException::create("Can't resolve property {$propertyName} for class {$className}", MessagingSystemErrorCode::AnnotatedPropertyNotResolvable);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\EventSourcing;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -14,7 +15,7 @@ class Event
         private array|object $payload,
         public readonly array $metadata
     ) {
-        Assert::notNull($payload, 'Event can not be null for ' . $eventName);
+        Assert::notNull($payload, 'Event can not be null for ' . $eventName, EventSourcingErrorCode::EventPayloadMissing);
     }
 
     public static function create(object $event, array $metadata = [])

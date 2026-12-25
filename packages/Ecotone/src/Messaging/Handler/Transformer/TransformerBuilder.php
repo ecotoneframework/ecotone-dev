@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Transformer;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
@@ -21,7 +23,6 @@ use Ecotone\Messaging\Handler\ParameterConverterBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInvokerBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * Class TransformerBuilder
@@ -117,7 +118,7 @@ class TransformerBuilder extends InputOutputMessageHandlerBuilder implements Mes
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, HandlerErrorCode::TransformerParameterConverterOfWrongType);
 
         $this->methodParameterConverterBuilders = $methodParameterConverterBuilders;
 
@@ -221,7 +222,7 @@ class TransformerBuilder extends InputOutputMessageHandlerBuilder implements Mes
         $interfaceToCall = $builder->getInterfaceToCall($interfaceToCallReference);
 
         if (! $interfaceToCall->canReturnValue()) {
-            throw InvalidArgumentException::create("Can't create transformer for {$interfaceToCall}, because method has no return value");
+            throw ConfigurationException::create("Can't create transformer for {$interfaceToCall}, because method has no return value", HandlerErrorCode::TransformerMethodWithoutReturnValue);
         }
 
         return [$objectToInvokeOn, $interfaceToCallReference, $interfaceToCall];

@@ -7,6 +7,7 @@ namespace Ecotone\Api\ExtensionObject;
 use function array_key_exists;
 
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
@@ -36,7 +37,7 @@ final class DistributedServiceMap implements DefinedObject
         public readonly array $eventSubscriptions = [],
         public readonly array $distributedBusAnnotations = [],
     ) {
-        Assert::allObjects($this->distributedBusAnnotations, 'Annotations passed to DistributedServiceMap, must all be objects');
+        Assert::allObjects($this->distributedBusAnnotations, 'Annotations passed to DistributedServiceMap, must all be objects', MessagingSystemErrorCode::DistributedServiceMapAnnotationNotObject);
     }
 
     public static function initialize(string $referenceName = DistributedBus::class): self
@@ -61,7 +62,8 @@ final class DistributedServiceMap implements DefinedObject
         if ($excludePublishingServices !== [] && $includePublishingServices !== []) {
             throw ConfigurationException::create(
                 "Cannot use both 'excludePublishingServices' and 'includePublishingServices' in the same event mapping for channel '{$channelName}'. " .
-                'These parameters are mutually exclusive - use either exclude (blacklist) or include (whitelist), not both.'
+                'These parameters are mutually exclusive - use either exclude (blacklist) or include (whitelist), not both.',
+                MessagingSystemErrorCode::DistributedServiceMapExcludeAndIncludePublishingServices
             );
         }
 
@@ -114,7 +116,7 @@ final class DistributedServiceMap implements DefinedObject
     public function getChannelNameFor(string $serviceName): string
     {
         if (! array_key_exists($serviceName, $this->commandMapping)) {
-            throw new UnknownDistributedDestination("Service {$serviceName} is not registered in distributed service map");
+            throw UnknownDistributedDestination::create("Service {$serviceName} is not registered in distributed service map", MessagingSystemErrorCode::DistributedServiceNotInServiceMap);
         }
 
         return $this->commandMapping[$serviceName];

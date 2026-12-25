@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Scheduling;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Messaging\Scheduling\CronIntegration\CronExpression;
@@ -69,7 +70,7 @@ class CronTrigger implements Trigger
     private function initialize(string $cronExpression): void
     {
         if (! CronExpression::isValidExpression($cronExpression)) {
-            throw InvalidArgumentException::create("Passed cron expression {$cronExpression} is not correct");
+            throw InvalidArgumentException::create("Passed cron expression {$cronExpression} is not correct", MessagingErrorCode::SchedulingCronExpressionIncorrect);
         }
 
         $this->cronExpression = $cronExpression;

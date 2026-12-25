@@ -11,10 +11,10 @@ use Ecotone\Api\Messaging\Flow\MessageFlowGraph;
 use Ecotone\Api\Tracing\InMemorySpanRecorder;
 use Ecotone\Api\Tracing\TracingConfiguration;
 use Ecotone\Api\Tracing\TracingLevel;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\Flow\FlowScenario;
 use Ecotone\Test\Flow\FlowScenarioCatalogue;
 use Ecotone\Test\LicenceTesting;
+use InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -37,7 +37,7 @@ final class FlowScenarioRecorder
         foreach (FlowScenarioCatalogue::runningOnThisPhp() as $scenario) {
             $snapshot = self::snapshotOf($scenario);
             if (isset($snapshots[$snapshot->fileName()])) {
-                throw InvalidArgumentException::create("Scenarios `{$snapshots[$snapshot->fileName()]->scenario}` and `{$scenario->name}` would both be stored as {$snapshot->fileName()}, because a snapshot file is named after the letters and digits of its scenario. Rename one of the two scenarios in the flow scenario catalogue.");
+                throw new InvalidArgumentException("Scenarios `{$snapshots[$snapshot->fileName()]->scenario}` and `{$scenario->name}` would both be stored as {$snapshot->fileName()}, because a snapshot file is named after the letters and digits of its scenario. Rename one of the two scenarios in the flow scenario catalogue.");
             }
             $snapshots[$snapshot->fileName()] = $snapshot;
         }
@@ -80,7 +80,7 @@ final class FlowScenarioRecorder
         foreach (array_keys($scenario->stages) as $stageIndex) {
             $failure = $scenario->runStage($stageIndex, $ecotone);
             if ($failure !== null) {
-                throw InvalidArgumentException::create("Scenario `{$scenario->name}` cannot be recorded, because it did not run as the flow scenario catalogue describes it: {$failure}. Fix the scenario or the change that broke it; the tracing conformance tests run the same catalogue.");
+                throw new InvalidArgumentException("Scenario `{$scenario->name}` cannot be recorded, because it did not run as the flow scenario catalogue describes it: {$failure}. Fix the scenario or the change that broke it; the tracing conformance tests run the same catalogue.");
             }
         }
 

@@ -7,9 +7,10 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting\InMemory;
 
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Projecting\ProjectingManager;
 use Ecotone\Projecting\ProjectionRegistry;
-use InvalidArgumentException;
 
 use function sprintf;
 
@@ -31,7 +32,7 @@ class InMemoryProjectionRegistry implements ProjectionRegistry
     public function get(string $id): ProjectingManager
     {
         if (! $this->has($id)) {
-            throw new InvalidArgumentException(sprintf('Projection with name "%s" does not exist', $id));
+            throw InvalidArgumentException::create(sprintf('Projection with name "%s" does not exist', $id), ProjectingErrorCode::ProjectionNotRegistered);
         }
 
         return $this->projectionManagers[$id];

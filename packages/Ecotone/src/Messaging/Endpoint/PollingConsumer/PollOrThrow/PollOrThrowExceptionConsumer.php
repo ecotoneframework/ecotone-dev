@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Endpoint\PollingConsumer\PollOrThrow;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\Messaging\PollableChannel;
 use Ecotone\Messaging\Endpoint\EndpointRunner;
@@ -36,7 +37,7 @@ class PollOrThrowExceptionConsumer implements EndpointRunner
     {
         $message = $this->pollableChannel->receive();
         if (is_null($message)) {
-            throw MessageDeliveryException::create('Message was not delivered to ' . self::class);
+            throw MessageDeliveryException::create('Message was not delivered to ' . self::class, MessagingErrorCode::ConsumerMessageNotDelivered);
         }
 
         $this->messageHandler->handle($message);

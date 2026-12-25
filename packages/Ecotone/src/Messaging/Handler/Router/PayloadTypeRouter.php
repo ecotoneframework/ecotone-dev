@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Router;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
@@ -57,7 +58,7 @@ final class PayloadTypeRouter implements RouteSelector
     public function route(Message $message): array
     {
         if (! is_object($message->getPayload())) {
-            throw new InvalidArgumentException("Can't route by payload type, when payload is not object. Got: {$message->getPayload()}");
+            throw new InvalidArgumentException("Can't route by payload type, when payload is not object. Got: {$message->getPayload()}", HandlerErrorCode::RouterPayloadNotObject);
         }
 
         $classToRoute = get_class($message->getPayload());

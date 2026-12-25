@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DeliveryConfirmation;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\Future;
 use Throwable;
 
@@ -76,7 +77,7 @@ final class DeliveryFuture implements Future
         if ($awaitFailure !== null) {
             $this->failure = $awaitFailure instanceof PublishingFailedException && $failedDeliveries === []
                 ? $awaitFailure
-                : new PublishingFailedException(sprintf('Awaiting delivery confirmation failed: %s', $awaitFailure->getMessage()), 0, $awaitFailure);
+                : new PublishingFailedException(sprintf('Awaiting delivery confirmation failed: %s', $awaitFailure->getMessage()), MessagingErrorCode::PublishingConfirmationAwaitFailed, $awaitFailure);
 
             throw $this->failure;
         }

@@ -16,6 +16,7 @@ use Doctrine\DBAL\Exception\TableNotFoundException;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ManagerRegistryConnectionFactory;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\DatePoint;
@@ -67,10 +68,10 @@ class EventStoreGlobalStreamSource implements StreamSource
 
     public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
     {
-        Assert::null($partitionKey, 'Partition key is not supported for EventStoreGlobalStreamSource');
+        Assert::null($partitionKey, 'Partition key is not supported for EventStoreGlobalStreamSource', DbalProjectingErrorCode::GlobalStreamWithPartitionKey);
 
         $streamFilters = $this->streamFilterRegistry->provide($projectionName);
-        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}");
+        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}", DbalProjectingErrorCode::StreamFilterNotFound);
 
         return $this->loadFromMultipleStreams($streamFilters, $lastPosition, $count);
     }

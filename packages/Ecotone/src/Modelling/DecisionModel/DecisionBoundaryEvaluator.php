@@ -11,6 +11,7 @@ use function array_slice;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\DecisionBoundary;
 use Ecotone\Api\Attribute\Fetch;
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTags;
@@ -121,7 +122,7 @@ final class DecisionBoundaryEvaluator
                 $this->boundaryMethodName,
                 implode("', '", array_keys($aggregateClassesWithoutCounterTag)),
                 implode("', '", array_keys($aggregateClassesWithoutCounterTag)),
-            ));
+            ), DecisionModelErrorCode::BoundaryScopedOnlyByAggregatesWithoutCounterTag);
         }
 
         if ($tagNames === []) {
@@ -134,7 +135,7 @@ final class DecisionBoundaryEvaluator
             $this->boundaryMethodName,
             implode("', '", array_keys($tagNames)),
             implode("', '", array_keys($tagNames)),
-        ));
+        ), DecisionModelErrorCode::BoundaryScopedOnlyByFilterOnlyTags);
     }
 
     /**
@@ -159,7 +160,7 @@ final class DecisionBoundaryEvaluator
                     $className,
                     $boundaryMethodName,
                     $commandTypeHint,
-                ));
+                ), DecisionModelErrorCode::BoundaryDeclaredTwiceForMessage);
             }
 
             $boundariesByClass[$className][$commandTypeHint] = $boundaryMethodName;
@@ -175,7 +176,7 @@ final class DecisionBoundaryEvaluator
                 '#[DecisionBoundary] %s::%s must be static -- it is called with the handler\'s command, before any instance is involved. Services it needs arrive as parameters.',
                 $boundary->getInterfaceName(),
                 $boundary->getMethodName(),
-            ));
+            ), DecisionModelErrorCode::BoundaryNotStatic);
         }
 
         if ($boundary->getInterfaceParameterAmount() === 0 || ! $boundary->getFirstParameter()->isClassOrInterface()) {
@@ -183,7 +184,7 @@ final class DecisionBoundaryEvaluator
                 '#[DecisionBoundary] %s::%s must take the command or event of the handler it scopes as its first parameter.',
                 $boundary->getInterfaceName(),
                 $boundary->getMethodName(),
-            ));
+            ), DecisionModelErrorCode::BoundaryWithoutMessageParameter);
         }
 
         if ($boundary->getReturnType()?->toString() !== EventCriteria::class) {
@@ -192,7 +193,7 @@ final class DecisionBoundaryEvaluator
                 $boundary->getInterfaceName(),
                 $boundary->getMethodName(),
                 EventCriteria::class,
-            ));
+            ), DecisionModelErrorCode::BoundaryReturnTypeInvalid);
         }
 
         self::assertNoParameterDependsOnTheRead($boundary);
@@ -207,7 +208,7 @@ final class DecisionBoundaryEvaluator
                     $boundary->getInterfaceName(),
                     $boundary->getMethodName(),
                     $parameter->getName(),
-                ));
+                ), DecisionModelErrorCode::BoundaryWithFetchParameter);
             }
 
             if ($parameter->isClassOrInterface() && DecisionModelReflection::isDecisionModel($parameter->getTypeHint())) {
@@ -217,7 +218,7 @@ final class DecisionBoundaryEvaluator
                     $boundary->getMethodName(),
                     $parameter->getName(),
                     $parameter->getTypeHint(),
-                ));
+                ), DecisionModelErrorCode::BoundaryWithDecisionModelParameter);
             }
         }
     }
@@ -252,7 +253,7 @@ final class DecisionBoundaryEvaluator
             $boundary->getInterfaceName(),
             $boundary->getMethodName(),
             $parameter->getName(),
-        ));
+        ), DecisionModelErrorCode::BoundaryParameterUnresolvable);
     }
 
     /**
@@ -275,7 +276,7 @@ final class DecisionBoundaryEvaluator
                         $boundaryMethodName,
                         $commandTypeHint,
                         $className,
-                    ));
+                    ), DecisionModelErrorCode::BoundaryScopesQueryHandler);
                 }
 
                 throw ConfigurationException::create(sprintf(
@@ -284,7 +285,7 @@ final class DecisionBoundaryEvaluator
                     $boundaryMethodName,
                     $className,
                     $commandTypeHint,
-                ));
+                ), DecisionModelErrorCode::BoundaryScopesNoHandler);
             }
         }
     }

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Test\Ecotone\Laravel\Application\Execution;
 
 use Ecotone\Laravel\EcotoneCacheClear;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Artisan;
-use InvalidArgumentException;
 
 /**
  * licence Apache-2.0

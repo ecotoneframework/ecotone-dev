@@ -8,6 +8,7 @@ use function array_key_exists;
 use function class_exists;
 
 use Ecotone\Api\Attribute\EventSourcingAggregate;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 use function preg_match_all;
@@ -50,14 +51,14 @@ final class AggregateCounterTagGuard
                 throw ConfigurationException::create(sprintf(
                     'DynamicConsistencyBoundaryConfiguration::withoutCounterTagFor() names %s, which is not a state-based #[Aggregate] -- only a state-based aggregate has a counter tag to opt out of. Sagas carry no counter, and an event-sourced aggregate is guarded by its own stream.',
                     $className,
-                ));
+                ), EventSourcingErrorCode::CounterTagOptOutOfNonAggregate);
             }
 
             if ((new ReflectionClass($className))->getAttributes(EventSourcingAggregate::class, ReflectionAttribute::IS_INSTANCEOF) !== []) {
                 throw ConfigurationException::create(sprintf(
                     "DynamicConsistencyBoundaryConfiguration::withoutCounterTagFor() names %s, which is an #[EventSourcingAggregate] -- it has no counter tag to drop: its stream's own version check guards it, and that cannot be switched off. Drop it from withoutCounterTagFor().",
                     $className,
-                ));
+                ), EventSourcingErrorCode::CounterTagOptOutOfEventSourcingAggregate);
             }
         }
     }
@@ -75,7 +76,7 @@ final class AggregateCounterTagGuard
                     "Aggregate %s must declare #[AggregateType('...')] when Dynamic Consistency Boundary is enabled -- every save of an aggregate bumps its counter tag '%s<AggregateType>', so the aggregate needs a stable type name rather than its class name. For an event-sourced aggregate with existing history, use the aggregate type its stream already stores.",
                     $aggregateClass,
                     AggregateCounterTag::NAME_PREFIX,
-                ));
+                ), EventSourcingErrorCode::CounterTagAggregateWithoutAggregateType);
             }
 
             $counterTagName = AggregateCounterTag::nameFor($aggregateType);
@@ -89,7 +90,7 @@ final class AggregateCounterTagGuard
                     $characterCount,
                     self::TAG_NAME_COLUMN_LENGTH,
                     $aggregateClass,
-                ));
+                ), EventSourcingErrorCode::CounterTagNameTooLong);
             }
 
             $aggregateClassesByCounterTagName[$counterTagName] = $aggregateClass;
@@ -103,7 +104,7 @@ final class AggregateCounterTagGuard
                         $entry['name'],
                         $eventClass,
                         $aggregateClassesByCounterTagName[$entry['name']],
-                    ));
+                    ), EventSourcingErrorCode::EventTagNameCollidesWithCounterTag);
                 }
             }
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Tracing\Config;
 
+use Ecotone\Api\ErrorCode\TracingErrorCode;
 use Ecotone\Api\Tracing\TracingConfiguration;
 use Ecotone\Api\Tracing\TracingLevel;
 use Ecotone\Lite\Test\Configuration\FlowTestingBootstrap;
@@ -54,7 +55,7 @@ final class FrameworkTracing
     {
         $configurations = ExtensionObjectResolver::resolve(TracingConfiguration::class, $extensionObjects);
         if (count($configurations) > 1) {
-            throw ConfigurationException::create('TracingConfiguration was registered ' . count($configurations) . ' times, but an application traces at one level with one configuration, so it is not clear which level to use. Keep a single #[ServiceContext] returning TracingConfiguration, with the level set by TracingConfiguration::withLevel(), and remove the others.');
+            throw ConfigurationException::create('TracingConfiguration was registered ' . count($configurations) . ' times, but an application traces at one level with one configuration, so it is not clear which level to use. Keep a single #[ServiceContext] returning TracingConfiguration, with the level set by TracingConfiguration::withLevel(), and remove the others.', TracingErrorCode::TracingConfigurationRegisteredMoreThanOnce);
         }
 
         return $configurations[0] ?? TracingConfiguration::createWithDefaults();

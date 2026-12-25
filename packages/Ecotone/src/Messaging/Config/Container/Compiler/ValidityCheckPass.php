@@ -3,11 +3,12 @@
 namespace Ecotone\Messaging\Config\Container\Compiler;
 
 use BackedEnum;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\ContainerBuilder;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
-use InvalidArgumentException;
 
 use function str_starts_with;
 
@@ -50,7 +51,7 @@ class ValidityCheckPass implements CompilerPass
         } elseif (is_object($argument) && ! $argument instanceof BackedEnum) {
             if (! str_starts_with(get_class($argument), 'Test\\')) {
                 // We accept only not-dumpable instances from the 'Test\' namespace
-                throw new InvalidArgumentException('Argument is not a self defined object: ' . get_class($argument));
+                throw ConfigurationException::create('Argument is not a self defined object: ' . get_class($argument), MessagingSystemErrorCode::DefinitionArgumentNotDumpable);
             }
         }
     }

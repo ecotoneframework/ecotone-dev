@@ -6,6 +6,7 @@ namespace Ecotone\Dbal\Pulse\DelayedMessages;
 
 use DateTimeInterface;
 use Ecotone\Api\Attribute\Priority;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\DatePoint;
@@ -85,7 +86,7 @@ final class PulseDelayedMessages
     private function queryIdOf(?string $queryId): string
     {
         if ($queryId === null || $queryId === '') {
-            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for delayed messages without the query id in header `" . PulseRequest::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . PulseRequest::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().");
+            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for delayed messages without the query id in header `" . PulseRequest::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . PulseRequest::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().", DbalPulseErrorCode::DelayedMessagesQueryIdMissing);
         }
 
         return $queryId;
@@ -99,7 +100,7 @@ final class PulseDelayedMessages
             $query = null;
         }
         if (! $query instanceof stdClass) {
-            throw InvalidArgumentException::create('A Pulse delayed messages query payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.");
+            throw InvalidArgumentException::create('A Pulse delayed messages query payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.", DbalPulseErrorCode::DelayedMessagesPayloadNotJsonObject);
         }
 
         return $query;
@@ -109,11 +110,11 @@ final class PulseDelayedMessages
     {
         $channel = $query->channel ?? null;
         if (! is_string($channel) || $channel === '') {
-            throw InvalidArgumentException::create('A Pulse delayed messages query needs a `channel`, but the payload had none. Send ' . self::EXAMPLE . ', taking the channel from `channels` of the Pulse snapshot.');
+            throw InvalidArgumentException::create('A Pulse delayed messages query needs a `channel`, but the payload had none. Send ' . self::EXAMPLE . ', taking the channel from `channels` of the Pulse snapshot.', DbalPulseErrorCode::DelayedMessagesChannelMissing);
         }
         if (! isset($this->delayedMessagesByChannel[$channel])) {
             $dbalChannels = $this->delayedMessagesByChannel === [] ? 'It has no DBAL channel.' : 'Ask for one of its DBAL channels: ' . implode(', ', array_keys($this->delayedMessagesByChannel)) . '.';
-            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for the delayed messages of channel `{$channel}`, but it has no DBAL message channel of that name. {$dbalChannels} A new one is registered with DbalBackedMessageChannelBuilder::create('{$channel}') in a #[ServiceContext].");
+            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for the delayed messages of channel `{$channel}`, but it has no DBAL message channel of that name. {$dbalChannels} A new one is registered with DbalBackedMessageChannelBuilder::create('{$channel}') in a #[ServiceContext].", DbalPulseErrorCode::DelayedMessagesChannelNotDbal);
         }
 
         return $channel;
@@ -123,7 +124,7 @@ final class PulseDelayedMessages
     {
         $search = $query->search ?? null;
         if ($search !== null && (! is_string($search) || mb_strlen($search) > self::MAX_SEARCH_LENGTH)) {
-            throw InvalidArgumentException::create('The `search` of a Pulse delayed messages query is `' . self::truncated(self::printable($search)) . '`, but it must be text of at most ' . self::MAX_SEARCH_LENGTH . ' characters. Send ' . self::EXAMPLE . ', or leave `search` out to list every delayed message.');
+            throw InvalidArgumentException::create('The `search` of a Pulse delayed messages query is `' . self::truncated(self::printable($search)) . '`, but it must be text of at most ' . self::MAX_SEARCH_LENGTH . ' characters. Send ' . self::EXAMPLE . ', or leave `search` out to list every delayed message.', DbalPulseErrorCode::DelayedMessagesSearchInvalid);
         }
 
         return $search === null || trim($search) === '' ? null : trim($search);
@@ -133,7 +134,7 @@ final class PulseDelayedMessages
     {
         $page = $query->page ?? 1;
         if (! is_int($page) || $page < 1) {
-            throw InvalidArgumentException::create('The `page` of a Pulse delayed messages query is `' . self::printable($page) . '`, but pages start at 1. Send ' . self::EXAMPLE . '.');
+            throw InvalidArgumentException::create('The `page` of a Pulse delayed messages query is `' . self::printable($page) . '`, but pages start at 1. Send ' . self::EXAMPLE . '.', DbalPulseErrorCode::DelayedMessagesPageInvalid);
         }
 
         return $page;
@@ -143,7 +144,7 @@ final class PulseDelayedMessages
     {
         $perPage = $query->perPage ?? self::MAX_PER_PAGE;
         if (! is_int($perPage) || $perPage < 1 || $perPage > self::MAX_PER_PAGE) {
-            throw InvalidArgumentException::create('The `perPage` of a Pulse delayed messages query is `' . self::printable($perPage) . '`, but it must be a number from 1 to ' . self::MAX_PER_PAGE . '. Send a smaller `perPage`, or ask for the next `page`.');
+            throw InvalidArgumentException::create('The `perPage` of a Pulse delayed messages query is `' . self::printable($perPage) . '`, but it must be a number from 1 to ' . self::MAX_PER_PAGE . '. Send a smaller `perPage`, or ask for the next `page`.', DbalPulseErrorCode::DelayedMessagesPerPageInvalid);
         }
 
         return $perPage;

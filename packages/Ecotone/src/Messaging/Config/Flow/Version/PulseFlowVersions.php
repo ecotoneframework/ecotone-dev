@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config\Flow\Version;
 
+use Ecotone\Api\ErrorCode\PulseErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseRequest;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshot;
@@ -60,7 +61,7 @@ final class PulseFlowVersions
         $query = json_decode($payload, true);
         $label = is_array($query) ? $query['label'] ?? null : null;
         if (! is_string($label) || $label === '') {
-            throw InvalidArgumentException::create("A Pulse flow version query needs a `label`, but `{$payload}` was sent. Send {\"label\": \"1.4.0\"}, taking the label from the flow version list of the service.");
+            throw InvalidArgumentException::create("A Pulse flow version query needs a `label`, but `{$payload}` was sent. Send {\"label\": \"1.4.0\"}, taking the label from the flow version list of the service.", PulseErrorCode::FlowVersionLabelMissing);
         }
         $version = $this->versions->of($label);
 
@@ -75,7 +76,7 @@ final class PulseFlowVersions
     public static function queryIdOf(?string $queryId, string $serviceName): string
     {
         if ($queryId === null || $queryId === '') {
-            throw InvalidArgumentException::create("Service {$serviceName} was asked by Pulse for flow versions without the query id in header `" . PulseRequest::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . PulseRequest::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().");
+            throw InvalidArgumentException::create("Service {$serviceName} was asked by Pulse for flow versions without the query id in header `" . PulseRequest::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . PulseRequest::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().", PulseErrorCode::FlowVersionsQueryIdMissing);
         }
 
         return $queryId;

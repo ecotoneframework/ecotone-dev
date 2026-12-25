@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Connection\DbalType;
 use Ecotone\Dbal\Database\EnqueueTableManager;
 use Ecotone\Dbal\Database\MissingTableFailure;
+use Ecotone\Messaging\MessagingException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseChannelDepth;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseChannelProbe;
 use Interop\Queue\ConnectionFactory;
-use LogicException;
 use Throwable;
 
 /**
@@ -48,7 +49,7 @@ final class DbalChannelDepthProbe implements PulseChannelProbe
     public function depthsOf(array $destinationByChannel, int $budgetInMilliseconds): array
     {
         $context = $this->connectionFactory->createContext();
-        $connection = $context instanceof DbalContext ? $context->getDbalConnection() : throw new LogicException('Pulse measures DBAL channels only on a DBAL connection, but the connection reference resolved to ' . $context::class . '.');
+        $connection = $context instanceof DbalContext ? $context->getDbalConnection() : throw MessagingException::create('Pulse measures DBAL channels only on a DBAL connection, but the connection reference resolved to ' . $context::class . '.', DbalPulseErrorCode::ChannelDepthOnNonDbalConnection);
 
         $now = $this->clock->now()->getTimestamp();
         $insideTransaction = $connection->isTransactionActive();

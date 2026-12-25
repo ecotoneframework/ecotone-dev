@@ -8,6 +8,7 @@ use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\MissingTableFailure;
@@ -57,7 +58,7 @@ final class DbalTrackingStore implements TrackingStore
                 'started_at' => $tracking->startedAtInMicroseconds,
             ], ['started_at' => Types::BIGINT]);
         } catch (UniqueConstraintViolationException) {
-            throw InvalidArgumentException::create(TrackingAlreadyRecorded::message($tracking->tracingId));
+            throw InvalidArgumentException::create(TrackingAlreadyRecorded::message($tracking->tracingId), DbalPulseErrorCode::TrackingAlreadyRecorded);
         } catch (Throwable $failure) {
             throw MissingTableFailure::explained($failure, $this->tableManager);
         }

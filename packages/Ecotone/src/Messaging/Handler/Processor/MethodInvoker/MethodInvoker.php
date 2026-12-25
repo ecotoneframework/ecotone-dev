@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\MethodInvocationException;
 use Ecotone\Messaging\Handler\ParameterConverter;
@@ -69,6 +70,7 @@ final class MethodInvoker implements AroundInterceptable
                         Cannot resolve parameter '{$parameterName}' while calling {$classToInvokeOn}::{$this->getMethodName()}
                         Reason: {$exception->getMessage()}
                         TEXT,
+                    HandlerErrorCode::MethodParameterNotResolved,
                     $exception
                 );
             }

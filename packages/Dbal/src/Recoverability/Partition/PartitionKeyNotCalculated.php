@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Recoverability\Partition;
 
-use RuntimeException;
+use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
+use Ecotone\Messaging\MessagingException;
 use Throwable;
 
 /**
@@ -25,14 +26,14 @@ use Throwable;
  *
  * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
  */
-final class PartitionKeyNotCalculated extends RuntimeException
+final class PartitionKeyNotCalculated extends MessagingException
 {
     public static function of(string $messageId, string $trackingName, Throwable $cause): self
     {
         return new self(
             "The partition key of message `{$messageId}` could not be calculated for `{$trackingName}`, so the message was not handled and is stored in the dead letter without holding a partition key. "
             . "Correct what #[PartitionDeadLetter] takes the partition key from (its expression or partitionHeaderName) or the message, then replay it with DeadLetterGateway::replay('{$messageId}'). Cause: {$cause->getMessage()}",
-            0,
+            RecoverabilityErrorCode::PartitionKeyNotCalculated,
             $cause,
         );
     }

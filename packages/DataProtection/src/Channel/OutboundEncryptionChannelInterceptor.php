@@ -21,6 +21,7 @@
 
 namespace Ecotone\DataProtection\Channel;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
@@ -37,7 +38,7 @@ class OutboundEncryptionChannelInterceptor extends AbstractChannelInterceptor
         private array $sensitiveHeaders,
         private MessageBuilder $messageBuilder,
     ) {
-        Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings');
+        Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings', DataProtectionErrorCode::SensitiveHeadersNotStrings);
     }
 
     public function preSend(Message $message, MessageChannel $messageChannel): ?Message

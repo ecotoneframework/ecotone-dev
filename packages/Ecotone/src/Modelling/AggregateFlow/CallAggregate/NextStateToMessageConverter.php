@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\AggregateFlow\CallAggregate;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Handler\Enricher\PropertyReaderAccessor;
@@ -53,7 +54,7 @@ final class NextStateToMessageConverter implements ResultToMessageConverter
                 $this->handlerName,
                 $loadedAggregate::class,
                 get_debug_type($nextState),
-            ));
+            ), ModellingErrorCode::NextStateOfAnotherClass);
         }
 
         $loadedIdentifiers = $this->identifiersOf($loadedAggregate);
@@ -67,7 +68,7 @@ final class NextStateToMessageConverter implements ResultToMessageConverter
             $this->handlerName,
             json_encode($loadedIdentifiers),
             json_encode($returnedIdentifiers),
-        ));
+        ), ModellingErrorCode::NextStateWithChangedIdentifiers);
     }
 
     /**

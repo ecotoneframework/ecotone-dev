@@ -4,6 +4,7 @@ namespace Ecotone\Api\Messaging;
 
 use function array_map;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Messaging\Store\Document\DocumentException;
 use Ecotone\Messaging\Store\Document\DocumentNotFound;
@@ -50,7 +51,7 @@ final class InMemoryDocumentStore implements DocumentStore
     public function addDocument(string $collectionName, string $documentId, object|array|string $document): void
     {
         if (isset($this->collection[$collectionName][$documentId])) {
-            throw DocumentException::create(sprintf('Collection %s already contains document with id %s', $collectionName, $documentId));
+            throw DocumentException::create(sprintf('Collection %s already contains document with id %s', $collectionName, $documentId), MessagingErrorCode::DocumentAlreadyExists);
         }
 
         $this->collection[$collectionName][$documentId] = $this->storedFormOf($collectionName, $documentId, $document);
@@ -60,7 +61,7 @@ final class InMemoryDocumentStore implements DocumentStore
     public function updateDocument(string $collectionName, string $documentId, object|array|string $document, int $expectedVersion): void
     {
         if (! isset($this->collection[$collectionName][$documentId])) {
-            throw DocumentNotFound::create(sprintf('Collection %s does not contains document with id %s', $collectionName, $documentId));
+            throw DocumentNotFound::create(sprintf('Collection %s does not contains document with id %s', $collectionName, $documentId), MessagingErrorCode::DocumentToUpdateNotFound);
         }
 
         $this->storeUnderVersion($collectionName, $documentId, $document, $expectedVersion);
@@ -85,7 +86,7 @@ final class InMemoryDocumentStore implements DocumentStore
     {
         $document = $this->findDocument($collectionName, $documentId);
         if (is_null($document)) {
-            throw DocumentNotFound::create(sprintf('Collection %s does not have document with id %s', $collectionName, $documentId));
+            throw DocumentNotFound::create(sprintf('Collection %s does not have document with id %s', $collectionName, $documentId), MessagingErrorCode::DocumentNotFound);
         }
 
         return $document;

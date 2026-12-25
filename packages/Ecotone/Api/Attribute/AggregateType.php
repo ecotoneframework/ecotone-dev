@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 #[Attribute(Attribute::TARGET_CLASS)]
@@ -17,7 +18,7 @@ final class AggregateType
 
     public function __construct(string $name)
     {
-        Assert::notNullAndEmpty($name, "Aggregate type can't be empty");
+        Assert::notNullAndEmpty($name, "Aggregate type can't be empty", HandlerAttributeErrorCode::AggregateTypeEmpty);
 
         $this->name = $name;
     }

@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -25,7 +26,7 @@ class InMemoryModuleMessaging implements ModuleRetrievingService
      */
     private function __construct(array $moduleMessagingConfigurations, array $extensionObjects)
     {
-        Assert::allInstanceOfType($moduleMessagingConfigurations, Module::class);
+        Assert::allInstanceOfType($moduleMessagingConfigurations, Module::class, MessagingSystemErrorCode::ModuleMessagingGivenNonModule);
 
         $this->moduleConfigurations = $moduleMessagingConfigurations;
         $this->extensionObjects = $extensionObjects;

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\ExtensionObject\BaseEventSourcingConfiguration;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -77,7 +78,7 @@ class EventSourcedRepositoryAdapter implements AggregateRepository
 
                 if ($aggregate !== null && $aggregate::class === $aggregateClassName) {
                     $aggregateVersion = $this->versionStoredBesideSnapshot($documentStore, $aggregateClassName, $identifiers) ?? $this->versionKeptInStateOf($aggregate);
-                    Assert::isTrue($aggregateVersion === null || $aggregateVersion > 0, sprintf('Serialization for snapshot of %s is set incorrectly, it does not serialize aggregate version', $aggregate::class));
+                    Assert::isTrue($aggregateVersion === null || $aggregateVersion > 0, sprintf('Serialization for snapshot of %s is set incorrectly, it does not serialize aggregate version', $aggregate::class), EventSourcingErrorCode::SnapshotWithoutAggregateVersion);
                     if ($aggregateVersion === null) {
                         $this->logger->warning("Snapshot for aggregate {$aggregateClassName} with identifiers " . json_encode($identifiers) . ' was stored without the version it was taken at. Snapshot ignored to self-heal system.');
                         $aggregate = null;

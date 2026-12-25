@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Handler\Type;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Handler\Type;
@@ -33,7 +34,7 @@ class ObjectType extends Type implements DefinedObject
         }
         $className = trim($className);
         if (! self::itExists($className)) {
-            throw TypeDefinitionException::create("Given class or interface {$className} does not exist");
+            throw TypeDefinitionException::create("Given class or interface {$className} does not exist", HandlerErrorCode::TypeClassDoesNotExist);
         }
 
         return new self($className);

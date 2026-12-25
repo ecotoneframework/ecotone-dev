@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
@@ -106,7 +107,7 @@ final class ClassPropertyDefinition
             }
         }
 
-        throw InvalidArgumentException::create("Annotation {$annotationClass} was not found for property {$this}");
+        throw InvalidArgumentException::create("Annotation {$annotationClass} was not found for property {$this}", HandlerErrorCode::ClassPropertyAttributeNotFound);
     }
 
     public function findAnnotation(Type $annotationClass): ?object

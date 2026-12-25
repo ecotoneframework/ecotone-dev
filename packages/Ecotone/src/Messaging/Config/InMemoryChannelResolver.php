@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\DestinationResolutionException;
@@ -51,7 +52,7 @@ class InMemoryChannelResolver implements ChannelResolver
         $resolvableChannels = [];
 
         foreach ($resolvableChannelsArray as $channelName => $messageChannel) {
-            Assert::isSubclassOf($messageChannel, MessageChannel::class, 'Expected Message Channel got ' . get_class($messageChannel));
+            Assert::isSubclassOf($messageChannel, MessageChannel::class, 'Expected Message Channel got ' . get_class($messageChannel), MessagingSystemErrorCode::ChannelResolverGivenNonMessageChannel);
 
             $resolvableChannels[] = NamedMessageChannel::create($channelName, $messageChannel);
         }
@@ -99,7 +100,7 @@ class InMemoryChannelResolver implements ChannelResolver
             return $this->externalChannelResolver->resolve($channelName);
         }
 
-        throw DestinationResolutionException::create("Channel with name {$channelName} can't be resolved");
+        throw DestinationResolutionException::create("Channel with name {$channelName} can't be resolved", MessagingSystemErrorCode::ChannelNotResolvable);
     }
 
     /**
@@ -124,7 +125,7 @@ class InMemoryChannelResolver implements ChannelResolver
      */
     private function initialize($namedMessageChannels): void
     {
-        Assert::allInstanceOfType($namedMessageChannels, NamedMessageChannel::class);
+        Assert::allInstanceOfType($namedMessageChannels, NamedMessageChannel::class, MessagingSystemErrorCode::ChannelResolverGivenNonNamedChannel);
 
         /** @var NamedMessageChannel[] $namedMessageChannels */
         $namedMessageChannels = array_merge($namedMessageChannels, [NamedMessageChannel::create(NullableMessageChannel::CHANNEL_NAME, NullableMessageChannel::create())]);

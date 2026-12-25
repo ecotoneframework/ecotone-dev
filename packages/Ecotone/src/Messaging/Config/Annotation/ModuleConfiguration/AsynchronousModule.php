@@ -13,6 +13,7 @@ use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Splitter;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -80,7 +81,7 @@ final class AsynchronousModule implements AnnotationModule
                         if ($annotationForMethod instanceof CommandHandler || $annotationForMethod instanceof EventHandler || $annotationForMethod instanceof InternalHandler) {
                             self::refuseEndpointThatCannotRunAsynchronously($endpoint, $annotationForMethod);
                             if ($annotationForMethod->isEndpointIdGenerated()) {
-                                throw ConfigurationException::create("{$endpoint} should have endpointId defined for handling asynchronously");
+                                throw ConfigurationException::create("{$endpoint} should have endpointId defined for handling asynchronously", HandlerAttributeErrorCode::AsynchronousEndpointWithoutEndpointId);
                             }
                         }
 
@@ -107,7 +108,7 @@ final class AsynchronousModule implements AnnotationModule
                     if ($annotationForMethod instanceof CommandHandler || $annotationForMethod instanceof EventHandler || $annotationForMethod instanceof InternalHandler) {
                         self::refuseEndpointThatCannotRunAsynchronously($endpoint, $annotationForMethod);
                         if ($annotationForMethod->isEndpointIdGenerated()) {
-                            throw ConfigurationException::create("{$endpoint} should have endpointId defined for handling asynchronously");
+                            throw ConfigurationException::create("{$endpoint} should have endpointId defined for handling asynchronously", HandlerAttributeErrorCode::AsynchronousEndpointWithoutEndpointId);
                         }
                     }
 
@@ -286,7 +287,7 @@ final class AsynchronousModule implements AnnotationModule
     {
         $refusal = $annotation->asynchronousExecutionRefusal();
         if ($refusal !== null) {
-            throw ConfigurationException::create(sprintf('#[%s] on %s::%s %s', substr((string) strrchr('\\' . $annotation::class, '\\'), 1), $endpoint->getClassName(), $endpoint->getMethodName(), $refusal));
+            throw ConfigurationException::create(sprintf('#[%s] on %s::%s %s', substr((string) strrchr('\\' . $annotation::class, '\\'), 1), $endpoint->getClassName(), $endpoint->getMethodName(), $refusal), HandlerAttributeErrorCode::AsynchronousExecutionRefused);
         }
     }
 }

@@ -4,6 +4,7 @@ namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 
 use Ecotone\Api\Attribute\AsynchronousEndpointAttribute;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
 use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutorCompiler;
@@ -201,7 +202,7 @@ class MethodArgumentsFactory
             }
         }
 
-        throw InvalidArgumentException::create("Invoked object {$interfaceToCall->getInterfaceName()}:{$interfaceToCall->getMethodName()} has no converter for parameter `{$invokeParameter->getName()}`");
+        throw InvalidArgumentException::create("Invoked object {$interfaceToCall->getInterfaceName()}:{$interfaceToCall->getMethodName()} has no converter for parameter `{$invokeParameter->getName()}`", HandlerErrorCode::MethodParameterConverterNotFound);
     }
 
     private static function hasParameterConverter(array $passedMethodParameterConverters, InterfaceParameter $interfaceParameter): bool

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\Type\UnionType;
@@ -163,7 +164,7 @@ final class InterfaceParameter
      */
     public function getDefaultValue()
     {
-        Assert::isTrue($this->hasDefaultValue(), "Cannot retrieve default value, as it does not exists {$this}");
+        Assert::isTrue($this->hasDefaultValue(), "Cannot retrieve default value, as it does not exists {$this}", HandlerErrorCode::InterfaceParameterWithoutDefaultValue);
 
         return $this->defaultValue;
     }

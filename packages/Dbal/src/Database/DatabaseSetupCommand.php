@@ -7,8 +7,9 @@ namespace Ecotone\Dbal\Database;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ConsoleParameterOption;
 use Ecotone\Api\Console\ConsoleCommandResultSet;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManagerRegistry;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function is_bool;
 
@@ -214,7 +215,7 @@ class DatabaseSetupCommand
                 'Table manager not found for feature(s): %s on connection(s): %s',
                 implode(', ', $notFound),
                 implode(', ', $connectionReferenceNames)
-            ));
+            ), DatabaseErrorCode::TableManagerNotFoundForFeatures);
         }
 
         return $matches;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Kafka\Configuration;
 
 use Closure;
+use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer as KafkaConsumerAttribute;
 use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
@@ -117,7 +118,7 @@ final class KafkaAdmin
 
     public function getConfigurationForPublisher(string $referenceName): KafkaPublisherConfiguration
     {
-        return $this->publisherConfigurations[$referenceName] ?? throw ConfigurationException::create("Publisher configuration for {$referenceName} not found");
+        return $this->publisherConfigurations[$referenceName] ?? throw ConfigurationException::create("Publisher configuration for {$referenceName} not found", KafkaErrorCode::PublisherConfigurationNotFound);
     }
 
     public function getConsumer(string $endpointId, string $channelName, string $groupMember = self::PROCESS_GROUP_MEMBER, int $consumersInTheProcess = 1): KafkaConsumer
@@ -430,7 +431,7 @@ final class KafkaAdmin
             return $defaultChannelConfig;
         }
 
-        throw ConfigurationException::create("Consumer configuration for {$channelName} not found");
+        throw ConfigurationException::create("Consumer configuration for {$channelName} not found", KafkaErrorCode::ConsumerConfigurationNotFound);
     }
 
     public function isUsedAsInputChannelForDifferentEndpoint(KafkaConsumerAttribute $defaultChannelConfig, string $endpointId): bool

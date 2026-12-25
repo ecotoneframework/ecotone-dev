@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Tracing\Pulse;
 
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshot;
 
@@ -37,6 +38,6 @@ final class PulseTracesNotConfigured
     {
         $snapshot->authorizeRequestFrom($sourceService);
 
-        throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for traces, but flow tracking is not configured there, so it recorded none. Enable it with FlowTrackingConfiguration::createWithDefaults() in a #[ServiceContext] of {$this->serviceName}, or stop sending trace queries to this service.");
+        throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for traces, but flow tracking is not configured there, so it recorded none. Enable it with FlowTrackingConfiguration::createWithDefaults() in a #[ServiceContext] of {$this->serviceName}, or stop sending trace queries to this service.", DbalPulseErrorCode::TracesNotConfigured);
     }
 }

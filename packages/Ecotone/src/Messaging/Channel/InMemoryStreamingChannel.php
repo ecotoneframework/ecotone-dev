@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
@@ -54,7 +55,7 @@ final class InMemoryStreamingChannel implements PollableChannel, DefinedObject
      */
     public function receive(): ?Message
     {
-        throw new InvalidArgumentException('receive() is not supported for shared channels. Use receiveWithTimeout() instead.');
+        throw new InvalidArgumentException('receive() is not supported for shared channels. Use receiveWithTimeout() instead.', MessagingErrorCode::ChannelStreamingReceiveNotSupported);
     }
 
     /**

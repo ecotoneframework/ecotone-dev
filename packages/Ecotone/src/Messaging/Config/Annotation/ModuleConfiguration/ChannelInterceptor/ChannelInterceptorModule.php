@@ -8,6 +8,7 @@ use Ecotone\AnnotationFinder\AnnotatedFinding;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -63,7 +64,7 @@ final class ChannelInterceptorModule extends NoExternalConfigurationModule imple
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
             $firstFinding = $this->channelInterceptors[0];
-            throw LicensingException::create("ChannelInterceptor attribute on {$firstFinding->getClassName()}::{$firstFinding->getMethodName()} is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.");
+            throw LicensingException::create("ChannelInterceptor attribute on {$firstFinding->getClassName()}::{$firstFinding->getMethodName()} is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.", LicenceErrorCode::ChannelInterceptor);
         }
 
         foreach ($this->channelInterceptors as $channelInterceptorFinding) {

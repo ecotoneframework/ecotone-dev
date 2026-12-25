@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Gateway;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Future;
 use Ecotone\Api\Messaging\Message;
@@ -82,7 +83,7 @@ class GatewayReplyConverter
                 $targetType,
                 $replyContentType
             )) {
-                throw InvalidArgumentException::create("Lack of converter for {$this->interfaceToCallName} can't convert reply {$sourceMediaType}:{$sourceType} to {$replyContentType}:{$targetType}");
+                throw InvalidArgumentException::create("Lack of converter for {$this->interfaceToCallName} can't convert reply {$sourceMediaType}:{$sourceType} to {$replyContentType}:{$targetType}", HandlerErrorCode::GatewayReplyConverterNotFound);
             }
 
             $data = $this->conversionService->convert(

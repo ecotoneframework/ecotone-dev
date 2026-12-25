@@ -2,6 +2,7 @@
 
 namespace Ecotone\SymfonyBundle\DependencyInjection\Compiler;
 
+use Ecotone\Api\Symfony\ErrorCode\SymfonyErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -17,7 +18,7 @@ class RequiredReferencesCompilerPass implements CompilerPassInterface
 
         foreach ($requiredReferences as $referenceId => $errorMessage) {
             if (! $container->has($referenceId)) {
-                throw ConfigurationException::create($errorMessage);
+                throw ConfigurationException::create($errorMessage, SymfonyErrorCode::RequiredReferenceMissing);
             }
         }
     }

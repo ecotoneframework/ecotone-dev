@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config\Container;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
 use Ecotone\Messaging\Support\Assert;
 
@@ -12,7 +13,7 @@ class Reference implements CompilableBuilder
 {
     public function __construct(protected string $id, protected int $invalidBehavior = ContainerImplementation::EXCEPTION_ON_INVALID_REFERENCE)
     {
-        Assert::notNullAndEmpty($id, "Id can't be empty");
+        Assert::notNullAndEmpty($id, "Id can't be empty", MessagingSystemErrorCode::ReferenceIdEmpty);
     }
 
     public static function to(string $id): self

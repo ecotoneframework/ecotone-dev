@@ -5,6 +5,7 @@ namespace Ecotone\Modelling;
 use function array_key_exists;
 use function array_keys;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -198,6 +199,7 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
             } catch (ConversionException $exception) {
                 throw ConversionException::createFromPreviousException(
                     "Payload of the message sent to {$this->aggregateClassName} could not be converted into {$payloadTargetClass}, the type of the first handler parameter without an attribute. If that parameter is a service rather than the message payload, mark it with #[Reference]. " . $exception->getMessage(),
+                    ModellingErrorCode::AggregatePayloadConversionFailed,
                     $exception
                 );
             }

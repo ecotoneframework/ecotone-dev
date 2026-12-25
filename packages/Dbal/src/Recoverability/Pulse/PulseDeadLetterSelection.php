@@ -6,6 +6,7 @@ namespace Ecotone\Dbal\Recoverability\Pulse;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Dbal\Recoverability\DeadLetterStore;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use JsonException;
@@ -98,22 +99,22 @@ final class PulseDeadLetterSelection
             $selection = null;
         }
         if (! $selection instanceof stdClass) {
-            throw InvalidArgumentException::create("A Pulse dead letter action payload must be a JSON object such as {\"messageIds\": [\"id-1\"]} or {\"filter\": {\"messageName\": \"order.place\"}}, but `{$payload}` was sent.");
+            throw InvalidArgumentException::create("A Pulse dead letter action payload must be a JSON object such as {\"messageIds\": [\"id-1\"]} or {\"filter\": {\"messageName\": \"order.place\"}}, but `{$payload}` was sent.", DbalPulseErrorCode::DeadLetterPayloadNotJsonObject);
         }
         $selection = (array) $selection;
 
         $unknown = array_diff(array_keys($selection), ['messageIds', 'filter', 'targetChannel']);
         if ($unknown !== []) {
-            throw InvalidArgumentException::create('A Pulse dead letter action payload has an unknown field `' . reset($unknown) . '`. Use only messageIds, filter' . ($acceptsTargetChannel ? ', targetChannel.' : '.'));
+            throw InvalidArgumentException::create('A Pulse dead letter action payload has an unknown field `' . reset($unknown) . '`. Use only messageIds, filter' . ($acceptsTargetChannel ? ', targetChannel.' : '.'), DbalPulseErrorCode::DeadLetterUnknownField);
         }
 
         $targetChannel = null;
         if (array_key_exists('targetChannel', $selection)) {
             if (! $acceptsTargetChannel) {
-                throw InvalidArgumentException::create('A Pulse dead letter delete takes no `targetChannel`, as a deleted message is not sent anywhere. Remove `targetChannel` from the payload, or use the replay action to send the messages to a channel.');
+                throw InvalidArgumentException::create('A Pulse dead letter delete takes no `targetChannel`, as a deleted message is not sent anywhere. Remove `targetChannel` from the payload, or use the replay action to send the messages to a channel.', DbalPulseErrorCode::DeadLetterDeleteWithTargetChannel);
             }
             if (! is_string($selection['targetChannel']) || $selection['targetChannel'] === '') {
-                throw InvalidArgumentException::create('The `targetChannel` of a Pulse dead letter replay must be the name of an existing channel, as in {"messageIds": ["id-1"], "targetChannel": "orders"}. Remove it to replay each message to the channel it was polled from.');
+                throw InvalidArgumentException::create('The `targetChannel` of a Pulse dead letter replay must be the name of an existing channel, as in {"messageIds": ["id-1"], "targetChannel": "orders"}. Remove it to replay each message to the channel it was polled from.', DbalPulseErrorCode::DeadLetterTargetChannelInvalid);
             }
             $targetChannel = $selection['targetChannel'];
         }
@@ -121,7 +122,7 @@ final class PulseDeadLetterSelection
         $hasMessageIds = array_key_exists('messageIds', $selection);
         $hasFilter = array_key_exists('filter', $selection);
         if ($hasMessageIds === $hasFilter) {
-            throw InvalidArgumentException::create('A Pulse dead letter action selects messages with exactly one of `messageIds` or `filter`, but the payload had ' . ($hasFilter ? 'both' : 'neither') . '. ' . self::SELECTORS_EXAMPLE);
+            throw InvalidArgumentException::create('A Pulse dead letter action selects messages with exactly one of `messageIds` or `filter`, but the payload had ' . ($hasFilter ? 'both' : 'neither') . '. ' . self::SELECTORS_EXAMPLE, DbalPulseErrorCode::DeadLetterSelectorAmbiguous);
         }
 
         return $hasMessageIds
@@ -135,7 +136,7 @@ final class PulseDeadLetterSelection
     private static function messageIdsFrom(mixed $messageIds): array
     {
         if (! is_array($messageIds) || $messageIds === [] || ! array_is_list($messageIds) || array_filter($messageIds, fn (mixed $messageId): bool => ! is_string($messageId) || $messageId === '') !== []) {
-            throw InvalidArgumentException::create('The `messageIds` of a Pulse dead letter action must be a non-empty list of message id strings, as in {"messageIds": ["id-1", "id-2"]}.');
+            throw InvalidArgumentException::create('The `messageIds` of a Pulse dead letter action must be a non-empty list of message id strings, as in {"messageIds": ["id-1", "id-2"]}.', DbalPulseErrorCode::DeadLetterMessageIdsInvalid);
         }
 
         return $messageIds;
@@ -147,26 +148,26 @@ final class PulseDeadLetterSelection
     private static function filterFrom(mixed $filter): array
     {
         if (! $filter instanceof stdClass) {
-            throw InvalidArgumentException::create('The `filter` of a Pulse dead letter action must be a JSON object, as in {"filter": {"messageName": "order.place"}}.');
+            throw InvalidArgumentException::create('The `filter` of a Pulse dead letter action must be a JSON object, as in {"filter": {"messageName": "order.place"}}.', DbalPulseErrorCode::DeadLetterFilterNotJsonObject);
         }
         $filter = (array) $filter;
         if ($filter === []) {
-            throw InvalidArgumentException::create('The `filter` of a Pulse dead letter action is empty, and an empty filter would match every dead letter. Name at least one of ' . implode(', ', self::FILTER_CONDITIONS) . ', or select the messages by id with `messageIds`.');
+            throw InvalidArgumentException::create('The `filter` of a Pulse dead letter action is empty, and an empty filter would match every dead letter. Name at least one of ' . implode(', ', self::FILTER_CONDITIONS) . ', or select the messages by id with `messageIds`.', DbalPulseErrorCode::DeadLetterFilterEmpty);
         }
 
         $conditions = [];
         foreach ($filter as $condition => $value) {
             if (! in_array($condition, self::FILTER_CONDITIONS, true)) {
-                throw InvalidArgumentException::create("The `filter` of a Pulse dead letter action has an unknown condition `{$condition}`. Use only " . implode(', ', self::FILTER_CONDITIONS) . '.');
+                throw InvalidArgumentException::create("The `filter` of a Pulse dead letter action has an unknown condition `{$condition}`. Use only " . implode(', ', self::FILTER_CONDITIONS) . '.', DbalPulseErrorCode::DeadLetterFilterUnknownCondition);
             }
             if (! is_string($value) || $value === '') {
-                throw InvalidArgumentException::create("The `{$condition}` of a Pulse dead letter filter must be a non-empty string.");
+                throw InvalidArgumentException::create("The `{$condition}` of a Pulse dead letter filter must be a non-empty string.", DbalPulseErrorCode::DeadLetterFilterConditionEmpty);
             }
             $conditions[$condition] = in_array($condition, ['failedFrom', 'failedTo'], true) ? self::dateTime($condition, $value) : $value;
         }
 
         if (isset($conditions['failedFrom'], $conditions['failedTo']) && $conditions['failedFrom'] > $conditions['failedTo']) {
-            throw InvalidArgumentException::create("The `failedFrom` of a Pulse dead letter filter ({$filter['failedFrom']}) is later than its `failedTo` ({$filter['failedTo']}), so no dead letter can match. Swap the two, or drop one of them.");
+            throw InvalidArgumentException::create("The `failedFrom` of a Pulse dead letter filter ({$filter['failedFrom']}) is later than its `failedTo` ({$filter['failedTo']}), so no dead letter can match. Swap the two, or drop one of them.", DbalPulseErrorCode::DeadLetterFilterRangeInverted);
         }
 
         return $conditions;
@@ -176,7 +177,7 @@ final class PulseDeadLetterSelection
     {
         $dateTime = DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $value) ?: DateTimeImmutable::createFromFormat('Y-m-d\\TH:i:s.uP', $value);
         if ($dateTime === false) {
-            throw InvalidArgumentException::create("The `{$condition}` of a Pulse dead letter filter is `{$value}`, which is not an ISO-8601 date time. Send it as in 2026-10-20T12:00:00+00:00.");
+            throw InvalidArgumentException::create("The `{$condition}` of a Pulse dead letter filter is `{$value}`, which is not an ISO-8601 date time. Send it as in 2026-10-20T12:00:00+00:00.", DbalPulseErrorCode::DeadLetterFilterDateInvalid);
         }
 
         return $dateTime;

@@ -2,7 +2,7 @@
 
 namespace Test\Ecotone\Messaging\Fixture\Behat\Ordering;
 
-use Ecotone\Messaging\Support\Assert;
+use InvalidArgumentException;
 use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 use RuntimeException;
@@ -33,7 +33,11 @@ class OrderProcessor
      */
     public function buyMultiple(array $ids): array
     {
-        Assert::allInstanceOfType($ids, UuidInterface::class);
+        foreach ($ids as $id) {
+            if (! $id instanceof UuidInterface) {
+                throw new InvalidArgumentException('Passed argument should be of type ' . UuidInterface::class);
+            }
+        }
         $orders = [];
         foreach ($ids as $id) {
             $orders[] = OrderConfirmation::createFromUuid($id);

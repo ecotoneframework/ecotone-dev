@@ -8,6 +8,7 @@ use function array_key_exists;
 use function array_map;
 use function count;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
@@ -299,11 +300,11 @@ final class InMemoryEventStore implements EventStore, AppendableStore, GuardedTa
         bool $deserialize = true
     ): iterable {
         if ($fromNumber !== null && $fromNumber < 1) {
-            throw new InvalidArgumentException('fromNumber must be >= 1 or null');
+            throw new InvalidArgumentException('fromNumber must be >= 1 or null', EventSourcingErrorCode::EventStoreOptionalFromNumberBelowOne);
         }
 
         if ($count !== null && $count < 1) {
-            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.");
+            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.", EventSourcingErrorCode::EventStoreCountBelowOne);
         }
 
         if (! isset($this->streams[$streamName])) {
@@ -365,11 +366,11 @@ final class InMemoryEventStore implements EventStore, AppendableStore, GuardedTa
         ?MetadataMatcher $metadataMatcher = null,
     ): iterable {
         if ($fromNumber < 1) {
-            throw new InvalidArgumentException('fromNumber must be >= 1');
+            throw new InvalidArgumentException('fromNumber must be >= 1', EventSourcingErrorCode::EventStoreFromNumberBelowOne);
         }
 
         if ($count !== null && $count < 1) {
-            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.");
+            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.", EventSourcingErrorCode::EventStoreCountBelowOne);
         }
 
         if (! isset($this->streams[$streamName])) {
@@ -452,7 +453,7 @@ final class InMemoryEventStore implements EventStore, AppendableStore, GuardedTa
             'uuid', 'message_id', 'messageId' => $metadata[MessageHeaders::MESSAGE_ID] ?? null,
             'event_name', 'message_name', 'messageName' => $event->eventName,
             'created_at', 'createdAt', 'timestamp' => $metadata[MessageHeaders::TIMESTAMP] ?? null,
-            default => throw new InvalidArgumentException("Unexpected field '{$field}' given"),
+            default => throw new InvalidArgumentException("Unexpected field '{$field}' given", EventSourcingErrorCode::EventStoreUnexpectedMetadataField),
         };
     }
 

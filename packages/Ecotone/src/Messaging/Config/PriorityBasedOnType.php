@@ -7,6 +7,7 @@ namespace Ecotone\Messaging\Config;
 use Ecotone\AnnotationFinder\AnnotatedFinding;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\Priority;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Attribute\StreamBasedSource;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCall;
@@ -27,7 +28,8 @@ final class PriorityBasedOnType
     ) {
         Assert::isTrue(
             in_array($type, [self::STANDARD_TYPE, self::AGGREGATE_TYPE, self::PROJECTION_TYPE]),
-            "Type {$type} is not supported"
+            "Type {$type} is not supported",
+            MessagingSystemErrorCode::PriorityTypeNotSupported
         );
     }
 

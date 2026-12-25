@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Recoverability;
 
+use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -49,7 +50,8 @@ final class DeadLetterHandler
             throw InvalidArgumentException::create(
                 "The dead letter holds no message with id {$messageId}: it was replayed or deleted already, or it was never stored here. "
                 . 'List the messages it holds with DeadLetterGateway::list() or the ecotone:deadletter:list console command, '
-                . 'and check that you are asking the dead letter gateway the message was stored through.'
+                . 'and check that you are asking the dead letter gateway the message was stored through.',
+                RecoverabilityErrorCode::DeadLetterMessageNotFound
             );
         }
 
@@ -133,10 +135,10 @@ final class DeadLetterHandler
             return;
         }
         if (! $this->channelResolver->hasChannelWithName($targetChannel)) {
-            throw InvalidArgumentException::create(ErrorChannelExceptionMessages::cannotReplayToUnknownChannel($targetChannel));
+            throw InvalidArgumentException::create(ErrorChannelExceptionMessages::cannotReplayToUnknownChannel($targetChannel), RecoverabilityErrorCode::DeadLetterReplayToUnknownChannel);
         }
         if (! $this->channelResolver->resolve($targetChannel) instanceof PollableChannel) {
-            throw InvalidArgumentException::create(ErrorChannelExceptionMessages::cannotReplayToNonAsynchronousChannel($targetChannel));
+            throw InvalidArgumentException::create(ErrorChannelExceptionMessages::cannotReplayToNonAsynchronousChannel($targetChannel), RecoverabilityErrorCode::DeadLetterReplayToNonAsynchronousChannel);
         }
     }
 
@@ -150,7 +152,7 @@ final class DeadLetterHandler
         $hasRoutingSlip = $message->getHeaders()->containsKey(MessageHeaders::ROUTING_SLIP);
 
         if ($targetChannel === null && ! $hasPolledChannel && ! $hasInboundRequestChannel && ! $hasRoutingSlip) {
-            throw InvalidArgumentException::create(ErrorChannelExceptionMessages::cannotReplyToDeadLetterMessage($messageId));
+            throw InvalidArgumentException::create(ErrorChannelExceptionMessages::cannotReplyToDeadLetterMessage($messageId), RecoverabilityErrorCode::DeadLetterReplayWithoutTargetChannel);
         }
 
         if ($targetChannel !== null) {

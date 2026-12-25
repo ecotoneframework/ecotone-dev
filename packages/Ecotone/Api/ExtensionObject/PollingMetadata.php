@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\ExtensionObject;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -204,7 +205,8 @@ final class PollingMetadata implements DefinedObject
         if ($coroutines < 1) {
             throw ConfigurationException::create(
                 "Consumer `{$this->endpointId}` cannot consume on {$coroutines} coroutines: a consumer needs at least one. "
-                . 'Pass a positive number to PollingMetadata::withCoroutines(), or leave it out to consume one message at a time.'
+                . 'Pass a positive number to PollingMetadata::withCoroutines(), or leave it out to consume one message at a time.',
+                MessagingSystemErrorCode::PollingMetadataCoroutinesBelowOne
             );
         }
 

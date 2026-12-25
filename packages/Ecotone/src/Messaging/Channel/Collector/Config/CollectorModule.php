@@ -7,6 +7,7 @@ namespace Ecotone\Messaging\Channel\Collector\Config;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\GlobalPollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -45,7 +46,7 @@ final class CollectorModule extends NoExternalConfigurationModule implements Ann
         $takenChannelNames = [];
         foreach ($pollableChannelConfigurations as $pollableChannelConfiguration) {
             if (in_array($pollableChannelConfiguration->channelName, $takenChannelNames)) {
-                throw ConfigurationException::create("Channel {$pollableChannelConfiguration->channelName} is already taken by another collector");
+                throw ConfigurationException::create("Channel {$pollableChannelConfiguration->channelName} is already taken by another collector", MessagingErrorCode::CollectorChannelAlreadyTaken);
             }
 
             $takenChannelNames[] = $pollableChannelConfiguration->channelName;

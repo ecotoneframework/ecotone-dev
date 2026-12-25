@@ -14,6 +14,8 @@ use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\MessageGateway;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\TimeToLive;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
@@ -103,14 +105,14 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
                 }
                 $this->refuseConsumerLimits($pollingMetadata);
                 if ($pollingMetadata->coroutines > 1) {
-                    throw ConfigurationException::create("Coroutine message channel `{$channel->messageChannelName}` has no separate polling consumer to configure: it is consumed in the process that sent the message. Remove PollingMetadata::withCoroutines() for `{$channel->messageChannelName}` and set concurrency with CoroutineMessageChannelBuilder::withCoroutines() instead.");
+                    throw ConfigurationException::create("Coroutine message channel `{$channel->messageChannelName}` has no separate polling consumer to configure: it is consumed in the process that sent the message. Remove PollingMetadata::withCoroutines() for `{$channel->messageChannelName}` and set concurrency with CoroutineMessageChannelBuilder::withCoroutines() instead.", MessagingErrorCode::CoroutineChannelPollingCoroutinesConfigured);
                 }
             }
             if (! $configuration->isRunningForEnterpriseLicence()) {
-                throw LicensingException::create("Coroutine message channel `{$channel->messageChannelName}` requires an Ecotone Enterprise licence. Supply the licenceKey: argument of EcotoneLite::bootstrap() or bootstrapFlowTesting(), or licenceKey in your framework's Ecotone configuration; alternatively, register another message channel builder under `{$channel->messageChannelName}`.");
+                throw LicensingException::create("Coroutine message channel `{$channel->messageChannelName}` requires an Ecotone Enterprise licence. Supply the licenceKey: argument of EcotoneLite::bootstrap() or bootstrapFlowTesting(), or licenceKey in your framework's Ecotone configuration; alternatively, register another message channel builder under `{$channel->messageChannelName}`.", LicenceErrorCode::CoroutineMessageChannel);
             }
             if (! extension_loaded('swoole') && ! extension_loaded('openswoole')) {
-                throw ConfigurationException::create("Coroutine message channel `{$channel->messageChannelName}` requires the swoole or openswoole extension. Install either extension for the PHP running the application. For tests on PHP without it, list every environment that runs on Swoole or OpenSwoole on the #[ServiceContext] method returning this builder and leave out only the test environment, for example #[Environment(['prod', 'dev'])] (Laravel names them 'production' and 'local'). In the test environment register a queue channel under the same name and drive it from the test: bootstrapFlowTesting(environment: 'test', extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('{$channel->messageChannelName}')]), then the flow test support's run('{$channel->messageChannelName}').");
+                throw ConfigurationException::create("Coroutine message channel `{$channel->messageChannelName}` requires the swoole or openswoole extension. Install either extension for the PHP running the application. For tests on PHP without it, list every environment that runs on Swoole or OpenSwoole on the #[ServiceContext] method returning this builder and leave out only the test environment, for example #[Environment(['prod', 'dev'])] (Laravel names them 'production' and 'local'). In the test environment register a queue channel under the same name and drive it from the test: bootstrapFlowTesting(environment: 'test', extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('{$channel->messageChannelName}')]), then the flow test support's run('{$channel->messageChannelName}').", MessagingErrorCode::CoroutineChannelExtensionMissing);
             }
         }
     }
@@ -141,7 +143,7 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
         ];
         foreach ($settings as $setting => [$configured, $reason]) {
             if ($configured) {
-                throw ConfigurationException::create("Coroutine message channel `{$metadata->getEndpointId()}` cannot use PollingMetadata::{$setting}(): {$reason} Remove this setting, or use a channel consumed with ecotone:run.");
+                throw ConfigurationException::create("Coroutine message channel `{$metadata->getEndpointId()}` cannot use PollingMetadata::{$setting}(): {$reason} Remove this setting, or use a channel consumed with ecotone:run.", MessagingErrorCode::CoroutineChannelUnsupportedPollingSetting);
             }
         }
     }
@@ -174,7 +176,7 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
         if (count($chain) > 1) {
             $listed = "'" . implode("', '", $chain) . "'";
             $endpointId = $handler->getAnnotationForMethod()->getEndpointId();
-            throw ConfigurationException::create("Coroutine message channel `{$channel}` cannot be chained with other channels in #[Asynchronous([{$listed}])] on handler `{$handler->getClassName()}::{$handler->getMethodName()}` (endpoint `{$endpointId}`): it hands the message over inside the sending process, without the serialisation and acknowledgement a chain of channels relies on. List only `{$channel}` in #[Asynchronous], or use channels consumed with ecotone:run for the whole chain.");
+            throw ConfigurationException::create("Coroutine message channel `{$channel}` cannot be chained with other channels in #[Asynchronous([{$listed}])] on handler `{$handler->getClassName()}::{$handler->getMethodName()}` (endpoint `{$endpointId}`): it hands the message over inside the sending process, without the serialisation and acknowledgement a chain of channels relies on. List only `{$channel}` in #[Asynchronous], or use channels consumed with ecotone:run for the whole chain.", MessagingErrorCode::CoroutineChannelChained);
         }
     }
 
@@ -188,7 +190,7 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
                     $class = $handler->getClassName();
                     $method = $handler->getMethodName();
                     $endpointId = $handler->getAnnotationForMethod()->getEndpointId();
-                    throw ConfigurationException::create("Coroutine message channel `{$channel}` does not support #[{$attribute}] on handler `{$class}::{$method}` (endpoint `{$endpointId}`): {$reason} Remove #[{$attribute}] from this handler, or use a channel that honours it.");
+                    throw ConfigurationException::create("Coroutine message channel `{$channel}` does not support #[{$attribute}] on handler `{$class}::{$method}` (endpoint `{$endpointId}`): {$reason} Remove #[{$attribute}] from this handler, or use a channel that honours it.", MessagingErrorCode::CoroutineChannelUnsupportedDeliveryAttribute);
                 }
             }
         }
@@ -210,7 +212,7 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
                 }
                 if (($statedCoroutines[$channel] ?? 1) > 1) {
                     $endpointId = $handler->getAnnotationForMethod()->getEndpointId();
-                    throw ConfigurationException::create("Coroutine message channel `{$channel}` is registered with withCoroutines({$statedCoroutines[$channel]}), which #[{$attribute}] handler `{$handler->getClassName()}::{$handler->getMethodName()}` (endpoint `{$endpointId}`) cannot be consumed with: {$reason} Leave withCoroutines() out of CoroutineMessageChannelBuilder::create('{$channel}'), the channel of a {$kind} handler then handles one message at a time, and {$otherHandlers}; or move the {$kind} handler to a channel consumed with ecotone:run without its coroutines option.");
+                    throw ConfigurationException::create("Coroutine message channel `{$channel}` is registered with withCoroutines({$statedCoroutines[$channel]}), which #[{$attribute}] handler `{$handler->getClassName()}::{$handler->getMethodName()}` (endpoint `{$endpointId}`) cannot be consumed with: {$reason} Leave withCoroutines() out of CoroutineMessageChannelBuilder::create('{$channel}'), the channel of a {$kind} handler then handles one message at a time, and {$otherHandlers}; or move the {$kind} handler to a channel consumed with ecotone:run without its coroutines option.", MessagingErrorCode::CoroutineChannelHandlerNeedsOneCoroutine);
                 }
                 $coroutines[$channel] = 1;
             }
@@ -226,7 +228,8 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
                     . "batches finishing together would be recorded in their run at the same time, all but one would lose the run's optimistic write on every attempt until the instant retries run out, and a run missing those batches never completes. "
                     . ($channel === $run->asyncChannelName
                         ? "Leave withCoroutines() out of CoroutineMessageChannelBuilder::create('{$channel}'), the channel then handles one message at a time, the batches included; or keep withCoroutines({$statedCoroutines[$channel]}) for the batches and name a channel of their own for the batch reports as batchCompletionChannelName of {$run->attributeName()}, registered with CoroutineMessageChannelBuilder::create('{$channel}_batch_reports')."
-                        : "Leave withCoroutines() out of CoroutineMessageChannelBuilder::create('{$channel}'), the channel of the batch reports then handles one message at a time, and the batches stay handled at once on `{$run->asyncChannelName}`.")
+                        : "Leave withCoroutines() out of CoroutineMessageChannelBuilder::create('{$channel}'), the channel of the batch reports then handles one message at a time, and the batches stay handled at once on `{$run->asyncChannelName}`."),
+                    MessagingErrorCode::CoroutineChannelProjectionBatchReportsNeedOneCoroutine
                 );
             }
             $coroutines[$channel] = 1;

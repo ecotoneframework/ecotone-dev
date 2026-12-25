@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Laravel\Config;
 
 use Ecotone\Api\ExtensionObject\ConnectionReference;
+use Ecotone\Api\Laravel\ErrorCode\LaravelErrorCode;
 use Ecotone\Api\Laravel\LaravelConnectionReference;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Execution\HeldByOneExecutionAtATime;
@@ -35,7 +36,8 @@ final class LaravelTenantDatabaseSwitcher
                 throw ConfigurationException::create(
                     'A tenant connection is activated while another message, handled at once in this process on a coroutine or a fiber, has its tenant active. '
                     . "Laravel's default database connection is one setting for the whole process, so the Eloquent models and DB facade calls of both messages would go to the tenant activated last. "
-                    . 'Handle one message at a time: run consumers without the `coroutines` option of ecotone:run and PollingMetadata::withCoroutines(), set `enable_coroutine` to false on a Swoole or OpenSwoole server, and do not suspend a fiber while it handles a message.'
+                    . 'Handle one message at a time: run consumers without the `coroutines` option of ecotone:run and PollingMetadata::withCoroutines(), set `enable_coroutine` to false on a Swoole or OpenSwoole server, and do not suspend a fiber while it handles a message.',
+                    LaravelErrorCode::TenantActivatedWhileAnotherIsActive
                 );
             }
             $this->defaultConnectionOfLaravel->hold();

@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Channel\DynamicChannel\Config;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -47,7 +48,7 @@ final class DynamicMessageChannelModule extends NoExternalConfigurationModule im
         $dynamicMessageChannelBuilders = ExtensionObjectResolver::resolve(DynamicMessageChannelBuilder::class, $extensionObjects);
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence() && ! empty($dynamicMessageChannelBuilders)) {
-            throw LicensingException::create('Dynamic message channels are available only as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('Dynamic message channels are available only as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::DynamicMessageChannel);
         }
     }
 

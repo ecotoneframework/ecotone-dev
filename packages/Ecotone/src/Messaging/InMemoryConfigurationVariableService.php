@@ -2,7 +2,8 @@
 
 namespace Ecotone\Messaging;
 
-use InvalidArgumentException;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -29,7 +30,7 @@ class InMemoryConfigurationVariableService implements ConfigurationVariableServi
     public function getByName(string $name)
     {
         if (! array_key_exists($name, $this->variables)) {
-            throw new InvalidArgumentException("Variable {$name} was not found");
+            throw new InvalidArgumentException("Variable {$name} was not found", MessagingErrorCode::ConfigurationVariableNotFound);
         }
 
         return $this->variables[$name];

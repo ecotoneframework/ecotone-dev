@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\IgnorePayload;
 use Ecotone\Api\Attribute\Payload;
 use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\AttributeDeclaration;
 use Ecotone\Messaging\Handler\ClosureExpression\ClosureExpressionParameterConverterBuilder;
@@ -130,7 +131,7 @@ class ParameterConverterAnnotationFactory
             } elseif ($annotation instanceof Fetch) {
                 $expression = $annotation->getExpression();
                 if ($expression instanceof Closure && $relatedClassInterface === null) {
-                    throw ConfigurationException::create(sprintf('Closure expression inside %s attribute is not supported for parameter `%s` in this context.', get_class($annotation), $interfaceParameter->getName()));
+                    throw ConfigurationException::create(sprintf('Closure expression inside %s attribute is not supported for parameter `%s` in this context.', get_class($annotation), $interfaceParameter->getName()), HandlerAttributeErrorCode::ConverterClosureExpressionNotSupported);
                 }
 
                 $attributeDeclaration = $expression instanceof Closure
@@ -159,7 +160,7 @@ class ParameterConverterAnnotationFactory
     private static function closureExpressionConverterFor(InterfaceParameter $interfaceParameter, object $annotation, ?InterfaceToCall $relatedClassInterface): ClosureExpressionParameterConverterBuilder
     {
         if ($relatedClassInterface === null) {
-            throw ConfigurationException::create(sprintf('Closure expression inside %s attribute is not supported for parameter `%s` in this context.', get_class($annotation), $interfaceParameter->getName()));
+            throw ConfigurationException::create(sprintf('Closure expression inside %s attribute is not supported for parameter `%s` in this context.', get_class($annotation), $interfaceParameter->getName()), HandlerAttributeErrorCode::ConverterClosureExpressionNotSupported);
         }
 
         return ClosureExpressionParameterConverterBuilder::create($interfaceParameter->getName(), $annotation, $relatedClassInterface);

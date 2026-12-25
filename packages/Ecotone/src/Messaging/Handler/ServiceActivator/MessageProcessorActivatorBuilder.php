@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\ServiceActivator;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\ChannelReference;
@@ -79,7 +80,7 @@ class MessageProcessorActivatorBuilder extends InputOutputMessageHandlerBuilder 
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, HandlerErrorCode::HandlerParameterConverterOfWrongType);
         $this->methodInvoker()->withMethodParameterConverters($methodParameterConverterBuilders);
 
         return $this;
@@ -99,7 +100,7 @@ class MessageProcessorActivatorBuilder extends InputOutputMessageHandlerBuilder 
     {
         $methodInvoker = $this->chainedMessageProcessorBuilder->getInterceptedProcessor();
         if (! $methodInvoker instanceof MethodInvokerBuilder) {
-            throw ConfigurationException::create('Parameter converters can be set only on a handler created with MessageProcessorActivatorBuilder::createForMethod() or createForMethodInvoker(). This handler was created with create() and chains no MethodInvokerBuilder, so there is no method to convert parameters for. Pass the converters to MethodInvokerBuilder::create() and chain it with chainInterceptedProcessor() instead.');
+            throw ConfigurationException::create('Parameter converters can be set only on a handler created with MessageProcessorActivatorBuilder::createForMethod() or createForMethodInvoker(). This handler was created with create() and chains no MethodInvokerBuilder, so there is no method to convert parameters for. Pass the converters to MethodInvokerBuilder::create() and chain it with chainInterceptedProcessor() instead.', HandlerErrorCode::HandlerParameterConvertersWithoutMethod);
         }
 
         return $methodInvoker;

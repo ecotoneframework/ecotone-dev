@@ -17,6 +17,7 @@ use Ecotone\Api\Attribute\Environment;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\IsAbstract;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Attribute\IdentifiedAnnotation;
 use Ecotone\Messaging\Attribute\MessageConsumer;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
@@ -157,7 +158,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
     private function init(string $rootProjectDir, array $namespacesToUse, string $catalogToLoad, AutoloadNamespaceParser $autoloadNamespaceParser, array $systemClassesToRegister, array $userClassesToRegister, bool $isRunningForTesting)
     {
         if (! $catalogToLoad && $namespacesToUse == [] && $userClassesToRegister == [] && ! $isRunningForTesting) {
-            throw ConfigurationException::create('Loading catalog was turned off and no namespaces were provided. Please provide namespaces manually via configuration or turn on catalog loading. Read related Module section at https://docs.ecotone.tech');
+            throw ConfigurationException::create('Loading catalog was turned off and no namespaces were provided. Please provide namespaces manually via configuration or turn on catalog loading. Read related Module section at https://docs.ecotone.tech', MessagingSystemErrorCode::AnnotationFinderWithoutCatalogAndNamespaces);
         }
 
         $registeredClasses = array_merge($systemClassesToRegister, $userClassesToRegister);
@@ -186,7 +187,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
 
         foreach ($files as $key => $value) {
             $fullPath = realpath($dir . DIRECTORY_SEPARATOR . $value);
-            Assert::isTrue($fullPath !== false, "Can't parse contents of " . $dir . DIRECTORY_SEPARATOR . $value);
+            Assert::isTrue($fullPath !== false, "Can't parse contents of " . $dir . DIRECTORY_SEPARATOR . $value, MessagingSystemErrorCode::AnnotationFinderUnreadablePath);
 
             if (! is_dir($fullPath)) {
                 if (pathinfo($fullPath, PATHINFO_EXTENSION) === self::FILE_EXTENSION) {
@@ -311,7 +312,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
         }
 
         if (count($resolvedAnnotations) > 1) {
-            throw new ConfigurationException("Expects to be single {$annotationClassNameToFind} annotation for class {$className}, but found more.");
+            throw new ConfigurationException("Expects to be single {$annotationClassNameToFind} annotation for class {$className}, but found more.", MessagingSystemErrorCode::AnnotationNotSingleOnClass);
         }
 
         return empty($resolvedAnnotations) ? null : $resolvedAnnotations[0];
@@ -376,7 +377,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
 
     private static function throwNotFound(string $originalRootProjectDir)
     {
-        throw RootCatalogNotFound::create(sprintf("Can't find autoload file in given path `%s` and any preceding ones.", rtrim($originalRootProjectDir, '/')));
+        throw RootCatalogNotFound::create(sprintf("Can't find autoload file in given path `%s` and any preceding ones.", rtrim($originalRootProjectDir, '/')), MessagingSystemErrorCode::RootCatalogNotFound);
     }
 
     /**
@@ -401,7 +402,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
                             $methodAnnotation instanceof MessageConsumer => 'Message consumer',
                             default => 'Handler',
                         };
-                        throw ConfigurationException::create(sprintf('%s attribute on %s::%s should be placed on public method, to be available for execution.', $handlerType, $className, $method));
+                        throw ConfigurationException::create(sprintf('%s attribute on %s::%s should be placed on public method, to be available for execution.', $handlerType, $className, $method), MessagingSystemErrorCode::HandlerAttributeOnNonPublicMethod);
                     }
 
                     if (! $isPublic) {
@@ -478,7 +479,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
 
     public function getAttributeForClass(string $className, string $attributeClassName): object
     {
-        return $this->findAttributeForClass($className, $attributeClassName) ?? throw InvalidArgumentException::create("Can't find attribute {$attributeClassName} for {$className}");
+        return $this->findAttributeForClass($className, $attributeClassName) ?? throw InvalidArgumentException::create("Can't find attribute {$attributeClassName} for {$className}", MessagingSystemErrorCode::AttributeNotFoundForClass);
     }
 
     public function findAttributeForClass(string $className, string $attributeClassName): ?object

@@ -11,14 +11,13 @@ use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
-use InvalidArgumentException;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function is_int;
 
 use const PHP_INT_MAX;
 use const PHP_INT_MIN;
-
-use RuntimeException;
 
 use function sprintf;
 
@@ -42,7 +41,7 @@ class DatePoint extends DateTimeImmutable
 
     public static function createFromFormat(string $format, string $datetime, ?DateTimeZone $timezone = null): static
     {
-        return parent::createFromFormat($format, $datetime, $timezone) ?: throw new RuntimeException(static::getLastErrors()['errors'][0] ?? 'Invalid date string or format.');
+        return parent::createFromFormat($format, $datetime, $timezone) ?: throw InvalidArgumentException::create(static::getLastErrors()['errors'][0] ?? 'Invalid date string or format.', MessagingErrorCode::SchedulingInvalidDateFormat);
     }
 
     public static function createFromInterface(DateTimeInterface $object): static
@@ -67,7 +66,7 @@ class DatePoint extends DateTimeImmutable
         }
 
         if (! is_finite($timestamp) || PHP_INT_MAX + 1.0 <= $timestamp || PHP_INT_MIN > $timestamp) {
-            throw new InvalidArgumentException(sprintf('DateTimeImmutable::createFromTimestamp(): Argument #1 ($timestamp) must be a finite number between %s and %s.999999, %s given', PHP_INT_MIN, PHP_INT_MAX, $timestamp));
+            throw new InvalidArgumentException(sprintf('DateTimeImmutable::createFromTimestamp(): Argument #1 ($timestamp) must be a finite number between %s and %s.999999, %s given', PHP_INT_MIN, PHP_INT_MAX, $timestamp), MessagingErrorCode::SchedulingTimestampOutOfRange);
         }
 
         if ($timestamp < 0) {

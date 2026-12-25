@@ -6,6 +6,7 @@ use Ecotone\AnnotationFinder\AnnotatedFinding;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\Poller;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -42,7 +43,7 @@ final class PollerModule extends NoExternalConfigurationModule implements Annota
             /** @var Poller $poller */
             $poller = $pollerAnnotation->getAnnotationForMethod();
             if (! $pollerAnnotation->hasMethodAnnotation(ChannelAdapter::class)) {
-                throw ConfigurationException::create("Poller {$pollerAnnotation} attribute is not connected with any endpoint");
+                throw ConfigurationException::create("Poller {$pollerAnnotation} attribute is not connected with any endpoint", HandlerAttributeErrorCode::PollerNotConnectedWithEndpoint);
             }
 
             /** @var ChannelAdapter[] $channelAdapters */

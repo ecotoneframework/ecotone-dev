@@ -10,6 +10,7 @@ use function array_values;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\EventTag;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 use function in_array;
@@ -89,7 +90,7 @@ final class EventTagRegistryBuilder
                 throw ConfigurationException::create(sprintf(
                     "Class-level #[EventTag] on %s must declare a literal 'value:'.",
                     $className
-                ));
+                ), EventSourcingErrorCode::EventTagClassLevelWithoutValue);
             }
 
             $entries[] = ['kind' => 'literal', 'name' => $eventTag->name, 'member' => null, 'value' => $eventTag->value];
@@ -116,7 +117,7 @@ final class EventTagRegistryBuilder
                         '#[EventTag] on method %s::%s must be placed on a public method.',
                         $className,
                         $method->getName()
-                    ));
+                    ), EventSourcingErrorCode::EventTagOnNonPublicMethod);
                 }
 
                 $entries[] = ['kind' => 'method', 'name' => $eventTag->name, 'member' => $method->getName(), 'value' => null];
@@ -137,7 +138,7 @@ final class EventTagRegistryBuilder
                 "#[EventTag] name '%s' on %s must be a non-empty name of at most 100 characters without NUL bytes -- it is stored in the tag tables' tag_name column.",
                 $tagName,
                 $className,
-            ));
+            ), EventSourcingErrorCode::EventTagNameInvalid);
         }
     }
 
@@ -170,7 +171,7 @@ final class EventTagRegistryBuilder
                         $property->getDeclaringClass()->getName(),
                         $property->getName(),
                         $name
-                    ));
+                    ), EventSourcingErrorCode::EventTagPropertyTypeUnsupported);
                 }
 
                 continue;
@@ -183,7 +184,7 @@ final class EventTagRegistryBuilder
                     $property->getDeclaringClass()->getName(),
                     $property->getName(),
                     $name
-                ));
+                ), EventSourcingErrorCode::EventTagPropertyTypeUnsupported);
             }
         }
     }

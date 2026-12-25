@@ -2,6 +2,7 @@
 
 namespace Test\Ecotone\Messaging\Unit\Handler\Processor;
 
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\AllHeadersBuilder;
@@ -98,7 +99,7 @@ class AroundInterceptorReferenceTest extends TestCase
         $interceptorClass = AroundInterceptorExample::class;
         $methodName = 'withUnionTypeOfAttributeAndNonAttributeClass';
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         AroundInterceptorBuilder::create(AroundInterceptorExample::class, InterfaceToCall::create($interceptorClass, $methodName), 0, '', []);
     }

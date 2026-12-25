@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Dbal\ExtensionObject;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DbalTableManager;
@@ -14,7 +15,7 @@ use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Enqueue\ConnectionFactory;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -263,7 +264,7 @@ final class DatabaseSetupManager implements DefinedObject
             }
         }
 
-        throw new InvalidArgumentException("Table manager not found for feature: {$featureName}");
+        throw new InvalidArgumentException("Table manager not found for feature: {$featureName}", DatabaseErrorCode::TableManagerNotFoundForFeature);
     }
 
     /**

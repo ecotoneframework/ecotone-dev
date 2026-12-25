@@ -14,11 +14,4 @@ use Ecotone\Messaging\MessagingException;
  */
 class ReferenceNotFoundException extends MessagingException
 {
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return self::REFERENCE_NOT_FOUND_EXCEPTION;
-    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\ExtensionObject;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -35,7 +36,7 @@ final class ServiceConfiguration
     public function withServiceName(string $serviceName): self
     {
         if (! preg_match('#[a-z0-9_]#', $serviceName)) {
-            throw ConfigurationException::create("Service name can only be used with lower case letter, numbers and underline, given: `{$serviceName}`");
+            throw ConfigurationException::create("Service name can only be used with lower case letter, numbers and underline, given: `{$serviceName}`", MessagingSystemErrorCode::ServiceNameInvalid);
         }
 
         return new self(...[...get_object_vars($this), 'serviceName' => $serviceName]);
@@ -68,7 +69,7 @@ final class ServiceConfiguration
     {
         foreach ($headerNames as $headerName) {
             if (! is_string($headerName) || $headerName === '') {
-                throw ConfigurationException::create("withHeadersInLogContext() was given an empty header name. Pass the exact name of each message header to add to the log context, for example withHeadersInLogContext(['userId']), or remove the empty entry.");
+                throw ConfigurationException::create("withHeadersInLogContext() was given an empty header name. Pass the exact name of each message header to add to the log context, for example withHeadersInLogContext(['userId']), or remove the empty entry.", MessagingSystemErrorCode::LogContextHeaderNameEmpty);
             }
         }
 

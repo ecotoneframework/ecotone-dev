@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\EventSourcing\Projecting;
 
 use Ecotone\EventSourcing\Projecting\StreamSource\GapAwarePosition;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 /**

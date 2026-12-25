@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\EventSourcing\Tagging;
 
 use Ecotone\Api\EventSourcing\EventCriteria;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 /**

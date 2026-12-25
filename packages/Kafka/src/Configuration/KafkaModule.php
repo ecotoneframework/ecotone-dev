@@ -7,11 +7,13 @@ namespace Ecotone\Kafka\Configuration;
 use Ecotone\AnnotationFinder\AnnotatedMethod;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\MessagePublisher;
+use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer;
 use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
@@ -114,7 +116,8 @@ final class KafkaModule extends NoExternalConfigurationModule implements Annotat
                     throw ConfigurationException::create(
                         "Message group ID '{$messageGroupId}' is already used by channel '{$messageGroupIdToChannelMap[$messageGroupId]}'. " .
                         'Each Message Channel must have a unique message group ID to maintain processing isolation. ' .
-                        "Channel '{$channelName}' is trying to use the same message group ID."
+                        "Channel '{$channelName}' is trying to use the same message group ID.",
+                        KafkaErrorCode::MessageGroupIdAlreadyUsed
                     );
                 }
 
@@ -219,7 +222,8 @@ final class KafkaModule extends NoExternalConfigurationModule implements Annotat
         throw LicensingException::create(
             'Kafka is used here (' . implode(', ', $usages) . '), but the Kafka module is available only with Ecotone Enterprise licence. '
             . "Pass the licence key - licenceKey in your framework's Ecotone configuration, or EcotoneLite::bootstrapFlowTesting(..., licenceKey: '...') in a test - "
-            . 'or remove the Kafka configuration listed. See https://docs.ecotone.tech/enterprise for details.'
+            . 'or remove the Kafka configuration listed. See https://docs.ecotone.tech/enterprise for details.',
+            LicenceErrorCode::Kafka
         );
     }
 

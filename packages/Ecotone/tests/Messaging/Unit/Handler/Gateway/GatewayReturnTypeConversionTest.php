@@ -92,7 +92,7 @@ final class GatewayReturnTypeConversionTest extends TestCase
 
     public function test_declaring_an_error_channel_on_a_gateway_that_cannot_return_null_is_rejected_at_bootstrap(): void
     {
-        $this->expectException(\Ecotone\Messaging\Support\InvalidArgumentException::class);
+        $this->expectException(\Ecotone\Messaging\Config\ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(
             [NonNullableErrorChannelGateway::class],

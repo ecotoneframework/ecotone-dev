@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Sqs;
 
 use Aws\Exception\AwsException;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\DestinationDoesNotExistException;
 use Ecotone\Api\Messaging\Message;
@@ -68,7 +69,7 @@ final class SqsOutboundChannelAdapter extends EnqueueOutboundChannelAdapter
     public function handle(Message $message): void
     {
         if ($message->getPayload() instanceof BatchMessage && ! $this->batchPublishing) {
-            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->queueName));
+            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->queueName), MessagingErrorCode::BatchPublishingNotEnabled);
         }
 
         $this->verifyDestinationExists();

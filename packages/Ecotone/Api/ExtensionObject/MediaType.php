@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\ExtensionObject;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Support\Assert;
@@ -48,8 +49,8 @@ final class MediaType implements DefinedObject
      */
     private function __construct(string $type, string $subtype, array $parameters)
     {
-        Assert::notNullAndEmpty($type, "Primary type can't be empty");
-        Assert::notNullAndEmpty($subtype, "Subtype type can't be empty");
+        Assert::notNullAndEmpty($type, "Primary type can't be empty", MessagingSystemErrorCode::MediaTypePrimaryTypeEmpty);
+        Assert::notNullAndEmpty($subtype, "Subtype type can't be empty", MessagingSystemErrorCode::MediaTypeSubtypeEmpty);
 
         $this->type = $type;
         $this->subtype = $subtype;
@@ -130,8 +131,8 @@ final class MediaType implements DefinedObject
         }
         $parsedMediaType = explode('/', $mediaType);
 
-        Assert::keyExists($parsedMediaType, 0, "Passed media type `{$mediaType}` has no type");
-        Assert::keyExists($parsedMediaType, 1, "Passed media type `{$mediaType}` has no subtype");
+        Assert::keyExists($parsedMediaType, 0, "Passed media type `{$mediaType}` has no type", MessagingSystemErrorCode::MediaTypeWithoutType);
+        Assert::keyExists($parsedMediaType, 1, "Passed media type `{$mediaType}` has no subtype", MessagingSystemErrorCode::MediaTypeWithoutSubtype);
         $parametersToParse = explode(';', $parsedMediaType[1]);
         $subtype = array_shift($parametersToParse);
         $parameters = [];
@@ -190,7 +191,7 @@ final class MediaType implements DefinedObject
             }
         }
 
-        throw InvalidArgumentException::create("Trying to access not existing media type parameter {$name} for {$this}");
+        throw InvalidArgumentException::create("Trying to access not existing media type parameter {$name} for {$this}", MessagingSystemErrorCode::MediaTypeParameterNotFound);
     }
 
     public function isCompatibleWith(MediaType $other): bool

@@ -3,6 +3,7 @@
 namespace Test\Ecotone\Messaging\Unit\Handler\Filter;
 
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
 use Ecotone\Messaging\Handler\Filter\MessageFilterBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
@@ -168,7 +169,7 @@ class MessageFilterBuilderTest extends MessagingTestCase
      */
     public function test_throwing_exception_if_selector_return_type_is_different_than_boolean()
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         ComponentTestBuilder::create()
             ->withReference(MessageSelectorExample::class, MessageSelectorExample::create())

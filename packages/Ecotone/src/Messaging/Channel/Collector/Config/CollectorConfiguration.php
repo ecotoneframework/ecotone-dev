@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\Collector\Config;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -18,8 +19,8 @@ final class CollectorConfiguration
         private array  $togetherCollectedChannelNames,
         private string $sendCollectedToMessageChannelName,
     ) {
-        Assert::notNullAndEmpty($togetherCollectedChannelNames, 'At least one channel name must be provided for Collector.');
-        Assert::notNullAndEmpty($sendCollectedToMessageChannelName, 'Targeted message channel name must be provided for Collector.');
+        Assert::notNullAndEmpty($togetherCollectedChannelNames, 'At least one channel name must be provided for Collector.', MessagingErrorCode::CollectorWithoutChannelNames);
+        Assert::notNullAndEmpty($sendCollectedToMessageChannelName, 'Targeted message channel name must be provided for Collector.', MessagingErrorCode::CollectorWithoutTargetChannel);
     }
 
     /**

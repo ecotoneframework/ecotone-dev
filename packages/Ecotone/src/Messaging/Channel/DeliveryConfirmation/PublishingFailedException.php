@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DeliveryConfirmation;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\MessagingException;
 
 /**
@@ -40,7 +41,7 @@ final class PublishingFailedException extends MessagingException
             'Failed to deliver %d published message(s): %s',
             count($failedDeliveries),
             implode('; ', array_unique($failureReasons)),
-        ));
+        ), MessagingErrorCode::PublishingDeliveriesFailed);
         $exception->failedDeliveries = $failedDeliveries;
 
         return $exception;
@@ -54,7 +55,7 @@ final class PublishingFailedException extends MessagingException
         return new self(sprintf(
             'Message Publisher `%s` is not configured for non blocking confirmation. Call withHighThroughputPublishing() on the publisher configuration to make use of publishDeferred.',
             $publisherReference,
-        ));
+        ), MessagingErrorCode::PublishingNotConfiguredForDeferred);
     }
 
     /**

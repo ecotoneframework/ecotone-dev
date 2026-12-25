@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Config;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -61,7 +62,7 @@ final class CrossConnectionAggregateBoundaryGuard
                 $repository['name'],
                 $repository['connection'],
                 $eventStoreConnection,
-            ));
+            ), DbalEventSourcingErrorCode::AggregateSavedOnOtherConnectionThanEventStore);
         }
     }
 

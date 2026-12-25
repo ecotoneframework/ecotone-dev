@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Config\Licence;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Messaging\Support\LicensingException;
 
 use function json_encode;
@@ -33,14 +34,14 @@ final class LicenceService
     public function validate(string $licenceKey): void
     {
         if (! extension_loaded('openssl')) {
-            throw LicensingException::create('OpenSSL extension is required for licencing. Please install `ext-openssl` before using.');
+            throw LicensingException::create('OpenSSL extension is required for licencing. Please install `ext-openssl` before using.', LicenceErrorCode::OpenSslExtensionMissing);
         }
 
         $publicKey = openssl_pkey_get_public(file_get_contents(__DIR__ . '/key.pem'));
         $licence = \json_decode(base64_decode($licenceKey), true, JSON_THROW_ON_ERROR);
 
         if (! isset($licence['signature']) || ! isset($licence['data'])) {
-            throw LicensingException::create('Invalid licence key provided. Please contact us at: "support@simplycodedsoftware.com"');
+            throw LicensingException::create('Invalid licence key provided. Please contact us at: "support@simplycodedsoftware.com"', LicenceErrorCode::InvalidLicenceKey);
         }
 
         $result = openssl_verify(
@@ -51,7 +52,7 @@ final class LicenceService
         );
 
         if ($result !== 1) {
-            throw LicensingException::create('Invalid licence key provided. Please contact us at: "support@simplycodedsoftware.com"');
+            throw LicensingException::create('Invalid licence key provided. Please contact us at: "support@simplycodedsoftware.com"', LicenceErrorCode::InvalidLicenceKey);
         };
 
         /** @var array{email: string, expireAt: string, isEnterprisePlus: bool} $data */
@@ -63,7 +64,7 @@ final class LicenceService
             $versionReleaseAt = new DateTimeImmutable(trim($mainComposer['extra']['release-time']), new DateTimeZone('UTC'));
 
             if ($licenceExpirationTime < $versionReleaseAt) {
-                throw LicensingException::create(sprintf('Licence has expired at %s UTC. Please renew the licence or contact us at: "support@simplycodedsoftware.com"', $licenceExpirationTime->format('Y-m-d H:i:s')));
+                throw LicensingException::create(sprintf('Licence has expired at %s UTC. Please renew the licence or contact us at: "support@simplycodedsoftware.com"', $licenceExpirationTime->format('Y-m-d H:i:s')), LicenceErrorCode::LicenceExpired);
             }
 
             return;
@@ -71,7 +72,7 @@ final class LicenceService
 
         $currentTime = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         if ($licenceExpirationTime < $currentTime) {
-            throw LicensingException::create(sprintf('Licence has expired at %s UTC. Please renew the licence or contact us at: "support@simplycodedsoftware.com"', $licenceExpirationTime->format('Y-m-d H:i:s')));
+            throw LicensingException::create(sprintf('Licence has expired at %s UTC. Please renew the licence or contact us at: "support@simplycodedsoftware.com"', $licenceExpirationTime->format('Y-m-d H:i:s')), LicenceErrorCode::LicenceExpired);
         }
     }
 

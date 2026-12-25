@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config\Container;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Exception;
 
@@ -81,7 +82,7 @@ class DefinitionHelper
 
     private static function nonSerializableAttributeException(string $attributeClassName, Exception $exception): Exception
     {
-        return InvalidArgumentException::create("Attribute {$attributeClassName} contains value that cannot be serialized (e.g. Closure). Closures inside attributes are supported only when declared directly on a class, method or parameter. Original error: {$exception->getMessage()}");
+        return InvalidArgumentException::create("Attribute {$attributeClassName} contains value that cannot be serialized (e.g. Closure). Closures inside attributes are supported only when declared directly on a class, method or parameter. Original error: {$exception->getMessage()}", MessagingSystemErrorCode::AttributeNotSerializable);
     }
 
     private static function isComplexArgument(mixed $attributeArguments): bool

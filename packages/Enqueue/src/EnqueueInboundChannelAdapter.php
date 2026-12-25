@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Enqueue;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -79,7 +80,7 @@ abstract class EnqueueInboundChannelAdapter implements MessagePoller
                 } catch (Exception) {
                 }
 
-                throw new ConnectionException('There was a problem while polling message channel', 0, $exception);
+                throw new ConnectionException('There was a problem while polling message channel', MessagingErrorCode::ConsumerConnectionFailed, $exception);
             }
 
             throw $exception;

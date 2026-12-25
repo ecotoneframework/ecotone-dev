@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DynamicChannel\SendingStrategy;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -45,7 +46,7 @@ final class CustomSendingStrategy implements ChannelSendingStrategy
                 ->removeHeader(MessageHeaders::ROUTING_SLIP),
             $this->channelNameToResolveSendingMessageChannel
         );
-        Assert::notNull($channelName, "Channel name to send message to cannot be null. If you want to skip message sending, return 'nullChannel' instead.");
+        Assert::notNull($channelName, "Channel name to send message to cannot be null. If you want to skip message sending, return 'nullChannel' instead.", MessagingErrorCode::DynamicChannelNoChannelToSendTo);
 
         return $channelName;
     }

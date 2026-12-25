@@ -245,7 +245,7 @@ class OrchestratorTest extends TestCase
 
     public function test_throwing_exception_with_single_step_as_string(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Orchestrator method Test\Ecotone\Messaging\Fixture\Annotation\MessageEndpoint\Orchestrator\Incorrect\StringReturnTypeOrchestrator::singleStepAsString must return array of strings, but returns string');
 
         EcotoneLite::bootstrapFlowTesting(
@@ -258,7 +258,7 @@ class OrchestratorTest extends TestCase
 
     public function test_throwing_exception_when_orchestrator_returns_non_array_or_string(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Orchestrator method Test\Ecotone\Messaging\Fixture\Annotation\MessageEndpoint\Orchestrator\Incorrect\InvalidReturnTypeOrchestrator::invalidReturnType must return array of strings, but returns stdClass');
 
         EcotoneLite::bootstrapFlowTesting(
@@ -271,7 +271,7 @@ class OrchestratorTest extends TestCase
 
     public function test_throwing_exception_when_orchestrator_has_no_return_type(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Orchestrator method Test\Ecotone\Messaging\Fixture\Annotation\MessageEndpoint\Orchestrator\Incorrect\NoReturnTypeOrchestrator::noReturnType must return array of strings, but returns nullable type mixed');
 
         EcotoneLite::bootstrapFlowTesting(
@@ -284,7 +284,7 @@ class OrchestratorTest extends TestCase
 
     public function test_throwing_exception_when_orchestrator_has_union_type_with_array_return_type(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Orchestrator method Test\Ecotone\Messaging\Fixture\Annotation\MessageEndpoint\Orchestrator\Incorrect\UnionTypeOrchestrator::unionType must return array of strings, but returns union type array|string');
 
         EcotoneLite::bootstrapFlowTesting(
@@ -297,7 +297,7 @@ class OrchestratorTest extends TestCase
 
     public function test_throwing_exception_when_orchestrator_has_nullable_array_return_type(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Orchestrator method Test\Ecotone\Messaging\Fixture\Annotation\MessageEndpoint\Orchestrator\Incorrect\NullableArrayOrchestrator::nullableArray must return array of strings, but returns nullable type array');
 
         EcotoneLite::bootstrapFlowTesting(
@@ -326,7 +326,7 @@ class OrchestratorTest extends TestCase
 
     public function test_throwing_exception_with_void_return_type(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Orchestrator method Test\Ecotone\Messaging\Fixture\Annotation\MessageEndpoint\Orchestrator\Incorrect\VoidReturnTypeOrchestrator::voidReturnType must return array of strings, but returns void');
 
         EcotoneLite::bootstrapFlowTesting(

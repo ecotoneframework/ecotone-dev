@@ -6,6 +6,7 @@ namespace Ecotone\Dbal\Database;
 
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\InvalidFieldNameException;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Throwable;
 
@@ -46,7 +47,7 @@ final class MissingColumnFailure
     {
         for ($cause = $failure; $cause !== null; $cause = $cause->getPrevious()) {
             if (self::isAboutAColumnMissing($cause, $columns)) {
-                return new ConfigurationException($instructions, ConfigurationException::CONFIGURATION_EXCEPTION, $failure);
+                return new ConfigurationException($instructions, DatabaseErrorCode::MissingColumns, $failure);
             }
         }
 

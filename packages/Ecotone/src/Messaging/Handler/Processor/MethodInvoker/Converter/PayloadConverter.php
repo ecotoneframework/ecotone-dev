@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -88,10 +89,10 @@ class PayloadConverter implements ParameterConverter
         } else {
             if (! ($sourceTypeDescriptor->isNullType()) && ! $sourceTypeDescriptor->isCompatibleWith($parameterType)) {
                 if ($parameterType->isUnionType()) {
-                    throw InvalidArgumentException::create("Can not call {$this->interfaceName} lack of information which type should be used to deserialization. Consider adding __TYPE__ header to indicate which union type it should be resolved to.");
+                    throw InvalidArgumentException::create("Can not call {$this->interfaceName} lack of information which type should be used to deserialization. Consider adding __TYPE__ header to indicate which union type it should be resolved to.", HandlerErrorCode::PayloadUnionTypeNotResolvable);
                 }
 
-                throw InvalidArgumentException::create("Can not call {$this->interfaceName}. Lack of Media Type Converter for {$sourceMediaType}:{$sourceTypeDescriptor} to {$parameterMediaType}:{$parameterType}" . $this->hintForNotInstantiableParameterType($parameterType));
+                throw InvalidArgumentException::create("Can not call {$this->interfaceName}. Lack of Media Type Converter for {$sourceMediaType}:{$sourceTypeDescriptor} to {$parameterMediaType}:{$parameterType}" . $this->hintForNotInstantiableParameterType($parameterType), HandlerErrorCode::PayloadMediaTypeConverterMissing);
             }
         }
         return $data;
@@ -164,7 +165,7 @@ class PayloadConverter implements ParameterConverter
                 $parameterMediaType
             );
         } catch (ConversionException $exception) {
-            throw ConversionException::createFromPreviousException("There is a problem with conversion for {$this->interfaceName} on parameter {$this->parameterName}: " . $exception->getMessage() . $this->hintForNotInstantiableParameterType($parameterType), $exception);
+            throw ConversionException::createFromPreviousException("There is a problem with conversion for {$this->interfaceName} on parameter {$this->parameterName}: " . $exception->getMessage() . $this->hintForNotInstantiableParameterType($parameterType), HandlerErrorCode::PayloadConversionFailed, $exception);
         }
     }
 }

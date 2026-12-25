@@ -8,6 +8,7 @@ use function array_diff_key;
 use function count;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\EventStreamSchema;
 use Ecotone\EventSourcing\Tagging\TagResolver;
@@ -136,7 +137,7 @@ final class DbalTagBackfiller
                         $row['no'],
                         $streamName,
                         $exception->getMessage(),
-                    ));
+                    ), DbalEventSourcingErrorCode::BackfilledEventNotDeserializable);
                 }
 
                 $undeserializable[] = $lastNo;

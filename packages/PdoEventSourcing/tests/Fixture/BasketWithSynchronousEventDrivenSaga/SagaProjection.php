@@ -7,7 +7,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionInitialization;
-use Ecotone\Messaging\Support\Assert;
+use InvalidArgumentException;
 
 #[Projection(self::PROJECTION_NAME)]
 #[FromAggregateStream(Saga::class)]
@@ -23,7 +23,9 @@ class SagaProjection
     #[EventHandler]
     public function when(SagaStarted $event): void
     {
-        Assert::isTrue($this->isInitialized, 'Saga Projection is not initialized');
+        if (! $this->isInitialized) {
+            throw new InvalidArgumentException('Saga Projection is not initialized');
+        }
         $this->sagaStarted[$event->getId()] = true;
     }
 

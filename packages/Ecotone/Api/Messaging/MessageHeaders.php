@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\Messaging;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\InvalidMessageHeaderException;
@@ -146,7 +147,7 @@ final class MessageHeaders
     final public function get(string $headerName)
     {
         if (! $this->containsKey($headerName)) {
-            throw MessageHeaderDoesNotExistsException::create("Header with name {$headerName} does not exists");
+            throw MessageHeaderDoesNotExistsException::create("Header with name {$headerName} does not exists", MessagingErrorCode::HeaderDoesNotExist);
         }
 
         return $this->headers[$headerName];
@@ -235,10 +236,10 @@ final class MessageHeaders
     {
         foreach ($headers as $headerName => $headerValue) {
             if (is_null($headerName) || $headerName === '') {
-                throw InvalidMessageHeaderException::create('Passed empty header name');
+                throw InvalidMessageHeaderException::create('Passed empty header name', MessagingErrorCode::HeaderNameEmpty);
             }
             if (! is_string($headerName)) {
-                throw InvalidMessageHeaderException::create(sprintf('Passed header name must be string `%s` given, with value `%s`', $headerName, $headerValue));
+                throw InvalidMessageHeaderException::create(sprintf('Passed header name must be string `%s` given, with value `%s`', $headerName, $headerValue), MessagingErrorCode::HeaderNameNotString);
             }
         }
 
@@ -252,7 +253,7 @@ final class MessageHeaders
         }
         $headers[self::TIMESTAMP] = (int) ($headers[self::TIMESTAMP] ?? 0);
         if ($headers[self::TIMESTAMP] === 0) {
-            throw InvalidMessageHeaderException::create('Message headers have no timestamp. Build messages with MessageBuilder, the container service that stamps them from EcotoneClockInterface; in tests use Ecotone\\Test\\StaticMessageBuilder.');
+            throw InvalidMessageHeaderException::create('Message headers have no timestamp. Build messages with MessageBuilder, the container service that stamps them from EcotoneClockInterface; in tests use Ecotone\\Test\\StaticMessageBuilder.', MessagingErrorCode::HeaderTimestampMissing);
         }
         if (! array_key_exists(self::MESSAGE_CORRELATION_ID, $headers)) {
             $headers[self::MESSAGE_CORRELATION_ID] = $headers[self::MESSAGE_ID];
@@ -296,7 +297,7 @@ final class MessageHeaders
     {
         $routingSlip = $this->containsKey(MessageHeaders::ROUTING_SLIP) ? $this->get(MessageHeaders::ROUTING_SLIP) : [];
         if ($routingSlip === []) {
-            throw MessagingException::create('Can not resolve routing slip, as it is not set');
+            throw MessagingException::create('Can not resolve routing slip, as it is not set', MessagingErrorCode::HeaderRoutingSlipNotSet);
         }
 
         return explode(',', $routingSlip);

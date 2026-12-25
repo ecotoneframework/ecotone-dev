@@ -8,10 +8,12 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\MediaTypeConverter;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Configuration;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\CompilableBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
@@ -21,7 +23,6 @@ use Ecotone\Messaging\Conversion\ReferenceServiceConverter;
 use Ecotone\Messaging\Conversion\StaticCallConverter;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 #[ModuleAnnotation]
 /**
@@ -52,13 +53,13 @@ final class ConverterModule extends NoExternalConfigurationModule implements Ann
             $interfaceToCall     = $interfaceToCallRegistry->getFor($registration->getClassName(), $registration->getMethodName());
 
             if (! $interfaceToCall->hasSingleParameter()) {
-                throw InvalidArgumentException::create("Converter should have only single parameter: {$interfaceToCall}");
+                throw ConfigurationException::create("Converter should have only single parameter: {$interfaceToCall}", HandlerAttributeErrorCode::ConverterWithoutSingleParameter);
             }
             if ($interfaceToCall->getReturnType()->isVoid()) {
-                throw InvalidArgumentException::create("Converter cannot have void return type: {$interfaceToCall}");
+                throw ConfigurationException::create("Converter cannot have void return type: {$interfaceToCall}", HandlerAttributeErrorCode::ConverterReturningVoid);
             }
             if ($interfaceToCall->getReturnType()->isUnionType()) {
-                throw InvalidArgumentException::create("Converter cannot have union type as parameter: {$interfaceToCall}");
+                throw ConfigurationException::create("Converter cannot have union type as parameter: {$interfaceToCall}", HandlerAttributeErrorCode::ConverterWithUnionTypeParameter);
             }
             $sourceType = $interfaceToCall->getFirstParameter()->getTypeDescriptor();
             $converterBuilder = $interfaceToCall->isStaticallyCalled()

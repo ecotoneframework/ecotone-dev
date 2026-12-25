@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Splitter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -49,7 +50,7 @@ class SplitterHandler implements MessageHandler
         $replyData = $replyMessage->getPayload();
 
         if (! is_iterable($replyData)) {
-            throw MessageDeliveryException::createWithFailedMessage("Can't split message " . MessageDescription::of($message) . ", payload to split is not iterable in {$this}", $message);
+            throw MessageDeliveryException::createWithFailedMessage("Can't split message " . MessageDescription::of($message) . ", payload to split is not iterable in {$this}", HandlerErrorCode::SplitterPayloadNotIterable, $message);
         }
 
         $sequenceSize = count($replyData);
@@ -88,6 +89,7 @@ class SplitterHandler implements MessageHandler
         if (empty($routingSlip)) {
             throw MessageDeliveryException::createWithFailedMessage(
                 'Splitter has no output channel to determine next step to send message to.',
+                HandlerErrorCode::SplitterWithoutOutputChannel,
                 $message
             );
         }

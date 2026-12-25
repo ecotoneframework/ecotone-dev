@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Support;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -21,11 +22,11 @@ final class AtomicFile
         $temporaryFilePath = $filePath . '.' . bin2hex(random_bytes(12));
         if (@file_put_contents($temporaryFilePath, $content) !== strlen($content)) {
             @unlink($temporaryFilePath);
-            throw ConfigurationException::create("Ecotone cache file {$filePath} could not be written. Make the directory {$directory} writable for the user running the application and check that the disk is not full," . self::ANOTHER_CACHE_DIRECTORY);
+            throw ConfigurationException::create("Ecotone cache file {$filePath} could not be written. Make the directory {$directory} writable for the user running the application and check that the disk is not full," . self::ANOTHER_CACHE_DIRECTORY, MessagingErrorCode::CacheFileNotWritable);
         }
         if (! @rename($temporaryFilePath, $filePath)) {
             @unlink($temporaryFilePath);
-            throw ConfigurationException::create("Ecotone cache file {$filePath} could not be put in place, because {$filePath} cannot be replaced. Remove what is stored under that path and make the directory {$directory} writable for the user running the application," . self::ANOTHER_CACHE_DIRECTORY);
+            throw ConfigurationException::create("Ecotone cache file {$filePath} could not be put in place, because {$filePath} cannot be replaced. Remove what is stored under that path and make the directory {$directory} writable for the user running the application," . self::ANOTHER_CACHE_DIRECTORY, MessagingErrorCode::CacheFileNotReplaceable);
         }
         if (function_exists('opcache_invalidate') && filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOL)) {
             @opcache_invalidate($filePath, true);
@@ -41,6 +42,6 @@ final class AtomicFile
         $parentDirectory = dirname($directory);
         $wayOut = is_dir($parentDirectory) ? "Make the directory {$parentDirectory} writable" : 'Create it, make its parent directory writable';
 
-        throw ConfigurationException::create("Ecotone cache directory {$directory} could not be created. {$wayOut} for the user running the application," . self::ANOTHER_CACHE_DIRECTORY);
+        throw ConfigurationException::create("Ecotone cache directory {$directory} could not be created. {$wayOut} for the user running the application," . self::ANOTHER_CACHE_DIRECTORY, MessagingErrorCode::CacheDirectoryNotCreatable);
     }
 }

@@ -2,179 +2,103 @@
 
 namespace Ecotone\Messaging\Support;
 
+use Ecotone\Api\ErrorCode\ErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
-/**
- * Class Assert
- * @package Ecotone\Messaging\Support
- * @author Dariusz Gafka <support@simplycodedsoftware.com>
- */
 /**
  * licence Apache-2.0
  */
 class Assert
 {
-    /**
-     * @param bool $toCheck
-     * @param string $message
-     * @throws InvalidArgumentException
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function isTrue(bool $toCheck, string $message, bool $configurationException = false): void
+    public static function isTrue(bool $toCheck, string $message, ErrorCode $code, bool $configurationException = false): void
     {
         if (! $toCheck) {
-            $configurationException ? throw ConfigurationException::create($message) : throw InvalidArgumentException::create($message);
+            throw $configurationException ? ConfigurationException::create($message, $code) : InvalidArgumentException::create($message, $code);
         }
     }
 
-    /**
-     * @param bool $toCheck
-     * @param string $message
-     * @throws InvalidArgumentException
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function isFalse(bool $toCheck, string $message, bool $configurationException = false): void
+    public static function isFalse(bool $toCheck, string $message, ErrorCode $code, bool $configurationException = false): void
     {
-        if ($toCheck) {
-            throw $configurationException ? ConfigurationException::create($message) : InvalidArgumentException::create($message);
-        }
+        self::isTrue(! $toCheck, $message, $code, $configurationException);
     }
 
-    /**
-     * @param $valueToCheck
-     * @param string $exceptionMessage
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function notNullAndEmpty($valueToCheck, string $exceptionMessage): void
+    public static function notNullAndEmpty($valueToCheck, string $exceptionMessage, ErrorCode $code): void
     {
-        if (! $valueToCheck) {
-            throw InvalidArgumentException::create($exceptionMessage);
+        if (empty($valueToCheck)) {
+            throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 
-    public static function keyExists(array $array, $requiredKey, string $exceptionMessage): void
+    public static function keyExists(array $array, $requiredKey, string $exceptionMessage, ErrorCode $code): void
     {
-        if (! isset($array[$requiredKey])) {
-            throw InvalidArgumentException::create($exceptionMessage);
+        if (! array_key_exists($requiredKey, $array)) {
+            throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 
-    public static function keyNotExists(array $array, $key, string $exceptionMessage): void
+    public static function keyNotExists(array $array, $key, string $exceptionMessage, ErrorCode $code): void
     {
-        if (isset($array[$key])) {
-            throw InvalidArgumentException::create($exceptionMessage);
+        if (array_key_exists($key, $array)) {
+            throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 
-    public static function assertEmptyArray(array $array, string $exceptionMessage): void
-    {
-        if (! empty($array)) {
-            throw InvalidArgumentException::create($exceptionMessage);
-        }
-    }
-
-    /**
-     * @param $valueToCheck
-     * @param string $exceptionMessage
-     * @throws InvalidArgumentException
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function notNull($valueToCheck, string $exceptionMessage): void
+    public static function notNull($valueToCheck, string $exceptionMessage, ErrorCode $code): void
     {
         if (is_null($valueToCheck)) {
-            throw InvalidArgumentException::create($exceptionMessage);
+            throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 
-    public static function null($valueToCheck, string $exceptionMessage): void
+    public static function null($valueToCheck, string $exceptionMessage, ErrorCode $code): void
     {
         if (! is_null($valueToCheck)) {
-            throw InvalidArgumentException::create($exceptionMessage);
+            throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 
-    /**
-     * @param array $arrayToCheck
-     * @param string $className
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function allInstanceOfType(array $arrayToCheck, string $className): void
+    public static function allInstanceOfType(array $arrayToCheck, string $className, ErrorCode $code): void
     {
         foreach ($arrayToCheck as $classToCompare) {
-            Assert::isSubclassOf($classToCompare, $className, '');
+            Assert::isSubclassOf($classToCompare, $className, '', $code);
         }
     }
 
-    public static function allObjects(array $arrayToCheck, string $exceptionMessage): void
+    public static function allObjects(array $arrayToCheck, string $exceptionMessage, ErrorCode $code): void
     {
         foreach ($arrayToCheck as $potentialObject) {
             if (! is_object($potentialObject)) {
-                throw InvalidArgumentException::create($exceptionMessage);
+                throw InvalidArgumentException::create($exceptionMessage, $code);
             }
         }
     }
 
-    /**
-     * @param array $arrayToCheck
-     * @param string $exceptionMessage
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function allStrings(array $arrayToCheck, string $exceptionMessage = ''): void
+    public static function allStrings(array $arrayToCheck, string $exceptionMessage, ErrorCode $code): void
     {
         foreach ($arrayToCheck as $value) {
-            Assert::isTrue(is_string($value), $exceptionMessage);
+            Assert::isTrue(is_string($value), $exceptionMessage, $code);
         }
     }
 
-    /**
-     * @param $objectToCheck
-     * @param string $className
-     * @param string $message
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function isSubclassOf($objectToCheck, string $className, string $message): void
+    public static function isSubclassOf($objectToCheck, string $className, string $message, ErrorCode $code): void
     {
         $classToCheck = get_class($objectToCheck);
         if ($classToCheck !== $className && ! is_subclass_of($objectToCheck, $className)) {
-            throw InvalidArgumentException::create("{$message}. Passed argument should be of type {$className} and got {$classToCheck}.");
+            throw InvalidArgumentException::create("{$message}. Passed argument should be of type {$className} and got {$classToCheck}.", $code);
         }
     }
 
-    /**
-     * @param string $interfaceToCheck
-     * @param string $message
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function isInterface(string $interfaceToCheck, string $message): void
-    {
-        if (! interface_exists($interfaceToCheck)) {
-            throw InvalidArgumentException::create($message);
-        }
-    }
-
-    /**
-     * @param $valueToCheck
-     * @param string $exceptionMessage
-     * @throws \Ecotone\Messaging\MessagingException
-     */
-    public static function isObject($valueToCheck, string $exceptionMessage): void
+    public static function isObject($valueToCheck, string $exceptionMessage, ErrorCode $code): void
     {
         if (! is_object($valueToCheck)) {
-            throw InvalidArgumentException::create($exceptionMessage);
+            throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 
-    public static function isIterable($valueToCheck, string $exceptionMessage): void
+    public static function isIterable($valueToCheck, string $exceptionMessage, ErrorCode $code): void
     {
         if (! is_iterable($valueToCheck)) {
-            throw InvalidArgumentException::create($exceptionMessage);
-        }
-    }
-
-    public static function oneOf(string $valueToCheck, array $allowedValues, string $exceptionMessage): void
-    {
-        if (! in_array($valueToCheck, $allowedValues, true)) {
-            throw InvalidArgumentException::create($exceptionMessage);
+            throw InvalidArgumentException::create($exceptionMessage, $code);
         }
     }
 }

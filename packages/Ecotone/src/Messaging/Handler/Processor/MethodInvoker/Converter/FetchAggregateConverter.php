@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Modelling\AggregateNotFoundException;
 use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutor;
 use Ecotone\Messaging\Handler\ExpressionEvaluationException;
 use Ecotone\Messaging\Handler\ExpressionResult;
 use Ecotone\Messaging\Handler\ParameterConverter;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 use Ecotone\Modelling\Repository\AggregateRepository;
-use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -73,7 +74,7 @@ class FetchAggregateConverter implements ParameterConverter
 
         if (! $resolvedAggregate && ! $this->doesAllowsNull) {
             $identifiersString = is_array($identifiers) ? json_encode($identifiers) : (string) $identifiers;
-            throw new AggregateNotFoundException("Aggregate {$this->aggregateClassName} was not found for identifiers {$identifiersString}.");
+            throw new AggregateNotFoundException("Aggregate {$this->aggregateClassName} was not found for identifiers {$identifiersString}.", HandlerErrorCode::FetchAggregateNotFound);
         }
 
         return $resolvedAggregate?->getAggregateInstance();
@@ -94,7 +95,7 @@ class FetchAggregateConverter implements ParameterConverter
 
         $identifierMapping = $aggregateDefinitionRegistry->getFor($aggregateClassName)->getAggregateIdentifierMapping();
         if (count($identifierMapping) > 1) {
-            throw new InvalidArgumentException("Can't fetch aggregate {$aggregateClassName} as it has multiple identifiers. Please provide array of identifiers.");
+            throw new InvalidArgumentException("Can't fetch aggregate {$aggregateClassName} as it has multiple identifiers. Please provide array of identifiers.", HandlerErrorCode::FetchAggregateWithMultipleIdentifiers);
         }
 
         return [array_key_first($identifierMapping) => $resolvedIdentifiers];

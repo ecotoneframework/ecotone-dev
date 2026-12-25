@@ -6,6 +6,7 @@ namespace Ecotone\Api\Amqp;
 
 use Ecotone\Amqp\AmqpOutboundChannelAdapterBuilder;
 use Ecotone\Amqp\AmqpStreamInboundChannelAdapterBuilder;
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
@@ -69,7 +70,7 @@ class AmqpStreamChannelBuilder extends EnqueueMessageChannelBuilder implements T
         ?string $messageGroupId = null
     ): self {
         if ($startPosition === 'next') {
-            throw ConfigurationException::create("AMQP stream channel `{$channelName}` cannot start at `next`: RabbitMQ delivers a `next` consumer only what is published after it attaches, so every message published before the consumer's first poll, or between two of its runs, is never delivered. Start at `first`, at `last` or at an absolute offset such as `100`; after the first commit the consumer resumes from its committed offset whichever start position it was given.");
+            throw ConfigurationException::create("AMQP stream channel `{$channelName}` cannot start at `next`: RabbitMQ delivers a `next` consumer only what is published after it attaches, so every message published before the consumer's first poll, or between two of its runs, is never delivered. Start at `first`, at `last` or at an absolute offset such as `100`; after the first commit the consumer resumes from its committed offset whichever start position it was given.", AmqpErrorCode::StreamChannelStartingAtNext);
         }
         $queueName ??= $channelName;
 

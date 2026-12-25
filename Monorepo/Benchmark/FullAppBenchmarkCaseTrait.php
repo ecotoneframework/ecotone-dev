@@ -127,10 +127,9 @@ trait FullAppBenchmarkCaseTrait
     private static function deleteFiles(string $target, bool $deleteDirectory): void
     {
         if (is_dir($target)) {
-            \Ecotone\Messaging\Support\Assert::isTrue(
-                is_writable($target),
-                "Not enough permissions to delete from cache directory {$target}"
-            );
+            if (! is_writable($target)) {
+                throw new \RuntimeException("Not enough permissions to delete from cache directory {$target}");
+            }
             $files = glob($target . '*', GLOB_MARK);
 
             foreach ($files as $file) {

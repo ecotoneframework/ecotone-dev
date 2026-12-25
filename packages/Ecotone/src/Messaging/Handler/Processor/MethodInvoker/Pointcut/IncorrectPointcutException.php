@@ -11,8 +11,4 @@ use Ecotone\Messaging\MessagingException;
  */
 final class IncorrectPointcutException extends MessagingException
 {
-    protected static function errorCode(): int
-    {
-        return 100;
-    }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Pulse\Tracking;
 
 use Closure;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Throwable;
 
@@ -36,7 +37,7 @@ final class InMemoryTrackingStore implements TrackingStore
     public function record(Tracking $tracking): void
     {
         if (isset($this->trackings[$tracking->tracingId])) {
-            throw InvalidArgumentException::create(TrackingAlreadyRecorded::message($tracking->tracingId));
+            throw InvalidArgumentException::create(TrackingAlreadyRecorded::message($tracking->tracingId), DbalPulseErrorCode::TrackingAlreadyRecorded);
         }
 
         $this->trackings[$tracking->tracingId] = $tracking;

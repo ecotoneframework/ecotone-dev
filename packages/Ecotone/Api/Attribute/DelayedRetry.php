@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Support\Assert;
@@ -24,10 +25,10 @@ final class DelayedRetry implements AsynchronousEndpointAttribute, DefinedObject
         public readonly ?int    $maxRetries        = 3,
         public readonly ?string $deadLetterChannel = null,
     ) {
-        Assert::isTrue($initialDelayInMilliseconds >= 0, "DelayedRetry initialDelayInMilliseconds must be 0 or greater, got {$initialDelayInMilliseconds}");
-        Assert::isTrue($multiplier > 0, 'DelayedRetry multiplier must be greater than 0');
-        Assert::isTrue($maxRetries === null || $maxRetries > 0, 'DelayedRetry maxRetries must be null (unlimited) or greater than 0');
-        Assert::isTrue($deadLetterChannel === null || $deadLetterChannel !== '', 'DelayedRetry deadLetterChannel must be null or a non-empty channel name');
+        Assert::isTrue($initialDelayInMilliseconds >= 0, "DelayedRetry initialDelayInMilliseconds must be 0 or greater, got {$initialDelayInMilliseconds}", HandlerAttributeErrorCode::DelayedRetryNegativeInitialDelay);
+        Assert::isTrue($multiplier > 0, 'DelayedRetry multiplier must be greater than 0', HandlerAttributeErrorCode::DelayedRetryMultiplierNotPositive);
+        Assert::isTrue($maxRetries === null || $maxRetries > 0, 'DelayedRetry maxRetries must be null (unlimited) or greater than 0', HandlerAttributeErrorCode::DelayedRetryMaxRetriesNotPositive);
+        Assert::isTrue($deadLetterChannel === null || $deadLetterChannel !== '', 'DelayedRetry deadLetterChannel must be null or a non-empty channel name', HandlerAttributeErrorCode::DelayedRetryEmptyDeadLetterChannel);
     }
 
     public function getDefinition(): Definition

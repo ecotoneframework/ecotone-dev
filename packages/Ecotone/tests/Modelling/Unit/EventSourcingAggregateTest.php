@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Modelling\Unit;
 
 use Ecotone\Api\Lite\EcotoneLite;
-use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -66,7 +66,7 @@ final class EventSourcingAggregateTest extends TestCase
         );
 
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(LicensingException::class);
 
         $ecotoneLite->sendCommand(new RegisterPerson('123', 'premium'));
     }

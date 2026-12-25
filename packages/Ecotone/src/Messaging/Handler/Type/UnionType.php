@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Type;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Handler\Type;
@@ -28,7 +29,7 @@ class UnionType extends Type implements DefinedObject
     public function __construct(private readonly array $typeDescriptors)
     {
         if (count($typeDescriptors) < 2) {
-            throw InvalidArgumentException::create('Union type must consist of at least 2 types');
+            throw InvalidArgumentException::create('Union type must consist of at least 2 types', HandlerErrorCode::TypeUnionWithLessThanTwoTypes);
         }
     }
 

@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -82,7 +83,7 @@ final class CrossConnectionDecisionModelGuard
                             $backingAggregate['className'],
                             $backingAggregate['streamName'],
                             $aggregateConnection,
-                        ));
+                        ), DecisionModelErrorCode::AggregateBackedModelOnOtherConnection);
                     }
 
                     continue;
@@ -104,7 +105,7 @@ final class CrossConnectionDecisionModelGuard
                                 $eventClass,
                                 $aggregateClass,
                                 $eventConnection,
-                            ));
+                            ), DecisionModelErrorCode::ModelEventRecordedOnOtherConnection);
                         }
                     }
                 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Conversion\SerializedToObject;
 
+use Ecotone\Api\ErrorCode\ConversionErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Conversion\ConversionException;
 use Ecotone\Messaging\Conversion\ConversionService;
@@ -25,7 +26,7 @@ class DeserializingConverter implements Converter
         $phpVar = unserialize(stripslashes($source));
         if (! $targetType->accepts($phpVar)) {
             if ($conversionService === null) {
-                throw ConversionException::create('To convert serialized data to different type than original, you need to set conversion service in ' . self::class);
+                throw ConversionException::create('To convert serialized data to different type than original, you need to set conversion service in ' . self::class, ConversionErrorCode::DeserializationWithoutConversionService);
             }
             return $conversionService->convert($phpVar, Type::createFromVariable($phpVar), MediaType::createApplicationXPHP(), $targetType, MediaType::createApplicationXPHP());
         }

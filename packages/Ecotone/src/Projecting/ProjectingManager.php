@@ -7,11 +7,11 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting;
 
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Endpoint\Interceptor\TerminationListener;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
-use InvalidArgumentException;
 use Throwable;
 
 class ProjectingManager
@@ -40,13 +40,13 @@ class ProjectingManager
         private bool                           $partitioned = false,
     ) {
         if ($eventLoadingBatchSize < 1) {
-            throw new InvalidArgumentException('Event loading batch size must be at least 1');
+            throw ConfigurationException::create('Event loading batch size must be at least 1', ProjectingErrorCode::EventLoadingBatchSizeTooSmall);
         }
         if ($backfillPartitionBatchSize < 1) {
-            throw new InvalidArgumentException('Backfill partition batch size must be at least 1');
+            throw ConfigurationException::create('Backfill partition batch size must be at least 1', ProjectingErrorCode::BackfillPartitionBatchSizeTooSmall);
         }
         if ($rebuildPartitionBatchSize < 1) {
-            throw new InvalidArgumentException('Rebuild partition batch size must be at least 1');
+            throw ConfigurationException::create('Rebuild partition batch size must be at least 1', ProjectingErrorCode::RebuildPartitionBatchSizeTooSmall);
         }
     }
 
@@ -313,7 +313,8 @@ class ProjectingManager
                 . "Initialize it before its first event: run `ecotone:projection:init {$this->projectionName}` (or `ecotone:projection:init --all`) when you deploy "
                 . '(bin/console in Symfony, php artisan in Laravel, ./tempest in Tempest), or create what it projects into in your own migrations and initialize it the same way. '
                 . 'In an EcotoneLite flow test, the bootstrap initializes every projection unless TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false) turned that off; '
-                . "then call \$ecotone->initializeProjection('{$this->projectionName}') or \$ecotone->setupDatabaseTables()."
+                . "then call \$ecotone->initializeProjection('{$this->projectionName}') or \$ecotone->setupDatabaseTables().",
+                ProjectingErrorCode::ProjectionNotInitialized
             );
         }
 

@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Channel;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\DataProtection\Protection\FieldProtection;
@@ -43,7 +44,7 @@ final class ProtectedMessagesRefusingChannelInterceptor extends AbstractChannelI
                 $payload::class,
                 $this->channelName,
                 $payload::class,
-            ));
+            ), DataProtectionErrorCode::SensitiveMessageSentToSymfonyMessengerChannel);
         }
 
         return $message;

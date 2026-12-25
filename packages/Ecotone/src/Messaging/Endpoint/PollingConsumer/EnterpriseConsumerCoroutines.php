@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Endpoint\PollingConsumer;
 
 use ArrayObject;
 use Closure;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Endpoint\ConsumerLifecycle;
 use Throwable;
@@ -40,7 +41,8 @@ final class EnterpriseConsumerCoroutines implements ConsumerCoroutines
             throw ConfigurationException::create(
                 "Consumer `{$endpointId}` is set to consume on {$coroutines} coroutines, but this PHP has neither the openswoole nor the swoole extension loaded, so there is nothing to run coroutines on. "
                 . 'Install one of the extensions for the PHP that runs the consumer, or consume one message at a time: leave out the `coroutines` option of ecotone:run, ExecutionPollingMetadata::withCoroutines() and PollingMetadata::withCoroutines(). '
-                . 'To handle more messages at once without coroutines, start more processes of this consumer.'
+                . 'To handle more messages at once without coroutines, start more processes of this consumer.',
+                MessagingErrorCode::ConsumerCoroutinesExtensionMissing
             );
         }
 

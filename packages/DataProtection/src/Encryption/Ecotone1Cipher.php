@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Encryption;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\DataProtection\Encryption\Exception\BadFormatException;
 use Ecotone\DataProtection\Encryption\Exception\WrongKeyOrModifiedCiphertextException;
@@ -78,6 +79,7 @@ final class Ecotone1Cipher
                 $keyName,
                 $reason,
             ),
+            code: DataProtectionErrorCode::Ecotone1ValueUnreadable,
             previous: $previous,
         );
     }

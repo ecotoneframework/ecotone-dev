@@ -6,6 +6,7 @@ namespace Ecotone\Api\Attribute;
 
 use Attribute;
 use Closure;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Attribute\WithExpression;
 use Ecotone\Messaging\Support\Assert;
 
@@ -21,7 +22,8 @@ final class Deduplicated implements WithExpression
             ($this->deduplicationHeaderName === '' && $this->expression !== null)
             || ($this->deduplicationHeaderName !== '' && $this->expression === null)
             || ($this->deduplicationHeaderName === '' && $this->expression === null),
-            'Either deduplicationHeaderName or expression should be provided for Deduplicated attribute, not both'
+            'Either deduplicationHeaderName or expression should be provided for Deduplicated attribute, not both',
+            HandlerAttributeErrorCode::DeduplicatedHeaderNameAndExpressionBothGiven
         );
     }
 

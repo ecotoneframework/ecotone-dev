@@ -11,6 +11,7 @@ use function array_map;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\StateStorage as StateStorageAttribute;
@@ -60,7 +61,7 @@ final class ProjectionStateStorageRegistryModule extends NoExternalConfiguration
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
         if (! empty($this->userlandStateStorageReferences) && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            throw LicensingException::create('Custom #[StateStorage] implementations require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('Custom #[StateStorage] implementations require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::CustomProjectionStateStorage);
         }
 
         $stateStorageReferences = ExtensionObjectResolver::resolve(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Gathering;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -46,7 +47,7 @@ final class GatheringPartCompletion implements PartCompletion
     {
         $channels = "'" . implode("', '", $destinations) . "'";
 
-        return ConfigurationException::create("Router resolved multiple destinations {$channels} inside a gathered flow, so its branches cannot be accounted for as one part. Return one destination, replace the router with a #[Splitter] naming its own gatherChannelName, or send the branch work through CommandBus::send() or EventBus::publish() to leave the gathered flow.");
+        return ConfigurationException::create("Router resolved multiple destinations {$channels} inside a gathered flow, so its branches cannot be accounted for as one part. Return one destination, replace the router with a #[Splitter] naming its own gatherChannelName, or send the branch work through CommandBus::send() or EventBus::publish() to leave the gathered flow.", HandlerErrorCode::GatheringRouterWithMultipleDestinations);
     }
 
     public function complete(Message $request, ?Message $reply): bool

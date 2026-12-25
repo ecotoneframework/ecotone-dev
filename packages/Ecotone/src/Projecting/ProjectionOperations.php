@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting;
 
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function implode;
-
-use InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -86,7 +86,7 @@ final class ProjectionOperations
         if (! $this->registry->has($projectionName)) {
             $registered = implode(', ', [...$this->registry->projectionNames()]);
 
-            throw new InvalidArgumentException("There is no projection with name {$projectionName}. Registered projections: [{$registered}]. Use the name given in #[Projection] of the projection to {$operation}.");
+            throw InvalidArgumentException::create("There is no projection with name {$projectionName}. Registered projections: [{$registered}]. Use the name given in #[Projection] of the projection to {$operation}.", ProjectingErrorCode::UnknownProjectionName);
         }
 
         $this->messagingEntrypoint->sendWithHeaders([], $headers, ProjectionOperationEndpoint::channelFor($projectionName, $operation));

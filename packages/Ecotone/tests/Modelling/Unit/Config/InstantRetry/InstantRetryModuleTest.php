@@ -6,6 +6,7 @@ namespace Test\Ecotone\Modelling\Unit\Config\InstantRetry;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -307,7 +308,7 @@ final class InstantRetryModuleTest extends TestCase
             public function misconfigured(): void
             {
                 $this->attempts++;
-                throw ConfigurationException::create('misconfigured');
+                throw ConfigurationException::create('misconfigured', MessagingErrorCode::BatchPublishingNotEnabled);
             }
 
             #[Asynchronous('async')]
@@ -315,7 +316,7 @@ final class InstantRetryModuleTest extends TestCase
             public function misconfiguredAsynchronous(): void
             {
                 $this->attempts++;
-                throw ConfigurationException::create('misconfigured');
+                throw ConfigurationException::create('misconfigured', MessagingErrorCode::BatchPublishingNotEnabled);
             }
         };
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(

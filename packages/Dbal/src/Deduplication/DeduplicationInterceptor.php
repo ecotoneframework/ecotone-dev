@@ -5,6 +5,7 @@ namespace Ecotone\Dbal\Deduplication;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\WithoutDeduplication;
+use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
@@ -15,7 +16,7 @@ use Ecotone\Messaging\Attribute\IdentifiedAnnotation;
 use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutor;
 use Ecotone\Messaging\Handler\ClosureExpression\ExecutorFor;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
-use Interop\Queue\Exception\Exception;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -32,7 +33,7 @@ final class DeduplicationInterceptor
     ) {
         $this->minimumTimeToRemoveMessage = Duration::milliseconds($minimumTimeToRemoveMessageInMilliseconds);
         if ($this->minimumTimeToRemoveMessage->isNegativeOrZero()) {
-            throw new Exception('Minimum time to remove message must be greater than 0');
+            throw new InvalidArgumentException('Minimum time to remove message must be greater than 0', RecoverabilityErrorCode::DeduplicationRemovalTimeNotPositive);
         }
     }
 

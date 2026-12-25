@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\MultiTenant;
 
 use Ecotone\Api\Dbal\Attribute\WithTenantResolver;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutor;
 use Ecotone\Messaging\Handler\ClosureExpression\ExecutorFor;
@@ -56,7 +57,7 @@ final class MultiTenantHeaderResolver
                 'WithTenantResolver expression for tenant header "%s" must evaluate to string|int|null, got %s',
                 $this->tenantHeaderName,
                 $type
-            ));
+            ), DatabaseErrorCode::TenantResolverExpressionResultInvalid);
         }
 
         return [$this->tenantHeaderName => $value];

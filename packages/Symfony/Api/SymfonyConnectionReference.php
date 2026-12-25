@@ -6,6 +6,7 @@ namespace Ecotone\Api\Symfony;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\ExtensionObject\ConnectionReference;
+use Ecotone\Api\Symfony\ErrorCode\SymfonyErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -58,13 +59,15 @@ final class SymfonyConnectionReference extends ConnectionReference implements De
         if ($this->isManagerRegistryBasedConnection()) {
             throw ConfigurationException::create(
                 "Connection pool size cannot be set for `{$this->connectionName}`, because it is taken from a Doctrine ManagerRegistry: its EntityManager is bound to the one connection Symfony built, so Ecotone opens no further connections for it. "
-                . "Register the connection without the registry to have a connection per concurrent execution: SymfonyConnectionReference::defaultConnection('{$this->connectionName}')->withConnectionPoolSize({$connectionPoolSize}), or remove withConnectionPoolSize()."
+                . "Register the connection without the registry to have a connection per concurrent execution: SymfonyConnectionReference::defaultConnection('{$this->connectionName}')->withConnectionPoolSize({$connectionPoolSize}), or remove withConnectionPoolSize().",
+                SymfonyErrorCode::ConnectionPoolSizeOnManagerRegistry
             );
         }
         if ($connectionPoolSize < 1) {
             throw ConfigurationException::create(
                 "Connection pool size for `{$this->connectionName}` is {$connectionPoolSize}, but a pool needs at least one connection. "
-                . 'Pass a positive number to withConnectionPoolSize(), or leave it out for the default of ' . self::DEFAULT_CONNECTION_POOL_SIZE . '.'
+                . 'Pass a positive number to withConnectionPoolSize(), or leave it out for the default of ' . self::DEFAULT_CONNECTION_POOL_SIZE . '.',
+                SymfonyErrorCode::ConnectionPoolSizeNotPositive
             );
         }
 
@@ -76,13 +79,15 @@ final class SymfonyConnectionReference extends ConnectionReference implements De
         if ($this->isManagerRegistryBasedConnection()) {
             throw ConfigurationException::create(
                 "Connection pool wait cannot be set for `{$this->connectionName}`, because it is taken from a Doctrine ManagerRegistry: its EntityManager is bound to the one connection Symfony built, so there is no pool to wait on. "
-                . "Register the connection without the registry to have a connection per concurrent execution: SymfonyConnectionReference::defaultConnection('{$this->connectionName}')->withConnectionPoolWaitSeconds({$connectionPoolWaitSeconds}), or remove withConnectionPoolWaitSeconds()."
+                . "Register the connection without the registry to have a connection per concurrent execution: SymfonyConnectionReference::defaultConnection('{$this->connectionName}')->withConnectionPoolWaitSeconds({$connectionPoolWaitSeconds}), or remove withConnectionPoolWaitSeconds().",
+                SymfonyErrorCode::ConnectionPoolWaitOnManagerRegistry
             );
         }
         if ($connectionPoolWaitSeconds < 0) {
             throw ConfigurationException::create(
                 "Connection pool wait for `{$this->connectionName}` is {$connectionPoolWaitSeconds} seconds, but a wait cannot be negative. "
-                . 'Pass 0 to withConnectionPoolWaitSeconds() to fail at once when every connection is in use, a number of seconds to wait for one, or leave it out for the default of ' . self::DEFAULT_CONNECTION_POOL_WAIT_SECONDS . ' seconds.'
+                . 'Pass 0 to withConnectionPoolWaitSeconds() to fail at once when every connection is in use, a number of seconds to wait for one, or leave it out for the default of ' . self::DEFAULT_CONNECTION_POOL_WAIT_SECONDS . ' seconds.',
+                SymfonyErrorCode::ConnectionPoolWaitNegative
             );
         }
 
@@ -115,7 +120,7 @@ final class SymfonyConnectionReference extends ConnectionReference implements De
 
     public function getManagerRegistryReference(): string
     {
-        Assert::isTrue($this->managerRegistryReference !== null, 'This connection is not manager registry based');
+        Assert::isTrue($this->managerRegistryReference !== null, 'This connection is not manager registry based', SymfonyErrorCode::ConnectionNotManagerRegistryBased);
 
         return $this->managerRegistryReference;
     }

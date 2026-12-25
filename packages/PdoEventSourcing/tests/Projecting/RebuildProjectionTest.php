@@ -23,8 +23,8 @@ use Ecotone\Api\Projecting\ProjectionExecution;
 use Ecotone\Api\Projecting\ProjectionInitialization;
 use Ecotone\Api\Projecting\ProjectionRebuild;
 use Ecotone\Api\Projecting\ProjectionReset;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\LicenceTesting;
-use InvalidArgumentException;
 use RuntimeException;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Command\ChangeAssignedPerson;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Command\CloseTicket;
@@ -221,7 +221,7 @@ final class RebuildProjectionTest extends ProjectingTestCase
 {
     public function test_throws_exception_when_rebuild_batch_size_is_less_than_one(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('Rebuild partition batch size must be at least 1');
 
         $connection = $this->getConnection();

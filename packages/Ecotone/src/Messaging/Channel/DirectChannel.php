@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Channel;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -34,7 +35,7 @@ final class DirectChannel implements SubscribableChannel, DefinedObject
     public function send(Message $message): void
     {
         if (! $this->messageHandler) {
-            throw MessageDispatchingException::create('There is no message handler registered for dispatching Message ' . MessageDescription::of($message));
+            throw MessageDispatchingException::create('There is no message handler registered for dispatching Message ' . MessageDescription::of($message), MessagingErrorCode::ChannelWithoutHandler);
         }
 
         $this->messageHandler->handle($message);

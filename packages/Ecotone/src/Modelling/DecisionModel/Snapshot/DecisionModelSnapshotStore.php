@@ -6,6 +6,7 @@ namespace Ecotone\Modelling\DecisionModel\Snapshot;
 
 use function array_key_exists;
 
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -159,7 +160,7 @@ final class DecisionModelSnapshotStore
                 . 'Register a #[MediaTypeConverter] for %s, or install a serializer package such as ecotone/jms-converter.',
                 $modelClass,
                 $modelClass,
-            ));
+            ), DecisionModelErrorCode::SnapshotConverterMissing);
         }
 
         $serialized = $this->conversionService->convert(
@@ -175,7 +176,7 @@ final class DecisionModelSnapshotStore
                 'DecisionModel %s is configured for snapshots, but its application/x-php to application/json converter returned %s instead of a JSON string.',
                 $modelClass,
                 get_debug_type($serialized),
-            ));
+            ), DecisionModelErrorCode::SnapshotConverterReturnedNonString);
         }
 
         return $serialized;
@@ -191,7 +192,7 @@ final class DecisionModelSnapshotStore
                 . 'Register that document store, or pass DocumentStore::class to DynamicConsistencyBoundaryConfiguration::withSnapshotsFor() to use the default one.',
                 $modelClass,
                 $reference,
-            ));
+            ), DecisionModelErrorCode::SnapshotDocumentStoreNotRegistered);
         }
 
         return $this->container->get($reference);

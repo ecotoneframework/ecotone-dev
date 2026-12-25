@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Conversion\UuidToString;
 
+use Ecotone\Api\ErrorCode\ConversionErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Conversion\Converter;
 use Ecotone\Messaging\Handler\Type;
@@ -26,7 +27,7 @@ class UuidToStringConverter implements Converter
     public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): string
     {
         /** @var UuidInterface $source */
-        Assert::isSubclassOf($source, UuidInterface::class, 'Passed type to String to Uuid converter is not Uuid');
+        Assert::isSubclassOf($source, UuidInterface::class, 'Passed type to String to Uuid converter is not Uuid', ConversionErrorCode::SourceIsNotUuid);
 
         return $source->toString();
     }

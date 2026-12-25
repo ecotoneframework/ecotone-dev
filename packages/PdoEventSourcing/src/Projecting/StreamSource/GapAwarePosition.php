@@ -9,13 +9,12 @@ namespace Ecotone\EventSourcing\Projecting\StreamSource;
 
 use function array_key_last;
 
+use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Messaging\Support\Assert;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function implode;
 use function in_array;
-
-use InvalidArgumentException;
-
 use function sort;
 use function sprintf;
 
@@ -28,12 +27,12 @@ class GapAwarePosition
         private int $position,
         private array $gaps = []
     ) {
-        Assert::isTrue($this->position >= 0, 'Position must be a non-negative integer');
+        Assert::isTrue($this->position >= 0, 'Position must be a non-negative integer', DbalProjectingErrorCode::NegativePosition);
         $this->gaps = array_values(array_unique($gaps));
         sort($this->gaps);
         if (! empty($this->gaps)) {
             $maxGap = $this->gaps[array_key_last($this->gaps)];
-            Assert::isTrue($maxGap <= $this->position, 'Max gap must be less than or equal to position');
+            Assert::isTrue($maxGap <= $this->position, 'Max gap must be less than or equal to position', DbalProjectingErrorCode::MaxGapAbovePosition);
         }
     }
 
@@ -44,7 +43,7 @@ class GapAwarePosition
         }
 
         $parts = explode(':', $position);
-        Assert::isTrue(count($parts) === 2, 'Invalid position format. Expected "position:gaps"');
+        Assert::isTrue(count($parts) === 2, 'Invalid position format. Expected "position:gaps"', DbalProjectingErrorCode::MalformedPosition);
 
         $position = (int) $parts[0];
         if (empty($parts[1])) {
@@ -94,7 +93,7 @@ class GapAwarePosition
             // if the position is already in gaps, remove it
             $this->gaps = array_values(array_diff($this->gaps, [$position]));
         } else {
-            throw new InvalidArgumentException('Cannot advance to a position less than or equal to the current position. Current position: ' . $this->position . ', new position: ' . $position);
+            throw InvalidArgumentException::create('Cannot advance to a position less than or equal to the current position. Current position: ' . $this->position . ', new position: ' . $position, DbalProjectingErrorCode::PositionNotAdvancing);
         }
     }
 

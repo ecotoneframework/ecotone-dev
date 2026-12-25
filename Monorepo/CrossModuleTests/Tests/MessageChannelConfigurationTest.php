@@ -21,7 +21,6 @@ use Ecotone\Api\Redis\RedisBackedMessageChannelBuilder;
 use Ecotone\Api\Sqs\SqsBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
-use Ecotone\Messaging\Support\Assert;
 use Ecotone\Api\Redis\RedisConnectionFactory;
 use Ecotone\Api\Sqs\SqsConnectionFactory;
 use Ecotone\Test\ChannelTestSupport;
@@ -137,7 +136,7 @@ final class MessageChannelConfigurationTest extends TestCase
         array                                  $enabledModulePackageNames,
         Closure                               $closure
     ): void {
-        Assert::isTrue(method_exists($messageChannelBuilder, 'withDefaultConversionMediaType'), 'MessageChannelBuilder should have method withDefaultConversionMediaType');
+        self::assertTrue(method_exists($messageChannelBuilder, 'withDefaultConversionMediaType'), 'MessageChannelBuilder should have method withDefaultConversionMediaType');
 
         $closure();
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
@@ -191,7 +190,7 @@ final class MessageChannelConfigurationTest extends TestCase
         array                                  $enabledModulePackageNames,
         Closure                               $closure
     ): void {
-        Assert::isTrue(method_exists($messageChannelBuilder, 'withHeaderMapping'), 'MessageChannelBuilder should have method withDefaultConversionMediaType');
+        self::assertTrue(method_exists($messageChannelBuilder, 'withHeaderMapping'), 'MessageChannelBuilder should have method withDefaultConversionMediaType');
 
         $closure();
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(

@@ -22,6 +22,7 @@ const DETERMINISTIC_CHECKS = [
     'framework-transactions' => '.github/workflows/file-licence.yml: php bin/check-framework-transactions.php',
     'framework-connections' => '.github/workflows/file-licence.yml: php bin/check-framework-connections.php',
     'flow-catalogue' => '.github/workflows/file-licence.yml: php bin/check-flow-catalogue.php',
+    'exception-codes' => '.github/workflows/file-licence.yml: php bin/check-exception-codes.php',
     'phpstan' => 'composer tests:phpstan in every package CI run',
     'contribution-terms' => '.github/workflows/contribution-check.yml',
     'pull-request-body-images' => '.github/workflows/contribution-check.yml: check-body-images',

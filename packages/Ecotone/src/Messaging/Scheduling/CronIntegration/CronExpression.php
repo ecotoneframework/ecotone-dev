@@ -10,6 +10,7 @@ use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Support\Assert;
 use Exception;
 use InvalidArgumentException;
@@ -108,7 +109,7 @@ class CronExpression
     public function setExpression(string $value): CronExpression
     {
         $split = preg_split('/\s/', $value, -1, PREG_SPLIT_NO_EMPTY);
-        Assert::isTrue(is_array($split), 'Expression value is incorrect: ' . $value);
+        Assert::isTrue(is_array($split), 'Expression value is incorrect: ' . $value, MessagingErrorCode::SchedulingCronExpressionValueIncorrect);
 
         $this->cronParts = $split;
         if (count($this->cronParts) < 5) {

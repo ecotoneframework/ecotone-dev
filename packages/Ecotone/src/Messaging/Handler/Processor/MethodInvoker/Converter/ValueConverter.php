@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\ConfigurationVariableService;
 use Ecotone\Messaging\Handler\ParameterConverter;
@@ -36,7 +37,7 @@ class ValueConverter implements ParameterConverter
         } elseif (! $isRequired) {
             $variableValue = $defaultValue;
         } else {
-            throw InvalidArgumentException::create('Trying to access configuration variable `' . $variableName . "` however it's missing");
+            throw InvalidArgumentException::create('Trying to access configuration variable `' . $variableName . "` however it's missing", HandlerErrorCode::ConfigurationVariableMissing);
         }
         return new self($variableValue);
     }

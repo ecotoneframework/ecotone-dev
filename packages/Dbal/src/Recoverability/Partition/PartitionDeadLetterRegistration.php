@@ -15,9 +15,11 @@ use Ecotone\Api\Attribute\ErrorChannel;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\PartitionDeadLetter;
 use Ecotone\Api\Attribute\Polling;
+use Ecotone\Api\Dbal\ErrorCode\RecoverabilityErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Interceptor\Precedence;
@@ -111,13 +113,15 @@ final class PartitionDeadLetterRegistration
             throw LicensingException::create(
                 'Holding the messages of a failed partition key in the dead letter (the #[PartitionDeadLetter] attribute) requires an Ecotone Enterprise licence. '
                 . 'Provide your licence key as `licenceKey` in the Symfony, Laravel or Tempest Ecotone configuration, or as the `licenceKey:` argument of EcotoneLite, or start a trial at https://ecotone.tech/pricing. '
-                . 'Alternatively, remove #[PartitionDeadLetter].'
+                . 'Alternatively, remove #[PartitionDeadLetter].',
+                LicenceErrorCode::PartitionDeadLetter
             );
         }
         if (! $dbalConfiguration->deadLetterEnabled) {
             throw ConfigurationException::create(
                 'The #[PartitionDeadLetter] attribute is used, yet the Dbal dead letter is switched off, so there is nowhere to hold the messages of a failed partition key. '
-                . 'Switch it on with DbalConfiguration::createWithDefaults()->withDeadLetter(true), or remove the attribute.'
+                . 'Switch it on with DbalConfiguration::createWithDefaults()->withDeadLetter(true), or remove the attribute.',
+                RecoverabilityErrorCode::PartitionDeadLetterWithDeadLetterOff
             );
         }
 
@@ -246,7 +250,8 @@ final class PartitionDeadLetterRegistration
             if (self::firstOf($handler->getMethodAnnotations(), PartitionDeadLetter::class) !== null && self::asynchronousChannelsOf($handler) === []) {
                 throw ConfigurationException::create(
                     "#[PartitionDeadLetter] is placed on {$handler->getClassName()}::{$handler->getMethodName()}, which is handled synchronously, yet a partition key is held in the dead letter only for a handler consuming a message channel. "
-                    . "Make the handler asynchronous with #[Asynchronous('channel_name')], or remove #[PartitionDeadLetter] from it."
+                    . "Make the handler asynchronous with #[Asynchronous('channel_name')], or remove #[PartitionDeadLetter] from it.",
+                    RecoverabilityErrorCode::PartitionDeadLetterOnSynchronousHandler
                 );
             }
         }
@@ -256,7 +261,8 @@ final class PartitionDeadLetterRegistration
             if ($asynchronousHandlersOfClass === []) {
                 throw ConfigurationException::create(
                     "#[PartitionDeadLetter] is placed on class {$className}, which has no asynchronous handler, yet a partition key is held in the dead letter only for a handler consuming a message channel, so no partition key would ever be held. "
-                    . "Make its handlers asynchronous with #[Asynchronous('channel_name')], or remove #[PartitionDeadLetter] from the class."
+                    . "Make its handlers asynchronous with #[Asynchronous('channel_name')], or remove #[PartitionDeadLetter] from the class.",
+                    RecoverabilityErrorCode::PartitionDeadLetterOnClassWithoutAsynchronousHandler
                 );
             }
         }
@@ -281,7 +287,8 @@ final class PartitionDeadLetterRegistration
             $projection = self::firstOf($handler->getClassAnnotations(), Projection::class);
             throw ConfigurationException::create(
                 "#[PartitionDeadLetter] is placed on {$handler->getClassName()}::{$handler->getMethodName()}, an event handler of projection `{$projection->name}`, yet a projection is held as a whole: one trigger runs every event handler of it from the position of its partition. "
-                . 'Place #[PartitionDeadLetter] on the projection class, or remove it from the method.'
+                . 'Place #[PartitionDeadLetter] on the projection class, or remove it from the method.',
+                RecoverabilityErrorCode::PartitionDeadLetterOnProjectionEventHandler
             );
         }
 
@@ -357,7 +364,8 @@ final class PartitionDeadLetterRegistration
         throw ConfigurationException::create(
             "#[PartitionDeadLetter] is placed on {$placement}, which has no {$missing}, yet a projection is held by partition key only when it is #[Partitioned] and #[Asynchronous]: the key held is the partition the projection reads, held on the triggers the projection consumes from its message channel. "
             . 'Without #[Partitioned] a projection reads its stream from one position and stops there when an event fails; without #[Asynchronous] it consumes no trigger that could wait in the dead letter. '
-            . ($replacedAttribute === null ? "Add {$toAdd} to the projection" : "Replace {$replacedAttribute} with {$toAdd} on the projection") . ', or remove #[PartitionDeadLetter] from it.'
+            . ($replacedAttribute === null ? "Add {$toAdd} to the projection" : "Replace {$replacedAttribute} with {$toAdd} on the projection") . ', or remove #[PartitionDeadLetter] from it.',
+            RecoverabilityErrorCode::PartitionDeadLetterProjectionNotPartitionedAndAsynchronous
         );
     }
 
@@ -369,7 +377,8 @@ final class PartitionDeadLetterRegistration
 
         throw ConfigurationException::create(
             "#[PartitionDeadLetter] on {$placement} names a partition key with partitionHeaderName or expression, yet a projection is held by the partition it reads, so the key cannot come from anywhere else. "
-            . "Remove partitionHeaderName and expression from #[PartitionDeadLetter]; to partition the projection by a header, name it with #[Partitioned('header_name')]."
+            . "Remove partitionHeaderName and expression from #[PartitionDeadLetter]; to partition the projection by a header, name it with #[Partitioned('header_name')].",
+            RecoverabilityErrorCode::PartitionDeadLetterKeyNamedOnProjection
         );
     }
 
@@ -384,7 +393,8 @@ final class PartitionDeadLetterRegistration
 
         throw ConfigurationException::create(
             "#[PartitionDeadLetter] is placed on {$placement}, which reads #[FromTaggedStream('{$taggedStreams[0]->tag}')], yet one event may carry several values of the tag and trigger several partitions at once, while a message waits in the dead letter for one partition key only. "
-            . 'Read the events with #[FromAggregateStream] or #[FromStream] to partition the projection by aggregate or by a header, or remove #[PartitionDeadLetter] from it.'
+            . 'Read the events with #[FromAggregateStream] or #[FromStream] to partition the projection by aggregate or by a header, or remove #[PartitionDeadLetter] from it.',
+            RecoverabilityErrorCode::PartitionDeadLetterProjectionReadsTaggedStream
         );
     }
 
@@ -403,7 +413,8 @@ final class PartitionDeadLetterRegistration
 
         throw ConfigurationException::create(
             "{$handler->getClassName()}::{$handler->getMethodName()} takes the partition key from {$source} and {$otherHandler->getClassName()}::{$otherHandler->getMethodName()} takes it from {$otherSource}, yet both hold it under the tracking name `{$handler->getClassName()}`, the default for the handlers of one class, so the same value of two different things would hold the messages of each other. "
-            . "Take the partition key from the same source in both handlers, or give each handler its own tracking name with #[PartitionDeadLetter(trackingName: '...')]."
+            . "Take the partition key from the same source in both handlers, or give each handler its own tracking name with #[PartitionDeadLetter(trackingName: '...')].",
+            RecoverabilityErrorCode::PartitionDeadLetterKeySourcesDiffer
         );
     }
 
@@ -436,7 +447,8 @@ final class PartitionDeadLetterRegistration
         if ($hasExpression && $partitionHeaderName !== '') {
             throw ConfigurationException::create(
                 "#[PartitionDeadLetter] on {$placement} takes the partition key from either partitionHeaderName or expression, yet both were given. "
-                . 'Keep the one the partition key should come from and remove the other.'
+                . 'Keep the one the partition key should come from and remove the other.',
+                RecoverabilityErrorCode::PartitionDeadLetterKeyFromHeaderAndExpression
             );
         }
         if ($hasExpression) {
@@ -465,7 +477,8 @@ final class PartitionDeadLetterRegistration
 
         throw ConfigurationException::create(
             "#[PartitionDeadLetter] on {$placement} names no partition key for {$handler->getClassName()}::{$handler->getMethodName()}: it has neither partitionHeaderName nor expression, and the handler is neither a handler of an aggregate (held by the aggregate's identifier) nor an event handler (held by the aggregate that published the event), so no partition key would ever be held. "
-            . "Name the header that carries the partition key with #[PartitionDeadLetter(partitionHeaderName: 'orderId')], calculate it with #[PartitionDeadLetter(expression: 'payload.orderId')], or remove #[PartitionDeadLetter]."
+            . "Name the header that carries the partition key with #[PartitionDeadLetter(partitionHeaderName: 'orderId')], calculate it with #[PartitionDeadLetter(expression: 'payload.orderId')], or remove #[PartitionDeadLetter].",
+            RecoverabilityErrorCode::PartitionDeadLetterKeyNotNamed
         );
     }
 
@@ -501,7 +514,8 @@ final class PartitionDeadLetterRegistration
             "{$handlerName} holds failed partition keys in the dead letter, yet its failed messages " . ($deadLetterChannel === null ? 'are sent to no error channel' : "end in `{$deadLetterChannel}`")
             . ", not in the Dbal dead letter `{$storeChannel}`, so a failed partition key would never be held. "
             . "Send them there with ServiceConfiguration::withDefaultErrorChannel('{$storeChannel}'), with ErrorHandlerConfiguration::createWithDeadLetterChannel('errorChannel', \$retries, '{$storeChannel}') as the default error channel's handler, "
-            . $waysOutOnTheHandler
+            . $waysOutOnTheHandler,
+            RecoverabilityErrorCode::PartitionDeadLetterWithoutDbalDeadLetterChannel
         );
     }
 

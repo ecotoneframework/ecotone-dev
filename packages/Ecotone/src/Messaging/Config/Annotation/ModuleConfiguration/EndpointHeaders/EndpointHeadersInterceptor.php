@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\Delayed;
 use Ecotone\Api\Attribute\Priority;
 use Ecotone\Api\Attribute\RemoveHeader;
 use Ecotone\Api\Attribute\TimeToLive;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\Duration;
@@ -81,7 +82,7 @@ class EndpointHeadersInterceptor implements DefinedObject
                 Type::object(Duration::class),
                 Type::object(DateTimeInterface::class),
             ]))) {
-                throw ConfigurationException::create("Delivery delay should be either integer, Duration or DateTimeInterface, but got {$type->toString()}");
+                throw ConfigurationException::create("Delivery delay should be either integer, Duration or DateTimeInterface, but got {$type->toString()}", HandlerAttributeErrorCode::DelayedDeliveryDelayOfWrongType);
             }
         } elseif ($isDeliveryDelayHeaderExists) {
             $metadata[MessageHeaders::DELIVERY_DELAY] = $message->getHeaders()->get(MessageHeaders::DELIVERY_DELAY);
@@ -107,7 +108,7 @@ class EndpointHeadersInterceptor implements DefinedObject
                 Type::int(),
                 Type::object(Duration::class),
             ]))) {
-                throw ConfigurationException::create("Delivery delay should be either integer or Duration, but got {$type->toString()}");
+                throw ConfigurationException::create("Delivery delay should be either integer or Duration, but got {$type->toString()}", HandlerAttributeErrorCode::DelayedDeliveryDelayNotIntegerOrDuration);
             }
         } elseif ($isTtlHeaderExists) {
             $metadata[MessageHeaders::TIME_TO_LIVE] = $message->getHeaders()->get(MessageHeaders::TIME_TO_LIVE);
@@ -142,7 +143,7 @@ class EndpointHeadersInterceptor implements DefinedObject
     private function parseDateTimeStringWithRequiredOffset(string $dateTimeString): DateTimeImmutable
     {
         if (! $this->hasUtcOffset($dateTimeString)) {
-            throw ConfigurationException::create("Delivery delay string '{$dateTimeString}' must contain a UTC offset (e.g., '+02:00' or 'Z'). Dates without timezone information are ambiguous.");
+            throw ConfigurationException::create("Delivery delay string '{$dateTimeString}' must contain a UTC offset (e.g., '+02:00' or 'Z'). Dates without timezone information are ambiguous.", HandlerAttributeErrorCode::DelayedDeliveryDelayStringWithoutUtcOffset);
         }
 
         return new DateTimeImmutable($dateTimeString);

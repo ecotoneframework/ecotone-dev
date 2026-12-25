@@ -8,6 +8,7 @@ use function array_map;
 use function array_unique;
 use function count;
 
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -52,20 +53,20 @@ final class TaggedStreamProjectionGuard
                 "Projection '%s' declares #[FromTaggedStream] more than once (%s), but its partitions are the values of one tag, and values of two tags would share partition keys. Keep one #[FromTaggedStream], or split the projection into one projection per tag.",
                 $projectionName,
                 implode(', ', array_map(static fn (FromTaggedStream $taggedStream): string => $taggedStream->tag, $taggedStreams)),
-            ));
+            ), ProjectingErrorCode::TaggedStreamDeclaredMoreThanOnce);
         }
 
         $tag = $taggedStreams[0]->tag;
         if ($hasOtherSources) {
-            throw ConfigurationException::create("Projection '{$projectionName}' combines #[FromTaggedStream('{$tag}')] with #[FromStream] or #[FromAggregateStream], but its partitions are the values of the tag '{$tag}', and the other source is partitioned differently or not at all. Keep #[FromTaggedStream] alone, or move the other source into a projection of its own.");
+            throw ConfigurationException::create("Projection '{$projectionName}' combines #[FromTaggedStream('{$tag}')] with #[FromStream] or #[FromAggregateStream], but its partitions are the values of the tag '{$tag}', and the other source is partitioned differently or not at all. Keep #[FromTaggedStream] alone, or move the other source into a projection of its own.", ProjectingErrorCode::TaggedStreamCombinedWithOtherSource);
         }
 
         if ($partitioned === null) {
-            throw ConfigurationException::create("Projection '{$projectionName}' reads #[FromTaggedStream('{$tag}')] without #[Partitioned], but a tagged stream is read one value of the tag at a time, positioned by that value's tag sequence, so it has no single position to read it globally by. Either add #[Partitioned] to keep one partition per value of '{$tag}', or read the events with #[FromStream] for a projection over the whole stream.");
+            throw ConfigurationException::create("Projection '{$projectionName}' reads #[FromTaggedStream('{$tag}')] without #[Partitioned], but a tagged stream is read one value of the tag at a time, positioned by that value's tag sequence, so it has no single position to read it globally by. Either add #[Partitioned] to keep one partition per value of '{$tag}', or read the events with #[FromStream] for a projection over the whole stream.", ProjectingErrorCode::TaggedStreamWithoutPartitioned);
         }
 
         if ($partitioned->partitionHeaderName !== null) {
-            throw ConfigurationException::create("Projection '{$projectionName}' reads #[FromTaggedStream('{$tag}')] with #[Partitioned('{$partitioned->partitionHeaderName}')], but the partition of a tagged stream is the value of the tag '{$tag}', so a partition header has nothing to name. Use #[Partitioned] without a header name.");
+            throw ConfigurationException::create("Projection '{$projectionName}' reads #[FromTaggedStream('{$tag}')] with #[Partitioned('{$partitioned->partitionHeaderName}')], but the partition of a tagged stream is the value of the tag '{$tag}', so a partition header has nothing to name. Use #[Partitioned] without a header name.", ProjectingErrorCode::TaggedStreamWithPartitionHeader);
         }
 
         if (! in_array($tag, $declaredTagNames, true)) {
@@ -78,7 +79,7 @@ final class TaggedStreamProjectionGuard
                 $tag,
                 $declaredTagNames === [] ? 'none' : implode(', ', $declaredTagNames),
                 $tag,
-            ));
+            ), ProjectingErrorCode::TaggedStreamTagNotDeclared);
         }
     }
 
@@ -90,7 +91,7 @@ final class TaggedStreamProjectionGuard
     {
         foreach ($tagsByProjectionName as $projectionName => $tag) {
             if (in_array($tag, $filterOnlyTagNames, true)) {
-                throw ConfigurationException::create("Projection '{$projectionName}' reads #[FromTaggedStream('{$tag}')], but '{$tag}' is a filter-only tag: its events carry no tag sequence (it is always 0), so a partition of it has no position to resume from. Either remove '{$tag}' from DynamicConsistencyBoundaryConfiguration::withFilterOnlyTags(), or partition the projection by a counted tag.");
+                throw ConfigurationException::create("Projection '{$projectionName}' reads #[FromTaggedStream('{$tag}')], but '{$tag}' is a filter-only tag: its events carry no tag sequence (it is always 0), so a partition of it has no position to resume from. Either remove '{$tag}' from DynamicConsistencyBoundaryConfiguration::withFilterOnlyTags(), or partition the projection by a counted tag.", ProjectingErrorCode::TaggedStreamOnFilterOnlyTag);
             }
         }
     }

@@ -21,6 +21,7 @@
 
 namespace Ecotone\DataProtection\Channel;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
@@ -40,7 +41,7 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
         private string $channelName,
         private MessageBuilder $messageBuilder,
     ) {
-        Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings');
+        Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings', DataProtectionErrorCode::SensitiveHeadersNotStrings);
     }
 
     public function postReceive(Message $message, MessageChannel $messageChannel): ?Message
@@ -52,7 +53,7 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
                     "Channel `%s` requires encryption, and received a message whose payload is not encrypted. An application that sends to this channel without ChannelProtectionConfiguration::create('%s') is still deployed, or the message was sent before the channel was protected. Protect the channel in every sender, or remove withRequiredEncryption() until the plaintext messages are consumed.",
                     $this->channelName,
                     $this->channelName,
-                ));
+                ), DataProtectionErrorCode::UnencryptedPayloadOnChannelRequiringEncryption);
             }
             $payload = $this->dataProtector->decrypt($payload, $this->backwardCompatibilityKeyFor1x);
         }
@@ -69,7 +70,7 @@ class OutboundDecryptionChannelInterceptor extends AbstractChannelInterceptor
                     $sensitiveHeader,
                     $this->channelName,
                     $sensitiveHeader,
-                ));
+                ), DataProtectionErrorCode::UnencryptedHeaderOnChannelRequiringEncryption);
             }
             $headers[$sensitiveHeader] = $this->dataProtector->decrypt((string) $headers[$sensitiveHeader], $this->backwardCompatibilityKeyFor1x);
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Test;
 
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\Message;
@@ -39,7 +40,7 @@ final class ChannelTestSupport
     {
         $messageChannel = $this->getMessageChannel($channelName);
         if (! $messageChannel instanceof PollableChannel) {
-            throw new InvalidArgumentException("Channel {$channelName} is not pollable, so nothing can be received from it. Receive from a channel registered as a queue, or assert on the handler the channel delivers to.");
+            throw InvalidArgumentException::create("Channel {$channelName} is not pollable, so nothing can be received from it. Receive from a channel registered as a queue, or assert on the handler the channel delivers to.", TestSupportErrorCode::ChannelNotPollable);
         }
 
         return $messageChannel->receive();
@@ -47,7 +48,7 @@ final class ChannelTestSupport
 
     public function sendMessageDirectToChannel(string $targetChannel, Message $message): mixed
     {
-        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method');
+        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method', TestSupportErrorCode::EntrypointHeaderInDirectMessage);
 
         return $this->entrypoint()->sendMessage(
             $this->ecotone->getServiceFromContainer(MessageBuilder::class)->fromMessage($message)
@@ -58,7 +59,7 @@ final class ChannelTestSupport
 
     public function sendMessageDirectToChannelWithMessageReply(string $targetChannel, Message $message): Message
     {
-        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method');
+        Assert::isFalse($message->getHeaders()->containsKey(MessagingEntrypointService::ENTRYPOINT), 'Message must not contain entrypoint header. Make use of first argument in sendDirectToChannel method', TestSupportErrorCode::EntrypointHeaderInDirectMessage);
 
         return $this->entrypoint()->sendWithHeadersWithMessageReply(
             $message->getPayload(),

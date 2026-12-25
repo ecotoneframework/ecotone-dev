@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\DecisionModel;
 
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Gateway\EventBus;
@@ -122,7 +123,7 @@ final class DecisionModelAppendInterceptor
                 is_object($methodInvocation->getObjectToInvokeOn()) ? $methodInvocation->getObjectToInvokeOn()::class : $methodInvocation->getObjectToInvokeOn(),
                 $methodInvocation->getMethodName(),
                 implode(', ', array_map(static fn (object $event): string => $event::class, $recordedEvents)),
-            ));
+            ), DecisionModelErrorCode::FetchedAggregateRecordedEvents);
         }
     }
 }

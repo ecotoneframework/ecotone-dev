@@ -7,6 +7,7 @@ namespace Ecotone\Tempest\Config;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\Version;
+use Ecotone\Api\Tempest\ErrorCode\TempestErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
@@ -43,7 +44,8 @@ final class TempestModelVersionGuard
                     . "A version check needs to know whether `UPDATE ... WHERE id = ? AND version = ?` matched a row, and Tempest's database API does not report whether an UPDATE matched a row, so a stale save would silently overwrite a newer one. "
                     . "Either remove #[Version] from \${$property} and accept that the last write wins, "
                     . "or stop making {$aggregateClass} a Tempest model and store it through the DBAL document-store repository, DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true), where #[Version] is checked, "
-                    . 'or make it an #[EventSourcingAggregate], whose stream version is checked on every append.'
+                    . 'or make it an #[EventSourcingAggregate], whose stream version is checked on every append.',
+                    TempestErrorCode::VersionedModelNotSupported
                 );
             }
         }

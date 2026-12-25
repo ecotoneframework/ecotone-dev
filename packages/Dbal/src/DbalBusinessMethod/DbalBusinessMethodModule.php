@@ -10,6 +10,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Dbal\Attribute\DbalParameter;
 use Ecotone\Api\Dbal\Attribute\DbalQuery;
 use Ecotone\Api\Dbal\Attribute\DbalWrite;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -79,8 +80,8 @@ final class DbalBusinessMethodModule implements AnnotationModule
 
             $interface = $interfaceToCallRegistry->getFor($businessMethod->getClassName(), $businessMethod->getMethodName());
 
-            Assert::isFalse($interface->getReturnType()->isAnything(), "{$interface} must have return type defined.");
-            Assert::isTrue($interface->getReturnType()->isVoid() || $interface->getReturnType()->isInteger(), "{$interface} write business method must return void or integer. Did you meant to use DbalQueryBusinessMethod?");
+            Assert::isFalse($interface->getReturnType()->isAnything(), "{$interface} must have return type defined.", DatabaseErrorCode::BusinessMethodWithoutReturnType);
+            Assert::isTrue($interface->getReturnType()->isVoid() || $interface->getReturnType()->isInteger(), "{$interface} write business method must return void or integer. Did you meant to use DbalQueryBusinessMethod?", DatabaseErrorCode::BusinessMethodWriteReturnTypeInvalid);
 
             $gatewayProxyBuilders[] = $gateway->withParameterConverters(self::getParameterConverters($attribute, $interface));
             $connectionReferences[] = $attribute->getConnectionReferenceName();
@@ -98,8 +99,8 @@ final class DbalBusinessMethodModule implements AnnotationModule
                 $gateway = $gateway->withReplyContentType($attribute->getReplyContentType());
             }
 
-            Assert::isFalse($interface->getReturnType()->isAnything(), "{$interface} must have return type defined.");
-            Assert::isFalse($interface->getReturnType()->isVoid(), "{$interface} query business method must have return type defined. Did you meant to use DbalWriteBusinessMethod?");
+            Assert::isFalse($interface->getReturnType()->isAnything(), "{$interface} must have return type defined.", DatabaseErrorCode::BusinessMethodWithoutReturnType);
+            Assert::isFalse($interface->getReturnType()->isVoid(), "{$interface} query business method must have return type defined. Did you meant to use DbalWriteBusinessMethod?", DatabaseErrorCode::BusinessMethodQueryReturnsVoid);
 
             $gatewayProxyBuilders[] = $gateway->withParameterConverters(array_merge(
                 self::getParameterConverters($attribute, $interface),
@@ -204,9 +205,9 @@ final class DbalBusinessMethodModule implements AnnotationModule
         foreach ($dbalParameterGroups as [$methodName, $dbalParameterAttributes]) {
             /** @var DbalParameter $dbalParameterAttribute */
             foreach ($dbalParameterAttributes as $index => $dbalParameterAttribute) {
-                Assert::isFalse(isset($parameterConverters[$dbalParameterAttribute->getName()]), "Parameter {$dbalParameterAttribute->getName()} is defined twice in {$dbalParameterAttribute->getName()}");
-                Assert::isTrue($dbalParameterAttribute->getName() !== null, "Parameter name must be defined in {$dbalParameterAttribute->getName()}");
-                Assert::isTrue($dbalParameterAttribute->getExpression() !== null, "Parameter {$dbalParameterAttribute->getName()} must have expression defined in {$dbalParameterAttribute->getName()}");
+                Assert::isFalse(isset($parameterConverters[$dbalParameterAttribute->getName()]), "Parameter {$dbalParameterAttribute->getName()} is defined twice in {$dbalParameterAttribute->getName()}", DatabaseErrorCode::BusinessMethodParameterDefinedTwiceInAttribute);
+                Assert::isTrue($dbalParameterAttribute->getName() !== null, "Parameter name must be defined in {$dbalParameterAttribute->getName()}", DatabaseErrorCode::BusinessMethodParameterNameMissing);
+                Assert::isTrue($dbalParameterAttribute->getExpression() !== null, "Parameter {$dbalParameterAttribute->getName()} must have expression defined in {$dbalParameterAttribute->getName()}", DatabaseErrorCode::BusinessMethodParameterExpressionMissing);
 
                 $parameterConverters[$dbalParameterAttribute->getName()] = GatewayHeaderValueBuilder::create(
                     DbalBusinessMethodHandler::HEADER_PARAMETER_TYPE_PREFIX . $dbalParameterAttribute->getName(),
@@ -218,11 +219,11 @@ final class DbalBusinessMethodModule implements AnnotationModule
         foreach ($interface->getInterfaceParameters() as $interfaceParameter) {
             if ($interfaceParameter->hasAnnotation(DbalParameter::class)) {
                 $annotationsOfType = $interfaceParameter->getAnnotationsOfType(DbalParameter::class);
-                Assert::isTrue(count($annotationsOfType) === 1, "Only one DbalParameter annotation can be used on {$interfaceParameter}");
+                Assert::isTrue(count($annotationsOfType) === 1, "Only one DbalParameter annotation can be used on {$interfaceParameter}", DatabaseErrorCode::BusinessMethodParameterAttributeRepeated);
                 /** @var DbalParameter $dbalParameterAttribute */
                 $dbalParameterAttribute = $annotationsOfType[0];
 
-                Assert::isFalse(isset($parameterConverters[$dbalParameterAttribute->getName() ?? $interfaceParameter->getName()]), "Parameter {$dbalParameterAttribute->getName()} is defined twice");
+                Assert::isFalse(isset($parameterConverters[$dbalParameterAttribute->getName() ?? $interfaceParameter->getName()]), "Parameter {$dbalParameterAttribute->getName()} is defined twice", DatabaseErrorCode::BusinessMethodParameterDefinedTwice);
                 $parameterConverters[] = GatewayHeaderValueBuilder::create(
                     DbalBusinessMethodHandler::HEADER_PARAMETER_TYPE_PREFIX . $interfaceParameter->getName(),
                     self::dbalParameterConfig($dbalParameterAttribute, $interface, $interface->getMethodName(), $interfaceParameter->getName(), 0)

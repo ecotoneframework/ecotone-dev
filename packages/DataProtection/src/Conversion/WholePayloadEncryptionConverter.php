@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Conversion;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -39,7 +40,7 @@ final class WholePayloadEncryptionConverter extends AbstractDataProtectionConver
                 '%s holds a #[DataSubjectId], its own or of a nested object, and was serialized as %s, a format without fields, so its sensitive fields cannot be encrypted with the key of their data subject. Serialize it as JSON or XML: install ecotone/jms-converter, or register a #[Converter] for it, and send it through a channel whose media type is application/json.',
                 $this->supportedType->toString(),
                 strtok($targetMediaType->toString(), ';'),
-            ));
+            ), DataProtectionErrorCode::DataSubjectSerializedWithoutFields);
         }
 
         return $this->dataProtector->encrypt($source, $this->keyName);

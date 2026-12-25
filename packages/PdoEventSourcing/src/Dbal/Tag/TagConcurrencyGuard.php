@@ -6,6 +6,7 @@ namespace Ecotone\EventSourcing\Dbal\Tag;
 
 use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
 use Doctrine\DBAL\Exception\RetryableException;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
 
 /**
@@ -33,10 +34,10 @@ final class TagConcurrencyGuard
         try {
             return $operation();
         } catch (RetryableException $exception) {
-            throw new ConcurrencyException($exception->getMessage(), 0, $exception);
+            throw new ConcurrencyException($exception->getMessage(), DbalEventSourcingErrorCode::TagVersionLockedByConcurrentTransaction, $exception);
         } catch (DriverExceptionInterface $exception) {
             if ($exception->getCode() === 1020 || $exception->getSQLState() === '55P03') {
-                throw new ConcurrencyException($exception->getMessage(), 0, $exception);
+                throw new ConcurrencyException($exception->getMessage(), DbalEventSourcingErrorCode::TagVersionLockedByConcurrentTransaction, $exception);
             }
 
             throw $exception;

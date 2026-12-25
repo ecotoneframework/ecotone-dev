@@ -10,6 +10,7 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Channel\QueueChannel;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Handler\Gateway\GatewayProxyBuilder;
@@ -88,7 +89,7 @@ class GatewayProxyBuilderTest extends MessagingTestCase
 
     public function test_throwing_exception_if_reply_channel_passed_for_send_only_interface()
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         ComponentTestBuilder::create()
             ->withChannel(SimpleMessageChannelBuilder::createQueueChannel('replyChannel'))
@@ -121,7 +122,7 @@ class GatewayProxyBuilderTest extends MessagingTestCase
                 if ($pollingMetadata->fixedRateInMilliseconds === 1) {
                     return $this->replyMessage;
                 }
-                throw InvalidArgumentException::create("Timeout should be 1, but got {$pollingMetadata->fixedRateInMilliseconds}");
+                throw new \InvalidArgumentException("Timeout should be 1, but got {$pollingMetadata->fixedRateInMilliseconds}");
             }
         };
 
@@ -189,7 +190,7 @@ class GatewayProxyBuilderTest extends MessagingTestCase
 
     public function test_throwing_exception_if_two_payload_converters_passed()
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         ComponentTestBuilder::create()
             ->withGateway(
@@ -298,7 +299,7 @@ class GatewayProxyBuilderTest extends MessagingTestCase
             )
             ->build();
 
-        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), MessageHandlingException::create('error occurred')));
+        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred')));
 
         $this->expectException(MessageHandlingException::class);
 
@@ -325,7 +326,7 @@ class GatewayProxyBuilderTest extends MessagingTestCase
             )
             ->build();
 
-        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), MessageHandlingException::create('error occurred')));
+        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred')));
 
         $this->expectException(MessageHandlingException::class);
 
@@ -355,7 +356,7 @@ class GatewayProxyBuilderTest extends MessagingTestCase
             )
             ->build();
 
-        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), MessageHandlingException::create('error occurred')));
+        ChannelTestSupport::of($messaging)->getMessageChannel($replyChannelName)->send(ErrorMessage::create(StaticMessageBuilder::withPayload('some')->build(), new RuntimeException('error occurred')));
 
         $messaging->getGateway(ServiceInterfaceReceiveOnlyWithNull::class)->sendMail();
 

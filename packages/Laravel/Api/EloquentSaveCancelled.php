@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Laravel;
 
+use Ecotone\Api\Laravel\ErrorCode\LaravelErrorCode;
 use Ecotone\Messaging\MessagingException;
 
 /**
@@ -19,11 +20,6 @@ final class EloquentSaveCancelled extends MessagingException
             . 'Either let the listener throw an exception that names why the model must not be saved, or make that decision in the command handler before the aggregate changes.',
             $modelClass,
             $aggregateId,
-        ));
-    }
-
-    protected static function errorCode(): int
-    {
-        return self::MESSAGE_HANDLING_EXCEPTION;
+        ), LaravelErrorCode::EloquentSaveCancelled);
     }
 }

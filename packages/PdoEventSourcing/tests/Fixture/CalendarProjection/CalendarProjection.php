@@ -8,7 +8,7 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\Projection;
-use Ecotone\Messaging\Support\Assert;
+use InvalidArgumentException;
 use Test\Ecotone\EventSourcing\Fixture\Calendar\CalendarCreated;
 use Test\Ecotone\EventSourcing\Fixture\Calendar\MeetingCreated;
 use Test\Ecotone\EventSourcing\Fixture\Calendar\MeetingScheduled;
@@ -43,7 +43,9 @@ final class CalendarProjection
     #[QueryHandler('getCalendar')]
     public function getCalendar(string $calendarId): array
     {
-        Assert::keyExists($this->calendars, $calendarId, "Calendar with id {$calendarId} not found");
+        if (! array_key_exists($calendarId, $this->calendars)) {
+            throw new InvalidArgumentException("Calendar with id {$calendarId} not found");
+        }
         return $this->calendars[$calendarId];
     }
 }

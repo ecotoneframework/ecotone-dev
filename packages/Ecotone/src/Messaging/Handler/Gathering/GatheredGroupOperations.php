@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Gathering;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Gateway\GatheredGroups;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -84,9 +85,9 @@ final class GatheredGroupOperations implements GatheredGroups
         }
         if (isset($this->gatheredEndpointIds[$endpointId])) {
             $handlerEndpointId = $this->gatheredEndpointIds[$endpointId];
-            throw InvalidArgumentException::create("'{$endpointId}' is the gather channel of the gathered handler with endpointId '{$handlerEndpointId}'. Groups are listed by the handler's endpointId: pass '{$handlerEndpointId}'.");
+            throw InvalidArgumentException::create("'{$endpointId}' is the gather channel of the gathered handler with endpointId '{$handlerEndpointId}'. Groups are listed by the handler's endpointId: pass '{$handlerEndpointId}'.", HandlerErrorCode::GatheringGroupsRequestedByGatherChannel);
         }
         $knownList = $known === [] ? 'none' : implode(', ', array_map(static fn (string $id): string => "'{$id}'", $known));
-        throw InvalidArgumentException::create("No gathered or collected handler has endpointId '{$endpointId}' and no groups are stored under it. Known endpoint ids: {$knownList}. Pass one of them to list its groups.");
+        throw InvalidArgumentException::create("No gathered or collected handler has endpointId '{$endpointId}' and no groups are stored under it. Known endpoint ids: {$knownList}. Pass one of them to list its groups.", HandlerErrorCode::GatheringEndpointNotFound);
     }
 }

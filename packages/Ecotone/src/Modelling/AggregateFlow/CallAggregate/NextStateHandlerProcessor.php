@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\AggregateFlow\CallAggregate;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\MessageProcessor;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInvoker;
@@ -32,7 +33,7 @@ final class NextStateHandlerProcessor implements MessageProcessor
             throw InvalidArgumentException::create(sprintf(
                 '%s returned a result that has to be saved, but an #[Around] interceptor calling proceed() did not return it. Return the result of proceed() from every #[Around] interceptor of this handler.',
                 $this->handlerName,
-            ));
+            ), ModellingErrorCode::NextStateNotReturnedByAroundInterceptor);
         }
 
         return $this->nextStateToMessageConverter->convertToMessage($message, $nextState);

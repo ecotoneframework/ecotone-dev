@@ -3,6 +3,7 @@
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 #[Attribute(Attribute::TARGET_CLASS)]
@@ -15,7 +16,7 @@ class ClassReference
 
     public function __construct(string $referenceName)
     {
-        Assert::notNullAndEmpty($referenceName, 'Reference name can not be empty string');
+        Assert::notNullAndEmpty($referenceName, 'Reference name can not be empty string', HandlerAttributeErrorCode::ClassReferenceNameEmpty);
         $this->referenceName = $referenceName;
     }
 

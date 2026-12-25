@@ -37,7 +37,7 @@ final class TransformerAttributeTest extends TestCase
 
     public function test_throws_at_bootstrap_when_transforming_method_is_void(): void
     {
-        $this->expectException(\Ecotone\Messaging\Support\InvalidArgumentException::class);
+        $this->expectException(\Ecotone\Messaging\Config\ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(
             [],

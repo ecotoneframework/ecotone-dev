@@ -13,6 +13,7 @@ use Ecotone\AnnotationFinder\TypeResolver;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Attribute\IdentifiedAnnotation;
 use Ecotone\Messaging\Attribute\MessageConsumer;
 use ReflectionClass;
@@ -235,7 +236,7 @@ class InMemoryAnnotationFinder implements AnnotationFinder
                                     $methodAnnotation instanceof MessageConsumer => 'Message consumer',
                                     default => 'Handler',
                                 };
-                                throw ConfigurationException::create(sprintf('%s attribute on %s::%s should be placed on public method, to be available for execution.', $handlerType, $class, $methodName));
+                                throw ConfigurationException::create(sprintf('%s attribute on %s::%s should be placed on public method, to be available for execution.', $handlerType, $class, $methodName), MessagingSystemErrorCode::HandlerAttributeOnNonPublicMethod);
                             }
                         }
 
@@ -256,7 +257,7 @@ class InMemoryAnnotationFinder implements AnnotationFinder
 
     public function getAttributeForClass(string $className, string $attributeClassName): object
     {
-        return $this->findAttributeForClass($className, $attributeClassName) ?? throw \Ecotone\Messaging\Support\InvalidArgumentException::create("Can't find attribute {$attributeClassName} for {$className}");
+        return $this->findAttributeForClass($className, $attributeClassName) ?? throw \Ecotone\Messaging\Support\InvalidArgumentException::create("Can't find attribute {$attributeClassName} for {$className}", MessagingSystemErrorCode::AttributeNotFoundForClass);
     }
 
     public function findAttributeForClass(string $className, string $attributeClassName): ?object

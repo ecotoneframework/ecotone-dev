@@ -9,6 +9,7 @@ use Doctrine\DBAL\Exception\TableNotFoundException;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ManagerRegistryConnectionFactory;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Dbal\AlreadyConnectedDbalConnectionFactory;
 use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagIndex;
@@ -59,7 +60,7 @@ final class DbalTagPartitionProvider implements PartitionProvider
         try {
             return $this->tagIndex->countValuesOfTag($this->getConnection(), $filter->tag);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructions(), DbalProjectingErrorCode::TagTableMissing);
         }
     }
 
@@ -68,7 +69,7 @@ final class DbalTagPartitionProvider implements PartitionProvider
         try {
             return $this->tagIndex->valuesOfTag($this->getConnection(), $filter->tag, $limit, $offset);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructions(), DbalProjectingErrorCode::TagTableMissing);
         }
     }
 

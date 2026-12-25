@@ -11,8 +11,8 @@ use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Dbal\Recoverability\DbalDeadLetterStore;
-use Ecotone\Messaging\Handler\MessageHandlingException;
 use Ecotone\Test\StaticMessageBuilder;
+use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 use Throwable;
 
@@ -67,7 +67,7 @@ class DbalDeadLetterTest extends DbalMessagingTestCase
 
     private function createFailedMessage(Message $message, ?Throwable $exception = null): Message
     {
-        return ErrorMessage::create($message, $exception ?? new MessageHandlingException());
+        return ErrorMessage::create($message, $exception ?? new RuntimeException());
     }
 
     public function test_listing_error_messages()

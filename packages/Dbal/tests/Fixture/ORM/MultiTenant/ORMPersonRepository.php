@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Dbal\Fixture\ORM\MultiTenant;
 
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
-use Ecotone\Messaging\Support\Assert;
+use InvalidArgumentException;
 use Test\Ecotone\Dbal\Fixture\ORM\Person\Person;
 
 /**
@@ -21,7 +21,9 @@ final class ORMPersonRepository
     public function get(int $personId, MultiTenantConnectionFactory $multiTenantConnectionFactory): Person
     {
         $person = $this->getORMRepository($multiTenantConnectionFactory)->find($personId);
-        Assert::notNull($person, "Person with id {$personId} not found");
+        if ($person === null) {
+            throw new InvalidArgumentException("Person with id {$personId} not found");
+        }
 
         return $person;
     }

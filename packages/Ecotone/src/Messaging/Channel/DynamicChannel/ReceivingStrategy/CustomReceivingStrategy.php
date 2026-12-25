@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DynamicChannel\ReceivingStrategy;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Channel\DynamicChannel\ChannelReceivingStrategy;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Support\Assert;
@@ -37,7 +38,7 @@ final class CustomReceivingStrategy implements ChannelReceivingStrategy
     public function decide(): string
     {
         $channelToPoll = $this->messagingEntrypoint->send([], $this->channelNameToResolveReceivingMessageChannel);
-        Assert::notNull($channelToPoll, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.");
+        Assert::notNull($channelToPoll, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
 
         return $channelToPoll;
     }

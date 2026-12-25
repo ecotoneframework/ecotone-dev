@@ -8,6 +8,8 @@ use DateTimeInterface;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\PulseErrorCode;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -99,17 +101,17 @@ final class PulseModule implements AnnotationModule
         }
 
         if (count($pulseConfigurations) > 1) {
-            throw ConfigurationException::create('PulseConfiguration was registered ' . count($pulseConfigurations) . ' times, but a service answers to exactly one Pulse service. Keep a single #[ServiceContext] returning PulseConfiguration::createWithDefaults(pulseServiceName: ...) and remove the others.');
+            throw ConfigurationException::create('PulseConfiguration was registered ' . count($pulseConfigurations) . ' times, but a service answers to exactly one Pulse service. Keep a single #[ServiceContext] returning PulseConfiguration::createWithDefaults(pulseServiceName: ...) and remove the others.', PulseErrorCode::ConfigurationRegisteredMoreThanOnce);
         }
 
         $pulseServiceName = $pulseConfigurations[0]->pulseServiceName;
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            throw LicensingException::create('Ecotone Pulse is available only as part of Ecotone Enterprise. Provide a licence key, or remove the PulseConfiguration from your #[ServiceContext]. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('Ecotone Pulse is available only as part of Ecotone Enterprise. Provide a licence key, or remove the PulseConfiguration from your #[ServiceContext]. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::Pulse);
         }
 
         $serviceConfiguration = ExtensionObjectResolver::resolveUnique(ServiceConfiguration::class, $extensionObjects, ServiceConfiguration::createWithDefaults());
         if ($serviceConfiguration->serviceName === ServiceConfiguration::DEFAULT_SERVICE_NAME) {
-            throw ConfigurationException::create("PulseConfiguration needs this service to be named, so Pulse can tell which service answered. Set it with ServiceConfiguration::createWithDefaults()->withServiceName('my_service') in a #[ServiceContext].");
+            throw ConfigurationException::create("PulseConfiguration needs this service to be named, so Pulse can tell which service answered. Set it with ServiceConfiguration::createWithDefaults()->withServiceName('my_service') in a #[ServiceContext].", PulseErrorCode::ServiceNameMissing);
         }
 
         $serviceMaps = ExtensionObjectResolver::resolve(DistributedServiceMap::class, $extensionObjects);
@@ -327,13 +329,13 @@ final class PulseModule implements AnnotationModule
         $references = [];
         foreach ($registrations as $registration) {
             if (in_array($registration->sectionName, PulseSnapshot::CORE_KEYS, true)) {
-                throw ConfigurationException::create("Pulse snapshot section `{$registration->sectionName}` collides with a key the snapshot already has. Name the section anything but " . implode(', ', PulseSnapshot::CORE_KEYS) . '.');
+                throw ConfigurationException::create("Pulse snapshot section `{$registration->sectionName}` collides with a key the snapshot already has. Name the section anything but " . implode(', ', PulseSnapshot::CORE_KEYS) . '.', PulseErrorCode::SnapshotSectionCollidesWithCoreKey);
             }
             if ($registration->tenantScoped !== $tenantScoped) {
                 continue;
             }
             if (array_key_exists($registration->sectionName, $references)) {
-                throw ConfigurationException::create("Pulse snapshot section `{$registration->sectionName}` was registered twice, so the snapshot could hold only one of them. Register each section under its own name, or remove the duplicate registration.");
+                throw ConfigurationException::create("Pulse snapshot section `{$registration->sectionName}` was registered twice, so the snapshot could hold only one of them. Register each section under its own name, or remove the duplicate registration.", PulseErrorCode::SnapshotSectionRegisteredTwice);
             }
             $references[$registration->sectionName] = new Reference($registration->serviceReference);
         }
@@ -349,13 +351,13 @@ final class PulseModule implements AnnotationModule
     {
         $mappedChannel = self::mappedChannelOf($serviceMaps, $configuration->pulseServiceName);
         if ($mappedChannel !== null && $configuration->replyChannel !== null && $mappedChannel !== $configuration->replyChannel) {
-            throw ConfigurationException::create("PulseConfiguration sends the reply to channel '{$configuration->replyChannel}' (withReplyChannel), but a DistributedServiceMap maps Pulse service {$configuration->pulseServiceName} to channel '{$mappedChannel}', so the reply could go to only one of them. Make both name the same channel: change withReplyChannel('{$configuration->replyChannel}') to withReplyChannel('{$mappedChannel}'), or remove withReplyChannel to follow the DistributedServiceMap, or remove the command mapping of '{$configuration->pulseServiceName}' from the DistributedServiceMap.");
+            throw ConfigurationException::create("PulseConfiguration sends the reply to channel '{$configuration->replyChannel}' (withReplyChannel), but a DistributedServiceMap maps Pulse service {$configuration->pulseServiceName} to channel '{$mappedChannel}', so the reply could go to only one of them. Make both name the same channel: change withReplyChannel('{$configuration->replyChannel}') to withReplyChannel('{$mappedChannel}'), or remove withReplyChannel to follow the DistributedServiceMap, or remove the command mapping of '{$configuration->pulseServiceName}' from the DistributedServiceMap.", PulseErrorCode::ReplyChannelDiffersFromServiceMap);
         }
 
         $replyChannel = $mappedChannel ?? $configuration->replyChannel ?? $configuration->pulseServiceName;
         $requestChannel = $configuration->requestChannel ?? $serviceName;
         if ($replyChannel === $requestChannel) {
-            throw ConfigurationException::create("Pulse replies would go to channel '{$replyChannel}', which is also the channel Pulse sends its requests to, so the service would consume its own replies. Choose another reply channel with PulseConfiguration::withReplyChannel(), or another request channel with PulseConfiguration::withRequestChannel().");
+            throw ConfigurationException::create("Pulse replies would go to channel '{$replyChannel}', which is also the channel Pulse sends its requests to, so the service would consume its own replies. Choose another reply channel with PulseConfiguration::withReplyChannel(), or another request channel with PulseConfiguration::withRequestChannel().", PulseErrorCode::ReplyChannelIsRequestChannel);
         }
 
         if ($mappedChannel !== null) {
@@ -368,10 +370,10 @@ final class PulseModule implements AnnotationModule
 
         $registerExplicitly = "register '{$replyChannel}' explicitly, e.g. AmqpBackedMessageChannelBuilder::create('{$replyChannel}') (or the DbalBackedMessageChannelBuilder, RedisBackedMessageChannelBuilder, SqsBackedMessageChannelBuilder or KafkaMessageChannelBuilder::create('{$replyChannel}') your other channels use)";
         if (self::channelBuilderNamed($requestChannel, $extensionObjects) === null) {
-            throw ConfigurationException::create("Pulse replies go to channel '{$replyChannel}', which is not a registered message channel, and it cannot follow the request channel's transport because the request channel '{$requestChannel}' is not registered either. Register the channel Pulse sends its requests to, named after the service ('{$serviceName}') or chosen with PulseConfiguration::withRequestChannel('...'). Or {$registerExplicitly}, or send the replies to another registered channel with PulseConfiguration::withReplyChannel().");
+            throw ConfigurationException::create("Pulse replies go to channel '{$replyChannel}', which is not a registered message channel, and it cannot follow the request channel's transport because the request channel '{$requestChannel}' is not registered either. Register the channel Pulse sends its requests to, named after the service ('{$serviceName}') or chosen with PulseConfiguration::withRequestChannel('...'). Or {$registerExplicitly}, or send the replies to another registered channel with PulseConfiguration::withReplyChannel().", PulseErrorCode::ReplyChannelNotRegisteredAndRequestChannelUnknown);
         }
 
-        throw ConfigurationException::create("Pulse replies go to channel '{$replyChannel}', which is not a registered message channel, and the builder of request channel '{$requestChannel}' cannot be re-created for another channel name. " . ucfirst($registerExplicitly) . ', or send the replies to another registered channel with PulseConfiguration::withReplyChannel().');
+        throw ConfigurationException::create("Pulse replies go to channel '{$replyChannel}', which is not a registered message channel, and the builder of request channel '{$requestChannel}' cannot be re-created for another channel name. " . ucfirst($registerExplicitly) . ', or send the replies to another registered channel with PulseConfiguration::withReplyChannel().', PulseErrorCode::ReplyChannelNotRegisteredAndBuilderNotRecreatable);
     }
 
     /**

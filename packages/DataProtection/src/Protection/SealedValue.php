@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Protection;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\DataProtection\Encryption\Exception\WrongKeyOrModifiedCiphertextException;
 
@@ -48,7 +49,7 @@ final class SealedValue
         $tag = '';
         $ciphertext = openssl_encrypt(data: $plaintext, cipher_algo: self::CIPHER, passphrase: self::derive($key, $salt), options: OPENSSL_RAW_DATA, iv: $nonce, tag: $tag, aad: $header, tag_length: self::TAG_BYTES);
         if ($ciphertext === false) {
-            throw new WrongKeyOrModifiedCiphertextException(sprintf('Encrypting a value with key `%s` failed: %s', $keyName, (string) openssl_error_string()));
+            throw new WrongKeyOrModifiedCiphertextException(sprintf('Encrypting a value with key `%s` failed: %s', $keyName, (string) openssl_error_string()), DataProtectionErrorCode::EncryptionFailed);
         }
 
         return $header . ':' . self::encode($salt . $nonce) . ':' . self::encode($ciphertext . $tag);
@@ -82,7 +83,7 @@ final class SealedValue
                 'A value encrypted with key `%s` could not be decrypted: the key configured under that name is not the one it was encrypted with, or the value was modified. Configure the original key under the name `%s` in DataProtectionConfiguration.',
                 self::decode($encodedKeyName, $sealed),
                 self::decode($encodedKeyName, $sealed),
-            ));
+            ), DataProtectionErrorCode::WrongKeyOrModifiedCiphertext);
         }
 
         return $plaintext;
@@ -126,6 +127,6 @@ final class SealedValue
         return new WrongKeyOrModifiedCiphertextException(sprintf(
             'A value starting with `%s` is not a complete encrypted value: it was truncated or modified after Ecotone encrypted it. Restore the stored value; it cannot be read as it is.',
             substr($sealed, 0, 40),
-        ));
+        ), DataProtectionErrorCode::SealedValueMalformed);
     }
 }

@@ -26,8 +26,4 @@ use Ecotone\Messaging\MessagingException;
  */
 final class UnknownDistributedDestination extends MessagingException
 {
-    protected static function errorCode(): int
-    {
-        return self::DISTRIBUTED_DESTINATION_NOT_FOUND;
-    }
 }

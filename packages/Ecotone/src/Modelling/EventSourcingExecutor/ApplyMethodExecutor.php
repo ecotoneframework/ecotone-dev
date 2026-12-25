@@ -4,6 +4,7 @@ namespace Ecotone\Modelling\EventSourcingExecutor;
 
 use function array_map;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\Assert;
@@ -45,10 +46,10 @@ final class ApplyMethodExecutor
             $metadata = [];
             if ($event instanceof Event) {
                 $eventPayload = $event->getPayload();
-                Assert::isObject($eventPayload, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($eventPayload)->toString());
+                Assert::isObject($eventPayload, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($eventPayload)->toString(), ModellingErrorCode::EventFromRepositoryNotDeserialized);
                 $metadata  = $event->metadata;
             } else {
-                Assert::isObject($event, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($event)->toString());
+                Assert::isObject($event, 'Event returned by repository should be deserialized objects. Got: ' . Type::createFromVariable($event)->toString(), ModellingErrorCode::EventFromRepositoryNotDeserialized);
                 $eventPayload = $event;
             }
 

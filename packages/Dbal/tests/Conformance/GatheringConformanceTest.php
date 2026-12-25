@@ -27,6 +27,7 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\GatheringConfiguration;
@@ -611,7 +612,7 @@ final class GatheringConformanceTest extends TestCase
         $ecotone->getGateway(GatheredGroups::class)->removeExpiredGroups();
         $ecotone->run('workers');
 
-        $this->expectException(RuntimeException::class);
+        $this->expectExceptionCode(HandlerErrorCode::GatheringGroupNotFound->value);
         $this->expectExceptionMessage("Gathering group '{$groupId}' was not found. Its closed-group retention may have expired, or the split's transaction has not committed yet. Increase GatheringConfiguration::withRetention(...) or replay failed parts before running ecotone:gathering:remove-expired-groups. For non-transactional part/report channels, send the split through an outbox / combined channel so parts are published with the commit, then replay the report.");
         $ecotone->run('summaries');
     }

@@ -8,8 +8,8 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\MethodInvocationException;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Test\Ecotone\Messaging\Fixture\Annotation\Converter\ExampleConverterService;
@@ -40,7 +40,7 @@ class ReferenceServiceConverterBuilderTest extends TestCase
 
     public function test_throwing_exception_if_there_is_more_parameters_than_one_in_converter_reference()
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(
             [],
@@ -62,7 +62,7 @@ class ReferenceServiceConverterBuilderTest extends TestCase
 
     public function test_throwing_exception_if_converter_returning_union_source_type()
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(
             [],

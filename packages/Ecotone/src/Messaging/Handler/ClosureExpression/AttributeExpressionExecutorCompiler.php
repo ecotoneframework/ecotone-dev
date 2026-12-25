@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Handler\ClosureExpression;
 
 use Closure;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Attribute\WithExpression;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ParameterConverterAnnotationFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -56,7 +57,7 @@ final class AttributeExpressionExecutorCompiler
     public static function compile(WithExpression $attributeWithExpression, ?AttributeDeclaration $attributeDeclaration, InterfaceToCall $owner, string $targetParameterName): Definition
     {
         if ($attributeDeclaration === null) {
-            Assert::isFalse($attributeWithExpression->getExpression() instanceof Closure, sprintf('Closure expression inside %s attribute requires attribute declaration to compile.', get_class($attributeWithExpression)));
+            Assert::isFalse($attributeWithExpression->getExpression() instanceof Closure, sprintf('Closure expression inside %s attribute requires attribute declaration to compile.', get_class($attributeWithExpression)), HandlerErrorCode::ClosureExpressionRequiresAttributeDeclaration);
 
             return self::executorDefinition(
                 AttributeDefinition::fromObject($attributeWithExpression),
@@ -285,7 +286,7 @@ final class AttributeExpressionExecutorCompiler
     {
         foreach ($interfaceParameter->getAnnotations() as $annotation) {
             if ($annotation instanceof WithExpression && $annotation->getExpression() instanceof Closure) {
-                throw ConfigurationException::create(sprintf('Closure expression inside %s attribute cannot be used on closure expression parameter `%s` in %s. Nested closure expressions are not supported.', get_class($annotation), $interfaceParameter->getName(), $interfaceToCall));
+                throw ConfigurationException::create(sprintf('Closure expression inside %s attribute cannot be used on closure expression parameter `%s` in %s. Nested closure expressions are not supported.', get_class($annotation), $interfaceParameter->getName(), $interfaceToCall), HandlerErrorCode::ClosureExpressionNested);
             }
         }
     }

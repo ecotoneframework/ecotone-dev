@@ -7,6 +7,7 @@ namespace Ecotone\Amqp;
 use Ecotone\Api\Amqp\AmqpBinding;
 use Ecotone\Api\Amqp\AmqpExchange;
 use Ecotone\Api\Amqp\AmqpQueue;
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Interop\Amqp\AmqpContext;
@@ -148,7 +149,7 @@ class AmqpAdmin
     public function getExchangeByName(string $exchangeName): EnqueueExchange
     {
         if (! $this->hasExchangeWithName($exchangeName)) {
-            throw new InvalidArgumentException("Exchange with name {$exchangeName} was not defined");
+            throw new InvalidArgumentException("Exchange with name {$exchangeName} was not defined", AmqpErrorCode::ExchangeNotDefined);
         }
 
         return $this->enqueueExchanges[$exchangeName];
@@ -162,7 +163,7 @@ class AmqpAdmin
     public function declareQueueWithBindings(string $queueName, AmqpContext $amqpContext): void
     {
         if (! $this->hasQueueWithName($queueName)) {
-            throw new \InvalidArgumentException("Can't declare {$queueName} no information about it");
+            throw new InvalidArgumentException("Can't declare {$queueName} no information about it", AmqpErrorCode::QueueDeclarationWithoutDefinition);
         }
 
         $queue = $this->getQueueByName($queueName);
@@ -193,7 +194,7 @@ class AmqpAdmin
     public function getQueueByName(string $queueName): EnqueueQueue
     {
         if (! $this->hasQueueWithName($queueName)) {
-            throw new InvalidArgumentException("Queue with name {$queueName} was not defined");
+            throw new InvalidArgumentException("Queue with name {$queueName} was not defined", AmqpErrorCode::QueueNotDefined);
         }
 
         return $this->enqueueQueues[$queueName];

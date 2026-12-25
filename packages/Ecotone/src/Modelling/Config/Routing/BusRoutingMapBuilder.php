@@ -12,6 +12,7 @@ use function array_unique;
 use Ecotone\AnnotationFinder\AnnotatedFinding;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\NamedEvent;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Messaging\Attribute\InputOutputEndpointAnnotation;
 use Ecotone\Messaging\Config\Configuration;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -19,7 +20,6 @@ use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\PriorityBasedOnType;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
-use RuntimeException;
 
 use function str_contains;
 
@@ -154,7 +154,7 @@ class BusRoutingMapBuilder extends BusRoutingMap
     public function addCatchAllRoute(string $channel, int|array $priority = 1): void
     {
         if (isset($this->catchAllRoutes[$channel])) {
-            throw new RuntimeException("Catch all route for channel $channel is already registered with another priority");
+            throw ConfigurationException::create("Catch all route for channel $channel is already registered with another priority", ModellingErrorCode::BusRoutingCatchAllRouteAlreadyRegistered);
         }
         $this->catchAllRoutes[$channel] = $priority;
     }
@@ -203,10 +203,10 @@ class BusRoutingMapBuilder extends BusRoutingMap
             if ($this->classToNameAliases[$class] === $routingKey) {
                 return; // already registered
             }
-            throw ConfigurationException::create("Class $class already has an alias registered: " . $this->classToNameAliases[$class]);
+            throw ConfigurationException::create("Class $class already has an alias registered: " . $this->classToNameAliases[$class], ModellingErrorCode::BusRoutingClassAliasAlreadyRegistered);
         }
         if (isset($this->nameToClassAliases[$routingKey])) {
-            throw ConfigurationException::create("Routing key $routingKey already has a class alias registered: " . $this->nameToClassAliases[$routingKey]);
+            throw ConfigurationException::create("Routing key $routingKey already has a class alias registered: " . $this->nameToClassAliases[$routingKey], ModellingErrorCode::BusRoutingKeyAliasAlreadyRegistered);
         }
 
         $this->classToNameAliases[$class] = $routingKey;
@@ -245,11 +245,11 @@ class BusRoutingMapBuilder extends BusRoutingMap
     private function addChannelToRoute(array &$routes, string $routingKey, string $channel, int|array $priority): void
     {
         if (! empty($this->optimizedRoutes)) {
-            throw new RuntimeException("Cannot add channel $channel to routing config, because it is already optimized");
+            throw ConfigurationException::create("Cannot add channel $channel to routing config, because it is already optimized", ModellingErrorCode::BusRoutingAlreadyOptimized);
         }
 
         if (isset($routes[$routingKey][$channel])) {
-            throw new RuntimeException("Channel $channel is already registered with another priority");
+            throw ConfigurationException::create("Channel $channel is already registered with another priority", ModellingErrorCode::BusRoutingChannelAlreadyRegistered);
         }
         $routes[$routingKey][$channel] = $priority;
     }
@@ -260,7 +260,7 @@ class BusRoutingMapBuilder extends BusRoutingMap
         if ($this->isUnique) {
             foreach ($this->optimizedRoutes as $routingKey => $channels) {
                 if (count($channels) > 1) {
-                    throw ConfigurationException::create("Routing key $routingKey is registered with multiple channels: " . implode(', ', $channels));
+                    throw ConfigurationException::create("Routing key $routingKey is registered with multiple channels: " . implode(', ', $channels), ModellingErrorCode::BusRoutingKeyWithMultipleChannels);
                 }
             }
         }

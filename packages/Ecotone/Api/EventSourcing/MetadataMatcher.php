@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\EventSourcing;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -22,10 +23,10 @@ final class MetadataMatcher implements DefinedObject
     {
         foreach ($data as $item) {
             if (! ($item['fieldType'] instanceof FieldType)) {
-                throw InvalidArgumentException::create('Field type must be an instance of FieldType');
+                throw InvalidArgumentException::create('Field type must be an instance of FieldType', EventSourcingErrorCode::MetadataMatcherFieldTypeInvalid);
             }
             if (! ($item['operator'] instanceof Operator)) {
-                throw InvalidArgumentException::create('Operator must be an instance of Operator');
+                throw InvalidArgumentException::create('Operator must be an instance of Operator', EventSourcingErrorCode::MetadataMatcherOperatorInvalid);
             }
 
             $this->validateValue($item['operator'], $item['value']);
@@ -65,15 +66,15 @@ final class MetadataMatcher implements DefinedObject
                 return;
             }
 
-            throw new InvalidArgumentException(sprintf('Value must be an array for the operator %s.', $operator->name));
+            throw new InvalidArgumentException(sprintf('Value must be an array for the operator %s.', $operator->name), EventSourcingErrorCode::MetadataMatcherValueNotArray);
         }
 
         if ($operator === Operator::REGEX && ! is_string($value)) {
-            throw new InvalidArgumentException('Value must be a string for the regex operator.');
+            throw new InvalidArgumentException('Value must be a string for the regex operator.', EventSourcingErrorCode::MetadataMatcherRegexValueNotString);
         }
 
         if (! is_scalar($value)) {
-            throw new InvalidArgumentException(sprintf('Value must have a scalar type for the operator %s.', $operator->name));
+            throw new InvalidArgumentException(sprintf('Value must have a scalar type for the operator %s.', $operator->name), EventSourcingErrorCode::MetadataMatcherValueNotScalar);
         }
     }
 }

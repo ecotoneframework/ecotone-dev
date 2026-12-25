@@ -8,6 +8,7 @@ use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Ecotone\Api\Dbal\ConnectionPoolExhausted;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Throwable;
@@ -35,13 +36,15 @@ final class ConnectionPool
             throw ConfigurationException::create(
                 "Connection pool wait is {$connectionPoolWaitSeconds} seconds, but a wait cannot be negative. "
                 . 'Pass 0 to fail at once when every connection is in use, a number of seconds to wait for one, or leave it out for the default of ' . self::DEFAULT_WAIT_SECONDS . ' seconds: '
-                . "`connection_pool_wait_seconds` of new Ecotone\\Api\\Dbal\\DbalConnectionFactory(['dsn' => \$dsn, 'connection_pool_wait_seconds' => " . self::DEFAULT_WAIT_SECONDS . ']), or `connectionPoolWaitSeconds:` of DbalConnection::createWithCopiesForConcurrentExecutions().'
+                . "`connection_pool_wait_seconds` of new Ecotone\\Api\\Dbal\\DbalConnectionFactory(['dsn' => \$dsn, 'connection_pool_wait_seconds' => " . self::DEFAULT_WAIT_SECONDS . ']), or `connectionPoolWaitSeconds:` of DbalConnection::createWithCopiesForConcurrentExecutions().',
+                DatabaseErrorCode::ConnectionPoolWaitNegative
             );
         }
         if ($size < 1) {
             throw ConfigurationException::create(
                 "Connection pool size is {$size}, but a pool needs at least one connection. "
-                . "Pass a positive `connection_pool_size`: new Ecotone\\Api\\Dbal\\DbalConnectionFactory(['dsn' => \$dsn, 'connection_pool_size' => " . self::DEFAULT_SIZE . ']), or leave it out for the default of ' . self::DEFAULT_SIZE . '.'
+                . "Pass a positive `connection_pool_size`: new Ecotone\\Api\\Dbal\\DbalConnectionFactory(['dsn' => \$dsn, 'connection_pool_size' => " . self::DEFAULT_SIZE . ']), or leave it out for the default of ' . self::DEFAULT_SIZE . '.',
+                DatabaseErrorCode::ConnectionPoolSizeNotPositive
             );
         }
     }
@@ -122,7 +125,8 @@ final class ConnectionPool
             "Database connection `{$this->connectionName}` is PostgreSQL, and {$whyCoroutinesCannotWait}: the query stops every coroutine of the process. "
             . 'A coroutine waiting for a row that another coroutine of the same process has locked then stops that one too, so neither ever finishes. '
             . 'Use MySQL or MariaDB, which coroutines wait on; or run on Swoole 5.1 or newer built with --enable-swoole-pgsql and with SWOOLE_HOOK_PDO_PGSQL among the enabled hooks (SWOOLE_HOOK_ALL has it); '
-            . 'or handle one message at a time per process: run the consumer without the `coroutines` option of ecotone:run and without PollingMetadata::withCoroutines(), and set `enable_coroutine` to false on a Swoole or OpenSwoole server.'
+            . 'or handle one message at a time per process: run the consumer without the `coroutines` option of ecotone:run and without PollingMetadata::withCoroutines(), and set `enable_coroutine` to false on a Swoole or OpenSwoole server.',
+            DatabaseErrorCode::ConnectionPoolPostgresBlocksCoroutines
         );
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Tracing;
 
+use Ecotone\Api\ErrorCode\TracingErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
@@ -16,7 +17,7 @@ final class TracingId
     public static function normalize(string $tracingId): string
     {
         return self::normalizedOrNull($tracingId)
-            ?? throw InvalidArgumentException::create(sprintf('tracingId `%s` is neither 32 hexadecimal characters nor a UUID. Pass a UUID such as Uuid::v7()->toRfc4122(), or a W3C trace id.', $tracingId));
+            ?? throw InvalidArgumentException::create(sprintf('tracingId `%s` is neither 32 hexadecimal characters nor a UUID. Pass a UUID such as Uuid::v7()->toRfc4122(), or a W3C trace id.', $tracingId), TracingErrorCode::TracingIdMalformed);
     }
 
     public static function normalizedOrNull(string $tracingId): ?string

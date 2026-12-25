@@ -14,6 +14,7 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\Splitter;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Modelling\WithEvents;
 use Ecotone\Api\Modelling\WithImmutableEvents;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -84,7 +85,7 @@ final class ReturnedNextState
             $factory,
             $factoryOutputChannelName,
             WithImmutableEvents::class,
-        ));
+        ), ModellingErrorCode::NextStateFactorySharingMessageHasOutputChannel);
     }
 
     /**
@@ -151,7 +152,7 @@ final class ReturnedNextState
                 '%s is event sourced and uses %s, which only state-based aggregates and sagas read. Remove the trait and return the events from the handler as an array.',
                 $aggregateClass->getClassType()->toString(),
                 WithImmutableEvents::class,
-            ));
+            ), ModellingErrorCode::ImmutableEventsOnEventSourcedAggregate);
         }
 
         if (! $aggregateClass->isReadonly()) {
@@ -160,7 +161,7 @@ final class ReturnedNextState
                 $aggregateClass->getClassType()->toString(),
                 WithImmutableEvents::class,
                 WithEvents::class,
-            ));
+            ), ModellingErrorCode::ImmutableEventsOnNonReadonlyClass);
         }
     }
 
@@ -180,7 +181,7 @@ final class ReturnedNextState
                 '%s is a second #[AggregateEvents] method beside recordedEvents() of %s, and the events of only one of them would be published. Remove the method and record its events with recordThat(), or remove the trait.',
                 $method,
                 WithImmutableEvents::class,
-            ));
+            ), ModellingErrorCode::ImmutableEventsBesideAnotherAggregateEventsMethod);
         }
     }
 
@@ -200,7 +201,7 @@ final class ReturnedNextState
                 self::kindOf($handler),
                 $repository->getStorageName(),
                 $repository->howToStoreElsewhere(),
-            ));
+            ), ModellingErrorCode::NextStateRepositoryCannotReplaceLoadedObject);
         }
     }
 
@@ -214,7 +215,7 @@ final class ReturnedNextState
             '%s may return the next state of the %s or something else, so it is unclear what to save. Return self on every path (return $this keeps the state), or return void on a class that is not readonly and change $this instead.',
             $handler,
             self::kindOf($handler),
-        ));
+        ), ModellingErrorCode::NextStateNotTheOnlyResult);
     }
 
     private static function assertReadonly(InterfaceToCall $handler, ClassDefinition $aggregateClass): void
@@ -227,7 +228,7 @@ final class ReturnedNextState
             '%s returns the next state of the %s, so its class must be declared readonly: otherwise the loaded object could be changed too, and it would be unclear which of the two is saved. Add the readonly modifier to the class, or return void on a class that is not readonly and change $this instead.',
             $handler,
             self::kindOf($handler),
-        ));
+        ), ModellingErrorCode::NextStateOnNonReadonlyClass);
     }
 
     private static function assertNoSplitter(InterfaceToCall $handler): void
@@ -240,7 +241,7 @@ final class ReturnedNextState
             '%s returns the next state of the %s and is marked #[Splitter], so there is nothing to split. Remove #[Splitter], or move the split to a handler that does not return self.',
             $handler,
             self::kindOf($handler),
-        ));
+        ), ModellingErrorCode::NextStateWithSplitter);
     }
 
     private static function assertNoOutputChannel(InterfaceToCall $handler): void
@@ -256,7 +257,7 @@ final class ReturnedNextState
                 self::kindOf($handler),
                 $attribute->getOutputChannelName(),
                 WithImmutableEvents::class,
-            ));
+            ), ModellingErrorCode::NextStateWithOutputChannel);
         }
     }
 
@@ -272,6 +273,6 @@ final class ReturnedNextState
             $interfaceToCallRegistry->getFor($aggregateClass->getClassType()->toString(), $eventsMethodName),
             self::kindOf($handler) === 'saga' ? 'a saga' : 'an aggregate',
             WithImmutableEvents::class,
-        ));
+        ), ModellingErrorCode::NextStateWithOwnAggregateEventsMethod);
     }
 }

@@ -43,3 +43,8 @@ jobs:
         run: |
           php bin/test-check-flow-catalogue.php
           php bin/check-flow-catalogue.php
+
+      - name: Check every exception code is unique, grouped and stable
+        run: |
+          php bin/test-check-exception-codes.php
+          php bin/check-exception-codes.php

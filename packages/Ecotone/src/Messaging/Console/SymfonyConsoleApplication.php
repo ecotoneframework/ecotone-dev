@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Console;
 
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\ConsoleCommandConfiguration;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
@@ -20,7 +21,7 @@ final class SymfonyConsoleApplication
     public static function create(array $consoleCommands, ConsoleCommandRunner $consoleCommandRunner, DelegatingConsoleWriter $consoleWriter): Application
     {
         if (! class_exists(Application::class)) {
-            throw ConfigurationException::create('ConfiguredMessagingSystem::console() runs the registered console commands with symfony/console, which is not installed. Install it with `composer require symfony/console`, or run a single command with ConfiguredMessagingSystem::runConsoleCommand().');
+            throw ConfigurationException::create('ConfiguredMessagingSystem::console() runs the registered console commands with symfony/console, which is not installed. Install it with `composer require symfony/console`, or run a single command with ConfiguredMessagingSystem::runConsoleCommand().', FlowErrorCode::SymfonyConsoleNotInstalled);
         }
 
         $application = new Application('Ecotone');

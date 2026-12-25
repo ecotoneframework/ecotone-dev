@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\PollableChannel\InMemory;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\DelayableQueueChannel;
 use Ecotone\Messaging\Channel\QueueChannel;
 use Ecotone\Messaging\Endpoint\AcknowledgementCallback;
+use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\Assert;
-use RuntimeException;
 
 /**
  * licence Apache-2.0
@@ -60,7 +61,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function accept(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.');
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
         $this->status = InMemoryAcknowledgeStatus::ACKED;
     }
 
@@ -69,7 +70,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function reject(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.');
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
         $this->status = InMemoryAcknowledgeStatus::IGNORED;
     }
 
@@ -80,13 +81,13 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function resend(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.');
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;
         $this->requeueCount++;
 
         if ($this->requeueCount > 100) {
-            throw new RuntimeException('Requeue loop was detected');
+            throw new MessagingException('Requeue loop was detected', MessagingErrorCode::ChannelRequeueLoopDetected);
         }
 
         $this->queueChannel->send($this->message);
@@ -97,13 +98,13 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function release(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.');
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;
         $this->requeueCount++;
 
         if ($this->requeueCount > 100) {
-            throw new RuntimeException('Requeue loop was detected');
+            throw new MessagingException('Requeue loop was detected', MessagingErrorCode::ChannelRequeueLoopDetected);
         }
 
         $this->queueChannel->sendToBeginning($this->message);
@@ -114,13 +115,13 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
      */
     public function requeue(): void
     {
-        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.');
+        Assert::isTrue(in_array($this->status, [InMemoryAcknowledgeStatus::AWAITING, InMemoryAcknowledgeStatus::RESENT], true), 'Message was already acknowledged.', MessagingErrorCode::ChannelMessageAlreadyAcknowledged);
 
         $this->status = InMemoryAcknowledgeStatus::RESENT;
         $this->requeueCount++;
 
         if ($this->requeueCount > 100) {
-            throw new RuntimeException('Requeue loop was detected');
+            throw new MessagingException('Requeue loop was detected', MessagingErrorCode::ChannelRequeueLoopDetected);
         }
 
         $this->queueChannel->send($this->message);

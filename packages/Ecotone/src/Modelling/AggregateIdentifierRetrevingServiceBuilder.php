@@ -5,7 +5,9 @@ namespace Ecotone\Modelling;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\IdentifierMethod;
 use Ecotone\Api\Attribute\TargetIdentifier;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\CompilableBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
@@ -17,7 +19,6 @@ use Ecotone\Messaging\Handler\ExpressionEvaluationService;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function is_null;
 
@@ -140,17 +141,17 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
         }
 
         if (empty($baseMessageIdentifiersMapping)) {
-            throw InvalidArgumentException::create("Aggregate {$aggregateClassDefinition} has no identifiers defined. Have you forgot to add #[Identifier]?");
+            throw ConfigurationException::create("Aggregate {$aggregateClassDefinition} has no identifiers defined. Have you forgot to add #[Identifier]?", ModellingErrorCode::AggregateWithoutIdentifiers);
         }
 
         foreach ($metadataIdentifierMapping as $propertyName => $mappingName) {
             if (! $this->hasAccordingIdentifier($interfaceToCallRegistry, $aggregateClassDefinition, $propertyName)) {
-                throw InvalidArgumentException::create("Aggregate {$aggregateClassDefinition} has no identifier {$propertyName} for metadata identifier mapping.");
+                throw ConfigurationException::create("Aggregate {$aggregateClassDefinition} has no identifier {$propertyName} for metadata identifier mapping.", ModellingErrorCode::AggregateMetadataIdentifierMappingToUnknownIdentifier);
             }
         }
         foreach ($identifierMapping as $propertyName => $mappingName) {
             if (! $this->hasAccordingIdentifier($interfaceToCallRegistry, $aggregateClassDefinition, $propertyName)) {
-                throw InvalidArgumentException::create("Aggregate {$aggregateClassDefinition} has no identifier {$propertyName} for identifier mapping.");
+                throw ConfigurationException::create("Aggregate {$aggregateClassDefinition} has no identifier {$propertyName} for identifier mapping.", ModellingErrorCode::AggregateIdentifierMappingToUnknownIdentifier);
             }
         }
 

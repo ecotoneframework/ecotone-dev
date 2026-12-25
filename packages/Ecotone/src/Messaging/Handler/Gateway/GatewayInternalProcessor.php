@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Gateway;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Future;
@@ -109,12 +110,12 @@ class GatewayInternalProcessor implements MessageProcessor, AroundInterceptable
             $replyMessage = $this->replyMilliSecondsTimeout > 0 ? $replyChannel->receiveWithTimeout(PollingMetadata::create('gateway_reply')->withFixedRateInMilliseconds($this->replyMilliSecondsTimeout)) : $replyChannel->receive();
 
             if (is_null($replyMessage) && ! $this->returnTypeAllowsNull) {
-                throw InvalidArgumentException::create("{$this->interfaceToCallName} expects value, but null was returned. Have you consider changing return value to nullable?");
+                throw InvalidArgumentException::create("{$this->interfaceToCallName} expects value, but null was returned. Have you consider changing return value to nullable?", HandlerErrorCode::GatewayReplyMissing);
             }
             if ($replyMessage instanceof ErrorMessage) {
                 throw MessageHandlingException::create(
                     $replyMessage->getExceptionMessage(),
-                    $replyMessage->getExceptionCode(),
+                    HandlerErrorCode::GatewayReplyIsErrorMessage,
                 );
             }
 

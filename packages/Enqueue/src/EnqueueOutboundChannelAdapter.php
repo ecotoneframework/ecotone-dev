@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Enqueue;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -42,7 +43,7 @@ abstract class EnqueueOutboundChannelAdapter implements MessageHandler
     public function handle(Message $message): void
     {
         if ($message->getPayload() instanceof BatchMessage && ! $this->batchPublishing) {
-            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->channelName));
+            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->channelName), MessagingErrorCode::BatchPublishingNotEnabled);
         }
 
         $context = $this->createOutboundContext();

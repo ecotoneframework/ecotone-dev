@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Router;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Handler\MessageProcessor;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
@@ -20,6 +21,6 @@ class InMemoryRouteResolver implements RouteResolver
 
     public function resolve(string $routeName): MessageProcessor
     {
-        return $this->routeMap[$routeName] ?? throw InvalidArgumentException::create("No route found for name {$routeName}");
+        return $this->routeMap[$routeName] ?? throw InvalidArgumentException::create("No route found for name {$routeName}", HandlerErrorCode::RouterRouteNotFound);
     }
 }

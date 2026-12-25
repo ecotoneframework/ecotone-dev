@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config\Flow\Version;
 
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -45,6 +46,6 @@ final class FlowVersionsNotConfigured
 
     private static function refusalOf(string $command): ConfigurationException
     {
-        return ConfigurationException::create("{$command} needs a location to keep flow versions in, but none is configured. Return FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions') from a #[ServiceContext] method, pointing at a directory committed with the application.");
+        return ConfigurationException::create("{$command} needs a location to keep flow versions in, but none is configured. Return FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions') from a #[ServiceContext] method, pointing at a directory committed with the application.", FlowErrorCode::FlowVersionsLocationNotConfigured);
     }
 }

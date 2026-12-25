@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\NamedEvent;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -87,7 +88,8 @@ final class StreamFilterRegistryModule implements AnnotationModule
             $isStreamingProjection = $annotationFinder->findAttributeForClass($classname, Streaming::class) !== null;
             if (! $isStreamingProjection && (! isset($streamFilters[$projectionName]) || $streamFilters[$projectionName] === [])) {
                 throw ConfigurationException::create(
-                    "Projection '{$projectionName}' must have at least one #[FromStream], #[FromAggregateStream] or #[FromTaggedStream] attribute defined on class {$classname}."
+                    "Projection '{$projectionName}' must have at least one #[FromStream], #[FromAggregateStream] or #[FromTaggedStream] attribute defined on class {$classname}.",
+                    ProjectingErrorCode::ProjectionWithoutStreamSource
                 );
             }
         }
@@ -145,7 +147,8 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 if (str_contains($route, '*')) {
                     throw ConfigurationException::create(
                         "Projection {$projectionName} uses glob pattern '{$route}' which is not allowed. " .
-                        'For query optimization, event handlers must use explicit event names. Use union type parameters instead.'
+                        'For query optimization, event handlers must use explicit event names. Use union type parameters instead.',
+                        ProjectingErrorCode::GlobPatternInEventHandlerRoute
                     );
                 }
 
@@ -178,7 +181,8 @@ final class StreamFilterRegistryModule implements AnnotationModule
 
         throw ConfigurationException::create(
             "Projection '{$projectionName}' on {$projectionClassName} uses #[FromStream({$streamName}::class)] pointing to an Event Sourcing Aggregate. "
-            . "Use #[FromAggregateStream({$streamName}::class)] instead, so events are filtered by aggregate type."
+            . "Use #[FromAggregateStream({$streamName}::class)] instead, so events are filtered by aggregate type.",
+            ProjectingErrorCode::FromStreamPointingToAggregate
         );
     }
 
@@ -192,7 +196,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
 
         $eventSourcingAggregateAttribute = $annotationFinder->findAttributeForClass($aggregateClass, EventSourcingAggregate::class);
         if ($eventSourcingAggregateAttribute === null) {
-            throw ConfigurationException::create("Class {$aggregateClass} referenced in #[FromAggregateStream] for projection {$projectionName} must be an EventSourcingAggregate.");
+            throw ConfigurationException::create("Class {$aggregateClass} referenced in #[FromAggregateStream] for projection {$projectionName} must be an EventSourcingAggregate.", ProjectingErrorCode::FromAggregateStreamNotAnAggregate);
         }
 
         $streamName = AggregateDefinitionResolver::resolveStreamNameFromFinder($annotationFinder, $aggregateClass);

@@ -3,6 +3,7 @@
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 #[Attribute(Attribute::TARGET_METHOD)]
@@ -16,7 +17,7 @@ class ConsoleCommand
 
     public function __construct(string $consoleCommandName, string $description = '')
     {
-        Assert::notNullAndEmpty($consoleCommandName, 'Console command name can not be empty string');
+        Assert::notNullAndEmpty($consoleCommandName, 'Console command name can not be empty string', FlowErrorCode::ConsoleCommandNameEmpty);
         $this->name = $consoleCommandName;
         $this->description = $description;
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Kafka\Outbound;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
+use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
 use Ecotone\Api\Kafka\KafkaHeader;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
 use Ecotone\Api\Messaging\BatchMessage;
@@ -67,7 +69,7 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
     public function handle(Message $message): void
     {
         if ($message->getPayload() instanceof BatchMessage && ! $this->isBatchPublishingEnabled()) {
-            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->referenceName));
+            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->referenceName), MessagingErrorCode::BatchPublishingNotEnabled);
         }
 
         $producer = $this->kafkaAdmin->getProducer($this->referenceName);
@@ -112,6 +114,7 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
                     $brokerConfigurationReference,
                     $exception->getMessage(),
                 ),
+                KafkaErrorCode::DestinationCheckFailed,
                 $exception,
             );
         }
@@ -286,12 +289,12 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
                         fn (FailedDelivery $failedDelivery): string => $failedDelivery->getFailureReason(),
                         $deliveryResult->getFailedDeliveries(),
                     ))),
-                ));
+                ), KafkaErrorCode::MessageDeliveryFailed);
             }
         }
 
         if ($result !== 0) {
-            throw MessagePublishingException::create('Failed to send message to Kafka');
+            throw MessagePublishingException::create('Failed to send message to Kafka', KafkaErrorCode::MessageSendFailed);
         }
     }
 

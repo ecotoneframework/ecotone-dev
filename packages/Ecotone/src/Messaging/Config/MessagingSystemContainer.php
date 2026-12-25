@@ -8,6 +8,8 @@ use Ecotone\Api\Attribute\BusinessMethod;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\MessageGateway;
 use Ecotone\Api\Console\ConsoleWriter;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\DistributedBus;
@@ -54,7 +56,7 @@ class MessagingSystemContainer implements ConfiguredMessagingSystem
                 $this->describeRegisteredGateways(),
                 MessageGateway::class,
                 BusinessMethod::class,
-            ));
+            ), MessagingSystemErrorCode::GatewayNotRegistered);
         }
 
         return $this->container->get($gatewayReferenceName);
@@ -75,7 +77,7 @@ class MessagingSystemContainer implements ConfiguredMessagingSystem
                 $this->consoleCommands === [] ? 'none' : '`' . implode('`, `', array_map(fn (ConsoleCommandConfiguration $consoleCommand) => $consoleCommand->getName(), $this->consoleCommands)) . '`',
                 ConsoleCommand::class,
                 $commandName,
-            ));
+            ), MessagingSystemErrorCode::ConsoleCommandNotRegistered);
         }
         /** @var ConsoleCommandRunner $commandRunner */
         $commandRunner = $this->container->get($consoleCommandReference);
@@ -129,7 +131,7 @@ class MessagingSystemContainer implements ConfiguredMessagingSystem
     public function run(string $endpointId, ?ExecutionPollingMetadata $executionPollingMetadata = null): void
     {
         if (! isset($this->pollingEndpoints[$endpointId])) {
-            throw InvalidArgumentException::create("Endpoint with id {$endpointId} was not found");
+            throw InvalidArgumentException::create("Endpoint with id {$endpointId} was not found", MessagingSystemErrorCode::EndpointNotFound);
         }
         /** @var EndpointRunner $endpointRunner */
         $endpointRunner = $this->container->get(new EndpointRunnerReference($endpointId));
@@ -144,7 +146,7 @@ class MessagingSystemContainer implements ConfiguredMessagingSystem
     public function replaceWith(ConfiguredMessagingSystem $messagingSystem): void
     {
         if (! $messagingSystem instanceof self) {
-            throw InvalidArgumentException::create('Can only replace with ' . self::class);
+            throw InvalidArgumentException::create('Can only replace with ' . self::class, MessagingSystemErrorCode::ContainerReplacedWithDifferentType);
         }
 
         $this->container = $messagingSystem->container;
@@ -177,7 +179,7 @@ class MessagingSystemContainer implements ConfiguredMessagingSystem
     public function getMessageFlowGraph(): MessageFlowGraph
     {
         if (! $this->container->has(MessageFlowGraphBuilder::class)) {
-            throw LicensingException::create('The message flow graph (ConfiguredMessagingSystem::getMessageFlowGraph() and the ecotone:flow:dump console command) is part of Ecotone Enterprise. Provide your licence key as `licenceKey` in the Symfony, Laravel or Tempest Ecotone configuration, or as the `licenceKey:` argument of EcotoneLite, or start a trial at https://ecotone.tech/pricing. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('The message flow graph (ConfiguredMessagingSystem::getMessageFlowGraph() and the ecotone:flow:dump console command) is part of Ecotone Enterprise. Provide your licence key as `licenceKey` in the Symfony, Laravel or Tempest Ecotone configuration, or as the `licenceKey:` argument of EcotoneLite, or start a trial at https://ecotone.tech/pricing. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::MessageFlowGraph);
         }
 
         return $this->container->get(MessageFlowGraphBuilder::class)->build();

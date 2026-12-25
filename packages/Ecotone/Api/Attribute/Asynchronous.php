@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Support\Assert;
@@ -24,8 +25,8 @@ class Asynchronous implements DefinedObject
      */
     public function __construct(string|array $channelName, array $asynchronousExecution = [])
     {
-        Assert::notNullAndEmpty($channelName, 'Channel name can not be empty string');
-        Assert::allInstanceOfType($asynchronousExecution, AsynchronousEndpointAttribute::class);
+        Assert::notNullAndEmpty($channelName, 'Channel name can not be empty string', code: HandlerAttributeErrorCode::ChannelNameEmpty);
+        Assert::allInstanceOfType($asynchronousExecution, AsynchronousEndpointAttribute::class, code: HandlerAttributeErrorCode::AsynchronousExecutionAttributeOfWrongType);
         $this->channelName = $channelName;
         $this->asynchronousExecution = $asynchronousExecution;
     }

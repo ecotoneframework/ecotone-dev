@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
@@ -69,7 +70,7 @@ final class ArgumentTypeConversion
         }
 
         if ($result === null) {
-            throw ConversionException::create('The expression returned null, and the parameter does not allow null. Return a value from the expression or declare the parameter nullable.');
+            throw ConversionException::create('The expression returned null, and the parameter does not allow null. Return a value from the expression or declare the parameter nullable.', HandlerErrorCode::ExpressionReturnedNullForNonNullableParameter);
         }
 
         $resultType = Type::createFromVariable($result);
@@ -86,7 +87,7 @@ final class ArgumentTypeConversion
                 $resultType,
                 $parameterType,
                 $parameterType,
-            ));
+            ), HandlerErrorCode::ExpressionResultNotConvertibleToParameter);
         }
 
         try {
@@ -100,7 +101,8 @@ final class ArgumentTypeConversion
         } catch (Throwable $exception) {
             throw ConversionException::createFromPreviousException(
                 sprintf('Converting the expression result from %s to %s failed: %s', $resultType, $parameterType, $exception->getMessage()),
-                $exception,
+                code: HandlerErrorCode::ExpressionResultConversionFailed,
+                throwable: $exception,
             );
         }
     }

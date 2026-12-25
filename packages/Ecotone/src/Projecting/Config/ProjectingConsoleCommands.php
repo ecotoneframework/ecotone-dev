@@ -9,8 +9,9 @@ namespace Ecotone\Projecting\Config;
 
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ConsoleParameterOption;
+use Ecotone\Api\ErrorCode\FlowErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Projecting\ProjectionOperations;
-use InvalidArgumentException;
 
 class ProjectingConsoleCommands
 {
@@ -27,7 +28,7 @@ class ProjectingConsoleCommands
             return;
         }
         if (! $all) {
-            throw new InvalidArgumentException('You need to provide projection name or use --all option');
+            throw InvalidArgumentException::create('You need to provide projection name or use --all option', FlowErrorCode::ProjectionNameOrAllOptionMissing);
         }
         $this->operations->initializeAll();
     }

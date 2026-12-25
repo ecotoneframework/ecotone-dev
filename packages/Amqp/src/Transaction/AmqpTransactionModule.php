@@ -11,6 +11,7 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Amqp\AmqpConfiguration;
 use Ecotone\Api\Amqp\AmqpConnectionReference;
 use Ecotone\Api\Amqp\AmqpTransaction;
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ModuleAnnotation;
@@ -131,7 +132,8 @@ final class AmqpTransactionModule implements AnnotationModule
                     "#[AmqpTransaction] on {$placement} names the connection \"{$connectionReferenceName}\", "
                     . 'but Ecotone opens RabbitMQ transactions only on the connections in AmqpConfiguration::withDefaultConnectionReferenceNames(): "'
                     . implode('", "', $configuredConnectionReferenceNames) . "\". Either add \"{$connectionReferenceName}\" to AmqpConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames([...]) "
-                    . 'in a #[ServiceContext] method, or name one of the configured connections in #[AmqpTransaction([...])].'
+                    . 'in a #[ServiceContext] method, or name one of the configured connections in #[AmqpTransaction([...])].',
+                    AmqpErrorCode::TransactionOnUnconfiguredConnection
                 );
             }
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Gathering;
 
+use Ecotone\Api\ErrorCode\PulseErrorCode;
 use Ecotone\Api\Gateway\GatheredGroups;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshot;
@@ -69,7 +70,7 @@ final class PulseGatheringActions
             $request = null;
         }
         if (! $request instanceof stdClass || array_keys(get_object_vars($request)) !== ['groupId'] || ! is_string($request->groupId) || trim($request->groupId) === '') {
-            throw InvalidArgumentException::create('Pulse gathering actions require a JSON object containing only a non-empty string groupId. Send {"groupId":"id"}, taking id from gathering.groups in the Pulse snapshot.');
+            throw InvalidArgumentException::create('Pulse gathering actions require a JSON object containing only a non-empty string groupId. Send {"groupId":"id"}, taking id from gathering.groups in the Pulse snapshot.', PulseErrorCode::GatheringGroupIdInvalid);
         }
 
         return $request->groupId;

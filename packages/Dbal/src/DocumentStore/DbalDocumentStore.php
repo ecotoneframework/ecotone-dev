@@ -9,6 +9,7 @@ use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Types\Types;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Messaging\ConcurrencyException;
@@ -63,11 +64,11 @@ final class DbalDocumentStore implements DocumentStore
         } catch (TableNotFoundException $missingTable) {
             throw MissingTableFailure::explained($missingTable, $this->tableManager);
         } catch (DriverException $driverException) {
-            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), $driverException);
+            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), code: DatabaseErrorCode::DocumentStoreDocumentNotAdded, throwable: $driverException);
         }
 
         if (1 !== $rowsAffected) {
-            throw DocumentNotFound::create(sprintf('There was a problem inserting document with id %s to collection %s. Dbal did not confirm that the record was inserted.', $documentId, $collectionName));
+            throw DocumentNotFound::create(sprintf('There was a problem inserting document with id %s to collection %s. Dbal did not confirm that the record was inserted.', $documentId, $collectionName), DatabaseErrorCode::DocumentStoreInsertNotConfirmed);
         }
     }
 
@@ -79,7 +80,7 @@ final class DbalDocumentStore implements DocumentStore
 
         $currentVersion = $this->getDocumentVersion($collectionName, $documentId);
         if ($currentVersion === 0) {
-            throw DocumentNotFound::create(sprintf('There is no document with id %s in collection %s to update.', $documentId, $collectionName));
+            throw DocumentNotFound::create(sprintf('There is no document with id %s in collection %s to update.', $documentId, $collectionName), DatabaseErrorCode::DocumentStoreDocumentToUpdateNotFound);
         }
 
         throw ConcurrencyException::forStaleDocument($collectionName, $documentId, $expectedVersion, $currentVersion);
@@ -103,7 +104,7 @@ final class DbalDocumentStore implements DocumentStore
         } catch (TableNotFoundException $missingTable) {
             throw MissingTableFailure::explained($missingTable, $this->tableManager);
         } catch (DriverException $driverException) {
-            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), $driverException);
+            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be added to collection %s. The cause: %s', $documentId, $collectionName, $driverException->getMessage()), code: DatabaseErrorCode::DocumentStoreDocumentNotAdded, throwable: $driverException);
         }
     }
 
@@ -160,7 +161,7 @@ final class DbalDocumentStore implements DocumentStore
         $document = $this->findDocument($collectionName, $documentId);
 
         if (is_null($document)) {
-            throw DocumentNotFound::create(sprintf('Document with id %s does not exists in Collection %s', $documentId, $collectionName));
+            throw DocumentNotFound::create(sprintf('Document with id %s does not exists in Collection %s', $documentId, $collectionName), DatabaseErrorCode::DocumentStoreDocumentNotFound);
         }
 
         return $document;
@@ -305,7 +306,7 @@ final class DbalDocumentStore implements DocumentStore
         } catch (TableNotFoundException $missingTable) {
             throw MissingTableFailure::explained($missingTable, $this->tableManager);
         } catch (DriverException $driverException) {
-            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be updated in collection %s', $documentId, $collectionName), $driverException);
+            throw DocumentException::createFromPreviousException(sprintf('Document with id %s can not be updated in collection %s', $documentId, $collectionName), code: DatabaseErrorCode::DocumentStoreDocumentNotUpdated, throwable: $driverException);
         }
     }
 
@@ -319,7 +320,8 @@ final class DbalDocumentStore implements DocumentStore
             . "Add the column: {$this->tableManager->getAddVersionColumnSql()} "
             . 'It is safe to run on a populated table: every stored document starts at version 1, which is the version DocumentStore::getDocumentVersion() then reports. '
             . 'Only if the stored documents can be discarded, drop the table instead and let ecotone:migration:database:setup create it again. '
-            . "(Driver message: {$missingVersionColumn->getMessage()})"
+            . "(Driver message: {$missingVersionColumn->getMessage()})",
+            DatabaseErrorCode::DocumentStoreVersionColumnMissing
         );
     }
 
@@ -354,7 +356,7 @@ final class DbalDocumentStore implements DocumentStore
                 $select['collection'],
                 $select['document_type'],
                 $conversionException->getMessage(),
-            ), $conversionException);
+            ), code: DatabaseErrorCode::DocumentStoreDocumentNotConvertible, throwable: $conversionException);
         }
 
         return $data;

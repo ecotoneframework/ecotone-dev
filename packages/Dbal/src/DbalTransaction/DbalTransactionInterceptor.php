@@ -6,6 +6,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ConnectionException;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
 use Ecotone\Api\Dbal\Attribute\DbalTransaction;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\TransactionReconnectProtection;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
@@ -165,6 +166,7 @@ class DbalTransactionInterceptor
             . 'Ecotone gives every concurrent execution its own connection when it can open one itself: register the connection from a DSN (new Ecotone\\Api\\Dbal\\DbalConnectionFactory($dsn)), register a Symfony DBAL connection with SymfonyConnectionReference::defaultConnection() or ::createForConnection(), or hand an existing connection over with Ecotone\\Api\\Dbal\\DbalConnection::createWithCopiesForConcurrentExecutions($connection); the last two work on copies of that connection. '
             . 'A Doctrine ManagerRegistry and a Laravel or Tempest database connection stay a single connection for the whole process, so with them handle one message at a time per process: in Swoole or OpenSwoole set `enable_coroutine` to false (the default of Laravel Octane), and do not begin a transaction from a coroutine or fiber the handler starts. '
             . 'Running without a database transaction (#[WithoutDatabaseTransaction], or DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false), ->withTransactionOnAsynchronousEndpoints(false) or ->withTransactionOnConsoleCommands(false)) removes this refusal but not the cause: the executions still share the connection, their writes are no longer atomic, and MySQL refuses their concurrent queries.',
+            DatabaseErrorCode::TransactionOpenedByAnotherExecution,
         );
     }
 
@@ -183,6 +185,7 @@ class DbalTransactionInterceptor
             . 'In your setup, add the middleware where the connection is built, as its last middleware: (new Doctrine\\DBAL\\Configuration())->setMiddlewares([..., new Ecotone\\Api\\Dbal\\TransactionReconnectProtectionMiddleware()]). '
             . 'To allow the reconnect instead, turn the protection off for connections built without the middleware with DbalConfiguration::createWithDefaults()->withTransactionReconnectProtection(TransactionReconnectProtection::WHEN_AVAILABLE) (Ecotone\\Api\\Dbal\\ExtensionObject\\TransactionReconnectProtection), or everywhere with ->withTransactionReconnectProtection(TransactionReconnectProtection::IGNORE). '
             . 'Or run the handler without a database transaction: #[WithoutDatabaseTransaction] (Ecotone\\Api\\Attribute\\WithoutDatabaseTransaction), or ->withTransactionOnCommandBus(false), ->withTransactionOnAsynchronousEndpoints(false) or ->withTransactionOnConsoleCommands(false).',
+            DatabaseErrorCode::TransactionReconnectProtectionMissing,
         );
     }
 

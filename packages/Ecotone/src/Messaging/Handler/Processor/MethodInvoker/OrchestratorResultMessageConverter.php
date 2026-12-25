@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -40,12 +41,12 @@ class OrchestratorResultMessageConverter implements ResultToMessageConverter
         }
 
         if (! is_array($result)) {
-            throw InvalidArgumentException::create('Orchestrator must return array of strings, but returned ' . gettype($result));
+            throw InvalidArgumentException::create('Orchestrator must return array of strings, but returned ' . gettype($result), HandlerErrorCode::OrchestratorResultNotArray);
         }
 
         foreach ($result as $index => $item) {
             if (! is_string($item)) {
-                throw InvalidArgumentException::create('Orchestrator returned array must contain only strings, but found ' . gettype($item) . " at index {$index}");
+                throw InvalidArgumentException::create('Orchestrator returned array must contain only strings, but found ' . gettype($item) . " at index {$index}", HandlerErrorCode::OrchestratorResultItemNotString);
             }
         }
 

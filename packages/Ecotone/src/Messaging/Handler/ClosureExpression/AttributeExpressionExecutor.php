@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Handler\ClosureExpression;
 
 use Closure;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Attribute\WithExpression;
 use Ecotone\Messaging\Handler\ExpressionEvaluationException;
@@ -77,7 +78,7 @@ final class AttributeExpressionExecutor
     {
         $expression = $this->expression;
         if (! $this->hasExpression()) {
-            throw InvalidArgumentException::create(sprintf('Attribute %s has no expression to execute', get_class($this->attribute)));
+            throw InvalidArgumentException::create(sprintf('Attribute %s has no expression to execute', get_class($this->attribute)), HandlerErrorCode::ExpressionAttributeWithoutExpression);
         }
 
         try {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\PollableChannel\SendRetries\SendRecovery;
@@ -39,7 +40,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
      */
     public function __construct(MessageChannel $messageChannel, array $sortedChannelInterceptors)
     {
-        Assert::allInstanceOfType($sortedChannelInterceptors, ChannelInterceptor::class);
+        Assert::allInstanceOfType($sortedChannelInterceptors, ChannelInterceptor::class, code: MessagingErrorCode::ChannelInterceptorOfWrongType);
         $this->sortedChannelInterceptors = $sortedChannelInterceptors;
 
         $this->initialize($messageChannel);

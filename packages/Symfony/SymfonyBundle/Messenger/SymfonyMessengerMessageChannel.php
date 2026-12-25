@@ -7,6 +7,7 @@ namespace Ecotone\SymfonyBundle\Messenger;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\PollableChannel;
+use Ecotone\Api\Symfony\ErrorCode\SymfonyErrorCode;
 use Ecotone\Messaging\Support\Assert;
 use Generator;
 use Symfony\Component\Messenger\Envelope;
@@ -46,7 +47,7 @@ final class SymfonyMessengerMessageChannel implements PollableChannel
                 return null;
             }
         } else {
-            Assert::isTrue(count($symfonyEnvelope) === 1, 'Symfony messenger transport should be configured to return only one message at a time');
+            Assert::isTrue(count($symfonyEnvelope) === 1, 'Symfony messenger transport should be configured to return only one message at a time', code: SymfonyErrorCode::MessengerTransportReturnedSeveralMessages);
         }
 
         return $this->symfonyMessageConverter->convertFromSymfonyMessage(

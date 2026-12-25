@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Ecotone\SymfonyContainer;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Psr\Container\ContainerInterface;
 
 /**
@@ -27,6 +28,6 @@ final class ExternalReferenceResolver
             return null;
         }
 
-        throw new InvalidArgumentException("Reference {$id} was not found in definitions");
+        throw InvalidArgumentException::create("Reference {$id} was not found in definitions", MessagingSystemErrorCode::ExternalReferenceNotFound);
     }
 }

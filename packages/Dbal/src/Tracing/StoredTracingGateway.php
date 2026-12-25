@@ -6,6 +6,7 @@ namespace Ecotone\Dbal\Tracing;
 
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Headers;
+use Ecotone\Api\Dbal\ErrorCode\DbalTracingErrorCode;
 use Ecotone\Api\Dbal\Tracing\Flow;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Scheduling\Duration;
@@ -111,7 +112,7 @@ final class StoredTracingGateway
         throw InvalidArgumentException::create(sprintf(
             'TracingGateway::isCompletedWithin() was asked to wait %d milliseconds, but it blocks the calling process for as long as it waits, which past 15 minutes ties that process up for an extensive period. Wait at most 15 minutes, or react to the flow event-driven instead: a method with #[OnFlowStepCompleted] receives a FlowStepCompleted once each step of the flow committed, and can ask TracingGateway::isCompletedFor() whether the flow completed with it.',
             $timeout->inMilliseconds(),
-        ));
+        ), DbalTracingErrorCode::AwaitLongerThanFifteenMinutes);
     }
 
     /**
@@ -128,7 +129,7 @@ final class StoredTracingGateway
             $call,
             $this->tenantHeaderName,
             $this->exampleTenant,
-        ));
+        ), DbalTracingErrorCode::TracingGatewayTenantMissing);
     }
 
     /**
@@ -138,7 +139,7 @@ final class StoredTracingGateway
     {
         $destinations = $this->destinationsByClass[$destination] ?? null;
         if ($destinations === null && (class_exists($destination) || interface_exists($destination))) {
-            throw ConfigurationException::create(sprintf('%s has no handler or projection Ecotone registered, so no flow can reach it. Pass a class with a #[CommandHandler], #[EventHandler], #[QueryHandler] or #[InternalHandler] method, a #[Projection] class, an endpointId or a projection name.', $destination));
+            throw ConfigurationException::create(sprintf('%s has no handler or projection Ecotone registered, so no flow can reach it. Pass a class with a #[CommandHandler], #[EventHandler], #[QueryHandler] or #[InternalHandler] method, a #[Projection] class, an endpointId or a projection name.', $destination), DbalTracingErrorCode::AwaitedEndpointNotRegistered);
         }
         $destinations ??= [$destination];
         foreach ($destinations as $resolvedDestination) {
@@ -151,7 +152,7 @@ final class StoredTracingGateway
     private function refusePollingProjection(string $destination): void
     {
         if (in_array($destination, $this->pollingProjectionNames, true)) {
-            throw ConfigurationException::create(sprintf('Projection %s runs by #[Polling], so it is not part of the trace that appended its events and TracingGateway cannot wait for it. Await the handler that published the event, or make the projection event-driven by removing #[Polling].', $destination));
+            throw ConfigurationException::create(sprintf('Projection %s runs by #[Polling], so it is not part of the trace that appended its events and TracingGateway cannot wait for it. Await the handler that published the event, or make the projection event-driven by removing #[Polling].', $destination), DbalTracingErrorCode::AwaitedProjectionIsPolling);
         }
     }
 }

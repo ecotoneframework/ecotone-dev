@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Channel;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\MessageHandler;
 use Ecotone\Messaging\SubscribableChannel;
@@ -43,7 +44,7 @@ class EventDrivenChannelInterceptorAdapter extends SendingInterceptorAdapter imp
      */
     protected function initialize(MessageChannel $messageChannel): void
     {
-        Assert::isSubclassOf($messageChannel, SubscribableChannel::class, 'Event driven interceptor expects subscribable channel');
+        Assert::isSubclassOf($messageChannel, SubscribableChannel::class, 'Event driven interceptor expects subscribable channel', code: MessagingErrorCode::ChannelInterceptorExpectsSubscribableChannel);
 
         $this->messageChannel = $messageChannel;
     }

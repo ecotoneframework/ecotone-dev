@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config;
 
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -52,7 +53,7 @@ class ConsoleCommandConfiguration implements DefinedObject
             }
         }
 
-        throw InvalidArgumentException::create("Can't find console parameter with name {$parameterName}");
+        throw InvalidArgumentException::create("Can't find console parameter with name {$parameterName}", FlowErrorCode::ConsoleCommandParameterNotFound);
     }
 
     /**

@@ -24,6 +24,7 @@ namespace Test\Ecotone\EventSourcing\Projecting\Partitioned;
 
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Projecting\FromStream;
@@ -34,7 +35,6 @@ use Ecotone\Test\LicenceTesting;
 
 use function get_class;
 
-use InvalidArgumentException;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 use Test\Ecotone\EventSourcing\Fixture\ProjectionHandlersExecutionRoutingTest\AnAggregate;
 use Test\Ecotone\EventSourcing\Fixture\ProjectionHandlersExecutionRoutingTest\AnEvent;
@@ -105,7 +105,7 @@ class ProjectionHandlersExecutionRoutingTest extends EventSourcingMessagingTestC
 
     public function test_partitioned_projection_having_same_event_registered_differently(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(HandlerErrorCode::RouterMultipleEndpointsResolved->value);
 
         $projection = new #[Projection('partitioned_projection_with_multiple_handlers'), Partitioned, FromStream(stream: AnAggregate::STREAM_NAME, aggregateType: AnAggregate::class)] class {
             public array $events = [];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\Type;
 
@@ -30,7 +31,7 @@ final class AggregateDefinitionRegistry
             return $this->aggregateDefinitions[(string) $className];
         }
 
-        throw new ConfigurationException("No aggregate was registered for {$className}. Is this class name correct, and have you marked this class with #[Aggregate] attribute?");
+        throw new ConfigurationException("No aggregate was registered for {$className}. Is this class name correct, and have you marked this class with #[Aggregate] attribute?", ModellingErrorCode::AggregateNotRegistered);
     }
 
     /**

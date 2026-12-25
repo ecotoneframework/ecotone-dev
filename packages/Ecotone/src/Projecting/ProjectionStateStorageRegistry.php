@@ -7,7 +7,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting;
 
-use RuntimeException;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class ProjectionStateStorageRegistry
 {
@@ -31,6 +32,6 @@ final class ProjectionStateStorageRegistry
             }
         }
 
-        throw new RuntimeException("No projection state storage found for projection: {$projectionName}");
+        throw InvalidArgumentException::create("No projection state storage found for projection: {$projectionName}", ProjectingErrorCode::StateStorageNotFound);
     }
 }

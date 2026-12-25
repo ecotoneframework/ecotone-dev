@@ -9,6 +9,8 @@ namespace Ecotone\Messaging\Config\Flow;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\FlowErrorCode;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\DistributedBus;
@@ -60,7 +62,7 @@ final class MessageFlowModule implements AnnotationModule
         $recordsExecution = FrameworkTracing::recordsExecutionIn($extensionObjects);
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
             if ($flowVersionsConfigurations !== []) {
-                throw LicensingException::create('Flow versions are available only as part of Ecotone Enterprise. Provide a licence key, or remove the FlowVersionsConfiguration from your #[ServiceContext]. See https://docs.ecotone.tech/enterprise for details.');
+                throw LicensingException::create('Flow versions are available only as part of Ecotone Enterprise. Provide a licence key, or remove the FlowVersionsConfiguration from your #[ServiceContext]. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::FlowVersions);
             }
             if ($recordsExecution) {
                 $messagingConfiguration->addCompilerPass(new RecordExecutionCompilerPass());
@@ -128,16 +130,16 @@ final class MessageFlowModule implements AnnotationModule
     private function registerFlowVersions(Configuration $messagingConfiguration, array $flowVersionsConfigurations, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
         if (count($flowVersionsConfigurations) > 1) {
-            throw ConfigurationException::create('FlowVersionsConfiguration was registered ' . count($flowVersionsConfigurations) . ' times, but an application keeps its flow versions in exactly one location. Keep a single #[ServiceContext] returning FlowVersionsConfiguration::createWithLocation(...) and remove the others.');
+            throw ConfigurationException::create('FlowVersionsConfiguration was registered ' . count($flowVersionsConfigurations) . ' times, but an application keeps its flow versions in exactly one location. Keep a single #[ServiceContext] returning FlowVersionsConfiguration::createWithLocation(...) and remove the others.', FlowErrorCode::FlowVersionsConfigurationRegisteredMoreThanOnce);
         }
         $commands = FlowVersionsNotConfigured::class;
         if ($flowVersionsConfigurations !== []) {
             $location = $flowVersionsConfigurations[0]->location;
             if (preg_match('#^[A-Za-z][A-Za-z0-9+.-]+://#', $location) === 1) {
-                throw ConfigurationException::create("FlowVersionsConfiguration points at location `{$location}`, which is a stream address, but flow versions are kept in a local directory that ships with the application. Pass an absolute path, for example FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions').");
+                throw ConfigurationException::create("FlowVersionsConfiguration points at location `{$location}`, which is a stream address, but flow versions are kept in a local directory that ships with the application. Pass an absolute path, for example FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions').", FlowErrorCode::FlowVersionsLocationIsStreamAddress);
             }
             if (preg_match('#^(/|[A-Za-z]:[\\\\/])#', $location) !== 1) {
-                throw ConfigurationException::create("FlowVersionsConfiguration points at location `{$location}`, which is relative, so it would resolve differently for a console command and a web request. Pass an absolute path, for example FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions').");
+                throw ConfigurationException::create("FlowVersionsConfiguration points at location `{$location}`, which is relative, so it would resolve differently for a console command and a web request. Pass an absolute path, for example FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions').", FlowErrorCode::FlowVersionsLocationIsRelative);
             }
             $messagingConfiguration->registerServiceDefinition(FlowVersions::class, new Definition(FlowVersions::class, [self::withoutParentSegments($flowVersionsConfigurations[0]->location), new Reference(EcotoneClockInterface::class)]));
             $commands = FlowVersionConsoleCommands::class;

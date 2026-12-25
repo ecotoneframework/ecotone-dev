@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Support;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 
@@ -35,10 +36,10 @@ final class GenericMessage implements Message
     private function __construct($payload, MessageHeaders $messageHeaders)
     {
         if ($payload instanceof Message) {
-            throw InvalidArgumentException::create("Payload of Generic Message can not be another message for {$payload}");
+            throw InvalidArgumentException::create("Payload of Generic Message can not be another message for {$payload}", MessagingErrorCode::GenericMessagePayloadIsAnotherMessage);
         }
         if (is_null($payload)) {
-            throw InvalidArgumentException::create('Trying to create message with null payload. Message must always contain payload');
+            throw InvalidArgumentException::create('Trying to create message with null payload. Message must always contain payload', MessagingErrorCode::GenericMessageWithNullPayload);
         }
 
         $this->payload = $payload;

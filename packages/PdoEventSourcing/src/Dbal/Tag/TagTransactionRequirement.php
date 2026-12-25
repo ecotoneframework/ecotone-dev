@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Dbal\Tag;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -39,7 +40,8 @@ final class TagTransactionRequirement
             . 'Enable transactions with DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true) for command handlers, '
             . 'DbalConfiguration::createWithDefaults()->withTransactionOnAsynchronousEndpoints(true) for asynchronous handlers, '
             . 'remove #[WithoutDatabaseTransaction] from the handler if it carries one, '
-            . 'or begin a transaction yourself around EventStore::appendTo().'
+            . 'or begin a transaction yourself around EventStore::appendTo().',
+            DbalEventSourcingErrorCode::TaggedAppendWithoutTransaction
         );
     }
 
@@ -52,7 +54,8 @@ final class TagTransactionRequirement
         throw ConfigurationException::create(
             'Backfilling tag indexes (ecotone:event-store:backfill-tags) requires an active database transaction, '
             . 'so the tag versions and the index rows commit or roll back together. '
-            . 'Enable it with DbalConfiguration::createWithDefaults()->withTransactionOnConsoleCommands(true).'
+            . 'Enable it with DbalConfiguration::createWithDefaults()->withTransactionOnConsoleCommands(true).',
+            DbalEventSourcingErrorCode::TagBackfillWithoutTransaction
         );
     }
 }

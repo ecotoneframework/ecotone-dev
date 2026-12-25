@@ -8,6 +8,7 @@ use AMQPChannelException;
 use AMQPConnectionException;
 use AMQPException;
 use Ecotone\Api\Amqp\AmqpLibConnectionFactory;
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
@@ -167,6 +168,7 @@ class AmqpStreamInboundChannelAdapter extends EnqueueInboundChannelAdapter
                     $this->connectionReferenceName,
                     AmqpLibConnectionFactory::class,
                 ),
+                code: AmqpErrorCode::StreamChannelOverNonLibConnection,
                 configurationException: true,
             );
             $libChannel = $context->getLibChannel();
@@ -201,7 +203,7 @@ class AmqpStreamInboundChannelAdapter extends EnqueueInboundChannelAdapter
         } catch (AMQPException|AMQPIOException $exception) {
             $this->stopStreamConsuming();
             $this->connectionFactory->reconnect();
-            throw new ConnectionException('Failed to connect to AMQP broker', 0, $exception);
+            throw new ConnectionException('Failed to connect to AMQP broker', AmqpErrorCode::BrokerConnectionFailed, $exception);
         }
     }
 

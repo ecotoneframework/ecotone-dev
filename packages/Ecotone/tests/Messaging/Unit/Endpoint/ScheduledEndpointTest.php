@@ -13,7 +13,7 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Scheduling\SleepInterface;
-use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Test\ChannelTestSupport;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
@@ -94,7 +94,7 @@ final class ScheduledEndpointTest extends TestCase
 
     public function test_bootstrap_throws_when_scheduled_method_declares_a_parameter(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(
             [],

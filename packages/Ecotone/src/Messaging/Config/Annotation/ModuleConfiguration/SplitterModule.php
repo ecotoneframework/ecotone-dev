@@ -14,6 +14,7 @@ use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Splitter;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
@@ -69,10 +70,10 @@ final class SplitterModule extends NoExternalConfigurationModule
     {
         $name = $registration->getClassName() . '::' . $registration->getMethodName();
         if ($registration->hasMethodAnnotation(QueryHandler::class)) {
-            throw ConfigurationException::create("Split handler {$name} is a query handler whose caller expects one reply. Use #[CommandHandler], #[EventHandler] or #[InternalHandler] with outputChannelName, move #[Splitter] to a separate method, or remove #[Splitter].");
+            throw ConfigurationException::create("Split handler {$name} is a query handler whose caller expects one reply. Use #[CommandHandler], #[EventHandler] or #[InternalHandler] with outputChannelName, move #[Splitter] to a separate method, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterOnQueryHandler);
         }
         if ($registration->hasClassAnnotation(Projection::class)) {
-            throw ConfigurationException::create("Split handler {$name} belongs to a projection whose events are replayed during rebuild and backfill. Move the split to a separate event handler outside the projection, or remove #[Splitter].");
+            throw ConfigurationException::create("Split handler {$name} belongs to a projection whose events are replayed during rebuild and backfill. Move the split to a separate event handler outside the projection, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterOnProjection);
         }
         $splitter = $registration->getAnnotationForMethod();
         if ($splitter->getInputChannelName() !== '') {
@@ -89,38 +90,38 @@ final class SplitterModule extends NoExternalConfigurationModule
                 }
             }
             $parameters = implode(' and ', array_unique($parameters));
-            throw ConfigurationException::create("Split handler {$name} sets inputChannelName on #[Splitter]. Remove inputChannelName from #[Splitter] and configure {$parameters}, or move #[Splitter] to a separate method.");
+            throw ConfigurationException::create("Split handler {$name} sets inputChannelName on #[Splitter]. Remove inputChannelName from #[Splitter] and configure {$parameters}, or move #[Splitter] to a separate method.", HandlerAttributeErrorCode::SplitterWithInputChannelNameOnHandler);
         }
         foreach ([
             'endpointId' => ! $splitter->isEndpointIdGenerated(),
             'outputChannelName' => $splitter->getOutputChannelName() !== '',
         ] as $setting => $isSet) {
             if ($isSet) {
-                throw ConfigurationException::create("Split handler {$name} sets {$setting} on #[Splitter]. Remove {$setting} from #[Splitter] and configure it on the handler, or move #[Splitter] to a separate method.");
+                throw ConfigurationException::create("Split handler {$name} sets {$setting} on #[Splitter]. Remove {$setting} from #[Splitter] and configure it on the handler, or move #[Splitter] to a separate method.", HandlerAttributeErrorCode::SplitterSettingBelongingToHandler);
             }
         }
 
         if ($splitter->getRequiredInterceptorNames() !== []) {
-            throw ConfigurationException::create("Split handler {$name} sets requiredInterceptorNames on #[Splitter]. Move the names to the handler attribute requiredInterceptorNames so they run once around the handler, or move #[Splitter] to a separate method.");
+            throw ConfigurationException::create("Split handler {$name} sets requiredInterceptorNames on #[Splitter]. Move the names to the handler attribute requiredInterceptorNames so they run once around the handler, or move #[Splitter] to a separate method.", HandlerAttributeErrorCode::SplitterWithRequiredInterceptorNamesOnHandler);
         }
         if ($registration->hasMethodAnnotation(ChangingHeaders::class)) {
-            throw ConfigurationException::create("Split handler {$name} changes headers instead of returning output messages. Remove #[ChangingHeaders], move the split to a separate handler, or remove #[Splitter].");
+            throw ConfigurationException::create("Split handler {$name} changes headers instead of returning output messages. Remove #[ChangingHeaders], move the split to a separate handler, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterWithChangingHeadersAttribute);
         }
         foreach ($registration->getMethodAnnotations() as $handler) {
             if ($handler instanceof InternalHandler && $handler->changingHeaders) {
-                throw ConfigurationException::create("Split handler {$name} changes headers instead of returning output messages. Set changingHeaders: false on #[InternalHandler], move the split to a separate handler, or remove #[Splitter].");
+                throw ConfigurationException::create("Split handler {$name} changes headers instead of returning output messages. Set changingHeaders: false on #[InternalHandler], move the split to a separate handler, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterOnHandlerChangingHeaders);
             }
         }
         $interface = $registry->getFor($registration->getClassName(), $registration->getMethodName());
         if ($registration->hasClassAnnotation(Aggregate::class) && $interface->isFactoryMethod()) {
-            throw ConfigurationException::create("Split handler {$name} is an aggregate or saga factory whose output contains saved identifiers. Split from an action method, use a separate splitter handler receiving the factory output, or remove #[Splitter].");
+            throw ConfigurationException::create("Split handler {$name} is an aggregate or saga factory whose output contains saved identifiers. Split from an action method, use a separate splitter handler receiving the factory output, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterOnAggregateOrSagaFactory);
         }
         if ($registration->hasClassAnnotation(Aggregate::class)
             && AggregateDefinitionResolver::resolve($registration->getClassName(), $registry)->isPureEventSourcedAggregate()) {
-            throw ConfigurationException::create("Split handler {$name} returns events that Ecotone records for an event-sourced aggregate or saga. Record events with #[AggregateEvents] and return an independent iterable result, use a separate splitter handler, or remove #[Splitter].");
+            throw ConfigurationException::create("Split handler {$name} returns events that Ecotone records for an event-sourced aggregate or saga. Record events with #[AggregateEvents] and return an independent iterable result, use a separate splitter handler, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterOnEventSourcedEventsReturn);
         }
         if (! $interface->doesItReturnIterable()) {
-            throw ConfigurationException::create("Split handler {$name} does not declare an iterable return type. Return an array or iterable of output messages, move #[Splitter] to a separate iterable handler, or remove #[Splitter].");
+            throw ConfigurationException::create("Split handler {$name} does not declare an iterable return type. Return an array or iterable of output messages, move #[Splitter] to a separate iterable handler, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterWithoutIterableReturnType);
         }
         foreach ($registration->getMethodAnnotations() as $handler) {
             if (! $handler instanceof CommandHandler && ! $handler instanceof EventHandler && ! $handler instanceof InternalHandler) {
@@ -134,10 +135,10 @@ final class SplitterModule extends NoExternalConfigurationModule
             $route = $handler instanceof EventHandler ? $handler->listenTo : $handler->getInputChannelName();
             $description = $route === '' ? "#[{$attribute}]" : "#[{$attribute}('{$route}')]";
             if ($splitter->gatherChannelName !== '' && $handler->isEndpointIdGenerated()) {
-                throw ConfigurationException::create("Split handler {$name} uses gatherChannelName without an explicit endpointId on {$description}. Set endpointId on every handler attribute, or remove gatherChannelName from #[Splitter].");
+                throw ConfigurationException::create("Split handler {$name} uses gatherChannelName without an explicit endpointId on {$description}. Set endpointId on every handler attribute, or remove gatherChannelName from #[Splitter].", HandlerAttributeErrorCode::SplitterGatheringHandlerWithoutEndpointId);
             }
             if ($handler->getOutputChannelName() === '') {
-                throw ConfigurationException::create("Split handler {$name} has no outputChannelName on {$description}. Set outputChannelName on every handler attribute, or remove #[Splitter].");
+                throw ConfigurationException::create("Split handler {$name} has no outputChannelName on {$description}. Set outputChannelName on every handler attribute, or remove #[Splitter].", HandlerAttributeErrorCode::SplitterHandlerWithoutOutputChannel);
             }
         }
     }

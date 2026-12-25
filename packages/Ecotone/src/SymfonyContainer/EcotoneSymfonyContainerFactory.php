@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\SymfonyContainer;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Lite\InMemoryPSRContainer;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Compiler\CompilerPass;
@@ -106,7 +107,7 @@ final class EcotoneSymfonyContainerFactory
             $symfonyBuilder->compile();
             (new DumpedContainerDirectory($serviceCacheConfiguration->getPath()))->dump($symfonyBuilder);
             return self::loadCached(serviceCacheConfiguration: $serviceCacheConfiguration, externalContainer: $externalContainer, runtimeServices: $runtimeServices)
-                ?? throw ConfigurationException::create("Failed to load dumped Ecotone container from {$serviceCacheConfiguration->getPath()}");
+                ?? throw ConfigurationException::create("Failed to load dumped Ecotone container from {$serviceCacheConfiguration->getPath()}", MessagingSystemErrorCode::DumpedContainerNotLoadable);
         }
 
         return self::wrapWithExternalFallback(symfonyContainer: $symfonyBuilder, externalContainer: $externalContainer, runtimeServices: $runtimeServices);

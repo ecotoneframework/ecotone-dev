@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\Manager;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * Manages channel setup and teardown for all registered channel managers.
@@ -71,7 +72,8 @@ class ChannelSetupManager implements DefinedObject
         if (! $this->isManagedChannel($channelName)) {
             throw new InvalidArgumentException(
                 "Channel '{$channelName}' is not managed by the migration system. " .
-                'Only channels registered via ChannelManagerReference can be initialized through this command.'
+                'Only channels registered via ChannelManagerReference can be initialized through this command.',
+                MessagingErrorCode::ChannelNotManagedForInitialization
             );
         }
 
@@ -97,7 +99,8 @@ class ChannelSetupManager implements DefinedObject
         if (! $this->isManagedChannel($channelName)) {
             throw new InvalidArgumentException(
                 "Channel '{$channelName}' is not managed by the migration system. " .
-                'Only channels registered via ChannelManagerReference can be deleted through this command.'
+                'Only channels registered via ChannelManagerReference can be deleted through this command.',
+                MessagingErrorCode::ChannelNotManagedForDeletion
             );
         }
 
@@ -134,7 +137,7 @@ class ChannelSetupManager implements DefinedObject
             }
         }
 
-        throw new InvalidArgumentException("Channel manager not found for channel: {$channelName}");
+        throw new InvalidArgumentException("Channel manager not found for channel: {$channelName}", MessagingErrorCode::ChannelManagerNotFound);
     }
 
     public function getDefinition(): Definition

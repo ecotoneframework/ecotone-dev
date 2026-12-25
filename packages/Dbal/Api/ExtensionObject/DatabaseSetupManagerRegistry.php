@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Dbal\ExtensionObject;
 
-use InvalidArgumentException;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -34,7 +35,7 @@ final class DatabaseSetupManagerRegistry
                 "No database setup manager registered for connection '%s'. Known connections: %s",
                 $connectionReferenceName,
                 implode(', ', $this->getConnectionReferenceNames())
-            ));
+            ), DatabaseErrorCode::SetupManagerNotRegisteredForConnection);
         }
 
         return $this->managersByConnectionReferenceName[$connectionReferenceName];

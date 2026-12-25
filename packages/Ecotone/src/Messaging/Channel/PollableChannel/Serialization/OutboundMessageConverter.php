@@ -3,6 +3,7 @@
 namespace Ecotone\Messaging\Channel\PollableChannel\Serialization;
 
 use DateTimeInterface;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -94,7 +95,7 @@ class OutboundMessageConverter
                 $sourceMediaType = MediaType::createApplicationXPHP();
             }
             if (! $sourceMediaType) {
-                throw new ConversionException("Can't send outside of application. Payload has incorrect type, that can't be converted: " . Type::createFromVariable($messagePayload)->toString());
+                throw new ConversionException("Can't send outside of application. Payload has incorrect type, that can't be converted: " . Type::createFromVariable($messagePayload)->toString(), MessagingErrorCode::ChannelPayloadNotConvertibleForSending);
             }
 
             $sourceType      = $sourceMediaType->hasTypeParameter() ? Type::create($sourceMediaType->getParameter(MediaType::TYPE_PARAMETER)) : Type::createFromVariable($messagePayload);
@@ -133,7 +134,8 @@ class OutboundMessageConverter
                 } else {
                     throw new ConversionException(
                         "Can't send message to external channel. Payload has incorrect non-convertable type or converter is missing for:
-                 From {$sourceMediaType}:{$sourceType} to {$targetConversionMediaType}:{$targetType}"
+                 From {$sourceMediaType}:{$sourceType} to {$targetConversionMediaType}:{$targetType}",
+                        MessagingErrorCode::ChannelPayloadConverterMissing
                     );
                 }
             }

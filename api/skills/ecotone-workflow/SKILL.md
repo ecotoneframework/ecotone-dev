@@ -129,10 +129,9 @@ final readonly class ImageProcessingWorkflow
     #[CommandHandler(outputChannelName: 'image.resize')]
     public function validateImage(ProcessImage $command): ProcessImage
     {
-        Assert::isTrue(
-            in_array(pathinfo($command->path)['extension'], ['jpg', 'png', 'gif']),
-            "Unsupported format"
-        );
+        if (! in_array(pathinfo($command->path)['extension'], ['jpg', 'png', 'gif'])) {
+            throw new \InvalidArgumentException("Unsupported format");
+        }
         return $command;
     }
 

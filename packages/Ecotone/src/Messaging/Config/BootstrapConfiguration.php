@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Support\Assert;
 
@@ -72,7 +73,7 @@ final class BootstrapConfiguration
     public function withExtensionObjects(array $extensionObjects): self
     {
         foreach ($extensionObjects as $extensionObject) {
-            Assert::isObject($extensionObject, 'Extension object must be an object, given: ' . gettype($extensionObject));
+            Assert::isObject($extensionObject, 'Extension object must be an object, given: ' . gettype($extensionObject), code: MessagingSystemErrorCode::ExtensionObjectNotAnObject);
         }
 
         return new self(...[...get_object_vars($this), 'extensionObjects' => array_values($extensionObjects)]);

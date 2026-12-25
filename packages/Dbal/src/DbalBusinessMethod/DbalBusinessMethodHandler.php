@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\FetchMode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Message;
@@ -18,9 +19,9 @@ use Ecotone\Messaging\Handler\ExpressionEvaluationService;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\Type\GenericType;
 use Ecotone\Messaging\Handler\Type\UnionType;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Generator;
 use Interop\Queue\ConnectionFactory;
-use InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -62,7 +63,7 @@ final class DbalBusinessMethodHandler
             FetchMode::FIRST_ROW => $query->fetchAssociative(),
             FetchMode::FIRST_COLUMN_OF_FIRST_ROW => $query->fetchOne(),
             FetchMode::ITERATE => $this->prepareGenerator($query),
-            default => throw new InvalidArgumentException("Unsupported fetch mode {$fetchMode}")
+            default => throw new InvalidArgumentException("Unsupported fetch mode {$fetchMode}", DatabaseErrorCode::BusinessMethodUnsupportedFetchMode)
         };
 
         if ($result === false && $isInterfaceNullable) {

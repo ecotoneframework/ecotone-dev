@@ -10,10 +10,12 @@ use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ConsoleParameterOption;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Console\ConsoleCommandResultSet;
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Configuration;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\ConsoleCommandConfiguration;
 use Ecotone\Messaging\Config\ConsoleCommandParameter;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
@@ -25,7 +27,6 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\ReferenceBuilder
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 #[ModuleAnnotation]
 /**
@@ -114,11 +115,11 @@ final class ConsoleCommandModule extends NoExternalConfigurationModule implement
         $interfaceToCall = $interfaceToCallRegistry->getFor($className, $methodName);
 
         if ($interfaceToCall->canReturnValue() && ! $interfaceToCall->getReturnType()->equals(Type::object(ConsoleCommandResultSet::class))) {
-            throw InvalidArgumentException::create("One Time Command {$interfaceToCall} must have void or " . ConsoleCommandResultSet::class . ' return type');
+            throw ConfigurationException::create("One Time Command {$interfaceToCall} must have void or " . ConsoleCommandResultSet::class . ' return type', FlowErrorCode::ConsoleCommandReturnTypeInvalid);
         }
 
         foreach ($interfaceToCall->getInterfaceParameters() as $interfaceParameter) {
-            Assert::isFalse($interfaceParameter->getName() === ConsoleCommandConfiguration::HEADER_PARAMETER_NAME, "Parameter name 'header' is reserved for headers and cannot be used as a parameter name");
+            Assert::isFalse($interfaceParameter->getName() === ConsoleCommandConfiguration::HEADER_PARAMETER_NAME, "Parameter name 'header' is reserved for headers and cannot be used as a parameter name", code: FlowErrorCode::ConsoleCommandHeaderParameterNameReserved, configurationException: true);
             if ($parameterConverter = $parameterConverterAnnotationFactory->getConverterFor($interfaceParameter, $interfaceToCall)) {
                 $parameterConverters[] = $parameterConverter;
             } elseif ($interfaceParameter->getTypeDescriptor()->isClassOrInterface()) {

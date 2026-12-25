@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\BuildFlow;
 
-use Ecotone\Messaging\Support\InvalidArgumentException;
+use InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -50,7 +50,7 @@ final class FlowSnapshots
         $this->createLocation('Flow snapshots');
         foreach ($files as $fileName => $content) {
             if (@file_put_contents($this->location . '/' . $fileName, $content) === false) {
-                throw InvalidArgumentException::create("Flow snapshot file {$this->location}/{$fileName} could not be written. Make the location {$this->location} writable for the user running this command, or pass another --location.");
+                throw new InvalidArgumentException("Flow snapshot file {$this->location}/{$fileName} could not be written. Make the location {$this->location} writable for the user running this command, or pass another --location.");
             }
         }
         foreach (array_diff($this->fileNames(), array_keys($files), $keeping) as $noLongerProduced) {
@@ -98,15 +98,15 @@ final class FlowSnapshots
             return;
         }
         if (str_ends_with(rtrim($this->location, '/'), self::BASELINE)) {
-            throw InvalidArgumentException::create("Flow snapshots were expected in {$this->location}, the committed baseline, but this checkout has none. A pull request leaves the baseline alone: main's CI commits it after the merge, so do not write it here. Snapshot the base instead, into a directory of your own: on main, run `php bin/build-flow.php snapshot --location=var/build-flow-main`. Then, on your branch, compare with it: `php bin/build-flow.php compare --presentation=build --from=var/build-flow-main`. Check compares a directory with what the checked-out code produces, so `php bin/build-flow.php check --location=var/build-flow-main` passes on main and, on your branch, names what your change alters. Once main's CI has committed the baseline, merge main and the defaults work again.");
+            throw new InvalidArgumentException("Flow snapshots were expected in {$this->location}, the committed baseline, but this checkout has none. A pull request leaves the baseline alone: main's CI commits it after the merge, so do not write it here. Snapshot the base instead, into a directory of your own: on main, run `php bin/build-flow.php snapshot --location=var/build-flow-main`. Then, on your branch, compare with it: `php bin/build-flow.php compare --presentation=build --from=var/build-flow-main`. Check compares a directory with what the checked-out code produces, so `php bin/build-flow.php check --location=var/build-flow-main` passes on main and, on your branch, names what your change alters. Once main's CI has committed the baseline, merge main and the defaults work again.");
         }
-        throw InvalidArgumentException::create("Flow snapshots were expected in {$this->location}, but that directory does not exist. Pass the directory the snapshots were written to, or write them first with `php bin/build-flow.php snapshot --location={$this->location}`.");
+        throw new InvalidArgumentException("Flow snapshots were expected in {$this->location}, but that directory does not exist. Pass the directory the snapshots were written to, or write them first with `php bin/build-flow.php snapshot --location={$this->location}`.");
     }
 
     private function createLocation(string $stored): void
     {
         if (! is_dir($this->location) && ! @mkdir($this->location, 0o775, true) && ! is_dir($this->location)) {
-            throw InvalidArgumentException::create("{$stored} could not be stored, because the location {$this->location} does not exist and could not be created. Create that directory, or pass a --location the command can write to.");
+            throw new InvalidArgumentException("{$stored} could not be stored, because the location {$this->location} does not exist and could not be created. Create that directory, or pass a --location the command can write to.");
         }
     }
 }

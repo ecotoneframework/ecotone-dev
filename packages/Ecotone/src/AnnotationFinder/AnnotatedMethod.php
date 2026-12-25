@@ -2,10 +2,11 @@
 
 namespace Ecotone\AnnotationFinder;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\Container\AttributeDeclaration;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
 use Ecotone\Messaging\Handler\Type;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -130,7 +131,7 @@ class AnnotatedMethod implements AnnotatedFinding
         }
 
         if (empty($annotations)) {
-            throw new InvalidArgumentException("Trying to retrieve class annotation {$type}, but there is no any for {$this}");
+            throw InvalidArgumentException::create("Trying to retrieve class annotation {$type}, but there is no any for {$this}", MessagingSystemErrorCode::AnnotationOfTypeNotFound);
         }
 
         return $annotations;
@@ -150,7 +151,7 @@ class AnnotatedMethod implements AnnotatedFinding
         }
 
         if (empty($annotations)) {
-            throw new InvalidArgumentException("Trying to retrieve class annotation {$type}, but there is no any for {$this}");
+            throw InvalidArgumentException::create("Trying to retrieve class annotation {$type}, but there is no any for {$this}", MessagingSystemErrorCode::AnnotationOfTypeNotFound);
         }
 
         return $annotations;

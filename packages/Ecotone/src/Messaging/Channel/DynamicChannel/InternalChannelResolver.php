@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DynamicChannel;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Api\Messaging\PollableChannel;
 use Ecotone\Messaging\Handler\ChannelResolver;
@@ -27,14 +28,14 @@ final class InternalChannelResolver implements ChannelResolver
     {
         foreach ($this->internalChannels as $internalChannel) {
             if ($internalChannel['name'] === $channelName) {
-                Assert::isTrue($internalChannel['channel'] instanceof PollableChannel, "Dynamic Message Channels can only be used together with Pollable Channels. Internal channel {$channelName} is not pollable");
+                Assert::isTrue($internalChannel['channel'] instanceof PollableChannel, "Dynamic Message Channels can only be used together with Pollable Channels. Internal channel {$channelName} is not pollable", code: MessagingErrorCode::DynamicChannelInternalChannelNotPollable);
 
                 return $internalChannel['channel'];
             }
         }
 
         $messageChannel = $this->channelResolver->resolve($channelName);
-        Assert::isTrue($messageChannel instanceof PollableChannel, "Dynamic Message Channels can only be used together with Pollable Channels. Channel {$channelName} is not pollable");
+        Assert::isTrue($messageChannel instanceof PollableChannel, "Dynamic Message Channels can only be used together with Pollable Channels. Channel {$channelName} is not pollable", code: MessagingErrorCode::DynamicChannelNotPollable);
 
         return $messageChannel;
     }

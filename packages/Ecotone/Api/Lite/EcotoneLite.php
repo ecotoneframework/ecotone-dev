@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Ecotone\AnnotationFinder\FileSystem\FileSystemAnnotationFinder;
 use Ecotone\AnnotationFinder\FileSystem\RootCatalogNotFound;
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Api\ExtensionObject\BaseEventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
@@ -204,7 +205,7 @@ final class EcotoneLite
         $messagingSystem = $container->get(ConfiguredMessagingSystem::class);
 
         if ($allowGatewaysToBeRegisteredInContainer) {
-            Assert::isTrue(method_exists($externalContainer, 'set'), 'Gateways registration was enabled however given container has no `set` method. Please add it or turn off the option.');
+            Assert::isTrue(method_exists($externalContainer, 'set'), 'Gateways registration was enabled however given container has no `set` method. Please add it or turn off the option.', code: TestSupportErrorCode::GatewayRegistrationContainerWithoutSet);
             $container->registerBridgesInto(
                 fn (string $referenceName, string $interfaceName, callable $factory) => $externalContainer->set($referenceName, $factory()),
             );
@@ -232,7 +233,8 @@ final class EcotoneLite
         throw ConfigurationException::create(
             'EcotoneLite::bootstrapFlowTesting() was given a TestConfiguration in extensionObjects. '
             . 'A flow test runs with exactly one TestConfiguration, the one passed as the testConfiguration: parameter, so this one would be replaced by that one and its settings ignored. '
-            . 'Remove it from extensionObjects and pass it as EcotoneLite::bootstrapFlowTesting(..., testConfiguration: $yourTestConfiguration) instead.'
+            . 'Remove it from extensionObjects and pass it as EcotoneLite::bootstrapFlowTesting(..., testConfiguration: $yourTestConfiguration) instead.',
+            TestSupportErrorCode::TestConfigurationInExtensionObjects
         );
     }
 
@@ -247,7 +249,8 @@ final class EcotoneLite
                 'EcotoneLite::bootstrapFlowTesting() was given initialTime: ' . $initialTime->format('Y-m-d H:i:s.u P')
                 . ' and a testConfiguration: pinned by withTimeAt() to ' . $testConfiguration->timeAt->format('Y-m-d H:i:s.u P') . '. '
                 . 'A flow test starts its clock at one instant, so one of the two would be ignored. '
-                . 'Pin the time once: pass initialTime: and remove withTimeAt() from the testConfiguration:, or keep withTimeAt() and drop initialTime:.'
+                . 'Pin the time once: pass initialTime: and remove withTimeAt() from the testConfiguration:, or keep withTimeAt() and drop initialTime:.',
+                TestSupportErrorCode::InitialTimeConflictsWithPinnedTime
             );
         }
 

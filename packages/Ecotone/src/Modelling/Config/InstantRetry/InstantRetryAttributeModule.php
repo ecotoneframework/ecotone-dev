@@ -6,6 +6,8 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\InstantRetry;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
@@ -73,7 +75,7 @@ final class InstantRetryAttributeModule implements AnnotationModule
                 throw new ConfigurationException(sprintf(
                     "InstantRetry attribute can only be used on interfaces extending CommandBus. '%s' does not extend CommandBus.",
                     $annotatedInterface
-                ));
+                ), ModellingErrorCode::InstantRetryOnNonCommandBusInterface);
             }
 
             $instantRetryAttribute = $annotationRegistrationService->getAttributeForClass($annotatedInterface, InstantRetry::class);
@@ -87,7 +89,7 @@ final class InstantRetryAttributeModule implements AnnotationModule
                 throw new ConfigurationException(\Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::instantRetryNotOnInboundChannelAdapter(
                     $annotatedMethod->getClassName(),
                     $annotatedMethod->getMethodName(),
-                ));
+                ), ModellingErrorCode::InstantRetryNotOnInboundChannelAdapter);
             }
 
             /** @var MessageConsumer $consumerAttribute */
@@ -108,7 +110,7 @@ final class InstantRetryAttributeModule implements AnnotationModule
         }
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            throw LicensingException::create(\Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::instantRetryRequiresEnterprise());
+            throw LicensingException::create(\Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::instantRetryRequiresEnterprise(), LicenceErrorCode::InstantRetryAttribute);
         }
 
         // Register interceptors for interfaces with InstantRetry attribute

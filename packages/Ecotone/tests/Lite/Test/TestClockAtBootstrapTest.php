@@ -10,6 +10,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -18,7 +19,6 @@ use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Scheduling\SleepInterface;
 use Ecotone\Messaging\Config\ConfigurationException;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -109,7 +109,7 @@ final class TestClockAtBootstrapTest extends TestCase
             testConfiguration: TestConfiguration::createWithDefaults()->withTimeAt(new DateTimeImmutable('2024-03-01 10:00:00')),
         );
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(TestSupportErrorCode::TimeMovedBackwards->value);
         $this->expectExceptionMessage('Cannot move time backwards: the test clock is at 2024-03-01 10:00:00.000000 and you requested 2024-02-29 10:00:00.000000. Request a later time, or use advanceTimeBy() to move forward relative to the current time.');
 
         $ecotone->changeTimeTo(new DateTimeImmutable('2024-02-29 10:00:00'));

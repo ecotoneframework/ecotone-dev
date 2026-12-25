@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Config\Container;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\Configuration;
 use Ecotone\Messaging\Config\Container\Compiler\CompilerPass;
 use Ecotone\Messaging\Config\Container\Compiler\ContainerDefinitionsHolder;
@@ -37,7 +38,7 @@ class ContainerBuilder
     public function register(string $id, DefinedObject|Definition|Reference $definition): Reference
     {
         if (isset($this->definitions[$id])) {
-            throw InvalidArgumentException::create("Definition with id {$id} already exists");
+            throw InvalidArgumentException::create("Definition with id {$id} already exists", MessagingSystemErrorCode::DefinitionAlreadyRegistered);
         }
         return $this->replace($id, $definition);
     }
@@ -56,7 +57,7 @@ class ContainerBuilder
 
     public function getDefinition(string $id): Definition|Reference
     {
-        return $this->definitions[$id] ?? throw InvalidArgumentException::create("Definition with id {$id} not found");
+        return $this->definitions[$id] ?? throw InvalidArgumentException::create("Definition with id {$id} not found", MessagingSystemErrorCode::DefinitionNotFound);
     }
 
     /**

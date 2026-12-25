@@ -8,7 +8,8 @@ declare(strict_types=1);
 namespace Ecotone\Api\Projecting;
 
 use Attribute;
-use InvalidArgumentException;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
+use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
  * @link https://docs.ecotone.tech/modelling/event-sourcing/setting-up-projections/backfill-and-rebuild
@@ -22,10 +23,10 @@ class ProjectionBackfill
         public readonly ?string $batchCompletionChannelName = null,
     ) {
         if ($this->batchCompletionChannelName !== null && $this->asyncChannelName === null) {
-            throw new InvalidArgumentException("#[ProjectionBackfill] names batchCompletionChannelName '{$this->batchCompletionChannelName}' but no asyncChannelName, so the backfill runs in the calling process and there is no asynchronous completion to consume. Add asyncChannelName to run the backfill asynchronously, or remove batchCompletionChannelName.");
+            throw ConfigurationException::create("#[ProjectionBackfill] names batchCompletionChannelName '{$this->batchCompletionChannelName}' but no asyncChannelName, so the backfill runs in the calling process and there is no asynchronous completion to consume. Add asyncChannelName to run the backfill asynchronously, or remove batchCompletionChannelName.", ProjectingErrorCode::BackfillCompletionChannelWithoutAsyncChannel);
         }
         if ($this->backfillPartitionBatchSize < 1) {
-            throw new InvalidArgumentException('Backfill partition batch size must be at least 1');
+            throw ConfigurationException::create('Backfill partition batch size must be at least 1', ProjectingErrorCode::BackfillPartitionBatchSizeTooSmall);
         }
     }
 }

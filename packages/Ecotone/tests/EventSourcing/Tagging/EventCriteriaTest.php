@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Tagging;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventCriteria;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -76,7 +76,7 @@ final class EventCriteriaTest extends TestCase
     {
         $combined = EventCriteria::tag('course', 'course-1')->or(EventCriteria::tag('course', 'course-2'));
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(EventSourcingErrorCode::EventCriteriaNarrowingOrCombination->value);
         $this->expectExceptionMessage('andTag');
 
         $combined->andTag('student', 'student-1');
@@ -86,7 +86,7 @@ final class EventCriteriaTest extends TestCase
     {
         $combined = EventCriteria::tag('course', 'course-1')->or(EventCriteria::tag('course', 'course-2'));
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(EventSourcingErrorCode::EventCriteriaNarrowingOrCombination->value);
         $this->expectExceptionMessage('ofTypes');
 
         $combined->ofTypes(self::class);
@@ -96,7 +96,7 @@ final class EventCriteriaTest extends TestCase
     {
         $combined = EventCriteria::tag('course', 'course-1')->or(EventCriteria::tag('course', 'course-2'));
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(EventSourcingErrorCode::EventCriteriaNarrowingOrCombination->value);
         $this->expectExceptionMessage('EventCriteria::limit() cannot narrow an or() combination');
 
         $combined->limit(10);
@@ -106,7 +106,7 @@ final class EventCriteriaTest extends TestCase
     {
         $limited = EventCriteria::tag('course', 'course-1')->limit(10);
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(EventSourcingErrorCode::EventCriteriaOrWithLimitedCriterion->value);
         $this->expectExceptionMessage('EventCriteria::or() cannot combine a criterion limited with limit(10)');
 
         $limited->or(EventCriteria::tag('course', 'course-2'));
@@ -114,7 +114,7 @@ final class EventCriteriaTest extends TestCase
 
     public function test_a_limit_below_one_is_rejected(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(EventSourcingErrorCode::EventCriteriaLimitBelowOne->value);
         $this->expectExceptionMessage('EventCriteria::limit() needs at least 1 event, 0 given');
 
         EventCriteria::tag('course', 'course-1')->limit(0);

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Endpoint\InboundChannelAdapter;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
@@ -17,7 +19,6 @@ use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\NullableMessageChannel;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * Class InboundChannelAdapterBuilder
@@ -151,17 +152,17 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
 
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        Assert::notNullAndEmpty($this->endpointId, "Endpoint Id for inbound channel adapter can't be empty");
+        Assert::notNullAndEmpty($this->endpointId, "Endpoint Id for inbound channel adapter can't be empty", code: MessagingErrorCode::ConsumerInboundAdapterWithoutEndpointId);
 
         if (! $this->interfaceToCall->hasNoParameters()) {
-            throw InvalidArgumentException::create("{$this->interfaceToCall} for InboundChannelAdapter should not have any parameters");
+            throw ConfigurationException::create("{$this->interfaceToCall} for InboundChannelAdapter should not have any parameters", MessagingErrorCode::ConsumerInboundAdapterWithParameters);
         }
 
         $objectReference = $this->directObject ?: new Reference($this->referenceName);
         $methodName = $this->interfaceToCall->getMethodName();
         if ($this->interfaceToCall->hasReturnTypeVoid()) {
             if ($this->requestChannelName !== NullableMessageChannel::CHANNEL_NAME) {
-                throw InvalidArgumentException::create("{$this->interfaceToCall} for InboundChannelAdapter should not be void, if channel name is not nullChannel");
+                throw ConfigurationException::create("{$this->interfaceToCall} for InboundChannelAdapter should not be void, if channel name is not nullChannel", MessagingErrorCode::ConsumerInboundAdapterReturnsVoid);
             }
 
             $objectReference = new Definition(PassThroughService::class, [$objectReference, $methodName, new Reference(EcotoneClockInterface::class)]);

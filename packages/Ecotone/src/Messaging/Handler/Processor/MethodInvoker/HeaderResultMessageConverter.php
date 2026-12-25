@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Support\Assert;
@@ -21,8 +22,8 @@ class HeaderResultMessageConverter implements ResultToMessageConverter
             return $requestMessage;
         }
 
-        Assert::isFalse($result instanceof Message, 'Message should not be returned when changing headers in ' . $this->interfaceToCallName);
-        Assert::isTrue(is_array($result), 'Result should be an array when changing headers in ' . $this->interfaceToCallName);
+        Assert::isFalse($result instanceof Message, 'Message should not be returned when changing headers in ' . $this->interfaceToCallName, code: HandlerErrorCode::ChangingHeadersReturnedMessage);
+        Assert::isTrue(is_array($result), 'Result should be an array when changing headers in ' . $this->interfaceToCallName, code: HandlerErrorCode::ChangingHeadersResultNotArray);
 
         if ($result === $requestMessage->getHeaders()->headers()) {
             return $requestMessage;

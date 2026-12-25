@@ -6,6 +6,7 @@ namespace Ecotone\Dbal\ObjectManager;
 
 use Doctrine\ORM\Exception\EntityIdentityCollisionException;
 use Doctrine\Persistence\ObjectManager;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Modelling\StateStoredRepository;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
@@ -48,7 +49,7 @@ class ManagerRegistryRepository implements StateStoredRepository
         try {
             $objectManager->persist($aggregate);
         } catch (EntityIdentityCollisionException $exception) {
-            throw InvalidArgumentException::createFromPreviousException($this->anotherObjectOfTheSameIdentity($aggregate, $identifiers), $exception);
+            throw InvalidArgumentException::createFromPreviousException($this->anotherObjectOfTheSameIdentity($aggregate, $identifiers), code: DatabaseErrorCode::ObjectManagerIdentityCollision, throwable: $exception);
         }
         if ($this->autoFlushOnCommand) {
             $objectManager->flush();
@@ -80,6 +81,6 @@ class ManagerRegistryRepository implements StateStoredRepository
             return $connectionFactory->getRegistry()->getManagerForClass($aggregateClass);
         }
 
-        throw new InvalidArgumentException('To make use of Doctrine ORM based Aggregates, you need to construct your Connection using DbalConnection::createForManagerRegistry() method (https://docs.ecotone.tech/modules/dbal-support).');
+        throw new InvalidArgumentException('To make use of Doctrine ORM based Aggregates, you need to construct your Connection using DbalConnection::createForManagerRegistry() method (https://docs.ecotone.tech/modules/dbal-support).', DatabaseErrorCode::ObjectManagerConnectionNotManagerRegistry);
     }
 }

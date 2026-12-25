@@ -13,7 +13,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\Attribute\CurrentConnection;
 use Ecotone\Api\Dbal\Attribute\CurrentConnectionObjectManager;
-use Ecotone\Messaging\Support\Assert;
+use InvalidArgumentException;
 use RuntimeException;
 use Symfony\App\SingleTenant\Application\Event\CustomerWasRegistered;
 
@@ -42,7 +42,9 @@ final class CustomerService
         #[Header('shouldThrowAsyncExceptionTimes')] int           $shouldThrowExceptionTimes = 0,
     ) {
         $customer = $objectManager->getRepository(Customer::class)->find($event->customerId);
-        Assert::notNull($customer, 'Customer not found');
+        if ($customer === null) {
+            throw new InvalidArgumentException('Customer not found');
+        }
 
         if ($this->asyncExceptionTimes < $shouldThrowExceptionTimes) {
             $this->asyncExceptionTimes++;

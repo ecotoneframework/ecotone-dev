@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Handler\ClosureExpression;
 
 use function array_key_exists;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\ParameterConverter;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -51,6 +52,6 @@ final class ClosureParameterResolver
             return $this->defaultValue;
         }
 
-        throw InvalidArgumentException::create("Cannot resolve parameter `{$this->parameterName}` of closure expression. Use #[Payload], #[Header], #[Headers], #[Reference] or #[ConfigurationVariable] to define how it should be resolved.");
+        throw InvalidArgumentException::create("Cannot resolve parameter `{$this->parameterName}` of closure expression. Use #[Payload], #[Header], #[Headers], #[Reference] or #[ConfigurationVariable] to define how it should be resolved.", HandlerErrorCode::ClosureExpressionParameterNotResolved);
     }
 }

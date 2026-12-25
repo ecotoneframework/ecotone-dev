@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace Ecotone\DataProtection\Protection;
 
 use Ecotone\Api\DataProtection\EncryptionKeys;
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\DataProtection\Encryption\Ecotone1Cipher;
 use Ecotone\DataProtection\Subject\SubjectKeys;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -70,7 +71,7 @@ final class DataProtector
             ?? throw InvalidArgumentException::create(sprintf(
                 'A value was encrypted for the data subject `%s`, who was forgotten since, so it cannot be read. Only fields marked #[Sensitive] have a replacement to read in its place.',
                 substr(SealedValue::keyNameOf($value), strlen(self::SUBJECT_KEY_NAME_PREFIX)),
-            ));
+            ), DataProtectionErrorCode::DataSubjectForgotten);
     }
 
     public function decryptUnlessForgotten(string $value, ?string $backwardCompatibilityKeyFor1x): ?string

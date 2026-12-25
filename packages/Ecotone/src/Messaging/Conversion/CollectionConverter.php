@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Conversion;
 
+use Ecotone\Api\ErrorCode\ConversionErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Handler\Type;
 
@@ -43,7 +44,7 @@ class CollectionConverter implements Converter
     public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): array
     {
         if (! $sourceType instanceof Type\GenericType || ! $targetType instanceof Type\GenericType) {
-            throw new ConversionException("Source and target type must be generic types, {$sourceType} and {$targetType} given.");
+            throw new ConversionException("Source and target type must be generic types, {$sourceType} and {$targetType} given.", ConversionErrorCode::CollectionTypesNotGeneric);
         }
         $collection = [];
         foreach ($source as $element) {

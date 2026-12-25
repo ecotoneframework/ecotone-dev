@@ -8,6 +8,7 @@
 
 namespace Ecotone\Api\DataProtection;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\Assert;
 
@@ -47,9 +48,9 @@ final class DataProtectionConfiguration
                 $name,
                 $this->encryptionKeysReference,
                 $name,
-            ));
+            ), DataProtectionErrorCode::KeyAddedToConfigurationWithKeysService);
         }
-        Assert::keyNotExists($this->keys, $name, sprintf('Encryption key name `%s` already exists', $name));
+        Assert::keyNotExists($this->keys, $name, sprintf('Encryption key name `%s` already exists', $name), code: DataProtectionErrorCode::EncryptionKeyNameAlreadyExists);
 
         return new self(...[...get_object_vars($this), 'keys' => array_replace($this->keys, [$name => $key]), 'defaultKey' => $asDefault ? $name : $this->defaultKey]);
     }
@@ -66,7 +67,7 @@ final class DataProtectionConfiguration
                 $name,
                 implode(', ', array_keys($this->keys)),
                 $name,
-            ));
+            ), DataProtectionErrorCode::EncryptionKeyNotConfigured);
         }
 
         return $name;

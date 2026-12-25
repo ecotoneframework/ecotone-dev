@@ -2,6 +2,7 @@
 
 namespace Ecotone\Modelling;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
 
 /**
@@ -13,13 +14,13 @@ class AggregateIdResolver
     {
         if (is_object($id)) {
             if (! method_exists($id, '__toString')) {
-                throw NoCorrectIdentifierDefinedException::create(sprintf('Aggregate %s has identifier which is class. You must define __toString method for %s', $aggregateClass, get_class($id)));
+                throw NoCorrectIdentifierDefinedException::create(sprintf('Aggregate %s has identifier which is class. You must define __toString method for %s', $aggregateClass, get_class($id)), ModellingErrorCode::AggregateIdentifierObjectWithoutToString);
             }
 
             return (string)$id;
         }
         if (is_array($id)) {
-            throw NoCorrectIdentifierDefinedException::create(sprintf('Aggregate %s has identifier which is array. Array is not allowed as identifier', $aggregateClass));
+            throw NoCorrectIdentifierDefinedException::create(sprintf('Aggregate %s has identifier which is array. Array is not allowed as identifier', $aggregateClass), ModellingErrorCode::AggregateIdentifierIsArray);
         }
 
         return $id;

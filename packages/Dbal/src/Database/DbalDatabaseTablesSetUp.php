@@ -7,6 +7,7 @@ namespace Ecotone\Dbal\Database;
 use function array_filter;
 use function array_map;
 
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManager;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
@@ -61,7 +62,7 @@ final class DbalDatabaseTablesSetUp implements DatabaseTablesSetUp
                     implode(', ', array_map(fn (DbalTableManager $tableManager): string => "'{$tableManager->getFeatureName()}'", $tableManagers)),
                     $connectionReferenceName,
                     $connectionReferenceName,
-                ));
+                ), DatabaseErrorCode::FlowTestSetupConnectionMissing);
             }
 
             $this->setUp($connectionFactory, $tableManagers);

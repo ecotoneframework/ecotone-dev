@@ -3,8 +3,9 @@
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Attribute\InputOutputEndpointAnnotation;
-use InvalidArgumentException;
+use Ecotone\Messaging\Config\ConfigurationException;
 
 #[Attribute(Attribute::TARGET_METHOD | Attribute::IS_REPEATABLE)]
 /**
@@ -25,7 +26,7 @@ class CommandHandler extends InputOutputEndpointAnnotation
         $this->identifierMapping = $identifierMapping;
 
         if ($identifierMetadataMapping && $identifierMapping) {
-            throw new InvalidArgumentException("You can't define both `identifierMetadataMapping` and `identifierMapping`");
+            throw ConfigurationException::create("You can't define both `identifierMetadataMapping` and `identifierMapping`", HandlerAttributeErrorCode::HandlerIdentifierMappingDefinedTwice);
         }
     }
 

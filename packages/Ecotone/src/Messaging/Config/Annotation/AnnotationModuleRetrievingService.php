@@ -8,6 +8,7 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ConfigurationVariable;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\ServiceContext;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Module;
@@ -64,7 +65,7 @@ class AnnotationModuleRetrievingService implements ModuleRetrievingService
                 $annotationRegistration->getMethodName()
             );
             if ($reflectionClass->hasMethod('__construct') && $reflectionClass->getMethod('__construct')->getParameters()) {
-                throw ConfigurationException::create("{$annotationRegistration} should not contains any constructor parameters");
+                throw ConfigurationException::create("{$annotationRegistration} should not contains any constructor parameters", HandlerAttributeErrorCode::ServiceContextWithConstructorParameters);
             }
             $newInstance = $reflectionClass->newInstance();
 
@@ -83,13 +84,13 @@ class AnnotationModuleRetrievingService implements ModuleRetrievingService
             $extensionObjectToResolve = $newInstance->{$interfaceToCall->getMethodName()}(...$parameters);
 
             if (! is_array($extensionObjectToResolve)) {
-                Assert::isObject($extensionObjectToResolve, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.");
+                Assert::isObject($extensionObjectToResolve, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.", code: HandlerAttributeErrorCode::ServiceContextReturnedNonObject);
 
                 $extensionObjectToResolve = [$extensionObjectToResolve];
             }
 
             foreach ($extensionObjectToResolve as $singleMessagingComponent) {
-                Assert::isObject($singleMessagingComponent, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.");
+                Assert::isObject($singleMessagingComponent, "Incorrect configuration given in {$annotationRegistration->getClassName()}:{$annotationRegistration->getMethodName()}. Configuration returned by ServiceContext must be object or array of objects.", code: HandlerAttributeErrorCode::ServiceContextReturnedNonObject);
 
                 if ($singleMessagingComponent instanceof ServiceConfiguration) {
                     $singleMessagingComponent = new ServiceConfigurationFromServiceContext($singleMessagingComponent, $annotationRegistration->getClassName(), $annotationRegistration->getMethodName());
@@ -113,7 +114,8 @@ class AnnotationModuleRetrievingService implements ModuleRetrievingService
         throw ConfigurationException::create(
             "Ecotone was given more than one ServiceConfiguration: {$first->origin()} and {$second->origin()} each return one. "
             . ServiceConfigurationFromServiceContext::ONLY_ONE_IS_READ
-            . 'Keep one #[ServiceContext] method returning ServiceConfiguration::createWithDefaults() and move every with*() call onto it.'
+            . 'Keep one #[ServiceContext] method returning ServiceConfiguration::createWithDefaults() and move every with*() call onto it.',
+            HandlerAttributeErrorCode::ServiceConfigurationGivenMoreThanOnce
         );
     }
 

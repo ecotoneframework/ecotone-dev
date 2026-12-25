@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Tagging;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 use function get_debug_type;
@@ -59,7 +60,7 @@ final class EventTagValueNormalizer
             throw ConfigurationException::create(sprintf(
                 "Tag '%s' value must be a string, int, float or Stringable, got bool. Did you mean to compare instead of return?",
                 $tagName
-            ));
+            ), EventSourcingErrorCode::TagValueBoolean);
         }
 
         if (is_scalar($value) || $value instanceof Stringable) {
@@ -70,30 +71,30 @@ final class EventTagValueNormalizer
             "Tag '%s' value must be scalar, Stringable, null or an array of those, got %s.",
             $tagName,
             get_debug_type($value)
-        ));
+        ), EventSourcingErrorCode::TagValueTypeUnsupported);
     }
 
     private static function validate(string $tagName, string $value): string
     {
         if ($value === '') {
-            throw ConfigurationException::create(sprintf("Tag '%s' value cannot be empty.", $tagName));
+            throw ConfigurationException::create(sprintf("Tag '%s' value cannot be empty.", $tagName), EventSourcingErrorCode::TagValueEmpty);
         }
 
         $characterCount = preg_match_all('/./su', $value);
         if ($characterCount === false) {
-            throw ConfigurationException::create(sprintf("Tag '%s' value must be valid UTF-8.", $tagName));
+            throw ConfigurationException::create(sprintf("Tag '%s' value must be valid UTF-8.", $tagName), EventSourcingErrorCode::TagValueNotUtf8);
         }
 
         if (str_contains($value, "\0")) {
-            throw ConfigurationException::create(sprintf("Tag '%s' value cannot contain a NUL byte.", $tagName));
+            throw ConfigurationException::create(sprintf("Tag '%s' value cannot contain a NUL byte.", $tagName), EventSourcingErrorCode::TagValueContainsNulByte);
         }
 
         if ($characterCount > 255) {
-            throw ConfigurationException::create(sprintf("Tag '%s' value cannot be longer than 255 characters, got %d.", $tagName, $characterCount));
+            throw ConfigurationException::create(sprintf("Tag '%s' value cannot be longer than 255 characters, got %d.", $tagName, $characterCount), EventSourcingErrorCode::TagValueTooLong);
         }
 
         if (rtrim($value) !== $value) {
-            throw ConfigurationException::create(sprintf("Tag '%s' value '%s' cannot have trailing whitespace.", $tagName, $value));
+            throw ConfigurationException::create(sprintf("Tag '%s' value '%s' cannot have trailing whitespace.", $tagName, $value), EventSourcingErrorCode::TagValueTrailingWhitespace);
         }
 
         return $value;

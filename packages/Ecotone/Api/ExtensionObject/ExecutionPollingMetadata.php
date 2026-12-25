@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\ExtensionObject;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -97,7 +98,8 @@ final class ExecutionPollingMetadata
         if ($coroutines < 1) {
             throw ConfigurationException::create(
                 "A consumer cannot consume on {$coroutines} coroutines: it needs at least one. "
-                . 'Pass a positive number to ExecutionPollingMetadata::withCoroutines() or to the `coroutines` option of ecotone:run, or leave it out to consume one message at a time.'
+                . 'Pass a positive number to ExecutionPollingMetadata::withCoroutines() or to the `coroutines` option of ecotone:run, or leave it out to consume one message at a time.',
+                MessagingSystemErrorCode::ExecutionPollingCoroutinesBelowOne
             );
         }
 

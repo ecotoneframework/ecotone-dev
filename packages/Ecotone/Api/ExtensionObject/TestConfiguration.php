@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\ExtensionObject;
 
 use DateTimeImmutable;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -43,7 +44,7 @@ final class TestConfiguration
 
     public function withMediaTypeConversion(string $channelName, MediaType $mediaType): self
     {
-        Assert::notNullAndEmpty($channelName, 'Converted channel can not be empty');
+        Assert::notNullAndEmpty($channelName, 'Converted channel can not be empty', code: MessagingSystemErrorCode::TestConvertedChannelNameEmpty);
 
         return (new self(...[...get_object_vars($this), 'pollableChannelMediaTypeConversion' => $mediaType, 'channelToConvertOn' => $channelName]))
             ->withSpyOnChannel($channelName);

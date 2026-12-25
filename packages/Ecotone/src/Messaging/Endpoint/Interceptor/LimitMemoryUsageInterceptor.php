@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Endpoint\Interceptor;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Endpoint\ConsumerInterceptor;
 use Ecotone\Messaging\Endpoint\ConsumerInterceptorTrait;
@@ -29,7 +30,7 @@ class LimitMemoryUsageInterceptor implements ConsumerInterceptor
     public function __construct(int $memoryLimitInMegaBytes)
     {
         if ($memoryLimitInMegaBytes < 0) {
-            throw ConfigurationException::create("Memory limit usage is set to incorrect value: {$memoryLimitInMegaBytes}");
+            throw ConfigurationException::create("Memory limit usage is set to incorrect value: {$memoryLimitInMegaBytes}", MessagingErrorCode::ConsumerMemoryLimitIncorrect);
         }
 
         $this->memoryLimitInMegaBytes = $memoryLimitInMegaBytes * 1024 * 1024;

@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Ecotone\Modelling\Config\Routing;
 
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\DestinationResolutionException;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -31,7 +32,7 @@ class QueryBusRouteSelector implements RouteSelector
         if (empty($routes)) {
             throw DestinationResolutionException::create($this->isRunningForFlowTesting
                 ? MissingHandlerMessage::forFlowTesting('query', $routingKey, QueryHandler::class)
-                : "Can't send query to {$routingKey}. No Query Handler defined for it. Have you forgot to add #[QueryHandler] to method?");
+                : "Can't send query to {$routingKey}. No Query Handler defined for it. Have you forgot to add #[QueryHandler] to method?", ModellingErrorCode::QueryHandlerNotFound);
         } else {
             $this->loggingGateway->info(sprintf('Sending Query Message with: %s.', $routingKey), $message);
         }

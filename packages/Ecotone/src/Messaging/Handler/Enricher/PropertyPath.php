@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Enricher;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -76,7 +77,7 @@ class PropertyPath
      */
     private function initialize(string $path): void
     {
-        Assert::notNullAndEmpty($path, "Path for Property path can't be empty");
+        Assert::notNullAndEmpty($path, "Path for Property path can't be empty", code: HandlerErrorCode::EnricherPropertyPathEmpty);
 
         $path = str_replace(["'", '"'], '', $path);
 

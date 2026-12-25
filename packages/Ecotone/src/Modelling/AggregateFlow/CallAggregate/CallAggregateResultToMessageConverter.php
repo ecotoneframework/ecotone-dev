@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\AggregateFlow\CallAggregate;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -88,6 +89,6 @@ final class CallAggregateResultToMessageConverter implements ResultToMessageConv
             '%s returned an object of its own class without declaring it. Declare the return type self on a readonly class to have the returned object saved as the next state, or return void on a class that is not readonly and change $this instead. To create another %s, record an event or send a command handled by a static factory method.',
             $this->handlerName,
             $calledAggregate::class,
-        ));
+        ), ModellingErrorCode::AggregateReturnedUndeclaredNextState);
     }
 }

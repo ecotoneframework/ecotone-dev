@@ -3,6 +3,7 @@
 namespace Ecotone\EventSourcing;
 
 use Ecotone\Api\EventSourcing\AppendCondition;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Modelling\EventSourcedRepository;
@@ -50,7 +51,7 @@ class EventSourcingRepository implements EventSourcedRepository
     public function save(array $identifiers, string $aggregateClassName, array $events, array $metadata, int $versionBeforeHandling): void
     {
         $aggregateId = reset($identifiers);
-        Assert::notNullAndEmpty($aggregateId, sprintf('There was a problem when retrieving identifier for %s', $aggregateClassName));
+        Assert::notNullAndEmpty($aggregateId, sprintf('There was a problem when retrieving identifier for %s', $aggregateClassName), code: DbalEventSourcingErrorCode::AggregateIdentifierMissing);
 
         $appendCondition = AppendCondition::forAggregate($this->getAggregateType($aggregateClassName), AggregateIdString::from($identifiers), $versionBeforeHandling)
             ->mergeWith(DecisionModelLoadedState::appendConditionIn($metadata));

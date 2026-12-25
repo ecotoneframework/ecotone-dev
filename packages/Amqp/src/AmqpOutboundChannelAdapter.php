@@ -6,6 +6,8 @@ namespace Ecotone\Amqp;
 
 use AMQPQueueException;
 use Ecotone\Amqp\Transaction\AmqpTransactionInterceptor;
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\DestinationDoesNotExistException;
 use Ecotone\Api\Messaging\Message;
@@ -18,6 +20,7 @@ use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConve
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\MessageHandler;
+use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\Assert;
 use Enqueue\AmqpExt\AmqpContext as AmqpExtContext;
 use Enqueue\AmqpLib\AmqpContext as AmqpLibContext;
@@ -29,7 +32,6 @@ use Interop\Amqp\Impl\AmqpTopic;
 use PhpAmqpLib\Exception\AMQPProtocolChannelException;
 use PhpAmqpLib\Message\AMQPMessage as LibAMQPMessage;
 use PhpAmqpLib\Wire\AMQPTable;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -80,7 +82,7 @@ class AmqpOutboundChannelAdapter implements MessageHandler
     {
         $payload = $message->getPayload();
         if ($payload instanceof BatchMessage && ! $this->batchPublishing) {
-            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->channelName !== '' ? $this->channelName : $this->exchangeName));
+            throw ConfigurationException::create(sprintf('Sending BatchMessage over `%s` requires batch publishing to be enabled. Enable it with withHighThroughputPublishing(), available as part of Ecotone Enterprise.', $this->channelName !== '' ? $this->channelName : $this->exchangeName), MessagingErrorCode::BatchPublishingNotEnabled);
         }
 
         $messagesToPublish = $payload instanceof BatchMessage
@@ -295,7 +297,7 @@ class AmqpOutboundChannelAdapter implements MessageHandler
             ->setDeliveryMode($this->defaultPersistentDelivery ? AmqpMessage::DELIVERY_MODE_PERSISTENT : AmqpMessage::DELIVERY_MODE_NON_PERSISTENT);
 
         if ($this->publisherConfirms) {
-            Assert::isFalse($this->amqpTransactionInterceptor->isRunningInTransaction(), 'Cannot use publisher acknowledgments together with transactions. Please disable one of them.');
+            Assert::isFalse($this->amqpTransactionInterceptor->isRunningInTransaction(), 'Cannot use publisher acknowledgments together with transactions. Please disable one of them.', code: AmqpErrorCode::PublisherAcknowledgmentsWithTransactions);
             $messageToSend->addFlag(AmqpMessage::FLAG_MANDATORY);
             $messageToSend->setProperty(AmqpPublisherConfirmations::PUBLISH_BATCH_ID_PROPERTY, bin2hex(random_bytes(8)));
         }
@@ -365,10 +367,10 @@ class AmqpOutboundChannelAdapter implements MessageHandler
             throw PublishingFailedException::withFailedDeliveries($deliveryResult->getFailedDeliveries());
         }
 
-        throw new RuntimeException(implode('; ', array_unique(array_map(
+        throw MessagingException::create(implode('; ', array_unique(array_map(
             fn (FailedDelivery $failedDelivery): string => $failedDelivery->getFailureReason(),
             $deliveryResult->getFailedDeliveries(),
-        ))));
+        ))), AmqpErrorCode::PublishingNotConfirmed);
     }
 
     private function verifyDestinationExists(): void

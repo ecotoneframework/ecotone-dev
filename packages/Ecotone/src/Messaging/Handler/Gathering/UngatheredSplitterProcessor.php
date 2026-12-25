@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Gathering;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\MessageProcessor;
@@ -44,6 +45,6 @@ final class UngatheredSplitterProcessor implements MessageProcessor
 
     public static function refusal(string $endpointId): ConfigurationException
     {
-        return ConfigurationException::create("Splitter '{$endpointId}' has no gatherChannelName inside a gathered flow, so its sub-parts cannot be accounted for as one outer part. Set gatherChannelName on this #[Splitter], or send the sub-work through CommandBus::send() or EventBus::publish() to leave the gathered flow.");
+        return ConfigurationException::create("Splitter '{$endpointId}' has no gatherChannelName inside a gathered flow, so its sub-parts cannot be accounted for as one outer part. Set gatherChannelName on this #[Splitter], or send the sub-work through CommandBus::send() or EventBus::publish() to leave the gathered flow.", HandlerErrorCode::GatheringSplitterWithoutGatherChannel);
     }
 }

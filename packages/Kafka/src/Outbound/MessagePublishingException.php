@@ -26,8 +26,4 @@ use Ecotone\Messaging\MessagingException;
  */
 final class MessagePublishingException extends MessagingException
 {
-    protected static function errorCode(): int
-    {
-        return self::MESSAGE_PUBLISH_EXCEPTION;
-    }
 }

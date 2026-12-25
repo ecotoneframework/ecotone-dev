@@ -11,6 +11,8 @@ use function array_diff;
 use function array_keys;
 use function class_exists;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Compiler\CompilerPass;
 use Ecotone\Messaging\Config\Container\ContainerBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -18,8 +20,6 @@ use Ecotone\Modelling\Repository\AggregateRepositoryBuilder;
 use Ecotone\Modelling\Repository\AllAggregateRepository;
 
 use function implode;
-
-use InvalidArgumentException;
 
 class AggregateRepositoriesCompilerPass implements CompilerPass
 {
@@ -47,7 +47,7 @@ class AggregateRepositoriesCompilerPass implements CompilerPass
                     if ($builder->has($referenceId)) {
                         $className = $builder->getDefinition($referenceId)->getClassName();
                     } else {
-                        throw new InvalidArgumentException("Class $classNameOrReferenceId does not exist and there is no service registered under $referenceId");
+                        throw ConfigurationException::create("Class $classNameOrReferenceId does not exist and there is no service registered under $referenceId", ModellingErrorCode::AggregateRepositoryClassNotFound);
                     }
                 } else {
                     $className = $classNameOrReferenceId;
@@ -67,7 +67,7 @@ class AggregateRepositoriesCompilerPass implements CompilerPass
         }
 
         if (! empty($repositoriesLeftToHandle)) {
-            throw new InvalidArgumentException('No aggregate repository builder found for ' . implode(', ', $repositoriesLeftToHandle) . '. Did you forget to implement one of StateStoredRepository or EventSourcedRepository interface ?');
+            throw ConfigurationException::create('No aggregate repository builder found for ' . implode(', ', $repositoriesLeftToHandle) . '. Did you forget to implement one of StateStoredRepository or EventSourcedRepository interface ?', ModellingErrorCode::AggregateRepositoryBuilderNotFound);
         }
 
         $builder->register(AllAggregateRepository::class, new Definition(AllAggregateRepository::class, [$aggregateRepositories]));

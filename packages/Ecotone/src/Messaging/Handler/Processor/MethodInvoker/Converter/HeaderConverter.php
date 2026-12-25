@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Conversion\ConversionException;
 use Ecotone\Messaging\Handler\ParameterConverter;
@@ -44,7 +45,7 @@ class HeaderConverter implements ParameterConverter
         if (! $this->parameterType->accepts($headerValue) && ! $this->argumentTypeConversion->canConvert($headerValue, $this->parameterType)) {
             $sourceValueType = Type::createFromVariable($headerValue);
 
-            throw ConversionException::create("Can't convert {$this->headerName} from {$sourceValueType} to {$this->parameterType}. Lack of PHP Converter or JSON Media Type Converter available.");
+            throw ConversionException::create("Can't convert {$this->headerName} from {$sourceValueType} to {$this->parameterType}. Lack of PHP Converter or JSON Media Type Converter available.", HandlerErrorCode::HeaderConversionNotPossible);
         }
 
         return $this->argumentTypeConversion->convertWhenPossible($headerValue, $this->parameterType);

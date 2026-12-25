@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Config;
 
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -27,7 +28,8 @@ final class DatabaseEventStoreDbalModuleGuard
             . 'Enable it by adding ModulePackageList::DBAL_PACKAGE to the module packages - '
             . 'EcotoneLite::bootstrap(..., enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE, ...]), '
             . "or 'dbal' in enabledModulePackageNames - the Symfony bundle option, the config/ecotone.php key in Laravel or the EcotoneConfig argument in Tempest. "
-            . 'Events are kept in memory only in a flow test that is given no database connection: EcotoneLite::bootstrapFlowTesting() without a DbalConnectionFactory.'
+            . 'Events are kept in memory only in a flow test that is given no database connection: EcotoneLite::bootstrapFlowTesting() without a DbalConnectionFactory.',
+            DbalEventSourcingErrorCode::DbalModuleNotEnabled
         );
     }
 }

@@ -10,6 +10,7 @@ use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\IdentifierMethod;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Messaging\Handler\ClassDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
@@ -49,7 +50,7 @@ final class AggregateDefinitionResolver
             $methodToCheck = $interfaceToCallRegistry->getFor($aggregateClassDefinition->getClassType()->toString(), $method);
             if ($methodToCheck->hasMethodAnnotation($eventRecorderMethodAnnotation)) {
                 if ($methodToCheck->getReturnType()->isVoid()) {
-                    throw NoCorrectIdentifierDefinedException::create($methodToCheck . ' should return events, and can\'t be void.');
+                    throw NoCorrectIdentifierDefinedException::create($methodToCheck . ' should return events, and can\'t be void.', ModellingErrorCode::AggregateEventsMethodReturningVoid);
                 }
 
                 $eventRecorderMethod = $method;
@@ -124,7 +125,7 @@ final class AggregateDefinitionResolver
             $methodToCheck = $interfaceToCallRegistry->getFor($aggregateClassDefinition->getClassType()->toString(), $method);
             if ($methodToCheck->hasMethodAnnotation($aggregateIdentifierGetMethodAttribute)) {
                 if (! $methodToCheck->hasNoParameters()) {
-                    throw NoCorrectIdentifierDefinedException::create($methodToCheck . ' should not have any parameters.');
+                    throw NoCorrectIdentifierDefinedException::create($methodToCheck . ' should not have any parameters.', ModellingErrorCode::IdentifierMethodWithParameters);
                 }
 
                 /** @var IdentifierMethod $attribute */

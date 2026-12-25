@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Handler\Gateway;
 
 use Ecotone\Api\Attribute\DelayedRetry;
 use Ecotone\Api\Attribute\ErrorChannel;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\Type;
@@ -103,7 +104,8 @@ final class EnterpriseGatewayErrorChannelResolver implements GatewayErrorChannel
         if ($hasErrorChannel && $hasDelayedRetry) {
             throw ConfigurationException::create(
                 "Gateway `{$interfaceToCall->getInterfaceName()}` declares both #[ErrorChannel] and #[DelayedRetry] — these are mutually exclusive. " .
-                'Use #[ErrorChannel] to send failures to a channel you control, OR #[DelayedRetry] to have Ecotone manage the retry+dead-letter flow with a generated channel.'
+                'Use #[ErrorChannel] to send failures to a channel you control, OR #[DelayedRetry] to have Ecotone manage the retry+dead-letter flow with a generated channel.',
+                HandlerErrorCode::GatewayErrorChannelWithDelayedRetry
             );
         }
     }

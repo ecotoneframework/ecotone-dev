@@ -12,11 +12,4 @@ namespace Ecotone\Messaging;
  */
 class MessageDeliveryException extends MessagingException
 {
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return self::MESSAGE_DELIVERY_EXCEPTION;
-    }
 }

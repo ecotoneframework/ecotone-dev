@@ -7,6 +7,7 @@ namespace Ecotone\Api\Attribute;
 use Attribute;
 use Closure;
 use DateTimeInterface;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Support\Assert;
@@ -32,7 +33,7 @@ class Delayed extends AddHeader
     ) {
         $namedDuration = new Duration(milliseconds: $milliseconds, seconds: $seconds, minutes: $minutes, hours: $hours, days: $days);
         if ($namedDuration->isPositive()) {
-            Assert::isTrue($time === null && $expression === null, '#[Delayed] takes either $time or named durations (milliseconds, seconds, minutes, hours, days), not both.');
+            Assert::isTrue($time === null && $expression === null, '#[Delayed] takes either $time or named durations (milliseconds, seconds, minutes, hours, days), not both.', code: HandlerAttributeErrorCode::DelayedTimeAndNamedDurationsBothGiven);
             $time = $namedDuration;
         }
 

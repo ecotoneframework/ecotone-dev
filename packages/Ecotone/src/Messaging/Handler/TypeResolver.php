@@ -6,6 +6,7 @@ use Ecotone\AnnotationFinder\AnnotationResolver;
 use Ecotone\AnnotationFinder\InMemory\InMemoryAnnotationFinder;
 use Ecotone\Api\Attribute\IgnoreDocblockTypeHint;
 use Ecotone\Api\Attribute\IsAbstract;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\Container\AttributeDeclaration;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
 use Ecotone\Messaging\Config\Container\AttributeReference;
@@ -145,7 +146,7 @@ class TypeResolver
             $doesReturnTypeAllowNulls = $reflectionMethod->getReturnType() ? $reflectionMethod->getReturnType()->allowsNull() : true;
             $isStaticallyCalled       = $reflectionMethod->isStatic();
         } catch (TypeDefinitionException $definitionException) {
-            throw InvalidArgumentException::create("Interface {$interfaceName} has problem with type declaration. {$definitionException->getMessage()}");
+            throw InvalidArgumentException::create("Interface {$interfaceName} has problem with type declaration. {$definitionException->getMessage()}", HandlerErrorCode::InterfaceTypeDeclarationInvalid);
         }
 
         $builder->register(
@@ -224,7 +225,7 @@ class TypeResolver
         if ($attributes > 1) {
             // Warning ?
         } elseif ($attributes === 0) {
-            throw new InvalidArgumentException("Invalid attribute reference {$attributeReference}");
+            throw new InvalidArgumentException("Invalid attribute reference {$attributeReference}", HandlerErrorCode::InterfaceAttributeReferenceInvalid);
         }
         self::registerAttributeDefinition($builder, AttributeDefinition::fromReflection($attributes[0], new AttributeDeclaration($attributes[0]->getName(), $className, $methodName)), $className, $methodName);
     }

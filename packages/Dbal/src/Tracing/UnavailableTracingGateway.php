@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Tracing;
 
+use Ecotone\Api\Dbal\ErrorCode\DbalTracingErrorCode;
 use Ecotone\Api\Dbal\Tracing\Flow;
 use Ecotone\Messaging\Config\ConfigurationException;
 
@@ -12,8 +13,18 @@ use Ecotone\Messaging\Config\ConfigurationException;
  */
 final class UnavailableTracingGateway
 {
-    public function __construct(private string $refusal)
+    private function __construct(private string $refusal, private DbalTracingErrorCode $refusalCode)
     {
+    }
+
+    public static function withoutFlowTracking(string $refusal): self
+    {
+        return new self($refusal, DbalTracingErrorCode::TracingGatewayWithoutFlowTracking);
+    }
+
+    public static function turnedOff(string $refusal): self
+    {
+        return new self($refusal, DbalTracingErrorCode::TracingGatewayTurnedOff);
     }
 
     public function isCompletedFor(string $tracingId): bool
@@ -33,6 +44,6 @@ final class UnavailableTracingGateway
 
     private function refusal(): ConfigurationException
     {
-        return ConfigurationException::create($this->refusal);
+        return ConfigurationException::create($this->refusal, $this->refusalCode);
     }
 }

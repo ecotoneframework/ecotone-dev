@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\Modelling;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Messaging\Support\Assert;
 
@@ -16,7 +17,7 @@ final class EventStream
     private function __construct(public readonly int $aggregateVersion, public readonly array $events)
     {
         foreach ($events as $event) {
-            Assert::isTrue($event instanceof Event, sprintf('Event object is not type of Event, %s given', get_class($event)));
+            Assert::isTrue($event instanceof Event, sprintf('Event object is not type of Event, %s given', get_class($event)), code: ModellingErrorCode::EventStreamEventNotOfEventType);
         }
     }
 

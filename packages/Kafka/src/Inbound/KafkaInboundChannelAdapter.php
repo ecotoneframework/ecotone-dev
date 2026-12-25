@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Kafka\Inbound;
 
 use Ecotone\Api\ExtensionObject\PollingMetadata;
+use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Messaging\MessagePoller;
@@ -110,7 +111,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
             return null;
         }
 
-        throw MessagingException::create("Unhandled error code: {$message->err}");
+        throw MessagingException::create("Unhandled error code: {$message->err}", KafkaErrorCode::UnhandledConsumerError);
     }
 
     public function onConsumerStop(): void

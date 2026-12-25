@@ -31,9 +31,11 @@ use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataSubjectId;
 use Ecotone\Api\DataProtection\DataSubjects;
 use Ecotone\Api\DataProtection\EncryptionKeys;
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\DataProtection\WithEncryptionKey;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -240,12 +242,12 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $this->refuseProtectedClassesOnSymfonyMessengerChannels($messagingConfiguration, $extensionObjects);
         foreach (ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects) as $channelProtectionConfiguration) {
             $channelName = $channelProtectionConfiguration->channelName;
-            Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName));
+            Assert::isTrue($messagingConfiguration->isPollableChannel($channelName), sprintf('`%s` channel must be pollable channel to use Data Protection.', $channelName), code: DataProtectionErrorCode::ProtectedChannelNotPollable);
             if (! in_array($channelName, $channelsSerializingTheirMessages, true)) {
                 throw ConfigurationException::create(sprintf(
                     'ChannelProtectionConfiguration protects channel `%s`, which does not serialize its messages itself: a dynamic, coroutine or Symfony Messenger channel hands them on as they are, so it has no serialized payload or header to encrypt. For a dynamic channel protect the channels it sends to. A Symfony Messenger channel leaves serialization to its Symfony transport, where #[Sensitive] and #[DataSubjectId] are not applied either: send what has to be protected through a channel Ecotone serializes, as an in-memory queue, DBAL, AMQP, SQS, Redis, Kafka or Laravel queue channel is.',
                     $channelName,
-                ));
+                ), DataProtectionErrorCode::ProtectedChannelNotSerializingMessages);
             }
             $keyName = $dataProtectionConfiguration->keyNamed($channelProtectionConfiguration->encryptionKey, sprintf('ChannelProtectionConfiguration of channel `%s`', $channelName));
 
@@ -333,7 +335,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                             $extensionObject->getMessageChannelName(),
                             $internalChannel->getMessageChannelName(),
                             $internalChannel->getMessageChannelName(),
-                        ));
+                        ), DataProtectionErrorCode::DynamicChannelHoldingSymfonyMessengerChannel);
                     }
                 }
             }
@@ -355,7 +357,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     $protectedClasses[0],
                     $messengerChannels[0],
                     $protectedClasses[0],
-                ));
+                ), DataProtectionErrorCode::SensitiveMessageHandledOnSymfonyMessengerChannel);
             }
         }
     }
@@ -466,7 +468,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             throw ConfigurationException::create(sprintf(
                 '%s is marked #[Sensitive(replacement: ...)] as a whole class, where a replacement has no field to stand in for. Put #[Sensitive(replacement: ...)] on the properties that need one, and keep #[Sensitive] without a replacement on the class.',
                 $class,
-            ));
+            ), DataProtectionErrorCode::SensitiveReplacementOnClass);
         }
 
         $subjectField = null;
@@ -693,7 +695,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                         $property,
                         $heldClass,
                         $class,
-                    ));
+                    ), DataProtectionErrorCode::WholeEncryptedPropertyHoldingDataSubject);
                 }
             }
         }
@@ -736,7 +738,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     $protectedCollections[0]['type'],
                     $protectedInsideACollection[0]['type'],
                     $markerAsAWayOut,
-                ));
+                ), DataProtectionErrorCode::CollectionAndElementsBothSensitive);
             }
             if (self::classWithADataSubjectAmong($protectedNames, $allDescribed) !== null && self::canAlsoHoldAnArray($held['resolvedType'])) {
                 throw ConfigurationException::create(sprintf(
@@ -746,7 +748,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     $held['type'],
                     $protectedNames[0],
                     $protectedNames[0],
-                ));
+                ), DataProtectionErrorCode::ArrayOrDataSubjectUnionProperty);
             }
             if (count($protectedFound) > 1 || self::isOneOfSeveralClasses($held['resolvedType'], $protectedFound[0]['type'])) {
                 throw ConfigurationException::create(sprintf(
@@ -756,7 +758,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     $held['type'],
                     implode(' and ', $protectedNames),
                     $markerAsAWayOut,
-                ));
+                ), DataProtectionErrorCode::UnionPropertyWithSensitiveClass);
             }
             if ($tooDeep !== []) {
                 throw ConfigurationException::create(sprintf(
@@ -767,7 +769,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     $tooDeep[0]['type'],
                     $markerAsAWayOut,
                     $tooDeep[0]['type'],
-                ));
+                ), DataProtectionErrorCode::NestedCollectionOfSensitiveObjects);
             }
             $nestedFields[$property] = ['class' => $protectedFound[0]['type'], 'isCollection' => $protectedFound[0]['depth'] === 1];
         }
@@ -803,7 +805,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                                 self::classWithADataSubjectAmong($held['declaredTypes'], $described) !== null
                                     ? sprintf('Type the property with %s.', $protectedClass)
                                     : sprintf('Mark %s::$%s with #[Sensitive] to encrypt it as a whole, or type the property with %s.', $class, $property, $protectedClass),
-                            ));
+                            ), DataProtectionErrorCode::PropertyHoldingSensitiveSubclass);
                         }
                     }
                 }
@@ -825,7 +827,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             $property->getName(),
             $property->getType()->toString(),
             get_debug_type($replacement),
-        ));
+        ), DataProtectionErrorCode::SensitiveReplacementOfWrongType);
     }
 
     private static function refuseSecondOrSensitiveDataSubjectId(string $class, string $property, ?string $subjectFieldSoFar, bool $isAlsoSensitive): void
@@ -836,7 +838,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 $class,
                 $subjectFieldSoFar,
                 $property,
-            ));
+            ), DataProtectionErrorCode::SeveralDataSubjectIds);
         }
         if ($isAlsoSensitive) {
             throw ConfigurationException::create(sprintf(
@@ -844,7 +846,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                 $class,
                 $property,
                 $property,
-            ));
+            ), DataProtectionErrorCode::DataSubjectIdMarkedSensitive);
         }
     }
 
@@ -856,7 +858,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     "%s marks $%s with #[DataSubjectId], and no DataProtectionConfiguration is registered, so its sensitive fields would be stored unencrypted and could not be forgotten. Return DataProtectionConfiguration::create('primary', \$key) or DataProtectionConfiguration::createWithKeysFrom(...) from a #[ServiceContext] method, or remove #[DataSubjectId].",
                     $class,
                     $config->subjectField,
-                ));
+                ), DataProtectionErrorCode::DataSubjectWithoutConfiguration);
             }
         }
     }
@@ -898,7 +900,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     '%s marks $%s with #[DataSubjectId] and has no sensitive field to encrypt with the key of that data subject. Mark the properties holding personal data with #[Sensitive], or remove #[DataSubjectId].',
                     $class,
                     $config->subjectField,
-                ));
+                ), DataProtectionErrorCode::DataSubjectWithoutSensitiveFields);
             }
             foreach ($classesOfSubject as $classOfSubject) {
                 foreach ($this->dataProtectorConfigs[$classOfSubject]->fieldsWithoutValueOnceForgotten as $property) {
@@ -906,7 +908,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                         '%s::$%s is a sensitive field of a data subject and cannot be null, so there is nothing to put in it once the data subject is forgotten. Give it a replacement with #[Sensitive(replacement: ...)], or make the property nullable.',
                         $classOfSubject,
                         $property,
-                    ));
+                    ), DataProtectionErrorCode::NonNullableSensitiveFieldWithoutReplacement);
                 }
             }
             if ($areSubjectKeysLostWithTheProcess) {
@@ -914,7 +916,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
                     "%s marks $%s with #[DataSubjectId], so its sensitive fields are encrypted with a key kept per data subject, and those keys need durable storage outside flow testing: a key lost with the process leaves everything encrypted with it unreadable. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first message, run ecotone:migration:database:setup --initialize --feature=data_subject_keys, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=data_subject_keys. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove #[DataSubjectId].",
                     $class,
                     $config->subjectField,
-                ));
+                ), DataProtectionErrorCode::SubjectKeysWithoutDurableStorage);
             }
         }
     }
@@ -943,6 +945,6 @@ final class DataProtectionModule extends NoExternalConfigurationModule
             return;
         }
 
-        throw LicensingException::create('Data Protection module is available only with Ecotone Enterprise Licence. See https://docs.ecotone.tech/enterprise for details.');
+        throw LicensingException::create('Data Protection module is available only with Ecotone Enterprise Licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::DataProtection);
     }
 }

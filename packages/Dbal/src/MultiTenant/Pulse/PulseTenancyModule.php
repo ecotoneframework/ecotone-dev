@@ -6,6 +6,7 @@ namespace Ecotone\Dbal\MultiTenant\Pulse;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
@@ -77,7 +78,7 @@ final class PulseTenancyModule extends NoExternalConfigurationModule implements 
                 default => null,
             };
             if ($role !== null) {
-                throw ConfigurationException::create("Pulse {$role} channel '{$channelBuilder->getMessageChannelName()}' is a DBAL channel on connection reference `{$channelBuilder->connectionReferenceName}`, which is the multi-tenant connection, so a Pulse request sent without a tenant could not be read from it. Keep the Pulse channels on a dedicated non-tenant connection: DbalBackedMessageChannelBuilder::create('{$channelBuilder->getMessageChannelName()}', 'pulse_connection') with a DbalConnectionFactory registered under that reference, or use a broker transport (AMQP, Redis, SQS or Kafka) for it.");
+                throw ConfigurationException::create("Pulse {$role} channel '{$channelBuilder->getMessageChannelName()}' is a DBAL channel on connection reference `{$channelBuilder->connectionReferenceName}`, which is the multi-tenant connection, so a Pulse request sent without a tenant could not be read from it. Keep the Pulse channels on a dedicated non-tenant connection: DbalBackedMessageChannelBuilder::create('{$channelBuilder->getMessageChannelName()}', 'pulse_connection') with a DbalConnectionFactory registered under that reference, or use a broker transport (AMQP, Redis, SQS or Kafka) for it.", DbalPulseErrorCode::PulseChannelOnMultiTenantConnection);
             }
         }
     }

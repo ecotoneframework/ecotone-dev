@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Laravel;
 
+use Ecotone\Api\Laravel\ErrorCode\LaravelErrorCode;
 use Ecotone\Messaging\MessagingException;
 
 /**
@@ -21,11 +22,6 @@ final class EloquentVersionNotIncreased extends MessagingException
             $aggregateId,
             $savedVersion,
             $loadedVersion,
-        ));
-    }
-
-    protected static function errorCode(): int
-    {
-        return self::MESSAGE_HANDLING_EXCEPTION;
+        ), LaravelErrorCode::EloquentVersionNotIncreased);
     }
 }

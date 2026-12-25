@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Handler\Recoverability;
 
 use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
@@ -46,7 +47,7 @@ class DelayedRetryErrorHandler
                 $failedMessage,
             );
 
-            throw MessageHandlingException::create(\Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::delayedRetryRequiresPolledChannelName($failedMessage->getExceptionMessage()));
+            throw MessageHandlingException::create(\Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ErrorChannelExceptionMessages::delayedRetryRequiresPolledChannelName($failedMessage->getExceptionMessage()), HandlerErrorCode::DelayedRetryWithoutPolledChannelName);
         }
         /** @var MessageChannel $messageChannel */
         $messageChannel = $channelResolver->resolve($failedMessage->getHeaders()->get(MessageHeaders::POLLED_CHANNEL_NAME));
@@ -82,7 +83,8 @@ class DelayedRetryErrorHandler
                         $this->describeFailedDeliveries($retryNumber),
                         $errorMessage->getExceptionClass(),
                         $errorMessage->getExceptionMessage()
-                    )
+                    ),
+                    HandlerErrorCode::DelayedRetryExhausted
                 );
             }
 

@@ -6,6 +6,7 @@ namespace Ecotone\EventSourcing\Dbal\Tag;
 
 use Closure;
 use Doctrine\DBAL\Exception\TableNotFoundException;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -46,7 +47,7 @@ final class DbalTagTables
 
     public function missingTablesException(DbalEventStore $eventStore): ConfigurationException
     {
-        return ConfigurationException::create($this->tableManagerFor($eventStore)->getMissingTableInstructions());
+        return ConfigurationException::create($this->tableManagerFor($eventStore)->getMissingTableInstructions(), DbalEventSourcingErrorCode::TagTablesMissing);
     }
 
     private function tableManagerFor(DbalEventStore $eventStore): TagTableManager

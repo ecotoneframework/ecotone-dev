@@ -9,12 +9,14 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
+use Ecotone\Api\Dbal\ErrorCode\DeduplicationErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DeduplicationTableManager;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Interop\Queue\Exception\Exception;
+use Ecotone\Messaging\MessagingException;
 
 /**
  * licence Apache-2.0
@@ -46,7 +48,7 @@ final class DbalHandledMessages implements HandledMessages
                 ->executeQuery()
                 ->fetchAssociative();
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
         }
     }
 
@@ -75,11 +77,11 @@ final class DbalHandledMessages implements HandledMessages
         } catch (UniqueConstraintViolationException) {
             throw ConcurrencyException::forHandledMessage($key->messageId, $key->consumerEndpointId, $key->routingSlip);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
         }
 
         if (1 !== $rowsAffected) {
-            throw new Exception('There was a problem inserting deduplication. Dbal did not confirm that the record is inserted.');
+            throw new MessagingException('There was a problem inserting deduplication. Dbal did not confirm that the record is inserted.', DeduplicationErrorCode::DeduplicationRecordNotConfirmed);
         }
     }
 
@@ -114,7 +116,7 @@ final class DbalHandledMessages implements HandledMessages
                 ->executeQuery()
                 ->fetchFirstColumn();
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
         }
     }
 

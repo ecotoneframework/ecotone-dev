@@ -6,9 +6,10 @@ namespace Ecotone\Modelling\EventSourcingExecutor;
 
 use function array_map;
 
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\ParameterConverter;
-use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\ApplyMethod;
 
 /**
@@ -19,7 +20,7 @@ final class OpenCoreAggregateMethodInvoker implements AggregateMethodInvoker
     public function executeMethod(mixed $aggregate, ApplyMethod $applyMethod, Message $message): mixed
     {
         if ($applyMethod->metadataParametersCount() > 0) {
-            throw InvalidArgumentException::create("Using multiple parameters for #[Apply] method: {$applyMethod} is part of Enterprise features. Without Enterprise, keep a single event parameter and carry the value you need (for example the time of the change) in the event itself. To read metadata here, obtain Enterprise: https://docs.ecotone.tech/enterprise");
+            throw LicensingException::create("Using multiple parameters for #[Apply] method: {$applyMethod} is part of Enterprise features. Without Enterprise, keep a single event parameter and carry the value you need (for example the time of the change) in the event itself. To read metadata here, obtain Enterprise: https://docs.ecotone.tech/enterprise", LicenceErrorCode::ApplyMethodParameters);
         }
 
         return $aggregate->{$applyMethod->getMethodName()}(...array_map(

@@ -3,6 +3,7 @@
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Support\Assert;
 
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
@@ -15,7 +16,7 @@ class RemoveHeader
 
     public function __construct(string $name)
     {
-        Assert::notNullAndEmpty($name, 'Name of the header can not be empty');
+        Assert::notNullAndEmpty($name, 'Name of the header can not be empty', code: HandlerAttributeErrorCode::HeaderNameEmpty);
 
         $this->headerName = $name;
     }

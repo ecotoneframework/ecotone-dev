@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Pointcut\PointcutParser;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\Type\UnionType;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function is_null;
 
@@ -69,10 +70,10 @@ class Pointcut
 
                 foreach ($type->withoutNull()->getUnionTypes() as $unionType) {
                     if ($interfaceParameter->doesAllowNulls()) {
-                        throw InvalidArgumentException::create("Error during initialization of pointcut. Union types can only be non nullable for expressions in {$interfaceToCall} parameter: {$interfaceParameter}");
+                        throw ConfigurationException::create("Error during initialization of pointcut. Union types can only be non nullable for expressions in {$interfaceToCall} parameter: {$interfaceParameter}", HandlerErrorCode::PointcutUnionTypeNullable);
                     }
                     if (! $unionType->isAttribute()) {
-                        throw InvalidArgumentException::create("Error during initialization of pointcut. Union types can only combined from attributes, non attribute type given {$unionType->toString()} in {$interfaceToCall} parameter: {$interfaceParameter}");
+                        throw ConfigurationException::create("Error during initialization of pointcut. Union types can only combined from attributes, non attribute type given {$unionType->toString()} in {$interfaceToCall} parameter: {$interfaceParameter}", HandlerErrorCode::PointcutUnionTypeWithNonAttribute);
                     }
 
                     $optionalAttributes[] = $unionType->toString();

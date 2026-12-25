@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
@@ -439,7 +440,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             throw ConfigurationException::create(
                 "The event store is configured on connection `{$eventSourcingConfiguration->getConnectionReferenceName()}` through EventSourcingConfiguration, but this flow test was given no such connection, so the events would have nowhere to be stored. "
                 . "Either pass the connection: EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: ['{$eventSourcingConfiguration->getConnectionReferenceName()}' => new DbalConnectionFactory(\$dsn)]), "
-                . 'or leave the EventSourcingConfiguration out of this flow test, which then keeps its events in memory.'
+                . 'or leave the EventSourcingConfiguration out of this flow test, which then keeps its events in memory.',
+                DbalEventSourcingErrorCode::FlowTestWithoutEventStoreConnection
             );
         }
 

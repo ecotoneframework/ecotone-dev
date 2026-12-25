@@ -6,6 +6,7 @@ namespace Ecotone\Modelling\DecisionModel;
 
 use function array_keys;
 
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 use function sprintf;
@@ -69,7 +70,7 @@ final class DecisionModelDefinitionRegistry
         $aggregate = $raw['aggregate'] ?? throw ConfigurationException::create(sprintf(
             'DecisionModel %s is not backed by an aggregate.',
             $className
-        ));
+        ), DecisionModelErrorCode::ModelNotBackedByAggregate);
 
         return new AggregateBackedDecisionModelDefinition(
             $className,
@@ -89,7 +90,7 @@ final class DecisionModelDefinitionRegistry
         return $this->rawDefinitions[$className] ?? throw ConfigurationException::create(sprintf(
             'No DecisionModel definition found for %s. Did you forget #[DecisionModel]?',
             $className
-        ));
+        ), DecisionModelErrorCode::ModelDefinitionNotFound);
     }
 
     /**

@@ -12,6 +12,8 @@ use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\MessageGateway;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\Payload;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -101,7 +103,7 @@ final class MessagingGatewayModule extends NoExternalConfigurationModule impleme
                 }
             } elseif ($parameterAnnotation instanceof Header) {
                 if ($parameterAnnotation->getExpression()) {
-                    throw ConfigurationException::create("@Header annotation for Gateway ({$referenceName}) cannot be used with expression");
+                    throw ConfigurationException::create("@Header annotation for Gateway ({$referenceName}) cannot be used with expression", HandlerAttributeErrorCode::GatewayHeaderWithExpression);
                 } else {
                     return GatewayHeaderBuilder::create($interfaceParameter->getName(), $parameterAnnotation->getHeaderName());
                 }
@@ -125,15 +127,15 @@ final class MessagingGatewayModule extends NoExternalConfigurationModule impleme
             /** @var Asynchronous[] $asynchronous */
             $asynchronous = $interfaceToCallRegistry->getFor($gatewayBuilder->getInterfaceName(), $gatewayBuilder->getRelatedMethodName())->getAnnotationsByImportanceOrder(Type::attribute(Asynchronous::class));
             if ($asynchronous && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-                throw LicensingException::create("Gateway {$gatewayBuilder->getInterfaceName()}::{$gatewayBuilder->getRelatedMethodName()} is marked as asynchronous. This functionality is available as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.");
+                throw LicensingException::create("Gateway {$gatewayBuilder->getInterfaceName()}::{$gatewayBuilder->getRelatedMethodName()} is marked as asynchronous. This functionality is available as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.", LicenceErrorCode::AsynchronousGateway);
             }
             $errorChannel = $interfaceToCallRegistry->getFor($gatewayBuilder->getInterfaceName(), $gatewayBuilder->getRelatedMethodName())->getAnnotationsByImportanceOrder(Type::attribute(ErrorChannel::class));
             if ($errorChannel && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-                throw LicensingException::create(ErrorChannelExceptionMessages::gatewayErrorChannelRequiresEnterprise($gatewayBuilder->getInterfaceName(), $gatewayBuilder->getRelatedMethodName()));
+                throw LicensingException::create(ErrorChannelExceptionMessages::gatewayErrorChannelRequiresEnterprise($gatewayBuilder->getInterfaceName(), $gatewayBuilder->getRelatedMethodName()), LicenceErrorCode::GatewayErrorChannel);
             }
             $delayedRetry = $interfaceToCallRegistry->getFor($gatewayBuilder->getInterfaceName(), $gatewayBuilder->getRelatedMethodName())->getAnnotationsByImportanceOrder(Type::attribute(\Ecotone\Api\Attribute\DelayedRetry::class));
             if ($delayedRetry && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-                throw LicensingException::create(ErrorChannelExceptionMessages::gatewayDelayedRetryRequiresEnterprise($gatewayBuilder->getInterfaceName(), $gatewayBuilder->getRelatedMethodName()));
+                throw LicensingException::create(ErrorChannelExceptionMessages::gatewayDelayedRetryRequiresEnterprise($gatewayBuilder->getInterfaceName(), $gatewayBuilder->getRelatedMethodName()), LicenceErrorCode::GatewayDelayedRetry);
             }
 
             $messagingConfiguration->registerGatewayBuilder($gatewayBuilder);

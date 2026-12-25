@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DynamicChannel\SendingStrategy;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Channel\DynamicChannel\ChannelSendingStrategy;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -47,7 +48,7 @@ final class HeaderSendingStrategy implements ChannelSendingStrategy
                 return $this->defaultChannelName;
             }
 
-            throw new InvalidArgumentException("Header {$this->headerName} must be present for Header Sending Strategy.");
+            throw new InvalidArgumentException("Header {$this->headerName} must be present for Header Sending Strategy.", MessagingErrorCode::DynamicChannelHeaderMissing);
         }
 
         if ($this->headerMapping === null) {
@@ -55,7 +56,7 @@ final class HeaderSendingStrategy implements ChannelSendingStrategy
         }
 
         if (! array_key_exists($headerValue, $this->headerMapping)) {
-            throw new InvalidArgumentException("Header {$this->headerName} must be one of " . implode(', ', array_keys($this->headerMapping)));
+            throw new InvalidArgumentException("Header {$this->headerName} must be one of " . implode(', ', array_keys($this->headerMapping)), MessagingErrorCode::DynamicChannelHeaderValueNotMapped);
         }
 
         return $this->headerMapping[$headerValue];

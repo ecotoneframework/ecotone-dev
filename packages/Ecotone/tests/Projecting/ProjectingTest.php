@@ -26,6 +26,7 @@ use Ecotone\Api\Attribute\Around;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Priority;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -56,10 +57,10 @@ use Ecotone\Projecting\StreamPage;
 use Ecotone\Projecting\StreamSource;
 use Ecotone\Projecting\Transaction;
 use Ecotone\Test\LicenceTesting;
-use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Throwable;
 
 /**
  * @internal
@@ -769,12 +770,14 @@ class ProjectingTest extends TestCase
             'backfill' => fn () => $ecotone->runConsoleCommand('ecotone:projection:backfill', ['name' => 'unknown_projection']),
             'rebuild' => fn () => $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'unknown_projection']),
         ] as $operation => $operate) {
+            $refusal = null;
             try {
                 $operate();
-                self::fail("{$operation} of an unknown projection was accepted");
-            } catch (InvalidArgumentException $exception) {
-                self::assertSame("There is no projection with name unknown_projection. Registered projections: [known_projection]. Use the name given in #[Projection] of the projection to {$operation}.", $exception->getMessage());
+            } catch (Throwable $exception) {
+                $refusal = $exception;
             }
+            self::assertSame(ProjectingErrorCode::UnknownProjectionName->value, $refusal?->getCode());
+            self::assertSame("There is no projection with name unknown_projection. Registered projections: [known_projection]. Use the name given in #[Projection] of the projection to {$operation}.", $refusal?->getMessage());
         }
     }
 

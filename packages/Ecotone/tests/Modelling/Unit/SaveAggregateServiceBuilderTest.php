@@ -2,6 +2,7 @@
 
 namespace Test\Ecotone\Modelling\Unit;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\BaseEventSourcingConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\DocumentStore;
@@ -128,7 +129,7 @@ class SaveAggregateServiceBuilderTest extends TestCase
             ->sendCommand(new StartTicketCommand($ticketId = 1))
             ->getAggregate(Ticket::class, ['ticketId' => $ticketId]);
 
-        $this->replaceTicketSnapshot($ecotoneLite, DocumentException::create('failure on conversion'));
+        $this->replaceTicketSnapshot($ecotoneLite, DocumentException::create('failure on conversion', MessagingErrorCode::DocumentStringIsNotJson));
 
         $ecotoneLite->sendCommand(new AssignWorkerCommand($ticketId, 'johny'));
 

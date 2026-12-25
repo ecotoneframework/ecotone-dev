@@ -7,6 +7,7 @@ namespace Ecotone\Modelling\DecisionModel;
 use function array_is_list;
 use function array_map;
 
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\Messaging\Message;
@@ -120,7 +121,7 @@ final class DecisionModelParameterLoader
                     is_object($payload) ? $payload::class : gettype($payload),
                     $tagName,
                     $tagName
-                ));
+                ), DecisionModelErrorCode::TagNotResolvedFromMessage);
             }
 
             $tagValues[$tagName] = $value;
@@ -206,7 +207,7 @@ final class DecisionModelParameterLoader
                 "Could not resolve tag '%s' for DecisionModel %s: the message supplies several values, but a model is scoped by one value per tag. Inject the model once per value with #[Fetch], or express a boundary over several values with #[DecisionBoundary].",
                 $tagName,
                 $this->modelClassName,
-            ));
+            ), DecisionModelErrorCode::TagResolvedToSeveralValues);
         }
 
         try {
@@ -217,7 +218,7 @@ final class DecisionModelParameterLoader
                 $tagName,
                 $this->modelClassName,
                 $exception->getMessage(),
-            ));
+            ), DecisionModelErrorCode::TagResolvedValueInvalid);
         }
     }
 }

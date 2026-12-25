@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Tagging;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -15,6 +16,6 @@ final class DynamicConsistencyBoundaryDisabled
 
     public static function exception(): ConfigurationException
     {
-        return ConfigurationException::create(self::MESSAGE);
+        return ConfigurationException::create(self::MESSAGE, EventSourcingErrorCode::DynamicConsistencyBoundaryDisabled);
     }
 }

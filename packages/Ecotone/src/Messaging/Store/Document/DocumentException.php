@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Store\Document;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\MessagingException;
 use JsonException;
 
@@ -21,13 +22,8 @@ class DocumentException extends MessagingException
                 $collectionName,
                 $jsonException->getMessage(),
             ),
-            self::errorCode(),
+            MessagingErrorCode::DocumentStringIsNotJson,
             $jsonException,
         );
-    }
-
-    protected static function errorCode(): int
-    {
-        return 2000;
     }
 }

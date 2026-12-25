@@ -14,13 +14,4 @@ use Ecotone\Messaging\MessagingException;
  */
 class EnrichException extends MessagingException
 {
-    public const ERROR_CODE = 400;
-
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return self::ERROR_CODE;
-    }
 }

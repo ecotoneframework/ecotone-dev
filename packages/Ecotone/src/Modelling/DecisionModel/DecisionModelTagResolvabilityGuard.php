@@ -11,6 +11,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Fetch;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\InterfaceParameter;
 use Ecotone\Messaging\Handler\InterfaceToCall;
@@ -76,7 +77,7 @@ final class DecisionModelTagResolvabilityGuard
                                 $identifierName,
                                 $identifierName,
                                 $identifierName,
-                            ));
+                            ), DecisionModelErrorCode::MessageWithoutAggregateIdentifierProperty);
                         }
                     }
 
@@ -96,7 +97,7 @@ final class DecisionModelTagResolvabilityGuard
                                 $tagName,
                                 $tagName,
                                 $tagName,
-                            ));
+                            ), DecisionModelErrorCode::MessageWithoutTagProperty);
                         }
                     }
                 }

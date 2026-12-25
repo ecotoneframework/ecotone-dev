@@ -10,6 +10,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Doctrine\Persistence\ObjectRepository;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
@@ -69,7 +70,7 @@ final class EntityManagerRegistryEmulator implements ManagerRegistry
 
     public function getAliasNamespace($alias): string
     {
-        throw InvalidArgumentException::create('Method not supported');
+        throw InvalidArgumentException::create('Method not supported', DatabaseErrorCode::ManagerRegistryMethodNotSupported);
     }
 
     public function getManagerNames(): array

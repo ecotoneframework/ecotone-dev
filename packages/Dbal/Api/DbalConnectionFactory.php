@@ -7,6 +7,7 @@ namespace Ecotone\Api\Dbal;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Dbal\Connection\ConnectionPool;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -73,7 +74,7 @@ class DbalConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory
                 '`connection_pool_wait_seconds` is %s, but it is a number of seconds. Pass a number, 0 to fail at once when every connection is in use, or leave it out for the default of %s seconds.',
                 var_export($this->config['connection_pool_wait_seconds'], true),
                 ConnectionPool::DEFAULT_WAIT_SECONDS,
-            ));
+            ), DatabaseErrorCode::ConnectionPoolWaitSecondsNotNumeric);
         }
         $this->connectionPool = new ConnectionPool(
             connect: $this->connect(...),

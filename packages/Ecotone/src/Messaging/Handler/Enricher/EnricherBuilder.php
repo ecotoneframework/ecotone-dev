@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Enricher;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -50,7 +51,7 @@ class EnricherBuilder extends InputOutputMessageHandlerBuilder implements Messag
      */
     private function __construct(array $setters)
     {
-        Assert::allInstanceOfType($setters, PropertyEditorBuilder::class);
+        Assert::allInstanceOfType($setters, PropertyEditorBuilder::class, code: HandlerErrorCode::EnricherPropertyEditorOfWrongType);
 
         $this->propertyEditors   = $setters;
     }
@@ -127,7 +128,7 @@ class EnricherBuilder extends InputOutputMessageHandlerBuilder implements Messag
     public function compile(MessagingContainerBuilder $builder): Definition
     {
         if (empty($this->propertyEditors)) {
-            throw ConfigurationException::create("Can't configure enricher with no property setters");
+            throw ConfigurationException::create("Can't configure enricher with no property setters", HandlerErrorCode::EnricherWithoutPropertySetters);
         }
 
         $propertySetters = [];

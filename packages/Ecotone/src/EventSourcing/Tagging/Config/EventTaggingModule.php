@@ -13,6 +13,8 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\EventSourcing\EventStore\GuardedTagBump;
@@ -89,7 +91,7 @@ final class EventTaggingModule extends NoExternalConfigurationModule implements 
         $dynamicConsistencyBoundary = DynamicConsistencyBoundary::resolveFrom($extensionObjects);
 
         if ($dynamicConsistencyBoundary->isEnabled() && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            throw LicensingException::create('Dynamic Consistency Boundary (DynamicConsistencyBoundaryConfiguration) requires Ecotone Enterprise Licence. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('Dynamic Consistency Boundary (DynamicConsistencyBoundaryConfiguration) requires Ecotone Enterprise Licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::DynamicConsistencyBoundary);
         }
 
         $this->assertEveryFilterOnlyTagIsCarriedByAnEvent($dynamicConsistencyBoundary->filterOnlyTagNames());
@@ -144,7 +146,7 @@ final class EventTaggingModule extends NoExternalConfigurationModule implements 
                 . 'which needs an active database transaction so the counter and the aggregate commit or roll back together. Remove #[WithoutDatabaseTransaction] from the handler.',
                 $handler['class'],
                 $handler['method'],
-            ));
+            ), EventSourcingErrorCode::CounterTagHandlerWithoutDatabaseTransaction);
         }
     }
 
@@ -226,7 +228,7 @@ final class EventTaggingModule extends NoExternalConfigurationModule implements 
                 implode("', '", $unknownTagNames),
                 count($unknownTagNames) === 1 ? 'that tag' : 'those tags',
                 $declaredTagNames === [] ? 'none' : implode(', ', $declaredTagNames),
-            ));
+            ), EventSourcingErrorCode::FilterOnlyTagUnknown);
         }
     }
 }

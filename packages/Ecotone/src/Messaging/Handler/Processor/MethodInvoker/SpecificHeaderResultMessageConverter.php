@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Support\Assert;
@@ -36,7 +37,7 @@ class SpecificHeaderResultMessageConverter implements ResultToMessageConverter
             return null;
         }
 
-        Assert::isFalse($result instanceof Message, 'Message should not be returned when setting specific header in ' . $this->headerName);
+        Assert::isFalse($result instanceof Message, 'Message should not be returned when setting specific header in ' . $this->headerName, code: HandlerErrorCode::SettingHeaderReturnedMessage);
 
         return $this->messageBuilder->fromMessage($requestMessage)
             ->setHeader($this->headerName, $result)

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\Repository;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\ResolvedAggregate;
 
@@ -54,7 +55,8 @@ class AllAggregateRepository implements AggregateRepository
             . 'Either register a #[Repository] service whose canHandle() returns true for this class, '
             . 'or for an event-sourced aggregate enable ModulePackageList::EVENT_SOURCING_PACKAGE, whose event store keeps it when no other event-sourced repository is registered, '
             . 'or for a state-based aggregate name the class where a repository is configured, as in DbalConfiguration::withDoctrineORMRepositories(true, [' . $aggregate->getAggregateClassName() . '::class]), '
-            . 'or enable DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true) without documentStoreRelatedAggregates, which keeps every state-based aggregate the other repositories leave.'
+            . 'or enable DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true) without documentStoreRelatedAggregates, which keeps every state-based aggregate the other repositories leave.',
+            ModellingErrorCode::RepositoryNotAvailableForAggregate
         );
     }
 }

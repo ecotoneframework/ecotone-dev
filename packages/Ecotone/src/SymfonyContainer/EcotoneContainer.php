@@ -6,6 +6,7 @@ namespace Ecotone\SymfonyContainer;
 
 use const DIRECTORY_SEPARATOR;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Messaging\Config\CachedContainerDeletedException;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -72,7 +73,8 @@ final class EcotoneContainer implements ContainerInterface
                 $this->loadedFromCachePath,
                 $failure->getMessage(),
             ),
-            $failure,
+            code: MessagingSystemErrorCode::CachedContainerStale,
+            throwable: $failure,
         );
     }
 

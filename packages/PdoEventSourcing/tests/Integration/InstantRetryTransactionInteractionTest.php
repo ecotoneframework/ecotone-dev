@@ -7,6 +7,7 @@ namespace Test\Ecotone\EventSourcing\Integration;
 use Doctrine\DBAL\ConnectionException;
 use Doctrine\DBAL\Exception\NoActiveTransaction;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -55,7 +56,7 @@ final class InstantRetryTransactionInteractionTest extends EventSourcingMessagin
             $ecotone->sendCommand(new RegisterCustomer($id));
             self::fail('Expected ConcurrencyException to be thrown');
         } catch (ConcurrencyException $e) {
-            // ok
+            self::assertSame(MessagingErrorCode::ConcurrencyStaleAggregate->value, $e->getCode());
         }
 
         // Verify that retry has happened (logged by InstantRetryInterceptor)

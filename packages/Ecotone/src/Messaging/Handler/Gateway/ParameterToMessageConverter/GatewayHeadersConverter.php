@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Gateway\ParameterToMessageConverter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -33,7 +34,7 @@ class GatewayHeadersConverter implements GatewayParameterConverter
         $headers = $argument;
 
         if (! is_iterable($headers)) {
-            throw InvalidArgumentException::create("Gateway @Headers expect parameter to be iterable. Given non iterable value for parameter with name {$this->parameterName}");
+            throw InvalidArgumentException::create("Gateway @Headers expect parameter to be iterable. Given non iterable value for parameter with name {$this->parameterName}", HandlerErrorCode::GatewayHeadersParameterNotIterable);
         }
 
         foreach ($headers as $headerName => $headerValue) {

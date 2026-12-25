@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Messaging;
 
+use Ecotone\Api\ErrorCode\ErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\MessagingException;
 
 use function sprintf;
@@ -15,11 +17,12 @@ final class DestinationDoesNotExistException extends MessagingException
 {
     private function __construct(
         string $message,
+        ErrorCode $code,
         public readonly string $channelName,
         public readonly string $destination,
         public readonly string $connection,
     ) {
-        parent::__construct($message, self::DESTINATION_RESOLUTION_EXCEPTION);
+        parent::__construct($message, $code);
     }
 
     public static function forChannel(string $channelName, string $destinationKind, string $destination, string $connection, string $builderCallToFixTheName): self
@@ -37,6 +40,7 @@ final class DestinationDoesNotExistException extends MessagingException
                 $builderCallToFixTheName,
                 $destinationKind,
             ),
+            MessagingErrorCode::ChannelDestinationDoesNotExist,
             $channelName,
             $destination,
             $connection,

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Messaging\Integration;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -49,7 +49,7 @@ final class ChannelSetupCommandTest extends TestCase
 
         $runner = $ecotone->getGateway(ConsoleCommandRunner::class);
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(MessagingErrorCode::ChannelNotManagedForInitialization->value);
         $this->expectExceptionMessage("Channel 'in_memory_test_channel' is not managed by the migration system");
 
         $runner->execute('ecotone:migration:channel:setup', [
@@ -64,7 +64,7 @@ final class ChannelSetupCommandTest extends TestCase
 
         $runner = $ecotone->getGateway(ConsoleCommandRunner::class);
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(MessagingErrorCode::ChannelNotManagedForDeletion->value);
         $this->expectExceptionMessage("Channel 'in_memory_test_channel' is not managed by the migration system");
 
         $runner->execute('ecotone:migration:channel:delete', [

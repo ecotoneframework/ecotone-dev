@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\Messaging;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Messaging\MessageHeaderDoesNotExistsException;
@@ -45,9 +46,9 @@ final class MessageBuilder
      */
     private function draft(mixed $payload, array $headers): self
     {
-        Assert::notNull($payload, 'Trying to configure message with null payload');
+        Assert::notNull($payload, 'Trying to configure message with null payload', code: MessagingErrorCode::MessageWithNullPayload);
         if ($payload instanceof Message) {
-            throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}");
+            throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}", MessagingErrorCode::MessagePayloadIsAnotherMessage);
         }
 
         $draft = clone $this;
@@ -64,9 +65,9 @@ final class MessageBuilder
 
     public function setPayload($payload): self
     {
-        Assert::notNull($payload, 'Trying to configure message with null payload');
+        Assert::notNull($payload, 'Trying to configure message with null payload', code: MessagingErrorCode::MessageWithNullPayload);
         if ($payload instanceof Message) {
-            throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}");
+            throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}", MessagingErrorCode::MessagePayloadIsAnotherMessage);
         }
 
         $this->payload = $payload;
@@ -200,7 +201,7 @@ final class MessageBuilder
     public function getHeaderWithName(string $name)
     {
         if (! array_key_exists($name, $this->headers)) {
-            throw MessageHeaderDoesNotExistsException::create("Tries to retrieve not existing header with name {$name}");
+            throw MessageHeaderDoesNotExistsException::create("Tries to retrieve not existing header with name {$name}", MessagingErrorCode::HeaderNotExistingRetrieved);
         }
 
         return $this->headers[$name];
@@ -208,7 +209,7 @@ final class MessageBuilder
 
     public function build(): Message
     {
-        Assert::notNull($this->payload, 'MessageBuilder is the container service; call withPayload(), fromMessage() or fromParentMessage() on it before build().');
+        Assert::notNull($this->payload, 'MessageBuilder is the container service; call withPayload(), fromMessage() or fromParentMessage() on it before build().', code: MessagingErrorCode::MessageBuilderWithoutPayload);
         if (! array_key_exists(MessageHeaders::TIMESTAMP, $this->headers)) {
             $this->headers[MessageHeaders::TIMESTAMP] = $this->clock->now()->unixTime()->inSeconds();
         }

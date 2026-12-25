@@ -7,6 +7,7 @@ namespace Ecotone\Messaging\Handler\ClosureExpression;
 use function array_key_exists;
 
 use Closure;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Attribute\WithExpression;
 use Ecotone\Messaging\Handler\ExpressionEvaluationException;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -76,7 +77,7 @@ final class AttributeExpressionContextExecutor
     public function execute(array $context): mixed
     {
         if ($this->expression === null || $this->expression === '') {
-            throw InvalidArgumentException::create(sprintf('Attribute %s has no expression to execute', $this->attributeClassName));
+            throw InvalidArgumentException::create(sprintf('Attribute %s has no expression to execute', $this->attributeClassName), HandlerErrorCode::ExpressionAttributeWithoutExpression);
         }
 
         try {
@@ -93,7 +94,7 @@ final class AttributeExpressionContextExecutor
                 } elseif ($parameterSpecification['hasDefaultValue']) {
                     $arguments[] = $parameterSpecification['defaultValue'];
                 } else {
-                    throw InvalidArgumentException::create(sprintf('Cannot resolve parameter `%s` of closure expression. Available context variables: %s', $parameterSpecification['name'], implode(', ', array_keys($context))));
+                    throw InvalidArgumentException::create(sprintf('Cannot resolve parameter `%s` of closure expression. Available context variables: %s', $parameterSpecification['name'], implode(', ', array_keys($context))), HandlerErrorCode::ClosureExpressionContextParameterNotResolved);
                 }
             }
 

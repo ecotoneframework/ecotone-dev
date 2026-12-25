@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Handler;
 
 use Ecotone\AnnotationFinder\AnnotationResolver;
 use Ecotone\AnnotationFinder\FileSystem\FileSystemAnnotationFinder;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
 use ReflectionClass;
@@ -99,7 +100,7 @@ class InterfaceToCallRegistry
             return $this->interfacesToCall[self::getName($interfaceName, $methodName)];
         } elseif ($this->isLocked) {
             $interfaceName = is_object($interfaceName) ? get_class($interfaceName) : $interfaceName;
-            throw ConfigurationException::create("There is problem with configuration. Interface to call {$interfaceName}:{$methodName} was never registered via related interfaces.");
+            throw ConfigurationException::create("There is problem with configuration. Interface to call {$interfaceName}:{$methodName} was never registered via related interfaces.", HandlerErrorCode::InterfaceToCallNotRegistered);
         }
 
         if ($this->preparedInterfaceToCallRegistry) {

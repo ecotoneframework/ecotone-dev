@@ -2,11 +2,11 @@
 
 namespace Ecotone\DataProtection\Encryption\Exception;
 
-use Exception;
+use Ecotone\Messaging\MessagingException;
 
 /**
  * licence Apache-2.0
  */
-class CryptoException extends Exception
+class CryptoException extends MessagingException
 {
 }

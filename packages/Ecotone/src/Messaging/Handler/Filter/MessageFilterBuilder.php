@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Filter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\ChannelReference;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
@@ -11,7 +13,6 @@ use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Handler\ParameterConverterBuilder;
 use Ecotone\Messaging\Handler\Processor\InterceptedMessageProcessorBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInvokerBuilder;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * Class MessageFilterBuilder
@@ -123,7 +124,7 @@ class MessageFilterBuilder implements InterceptedMessageProcessorBuilder
     {
         $interfaceToCall = $builder->getInterfaceToCall($this->interfaceToCallReference);
         if (! $interfaceToCall->hasReturnValueBoolean()) {
-            throw InvalidArgumentException::create("Object with reference {$interfaceToCall->getInterfaceName()} should return bool for method {$interfaceToCall->getMethodName()} while using Message Filter");
+            throw ConfigurationException::create("Object with reference {$interfaceToCall->getInterfaceName()} should return bool for method {$interfaceToCall->getMethodName()} while using Message Filter", HandlerErrorCode::FilterSelectorNotReturningBool);
         }
 
         return MethodInvokerBuilder::create(

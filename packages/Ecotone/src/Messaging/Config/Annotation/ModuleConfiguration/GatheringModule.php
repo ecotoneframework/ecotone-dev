@@ -14,6 +14,8 @@ use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\Attribute\Transformer;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\GatheringConfiguration;
@@ -124,7 +126,7 @@ final class GatheringModule extends NoExternalConfigurationModule
                     $attribute = $handler instanceof CommandHandler
                         ? '#[CommandHandler(routingKey: ' . var_export($channel, true) . ", endpointId: 'your.stable.id')]"
                         : '#[InternalHandler(inputChannelName: ' . var_export($channel, true) . ", endpointId: 'your.stable.id')]";
-                    throw ConfigurationException::create("Gathered handler '{$channel}' has no explicit endpointId. Its groups are stored and listed under that endpointId, so it must stay stable across deploys. Set {$attribute}, or remove #[Gathered] and the splitter's gatherChannelName.");
+                    throw ConfigurationException::create("Gathered handler '{$channel}' has no explicit endpointId. Its groups are stored and listed under that endpointId, so it must stay stable across deploys. Set {$attribute}, or remove #[Gathered] and the splitter's gatherChannelName.", HandlerAttributeErrorCode::GatheredHandlerWithoutEndpointId);
                 }
                 $gatheredEndpointIds[$channel] = $handler->getEndpointId();
             }
@@ -182,7 +184,7 @@ final class GatheringModule extends NoExternalConfigurationModule
     {
         if ($this->gatherChannelNames !== [] && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
             $gatherChannelName = $this->gatherChannelNames[0];
-            throw LicensingException::create("Splitter gather channel '{$gatherChannelName}' requires an Ecotone Enterprise licence. Provide your licence key as `licenceKey` in the Symfony, Laravel or Tempest Ecotone configuration, or as the `licenceKey:` argument of EcotoneLite, or start a trial at https://ecotone.tech/pricing. Alternatively, remove gatherChannelName from #[Splitter].");
+            throw LicensingException::create("Splitter gather channel '{$gatherChannelName}' requires an Ecotone Enterprise licence. Provide your licence key as `licenceKey` in the Symfony, Laravel or Tempest Ecotone configuration, or as the `licenceKey:` argument of EcotoneLite, or start a trial at https://ecotone.tech/pricing. Alternatively, remove gatherChannelName from #[Splitter].", LicenceErrorCode::GatherChannel);
         }
     }
 
@@ -192,7 +194,7 @@ final class GatheringModule extends NoExternalConfigurationModule
             $splitter = $registration->getAnnotationForMethod();
             if ($splitter->gatherChannelName !== '' && $splitter->isEndpointIdGenerated() && ! SplitterModule::isStacked($registration)) {
                 $channel = $splitter->getInputChannelName();
-                throw ConfigurationException::create("Splitter '{$channel}' names gather channel '{$splitter->gatherChannelName}' but has no explicit endpointId. Gathering needs a stable splitter identity across retries and restarts. Add endpointId: '{$channel}.split' to #[Splitter], or remove gatherChannelName.");
+                throw ConfigurationException::create("Splitter '{$channel}' names gather channel '{$splitter->gatherChannelName}' but has no explicit endpointId. Gathering needs a stable splitter identity across retries and restarts. Add endpointId: '{$channel}.split' to #[Splitter], or remove gatherChannelName.", HandlerAttributeErrorCode::SplitterGatheringWithoutEndpointId);
             }
         }
         $gatheredChannels = [];
@@ -200,29 +202,29 @@ final class GatheringModule extends NoExternalConfigurationModule
             $interface = $interfaceToCallRegistry->getFor($registration->getClassName(), $registration->getMethodName());
             if (array_filter($interface->getMethodAnnotations(), static fn (object $annotation): bool => $annotation instanceof InternalHandler || $annotation instanceof CommandHandler) === []) {
                 $method = $registration->getMethodName();
-                throw ConfigurationException::create("Method '{$method}' is marked #[Gathered] but has no ordinary message handler attribute. Stack it on #[InternalHandler] or #[CommandHandler], or remove #[Gathered].");
+                throw ConfigurationException::create("Method '{$method}' is marked #[Gathered] but has no ordinary message handler attribute. Stack it on #[InternalHandler] or #[CommandHandler], or remove #[Gathered].", HandlerAttributeErrorCode::GatheredWithoutHandlerAttribute);
             }
             foreach ($interface->getMethodAnnotations() as $annotation) {
                 if ($annotation instanceof InternalHandler || $annotation instanceof CommandHandler) {
                     $gatheredChannels[] = $annotation->getInputChannelName();
                     if (! $interface->hasFirstParameter() || ! $interface->getFirstParameter()->getTypeDescriptor()->equals(Type::create(GatheredParts::class))) {
                         $channel = $annotation->getInputChannelName();
-                        throw ConfigurationException::create("Gathered handler '{$channel}' must receive Ecotone\\Api\\Messaging\\GatheredParts as its first payload parameter. Change that parameter type to GatheredParts, or remove #[Gathered] and the splitter's gatherChannelName.");
+                        throw ConfigurationException::create("Gathered handler '{$channel}' must receive Ecotone\\Api\\Messaging\\GatheredParts as its first payload parameter. Change that parameter type to GatheredParts, or remove #[Gathered] and the splitter's gatherChannelName.", HandlerAttributeErrorCode::GatheredHandlerFirstParameterNotGatheredParts);
                     }
                 }
                 if (($annotation instanceof InternalHandler || $annotation instanceof CommandHandler) && ! in_array($annotation->getInputChannelName(), $this->gatherChannelNames, true)) {
                     $channel = $annotation->getInputChannelName();
-                    throw ConfigurationException::create("Gathered handler '{$channel}' has no splitter pointing to it. Set gatherChannelName: '{$channel}' on a #[Splitter], or remove #[Gathered] from this handler.");
+                    throw ConfigurationException::create("Gathered handler '{$channel}' has no splitter pointing to it. Set gatherChannelName: '{$channel}' on a #[Splitter], or remove #[Gathered] from this handler.", HandlerAttributeErrorCode::GatheredHandlerWithoutSplitter);
                 }
                 if (($annotation instanceof InternalHandler || $annotation instanceof CommandHandler) && ! $interface->hasAnnotation(Asynchronous::class)) {
                     $channel = $annotation->getInputChannelName();
-                    throw ConfigurationException::create("Gathered handler '{$channel}' requires an asynchronous channel. Add #[Asynchronous('channelName')] to the handler, or remove #[Gathered] and the splitter's gatherChannelName.");
+                    throw ConfigurationException::create("Gathered handler '{$channel}' requires an asynchronous channel. Add #[Asynchronous('channelName')] to the handler, or remove #[Gathered] and the splitter's gatherChannelName.", HandlerAttributeErrorCode::GatheredHandlerNotAsynchronous);
                 }
             }
         }
         foreach ($this->gatherChannelNames as $channel) {
             if (! in_array($channel, $gatheredChannels, true)) {
-                throw ConfigurationException::create("Splitter gather channel '{$channel}' must target a gathered handler. Define an #[InternalHandler] or #[CommandHandler] on '{$channel}' with #[Gathered] and #[Asynchronous], or remove gatherChannelName from #[Splitter].");
+                throw ConfigurationException::create("Splitter gather channel '{$channel}' must target a gathered handler. Define an #[InternalHandler] or #[CommandHandler] on '{$channel}' with #[Gathered] and #[Asynchronous], or remove gatherChannelName from #[Splitter].", HandlerAttributeErrorCode::SplitterGatherChannelWithoutGatheredHandler);
             }
         }
     }
@@ -259,14 +261,14 @@ final class GatheringModule extends NoExternalConfigurationModule
             $builder = $channels[$channelName] ?? null;
             if (! $builder instanceof DelayedMessageChannelBuilder || ! $builder->supportsDelayedMessages()) {
                 $handlerChannel = $handler instanceof EventHandler ? $handler->listenTo : $handler->getInputChannelName();
-                throw ConfigurationException::create("{$kind} handler {$handlerDescription} {$hasTimeout} but asynchronous channel '{$channelName}' cannot hold delayed messages. Use a channel builder implementing DelayedMessageChannelBuilder with delay support, enable delays on this channel, or remove {$setting} from #[{$kind}].");
+                throw ConfigurationException::create("{$kind} handler {$handlerDescription} {$hasTimeout} but asynchronous channel '{$channelName}' cannot hold delayed messages. Use a channel builder implementing DelayedMessageChannelBuilder with delay support, enable delays on this channel, or remove {$setting} from #[{$kind}].", HandlerAttributeErrorCode::GatheredOrCollectedTimeoutOnChannelThatDoesNotDelay);
             }
             $maximumDelay = $builder->maximumDelay();
             if ($maximumDelay !== null && $timeout->inMilliseconds() > $maximumDelay->inMilliseconds()) {
                 $handlerChannel = $handler instanceof EventHandler ? $handler->listenTo : $handler->getInputChannelName();
                 $timeoutMilliseconds = $timeout->inMilliseconds();
                 $maximumMilliseconds = $maximumDelay->inMilliseconds();
-                throw ConfigurationException::create("{$kind} handler {$handlerDescription} {$setting} of {$timeoutMilliseconds} milliseconds exceeds asynchronous channel '{$channelName}' maximum delay of {$maximumMilliseconds} milliseconds. Reduce {$setting} in #[{$kind}], use a channel with a longer maximum delay, or remove {$setting}.");
+                throw ConfigurationException::create("{$kind} handler {$handlerDescription} {$setting} of {$timeoutMilliseconds} milliseconds exceeds asynchronous channel '{$channelName}' maximum delay of {$maximumMilliseconds} milliseconds. Reduce {$setting} in #[{$kind}], use a channel with a longer maximum delay, or remove {$setting}.", HandlerAttributeErrorCode::GatheredOrCollectedTimeoutExceedsChannelMaximumDelay);
             }
         }
     }
@@ -303,14 +305,14 @@ final class GatheringModule extends NoExternalConfigurationModule
                     $scope = $this->gatherChannelNames === [] ? "Collected handler {$handlerDescription} requires" : "Gather channel '{$this->gatherChannelNames[0]}' and collected handler {$handlerDescription} require";
                     $entities = $this->gatherChannelNames === [] ? 'batches' : 'groups and batches';
                     $removal = $this->gatherChannelNames === [] ? '#[Collected]' : 'gatherChannelName from #[Splitter] and #[Collected] from the service handler';
-                    throw ConfigurationException::create("{$scope} durable storage outside flow testing: {$entities} must survive restarts and be shared between consumers. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first message, run ecotone:migration:database:setup --initialize --feature=gathering, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=gathering. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove {$removal}.");
+                    throw ConfigurationException::create("{$scope} durable storage outside flow testing: {$entities} must survive restarts and be shared between consumers. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first message, run ecotone:migration:database:setup --initialize --feature=gathering, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=gathering. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove {$removal}.", HandlerAttributeErrorCode::GatheredOrCollectedDurableStorageMissing);
                 }
                 if ($this->gatherChannelNames === []) {
                     $run = $projectionRuns[0];
-                    throw ConfigurationException::create("Projection '{$run->projectionName}' runs its {$run->operation} asynchronously on '{$run->asyncChannelName}', so the run is tracked as a gathering group that must survive restarts and be shared between consumers, which needs durable storage when bootstrapping without test configuration. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first {$run->operation}, run ecotone:migration:database:setup --initialize --feature=gathering, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=gathering. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove asyncChannelName from {$run->attributeName()} to run the {$run->operation} in the calling process.");
+                    throw ConfigurationException::create("Projection '{$run->projectionName}' runs its {$run->operation} asynchronously on '{$run->asyncChannelName}', so the run is tracked as a gathering group that must survive restarts and be shared between consumers, which needs durable storage when bootstrapping without test configuration. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first {$run->operation}, run ecotone:migration:database:setup --initialize --feature=gathering, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=gathering. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove asyncChannelName from {$run->attributeName()} to run the {$run->operation} in the calling process.", HandlerAttributeErrorCode::GatheredProjectionRunDurableStorageMissing);
                 }
                 $gatherChannelName = $this->gatherChannelNames[0];
-                throw ConfigurationException::create("Gather channel '{$gatherChannelName}' requires durable storage when bootstrapping without test configuration: in-memory groups cannot survive restarts or be shared between workers. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first message, run ecotone:migration:database:setup --initialize --feature=gathering, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=gathering. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove gatherChannelName from #[Splitter].");
+                throw ConfigurationException::create("Gather channel '{$gatherChannelName}' requires durable storage when bootstrapping without test configuration: in-memory groups cannot survive restarts or be shared between workers. Install ecotone/dbal and enable its module: add ModulePackageList::DBAL_PACKAGE to EcotoneLite::bootstrap(..., enabledModules: [...]), or 'dbal' to enabledModulePackageNames (the Symfony bundle option, config/ecotone.php key in Laravel, or EcotoneConfig argument in Tempest). Before the first message, run ecotone:migration:database:setup --initialize --feature=gathering, or generate SQL for your migrations with ecotone:migration:database:setup --sql --feature=gathering. Use EcotoneLite::bootstrapFlowTesting() for in-memory flow tests, or remove gatherChannelName from #[Splitter].", HandlerAttributeErrorCode::GatheredChannelDurableStorageMissing);
             }
             $messagingConfiguration->registerServiceDefinition(InMemoryGatheredGroupStore::class, new Definition(InMemoryGatheredGroupStore::class, [new Reference(EcotoneClockInterface::class), new Reference(MessageBuilder::class)]));
             $messagingConfiguration->registerServiceDefinition(GatheredGroupStore::class, new Reference($store->serviceReference));
@@ -341,10 +343,10 @@ final class GatheringModule extends NoExternalConfigurationModule
         }
         foreach ($this->licensedProjectionRuns($messagingConfiguration) as $run) {
             if (! isset($registered[$run->asyncChannelName])) {
-                throw ConfigurationException::create("Projection '{$run->projectionName}' runs its {$run->operation} on '{$run->asyncChannelName}' (asyncChannelName of {$run->attributeName()}), which is not registered as a message channel. Register it from a #[ServiceContext] method, for example DbalBackedMessageChannelBuilder::create('{$run->asyncChannelName}'), or remove asyncChannelName from {$run->attributeName()} to run the {$run->operation} in the calling process.");
+                throw ConfigurationException::create("Projection '{$run->projectionName}' runs its {$run->operation} on '{$run->asyncChannelName}' (asyncChannelName of {$run->attributeName()}), which is not registered as a message channel. Register it from a #[ServiceContext] method, for example DbalBackedMessageChannelBuilder::create('{$run->asyncChannelName}'), or remove asyncChannelName from {$run->attributeName()} to run the {$run->operation} in the calling process.", HandlerAttributeErrorCode::GatheredProjectionRunChannelNotRegistered);
             }
             if (! isset($registered[$run->batchCompletionChannelName])) {
-                throw ConfigurationException::create("Projection '{$run->projectionName}' consumes the batch reports of its {$run->operation} on '{$run->batchCompletionChannelName}' (batchCompletionChannelName of {$run->attributeName()}), which is not registered as a message channel. Register it from a #[ServiceContext] method, for example DbalBackedMessageChannelBuilder::create('{$run->batchCompletionChannelName}'), or remove batchCompletionChannelName to consume them on '{$run->asyncChannelName}'.");
+                throw ConfigurationException::create("Projection '{$run->projectionName}' consumes the batch reports of its {$run->operation} on '{$run->batchCompletionChannelName}' (batchCompletionChannelName of {$run->attributeName()}), which is not registered as a message channel. Register it from a #[ServiceContext] method, for example DbalBackedMessageChannelBuilder::create('{$run->batchCompletionChannelName}'), or remove batchCompletionChannelName to consume them on '{$run->asyncChannelName}'.", HandlerAttributeErrorCode::GatheredProjectionBatchCompletionChannelNotRegistered);
             }
         }
     }

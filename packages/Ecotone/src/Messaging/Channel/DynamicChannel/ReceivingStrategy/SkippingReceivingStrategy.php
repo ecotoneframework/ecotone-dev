@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DynamicChannel\ReceivingStrategy;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Channel\DynamicChannel\ChannelReceivingStrategy;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\NullableMessageChannel;
@@ -48,7 +49,7 @@ final class SkippingReceivingStrategy implements ChannelReceivingStrategy
             ],
             $this->channelNameToDecideOnTheConsumption
         );
-        Assert::isTrue(is_bool($shouldPoll), 'Result decision should be boolean');
+        Assert::isTrue(is_bool($shouldPoll), 'Result decision should be boolean', code: MessagingErrorCode::DynamicChannelSkipDecisionNotBoolean);
 
         if ($shouldPoll) {
             return $decidedChannel;

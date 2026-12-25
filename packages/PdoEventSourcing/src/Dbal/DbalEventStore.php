@@ -18,7 +18,9 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\AppendCondition;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventStore;
@@ -206,7 +208,8 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
             . 'commit your own transaction before calling EventStore::delete(), '
             . 'or move the deletion out of #[ProjectionReset], which always runs inside the projection\'s transaction, '
             . 'into #[ProjectionDelete] and delete the projection before rebuilding it. '
-            . 'Otherwise run the event store on PostgreSQL or SQLite, where DDL is transactional.'
+            . 'Otherwise run the event store on PostgreSQL or SQLite, where DDL is transactional.',
+            DbalEventSourcingErrorCode::StreamDeletedInsideTransaction
         );
     }
 
@@ -303,7 +306,7 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
         } catch (TableNotFoundException) {
             throw $this->missingAppendTargetException($tableName, $streamName);
         } catch (UniqueConstraintViolationException $exception) {
-            throw new ConcurrencyException($exception->getMessage(), $exception->getCode(), $exception);
+            throw new ConcurrencyException($exception->getMessage(), DbalEventSourcingErrorCode::ConcurrentAppendUniqueConstraintViolated, $exception);
         } catch (NotNullConstraintViolationException $exception) {
             throw $this->legacyAggregateConstraintException($connection, $tableName, $exception);
         } catch (DriverExceptionInterface $exception) {
@@ -338,7 +341,7 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
             $tableName,
             $fix,
             $previous->getMessage(),
-        ));
+        ), DbalEventSourcingErrorCode::LegacyAggregateConstraintRejectedEvent);
     }
 
     public function hasStream(string $streamName): bool
@@ -356,11 +359,11 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
         bool $deserialize = true
     ): iterable {
         if ($fromNumber < 1) {
-            throw new InvalidArgumentException('fromNumber must be >= 1');
+            throw new InvalidArgumentException('fromNumber must be >= 1', EventSourcingErrorCode::EventStoreFromNumberBelowOne);
         }
 
         if ($count !== null && $count < 1) {
-            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.");
+            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.", EventSourcingErrorCode::EventStoreCountBelowOne);
         }
 
         $connection = $this->connectionFor($streamName);
@@ -385,11 +388,11 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
         bool $deserialize = true
     ): iterable {
         if ($fromVersion < 1) {
-            throw new InvalidArgumentException('fromVersion must be >= 1');
+            throw new InvalidArgumentException('fromVersion must be >= 1', DbalEventSourcingErrorCode::FromVersionBelowOne);
         }
 
         if ($count !== null && $count < 1) {
-            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.");
+            throw new InvalidArgumentException("count must be >= 1 or null, got {$count}: it caps how many events are loaded, so 0 would load none. Pass null to load every event that matches.", EventSourcingErrorCode::EventStoreCountBelowOne);
         }
 
         $connection = $this->connectionFor($streamName);
@@ -534,7 +537,8 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
             "Cannot append event {$eventName} without an aggregate to stream '{$streamName}': "
             . "projection '{$projectionName}' is registered with #[Partitioned] or #[FromAggregateStream], "
             . 'and reads this stream filtered by aggregate type, so it would never see this event. '
-            . 'Use #[FromStream] on a global projection instead if it also needs to handle aggregate-less events on this stream.'
+            . 'Use #[FromStream] on a global projection instead if it also needs to handle aggregate-less events on this stream.',
+            DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream
         );
     }
 
@@ -637,7 +641,7 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
         $connectionFactory = $this->connectionFactories[$connectionReference] ?? null;
 
         if ($connectionFactory === null) {
-            throw new InvalidArgumentException("Connection `{$connectionReference}` used by event stream `{$streamName}` is not registered");
+            throw new InvalidArgumentException("Connection `{$connectionReference}` used by event stream `{$streamName}` is not registered", DbalEventSourcingErrorCode::StreamConnectionNotRegistered);
         }
 
         /** @var DbalContext $context */

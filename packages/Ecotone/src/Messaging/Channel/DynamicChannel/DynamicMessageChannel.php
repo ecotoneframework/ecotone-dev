@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DynamicChannel;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
@@ -43,7 +44,7 @@ final class DynamicMessageChannel implements PollableChannel
     public function send(Message $message): void
     {
         $channelName = $this->sendingStrategy->decideFor($message);
-        Assert::notNullAndEmpty($channelName, "Channel name to send message to cannot be null. If you want to skip message sending, return 'nullChannel' instead.");
+        Assert::notNullAndEmpty($channelName, "Channel name to send message to cannot be null. If you want to skip message sending, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToSendTo);
 
         $channel = $this->channelResolver->resolve($channelName);
         $this->loggingGateway->info("Decided to send message to `{$channelName}` for `{$this->channelName}`", $message, ['channel_name' => $this->channelName, 'chosen_channel_name' => $channelName]);
@@ -54,7 +55,7 @@ final class DynamicMessageChannel implements PollableChannel
     public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
     {
         $channelName = $this->receivingStrategy->decide();
-        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.");
+        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
 
         $channel = $this->resolveMessageChannel($channelName);
         $message = $channel->receiveWithTimeout(
@@ -68,7 +69,7 @@ final class DynamicMessageChannel implements PollableChannel
     public function receive(): ?Message
     {
         $channelName = $this->receivingStrategy->decide();
-        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.");
+        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
 
         $channel = $this->resolveMessageChannel($channelName);
 

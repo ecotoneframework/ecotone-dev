@@ -14,11 +14,4 @@ use Ecotone\Messaging\MessagingException;
  */
 class MessageFilterDiscardException extends MessagingException
 {
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return self::MESSAGE_FILTER_THROW_EXCEPTION_ON_DISCARD;
-    }
 }

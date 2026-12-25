@@ -7,6 +7,7 @@ namespace Ecotone\Messaging\Handler;
 use Attribute;
 use Ecotone\AnnotationFinder\AnnotationResolver;
 use Ecotone\AnnotationFinder\InMemory\InMemoryAnnotationFinder;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Handler\Type\ObjectType;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -45,7 +46,7 @@ class ClassDefinition
 
     private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation, bool $isReadonly, array $nonPublicMethodNames)
     {
-        Assert::isTrue($classDescriptor->isClassOrInterface(), 'Cannot create class definition from non class ' . $classDescriptor->toString());
+        Assert::isTrue($classDescriptor->isClassOrInterface(), 'Cannot create class definition from non class ' . $classDescriptor->toString(), code: HandlerErrorCode::ClassDefinitionFromNonClass);
 
         $this->classDescriptor = $classDescriptor;
         $this->properties = $properties;
@@ -129,7 +130,7 @@ class ClassDefinition
             }
         }
 
-        throw InvalidArgumentException::create("There is no property with name {$name} in {$this->classDescriptor->toString()}");
+        throw InvalidArgumentException::create("There is no property with name {$name} in {$this->classDescriptor->toString()}", HandlerErrorCode::ClassPropertyNotFound);
     }
 
     public function getClassType(): Type
@@ -187,10 +188,10 @@ class ClassDefinition
         $foundAnnotations = $this->getClassAnnotations($annotationType);
 
         if (count($foundAnnotations) < 1) {
-            throw InvalidArgumentException::create("Attribute {$annotationType} was not found for {$this}");
+            throw InvalidArgumentException::create("Attribute {$annotationType} was not found for {$this}", HandlerErrorCode::AttributeNotFound);
         }
         if (count($foundAnnotations) > 1) {
-            throw InvalidArgumentException::create("Looking for single attribute {$annotationType}, however found more than one");
+            throw InvalidArgumentException::create("Looking for single attribute {$annotationType}, however found more than one", HandlerErrorCode::AttributeNotSingle);
         }
 
         return $foundAnnotations[0];

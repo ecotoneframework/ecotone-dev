@@ -15,6 +15,7 @@ use Ecotone\Api\Attribute\DecisionModel;
 use Ecotone\Api\Attribute\EventSourcingSaga;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\Saga;
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -326,7 +327,7 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
                     $modelClass,
                     implode("', '", $rawDefinition['tagNames']),
                     implode("', '", $rawDefinition['tagNames']),
-                ));
+                ), DecisionModelErrorCode::ModelScopedOnlyByFilterOnlyTags);
             }
         }
     }
@@ -347,7 +348,7 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
                 . 'Add #[DecisionModel(tags: [...])] or #[DecisionModel(aggregate: ...)] to %s, or drop it from withSnapshotsFor().',
                 $modelClass,
                 $modelClass,
-            ));
+            ), DecisionModelErrorCode::SnapshotsForNonDecisionModel);
         }
     }
 
@@ -366,7 +367,7 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
                     $fetchedClass,
                     $handler->className(),
                     $handler->methodName(),
-                ));
+                ), DecisionModelErrorCode::SagaFetchedIntoBoundaryHandler);
             }
         }
     }
@@ -389,7 +390,7 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
                     $handler->className(),
                     $handler->methodName(),
                     $fetchedClass,
-                ));
+                ), DecisionModelErrorCode::AggregateWithoutCounterTagFetchedIntoBoundaryHandler);
             }
         }
     }
@@ -403,7 +404,7 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
                     $handler->className(),
                     $handler->methodName(),
                     $modelClass,
-                ));
+                ), DecisionModelErrorCode::ModelInjectedMoreThanOnce);
             }
         }
     }

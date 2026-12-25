@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Endpoint;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Messaging\Support\Assert;
 
@@ -88,7 +89,7 @@ class NullAcknowledgementCallback implements AcknowledgementCallback
      */
     public function accept(): void
     {
-        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent');
+        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent', code: MessagingErrorCode::ConsumerAcknowledgeAlreadySent);
         $this->status = self::ACKED;
     }
 
@@ -97,7 +98,7 @@ class NullAcknowledgementCallback implements AcknowledgementCallback
      */
     public function reject(): void
     {
-        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent');
+        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent', code: MessagingErrorCode::ConsumerAcknowledgeAlreadySent);
         $this->status = self::REJECT;
     }
 
@@ -106,7 +107,7 @@ class NullAcknowledgementCallback implements AcknowledgementCallback
      */
     public function resend(): void
     {
-        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent');
+        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent', code: MessagingErrorCode::ConsumerAcknowledgeAlreadySent);
         $this->status = self::REQUEUED;
     }
 
@@ -115,7 +116,7 @@ class NullAcknowledgementCallback implements AcknowledgementCallback
      */
     public function release(): void
     {
-        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent');
+        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent', code: MessagingErrorCode::ConsumerAcknowledgeAlreadySent);
         $this->status = self::REQUEUED;
     }
 
@@ -124,7 +125,7 @@ class NullAcknowledgementCallback implements AcknowledgementCallback
      */
     public function requeue(): void
     {
-        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent');
+        Assert::isTrue($this->isAwaiting(), 'Acknowledge was already sent', code: MessagingErrorCode::ConsumerAcknowledgeAlreadySent);
         $this->status = self::REQUEUED;
     }
 

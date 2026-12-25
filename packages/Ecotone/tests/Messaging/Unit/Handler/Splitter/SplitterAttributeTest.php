@@ -75,7 +75,7 @@ final class SplitterAttributeTest extends TestCase
 
     public function test_throws_when_splitter_method_does_not_return_an_array(): void
     {
-        $this->expectException(\Ecotone\Messaging\Support\InvalidArgumentException::class);
+        $this->expectException(\Ecotone\Messaging\Config\ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(
             [],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Tracing;
 
 use Ecotone\Api\Attribute\MessageGateway;
+use Ecotone\Api\ErrorCode\TracingErrorCode;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -213,7 +214,7 @@ final class TracingInterceptor
             return self::remoteParentOf($message);
         }
         if ($headers->containsKey(MessageHeaders::TRACEPARENT)) {
-            throw InvalidArgumentException::create('The message carries both tracingId and traceparent, so it is not clear which trace it belongs to. Pass tracingId to track the flow with TracingGateway, or traceparent when the trace comes from OpenTelemetry instrumentation, not both.');
+            throw InvalidArgumentException::create('The message carries both tracingId and traceparent, so it is not clear which trace it belongs to. Pass tracingId to track the flow with TracingGateway, or traceparent when the trace comes from OpenTelemetry instrumentation, not both.', TracingErrorCode::TracingIdAndTraceparentBothPresent);
         }
 
         return new SpanContext(TracingId::normalize((string) $headers->get(MessageHeaders::TRACING_ID)), bin2hex(random_bytes(8)));
@@ -283,7 +284,7 @@ final class TracingInterceptor
         if ($currentSpan !== null && $headers->containsKey(MessageHeaders::TRACING_ID) && TracingId::normalizedOrNull((string) $headers->get(MessageHeaders::TRACING_ID)) !== $currentSpan->context()->traceId) {
             $flow = $currentSpan->context()->traceId;
 
-            throw InvalidArgumentException::create("tracingId names the flow a message starts, but this message is sent from inside flow {$flow}, so it belongs to that flow already. Await {$flow} with TracingGateway, or send the message from outside a handler, where a flow starts.");
+            throw InvalidArgumentException::create("tracingId names the flow a message starts, but this message is sent from inside flow {$flow}, so it belongs to that flow already. Await {$flow} with TracingGateway, or send the message from outside a handler, where a flow starts.", TracingErrorCode::TracingIdSentInsideFlow);
         }
 
         return $this->trace($name, $methodInvocation, $message, $kind, $attributes);

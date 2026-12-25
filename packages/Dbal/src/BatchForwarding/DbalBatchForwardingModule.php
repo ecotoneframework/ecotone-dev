@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
 use Ecotone\Api\Attribute\WithoutDeduplication;
 use Ecotone\Api\Attribute\WithoutMessageCollector;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\OutboxForwardingMessageChannel;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -78,6 +79,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
                     && $alreadyRegistered->getEndpointId() === $outboxForwardingChannel->getEndpointId()
                     && $alreadyRegistered->getFinalFailureStrategy() === $outboxForwardingChannel->getFinalFailureStrategy(),
                     "Outbox forwarding Message Channels sharing source `{$sourceChannelName}` must configure the same batch size, endpoint id and failure strategy.",
+                    code: DatabaseErrorCode::OutboxForwardingSharedSourceConfiguredDifferently,
                 );
 
                 continue;

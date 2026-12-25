@@ -16,11 +16,4 @@ use Ecotone\Messaging\MessagingException;
  */
 class TypeDefinitionException extends MessagingException
 {
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return 150;
-    }
 }

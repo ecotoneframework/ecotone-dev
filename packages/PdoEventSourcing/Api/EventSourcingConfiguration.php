@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\EventSourcing;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\ExtensionObject\BaseEventSourcingConfiguration;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -68,10 +69,10 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
     {
         $cutOffAfter ??= Duration::hours(self::GAP_TRACKING_CUT_OFF_AFTER_IN_HOURS);
         if ($maxPositionsBehind < 1) {
-            throw ConfigurationException::create("EventSourcingConfiguration::withGapTracking(maxPositionsBehind: {$maxPositionsBehind}) cannot track any gap: a skipped position is kept for an event committed late only while it is at most that many positions behind the newest projected event. Pass 1 or more (the default is " . self::GAP_TRACKING_MAX_POSITIONS_BEHIND . ').');
+            throw ConfigurationException::create("EventSourcingConfiguration::withGapTracking(maxPositionsBehind: {$maxPositionsBehind}) cannot track any gap: a skipped position is kept for an event committed late only while it is at most that many positions behind the newest projected event. Pass 1 or more (the default is " . self::GAP_TRACKING_MAX_POSITIONS_BEHIND . ').', DbalEventSourcingErrorCode::GapTrackingMaxPositionsBehindBelowOne);
         }
         if (! $cutOffAfter->isPositive()) {
-            throw ConfigurationException::create("EventSourcingConfiguration::withGapTracking(cutOffAfter: {$cutOffAfter->inSeconds()} seconds) cannot track any gap: cutOffAfter is how long a skipped position is kept for an event committed late, before it is cut off. Pass a positive duration (the default is " . self::GAP_TRACKING_CUT_OFF_AFTER_IN_HOURS . ' hours).');
+            throw ConfigurationException::create("EventSourcingConfiguration::withGapTracking(cutOffAfter: {$cutOffAfter->inSeconds()} seconds) cannot track any gap: cutOffAfter is how long a skipped position is kept for an event committed late, before it is cut off. Pass a positive duration (the default is " . self::GAP_TRACKING_CUT_OFF_AFTER_IN_HOURS . ' hours).', DbalEventSourcingErrorCode::GapTrackingCutOffNotPositive);
         }
         $this->gapTrackingMaxPositionsBehind = $maxPositionsBehind;
         $this->gapTrackingCutOffAfter = $cutOffAfter;

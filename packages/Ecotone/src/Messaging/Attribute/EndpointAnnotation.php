@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Attribute;
 
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -22,7 +23,7 @@ abstract class EndpointAnnotation extends IdentifiedAnnotation
     public function __construct(string $inputChannelName = '', string $endpointId = '')
     {
         if ($inputChannelName && $endpointId && ($inputChannelName === $endpointId)) {
-            throw ConfigurationException::create("endpointId should not equals inputChannelName for endpoint with id: `{$inputChannelName}`");
+            throw ConfigurationException::create("endpointId should not equals inputChannelName for endpoint with id: `{$inputChannelName}`", HandlerAttributeErrorCode::EndpointIdEqualsInputChannelName);
         }
 
         $this->inputChannelName = $inputChannelName;

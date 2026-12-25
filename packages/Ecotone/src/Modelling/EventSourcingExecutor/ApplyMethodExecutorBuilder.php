@@ -3,6 +3,7 @@
 namespace Ecotone\Modelling\EventSourcingExecutor;
 
 use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ParameterConverterAnnotationFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -33,10 +34,10 @@ final class ApplyMethodExecutorBuilder
             $constructMethod = $class->getMethod('__construct');
 
             if ($constructMethod->getParameters()) {
-                throw ConfigurationException::create("Constructor for Event Sourced {$classDefinition} should not have any parameters");
+                throw ConfigurationException::create("Constructor for Event Sourced {$classDefinition} should not have any parameters", ModellingErrorCode::EventSourcedConstructorWithParameters);
             }
             if (! $constructMethod->isPublic()) {
-                throw ConfigurationException::create("Constructor for Event Sourced {$classDefinition} should be public");
+                throw ConfigurationException::create("Constructor for Event Sourced {$classDefinition} should be public", ModellingErrorCode::EventSourcedConstructorNotPublic);
             }
         }
 
@@ -47,13 +48,13 @@ final class ApplyMethodExecutorBuilder
 
             if ($methodToCheck->hasMethodAnnotation($aggregateFactoryAnnotation)) {
                 if ($methodToCheck->isStaticallyCalled() && $methodToCheck->hasReturnTypeVoid()) {
-                    throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should not be static.");
+                    throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should not be static.", ModellingErrorCode::ApplyMethodStatic);
                 }
                 if ($methodToCheck->getInterfaceParameterAmount() < 1) {
-                    throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should have at least one parameter.");
+                    throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should have at least one parameter.", ModellingErrorCode::ApplyMethodWithoutParameters);
                 }
                 if (! $methodToCheck->getFirstParameter()->isClassOrInterface()) {
-                    throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should have first parameter as Event Class or Interface type hint.");
+                    throw ConfigurationException::create("{$methodToCheck} is an #[Apply] method and should have first parameter as Event Class or Interface type hint.", ModellingErrorCode::ApplyMethodWithoutEventTypeHint);
                 }
 
                 $applyMethods[$method] = $applyStyle->returnsNextState()
@@ -78,7 +79,7 @@ final class ApplyMethodExecutorBuilder
         }
 
         if (! $applyMethods) {
-            throw ConfigurationException::create("Your aggregate {$classDefinition->getClassType()}, is event sourced. You must define at least one #[Apply] method to provide aggregate's identifier after first event.");
+            throw ConfigurationException::create("Your aggregate {$classDefinition->getClassType()}, is event sourced. You must define at least one #[Apply] method to provide aggregate's identifier after first event.", ModellingErrorCode::EventSourcedAggregateWithoutApplyMethod);
         }
 
         $className = $classDefinition->getClassType()->toString();

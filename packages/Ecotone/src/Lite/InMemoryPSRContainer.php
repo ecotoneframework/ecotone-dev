@@ -2,6 +2,7 @@
 
 namespace Ecotone\Lite;
 
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Messaging\Handler\ReferenceNotFoundException;
 use Psr\Container\ContainerInterface;
 
@@ -69,7 +70,7 @@ class InMemoryPSRContainer implements ContainerInterface
     public function get(string $id)
     {
         if (! isset($this->objects[$id])) {
-            throw ReferenceNotFoundException::create("Reference with id {$id} was not found");
+            throw ReferenceNotFoundException::create("Reference with id {$id} was not found", TestSupportErrorCode::ReferenceNotFound);
         }
 
         return $this->objects[$id];

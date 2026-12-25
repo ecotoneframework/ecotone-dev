@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\AggregateFlow\SaveAggregate;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\Message;
@@ -108,7 +109,7 @@ class SaveAggregateServiceTemplate
                     continue;
                 }
 
-                throw NoCorrectIdentifierDefinedException::create("After calling {$aggregateDefinition->getClassName()} has no identifier assigned. If you're using Event Sourcing Aggregate, please set up #[Apply] that will assign the id after first event");
+                throw NoCorrectIdentifierDefinedException::create("After calling {$aggregateDefinition->getClassName()} has no identifier assigned. If you're using Event Sourcing Aggregate, please set up #[Apply] that will assign the id after first event", ModellingErrorCode::AggregateWithoutIdentifierAfterCall);
             }
 
             $aggregateIds[$aggregateIdName] = $id;
@@ -153,11 +154,11 @@ class SaveAggregateServiceTemplate
      */
     public static function buildEcotoneEvents(mixed $events, string $calledInterface, Message $message, HeaderMapper $headerMapper, ConversionService $conversionService, EventMapper $eventMapper, EcotoneClockInterface $clock): array
     {
-        Assert::isIterable($events, "Return value Event Sourced Aggregate {$calledInterface} must return array of events");
+        Assert::isIterable($events, "Return value Event Sourced Aggregate {$calledInterface} must return array of events", code: ModellingErrorCode::EventSourcedAggregateNotReturningEvents);
         return array_map(static function ($event) use ($message, $calledInterface, $headerMapper, $conversionService, $eventMapper, $clock): Event {
             if (! is_object($event)) {
                 $typeDescriptor = Type::createFromVariable($event);
-                throw InvalidArgumentException::create("Events return by after calling {$calledInterface} must all be objects, {$typeDescriptor->toString()} given");
+                throw InvalidArgumentException::create("Events return by after calling {$calledInterface} must all be objects, {$typeDescriptor->toString()} given", ModellingErrorCode::EventSourcedAggregateReturnedNonObjectEvent);
             }
             $eventMetadata = $message->getHeaders()->headers();
             if ($event instanceof Event) {

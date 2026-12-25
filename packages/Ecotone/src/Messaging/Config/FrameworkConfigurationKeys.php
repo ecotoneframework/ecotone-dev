@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
+
 /**
  * licence Apache-2.0
  */
@@ -35,7 +37,7 @@ final class FrameworkConfigurationKeys
                     unrecognisedKey: (string) $givenKey,
                     recognisedKeys: $recognisedKeys,
                     configurationLocation: $configurationLocation,
-                ));
+                ), MessagingSystemErrorCode::UnrecognisedConfigurationKey);
             }
         }
     }

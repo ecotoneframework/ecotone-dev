@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Amqp;
 
+use Ecotone\Api\Amqp\ErrorCode\AmqpErrorCode;
 use Ecotone\Messaging\Support\Assert;
 use Interop\Amqp\Impl\AmqpBind as EnqueueBinding;
 
@@ -76,7 +77,7 @@ class AmqpBinding
 
     public static function createHeadersBinding(AmqpExchange $amqpExchange, AmqpQueue $amqpQueueName, array $bindings): self
     {
-        Assert::isTrue($amqpExchange->isHeadersExchange(), "Header binding can only be done on headers exchange {$amqpExchange->getExchangeName()} to {$amqpQueueName->getQueueName()}");
+        Assert::isTrue($amqpExchange->isHeadersExchange(), "Header binding can only be done on headers exchange {$amqpExchange->getExchangeName()} to {$amqpQueueName->getQueueName()}", code: AmqpErrorCode::HeaderBindingOnNonHeadersExchange);
 
         return new self($amqpExchange, $amqpQueueName, null, $bindings);
     }

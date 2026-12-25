@@ -14,6 +14,7 @@ use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Future;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\ChannelTestSupport;
 use PHPUnit\Framework\TestCase;
@@ -70,7 +71,7 @@ final class GatewayReplyAndErrorHandlingTest extends TestCase
 
     public function test_gateway_expecting_a_reply_cannot_target_a_pollable_channel(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(
             [PollableReplyGateway::class],

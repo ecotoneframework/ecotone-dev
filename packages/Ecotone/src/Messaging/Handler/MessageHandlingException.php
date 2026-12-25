@@ -14,11 +14,4 @@ use Ecotone\Messaging\MessagingException;
  */
 final class MessageHandlingException extends MessagingException
 {
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return self::MESSAGE_HANDLING_EXCEPTION;
-    }
 }

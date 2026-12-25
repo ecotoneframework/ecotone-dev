@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Messaging;
 
-use RuntimeException;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
+use Ecotone\Messaging\MessagingException;
 use Throwable;
 
 /**
  * licence Apache-2.0
  */
-final class DatabaseTransactionLost extends RuntimeException
+final class DatabaseTransactionLost extends MessagingException
 {
     public static function whileSendingTo(string $channelName, Throwable $cause): self
     {
@@ -21,7 +22,7 @@ final class DatabaseTransactionLost extends RuntimeException
             . 'If they were turned off, turn them back on with InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true), and if they list their retry exceptions, include DatabaseTransactionLost::class. '
             . 'A console command run in a transaction (DbalConfiguration::withTransactionOnConsoleCommands) and a transaction the application opened itself are not retried by Ecotone: run the command again, or retry the work that opened the transaction. '
             . 'To store the message outside the transaction and retry it in place instead, run its handler without a database transaction: mark the handler with #[WithoutDatabaseTransaction] (Ecotone\\Api\\Attribute\\WithoutDatabaseTransaction), or turn the transaction off with DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false), ->withTransactionOnAsynchronousEndpoints(false) or ->withTransactionOnConsoleCommands(false).',
-            0,
+            MessagingErrorCode::DatabaseTransactionLostWhileSending,
             $cause,
         );
     }
@@ -36,6 +37,7 @@ final class DatabaseTransactionLost extends RuntimeException
             . 'If the connection failure was first caught and ignored — for example by a middleware in your codebase, or a library that retries automatically — let it reach Ecotone instead. '
             . 'A console command run in a transaction (DbalConfiguration::withTransactionOnConsoleCommands) is not retried by Ecotone: run the command again. '
             . 'To allow the reconnect instead, turn the protection off with DbalConfiguration::createWithDefaults()->withTransactionReconnectProtection(TransactionReconnectProtection::IGNORE) (Ecotone\\Api\\Dbal\\ExtensionObject\\TransactionReconnectProtection), or run the handler without a database transaction: #[WithoutDatabaseTransaction] (Ecotone\\Api\\Attribute\\WithoutDatabaseTransaction), or ->withTransactionOnCommandBus(false), ->withTransactionOnAsynchronousEndpoints(false) or ->withTransactionOnConsoleCommands(false).',
+            MessagingErrorCode::DatabaseTransactionLostOnReconnect,
         );
     }
 }

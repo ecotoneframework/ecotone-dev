@@ -6,6 +6,7 @@ namespace Ecotone\Modelling\DecisionModel;
 
 use Closure;
 use Ecotone\Api\Attribute\Fetch;
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\AttributeDeclaration;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -65,7 +66,7 @@ final class DecisionModelConverterBuilder implements ParameterConverterBuilder
                 'DecisionModel parameter %s must be typed with an object type, got %s.',
                 $parameter->getName(),
                 $parameter->getTypeDescriptor()->toString()
-            ));
+            ), DecisionModelErrorCode::ModelParameterNotObjectType);
         }
 
         return new self($parameter->getName(), $type->toString(), $parameter->doesAllowNulls(), $fetchExpression, $attributeDeclaration);

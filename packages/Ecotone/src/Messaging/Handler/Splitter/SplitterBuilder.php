@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Splitter;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\ChannelReference;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -30,7 +32,6 @@ use Ecotone\Messaging\Handler\ParameterConverterBuilder;
 use Ecotone\Messaging\Handler\Processor\ChainedMessageProcessorBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInvokerBuilder;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function is_string;
 
@@ -103,7 +104,7 @@ class SplitterBuilder extends InputOutputMessageHandlerBuilder implements Messag
      */
     public function withMethodParameterConverters(array $methodParameterConverterBuilders): self
     {
-        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class);
+        Assert::allInstanceOfType($methodParameterConverterBuilders, ParameterConverterBuilder::class, code: HandlerErrorCode::SplitterParameterConverterOfWrongType);
 
         $this->methodParameterConverterBuilders = $methodParameterConverterBuilders;
 
@@ -126,7 +127,7 @@ class SplitterBuilder extends InputOutputMessageHandlerBuilder implements Messag
         $interfaceToCall = $builder->getInterfaceToCall($this->interfaceToCallReference);
 
         if (! $interfaceToCall->doesItReturnIterable()) {
-            throw InvalidArgumentException::create("Can't create transformer for {$interfaceToCall}, because method has no return value");
+            throw ConfigurationException::create("Can't create splitter for {$interfaceToCall}, because method has no return value", HandlerErrorCode::SplitterMethodWithoutReturnValue);
         }
 
         $interceptorsConfiguration = $this->methodInterceptorsEnabled ? $builder->getRelatedInterceptors(

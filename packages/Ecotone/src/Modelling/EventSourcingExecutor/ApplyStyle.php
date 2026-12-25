@@ -11,6 +11,8 @@ use function count;
 
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\InitialState;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ClassDefinition;
 use Ecotone\Messaging\Handler\InterfaceToCall;
@@ -76,7 +78,7 @@ final class ApplyStyle
             throw LicensingException::create(sprintf(
                 'Using more parameters than the event and the current state for #[Apply] method %s is available as part of Ecotone Enterprise, and this application runs without an Enterprise licence. Either obtain an Enterprise licence (see https://docs.ecotone.tech/enterprise), or keep the event and the current state as the only parameters and carry the value you need (for example the time of the change) in the event itself.',
                 $applyMethod,
-            ));
+            ), LicenceErrorCode::ApplyMethodParameters);
         }
     }
 
@@ -95,7 +97,7 @@ final class ApplyStyle
             '%s is an #[InitialState] method, but %s is neither an #[EventSourcingAggregate], an #[EventSourcingSaga] nor a #[DecisionModel], so nothing would ever call it. Remove #[InitialState], or mark the class with one of those attributes and give it static #[Apply] methods returning the next state.',
             $initialStateMethod,
             $classDefinition->getClassType()->toString(),
-        ));
+        ), ModellingErrorCode::InitialStateOnUnsupportedClass);
     }
 
     /**
@@ -137,7 +139,7 @@ final class ApplyStyle
                 '%s is an #[Apply] method and must return either void, changing the object it is called on, or its own class (self, static or %s), returning the next state.',
                 $applyMethod,
                 $applyMethod->getInterfaceName(),
-            ));
+            ), ModellingErrorCode::ApplyMethodInvalidReturnType);
         }
     }
 
@@ -161,7 +163,7 @@ final class ApplyStyle
             $classDefinition->getClassType()->toString(),
             self::namesOf($returningNextState),
             self::namesOf($changingTheObject),
-        ));
+        ), ModellingErrorCode::ApplyMethodsMixingStyles);
     }
 
     /**
@@ -177,7 +179,7 @@ final class ApplyStyle
             '%s declares more than one #[InitialState] method (%s). Keep a single one: the state before the first event.',
             $classDefinition->getClassType()->toString(),
             self::namesOf($initialStateMethods),
-        ));
+        ), ModellingErrorCode::InitialStateDeclaredMoreThanOnce);
     }
 
     /**
@@ -194,7 +196,7 @@ final class ApplyStyle
             '%s is an #[InitialState] method, but %s has no #[Apply] method to continue from that state. Add static #[Apply] methods taking the event and the current state and returning the next state, or remove #[InitialState].',
             $initialStateMethods[0],
             $classDefinition->getClassType()->toString(),
-        ));
+        ), ModellingErrorCode::InitialStateWithoutApplyMethod);
     }
 
     /**
@@ -211,7 +213,7 @@ final class ApplyStyle
             '%s is an #[InitialState] method, but the #[Apply] methods of %s return void and change the object, which starts from its parameterless constructor. Remove #[InitialState], or make every #[Apply] static and return the next state.',
             $initialStateMethods[0],
             $classDefinition->getClassType()->toString(),
-        ));
+        ), ModellingErrorCode::InitialStateBesideApplyChangingTheObject);
     }
 
     /**
@@ -229,7 +231,7 @@ final class ApplyStyle
                 $applyMethod,
                 $applyMethod->getMethodName(),
                 self::takesAnEvent($applyMethod) ? ltrim($applyMethod->getFirstParameter()->getTypeHint(), '\\') : 'Event',
-            ));
+            ), ModellingErrorCode::ApplyReturningNextStateNotStaticTakingState);
         }
     }
 
@@ -248,7 +250,7 @@ final class ApplyStyle
         throw ConfigurationException::create(sprintf(
             '%s has #[Apply] methods returning the next state, so it must be declared as a readonly class. Add the readonly modifier to the class, or make its #[Apply] methods non-static and void so they change the object instead.',
             $classDefinition->getClassType()->toString(),
-        ));
+        ), ModellingErrorCode::ApplyReturningNextStateOnNonReadonlyClass);
     }
 
     /**
@@ -263,7 +265,7 @@ final class ApplyStyle
         throw ConfigurationException::create(sprintf(
             '%s has #[Apply] methods returning the next state, so it must declare the state before the first event: add #[InitialState] public static function initialState(): self.',
             $classDefinition->getClassType()->toString(),
-        ));
+        ), ModellingErrorCode::ApplyReturningNextStateWithoutInitialState);
     }
 
     private static function assertNoVersionProperty(ClassDefinition $classDefinition): void
@@ -277,7 +279,7 @@ final class ApplyStyle
             '%s has #[Apply] methods returning the next state, so every state is a new readonly object that Ecotone cannot write a version into. Remove the #[Version] property $%s: Ecotone tracks the version of such an aggregate itself.',
             $classDefinition->getClassType()->toString(),
             $versionProperty->propertyName,
-        ));
+        ), ModellingErrorCode::ApplyReturningNextStateWithVersionProperty);
     }
 
     private static function assertInitialStateIsAPublicParameterlessStaticMethodReturningItsOwnClass(InterfaceToCall $initialStateMethod, ClassDefinition $classDefinition): void
@@ -290,7 +292,7 @@ final class ApplyStyle
             '%s is an #[InitialState] method and must be public, static, take no parameters and return its own class: #[InitialState] public static function %s(): self.',
             $initialStateMethod,
             $initialStateMethod->getMethodName(),
-        ));
+        ), ModellingErrorCode::InitialStateMethodInvalidSignature);
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Modelling\MessageHandling\Distribution;
 
 use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\ErrorCode\DistributionErrorCode;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Messaging\Support\Assert;
@@ -54,11 +55,11 @@ final class DistributedOutboundRouter
             Assert::isTrue($targetedServiceName !== null, sprintf('
                 Cannot send commands to shared channel - `%s`. Commands follow point-to-point semantics, and shared channels are reserved for events only.
                 Change your channel to standard pollable channel.
-            ', $targetedServiceName));
+            ', $targetedServiceName), code: DistributionErrorCode::CommandSentToSharedChannel);
 
             return [$this->distributedServiceMap->getChannelNameFor($targetedServiceName)];
         } else {
-            throw InvalidArgumentException::create("Trying to call distributed command handler for payload type {$payloadType} and allowed are event/command/message");
+            throw InvalidArgumentException::create("Trying to call distributed command handler for payload type {$payloadType} and allowed are event/command/message", DistributionErrorCode::UnknownPayloadType);
         }
     }
 }

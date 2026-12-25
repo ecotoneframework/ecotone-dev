@@ -14,11 +14,4 @@ use Ecotone\Messaging\MessagingException;
  */
 class DestinationResolutionException extends MessagingException
 {
-    /**
-     * @inheritDoc
-     */
-    protected static function errorCode(): int
-    {
-        return self::DESTINATION_RESOLUTION_EXCEPTION;
-    }
 }

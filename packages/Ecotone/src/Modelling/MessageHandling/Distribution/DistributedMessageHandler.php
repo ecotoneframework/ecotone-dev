@@ -6,6 +6,7 @@ use function array_flip;
 use function array_intersect_key;
 
 use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\ErrorCode\DistributionErrorCode;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Gateway\EventBus;
@@ -53,22 +54,22 @@ class DistributedMessageHandler
             }
         } elseif ($payloadType === 'command') {
             if (empty($this->distributedCommandHandlerRoutingKeys->get($routingKey))) {
-                throw RoutingKeyIsNotDistributed::create('There is no Distributed Command Handler registered with routing key: ' . $routingKey);
+                throw RoutingKeyIsNotDistributed::create('There is no Distributed Command Handler registered with routing key: ' . $routingKey, DistributionErrorCode::CommandHandlerNotDistributed);
             }
 
             if ($targetedServiceName !== null && $targetedServiceName !== $this->thisServiceName) {
-                throw InvalidArgumentException::create("Received command message which targets {$targetedServiceName} Service, but consuming in {$this->thisServiceName}. Message was wrongly distributed.");
+                throw InvalidArgumentException::create("Received command message which targets {$targetedServiceName} Service, but consuming in {$this->thisServiceName}. Message was wrongly distributed.", DistributionErrorCode::MessageDistributedToWrongService);
             }
 
             $commandBus->sendWithRouting($routingKey, $payload, $contentType, $metadata);
         } elseif ($payloadType === 'message') {
             if ($targetedServiceName !== null && $targetedServiceName !== $this->thisServiceName) {
-                throw InvalidArgumentException::create("Received command message which targets {$targetedServiceName} Service, but consuming in {$this->thisServiceName}. Message was wrongly distributed.");
+                throw InvalidArgumentException::create("Received command message which targets {$targetedServiceName} Service, but consuming in {$this->thisServiceName}. Message was wrongly distributed.", DistributionErrorCode::MessageDistributedToWrongService);
             }
 
             $messagingEntrypoint->sendWithHeaders($payload, $metadata, $routingKey, $replyRoutingKey === null ? null : self::REPLY_CHANNEL);
         } else {
-            throw InvalidArgumentException::create("Trying to call distributed command handler for payload type {$payloadType} and allowed are event/command/message");
+            throw InvalidArgumentException::create("Trying to call distributed command handler for payload type {$payloadType} and allowed are event/command/message", DistributionErrorCode::UnknownPayloadType);
         }
     }
 

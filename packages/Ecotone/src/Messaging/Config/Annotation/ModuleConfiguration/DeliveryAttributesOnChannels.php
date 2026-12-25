@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Config\Annotation\ModuleConfiguration;
 
 use Ecotone\Api\Attribute\Delayed;
 use Ecotone\Api\Attribute\TimeToLive;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
@@ -42,17 +43,17 @@ final class DeliveryAttributesOnChannels
 
         if ($handler->hasAnnotation(Delayed::class) && $firstChannel instanceof DelayedMessageChannelBuilder) {
             if (! $firstChannel->supportsDelayedMessages()) {
-                throw ConfigurationException::create("{$described} has #[Delayed], but {$listed} does not delay messages" . ($isCombined ? "{$combined}delayed in" : '') . ', so the message would be handled as soon as it is sent. Remove #[Delayed] from this handler, or ' . ($isCombined ? 'put a message channel that delays messages first.' : 'send it through a message channel that delays messages.'));
+                throw ConfigurationException::create("{$described} has #[Delayed], but {$listed} does not delay messages" . ($isCombined ? "{$combined}delayed in" : '') . ', so the message would be handled as soon as it is sent. Remove #[Delayed] from this handler, or ' . ($isCombined ? 'put a message channel that delays messages first.' : 'send it through a message channel that delays messages.'), HandlerAttributeErrorCode::DelayedOnChannelThatDoesNotDelay);
             }
             $delay = self::fixedDelayOf($handler);
             $maximumDelay = $firstChannel->maximumDelay();
             if ($delay !== null && $maximumDelay !== null && $delay->isGreaterThan($maximumDelay)) {
-                throw ConfigurationException::create("{$described} has #[Delayed] of {$delay->inSeconds()} seconds, but {$listed} delays a message for at most {$maximumDelay->inSeconds()} seconds. Lower the delay to {$maximumDelay->inSeconds()} seconds or less, or send it through a message channel without that limit.");
+                throw ConfigurationException::create("{$described} has #[Delayed] of {$delay->inSeconds()} seconds, but {$listed} delays a message for at most {$maximumDelay->inSeconds()} seconds. Lower the delay to {$maximumDelay->inSeconds()} seconds or less, or send it through a message channel without that limit.", HandlerAttributeErrorCode::DelayedExceedsChannelMaximumDelay);
             }
         }
 
         if ($handler->hasAnnotation(TimeToLive::class) && $firstChannel instanceof TimeToLiveMessageChannelBuilder && ! $firstChannel->supportsTimeToLive()) {
-            throw ConfigurationException::create("{$described} has #[TimeToLive], but {$listed} does not expire messages" . ($isCombined ? "{$combined}expired in" : '') . ', so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or ' . ($isCombined ? 'put a message channel that expires messages first.' : 'send it through a message channel that expires messages.'));
+            throw ConfigurationException::create("{$described} has #[TimeToLive], but {$listed} does not expire messages" . ($isCombined ? "{$combined}expired in" : '') . ', so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or ' . ($isCombined ? 'put a message channel that expires messages first.' : 'send it through a message channel that expires messages.'), HandlerAttributeErrorCode::TimeToLiveOnChannelThatDoesNotExpire);
         }
     }
 

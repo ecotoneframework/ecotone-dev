@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Handler\Gateway;
 
 use Ecotone\Api\Attribute\ErrorChannel;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\LicensingException;
@@ -18,7 +19,7 @@ final class StandardGatewayErrorChannelResolver implements GatewayErrorChannelRe
     {
         $errorChannelAttributes = $interfaceToCall->getAnnotationsByImportanceOrder(Type::attribute(ErrorChannel::class));
         if ($errorChannelAttributes) {
-            throw LicensingException::create('ErrorChannel attribute is available only as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('ErrorChannel attribute is available only as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::GatewayErrorChannel);
         }
 
         return $errorChannelName;

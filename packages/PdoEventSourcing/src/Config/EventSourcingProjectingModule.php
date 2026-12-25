@@ -11,6 +11,8 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -200,14 +202,16 @@ final class EventSourcingProjectingModule implements AnnotationModule
         if (count($partitionedFilters) === 0) {
             throw ConfigurationException::create(
                 "#[ProjectionStateGateway('{$projectionName}')] on {$gatewayClassName}::{$gatewayMethodName}() has a parameter for aggregate identifier, "
-                . "but projection '{$projectionName}' has no streams with aggregate type. Use #[FromStream] with aggregateType or #[FromAggregateStream] on the projection."
+                . "but projection '{$projectionName}' has no streams with aggregate type. Use #[FromStream] with aggregateType or #[FromAggregateStream] on the projection.",
+                DbalProjectingErrorCode::StateGatewayWithoutAggregateStream
             );
         }
 
         if (count($partitionedFilters) > 1) {
             throw ConfigurationException::create(
                 "#[ProjectionStateGateway('{$projectionName}')] on {$gatewayClassName}::{$gatewayMethodName}() cannot resolve which stream to use for partition key "
-                . "because projection '{$projectionName}' has multiple streams. Add #[FromAggregateStream(AggregateClass::class)] on the gateway method to disambiguate."
+                . "because projection '{$projectionName}' has multiple streams. Add #[FromAggregateStream(AggregateClass::class)] on the gateway method to disambiguate.",
+                DbalProjectingErrorCode::StateGatewayWithAmbiguousStream
             );
         }
 
@@ -247,7 +251,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
                     continue;
                 }
                 if ($isPartitioned && ! $streamFilter->aggregateType) {
-                    throw ConfigurationException::create("Aggregate type must be provided for projection {$projectionName} as partition header name is provided");
+                    throw ConfigurationException::create("Aggregate type must be provided for projection {$projectionName} as partition header name is provided", DbalProjectingErrorCode::PartitionHeaderWithoutAggregateType);
                 }
                 if ($isPartitioned) {
                     if (! in_array($projectionName, $partitionedProjectionNames, true)) {
@@ -272,7 +276,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
         $multiTenantConfigurations = ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects);
 
         if (! empty($multiTenantConfigurations) && ! empty($this->projectionNames) && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            throw LicensingException::create('Using Multi-Tenant connection with Projection requires Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('Using Multi-Tenant connection with Projection requires Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::MultiTenantProjection);
         }
 
         foreach ($extensionObjects as $extensionObject) {

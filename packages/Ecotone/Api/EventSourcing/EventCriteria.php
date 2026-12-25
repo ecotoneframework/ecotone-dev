@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Ecotone\Api\EventSourcing;
 
 use Ecotone\Api\Attribute\AggregateType;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTag;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateIdString;
 
 use function in_array;
-
-use InvalidArgumentException;
-
 use function is_array;
 
 use ReflectionClass;
@@ -57,7 +56,7 @@ final class EventCriteria
             throw new InvalidArgumentException(sprintf(
                 'EventCriteria::aggregate() needs %s to declare #[AggregateType] -- its counter tag is named after the aggregate type.',
                 $aggregateClass,
-            ));
+            ), EventSourcingErrorCode::EventCriteriaAggregateWithoutAggregateType);
         }
 
         return self::tag(
@@ -99,7 +98,7 @@ final class EventCriteria
             throw new InvalidArgumentException(sprintf(
                 'EventCriteria::limit() needs at least 1 event, %d given. Pass the number of events a page should hold, or leave limit() out to load every matching event.',
                 $count,
-            ));
+            ), EventSourcingErrorCode::EventCriteriaLimitBelowOne);
         }
 
         return new self($this->tags, $this->eventTypes, [], $this->tagSequenceLowerBound, $count);
@@ -112,7 +111,7 @@ final class EventCriteria
                 throw new InvalidArgumentException(sprintf(
                     'EventCriteria::or() cannot combine a criterion limited with limit(%d) -- a limit counts the events of one criterion in its tag sequence, and the combined branches share no sequence to count in. Load each limited criterion on its own, or drop limit() before combining with or().',
                     $branch->limit,
-                ));
+                ), EventSourcingErrorCode::EventCriteriaOrWithLimitedCriterion);
             }
         }
 
@@ -139,7 +138,7 @@ final class EventCriteria
                 'EventCriteria::%s() cannot narrow an or() combination -- the combined branches would be dropped. Call %s() on each criterion before combining them with or().',
                 $method,
                 $method,
-            ));
+            ), EventSourcingErrorCode::EventCriteriaNarrowingOrCombination);
         }
     }
 }

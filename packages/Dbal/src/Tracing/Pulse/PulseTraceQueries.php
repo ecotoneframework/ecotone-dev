@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Tracing\Pulse;
 
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Api\Tracing\Span;
 use Ecotone\Api\Tracing\SpanEvent;
 use Ecotone\Dbal\Tracing\TraceStore;
@@ -59,15 +60,15 @@ final class PulseTraceQueries
         $query = $this->objectOf($payload, 'A Pulse trace list query payload must be a JSON object such as ' . self::LIST_EXAMPLE);
         $flowType = $query->flowType ?? null;
         if (! is_string($flowType) || $flowType === '') {
-            throw InvalidArgumentException::create('A Pulse trace list query needs a `flowType`, but the payload had none. Send ' . self::LIST_EXAMPLE . ', taking the flow type from `tracing.flowTypes` of the Pulse snapshot.');
+            throw InvalidArgumentException::create('A Pulse trace list query needs a `flowType`, but the payload had none. Send ' . self::LIST_EXAMPLE . ', taking the flow type from `tracing.flowTypes` of the Pulse snapshot.', DbalPulseErrorCode::TraceListFlowTypeMissing);
         }
         $page = $query->page ?? 1;
         if (! is_int($page) || $page < 1) {
-            throw InvalidArgumentException::create('The `page` of a Pulse trace list query is `' . self::printable($page) . '`, but pages start at 1. Send ' . self::LIST_EXAMPLE . '.');
+            throw InvalidArgumentException::create('The `page` of a Pulse trace list query is `' . self::printable($page) . '`, but pages start at 1. Send ' . self::LIST_EXAMPLE . '.', DbalPulseErrorCode::TraceListPageInvalid);
         }
         $perPage = $query->perPage ?? self::MAX_PER_PAGE;
         if (! is_int($perPage) || $perPage < 1 || $perPage > self::MAX_PER_PAGE) {
-            throw InvalidArgumentException::create('The `perPage` of a Pulse trace list query is `' . self::printable($perPage) . '`, but it must be a number from 1 to ' . self::MAX_PER_PAGE . '. Send a smaller `perPage`, or ask for the next `page`.');
+            throw InvalidArgumentException::create('The `perPage` of a Pulse trace list query is `' . self::printable($perPage) . '`, but it must be a number from 1 to ' . self::MAX_PER_PAGE . '. Send a smaller `perPage`, or ask for the next `page`.', DbalPulseErrorCode::TraceListPerPageInvalid);
         }
 
         $tracePage = $this->traceStore->tracesOf($flowType, $page, $perPage);
@@ -101,7 +102,7 @@ final class PulseTraceQueries
         $query = $this->objectOf($payload, 'A Pulse trace query payload must be a JSON object such as {"traceId": "0af7651916cd43dd8448eb211c80319c"}');
         $traceId = $query->traceId ?? null;
         if (! is_string($traceId) || $traceId === '') {
-            throw InvalidArgumentException::create('A Pulse trace query needs a `traceId`, but the payload had none. Send {"traceId": "0af7651916cd43dd8448eb211c80319c"}, taking the trace id from a trace list or from the trace id an application logged.');
+            throw InvalidArgumentException::create('A Pulse trace query needs a `traceId`, but the payload had none. Send {"traceId": "0af7651916cd43dd8448eb211c80319c"}, taking the trace id from a trace list or from the trace id an application logged.', DbalPulseErrorCode::TraceIdMissing);
         }
 
         $spans = self::inTreeOrder($this->traceStore->stepsOf($traceId));
@@ -119,7 +120,7 @@ final class PulseTraceQueries
     private function queryIdOf(?string $queryId): string
     {
         if ($queryId === null || $queryId === '') {
-            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for traces without the query id in header `" . self::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . self::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().");
+            throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for traces without the query id in header `" . self::QUERY_ID_HEADER . "`, so Pulse could not match the result to its question. Send the request with metadata: ['" . self::QUERY_ID_HEADER . "' => '<unique id>'] on DistributedBus::sendMessage().", DbalPulseErrorCode::TraceQueryIdMissing);
         }
 
         return $queryId;
@@ -133,7 +134,7 @@ final class PulseTraceQueries
             $query = null;
         }
         if (! $query instanceof stdClass) {
-            throw InvalidArgumentException::create($expectation . ", but `{$payload}` was sent.");
+            throw InvalidArgumentException::create($expectation . ", but `{$payload}` was sent.", DbalPulseErrorCode::TracePayloadNotJsonObject);
         }
 
         return $query;

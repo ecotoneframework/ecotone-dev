@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Recoverability\Pulse;
 
+use Ecotone\Api\Dbal\ErrorCode\DbalPulseErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshot;
 
@@ -37,6 +38,6 @@ final class PulseDeadLettersNotConfigured
     {
         $snapshot->authorizeRequestFrom($sourceService);
 
-        throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse to act on its dead letters, but no dead letter is configured there, so it holds none. Enable it with DbalConfiguration::createWithDefaults()->withDeadLetter(true) in a #[ServiceContext] of {$this->serviceName}, or stop sending dead letter actions to this service.");
+        throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse to act on its dead letters, but no dead letter is configured there, so it holds none. Enable it with DbalConfiguration::createWithDefaults()->withDeadLetter(true) in a #[ServiceContext] of {$this->serviceName}, or stop sending dead letter actions to this service.", DbalPulseErrorCode::DeadLettersNotConfigured);
     }
 }

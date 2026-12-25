@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Gathering;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\GatheredParts;
 use Ecotone\Api\Messaging\GatheredReleaseReason;
@@ -48,7 +49,7 @@ final class GatheringMessageHandler implements MessageHandler
     public function handle(Message $message): void
     {
         if (! $message->getHeaders()->containsKey(GatheringHeaders::GROUP_ID)) {
-            throw InvalidArgumentException::create('A #[Gathered] handler requires a gathering group opened by its splitter. Send a message to the splitter naming this gather channel, or remove #[Gathered] to accept ordinary commands directly.');
+            throw InvalidArgumentException::create('A #[Gathered] handler requires a gathering group opened by its splitter. Send a message to the splitter naming this gather channel, or remove #[Gathered] to accept ordinary commands directly.', HandlerErrorCode::GatheringGroupNotOpened);
         }
 
         $timeout = $message->getHeaders()->containsKey(GatheringHeaders::TIMEOUT);

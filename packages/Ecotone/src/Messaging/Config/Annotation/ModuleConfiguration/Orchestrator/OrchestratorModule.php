@@ -11,6 +11,8 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\Orchestrator;
 use Ecotone\Api\Attribute\OrchestratorGateway;
 use Ecotone\Api\Attribute\Saga;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Messaging\MessageBuilder;
@@ -18,6 +20,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Configuration;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
 use Ecotone\Messaging\Config\Container\Reference;
@@ -33,7 +36,6 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInvokerBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\OrchestratorResultMessageConverter;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Support\Assert;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
 
@@ -88,9 +90,9 @@ final class OrchestratorModule implements AnnotationModule
         $orchestratorGateways = [];
         foreach ($annotationRegistrationService->findAnnotatedMethods(OrchestratorGateway::class) as $annotationRegistration) {
             $interfaceToCall = $interfaceToCallRegistry->getFor($annotationRegistration->getClassName(), $annotationRegistration->getMethodName());
-            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) >= 2, "Orchestrator Gateway {$interfaceToCall} must have at least two parameters. First for list of channels, second for payload, and optional third for headers.");
-            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) <= 3, "Orchestrator Gateway {$interfaceToCall} can have maximum three parameters. First for list of channels, second for payload, and optional third for headers.");
-            Assert::isTrue($interfaceToCall->getFirstParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} first parameter must be array of strings for routed channels", true);
+            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) >= 2, "Orchestrator Gateway {$interfaceToCall} must have at least two parameters. First for list of channels, second for payload, and optional third for headers.", code: HandlerAttributeErrorCode::OrchestratorGatewayWithTooFewParameters, configurationException: true);
+            Assert::isTrue(count($interfaceToCall->getInterfaceParameters()) <= 3, "Orchestrator Gateway {$interfaceToCall} can have maximum three parameters. First for list of channels, second for payload, and optional third for headers.", code: HandlerAttributeErrorCode::OrchestratorGatewayWithTooManyParameters, configurationException: true);
+            Assert::isTrue($interfaceToCall->getFirstParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} first parameter must be array of strings for routed channels", code: HandlerAttributeErrorCode::OrchestratorGatewayFirstParameterNotArray, configurationException: true);
 
             $parameters = [
                 /** Replaces routing slip completely, as gateway should be treated as totally new flow */
@@ -99,7 +101,7 @@ final class OrchestratorModule implements AnnotationModule
             ];
 
             if ($interfaceToCall->hasThirdParameter()) {
-                Assert::isTrue($interfaceToCall->getThirdParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} third parameter must be array of headers", true);
+                Assert::isTrue($interfaceToCall->getThirdParameter()->getTypeDescriptor()->isArrayButNotClassBasedCollection(), "Orchestrator Gateway {$interfaceToCall} third parameter must be array of headers", code: HandlerAttributeErrorCode::OrchestratorGatewayThirdParameterNotArray, configurationException: true);
 
                 $parameters[] = GatewayHeadersBuilder::create($interfaceToCall->getThirdParameter()->getName());
             }
@@ -174,7 +176,7 @@ final class OrchestratorModule implements AnnotationModule
     public static function createMessageHandlerFrom(AnnotatedFinding $annotationRegistration, InterfaceToCallRegistry $interfaceToCallRegistry): MessageHandlerBuilderWithParameterConverters
     {
         if ($annotationRegistration->hasClassAnnotation(Saga::class) || $annotationRegistration->hasClassAnnotation(Aggregate::class)) {
-            throw InvalidArgumentException::create("Orchestrator works as stateless Handler and can't be used on Aggregate or Saga");
+            throw ConfigurationException::create("Orchestrator works as stateless Handler and can't be used on Aggregate or Saga", HandlerAttributeErrorCode::OrchestratorOnAggregateOrSaga);
         }
 
         $interfaceToCall = $interfaceToCallRegistry->getFor($annotationRegistration->getClassName(), $annotationRegistration->getMethodName());
@@ -182,55 +184,60 @@ final class OrchestratorModule implements AnnotationModule
         // Validate return type - only array is allowed
         $returnType = $interfaceToCall->getReturnType();
         if ($returnType === null) {
-            throw InvalidArgumentException::create(
+            throw ConfigurationException::create(
                 sprintf(
                     'Orchestrator method %s::%s must have explicit array return type declaration',
                     $annotationRegistration->getClassName(),
                     $annotationRegistration->getMethodName()
-                )
+                ),
+                HandlerAttributeErrorCode::OrchestratorWithoutReturnType
             );
         }
 
         if ($returnType->isVoid()) {
-            throw InvalidArgumentException::create(
+            throw ConfigurationException::create(
                 sprintf(
                     'Orchestrator method %s::%s must return array of strings, but returns void',
                     $annotationRegistration->getClassName(),
                     $annotationRegistration->getMethodName()
-                )
+                ),
+                HandlerAttributeErrorCode::OrchestratorReturningVoid
             );
         }
 
         if ($returnType->isUnionType()) {
-            throw InvalidArgumentException::create(
+            throw ConfigurationException::create(
                 sprintf(
                     'Orchestrator method %s::%s must return array of strings, but returns union type %s',
                     $annotationRegistration->getClassName(),
                     $annotationRegistration->getMethodName(),
                     $returnType->toString()
-                )
+                ),
+                HandlerAttributeErrorCode::OrchestratorReturningUnionType
             );
         }
 
         if ($interfaceToCall->canItReturnNull()) {
-            throw InvalidArgumentException::create(
+            throw ConfigurationException::create(
                 sprintf(
                     'Orchestrator method %s::%s must return array of strings, but returns nullable type %s',
                     $annotationRegistration->getClassName(),
                     $annotationRegistration->getMethodName(),
                     $returnType->toString()
-                )
+                ),
+                HandlerAttributeErrorCode::OrchestratorReturningNullableType
             );
         }
 
         if (! $returnType->isArrayButNotClassBasedCollection()) {
-            throw InvalidArgumentException::create(
+            throw ConfigurationException::create(
                 sprintf(
                     'Orchestrator method %s::%s must return array of strings, but returns %s',
                     $annotationRegistration->getClassName(),
                     $annotationRegistration->getMethodName(),
                     $returnType->toString()
-                )
+                ),
+                HandlerAttributeErrorCode::OrchestratorNotReturningArray
             );
         }
 
@@ -256,7 +263,7 @@ final class OrchestratorModule implements AnnotationModule
         }
 
         if ($this->orchestratorsServiceActivators !== []) {
-            throw LicensingException::create('Orchestrator attribute is available only with Ecotone Enterprise licence. This functionality requires enterprise mode to ensure proper workflow orchestration capabilities. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('Orchestrator attribute is available only with Ecotone Enterprise licence. This functionality requires enterprise mode to ensure proper workflow orchestration capabilities. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::Orchestrator);
         }
     }
 }

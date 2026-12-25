@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Dbal\Tag;
 
 use Doctrine\DBAL\Connection;
-use LogicException;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Enterprise
@@ -113,7 +114,7 @@ final class MySqlTaggedEventSchema implements TaggedEventSchema
             [$tagName, $tagValue, $expectedVersion + 1]
         );
         if ($restored !== 1) {
-            throw new LogicException("The check of tag {$tagName}={$tagValue} raised its version from {$expectedVersion} to " . ($expectedVersion + 1) . " inside the append's transaction but could not restore it, so the append is refused. Something else in the same transaction changed this row of {$tableName}: write tag versions only through the event store's append.");
+            throw new InvalidArgumentException("The check of tag {$tagName}={$tagValue} raised its version from {$expectedVersion} to " . ($expectedVersion + 1) . " inside the append's transaction but could not restore it, so the append is refused. Something else in the same transaction changed this row of {$tableName}: write tag versions only through the event store's append.", DbalEventSourcingErrorCode::TagVersionNotRestored);
         }
 
         return true;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Config;
 
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Messaging\Config\ConfigurationException;
 
@@ -27,7 +28,8 @@ final class RenamedLegacyStreamGuard
                 "{$declaredOn} declares the stream '{$legacyStreamName}' of Ecotone 1.x under the new name '{$stream->getName()}'. "
                 . 'Projections keep their position under the stream name, so under a new one they would not find it and would project the whole stream again, on top of the read model they already filled. '
                 . "Keep the 1.x name: #[Stream(legacyStreamName: '{$legacyStreamName}')], and use '{$legacyStreamName}' wherever the stream is named, in #[FromStream] for example. "
-                . "For a new, empty stream, drop legacyStreamName: #[Stream('{$stream->getName()}')]."
+                . "For a new, empty stream, drop legacyStreamName: #[Stream('{$stream->getName()}')].",
+                DbalEventSourcingErrorCode::LegacyStreamRenamed
             );
         }
     }

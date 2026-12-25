@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Endpoint\EventDriven;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -31,7 +32,7 @@ class EventDrivenConsumerBuilder implements MessageHandlerConsumerBuilder
         $inputChannel = $messageHandlerBuilder->getInputMessageChannelName();
         $channelDefinition = $builder->getDefinition(new ChannelReference($inputChannel));
         if (! is_a($channelDefinition->getClassName(), SubscribableChannel::class, true)) {
-            throw ConfigurationException::create("Channel {$inputChannel} is not subscribable");
+            throw ConfigurationException::create("Channel {$inputChannel} is not subscribable", MessagingErrorCode::ConsumerChannelNotSubscribable);
         }
         $messageHandlerReference = $messageHandlerBuilder->compile($builder);
         $channelDefinition->addMethodCall('subscribe', [$messageHandlerReference]);

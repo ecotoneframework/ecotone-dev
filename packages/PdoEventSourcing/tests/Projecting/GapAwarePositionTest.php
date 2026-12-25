@@ -22,8 +22,8 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Projecting;
 
+use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\EventSourcing\Projecting\StreamSource\GapAwarePosition;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -80,7 +80,7 @@ class GapAwarePositionTest extends TestCase
     public function test_advance_to_lower_or_equal_position_throws(): void
     {
         $gapAware = new GapAwarePosition(5);
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(DbalProjectingErrorCode::PositionNotAdvancing->value);
         $gapAware->advanceTo(5);
     }
 

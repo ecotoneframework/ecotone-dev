@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler\Router;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -44,7 +45,7 @@ final class Router implements MessageHandler
         }
 
         if (empty($resolutionChannels) && $this->isResolutionRequired) {
-            throw DestinationResolutionException::create("Can't resolve destination, because there are no channels to send message to.");
+            throw DestinationResolutionException::create("Can't resolve destination, because there are no channels to send message to.", HandlerErrorCode::RouterWithoutDestinationChannels);
         }
 
         if (empty($resolutionChannels)) {

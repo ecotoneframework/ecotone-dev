@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Channel;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
@@ -29,7 +30,7 @@ class PollableChannelInterceptorAdapter extends SendingInterceptorAdapter implem
      */
     protected function initialize(MessageChannel $messageChannel): void
     {
-        Assert::isSubclassOf($messageChannel, PollableChannel::class, 'Pollable interceptor expects pollable channel');
+        Assert::isSubclassOf($messageChannel, PollableChannel::class, 'Pollable interceptor expects pollable channel', code: MessagingErrorCode::ChannelInterceptorExpectsPollableChannel);
 
         $this->messageChannel = $messageChannel;
     }

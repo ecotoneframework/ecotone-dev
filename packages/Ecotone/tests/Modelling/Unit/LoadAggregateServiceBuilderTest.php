@@ -6,7 +6,6 @@ use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Modelling\AggregateNotFoundException;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 use Exception;
 use Test\Ecotone\Messaging\BaseEcotoneTestCase;
 use Test\Ecotone\Modelling\Fixture\Annotation\CommandHandler\Aggregate\AggregateWithoutMessageClassesExample;
@@ -99,7 +98,7 @@ final class LoadAggregateServiceBuilderTest extends BaseEcotoneTestCase
 
     public function test_throwing_exception_if_aggregate_has_no_identifiers_defined()
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         EcotoneLite::bootstrapFlowTesting(classesToResolve: [Product::class], enabledModules: []);
     }

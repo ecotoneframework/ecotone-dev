@@ -24,8 +24,10 @@ namespace Ecotone\EventSourcing\Projecting\StreamSource;
 
 use function count;
 
+use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Projecting\StreamFilter;
 use Ecotone\Projecting\StreamFilterRegistry;
@@ -33,8 +35,6 @@ use Ecotone\Projecting\StreamPage;
 use Ecotone\Projecting\StreamSource;
 
 use function in_array;
-
-use RuntimeException;
 
 class EventStoreAggregateStreamSource implements StreamSource
 {
@@ -55,13 +55,13 @@ class EventStoreAggregateStreamSource implements StreamSource
 
     public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
     {
-        Assert::notNull($partitionKey, 'Partition key cannot be null for aggregate stream source');
+        Assert::notNull($partitionKey, 'Partition key cannot be null for aggregate stream source', code: DbalProjectingErrorCode::AggregateStreamWithoutPartitionKey);
 
         $streamFilters = $this->streamFilterRegistry->provide($projectionName);
-        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}");
+        Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}", code: DbalProjectingErrorCode::StreamFilterNotFound);
 
         $parts = explode(':', $partitionKey, 3);
-        Assert::isTrue(count($parts) === 3, "Partition key must be in format 'streamName:aggregateType:aggregateId', got: {$partitionKey}");
+        Assert::isTrue(count($parts) === 3, "Partition key must be in format 'streamName:aggregateType:aggregateId', got: {$partitionKey}", code: DbalProjectingErrorCode::MalformedAggregatePartitionKey);
 
         [$streamName, $aggregateType, $aggregateId] = $parts;
         $streamFilter = null;
@@ -71,7 +71,7 @@ class EventStoreAggregateStreamSource implements StreamSource
                 break;
             }
         }
-        Assert::notNull($streamFilter, "No matching stream filter for: {$streamName}:{$aggregateType}");
+        Assert::notNull($streamFilter, "No matching stream filter for: {$streamName}:{$aggregateType}", code: DbalProjectingErrorCode::NoMatchingStreamFilter);
 
         return $this->loadFromStreamFilter($streamFilter, $aggregateId, $lastPosition, $count);
     }
@@ -99,6 +99,6 @@ class EventStoreAggregateStreamSource implements StreamSource
         if ($lastEvent === false) {
             return $lastPosition ?? '';
         }
-        return (string) $lastEvent->metadata[MessageHeaders::EVENT_AGGREGATE_VERSION] ?? throw new RuntimeException('Last event does not have aggregate version');
+        return (string) $lastEvent->metadata[MessageHeaders::EVENT_AGGREGATE_VERSION] ?? throw MessagingException::create('Last event does not have aggregate version', DbalProjectingErrorCode::LastEventWithoutAggregateVersion);
     }
 }

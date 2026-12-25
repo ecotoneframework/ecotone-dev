@@ -2,6 +2,7 @@
 
 namespace Ecotone\Test;
 
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Config\Container\CompilableBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -10,8 +11,8 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Conversion\Converter;
 use Ecotone\Messaging\Handler\Type;
-use InvalidArgumentException;
-use RuntimeException;
+use Ecotone\Messaging\MessagingException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -75,13 +76,13 @@ class InMemoryConversionService implements ConversionService, Converter, Compila
     public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType)
     {
         if (! $this->canConvert($sourceType, $sourceMediaType, $targetType, $targetMediaType)) {
-            throw new RuntimeException("Can't convert");
+            throw MessagingException::create("Can't convert", TestSupportErrorCode::ConversionNotPossible);
         }
 
         $result = $this->getConversionResult($source, $sourceType, $sourceMediaType, $targetType, $targetMediaType);
 
         if (is_null($result)) {
-            throw new InvalidArgumentException("Lack of converter for conversion from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType}");
+            throw InvalidArgumentException::create("Lack of converter for conversion from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType}", TestSupportErrorCode::ConverterMissing);
         }
 
         return $result;

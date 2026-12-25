@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Messaging;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\MessagingException;
 
 use function sprintf;
@@ -24,7 +25,7 @@ class ConcurrencyException extends MessagingException
             . 'For a hot group or key run one consumer on the gathered or collected handler\'s channel, or give that handler its own channel. '
             . 'After retries are exhausted the message follows the normal error channel and dead letter; replay it to try again.',
             $groupId,
-        ), self::errorCode());
+        ), MessagingErrorCode::ConcurrencyGatheredGroupChanged);
     }
 
     public static function forDataSubjectKey(string $subjectId): self
@@ -35,7 +36,7 @@ class ConcurrencyException extends MessagingException
             . 'raise those attempts with InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 5) and ->withAsynchronousEndpointsRetry(true, 5). '
             . 'Where the message is sent without a database transaction it is not retried by default: send it again, or configure delayed retries with ErrorHandlerConfiguration.',
             $subjectId,
-        ), self::errorCode());
+        ), MessagingErrorCode::ConcurrencyDataSubjectKeyCreatedElsewhere);
     }
 
     public static function forStaleAggregate(string $aggregateType, string $aggregateId, int $expectedVersion, int $currentVersion): static
@@ -51,7 +52,7 @@ class ConcurrencyException extends MessagingException
             $aggregateId,
             $expectedVersion,
             self::whereItIsNow($expectedVersion, $currentVersion),
-        ));
+        ), MessagingErrorCode::ConcurrencyStaleAggregate);
     }
 
     public static function forStaleDocument(string $collectionName, string $documentId, int $expectedVersion, int $currentVersion): static
@@ -65,7 +66,7 @@ class ConcurrencyException extends MessagingException
             $collectionName,
             $expectedVersion,
             self::whereItIsNow($expectedVersion, $currentVersion),
-        ));
+        ), MessagingErrorCode::ConcurrencyStaleDocument);
     }
 
     public static function forRecordedAggregateVersion(string $streamName, string $aggregateType, string $aggregateId, string $aggregateVersion): self
@@ -81,7 +82,7 @@ class ConcurrencyException extends MessagingException
             $aggregateId,
             $aggregateVersion,
             $streamName,
-        ), self::errorCode());
+        ), MessagingErrorCode::ConcurrencyAggregateVersionAlreadyRecorded);
     }
 
     public static function forRecordedEventId(string $streamName, string $eventId): self
@@ -91,7 +92,7 @@ class ConcurrencyException extends MessagingException
             . 'Give each appended event its own MessageHeaders::MESSAGE_ID, or leave it out and an id is generated for it.',
             $eventId,
             $streamName,
-        ), self::errorCode());
+        ), MessagingErrorCode::ConcurrencyEventIdAlreadyRecorded);
     }
 
     public static function forHandledMessage(string $messageId, string $consumerEndpointId, string $routingSlip): self
@@ -104,7 +105,7 @@ class ConcurrencyException extends MessagingException
             $messageId,
             $consumerEndpointId,
             $routingSlip,
-        ), self::errorCode());
+        ), MessagingErrorCode::ConcurrencyMessageAlreadyHandled);
     }
 
     public static function forStaleProjection(string $projectionName, ?string $partitionKey, int $loadedVersion): self
@@ -118,7 +119,7 @@ class ConcurrencyException extends MessagingException
             $projectionName,
             $partitionKey ?? 'global',
             $loadedVersion,
-        ), self::errorCode());
+        ), MessagingErrorCode::ConcurrencyStaleProjection);
     }
 
     private static function whereItIsNow(int $expectedVersion, int $currentVersion): string
@@ -126,10 +127,5 @@ class ConcurrencyException extends MessagingException
         return $currentVersion === $expectedVersion
             ? 'it has been saved since and this transaction still reads the earlier version (a REPEATABLE READ snapshot, as on MySQL and MariaDB)'
             : sprintf('it is at version %d now', $currentVersion);
-    }
-
-    protected static function errorCode(): int
-    {
-        return self::MESSAGE_HANDLING_EXCEPTION;
     }
 }

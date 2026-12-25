@@ -8,6 +8,7 @@ use DateTime;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
+use Ecotone\Api\Dbal\ErrorCode\DeadLetterErrorCode;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\Message;
@@ -19,8 +20,9 @@ use Ecotone\Dbal\Database\MissingTableFailure;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Recoverability\RetryRunner;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
+use Ecotone\Messaging\MessagingException;
+use Exception;
 use Interop\Queue\ConnectionFactory;
-use Interop\Queue\Exception\Exception;
 
 use function json_decode;
 use function json_encode;
@@ -66,12 +68,12 @@ final class DbalDeadLetterStore implements DeadLetterStore
         $this->retryRunner->runWithRetry(function () use ($message, $insert, &$deadLetterId) {
             try {
                 $deadLetterId = $this->onTable(fn (): string => $this->insertHandledMessage(payload: $message->getPayload(), headers: $message->getHeaders()->headers(), insert: $insert));
-            } catch (\Exception $exception) {
+            } catch (Exception $exception) {
                 $this->getConnection()->close();
 
                 throw $exception;
             }
-        }, $retryStrategy, $message, \Exception::class, 'Storing Error Message in dead letter failed. Trying to self-heal and retry.');
+        }, $retryStrategy, $message, Exception::class, 'Storing Error Message in dead letter failed. Trying to self-heal and retry.');
 
         return $deadLetterId;
     }
@@ -148,7 +150,7 @@ final class DbalDeadLetterStore implements DeadLetterStore
         }
 
         if (1 !== $rowsAffected) {
-            throw new Exception('There was a problem inserting exceptional message. Dbal did not confirm that the record is inserted.');
+            throw new MessagingException('There was a problem inserting exceptional message. Dbal did not confirm that the record is inserted.', DeadLetterErrorCode::DeadLetterRecordNotConfirmed);
         }
 
         return $deadLetterId;

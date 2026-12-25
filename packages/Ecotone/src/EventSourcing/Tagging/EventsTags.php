@@ -7,6 +7,7 @@ namespace Ecotone\EventSourcing\Tagging;
 use function array_filter;
 use function count;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
@@ -55,7 +56,7 @@ final class EventsTags
             }
         }
 
-        throw InvalidArgumentException::create('No event carries a tag');
+        throw InvalidArgumentException::create('No event carries a tag', EventSourcingErrorCode::NoEventCarriesTag);
     }
 
     /**

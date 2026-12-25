@@ -15,6 +15,7 @@ use Ecotone\Api\Attribute\OrchestratorGateway;
 use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
+use Ecotone\Api\Dbal\ErrorCode\DbalTracingErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
@@ -24,6 +25,7 @@ use Ecotone\Api\Dbal\Tracing\FlowStepCompleted;
 use Ecotone\Api\Dbal\Tracing\FlowTrackingConfiguration;
 use Ecotone\Api\Dbal\Tracing\OnFlowStepCompleted;
 use Ecotone\Api\Dbal\Tracing\TracingGateway;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -178,7 +180,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
                 $this->registerPulseTraceQueries($messagingConfiguration, $interfaceToCallRegistry, PulseTracesNotConfigured::class, new Definition(PulseTracesNotConfigured::class, [$serviceName]), 'refuse', 'refuse');
             }
             $messagingConfiguration->registerServiceDefinition(FlowTrackingScope::class, new Definition(UntrackedFlowScope::class));
-            self::registerTracingGateway($messagingConfiguration, UnavailableTracingGateway::class, new Definition(UnavailableTracingGateway::class, ['TracingGateway needs flow tracking, which records every flow and decides when it is complete. Register FlowTrackingConfiguration::createWithDefaults() from a #[ServiceContext] method.']));
+            self::registerTracingGateway($messagingConfiguration, UnavailableTracingGateway::class, new Definition(UnavailableTracingGateway::class, ['TracingGateway needs flow tracking, which records every flow and decides when it is complete. Register FlowTrackingConfiguration::createWithDefaults() from a #[ServiceContext] method.'], 'withoutFlowTracking'));
 
             return;
         }
@@ -252,7 +254,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
                 $multiTenancy === null ? null : (string) array_key_first($multiTenancy->tenantToConnectionMapping),
             ]));
         } else {
-            self::registerTracingGateway($messagingConfiguration, UnavailableTracingGateway::class, new Definition(UnavailableTracingGateway::class, ['TracingGateway is turned off by FlowTrackingConfiguration::withTracingGateway(false). Remove that call to ask whether a flow completed.']));
+            self::registerTracingGateway($messagingConfiguration, UnavailableTracingGateway::class, new Definition(UnavailableTracingGateway::class, ['TracingGateway is turned off by FlowTrackingConfiguration::withTracingGateway(false). Remove that call to ask whether a flow completed.'], 'turnedOff'));
         }
         if ($pulseConfigured) {
             $messagingConfiguration->registerServiceDefinition(PulseTracing::class, new Definition(PulseTracing::class, [new Reference(TraceStore::class)]));
@@ -392,7 +394,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
     {
         $configurations = ExtensionObjectResolver::resolve(FlowTrackingConfiguration::class, $extensionObjects);
         if (count($configurations) > 1) {
-            throw ConfigurationException::create(sprintf('FlowTrackingConfiguration was registered %d times, so it is not clear which settings apply. Register it once, from one #[ServiceContext] method, chaining every setting on it: FlowTrackingConfiguration::createWithDefaults()->withRetention(...)->withNotifications(...).', count($configurations)));
+            throw ConfigurationException::create(sprintf('FlowTrackingConfiguration was registered %d times, so it is not clear which settings apply. Register it once, from one #[ServiceContext] method, chaining every setting on it: FlowTrackingConfiguration::createWithDefaults()->withRetention(...)->withNotifications(...).', count($configurations)), DbalTracingErrorCode::FlowTrackingConfigurationRegisteredMoreThanOnce);
         }
 
         return $configurations[0] ?? null;
@@ -408,16 +410,16 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
                 implode(' and ', $enterpriseUsages),
                 count($enterpriseUsages) === 1 ? 'requires' : 'require',
                 count($enterpriseUsages) === 1 ? 'it' : 'them',
-            ));
+            ), LicenceErrorCode::FlowTracking);
         }
         if ($subscribers === []) {
             return;
         }
         if ($flowTracking === null) {
-            throw ConfigurationException::create(implode(', ', $subscribers) . ' needs flow tracking, which records the steps of every flow. Register FlowTrackingConfiguration::createWithDefaults() from a #[ServiceContext] method.');
+            throw ConfigurationException::create(implode(', ', $subscribers) . ' needs flow tracking, which records the steps of every flow. Register FlowTrackingConfiguration::createWithDefaults() from a #[ServiceContext] method.', DbalTracingErrorCode::FlowStepSubscriberWithoutFlowTracking);
         }
         if (! $flowTracking->notifications) {
-            throw ConfigurationException::create(implode(', ', $subscribers) . ' would never be called, because FlowTrackingConfiguration::withNotifications(false) turned notifications off. Remove that call, or remove the attribute.');
+            throw ConfigurationException::create(implode(', ', $subscribers) . ' would never be called, because FlowTrackingConfiguration::withNotifications(false) turned notifications off. Remove that call, or remove the attribute.', DbalTracingErrorCode::FlowStepSubscriberWithNotificationsOff);
         }
     }
 
@@ -441,7 +443,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
                 $subscriber['notification'],
                 $declaredType->toString(),
                 $subscriber['notification'],
-            ));
+            ), DbalTracingErrorCode::FlowStepSubscriberParameterTypeMismatch);
         }
     }
 

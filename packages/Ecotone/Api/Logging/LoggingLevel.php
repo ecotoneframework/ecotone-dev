@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Logging;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Psr\Log\LogLevel;
 
@@ -39,7 +40,7 @@ class LoggingLevel extends LogLevel
     private function initialize(string $logLevel): void
     {
         if (! in_array($logLevel, [LogLevel::DEBUG, LogLevel::ALERT, LogLevel::CRITICAL, LogLevel::EMERGENCY, LogLevel::ERROR, LogLevel::INFO, LogLevel::NOTICE, LogLevel::WARNING])) {
-            throw InvalidArgumentException::create("Wrong log level {$logLevel} passed. Check " . LoggingLevel::class . ' for possible log levels');
+            throw InvalidArgumentException::create("Wrong log level {$logLevel} passed. Check " . LoggingLevel::class . ' for possible log levels', MessagingErrorCode::LoggingLevelUnknown);
         }
 
         $this->level = $logLevel;

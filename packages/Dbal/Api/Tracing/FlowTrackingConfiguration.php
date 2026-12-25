@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Dbal\Tracing;
 
+use Ecotone\Api\Dbal\ErrorCode\DbalTracingErrorCode;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Config\ConfigurationException;
 
@@ -51,7 +52,7 @@ final class FlowTrackingConfiguration
     public function withRemovalBatchSize(int $removalBatchSize): self
     {
         if ($removalBatchSize < 1) {
-            throw ConfigurationException::create("FlowTrackingConfiguration::withRemovalBatchSize({$removalBatchSize}) would never remove an expired flow. Pass 1 or more; the default is 1000.");
+            throw ConfigurationException::create("FlowTrackingConfiguration::withRemovalBatchSize({$removalBatchSize}) would never remove an expired flow. Pass 1 or more; the default is 1000.", DbalTracingErrorCode::RemovalBatchSizeNotPositive);
         }
 
         return new self(...[...get_object_vars($this), 'removalBatchSize' => $removalBatchSize]);

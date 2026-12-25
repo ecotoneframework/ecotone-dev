@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Ecotone\Mcp;
 
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Api\Messaging\Flow\FlowEdge;
 use Ecotone\Api\Messaging\Flow\FlowEdgeKind;
 use Ecotone\Api\Messaging\Flow\FlowNode;
 use Ecotone\Api\Messaging\Flow\FlowNodeKind;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Enterprise
@@ -72,7 +73,7 @@ final class McpFlowTool implements McpTool
     {
         $of = $arguments['of'] ?? null;
         if (! is_string($of) || $of === '') {
-            throw new InvalidArgumentException('Pass `of`: a message class, routing key, handler (Class::method or endpointId) or channel name.');
+            throw InvalidArgumentException::create('Pass `of`: a message class, routing key, handler (Class::method or endpointId) or channel name.', FlowErrorCode::McpFlowToolArgumentMissing);
         }
         $direction = $arguments['direction'] ?? 'both';
         $depth = is_int($arguments['depth'] ?? null) && $arguments['depth'] > 0 ? $arguments['depth'] : self::DEFAULT_DEPTH;

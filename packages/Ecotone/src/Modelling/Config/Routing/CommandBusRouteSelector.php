@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Ecotone\Modelling\Config\Routing;
 
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\DestinationResolutionException;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -31,7 +32,7 @@ class CommandBusRouteSelector implements RouteSelector
         if (empty($routes)) {
             throw DestinationResolutionException::create($this->isRunningForFlowTesting
                 ? MissingHandlerMessage::forFlowTesting('command', $routingKey, CommandHandler::class)
-                : "Can't send command to {$routingKey}. No Command Handler defined for it. Have you forgot to add #[CommandHandler] to method?");
+                : "Can't send command to {$routingKey}. No Command Handler defined for it. Have you forgot to add #[CommandHandler] to method?", ModellingErrorCode::CommandHandlerNotFound);
         } else {
             $this->loggingGateway->info(sprintf('Sending Command Message with: %s.', $routingKey), $message);
         }

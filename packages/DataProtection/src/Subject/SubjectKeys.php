@@ -25,6 +25,7 @@ namespace Ecotone\DataProtection\Subject;
 
 use Ecotone\Api\DataProtection\DataSubjects;
 use Ecotone\Api\DataProtection\EncryptionKeys;
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\DataProtection\Protection\SealedValue;
 use Ecotone\Messaging\DataProtection\SubjectKeyStore;
@@ -65,7 +66,7 @@ final class SubjectKeys implements DataSubjects
         throw InvalidArgumentException::create(sprintf(
             'A value was encrypted for the data subject `%s`, who was not forgotten and whose key is not among the stored subject keys, so the value cannot be read. Either the key was never stored, because the transaction that created it was rolled back after its message was already sent, or this application reads the subject keys of another database than the sender wrote them to: check the connection, and with multi-tenancy the tenant header of the message.',
             $subjectId,
-        ));
+        ), DataProtectionErrorCode::SubjectKeyNotStored);
     }
 
     public function forget(string $subjectId): void

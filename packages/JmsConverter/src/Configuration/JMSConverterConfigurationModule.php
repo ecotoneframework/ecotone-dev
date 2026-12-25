@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\JMSConverter\ErrorCode\JMSConverterErrorCode;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\JMSConverter\ArrayObjectConverter;
 use Ecotone\JMSConverter\JMSConverterBuilder;
@@ -114,7 +115,8 @@ final class JMSConverterConfigurationModule extends NoExternalConfigurationModul
                 throw ConfigurationException::create(
                     sprintf('Ecotone was given %d identical JMSConverterConfigurations, each with %s. ', count($configurations), $descriptions[0])
                     . 'Ecotone reads exactly one, so every registration after the first is a mistake. '
-                    . $wayOut
+                    . $wayOut,
+                    JMSConverterErrorCode::IdenticalConfigurationsRegistered
                 );
             }
 
@@ -122,7 +124,8 @@ final class JMSConverterConfigurationModule extends NoExternalConfigurationModul
                 'Ecotone was given more than one JMSConverterConfiguration: '
                 . implode(', and ', array_map(fn (string $description): string => 'one with ' . $description, $descriptions))
                 . '. Ecotone reads exactly one, so it cannot tell which of them to apply. '
-                . $wayOut
+                . $wayOut,
+                JMSConverterErrorCode::SeveralConfigurationsRegistered
             );
         }
 

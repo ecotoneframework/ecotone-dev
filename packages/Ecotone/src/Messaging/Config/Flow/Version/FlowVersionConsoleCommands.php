@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Config\Flow\Version;
 
 use Ecotone\Api\Attribute\ConsoleParameterOption;
 use Ecotone\Api\Console\ConsoleWriter;
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -59,7 +60,7 @@ final class FlowVersionConsoleCommands
         bool $showQueries = false,
     ): void {
         if (! in_array($format, ['text', 'json', 'mermaid'], true)) {
-            throw ConfigurationException::create("ecotone:flow:compare was asked for format `{$format}`, which it cannot produce. Pass --format=text for a list of the changes, --format=json for the added, removed and changed nodes and edges, or --format=mermaid for a Mermaid flowchart with the changes marked.");
+            throw ConfigurationException::create("ecotone:flow:compare was asked for format `{$format}`, which it cannot produce. Pass --format=text for a list of the changes, --format=json for the added, removed and changed nodes and edges, or --format=mermaid for a Mermaid flowchart with the changes marked.", FlowErrorCode::FlowCompareFormatUnknown);
         }
         $fromVersion = $from === null ? $this->latestOf($versions) : $versions->of($from);
         $toVersion = $to === null ? null : $versions->of($to);
@@ -84,7 +85,7 @@ final class FlowVersionConsoleCommands
                 count($whole->removedNodes) + count($whole->removedEdges),
                 count($whole->changedNodes) + count($whole->changedEdges),
                 array_sum($notListed) === 0 ? '' : sprintf(', of which %d are in channels or queries and not listed above (--showChannels and --showQueries list them)', array_sum($notListed)),
-            ));
+            ), FlowErrorCode::FlowChangedSinceStoredVersion);
         }
     }
 
@@ -107,7 +108,7 @@ final class FlowVersionConsoleCommands
     {
         $stored = $versions->all();
         if ($stored === []) {
-            throw InvalidArgumentException::create("ecotone:flow:compare has no stored flow version to compare with, because {$versions->location} holds none. Store the current flow first with `ecotone:flow:store <label>`, for example on the branch you compare against, or name a stored version with --from.");
+            throw InvalidArgumentException::create("ecotone:flow:compare has no stored flow version to compare with, because {$versions->location} holds none. Store the current flow first with `ecotone:flow:store <label>`, for example on the branch you compare against, or name a stored version with --from.", FlowErrorCode::FlowCompareWithoutStoredVersion);
         }
 
         return $stored[count($stored) - 1];

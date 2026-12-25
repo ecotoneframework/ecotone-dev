@@ -8,17 +8,18 @@ use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Redis\ErrorCode\RedisErrorCode;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Enqueue\EnqueueOutboundChannelAdapter;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\FailedDelivery;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PublishingFailedException;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Conversion\ConversionService;
+use Ecotone\Messaging\MessagingException;
 use Enqueue\Redis\RedisContext;
 use Enqueue\Redis\RedisDestination;
 use Enqueue\Redis\RedisMessage;
 use Interop\Queue\Context;
-use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -125,7 +126,7 @@ final class RedisOutboundChannelAdapter extends EnqueueOutboundChannelAdapter
         if (count($immediatePayloads) === 1 && $delayedEntries === []) {
             $queueLength = $context->getRedis()->lpush($this->queueName, $immediatePayloads[0]);
             if ($queueLength < 1) {
-                throw new RuntimeException(sprintf('Redis did not confirm publishing message to queue %s.', $this->queueName));
+                throw MessagingException::create(sprintf('Redis did not confirm publishing message to queue %s.', $this->queueName), RedisErrorCode::PublishingNotConfirmed);
             }
 
             return;
@@ -134,7 +135,7 @@ final class RedisOutboundChannelAdapter extends EnqueueOutboundChannelAdapter
         if ($immediatePayloads === [] && count($delayedEntries) === 1) {
             $addedMessages = $context->getRedis()->zadd($this->queueName . ':delayed', $delayedEntries[0]['payload'], $delayedEntries[0]['score']);
             if ($addedMessages !== 1) {
-                throw new RuntimeException(sprintf('Redis did not confirm publishing delayed message to queue %s.', $this->queueName));
+                throw MessagingException::create(sprintf('Redis did not confirm publishing delayed message to queue %s.', $this->queueName), RedisErrorCode::DelayedPublishingNotConfirmed);
             }
 
             return;
@@ -163,12 +164,12 @@ final class RedisOutboundChannelAdapter extends EnqueueOutboundChannelAdapter
         }
 
         if ((int) $batchPublishResult !== count($batchMessage)) {
-            throw new RuntimeException(sprintf(
+            throw MessagingException::create(sprintf(
                 'Redis did not confirm publishing whole batch to queue %s. Expected %d published messages, got %s.',
                 $this->queueName,
                 count($batchMessage),
                 var_export($batchPublishResult, true),
-            ));
+            ), RedisErrorCode::BatchPublishingNotConfirmed);
         }
     }
 

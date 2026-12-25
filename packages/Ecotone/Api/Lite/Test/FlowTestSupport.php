@@ -7,6 +7,7 @@ namespace Ecotone\Api\Lite\Test;
 use Closure;
 use DateTimeImmutable;
 use Ecotone\Api\Console\InMemoryConsoleWriter;
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -29,6 +30,7 @@ use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Scheduling\Clock;
 use Ecotone\Messaging\Support\Assert;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
 use Ecotone\Modelling\AggregateMessage;
@@ -37,7 +39,6 @@ use Ecotone\Modelling\Config\MessageBusChannel;
 use Ecotone\Projecting\ProjectionOperations;
 use Ecotone\Test\StaticPsrClock;
 use Ecotone\Tracing\Execution\ExecutionRecordingReader;
-use InvalidArgumentException;
 
 use function sprintf;
 
@@ -202,12 +203,13 @@ final class FlowTestSupport
         $psrClock = $this->getStaticPsrClockFromContainer();
 
         if ($psrClock->hasBeenChanged() && $time < $psrClock->now()) {
-            throw new InvalidArgumentException(
+            throw InvalidArgumentException::create(
                 sprintf(
                     'Cannot move time backwards: the test clock is at %s and you requested %s. Request a later time, or use advanceTimeBy() to move forward relative to the current time.',
                     $psrClock->now()->format('Y-m-d H:i:s.u'),
                     $time->format('Y-m-d H:i:s.u')
-                )
+                ),
+                TestSupportErrorCode::TimeMovedBackwards
             );
         }
 
@@ -249,24 +251,27 @@ final class FlowTestSupport
             /** @var Clock $clock */
             $clock = $this->configuredMessagingSystem->getServiceFromContainer(EcotoneClockInterface::class);
         } catch (Throwable) {
-            throw new InvalidArgumentException(
+            throw InvalidArgumentException::create(
                 'Changing time is only possible when using StaticPsrClock as the ClockInterface. ' .
-                'Register ClockInterface::class => new StaticPsrClock() in your container services.'
+                'Register ClockInterface::class => new StaticPsrClock() in your container services.',
+                TestSupportErrorCode::StaticPsrClockNotRegistered
             );
         }
 
         if (! $clock instanceof Clock) {
-            throw new InvalidArgumentException(
+            throw InvalidArgumentException::create(
                 'Changing time is only possible when using Clock as the EcotoneClockInterface. ' .
-                'Register EcotoneClockInterface::class => new Clock(new StaticPsrClock()) in your container services.'
+                'Register EcotoneClockInterface::class => new Clock(new StaticPsrClock()) in your container services.',
+                TestSupportErrorCode::ClockNotRegistered
             );
         }
 
         $clock = $clock->internalClock();
         if (! $clock instanceof StaticPsrClock) {
-            throw new InvalidArgumentException(
+            throw InvalidArgumentException::create(
                 'Changing time is only possible when using StaticPsrClock as the ClockInterface. ' .
-                'Register ClockInterface::class => new StaticPsrClock() in your container services.'
+                'Register ClockInterface::class => new StaticPsrClock() in your container services.',
+                TestSupportErrorCode::StaticPsrClockNotRegistered
             );
         }
 
@@ -279,7 +284,7 @@ final class FlowTestSupport
     public function withEventsFor(string|object|array $identifiers, string $aggregateClass, array $events, int $aggregateVersion = 0, ?DateTimeImmutable $at = null): self
     {
         $aggregateDefinition = $this->aggregateDefinitionRegistry->getFor(Type::object($aggregateClass));
-        Assert::isTrue($aggregateDefinition->isEventSourced(), "Aggregate {$aggregateClass} is not event sourced. Can't store events for it.");
+        Assert::isTrue($aggregateDefinition->isEventSourced(), "Aggregate {$aggregateClass} is not event sourced. Can't store events for it.", code: TestSupportErrorCode::AggregateNotEventSourced);
 
         $this->seedAt($at, fn () => $this->messagingEntrypoint->sendWithHeaders(
             [],
@@ -318,7 +323,7 @@ final class FlowTestSupport
             $projectionName = [$projectionName];
         }
 
-        Assert::allStrings($projectionName, '$projectionName must be single or collection of strings');
+        Assert::allStrings($projectionName, '$projectionName must be single or collection of strings', code: TestSupportErrorCode::ProjectionNameNotString);
 
         foreach ($projectionName as $name) {
             $this->getGateway(ProjectionOperations::class)->trigger($name, $metadata);

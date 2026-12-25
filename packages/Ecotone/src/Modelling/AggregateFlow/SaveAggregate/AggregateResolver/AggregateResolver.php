@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver;
 
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
@@ -81,12 +82,12 @@ final class AggregateResolver
                 return [];
             }
 
-            Assert::isTrue($returnType->isIterable(), "Pure event sourced aggregate should return iterable of events, but got {$returnType->toString()}");
+            Assert::isTrue($returnType->isIterable(), "Pure event sourced aggregate should return iterable of events, but got {$returnType->toString()}", code: ModellingErrorCode::PureEventSourcedAggregateNotReturningIterable);
             return $message->getPayload();
         }
 
         /** In other scenario than pure event sourced aggregate, we have to deal with aggregate instance */
-        Assert::notNull($actualAggregate, "Aggregate {$aggregateDefinition->getClassName()} was not found. Can't fetch events for it.");
+        Assert::notNull($actualAggregate, "Aggregate {$aggregateDefinition->getClassName()} was not found. Can't fetch events for it.", code: ModellingErrorCode::AggregateInstanceMissingForRecordedEvents);
 
         if ($aggregateDefinition->hasEventRecordingMethod()) {
             return call_user_func([$actualAggregate, $aggregateDefinition->getEventRecorderMethod()]);
@@ -101,7 +102,7 @@ final class AggregateResolver
         /** This will be null for factory methods */
         $calledAggregateInstance = $message->getHeaders()->containsKey(AggregateMessage::CALLED_AGGREGATE_INSTANCE) ? $message->getHeaders()->get(AggregateMessage::CALLED_AGGREGATE_INSTANCE) : null;
 
-        Assert::isTrue($message->getHeaders()->containsKey(AggregateMessage::CALLED_AGGREGATE_CLASS), 'No aggregate class name was found in headers');
+        Assert::isTrue($message->getHeaders()->containsKey(AggregateMessage::CALLED_AGGREGATE_CLASS), 'No aggregate class name was found in headers', code: ModellingErrorCode::CalledAggregateClassHeaderMissing);
         $aggregateDefinition = $this->aggregateDefinitionRegistry->getFor($message->getHeaders()->get(AggregateMessage::CALLED_AGGREGATE_CLASS));
 
         if ($calledAggregateInstance || (is_null($calledAggregateInstance) && $aggregateDefinition->isPureEventSourcedAggregate())) {

@@ -6,6 +6,8 @@ namespace Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter;
 
 use Closure;
 use Ecotone\Api\Attribute\Fetch;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTags;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\AttributeDeclaration;
@@ -59,7 +61,7 @@ class FetchAggregateConverterBuilder implements ParameterConverterBuilder
             $type = $type->withoutNull();
         }
         if (! $type instanceof ObjectType) {
-            throw ConfigurationException::create('FetchAggregate can be used only with object type hint. ' . $parameter->getName() . ' is using ' . $parameter->getTypeDescriptor()->toString());
+            throw ConfigurationException::create('FetchAggregate can be used only with object type hint. ' . $parameter->getName() . ' is using ' . $parameter->getTypeDescriptor()->toString(), HandlerErrorCode::FetchAggregateOnNonObjectParameter);
         }
 
         return new self($parameter->getName(), $type->toString(), $expression, $attributeDeclaration);
@@ -89,7 +91,7 @@ class FetchAggregateConverterBuilder implements ParameterConverterBuilder
     public function compile(InterfaceToCall $interfaceToCall): Definition
     {
         if ($this->expression instanceof Closure && $this->attributeDeclaration === null) {
-            throw ConfigurationException::create("Closure expression inside Fetch attribute is not supported for parameter `{$this->parameterName}` in this context.");
+            throw ConfigurationException::create("Closure expression inside Fetch attribute is not supported for parameter `{$this->parameterName}` in this context.", HandlerErrorCode::FetchAggregateClosureExpressionNotSupported);
         }
 
         return new Definition(FetchAggregateConverter::class, [
@@ -109,6 +111,6 @@ class FetchAggregateConverterBuilder implements ParameterConverterBuilder
             '%s is available as part of Ecotone Enterprise, and this application runs without an Enterprise licence. Either obtain an Enterprise licence (see https://docs.ecotone.tech/enterprise), or remove #[Fetch] and load %s in the handler body through its repository, for example a business interface method marked with #[Repository] that returns it.',
             AttributeExpressionExecutorCompiler::locationOf($expressionExecutor)->describe(),
             $aggregateClassName,
-        ));
+        ), LicenceErrorCode::FetchAggregateExpression);
     }
 }

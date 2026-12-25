@@ -6,6 +6,7 @@ namespace Ecotone\Laravel\Queue;
 
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
+use Ecotone\Api\Laravel\ErrorCode\LaravelErrorCode;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -63,7 +64,7 @@ final class LaravelQueueMessageChannel implements PollableChannel
             return;
         }
 
-        Assert::isTrue(! $connection instanceof SyncQueue, 'Sync mode is not supported for Laravel Queue Message Channel.');
+        Assert::isTrue(! $connection instanceof SyncQueue, 'Sync mode is not supported for Laravel Queue Message Channel.', code: LaravelErrorCode::QueueSyncModeNotSupported);
         $connection->pushOn(
             $this->queueName,
             $jobName,

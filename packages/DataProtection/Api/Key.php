@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\DataProtection;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\DataProtection\Encryption\Encoding;
 use Ecotone\DataProtection\Encryption\Exception\BadFormatException;
 use SensitiveParameter;
@@ -19,7 +20,7 @@ final class Key
     private function __construct(#[SensitiveParameter] string $bytes)
     {
         if (strlen($bytes) !== self::KEY_BYTE_SIZE) {
-            throw new BadFormatException('Bad key length.');
+            throw new BadFormatException('Bad key length.', DataProtectionErrorCode::BadKeyLength);
         }
 
         $this->key_bytes = $bytes;

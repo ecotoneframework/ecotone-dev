@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Protection;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class FieldProtection
@@ -139,7 +140,7 @@ final class FieldProtection
                 $type,
                 $subjectField,
                 $type,
-            ));
+            ), DataProtectionErrorCode::DataSubjectIdMissingInSerializedMessage);
         }
 
         return (string) $data[$subjectField];

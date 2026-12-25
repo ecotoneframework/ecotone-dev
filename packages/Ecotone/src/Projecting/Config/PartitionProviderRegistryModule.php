@@ -9,6 +9,7 @@ namespace Ecotone\Projecting\Config;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Projecting\PartitionProvider as PartitionProviderAttribute;
 use Ecotone\Api\Projecting\Projection;
@@ -58,7 +59,7 @@ final class PartitionProviderRegistryModule extends NoExternalConfigurationModul
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
         if (! empty($this->userlandPartitionProviderReferences) && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            throw LicensingException::create('Custom #[PartitionProvider] implementations require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+            throw LicensingException::create('Custom #[PartitionProvider] implementations require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::CustomPartitionProvider);
         }
 
         $partitionProviderReferences = ExtensionObjectResolver::resolve(

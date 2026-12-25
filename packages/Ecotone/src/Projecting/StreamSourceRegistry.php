@@ -7,7 +7,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting;
 
-use RuntimeException;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class StreamSourceRegistry
 {
@@ -34,6 +35,6 @@ final class StreamSourceRegistry
             }
         }
 
-        throw new RuntimeException("No stream source found for projection: {$projectionName}");
+        throw InvalidArgumentException::create("No stream source found for projection: {$projectionName}", ProjectingErrorCode::StreamSourceNotFound);
     }
 }

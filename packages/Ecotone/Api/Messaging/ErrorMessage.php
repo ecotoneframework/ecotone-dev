@@ -2,6 +2,7 @@
 
 namespace Ecotone\Api\Messaging;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\GenericMessage;
 use Ecotone\Messaging\Support\MessageDescription;
@@ -20,7 +21,7 @@ final class ErrorMessage implements Message
     public static function createFromMessage(Message $message): self
     {
         if (! self::isErrorMessage($message)) {
-            throw MessagingException::create('Trying to create error message from message that is not generic message.');
+            throw MessagingException::create('Trying to create error message from message that is not generic message.', MessagingErrorCode::ErrorMessageFromNonGenericMessage);
         }
 
         return new self($message);

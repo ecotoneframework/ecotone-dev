@@ -7,7 +7,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting;
 
-use RuntimeException;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class PartitionProviderRegistry
 {
@@ -27,6 +28,6 @@ final class PartitionProviderRegistry
             }
         }
 
-        throw new RuntimeException("No partition provider found for projection: {$projectionName}");
+        throw InvalidArgumentException::create("No partition provider found for projection: {$projectionName}", ProjectingErrorCode::PartitionProviderNotFound);
     }
 }

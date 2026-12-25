@@ -7,7 +7,7 @@ namespace Test\Ecotone\BuildFlow;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ConsoleParameterOption;
 use Ecotone\Api\Console\ConsoleWriter;
-use Ecotone\Messaging\Support\InvalidArgumentException;
+use InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -46,7 +46,7 @@ final class BuildFlowConsoleCommands
             'no longer produced' => array_values(array_diff((new FlowSnapshots($location))->fileNames(), array_keys($files), FlowScenarioRecorder::fileNamesLeftOutOnThisPhp())),
         ]);
         if ($problems !== []) {
-            throw InvalidArgumentException::create(
+            throw new InvalidArgumentException(
                 "The flow snapshots in {$location} are not what the code produces: "
                 . implode('; ', array_map(fn (string $problem, array $fileNames): string => $problem . ': ' . implode(', ', $fileNames), array_keys($problems), $problems))
                 . '. If the message flow was meant to change, leave the snapshots as they are: the pull request comment shows the change, and main\'s CI commits the new snapshots after the merge; `php bin/build-flow.php compare --presentation=build --from=' . $location . '` shows it locally as the comment does. If it was not meant to change, the change altered the framework\'s wiring or traced spans by accident.'
@@ -60,7 +60,7 @@ final class BuildFlowConsoleCommands
     public function compare(ConsoleWriter $writer, #[ConsoleParameterOption] string $from, #[ConsoleParameterOption] string $to, #[ConsoleParameterOption] string $presentation = self::BUILD_PRESENTATION): void
     {
         if (! in_array($presentation, [self::BUILD_PRESENTATION, self::JSON_PRESENTATION], true)) {
-            throw InvalidArgumentException::create("ecotone:build-flow:compare was asked for presentation `{$presentation}`, which it cannot produce. Pass --presentation=build (the default) for what the pull request comment shows: the framework tree, then per scenario the Before/Now summary, what ran process by process, the message's path and the marked wiring collapsed; or --presentation=json for the raw comparison.");
+            throw new InvalidArgumentException("ecotone:build-flow:compare was asked for presentation `{$presentation}`, which it cannot produce. Pass --presentation=build (the default) for what the pull request comment shows: the framework tree, then per scenario the Before/Now summary, what ran process by process, the message's path and the marked wiring collapsed; or --presentation=json for the raw comparison.");
         }
         $before = new FlowSnapshots($from);
         $after = new FlowSnapshots($to);

@@ -12,10 +12,12 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Dbal\Attribute\CurrentConnection;
 use Ecotone\Api\Dbal\Attribute\CurrentConnectionObjectManager;
 use Ecotone\Api\Dbal\DbalConnection;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\ManagerRegistryProvider;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Dbal\ObjectManager\ObjectManagerOfCurrentConnection;
@@ -70,7 +72,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                         $interfaceParameter->getName(),
                         Connection::class,
                         CurrentConnection::class,
-                    ));
+                    ), DatabaseErrorCode::ConnectionParameterWithoutCurrentConnection);
                 }
 
                 foreach ($interfaceParameter->getAnnotationsOfType(CurrentConnection::class) as $currentConnection) {
@@ -83,7 +85,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                             Connection::class,
                             $interfaceParameter->getTypeHint(),
                             Connection::class,
-                        ));
+                        ), DatabaseErrorCode::CurrentConnectionParameterTypeMismatch);
                     }
 
                     $connectionsInjectedIntoParameters[$currentConnection->getReferenceName()] ??= $placement;
@@ -127,7 +129,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                 . 'Without the licence, take #[CurrentConnection] %s to run SQL on the connection of the handled message, or store the entity as an #[Aggregate] through DbalConfiguration::withDoctrineORMRepositories().',
                 implode(', ', $this->objectManagersInjectedIntoParameters),
                 Connection::class,
-            ));
+            ), LicenceErrorCode::CurrentConnectionObjectManager);
         }
         $multiTenantConfigurations = ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects);
         $attributeWithoutAConnectionName = match (true) {
@@ -149,7 +151,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                 $connectionMessagesAreHandledOn,
                 $attributeWithoutAConnectionName,
                 $connectionFactories[0],
-            ));
+            ), DatabaseErrorCode::CurrentConnectionOutsideTenantTransaction);
         }
         if ($attributeWithoutAConnectionName !== null && $multiTenantConfigurations === [] && count($connectionFactories) > 1) {
             throw ConfigurationException::create(sprintf(
@@ -160,7 +162,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                 implode('`, `', $connectionFactories),
                 $attributeWithoutAConnectionName,
                 $connectionFactories[0],
-            ));
+            ), DatabaseErrorCode::CurrentConnectionAmbiguous);
         }
         $messagingConfiguration->registerServiceDefinition(self::CONNECTION_MESSAGES_ARE_HANDLED_ON, new Reference($connectionMessagesAreHandledOn));
         $messagingConfiguration->registerServiceDefinition(ObjectManagerOfCurrentConnection::REFERENCE_NAME, new Definition(ObjectManagerOfCurrentConnection::class, [$connectionMessagesAreHandledOn]));

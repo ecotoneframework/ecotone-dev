@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\ExtensionObject;
 
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Channel\DynamicChannel\DynamicMessageChannel;
 use Ecotone\Messaging\Channel\DynamicChannel\InternalChannelResolver;
@@ -45,7 +46,7 @@ final class DynamicMessageChannelBuilder implements MessageChannelBuilder
         public readonly array       $receivingChannelNames = [],
         public readonly array       $sendingChannelNames = [],
     ) {
-        Assert::allInstanceOfType($internalMessageChannels, MessageChannelBuilder::class);
+        Assert::allInstanceOfType($internalMessageChannels, MessageChannelBuilder::class, code: MessagingSystemErrorCode::DynamicChannelInternalChannelNotABuilder);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\SymfonyBundle\DependencyInjection;
 
+use Ecotone\Api\Symfony\ErrorCode\SymfonyErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Ecotone\SymfonyContainer\EcotoneContainer;
@@ -20,6 +21,6 @@ final class EcotoneContainerLoader
         return EcotoneSymfonyContainerFactory::loadCached(
             new ServiceCacheConfiguration(path: $cacheDirectory, shouldUseCache: true, rebuiltOnCodeChange: $rebuiltOnCodeChange),
             $applicationContainer,
-        ) ?? throw ConfigurationException::create("Ecotone compiled container is missing in {$cacheDirectory}. Please warm up the cache again (e.g. bin/console cache:clear).");
+        ) ?? throw ConfigurationException::create("Ecotone compiled container is missing in {$cacheDirectory}. Please warm up the cache again (e.g. bin/console cache:clear).", SymfonyErrorCode::CompiledContainerMissing);
     }
 }

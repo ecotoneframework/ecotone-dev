@@ -9,6 +9,7 @@ namespace Ecotone\Messaging\Handler\Type;
 
 use function class_exists;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\TypeDefinitionException;
 
@@ -97,7 +98,7 @@ class TypeParser
         $token = $this->nextToken();
 
         if ($token === null) {
-            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Unexpected end of expression");
+            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Unexpected end of expression", HandlerErrorCode::TypeUnexpectedEndOfExpression);
         }
 
         // Check if this is an array shape (array{...})
@@ -175,7 +176,7 @@ class TypeParser
         if (in_array($typeName, ['self', 'static', 'parent'], true)) {
             $resolvedType = $this->context?->resolveKeyword($typeName);
             if ($resolvedType === null) {
-                throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Cannot resolve keyword '{$typeName}' - no context available");
+                throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Cannot resolve keyword '{$typeName}' - no context available", HandlerErrorCode::TypeKeywordWithoutContext);
             }
             // Keywords are already fully resolved, don't apply namespace resolution
             $resolvedClassName = $resolvedType;
@@ -192,7 +193,7 @@ class TypeParser
         if (class_exists($resolvedClassName) || interface_exists($resolvedClassName)) {
             return new ObjectType($resolvedClassName);
         } else {
-            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Unknown type or class '{$typeName}' (resolved to '{$resolvedClassName}')");
+            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Unknown type or class '{$typeName}' (resolved to '{$resolvedClassName}')", HandlerErrorCode::TypeUnknown);
         }
     }
 
@@ -204,7 +205,7 @@ class TypeParser
         if ($baseType instanceof ObjectType || ($baseType instanceof BuiltinType && $baseType->isIterable())) {
             return GenericType::from($baseType, ...$genericTypes);
         } else {
-            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Only collection types and object types can be generic, got '{$typeName}'");
+            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Only collection types and object types can be generic, got '{$typeName}'", HandlerErrorCode::TypeGenericNotAllowed);
         }
     }
 
@@ -234,7 +235,7 @@ class TypeParser
     {
         $token = $this->nextToken();
         if ($token !== $expectedToken) {
-            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Expected '$expectedToken', got '$token'");
+            throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Expected '$expectedToken', got '$token'", HandlerErrorCode::TypeUnexpectedToken);
         }
     }
 
@@ -270,7 +271,7 @@ class TypeParser
             // Parse field name
             $fieldName = $this->nextToken();
             if ($fieldName === null) {
-                throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Expected field name in array shape");
+                throw TypeDefinitionException::create("Error while parsing '{$this->originalExpression}'. Expected field name in array shape", HandlerErrorCode::TypeArrayShapeFieldNameMissing);
             }
 
             // Expect colon

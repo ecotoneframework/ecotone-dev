@@ -7,7 +7,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting;
 
-use RuntimeException;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
+use Ecotone\Messaging\MessagingException;
 
 class NoOpTransaction implements Transaction
 {
@@ -15,7 +16,7 @@ class NoOpTransaction implements Transaction
     public function commit(): void
     {
         if ($this->isTransactionClosed) {
-            throw new RuntimeException('Trying to commit transaction that is not active');
+            throw MessagingException::create('Trying to commit transaction that is not active', ProjectingErrorCode::CommitOfInactiveTransaction);
         }
         $this->isTransactionClosed = true;
     }
@@ -23,7 +24,7 @@ class NoOpTransaction implements Transaction
     public function rollBack(): void
     {
         if ($this->isTransactionClosed) {
-            throw new RuntimeException('Trying to rollback transaction that is not active');
+            throw MessagingException::create('Trying to rollback transaction that is not active', ProjectingErrorCode::RollbackOfInactiveTransaction);
         }
         $this->isTransactionClosed = true;
     }

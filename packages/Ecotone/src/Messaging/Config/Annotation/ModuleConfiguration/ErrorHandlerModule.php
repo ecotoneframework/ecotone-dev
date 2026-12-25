@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\DelayedRetry;
 use Ecotone\Api\Attribute\ErrorChannel;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -61,7 +62,8 @@ final class ErrorHandlerModule extends NoExternalConfigurationModule implements 
                 continue;
             }
             throw ConfigurationException::create(
-                ErrorChannelExceptionMessages::delayedRetryOnInboundChannelAdapter($delayedRetryMethod->getClassName(), $delayedRetryMethod->getMethodName())
+                ErrorChannelExceptionMessages::delayedRetryOnInboundChannelAdapter($delayedRetryMethod->getClassName(), $delayedRetryMethod->getMethodName()),
+                HandlerAttributeErrorCode::DelayedRetryOnInboundChannelAdapter
             );
         }
 
@@ -97,7 +99,8 @@ final class ErrorHandlerModule extends NoExternalConfigurationModule implements 
 
                 if ($hasErrorChannel) {
                     throw ConfigurationException::create(
-                        ErrorChannelExceptionMessages::errorChannelAndDelayedRetryMutuallyExclusiveOnHandler($handlerEndpointId)
+                        ErrorChannelExceptionMessages::errorChannelAndDelayedRetryMutuallyExclusiveOnHandler($handlerEndpointId),
+                        HandlerAttributeErrorCode::DelayedRetryWithErrorChannelOnHandler
                     );
                 }
 
@@ -122,7 +125,8 @@ final class ErrorHandlerModule extends NoExternalConfigurationModule implements 
             $errorChannelOnGateway = $annotationRegistrationService->findAnnotatedClasses(ErrorChannel::class);
             if (in_array($gatewayInterfaceFqn, $errorChannelOnGateway, true)) {
                 throw ConfigurationException::create(
-                    ErrorChannelExceptionMessages::errorChannelAndDelayedRetryMutuallyExclusiveOnGateway($gatewayInterfaceFqn)
+                    ErrorChannelExceptionMessages::errorChannelAndDelayedRetryMutuallyExclusiveOnGateway($gatewayInterfaceFqn),
+                    HandlerAttributeErrorCode::DelayedRetryWithErrorChannelOnGateway
                 );
             }
 

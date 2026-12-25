@@ -7,18 +7,6 @@ parameters:
 			path: Monorepo/CrossModuleTests/Tests/MessageChannelConfigurationTest.php
 
 		-
-			message: '#^Call to an undefined method Ecotone\\Messaging\\Channel\\MessageChannelWithSerializationBuilder\:\:withDefaultConversionMediaType\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: Monorepo/CrossModuleTests/Tests/MessageChannelConfigurationTest.php
-
-		-
-			message: '#^Call to an undefined method Ecotone\\Messaging\\Channel\\MessageChannelWithSerializationBuilder\:\:withHeaderMapping\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: Monorepo/CrossModuleTests/Tests/MessageChannelConfigurationTest.php
-
-		-
 			message: '#^Call to an undefined method Interop\\Queue\\Context\:\:deleteQueue\(\)\.$#'
 			identifier: method.notFound
 			count: 1

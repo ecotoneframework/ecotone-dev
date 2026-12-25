@@ -6,10 +6,12 @@ namespace Ecotone\Messaging\Handler\Processor\MethodInvoker;
 
 use function array_merge;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ParameterConverterAnnotationFactory;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\AttributeDefinition;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
@@ -33,7 +35,6 @@ use Ecotone\Messaging\Handler\ReferenceSearchService;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\TypeDefinitionException;
 use Ecotone\Messaging\MessagingException;
-use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -82,7 +83,7 @@ final class AroundInterceptorBuilder implements InterceptorWithPointCut
         try {
             $pointcut = $pointcut ? Pointcut::createWith($pointcut) : Pointcut::createEmpty();
         } catch (IncorrectPointcutException $exception) {
-            throw IncorrectPointcutException::create("Incorrect pointcut for {$interfaceToCall}. {$exception->getMessage()}");
+            throw IncorrectPointcutException::create("Incorrect pointcut for {$interfaceToCall}. {$exception->getMessage()}", HandlerErrorCode::PointcutIncorrectForInterface);
         }
 
         return new self($precedence, $referenceName, $interfaceToCall, $pointcut, $parameterConverters);
@@ -190,11 +191,11 @@ final class AroundInterceptorBuilder implements InterceptorWithPointCut
                 $converterDefinitions[] = ReferenceBuilder::create($parameter->getName(), $parameter->getTypeHint())->compile($interceptingInterface);
                 continue;
             }
-            throw InvalidArgumentException::create("Can't build around interceptor for {$this->interfaceToCall} because can't find converter for parameter {$parameter}");
+            throw ConfigurationException::create("Can't build around interceptor for {$this->interfaceToCall} because can't find converter for parameter {$parameter}", HandlerErrorCode::AroundInterceptorParameterConverterNotFound);
         }
 
         if ($this->interfaceToCall->canReturnValue() && ! $hasMethodInvocation) {
-            throw InvalidArgumentException::create("Trying to register {$this->interfaceToCall} as Around Advice which can return value, but doesn't control invocation using " . MethodInvocation::class . '. Have you wanted to register Before/After Advice or forgot to type hint MethodInvocation?');
+            throw ConfigurationException::create("Trying to register {$this->interfaceToCall} as Around Advice which can return value, but doesn't control invocation using " . MethodInvocation::class . '. Have you wanted to register Before/After Advice or forgot to type hint MethodInvocation?', HandlerErrorCode::AroundInterceptorReturningValueWithoutMethodInvocation);
         }
 
         return new Definition(AroundMethodInterceptor::class, [

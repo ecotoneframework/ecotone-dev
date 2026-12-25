@@ -8,6 +8,7 @@ use Ecotone\Api\ExtensionObject\DelayedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
+use Ecotone\Api\Laravel\ErrorCode\LaravelErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Laravel\Queue\LaravelQueueAcknowledgementCallback;
@@ -113,7 +114,7 @@ final class LaravelQueueMessageChannelBuilder implements MessageChannelWithSeria
 
     public function withFinalFailureStrategy(FinalFailureStrategy $finalFailureStrategy): self
     {
-        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Laravel Queue does not support message release', true);
+        Assert::isTrue($finalFailureStrategy !== FinalFailureStrategy::RELEASE, 'Laravel Queue does not support message release', code: LaravelErrorCode::QueueDoesNotSupportMessageRelease, configurationException: true);
 
         $this->finalFailureStrategy = $finalFailureStrategy;
 

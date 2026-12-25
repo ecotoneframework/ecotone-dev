@@ -7,6 +7,7 @@ namespace Ecotone\Messaging\Handler;
 use Ecotone\AnnotationFinder\AnnotationResolver;
 use Ecotone\AnnotationFinder\InMemory\InMemoryAnnotationFinder;
 use Ecotone\Api\Attribute\Aggregate;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Future;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\Type\ObjectType;
@@ -60,7 +61,7 @@ class InterfaceToCall
                 $reflectionClass = new ReflectionClass($interfaceName);
                 $reflectionMethod = $reflectionClass->getMethod($methodName);
             } catch (ReflectionException) {
-                throw InvalidArgumentException::create("Interface {$interfaceName} has no method named {$methodName}");
+                throw InvalidArgumentException::create("Interface {$interfaceName} has no method named {$methodName}", HandlerErrorCode::InterfaceMethodNotFound);
             }
 
             $parameters = $typeResolver->getMethodParameters($reflectionClass, $methodName);
@@ -69,7 +70,7 @@ class InterfaceToCall
             $doesReturnTypeAllowNulls = $reflectionMethod->getReturnType() ? $reflectionMethod->getReturnType()->allowsNull() : true;
             $isStaticallyCalled       = $reflectionMethod->isStatic();
         } catch (TypeDefinitionException $definitionException) {
-            throw InvalidArgumentException::create("Interface {$interfaceName} has problem with type declaration. {$definitionException->getMessage()}");
+            throw InvalidArgumentException::create("Interface {$interfaceName} has problem with type declaration. {$definitionException->getMessage()}", HandlerErrorCode::InterfaceTypeDeclarationInvalid);
         }
 
         return new self($interfaceName, $methodName, $classAnnotations, $methodAnnotations, $parameters, $returnType, $doesReturnTypeAllowNulls, $isStaticallyCalled);
@@ -161,7 +162,7 @@ class InterfaceToCall
             return $annotation;
         }
 
-        throw InvalidArgumentException::create("Trying to retrieve not existing annotation {$className} for {$this}");
+        throw InvalidArgumentException::create("Trying to retrieve not existing annotation {$className} for {$this}", HandlerErrorCode::InterfaceMethodAnnotationNotFound);
     }
 
     /**
@@ -192,7 +193,7 @@ class InterfaceToCall
             return $classAnnotation;
         }
 
-        throw InvalidArgumentException::create("Trying to retrieve not existing class annotation {$className} for {$this}");
+        throw InvalidArgumentException::create("Trying to retrieve not existing class annotation {$className} for {$this}", HandlerErrorCode::InterfaceClassAnnotationNotFound);
     }
 
     /**
@@ -219,11 +220,11 @@ class InterfaceToCall
         $foundAnnotations = $this->getMethodAnnotationsOf($className);
 
         if (count($foundAnnotations) < 1) {
-            throw InvalidArgumentException::create("Attribute {$className} was not found for {$this}");
+            throw InvalidArgumentException::create("Attribute {$className} was not found for {$this}", HandlerErrorCode::AttributeNotFound);
         }
 
         if (count($foundAnnotations) > 1) {
-            throw InvalidArgumentException::create("Looking for single attribute {$className}, however found more than one");
+            throw InvalidArgumentException::create("Looking for single attribute {$className}, however found more than one", HandlerErrorCode::AttributeNotSingle);
         }
 
         return $foundAnnotations[0];
@@ -319,7 +320,7 @@ class InterfaceToCall
     public function getFirstParameter(): InterfaceParameter
     {
         if ($this->parameterAmount() < 1) {
-            throw InvalidArgumentException::create("Expecting {$this} to have at least one parameter, but got none");
+            throw InvalidArgumentException::create("Expecting {$this} to have at least one parameter, but got none", HandlerErrorCode::InterfaceWithoutParameters);
         }
 
         return $this->getInterfaceParameters()[0];
@@ -333,7 +334,7 @@ class InterfaceToCall
     public function getSecondParameter(): InterfaceParameter
     {
         if ($this->parameterAmount() < 2) {
-            throw InvalidArgumentException::create("Expecting {$this} to have at least two parameters");
+            throw InvalidArgumentException::create("Expecting {$this} to have at least two parameters", HandlerErrorCode::InterfaceWithLessThanTwoParameters);
         }
 
         return $this->getInterfaceParameters()[1];
@@ -342,7 +343,7 @@ class InterfaceToCall
     public function getThirdParameter(): InterfaceParameter
     {
         if ($this->parameterAmount() < 3) {
-            throw InvalidArgumentException::create("Expecting {$this} to have at least three parameter");
+            throw InvalidArgumentException::create("Expecting {$this} to have at least three parameter", HandlerErrorCode::InterfaceWithLessThanThreeParameters);
         }
 
         return $this->getInterfaceParameters()[2];
@@ -382,7 +383,7 @@ class InterfaceToCall
     public function getParameterAtIndex(int $index): InterfaceParameter
     {
         if (! array_key_exists($index, $this->getInterfaceParameters())) {
-            throw InvalidArgumentException::create("There is no parameter at index {$index} for {$this}");
+            throw InvalidArgumentException::create("There is no parameter at index {$index} for {$this}", HandlerErrorCode::InterfaceParameterAtIndexNotFound);
         }
 
         return $this->parameters[$index];
@@ -458,7 +459,7 @@ class InterfaceToCall
     public function getFirstParameterTypeHint(): string
     {
         if ($this->parameterAmount() < 1) {
-            throw InvalidArgumentException::create("Trying to get first parameter, but has none for {$this}");
+            throw InvalidArgumentException::create("Trying to get first parameter, but has none for {$this}", HandlerErrorCode::InterfaceFirstParameterMissing);
         }
 
         return $this->getFirstParameter()->getTypeHint();
@@ -479,7 +480,7 @@ class InterfaceToCall
             }
         }
 
-        throw InvalidArgumentException::create($this . " doesn't have parameter with name {$parameterName}");
+        throw InvalidArgumentException::create($this . " doesn't have parameter with name {$parameterName}", HandlerErrorCode::InterfaceParameterWithNameNotFound);
     }
 
     /**

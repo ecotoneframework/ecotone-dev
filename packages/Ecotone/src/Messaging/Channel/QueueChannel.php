@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Channel;
 
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
@@ -44,7 +45,7 @@ class QueueChannel implements PollableChannel, DefinedObject
         $payload = $message->getPayload();
         if ($payload instanceof BatchMessage) {
             if (! $this->batchMessagesSupport) {
-                throw LicensingException::create('Sending BatchMessage is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
+                throw LicensingException::create('Sending BatchMessage is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::BatchMessage);
             }
 
             foreach ($payload->entries as $entry) {

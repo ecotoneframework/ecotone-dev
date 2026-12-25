@@ -2,8 +2,9 @@
 
 namespace Ecotone\Messaging\Handler;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
-use InvalidArgumentException;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -12,7 +13,7 @@ class StubExpressionEvaluationAdapter implements ExpressionEvaluationService
 {
     public function evaluate(string $expression, array $evaluationContext)
     {
-        throw new InvalidArgumentException('Missing Symfony Expression Language, add `symfony/expression-language` in order to use expressions');
+        throw new InvalidArgumentException('Missing Symfony Expression Language, add `symfony/expression-language` in order to use expressions', HandlerErrorCode::ExpressionLanguageMissing);
     }
 
     public function evaluateWithMessage(string $expression, Message $message, array $additionalContext = []): mixed

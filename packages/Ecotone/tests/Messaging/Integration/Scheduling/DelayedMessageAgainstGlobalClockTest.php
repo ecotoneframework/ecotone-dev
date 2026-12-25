@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Test\Ecotone\Messaging\Integration\Scheduling;
 
 use DateTimeImmutable;
+use Ecotone\Api\ErrorCode\TestSupportErrorCode;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Test\StaticPsrClock;
-use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Test\Ecotone\Messaging\Fixture\Scheduling\CustomNotifier;
@@ -129,7 +129,7 @@ class DelayedMessageAgainstGlobalClockTest extends TestCase
 
         $ecotoneTestSupport->changeTimeTo(new DateTimeImmutable('2025-08-11 17:00:00'));
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(TestSupportErrorCode::TimeMovedBackwards->value);
         $this->expectExceptionMessage('Cannot move time backwards');
 
         $ecotoneTestSupport->changeTimeTo(new DateTimeImmutable('2025-08-11 16:30:00'));

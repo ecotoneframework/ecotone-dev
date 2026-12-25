@@ -7,6 +7,7 @@ namespace Ecotone\Dbal\ObjectManager;
 use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ObjectManager;
 use Ecotone\Api\Dbal\DbalConnection;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ManagerRegistryProvider;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Dbal\Configuration\DbalConnectionModule;
@@ -60,6 +61,6 @@ final class ObjectManagerOfCurrentConnection
             DbalConnection::class,
             ManagerRegistryProvider::class,
             Connection::class,
-        ));
+        ), DatabaseErrorCode::CurrentConnectionObjectManagerWithoutOrm);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Config\Flow\Version;
 
+use Ecotone\Api\ErrorCode\PulseErrorCode;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshot;
 
@@ -44,6 +45,6 @@ final class PulseFlowVersionsNotConfigured
     {
         $snapshot->authorizeRequestFrom($sourceService);
 
-        throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for a flow version, but it keeps none, because no location is configured there. Return FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions') from a #[ServiceContext] method of {$this->serviceName}, or stop sending flow version queries to this service.");
+        throw InvalidArgumentException::create("Service {$this->serviceName} was asked by Pulse for a flow version, but it keeps none, because no location is configured there. Return FlowVersionsConfiguration::createWithLocation(__DIR__ . '/../flow-versions') from a #[ServiceContext] method of {$this->serviceName}, or stop sending flow version queries to this service.", PulseErrorCode::FlowVersionsNotConfigured);
     }
 }

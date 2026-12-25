@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\DynamicChannel\ReceivingStrategy;
 
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Messaging\Channel\DynamicChannel\ChannelReceivingStrategy;
 use Ecotone\Messaging\Config\ConfigurationException;
 
@@ -34,6 +35,6 @@ final class NoReceivingStrategy implements ChannelReceivingStrategy
 
     public function decide(): string
     {
-        throw new ConfigurationException("Message Channel {$this->channelName} has no receiving strategy. Please set up receiving strategy before receiving message from it.");
+        throw new ConfigurationException("Message Channel {$this->channelName} has no receiving strategy. Please set up receiving strategy before receiving message from it.", MessagingErrorCode::DynamicChannelWithoutReceivingStrategy);
     }
 }

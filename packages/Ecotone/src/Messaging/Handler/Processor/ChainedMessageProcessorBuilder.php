@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Processor;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\CompilableBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -40,7 +41,7 @@ class ChainedMessageProcessorBuilder implements CompilableBuilder
     public function chainInterceptedProcessor(InterceptedMessageProcessorBuilder $processor): self
     {
         if ($this->interceptedProcessor) {
-            throw ConfigurationException::create('Intercepted processor is already set');
+            throw ConfigurationException::create('Intercepted processor is already set', HandlerErrorCode::ProcessorInterceptedAlreadySet);
         }
         $this->interceptedProcessor = $processor;
 
@@ -92,12 +93,12 @@ class ChainedMessageProcessorBuilder implements CompilableBuilder
         foreach ($compiledProcessors as $compiledProcessor) {
             if ($compiledProcessor instanceof Definition
                 && ! is_a($compiledProcessor->getClassName(), MessageProcessor::class, true)) {
-                throw ConfigurationException::create('Processor should implement ' . MessageProcessor::class . " interface, but got {$compiledProcessor->getClassName()}");
+                throw ConfigurationException::create('Processor should implement ' . MessageProcessor::class . " interface, but got {$compiledProcessor->getClassName()}", HandlerErrorCode::ProcessorNotImplementingMessageProcessor);
             }
         }
 
         return match(count($compiledProcessors)) {
-            0 => throw ConfigurationException::create('At least one processor should be provided'),
+            0 => throw ConfigurationException::create('At least one processor should be provided', HandlerErrorCode::ProcessorChainEmpty),
             1 => $compiledProcessors[0],
             default => new InterceptedChainDefinition($compiledProcessors, $roles)
         };

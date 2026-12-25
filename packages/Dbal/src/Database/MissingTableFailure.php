@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Database;
 
 use Doctrine\DBAL\Exception\TableNotFoundException;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Throwable;
 
@@ -17,7 +18,7 @@ final class MissingTableFailure
     {
         for ($cause = $failure; $cause !== null; $cause = $cause->getPrevious()) {
             if ($cause instanceof TableNotFoundException) {
-                return ConfigurationException::create($tableManager->getMissingTableInstructions());
+                return ConfigurationException::create($tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
             }
         }
 

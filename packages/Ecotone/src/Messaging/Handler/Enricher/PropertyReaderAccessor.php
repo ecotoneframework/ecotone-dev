@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Enricher;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -81,7 +82,7 @@ class PropertyReaderAccessor
     {
         if (is_array($fromData)) {
             if (! array_key_exists($currentAccessProperty, $fromData)) {
-                throw InvalidArgumentException::create("Can't access property at `{$currentAccessProperty}`");
+                throw InvalidArgumentException::create("Can't access property at `{$currentAccessProperty}`", HandlerErrorCode::EnricherPropertyNotAccessible);
             }
 
             return $fromData[$currentAccessProperty];
@@ -102,6 +103,6 @@ class PropertyReaderAccessor
             }
         }
 
-        throw InvalidArgumentException::create("Can't access property at `{$currentAccessProperty}`");
+        throw InvalidArgumentException::create("Can't access property at `{$currentAccessProperty}`", HandlerErrorCode::EnricherPropertyNotAccessible);
     }
 }

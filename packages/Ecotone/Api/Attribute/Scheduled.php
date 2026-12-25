@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Attribute\ChannelAdapter;
 use Ecotone\Messaging\NullableMessageChannel;
 use Ecotone\Messaging\Support\Assert;
@@ -20,7 +21,7 @@ class Scheduled extends ChannelAdapter
 
     public function __construct(string $requestChannelName = NullableMessageChannel::CHANNEL_NAME, string $endpointId = '', array $requiredInterceptorNames = [])
     {
-        Assert::notNullAndEmpty($requestChannelName, 'Request channel name can not be empty for scheduled');
+        Assert::notNullAndEmpty($requestChannelName, 'Request channel name can not be empty for scheduled', code: HandlerAttributeErrorCode::ScheduledRequestChannelNameEmpty);
         parent::__construct($endpointId);
 
         $this->requestChannelName = $requestChannelName;

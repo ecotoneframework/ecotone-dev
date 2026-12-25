@@ -9,6 +9,7 @@ namespace Ecotone\Projecting\Config;
 
 use Ecotone\AnnotationFinder\AnnotatedDefinition;
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -65,7 +66,7 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
         private ?string $rebuildBatchCompletionChannelName = null,
     ) {
         if ($this->partitionHeader && ! $this->automaticInitialization) {
-            throw new ConfigurationException("Cannot set partition header for projection {$this->projectionName} with automatic initialization disabled");
+            throw new ConfigurationException("Cannot set partition header for projection {$this->projectionName} with automatic initialization disabled", ProjectingErrorCode::PartitionHeaderWithoutAutomaticInitialization);
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace Ecotone\Messaging\Handler;
 
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
 use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
@@ -86,7 +87,7 @@ class InMemoryReferenceSearchService implements ReferenceSearchService
 
     public function registerReferencedObject(string $referenceName, object $object): void
     {
-        Assert::isObject($object, "Passed reference {$referenceName} must be object");
+        Assert::isObject($object, "Passed reference {$referenceName} must be object", code: HandlerErrorCode::ReferenceRegisteredIsNotObject);
 
         $this->objectsToResolve[$referenceName] = $object;
     }
@@ -111,7 +112,7 @@ class InMemoryReferenceSearchService implements ReferenceSearchService
             return $this->referenceSearchService->get($reference);
         }
 
-        throw ReferenceNotFoundException::create("Reference {$reference} was not found");
+        throw ReferenceNotFoundException::create("Reference {$reference} was not found", HandlerErrorCode::ReferenceNotFound);
     }
 
     public function has(string $referenceName): bool
@@ -135,7 +136,7 @@ class InMemoryReferenceSearchService implements ReferenceSearchService
     private function initialize(array $objects): void
     {
         foreach ($objects as $object) {
-            Assert::isObject($object, 'Passed reference is not an object');
+            Assert::isObject($object, 'Passed reference is not an object', code: HandlerErrorCode::ReferencePassedIsNotObject);
         }
 
         $this->objectsToResolve = $objects;

@@ -12,7 +12,7 @@ use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
-use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Messaging\Support\LicensingException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -25,7 +25,7 @@ final class ApplyMethodMetadataWithoutLicenceTest extends TestCase
     {
         $ecotone = EcotoneLite::bootstrapFlowTesting([BasketReadingRecordTime::class], enabledModules: []);
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(LicensingException::class);
         $this->expectExceptionMessage('Using multiple parameters for #[Apply] method: ' . BasketReadingRecordTime::class . '::applyCreated is part of Enterprise features. Without Enterprise, keep a single event parameter and carry the value you need (for example the time of the change) in the event itself.');
 
         $ecotone->sendCommandWithRouting('basketReadingRecordTime.create', 'basket-1');

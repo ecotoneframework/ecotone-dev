@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\Messaging\Flow;
 
+use Ecotone\Api\ErrorCode\FlowErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -35,8 +36,8 @@ final class MessageFlowGraph implements DefinedObject
         }
         $seenEdges = [];
         foreach ($edges as $edge) {
-            $graph->nodes[$edge->from] ?? throw InvalidArgumentException::create("Flow edge {$edge->kind->value} starts at `{$edge->from}`, which is not a node of this graph. Add the node first with MessageFlowGraph::create() or withNode().");
-            $graph->nodes[$edge->to] ?? throw InvalidArgumentException::create("Flow edge {$edge->kind->value} ends at `{$edge->to}`, which is not a node of this graph. Add the node first with MessageFlowGraph::create() or withNode().");
+            $graph->nodes[$edge->from] ?? throw InvalidArgumentException::create("Flow edge {$edge->kind->value} starts at `{$edge->from}`, which is not a node of this graph. Add the node first with MessageFlowGraph::create() or withNode().", FlowErrorCode::GraphEdgeStartsAtUnknownNode);
+            $graph->nodes[$edge->to] ?? throw InvalidArgumentException::create("Flow edge {$edge->kind->value} ends at `{$edge->to}`, which is not a node of this graph. Add the node first with MessageFlowGraph::create() or withNode().", FlowErrorCode::GraphEdgeEndsAtUnknownNode);
             $key = $edge->identity();
             if (! isset($seenEdges[$key])) {
                 $graph->edges[] = $edge;
@@ -70,7 +71,7 @@ final class MessageFlowGraph implements DefinedObject
 
     public function node(string $id): FlowNode
     {
-        return $this->nodes[$id] ?? throw InvalidArgumentException::create("Message flow graph has no node `{$id}`. Known nodes: " . implode(', ', array_keys($this->nodes)) . '. Check it with hasNode() first, or list the nodes of a kind with nodesOfKind().');
+        return $this->nodes[$id] ?? throw InvalidArgumentException::create("Message flow graph has no node `{$id}`. Known nodes: " . implode(', ', array_keys($this->nodes)) . '. Check it with hasNode() first, or list the nodes of a kind with nodesOfKind().', FlowErrorCode::GraphNodeNotFound);
     }
 
     /**

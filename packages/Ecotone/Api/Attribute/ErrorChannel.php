@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Attribute;
 
 use Attribute;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Support\Assert;
@@ -20,7 +21,7 @@ class ErrorChannel implements AsynchronousEndpointAttribute, DefinedObject
     public function __construct(
         public readonly string   $errorChannelName,
     ) {
-        Assert::notNullAndEmpty($errorChannelName, 'Channel name can not be empty string');
+        Assert::notNullAndEmpty($errorChannelName, 'Channel name can not be empty string', code: HandlerAttributeErrorCode::ChannelNameEmpty);
     }
 
     public function getDefinition(): Definition

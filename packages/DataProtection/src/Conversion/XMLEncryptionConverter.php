@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\DataProtection\Conversion;
 
+use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -38,7 +39,7 @@ class XMLEncryptionConverter extends AbstractEncryptionConverter
                 $collection,
                 $this->supportedType->toString(),
                 $this->fieldProtection->holdsDataSubject($this->supportedType->toString()) ? '' : sprintf(', or mark %s with #[Sensitive] to encrypt the collection as a whole', $collection),
-            ));
+            ), DataProtectionErrorCode::SensitiveCollectionSerializedAsXml);
         }
 
         $data = XmlHelper::xmlToArray($source);

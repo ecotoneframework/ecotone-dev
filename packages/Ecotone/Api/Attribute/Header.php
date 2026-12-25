@@ -6,6 +6,7 @@ namespace Ecotone\Api\Attribute;
 
 use Attribute;
 use Closure;
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Messaging\Attribute\WithExpression;
 use Ecotone\Messaging\Support\Assert;
 
@@ -20,7 +21,7 @@ class Header implements WithExpression
 
     public function __construct(string $headerName, string|Closure $expression = '')
     {
-        Assert::notNullAndEmpty($headerName, 'Header name must not be empty string');
+        Assert::notNullAndEmpty($headerName, 'Header name must not be empty string', code: HandlerAttributeErrorCode::HeaderAttributeNameEmpty);
 
         $this->headerName = $headerName;
         $this->expression = $expression;

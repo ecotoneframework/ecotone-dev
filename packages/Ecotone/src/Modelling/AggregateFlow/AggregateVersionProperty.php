@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Modelling\AggregateFlow;
 
 use Ecotone\Api\Attribute\Version;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ClassDefinition;
@@ -37,7 +38,7 @@ final class AggregateVersionProperty
                 $aggregateClassDefinition->getClassType()->toString(),
                 implode('` and `', array_keys($versionProperties)),
                 WithAggregateVersioning::class,
-            ));
+            ), ModellingErrorCode::AggregateVersionDeclaredOnSeveralProperties);
         }
 
         foreach ($versionProperties as $propertyName => $annotation) {

@@ -26,6 +26,7 @@ namespace Ecotone\Dbal\DataProtection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Enqueue\CachedConnectionFactory;
@@ -59,7 +60,7 @@ final class DbalSubjectKeyStore implements SubjectKeyStore
         } catch (UniqueConstraintViolationException) {
             throw ConcurrencyException::forDataSubjectKey($subjectId);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
         }
     }
 
@@ -73,7 +74,7 @@ final class DbalSubjectKeyStore implements SubjectKeyStore
         } catch (UniqueConstraintViolationException) {
             throw ConcurrencyException::forDataSubjectKey($subjectId);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
         }
     }
 
@@ -85,7 +86,7 @@ final class DbalSubjectKeyStore implements SubjectKeyStore
         try {
             return $this->connection()->fetchAssociative('SELECT wrapped_key FROM ' . SubjectKeysTableManager::TABLE_NAME . ' WHERE subject_id = :subjectId', ['subjectId' => $subjectId]);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
         }
     }
 

@@ -14,6 +14,7 @@ use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ManagerRegistryConnectionFactory;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Dbal\AlreadyConnectedDbalConnectionFactory;
 use Ecotone\Dbal\Database\MissingTableFailure;
@@ -151,7 +152,7 @@ class DbalProjectionStateStorage implements ProjectionStateStorage
     public function init(string $projectionName): void
     {
         if (! $this->tableManager->isInitialized($this->getConnection())) {
-            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions());
+            throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DbalProjectingErrorCode::StateTableMissing);
         }
     }
 
@@ -171,7 +172,7 @@ class DbalProjectionStateStorage implements ProjectionStateStorage
             return $statement();
         } catch (Throwable $failure) {
             if (self::isAboutTheVersionColumnMissing($failure)) {
-                throw ConfigurationException::create($this->tableManager->getMissingVersionColumnInstructions());
+                throw ConfigurationException::create($this->tableManager->getMissingVersionColumnInstructions(), DbalProjectingErrorCode::StateVersionColumnMissing);
             }
 
             throw MissingTableFailure::explained($failure, $this->tableManager);

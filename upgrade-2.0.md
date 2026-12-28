@@ -5153,7 +5153,8 @@ processing that relied on encrypted values in logged payloads finds `[sensitive]
 | 22 | Conversion | 80 | Ecotone Pulse |
 | 30 | Aggregates, sagas, repositories | 81 | Tracing |
 | 31 | Distributed bus | 82 | Message flow, console, MCP |
-| 40 | Event store and event tags | 83 | Test support |
+| 32 | Composable units | 83 | Test support |
+| 40 | Event store and event tags | | |
 | 41 | Decision models | | |
 | 42 | Projections | | |
 

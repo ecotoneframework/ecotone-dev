@@ -1,13 +1,13 @@
 #!/bin/bash
-# Usage: entrypoint.sh web | worker <channel>... | pulse
-# DEMO_APP names the application directory: ticketing or storefront under demo/, pulse for apps/Pulse.
+# Usage: entrypoint.sh web | worker <channel>... | pulse | printer
+# DEMO_APP names the application directory: ticketing, storefront or ticket-printer under demo/, pulse for apps/Pulse.
 set -euo pipefail
 
 role="${1:-web}"
 shift || true
 
 case "${DEMO_APP:-}" in
-    ticketing | storefront)
+    ticketing | storefront | ticket-printer)
         cd "/repo/demo/$DEMO_APP"
         php /repo/apps/Pulse/docker/pin-path-package-versions.php "$PWD"
         ;;
@@ -16,12 +16,15 @@ case "${DEMO_APP:-}" in
         php docker/pin-path-package-versions.php
         ;;
     *)
-        echo "DEMO_APP is \"${DEMO_APP:-}\", but the demo runs ticketing, storefront or pulse. Set DEMO_APP to one of them in demo/docker-compose.yml." >&2
+        echo "DEMO_APP is \"${DEMO_APP:-}\", but the demo runs ticketing, storefront, ticket-printer or pulse. Set DEMO_APP to one of them in demo/docker-compose.yml." >&2
         exit 1
         ;;
 esac
 
 runtime="${DEMO_RUNTIME:-php}"
+if [ "$DEMO_APP" = ticket-printer ]; then
+    runtime=swoole
+fi
 case "$runtime" in
     php) ;;
     swoole)
@@ -55,7 +58,7 @@ if [ -z "${ECOTONE_LICENCE_KEY:-}" ]; then
     echo "Demo: $DEMO_APP runs on Ecotone's testing licence. Set ECOTONE_LICENCE_KEY to use your own."
     case "$DEMO_APP" in
         ticketing) local_env=.env.local ;;
-        storefront) local_env=.env ;;
+        storefront | ticket-printer) local_env=.env ;;
         *) local_env= ;;
     esac
     if [ -n "${ECOTONE_LICENCE_KEY_FILE:-}" ]; then
@@ -92,6 +95,30 @@ if [ "$DEMO_APP" = pulse ]; then
     exec /repo/apps/Pulse/docker/entrypoint.sh run
 fi
 
+if [ "$DEMO_APP" = ticket-printer ]; then
+    if [ "$role" != printer ]; then
+        exec "$role" "$@"
+    fi
+    if ! php -r 'exit(extension_loaded("openswoole") ? 0 : 1);'; then
+        echo "Demo: the ticket printer consumes on OpenSwoole coroutines, but this PHP has no OpenSwoole extension loaded. Build the image again (docker compose -f demo/docker-compose.yml build), which installs it into $PHP_INI_DIR/swoole." >&2
+        exit 1
+    fi
+    run_dir=/tmp/demo-workers
+    mkdir -p "$run_dir"
+    rm -f "$run_dir"/*.pid
+    coroutines="${TICKET_PRINTER_COROUTINES:-8}"
+    echo "Demo: the ticket printer consumes ticket_printer on $coroutines OpenSwoole coroutines."
+    child=
+    trap '[ -n "$child" ] && kill -TERM "$child" 2>/dev/null; exit 0' TERM INT
+    while true; do
+        php bin/console ecotone:run ticket_printer --coroutines="$coroutines" --executionTimeLimit=3600000 --memoryLimit=256 &
+        child=$!
+        echo "$child" > "$run_dir/ticket_printer.pid"
+        wait "$child" || echo "Demo: the consumer of ticket_printer stopped, restarting it in 2 seconds." >&2
+        sleep 2
+    done
+fi
+
 if [ "$DEMO_APP" = ticketing ]; then
     console=(php bin/console)
     prepare() {
@@ -115,6 +142,10 @@ case "$role" in
     web)
         if [ "$DEMO_APP" = ticketing ]; then
             find "var/cache/${APP_ENV:-dev}/ecotone/jms/metadata" -type f -delete 2>/dev/null || true
+            if [ -d "var/cache/${APP_ENV:-dev}" ] && [ /repo/demo/composable/ticket-printer.json -nt "var/cache/${APP_ENV:-dev}" ]; then
+                echo "Demo: demo/composable/ticket-printer.json changed since ticketing's cache was built, clearing var/cache/${APP_ENV:-dev} so ticketing reads the ticket printer's new configuration."
+                rm -rf "var/cache/${APP_ENV:-dev}"
+            fi
             install_importmap
         fi
         deadline=$(( $(date +%s) + 60 ))

@@ -15,6 +15,7 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Composable\ComposableUnitBoot;
 use Ecotone\Lite\InMemoryPSRContainer;
 use Ecotone\Lite\Test\Configuration\FlowTestingBootstrap;
 use Ecotone\Lite\Test\Configuration\InMemoryRepositoryBuilder;
@@ -105,6 +106,86 @@ final class EcotoneLite
         return self::withDatabaseTablesSetUp(
             self::prepareConfiguration($containerOrAvailableServices, $bootstrapConfiguration, $classesToResolve, $configurationVariables, $pathToRootCatalog, true, $allowGatewaysToBeRegisteredInContainer, false),
             $bootstrapConfiguration,
+        );
+    }
+
+    /**
+     * @param string[] $classesToResolve
+     * @param ContainerInterface|object[] $containerOrAvailableServices
+     * @param object[] $extensionObjects
+     * @param string[]|null $enabledModules
+     * @param array<string,mixed> $configurationVariables
+     * @param string[] $namespaces
+     */
+    public static function composableUnit(
+        string                   $unitName,
+        array                    $classesToResolve = [],
+        ContainerInterface|array $containerOrAvailableServices = [],
+        array                    $extensionObjects = [],
+        ?array                   $enabledModules = null,
+        array                    $configurationVariables = [],
+        bool                     $useCachedVersion = false,
+        ?string                  $pathToRootCatalog = null,
+        bool                     $allowGatewaysToBeRegisteredInContainer = false,
+        ?string                  $licenceKey = null,
+        array                    $namespaces = [],
+        string                   $environment = BootstrapConfiguration::DEFAULT_ENVIRONMENT,
+        ?string                  $cacheDirectoryPath = null,
+    ): ConfiguredMessagingSystem {
+        return self::bootstrap(
+            classesToResolve: $classesToResolve,
+            containerOrAvailableServices: $containerOrAvailableServices,
+            extensionObjects: [...$extensionObjects, new ComposableUnitBoot($unitName)],
+            enabledModules: $enabledModules,
+            configurationVariables: $configurationVariables,
+            useCachedVersion: $useCachedVersion,
+            pathToRootCatalog: $pathToRootCatalog,
+            allowGatewaysToBeRegisteredInContainer: $allowGatewaysToBeRegisteredInContainer,
+            licenceKey: $licenceKey,
+            namespaces: $namespaces,
+            environment: $environment,
+            cacheDirectoryPath: $cacheDirectoryPath,
+        );
+    }
+
+    /**
+     * @param string[] $classesToResolve
+     * @param ContainerInterface|object[] $containerOrAvailableServices
+     * @param object[] $extensionObjects
+     * @param string[]|null $enabledModules
+     * @param array<string,mixed> $configurationVariables
+     * @param string[] $namespaces
+     */
+    public static function composableUnitFlowTesting(
+        string                   $unitName,
+        array                    $classesToResolve = [],
+        ContainerInterface|array $containerOrAvailableServices = [],
+        array                    $extensionObjects = [],
+        ?array                   $enabledModules = null,
+        array                    $configurationVariables = [],
+        ?string                  $pathToRootCatalog = null,
+        bool                     $allowGatewaysToBeRegisteredInContainer = false,
+        ?TestConfiguration       $testConfiguration = null,
+        ?DateTimeInterface       $initialTime = null,
+        ?string                  $licenceKey = null,
+        array                    $namespaces = [],
+        string                   $environment = BootstrapConfiguration::DEFAULT_ENVIRONMENT,
+        ?string                  $cacheDirectoryPath = null,
+    ): FlowTestSupport {
+        return self::bootstrapFlowTesting(
+            classesToResolve: $classesToResolve,
+            containerOrAvailableServices: $containerOrAvailableServices,
+            extensionObjects: [...$extensionObjects, new ComposableUnitBoot($unitName)],
+            enabledModules: $enabledModules,
+            configurationVariables: $configurationVariables,
+            pathToRootCatalog: $pathToRootCatalog,
+            allowGatewaysToBeRegisteredInContainer: $allowGatewaysToBeRegisteredInContainer,
+            testConfiguration: $testConfiguration,
+            initialTime: $initialTime,
+            licenceKey: $licenceKey,
+            namespaces: $namespaces,
+            environment: $environment,
+            cacheDirectoryPath: $cacheDirectoryPath,
         );
     }
 

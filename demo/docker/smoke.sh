@@ -11,6 +11,7 @@ export RUSH_DEADLINE_SECONDS="${RUSH_DEADLINE_SECONDS:-120}"
 
 compose=(docker compose -f demo/docker-compose.yml)
 storefront="http://127.0.0.1:${DEMO_STOREFRONT_PORT:-8000}"
+ticketing="http://127.0.0.1:${DEMO_TICKETING_PORT:-8001}"
 pulse="http://127.0.0.1:${DEMO_PULSE_PORT:-8080}"
 jaeger="http://127.0.0.1:${DEMO_JAEGER_PORT:-16686}"
 started="$(date +%s)"
@@ -24,7 +25,7 @@ cleanup() {
 fail() {
     echo "DEMO SMOKE FAILED: $1" >&2
     "${compose[@]}" ps --all >&2
-    "${compose[@]}" logs --no-color --tail 40 rabbitmq storefront storefront-worker ticketing ticketing-worker pulse 2>&1 | cut -c1-300 >&2
+    "${compose[@]}" logs --no-color --tail 40 rabbitmq storefront storefront-worker ticketing ticketing-worker ticket-printer pulse 2>&1 | cut -c1-300 >&2
     exit 1
 }
 step() {
@@ -104,6 +105,14 @@ wait_until 165 rush_has '.finishedAt != null' || fail "rush $rush_id did not fin
 step "rush finished: $(jq -c '{created, held, paying, paid, issued, failed, gaveUp}' <<<"$rush_state")"
 wait_until 30 rush_has '.issued >= 1' || fail "no order of rush $rush_id got its tickets issued: $rush_state$(budget_note)"
 step "$(jq -r '.issued' <<<"$rush_state") orders of the rush have their tickets issued"
+
+ticket_number=
+newest_ticket_has_its_barcode_from_the_ticket_printer() {
+    ticket_number="$("${compose[@]}" exec -T postgres psql -U ecotone -d ticketing -tAc "SELECT ticket_number FROM issued_tickets ORDER BY issued_at DESC, ticket_number DESC LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
+    [ -n "$ticket_number" ] && curl -s "$ticketing/tickets/$ticket_number" | grep -q 'class="printed-barcode"'
+}
+wait_until 45 newest_ticket_has_its_barcode_from_the_ticket_printer || fail "the ticket page of the newest ticket ($ticketing/tickets/$ticket_number) shows no barcode from the ticket printer, the composable unit ticketing registers from demo/composable/ticket-printer.json$(budget_note)"
+step "ticket $ticket_number has its barcode from the ticket printer"
 
 outages=0
 pulse_lists_the_provider_outages_of_the_rush() {

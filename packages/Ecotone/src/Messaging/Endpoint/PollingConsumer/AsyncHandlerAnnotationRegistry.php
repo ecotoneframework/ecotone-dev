@@ -50,6 +50,11 @@ class AsyncHandlerAnnotationRegistry
         ));
     }
 
+    public function runsHandlerOf(string $channel): bool
+    {
+        return array_key_exists($channel, $this->channelToAnnotations);
+    }
+
     /**
      * @return object[]
      */

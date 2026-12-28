@@ -58,6 +58,7 @@ final class FlowScenarioCatalogue
             ...RoutingFlowScenarios::all(),
             ...DynamicConsistencyBoundaryFlowScenarios::all(),
             ...CoroutineFlowScenarios::all(),
+            ...ComposableFlowScenarios::all(),
         ];
     }
 }

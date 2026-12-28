@@ -229,4 +229,6 @@ interface Configuration extends CompilerPass
      * @return bool
      */
     public function isPollableChannel(string $channelName): bool;
+
+    public function registerMessageChannelConsumedElsewhere(string $channelName): Configuration;
 }

@@ -16,7 +16,7 @@ use Ecotone\Messaging\Handler\Router\RouteSelector;
 
 class CommandBusRouteSelector implements RouteSelector
 {
-    public function __construct(private BusRoutingMap $busRoutingConfig, private BusRoutingKeyResolver $routingKeyResolver, private LoggingGateway $loggingGateway, private bool $isRunningForFlowTesting = false)
+    public function __construct(private BusRoutingMap $busRoutingConfig, private BusRoutingKeyResolver $routingKeyResolver, private LoggingGateway $loggingGateway, private bool $isRunningForFlowTesting = false, private string $hintForMessageWithoutHandler = '')
     {
     }
 
@@ -30,9 +30,9 @@ class CommandBusRouteSelector implements RouteSelector
         $routes = $this->busRoutingConfig->get($routingKey);
 
         if (empty($routes)) {
-            throw DestinationResolutionException::create($this->isRunningForFlowTesting
+            throw DestinationResolutionException::create(($this->isRunningForFlowTesting
                 ? MissingHandlerMessage::forFlowTesting('command', $routingKey, CommandHandler::class)
-                : "Can't send command to {$routingKey}. No Command Handler defined for it. Have you forgot to add #[CommandHandler] to method?", ModellingErrorCode::CommandHandlerNotFound);
+                : "Can't send command to {$routingKey}. No Command Handler defined for it. Have you forgot to add #[CommandHandler] to method?") . $this->hintForMessageWithoutHandler, ModellingErrorCode::CommandHandlerNotFound);
         } else {
             $this->loggingGateway->info(sprintf('Sending Command Message with: %s.', $routingKey), $message);
         }

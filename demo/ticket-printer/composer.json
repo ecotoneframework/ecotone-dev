@@ -1,0 +1,53 @@
+{
+    "name": "ecotone/demo-ticket-printer",
+    "description": "Ecotone demo: the ticket printer, a composable unit of ticketing on Ecotone Lite",
+    "type": "project",
+    "license": "proprietary",
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../packages/*",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "require": {
+        "php": ">=8.5",
+        "ecotone/amqp": "2.0.x-dev",
+        "ecotone/ecotone": "2.0.x-dev",
+        "ecotone/jms-converter": "2.0.x-dev",
+        "enqueue/amqp-lib": "^0.10.25",
+        "symfony/console": "^8.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.3",
+        "phpunit/phpunit": "^12"
+    },
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true,
+            "tbachert/spi": true
+        },
+        "bump-after-update": false,
+        "sort-packages": true
+    },
+    "autoload": {
+        "psr-4": {
+            "TicketPrinter\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "TicketPrinter\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "tests:ci": [
+            "vendor/bin/phpstan analyse --no-progress",
+            "vendor/bin/phpunit --no-coverage"
+        ]
+    }
+}

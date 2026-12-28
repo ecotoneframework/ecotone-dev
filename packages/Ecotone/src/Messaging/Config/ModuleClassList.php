@@ -13,6 +13,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Gateway\QueryBus;
+use Ecotone\Composable\ComposableModule;
 use Ecotone\DataProtection\Configuration\DataProtectionModule;
 use Ecotone\Dbal\BatchForwarding\DbalBatchForwardingModule;
 use Ecotone\Dbal\Configuration\DbalConnectionModule;
@@ -156,6 +157,7 @@ class ModuleClassList
         PollableChannelSendRetriesModule::class,
         InMemoryQueueAcknowledgeModule::class,
         MessageFlowModule::class,
+        ComposableModule::class,
         McpModule::class,
 
         /** Attribute based configurations */

@@ -35,6 +35,8 @@ jobs:
             database: ticketing_test
           - app: storefront
             database: storefront_test
+          - app: ticket-printer
+            database: ticket_printer_test
     services:
       database:
         image: postgres:16

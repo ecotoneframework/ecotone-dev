@@ -157,6 +157,8 @@ final class MessagingSystemConfiguration implements Configuration
     private array $asynchronousEndpoints = [];
     /** @var array<string, list<array{reason: string, wayToHandleMoreAtOnce: string}>> */
     private array $handlersHandlingOneMessageAtATime = [];
+    /** @var array<string, bool> */
+    private array $channelsConsumedElsewhere = [];
     /**
      * @var array<string, AsynchronousEndpointAttribute[]>
      */
@@ -624,6 +626,7 @@ final class MessagingSystemConfiguration implements Configuration
                 $this->channelBuilders,
                 fn (MessageChannelBuilder $channel) => $channel->isPollable()
                     && $channel->getMessageChannelName() !== NullableMessageChannel::CHANNEL_NAME
+                    && ! isset($this->channelsConsumedElsewhere[$channel->getMessageChannelName()])
             )
         );
 
@@ -1470,5 +1473,12 @@ final class MessagingSystemConfiguration implements Configuration
     public function isPollableChannel(string $channelName): bool
     {
         return $this->channelBuilders[$channelName]?->isPollable();
+    }
+
+    public function registerMessageChannelConsumedElsewhere(string $channelName): Configuration
+    {
+        $this->channelsConsumedElsewhere[$channelName] = true;
+
+        return $this;
     }
 }

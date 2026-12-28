@@ -64,7 +64,7 @@ class DelayedRetryErrorHandler
             self::ECOTONE_RETRY_HEADER,
         ]);
 
-        if ($this->shouldBeSendToDeadLetter($retryNumber)) {
+        if ($this->shouldBeSendToDeadLetter($retryNumber) || is_a($errorMessage->getExceptionClass(), PermanentFailure::class, true)) {
             if (! $this->hasDeadLetterOutput) {
                 $logger->error(
                     sprintf(

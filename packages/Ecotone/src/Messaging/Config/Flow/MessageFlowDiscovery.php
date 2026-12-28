@@ -46,6 +46,7 @@ use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\Scheduled;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\Attribute\Transformer;
+use Ecotone\Api\Composable\ExposedCommandHandler;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -135,6 +136,7 @@ final class MessageFlowDiscovery
         $this->discoverServiceMaps($extensionObjects);
         $this->discoverOwners();
         $this->discoverBusHandlers(CommandHandler::class, FlowNodeKind::COMMAND_HANDLER, FlowNodeKind::COMMAND);
+        $this->connectExposedCommandHandlers($extensionObjects);
         $this->discoverBusHandlers(QueryHandler::class, FlowNodeKind::QUERY_HANDLER, FlowNodeKind::QUERY);
         $this->discoverBusHandlers(EventHandler::class, FlowNodeKind::EVENT_HANDLER, FlowNodeKind::EVENT);
         $this->connectSubscribedEventChannels($extensionObjects);
@@ -285,6 +287,19 @@ final class MessageFlowDiscovery
             $this->registerOutput($handlerId, $annotation->getOutputChannelName());
             if ($handlerKind !== FlowNodeKind::QUERY_HANDLER) {
                 $this->registerAsynchronous($handlerId, $registration);
+            }
+        }
+    }
+
+    /**
+     * @param object[] $extensionObjects
+     */
+    private function connectExposedCommandHandlers(array $extensionObjects): void
+    {
+        foreach (ExtensionObjectResolver::resolve(ExposedCommandHandler::class, $extensionObjects) as $exposed) {
+            $handlerId = 'handler:' . $exposed->endpointId;
+            if ($exposed->channelName !== null && isset($this->nodes[$handlerId]) && ! $this->handlerRegistrations[$handlerId]->hasAnnotation(Asynchronous::class)) {
+                $this->edges[] = new FlowEdge(from: $this->channelNode($exposed->channelName)->id, to: $handlerId, kind: FlowEdgeKind::INPUT, attributes: ['via' => 'ExposedCommandHandler']);
             }
         }
     }

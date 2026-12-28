@@ -35,7 +35,11 @@
             <div class="ticket-stub">
                 <p class="stub-label">Entry code</p>
                 <code class="entry-code">{{ ticket.entryCode }}</code>
-                <div class="barcode" aria-hidden="true"></div>
+                {% if barcode %}
+                    <div class="printed-barcode" role="img" aria-label="Barcode printed by the ticket printer" data-barcode="{{ barcode }}">{% for bar in barcode|split('') %}<span class="{{ bar == '1' ? 'bar' : 'gap' }}"></span>{% endfor %}</div>
+                {% else %}
+                    <div class="barcode" aria-hidden="true"></div>
+                {% endif %}
                 <p class="stub-seat"><span>Seat</span> {{ ticket.seatCode }}</p>
             </div>
         </article>

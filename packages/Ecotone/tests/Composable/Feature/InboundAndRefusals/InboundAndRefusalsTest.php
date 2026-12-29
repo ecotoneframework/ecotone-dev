@@ -23,8 +23,6 @@ use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
-use Ecotone\Api\Projecting\FromStream;
-use Ecotone\Api\Projecting\Projection;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -495,21 +493,6 @@ final class InboundAndRefusalsTest extends TestCase
         $this->expectExceptionMessage('Handlers ' . $handler::class . '::when and ' . $handler::class . '::record of composable unit `billing` both have the name `billing.record`. The service application addresses a handler by its name, so a name belongs to exactly one handler. Give one of them another routing key, endpointId or inputChannelName.');
 
         $this->unit('billing', [$handler], $this->channelsOf(['billing']));
-    }
-
-    public function test_event_handler_of_a_projection_in_a_unit_is_refused(): void
-    {
-        $projection = new #[Projection('placed_orders'), FromStream('orders')] class () {
-            #[Asynchronous('billing')]
-            #[EventHandler('order.was_placed', endpointId: 'billing.whenOrderWasPlaced')]
-            public function when(string $orderId): void
-            {
-            }
-        };
-
-        $this->expectExceptionMessage($projection::class . '::when of composable unit `billing` is an event handler of a projection, and a projection is built from its event stream, so that it can be rebuilt from it: a message from the service application is in no stream. Move the projection to the application that owns the event stream, or receive the event in an #[EventHandler] of a service that records what the projection reads.');
-
-        $this->unit('billing', [$projection], $this->channelsOf(['billing']));
     }
 
     public function test_unit_event_handler_listening_to_what_is_not_an_event_name_is_refused(): void

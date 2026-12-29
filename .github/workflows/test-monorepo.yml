@@ -310,6 +310,7 @@ jobs:
         packages/Amqp/tests/Integration/ComposableOnCoroutinesTest.php
         packages/Dbal/tests/Integration/CoroutineConsumerFeaturesTest.php
         packages/PdoEventSourcing/tests/Integration/CoroutineExecutionsTest.php
+        packages/PdoEventSourcing/tests/Projecting/ComposableUnitProjectionTest.php
         packages/Redis/tests/Integration/CoroutineExecutionsTest.php
         packages/Sqs/tests/Integration/CoroutineExecutionsTest.php
         packages/Kafka/tests/Integration/CoroutineExecutionsTest.php

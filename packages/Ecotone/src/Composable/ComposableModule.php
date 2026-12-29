@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Composable;
 
+use Ecotone\AnnotationFinder\AnnotatedFinding;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\Asynchronous;
@@ -17,6 +18,7 @@ use Ecotone\Api\Attribute\MessageGateway;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\NamedEvent;
 use Ecotone\Api\Attribute\Orchestrator;
+use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Attribute\Scheduled;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\Composable\ApplicationCommands;
@@ -31,7 +33,11 @@ use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Projection;
+use Ecotone\Api\Projecting\ProjectionBackfill;
+use Ecotone\Api\Projecting\ProjectionRebuild;
+use Ecotone\Api\Projecting\Streaming;
 use Ecotone\Messaging\Attribute\EndpointAnnotation;
 use Ecotone\Messaging\Attribute\InputOutputEndpointAnnotation;
 use Ecotone\Messaging\Channel\MessageChannelBuilderOnSameConnection;
@@ -62,8 +68,10 @@ use Ecotone\Messaging\NullableMessageChannel;
 use Ecotone\Messaging\PrecedenceChannelInterceptor;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
+use Ecotone\Projecting\Config\ProjectingModule;
 
 #[ModuleAnnotation]
+
 /**
  * licence Enterprise
  *
@@ -89,7 +97,7 @@ final class ComposableModule implements AnnotationModule
     private const HANDLER_ATTRIBUTES = [CommandHandler::class, EventHandler::class, InternalHandler::class, Orchestrator::class];
 
     /**
-     * @param list<array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>}> $handlers
+     * @param list<array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>, projectedEvents: list<?string>}> $handlers
      * @param array<string, string> $outputChannels
      * @param array<string, true> $inputChannels
      * @param array<string, string> $gatewaysExpectingReply
@@ -423,6 +431,11 @@ final class ComposableModule implements AnnotationModule
             } elseif ($handler['kind'] === 'event') {
                 $subscriptions[] = ['pattern' => $handler['pattern'], 'handler' => $name];
                 $eventHandlerChannels[$name] = $handler['inputChannel'];
+            } elseif ($handler['kind'] === 'projection') {
+                foreach (array_unique($handler['projectedEvents']) as $eventName) {
+                    $subscriptions[] = ['pattern' => $eventName, 'handler' => $name];
+                }
+                $eventHandlerChannels[$name] = $handler['inputChannel'];
             }
         }
 
@@ -735,12 +748,12 @@ final class ComposableModule implements AnnotationModule
     }
 
     /**
-     * @param array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>} $handler
+     * @param array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>, projectedEvents: list<?string>} $handler
      * @param array<string, MessageChannelBuilder> $queueChannels
      */
     private static function queueAUnitReturnsTo(array $handler, array $queueChannels): ?string
     {
-        if ($handler['name'] === '' || ! ComposableRegistration::isName($handler['name']) || count($handler['queues']) !== 1) {
+        if ($handler['kind'] === 'projection' || $handler['name'] === '' || ! ComposableRegistration::isName($handler['name']) || count($handler['queues']) !== 1) {
             return null;
         }
         $queue = $handler['queues'][0];
@@ -749,7 +762,7 @@ final class ComposableModule implements AnnotationModule
     }
 
     /**
-     * @param array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>} $handler
+     * @param array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>, projectedEvents: list<?string>} $handler
      * @param array<string, MessageChannelBuilder> $queueChannels
      */
     private function queueOfAUnitHandler(string $unitName, array $handler, array $queueChannels, InterfaceToCallRegistry $interfaceToCallRegistry): string
@@ -767,8 +780,8 @@ final class ComposableModule implements AnnotationModule
         if (! ComposableRegistration::isName($handler['name'])) {
             throw ConfigurationException::create("Handler {$method} of composable unit `{$unitName}` has the name `{$handler['name']}`, which the service application cannot address: a name holds letters, digits, `_`, `.`, `:` and `-` only. Rename the routing key, endpointId or inputChannelName.", ComposableErrorCode::UnitHandlerNameInvalid);
         }
-        if ($interfaceToCallRegistry->getClassDefinitionFor(Type::object($handler['className']))->hasClassAnnotation(Type::object(Projection::class))) {
-            throw ConfigurationException::create("{$method} of composable unit `{$unitName}` is an event handler of a projection, and a projection is built from its event stream, so that it can be rebuilt from it: a message from the service application is in no stream. Move the projection to the application that owns the event stream, or receive the event in an #[EventHandler] of a service that records what the projection reads.", ComposableErrorCode::ProjectionInUnit);
+        if ($handler['kind'] === 'projection') {
+            self::refuseProjectionAUnitCannotRun(unitName: $unitName, projection: $handler, interfaceToCallRegistry: $interfaceToCallRegistry);
         }
         if ($interfaceToCallRegistry->getFor($handler['className'], $handler['methodName'])->hasAnnotation(Type::object(Distributed::class))) {
             throw ConfigurationException::create("Handler {$method} (`{$handler['name']}`) of composable unit `{$unitName}` is #[Distributed], and a unit receives messages from its own service application only: a Distributed Bus message of another service would be rejected on the queue of the unit. Remove #[Distributed] from it, and receive the message of the other service in a #[Distributed] handler of the service application, which passes it on with an outputChannelName or a command naming `{$handler['name']}`.", ComposableErrorCode::DistributedHandlerInUnit);
@@ -786,25 +799,56 @@ final class ComposableModule implements AnnotationModule
         if (self::transportOf($queueChannels[$queue]) === null) {
             throw ConfigurationException::create("Handler {$method} (`{$handler['name']}`) of composable unit `{$unitName}` is #[Asynchronous] on `{$queue}`, registered with " . $queueChannels[$queue]::class . ', which is not a queue channel separate applications can share: the participants of a service meet on a message broker or a database each of them connects to, so the service application has no queue to send to. Register it as a queue channel of the transport the service is on, for example AmqpBackedMessageChannelBuilder::create(\'' . $queue . '\'), or SimpleMessageChannelBuilder::createQueueChannel(\'' . $queue . '\') in tests.', ComposableErrorCode::UnitHandlerQueueOnUnsupportedTransport);
         }
+        if ($handler['kind'] === 'projection') {
+            return $queue;
+        }
         self::verifyTheMessageCanBeDecoded(handlerDescription: "Handler {$method} of composable unit `{$unitName}`", sender: 'the service application', handler: $interfaceToCallRegistry->getFor($handler['className'], $handler['methodName']), interfaceToCallRegistry: $interfaceToCallRegistry, code: ComposableErrorCode::UnitHandlerMessageTypeUndecodable);
 
         return $queue;
     }
 
     /**
-     * @return list<array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>}>
+     * @param array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>, projectedEvents: list<?string>} $projection
+     */
+    private static function refuseProjectionAUnitCannotRun(string $unitName, array $projection, InterfaceToCallRegistry $interfaceToCallRegistry): void
+    {
+        $projectionClass = $interfaceToCallRegistry->getClassDefinitionFor(Type::object($projection['className']));
+        $described = "Projection {$projection['className']} of composable unit `{$unitName}`";
+        if ($projectionClass->hasClassAnnotation(Type::object(Streaming::class)) || $projectionClass->hasClassAnnotation(Type::object(FromTaggedStream::class))) {
+            throw ConfigurationException::create("{$described} is " . ($projectionClass->hasClassAnnotation(Type::object(Streaming::class)) ? '#[Streaming]' : '#[FromTaggedStream]') . ', and a unit runs a projection when the service application sends it an event, which tells it to read the shared event store: a streaming channel is not triggered that way, and the event does not carry its tags. Read the events with #[FromStream] or #[FromAggregateStream], add #[Partitioned] to project different aggregates at once, or keep this projection in the service application.', ComposableErrorCode::ProjectionInUnit);
+        }
+        if ($projection['queues'] === []) {
+            throw ConfigurationException::create("{$described} is not asynchronous, and a unit is reached through queues only: the service application could never trigger it. Add #[Asynchronous('{$unitName}')] to the projection class and register that queue channel, for example AmqpBackedMessageChannelBuilder::create('{$unitName}').", ComposableErrorCode::UnitHandlerNotAsynchronous);
+        }
+        foreach ($projection['projectedEvents'] as $eventName) {
+            if (! ComposableRegistration::isPattern($eventName)) {
+                throw ConfigurationException::create("{$described} has an event handler for " . ($eventName === null ? 'an event without a name' : "`{$eventName}`, which is not an event name") . ': the service application triggers the projection by the name of the event, and a class name does not exist in another application. Give the event class a name with #[NamedEvent(\'order.was_placed\')], or name the event in the handler, as in #[EventHandler(\'order.was_placed\')].', ComposableErrorCode::UnitEventHandlerPatternNotPublishable);
+            }
+        }
+    }
+
+    /**
+     * @return list<array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>, projectedEvents: list<?string>}>
      */
     private static function handlersOf(AnnotationFinder $annotationRegistrationService, InterfaceToCallRegistry $interfaceToCallRegistry): array
     {
         $handlers = [];
         $aggregateFactories = [];
         $aggregateActions = [];
+        $projections = [];
         foreach (self::HANDLER_ATTRIBUTES as $handlerAttribute) {
             foreach ($annotationRegistrationService->findAnnotatedMethods($handlerAttribute) as $registration) {
                 if (str_starts_with($registration->getClassName(), 'Ecotone\\')) {
                     continue;
                 }
                 $annotation = $registration->getAnnotationForMethod();
+                if ($annotation instanceof EventHandler && $registration->hasClassAnnotation(Projection::class)) {
+                    if (! $registration->hasClassAnnotation(Polling::class)) {
+                        $projections[$registration->getClassName()][] = $registration;
+                    }
+
+                    continue;
+                }
                 $queues = [];
                 foreach ($registration->hasAnnotation(Asynchronous::class) ? $registration->getAnnotationsByImportanceOrder(Asynchronous::class) : [] as $asynchronous) {
                     $queues = [...$queues, ...$asynchronous->getChannelName()];
@@ -819,6 +863,7 @@ final class ComposableModule implements AnnotationModule
                     'pattern' => null,
                     'queues' => array_values($queues),
                     'endpointIds' => $annotation->isEndpointIdGenerated() ? [] : [$annotation->getEndpointId()],
+                    'projectedEvents' => [],
                 ];
                 if ($annotation instanceof CommandHandler) {
                     $handler['kind'] = 'command';
@@ -859,7 +904,38 @@ final class ComposableModule implements AnnotationModule
             }
         }
 
-        return $handlersReachedByName;
+        return [...$handlersReachedByName, ...self::projectionsOf($projections, $interfaceToCallRegistry)];
+    }
+
+    /**
+     * @param array<class-string, list<AnnotatedFinding>> $projections
+     * @return list<array{kind: string, name: string, method: string, className: class-string, methodName: string, inputChannel: string, pattern: ?string, queues: list<string>, endpointIds: list<string>, projectedEvents: list<?string>}>
+     */
+    private static function projectionsOf(array $projections, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    {
+        $handlers = [];
+        foreach ($projections as $className => $eventHandlers) {
+            $projectionName = $eventHandlers[0]->getClassAnnotationsWithType(Projection::class)[0]->name;
+            $handlers[] = [
+                'kind' => 'projection',
+                'name' => "projection:{$projectionName}",
+                'method' => $className,
+                'className' => $className,
+                'methodName' => $eventHandlers[0]->getMethodName(),
+                'inputChannel' => ProjectingModule::inputChannelForProjectingManager($projectionName),
+                'pattern' => null,
+                'queues' => $eventHandlers[0]->hasClassAnnotation(Asynchronous::class) ? array_values($eventHandlers[0]->getClassAnnotationsWithType(Asynchronous::class)[0]->getChannelName()) : [],
+                'endpointIds' => [],
+                'projectedEvents' => array_map(
+                    static fn (AnnotatedFinding $eventHandler): ?string => $eventHandler->getAnnotationForMethod()->listenTo !== ''
+                        ? $eventHandler->getAnnotationForMethod()->listenTo
+                        : self::eventNameOfFirstParameter($interfaceToCallRegistry->getFor($eventHandler->getClassName(), $eventHandler->getMethodName()), $interfaceToCallRegistry),
+                    $eventHandlers,
+                ),
+            ];
+        }
+
+        return $handlers;
     }
 
     /**
@@ -920,6 +996,15 @@ final class ComposableModule implements AnnotationModule
         foreach ($annotationRegistrationService->findAnnotatedClasses(Asynchronous::class) as $asynchronousClass) {
             foreach ($annotationRegistrationService->getAttributeForClass($asynchronousClass, Asynchronous::class)->getChannelName() as $asynchronousChannel) {
                 $asynchronousChannels[$asynchronousChannel] = $asynchronousClass;
+            }
+        }
+
+        foreach ([ProjectionBackfill::class, ProjectionRebuild::class] as $operation) {
+            foreach ($annotationRegistrationService->findAnnotatedClasses($operation) as $projectionClass) {
+                $attribute = $annotationRegistrationService->getAttributeForClass($projectionClass, $operation);
+                foreach (array_filter([$attribute->asyncChannelName, $attribute->batchCompletionChannelName]) as $asynchronousChannel) {
+                    $asynchronousChannels[$asynchronousChannel] ??= $projectionClass;
+                }
             }
         }
 

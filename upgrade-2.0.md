@@ -1737,7 +1737,9 @@ test needs nothing: its bootstrap sets the table up.
 | `PollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
 | Instant retries on the command bus | disabled | enabled (3 retries, every exception) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
-| Kafka publisher: how long librdkafka tries to deliver a message (`message.timeout.ms`) | 8000 configured, 300000 applied (see §14) | 30000, and Ecotone waits for its report | `KafkaPublisherConfiguration::createWithDefaults()->setConfiguration('message.timeout.ms', '...')` |
+| Kafka publisher: how long librdkafka tries to deliver a message (`message.timeout.ms`) | 8000 configured, 300000 applied (see §14) | 30000 | `KafkaPublisherConfiguration::createWithDefaults()->setConfiguration('message.timeout.ms', '...')` |
+| Kafka publisher: how long librdkafka waits for a request (`request.timeout.ms`) | 15000 configured, 30000 applied (see §14) | 15000 | `->setConfiguration('request.timeout.ms', '...')` |
+| Kafka publisher: how long a publish waits for delivery confirmation | 12000 fixed | `message.timeout.ms` + `request.timeout.ms` + 1000, 46000 by default | `->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: ...)` |
 | Module packages | all except explicitly skipped | Core + Asynchronous + what `enabledModules:` lists; when it is not given, all installed packages load | `EcotoneLite::bootstrap(..., enabledModules: [...])`, or the framework key `enabledModulePackageNames` |
 
 A `#[Converter]` registered for an enum takes precedence over the native enum support, in each direction it is registered
@@ -3053,25 +3055,31 @@ the run produces.
 
 **Before:** a publish waited a fixed time for Kafka to confirm the message: 12 s, or the
 `confirmationTimeoutInMilliseconds` of `withHighThroughputPublishing()`. The `message.timeout.ms` and
-`request.timeout.ms` of the publisher never reached the messages, so librdkafka kept trying to deliver a message
-for its own default of 300 s. When the broker was slow to confirm, Ecotone reported the publish as failed while
-librdkafka still delivered the message, and a retry of the publish stored it a second time.
+`request.timeout.ms` of the publisher never reached the messages, so librdkafka used its own topic defaults: it
+kept trying to deliver a message for 300 s and waited 30 s for a request. Only a `TopicConfiguration` of the topic
+could set them. When the broker was slow to confirm, Ecotone reported the publish as failed while librdkafka still
+delivered the message, and a retry of the publish stored it a second time.
 
 **Now:** the publisher's `message.timeout.ms` and `request.timeout.ms` apply to every message it sends, and a
 publish waits as long as librdkafka may take to report: `message.timeout.ms` plus `request.timeout.ms`, plus the
 second librdkafka takes to notice a timeout. A publish that fails, fails with the reason Kafka reports, such as
 `Local: Message timed out`, and Kafka will not deliver that message later. The defaults are 30 s for
 `message.timeout.ms` (8 s before) and 15 s for `request.timeout.ms`, so a publish to an unreachable broker fails
-after about 30 s, and one whose request hangs after at most 46 s. A `confirmationTimeoutInMilliseconds` now bounds
-librdkafka's timeouts: two thirds of it go to `message.timeout.ms` and one third to `request.timeout.ms`, unless
-`setConfiguration()` sets them. A confirmation timeout shorter than the two timeouts set beside it is refused while
-the application boots. `KafkaPublisherConfiguration::DEFAULT_CONFIRMATION_TIMEOUT` is removed: there is no fixed
-wait any more.
+after about 30 s, and one whose request hangs after at most 46 s; the process waits that long. A
+`TopicConfiguration` that sets either timeout for the publisher's topic still applies when the publisher does not
+set it, and Ecotone waits for it too.
+
+A `confirmationTimeoutInMilliseconds` now bounds librdkafka's timeouts. When neither is set, two thirds of it go to
+`message.timeout.ms` and one third to `request.timeout.ms`; when one is set, the other gets what remains. Refused
+while the application boots: a confirmation timeout shorter than the two timeouts set, or not longer than the one
+timeout set, and a `message.timeout.ms` not longer than `linger.ms` (20 ms with batch publishing), which librdkafka
+refuses at the first publish. `KafkaPublisherConfiguration::DEFAULT_CONFIRMATION_TIMEOUT` is removed: there is no
+fixed wait any more.
 
 **How to adapt:** to fail faster against an unreachable broker, pass a shorter `confirmationTimeoutInMilliseconds`
 to `withHighThroughputPublishing()`, or set `message.timeout.ms` and `request.timeout.ms` with
-`setConfiguration()`. An application that sets both and a confirmation timeout keeps the confirmation timeout at
-least as long as the two added up.
+`setConfiguration()`. An application that sets a timeout and a confirmation timeout keeps the confirmation timeout
+longer than the timeouts set.
 
 ### A Kafka consumer with assigned partitions honours a short execution time limit
 

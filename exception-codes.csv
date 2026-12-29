@@ -918,6 +918,7 @@ code,case
 61008,KafkaErrorCode::UnhandledConsumerError
 61010,KafkaErrorCode::ConsumerTopicsEmpty
 61011,KafkaErrorCode::ConfirmationTimeoutShorterThanDeliveryTimeouts
+61012,KafkaErrorCode::MessageTimeoutNotLongerThanLinger
 62001,SqsErrorCode::OpenSwooleCurlHookRejectingAwsSdk
 62002,SqsErrorCode::ApplicationClientUsedInsideCoroutine
 63001,RedisErrorCode::ApplicationClientUsedInsideCoroutine

@@ -22,4 +22,5 @@ enum KafkaErrorCode: int implements ErrorCode
     case UnhandledConsumerError = 61008;
     case ConsumerTopicsEmpty = 61010;
     case ConfirmationTimeoutShorterThanDeliveryTimeouts = 61011;
+    case MessageTimeoutNotLongerThanLinger = 61012;
 }

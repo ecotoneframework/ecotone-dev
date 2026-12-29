@@ -30,6 +30,10 @@ final class KafkaPublisherConfiguration implements DefinedObject
 
     private const KAFKA_TIMEOUT_SCAN_INTERVAL = 1000;
 
+    private const DELIVERY_TIMEOUTS = ['message.timeout.ms', 'request.timeout.ms'];
+
+    private const BATCH_PUBLISHING_LINGER = '20';
+
     /**
      * @param array<string, string> $configuration
      */
@@ -142,29 +146,70 @@ final class KafkaPublisherConfiguration implements DefinedObject
 
     public function verifyConfirmationTimeout(): void
     {
-        if ($this->confirmationTimeout === null || $this->getMessageTimeout() + $this->getRequestTimeout() <= $this->confirmationTimeout) {
-            return;
+        $timeoutsSet = array_intersect_key($this->configuration, array_flip(self::DELIVERY_TIMEOUTS));
+        $leastConfirmationTimeout = array_sum(array_map('intval', $timeoutsSet)) + (count($timeoutsSet) < count(self::DELIVERY_TIMEOUTS) ? 1 : 0);
+        if ($this->confirmationTimeout !== null && $timeoutsSet !== [] && $this->confirmationTimeout < $leastConfirmationTimeout) {
+            throw ConfigurationException::create(sprintf(
+                'Kafka publisher `%s` waits %d ms for delivery confirmation, but the Kafka timeouts set for it (%s) leave Kafka no time to report within it whether the message was stored, so a publish could be reported as failed and retried while Kafka still delivers it. Raise confirmationTimeoutInMilliseconds of withHighThroughputPublishing() to at least %d, lower %s, or leave the confirmation timeout out to wait as long as the Kafka timeouts.',
+                $this->referenceName,
+                $this->confirmationTimeout,
+                implode(', ', array_map(fn (string $key, string $value): string => "{$key} {$value} ms", array_keys($timeoutsSet), $timeoutsSet)),
+                $leastConfirmationTimeout,
+                implode(' and ', array_keys($timeoutsSet)),
+            ), KafkaErrorCode::ConfirmationTimeoutShorterThanDeliveryTimeouts);
         }
 
-        throw ConfigurationException::create(sprintf(
-            'Kafka publisher `%s` waits %d ms for delivery confirmation, but Kafka may take message.timeout.ms (%d ms) plus request.timeout.ms (%d ms) before it reports whether the message was stored, so a publish could be reported as failed and retried while Kafka still delivers it. Raise confirmationTimeoutInMilliseconds of withHighThroughputPublishing() to at least %d, lower message.timeout.ms and request.timeout.ms with setConfiguration() so they add up to at most %d, or leave the confirmation timeout out to wait as long as the Kafka timeouts.',
-            $this->referenceName,
-            $this->confirmationTimeout,
-            $this->getMessageTimeout(),
-            $this->getRequestTimeout(),
-            $this->getMessageTimeout() + $this->getRequestTimeout(),
-            $this->confirmationTimeout,
-        ), KafkaErrorCode::ConfirmationTimeoutShorterThanDeliveryTimeouts);
+        $linger = (int) ($this->configuration['linger.ms'] ?? $this->configuration['queue.buffering.max.ms'] ?? ($this->batchPublishing ? self::BATCH_PUBLISHING_LINGER : (new Conf())->dump()['queue.buffering.max.ms']));
+        if ($this->getMessageTimeout() <= $linger) {
+            throw ConfigurationException::create(sprintf(
+                'Kafka publisher `%s` gives Kafka %d ms to deliver a message (message.timeout.ms), which is not longer than the %d ms Kafka waits to batch messages before it sends them (linger.ms), so Kafka would refuse every publish. Raise confirmationTimeoutInMilliseconds of withHighThroughputPublishing(), set message.timeout.ms above %d ms with setConfiguration(), or lower linger.ms with setConfiguration().',
+                $this->referenceName,
+                $this->getMessageTimeout(),
+                $linger,
+                $linger,
+            ), KafkaErrorCode::MessageTimeoutNotLongerThanLinger);
+        }
+    }
+
+    /**
+     * @param array<string, string> $topicConfiguration
+     */
+    public function withDeliveryTimeoutsOfTheTopic(array $topicConfiguration): self
+    {
+        $this->configuration = [...array_intersect_key($topicConfiguration, array_flip(self::DELIVERY_TIMEOUTS)), ...$this->configuration];
+
+        return $this;
     }
 
     public function getMessageTimeout(): int
     {
-        return (int) ($this->configuration['message.timeout.ms'] ?? ($this->confirmationTimeout === null ? self::ACKNOWLEDGE_TIMEOUT : max(1, intdiv($this->confirmationTimeout * 2, 3))));
+        return $this->getDeliveryTimeouts()['message.timeout.ms'];
     }
 
     public function getRequestTimeout(): int
     {
-        return (int) ($this->configuration['request.timeout.ms'] ?? ($this->confirmationTimeout === null ? self::REQUEST_TIMEOUT : max(1, intdiv($this->confirmationTimeout, 3))));
+        return $this->getDeliveryTimeouts()['request.timeout.ms'];
+    }
+
+    /**
+     * @return array{'message.timeout.ms': int, 'request.timeout.ms': int}
+     */
+    private function getDeliveryTimeouts(): array
+    {
+        $messageTimeout = isset($this->configuration['message.timeout.ms']) ? (int) $this->configuration['message.timeout.ms'] : null;
+        $requestTimeout = isset($this->configuration['request.timeout.ms']) ? (int) $this->configuration['request.timeout.ms'] : null;
+
+        if ($this->confirmationTimeout === null) {
+            return ['message.timeout.ms' => $messageTimeout ?? (int) self::ACKNOWLEDGE_TIMEOUT, 'request.timeout.ms' => $requestTimeout ?? (int) self::REQUEST_TIMEOUT];
+        }
+        if ($messageTimeout === null && $requestTimeout === null) {
+            return ['message.timeout.ms' => max(1, intdiv($this->confirmationTimeout * 2, 3)), 'request.timeout.ms' => max(1, intdiv($this->confirmationTimeout, 3))];
+        }
+
+        return [
+            'message.timeout.ms' => $messageTimeout ?? max(1, $this->confirmationTimeout - (int) $requestTimeout),
+            'request.timeout.ms' => $requestTimeout ?? max(1, $this->confirmationTimeout - (int) $messageTimeout),
+        ];
     }
 
     public function getOutputDefaultConversionMediaType(): ?string
@@ -180,7 +225,7 @@ final class KafkaPublisherConfiguration implements DefinedObject
             'request.timeout.ms' => (string) $this->getRequestTimeout(),
         ];
         if ($this->batchPublishing && ! isset($configuration['linger.ms']) && ! isset($configuration['queue.buffering.max.ms'])) {
-            $configuration['linger.ms'] = '20';
+            $configuration['linger.ms'] = self::BATCH_PUBLISHING_LINGER;
         }
 
         $conf = new Conf();

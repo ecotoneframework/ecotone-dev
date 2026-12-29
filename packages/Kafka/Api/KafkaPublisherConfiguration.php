@@ -144,8 +144,16 @@ final class KafkaPublisherConfiguration implements DefinedObject
         return $this->getMessageTimeout() + $this->getRequestTimeout() + self::KAFKA_TIMEOUT_SCAN_INTERVAL;
     }
 
-    public function verifyConfirmationTimeout(): void
+    public function verifyDeliveryTimeouts(): void
     {
+        if (isset($this->configuration['message.timeout.ms']) && (int) $this->configuration['message.timeout.ms'] === 0) {
+            throw ConfigurationException::create(sprintf(
+                'Kafka publisher `%s` sets message.timeout.ms to 0, so Kafka never stops trying to deliver a message and never reports a failure Ecotone could wait for: a publish reported as failed could still be delivered, and a retry would store it twice. Set message.timeout.ms to a positive number of milliseconds with setConfiguration(), or remove it to use the default of %s ms.',
+                $this->referenceName,
+                self::ACKNOWLEDGE_TIMEOUT,
+            ), KafkaErrorCode::MessageTimeoutNeverEnds);
+        }
+
         $timeoutsSet = array_intersect_key($this->configuration, array_flip(self::DELIVERY_TIMEOUTS));
         $leastConfirmationTimeout = array_sum(array_map('intval', $timeoutsSet)) + (count($timeoutsSet) < count(self::DELIVERY_TIMEOUTS) ? 1 : 0);
         if ($this->confirmationTimeout !== null && $timeoutsSet !== [] && $this->confirmationTimeout < $leastConfirmationTimeout) {
@@ -159,26 +167,28 @@ final class KafkaPublisherConfiguration implements DefinedObject
             ), KafkaErrorCode::ConfirmationTimeoutShorterThanDeliveryTimeouts);
         }
 
-        $linger = (int) ($this->configuration['linger.ms'] ?? $this->configuration['queue.buffering.max.ms'] ?? ($this->batchPublishing ? self::BATCH_PUBLISHING_LINGER : (new Conf())->dump()['queue.buffering.max.ms']));
+        $lingerKey = isset($this->configuration['queue.buffering.max.ms']) && ! isset($this->configuration['linger.ms']) ? 'queue.buffering.max.ms' : 'linger.ms';
+        $linger = (int) ($this->configuration[$lingerKey] ?? ($this->batchPublishing ? self::BATCH_PUBLISHING_LINGER : (new Conf())->dump()['queue.buffering.max.ms']));
         if ($this->getMessageTimeout() <= $linger) {
             throw ConfigurationException::create(sprintf(
-                'Kafka publisher `%s` gives Kafka %d ms to deliver a message (message.timeout.ms), which is not longer than the %d ms Kafka waits to batch messages before it sends them (linger.ms), so Kafka would refuse every publish. Raise confirmationTimeoutInMilliseconds of withHighThroughputPublishing(), set message.timeout.ms above %d ms with setConfiguration(), or lower linger.ms with setConfiguration().',
+                'Kafka publisher `%s` gives Kafka %d ms to deliver a message (message.timeout.ms), which is not longer than the %d ms Kafka waits to batch messages before it sends them (%s), so Kafka would refuse every publish. %sset message.timeout.ms above %d ms with setConfiguration(), or lower %s with setConfiguration().',
                 $this->referenceName,
                 $this->getMessageTimeout(),
                 $linger,
+                $lingerKey,
+                isset($this->configuration['message.timeout.ms']) ? 'Either ' : 'Raise confirmationTimeoutInMilliseconds of withHighThroughputPublishing(), ',
                 $linger,
+                $lingerKey,
             ), KafkaErrorCode::MessageTimeoutNotLongerThanLinger);
         }
     }
 
     /**
-     * @param array<string, string> $topicConfiguration
+     * @return array<string, string>
      */
-    public function withDeliveryTimeoutsOfTheTopic(array $topicConfiguration): self
+    public function getConfiguration(): array
     {
-        $this->configuration = [...array_intersect_key($topicConfiguration, array_flip(self::DELIVERY_TIMEOUTS)), ...$this->configuration];
-
-        return $this;
+        return $this->configuration;
     }
 
     public function getMessageTimeout(): int

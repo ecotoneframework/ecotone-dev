@@ -3073,8 +3073,8 @@ A `confirmationTimeoutInMilliseconds` now bounds librdkafka's timeouts. When nei
 `message.timeout.ms` and one third to `request.timeout.ms`; when one is set, the other gets what remains. Refused
 while the application boots: a confirmation timeout shorter than the two timeouts set, or not longer than the one
 timeout set, and a `message.timeout.ms` not longer than `linger.ms` (20 ms with batch publishing), which librdkafka
-refuses at the first publish. `KafkaPublisherConfiguration::DEFAULT_CONFIRMATION_TIMEOUT` is removed: there is no
-fixed wait any more.
+refuses at the first publish, and a `message.timeout.ms` of 0, with which librdkafka never gives up and never
+reports. `KafkaPublisherConfiguration::DEFAULT_CONFIRMATION_TIMEOUT` is removed: there is no fixed wait any more.
 
 **How to adapt:** to fail faster against an unreachable broker, pass a shorter `confirmationTimeoutInMilliseconds`
 to `withHighThroughputPublishing()`, or set `message.timeout.ms` and `request.timeout.ms` with

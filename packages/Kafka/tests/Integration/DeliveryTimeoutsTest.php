@@ -181,7 +181,55 @@ final class DeliveryTimeoutsTest extends TestCase
         );
     }
 
-    private function bootstrapUnreachablePublisher(KafkaPublisherConfiguration $publisherConfiguration): FlowTestSupport
+    public function test_the_kafka_timeouts_of_the_topic_count_against_the_confirmation_timeout_of_a_channel(): void
+    {
+        $this->expectExceptionCode(KafkaErrorCode::ConfirmationTimeoutShorterThanDeliveryTimeouts->value);
+        $this->expectExceptionMessage('Kafka publisher `Ecotone\Api\Gateway\MessagePublisher::orders` waits 10000 ms for delivery confirmation, but the Kafka timeouts set for it (message.timeout.ms 20000 ms)');
+
+        $this->bootstrapPublisher(
+            KafkaMessageChannelBuilder::create('orders', topicName: $topic = Uuid::v7()->toRfc4122(), messageGroupId: $topic)
+                ->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: 10000),
+            TopicConfiguration::createWithDefaults($topic)->setConfiguration('message.timeout.ms', '20000'),
+        );
+    }
+
+    public function test_a_kafka_timeout_set_on_the_publisher_wins_over_the_one_of_its_topic(): void
+    {
+        $ecotone = $this->bootstrapUnreachablePublisher(
+            KafkaPublisherConfiguration::createWithDefaults(topicName: $topic = Uuid::v7()->toRfc4122())
+                ->setConfiguration('message.timeout.ms', '400')
+                ->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: 1000),
+            TopicConfiguration::createWithDefaults($topic)->setConfiguration('message.timeout.ms', '20000'),
+        );
+
+        $this->expectExceptionMessage('Local: Message timed out');
+
+        $ecotone->sendCommandWithRouting('order.place', 'espresso');
+    }
+
+    public function test_a_confirmation_timeout_of_a_channel_that_leaves_kafka_no_longer_to_deliver_than_batch_publishing_lingers_is_refused(): void
+    {
+        $this->expectExceptionCode(KafkaErrorCode::MessageTimeoutNotLongerThanLinger->value);
+        $this->expectExceptionMessage('Kafka publisher `Ecotone\Api\Gateway\MessagePublisher::orders` gives Kafka 13 ms to deliver a message (message.timeout.ms), which is not longer than the 20 ms Kafka waits to batch messages before it sends them (linger.ms), so Kafka would refuse every publish.');
+
+        $this->bootstrapPublisher(
+            KafkaMessageChannelBuilder::create('orders', topicName: $topic = Uuid::v7()->toRfc4122(), messageGroupId: $topic)
+                ->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: 20),
+        );
+    }
+
+    public function test_a_kafka_message_timeout_that_never_ends_is_refused(): void
+    {
+        $this->expectExceptionCode(KafkaErrorCode::MessageTimeoutNeverEnds->value);
+        $this->expectExceptionMessage('Kafka publisher `Ecotone\Api\Gateway\MessagePublisher` sets message.timeout.ms to 0, so Kafka never stops trying to deliver a message and never reports a failure Ecotone could wait for: a publish reported as failed could still be delivered, and a retry would store it twice. Set message.timeout.ms to a positive number of milliseconds with setConfiguration(), or remove it to use the default of 30000 ms.');
+
+        $this->bootstrapPublisher(
+            KafkaPublisherConfiguration::createWithDefaults(topicName: Uuid::v7()->toRfc4122())
+                ->setConfiguration('message.timeout.ms', '0'),
+        );
+    }
+
+    private function bootstrapUnreachablePublisher(object ...$extensionObjects): FlowTestSupport
     {
         $handler = new class () {
             #[CommandHandler('order.place')]
@@ -194,7 +242,7 @@ final class DeliveryTimeoutsTest extends TestCase
         return EcotoneLite::bootstrapFlowTesting(
             [$handler::class],
             [KafkaBrokerConfiguration::class => KafkaBrokerConfiguration::createWithDefaults(['unreachable:9092']), $handler],
-            extensionObjects: [$publisherConfiguration],
+            extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::KAFKA_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

@@ -157,12 +157,10 @@ final class KafkaModule extends NoExternalConfigurationModule implements Annotat
         foreach ($consumerConfigurations as $consumerConfiguration) {
             $kafkaBrokerConfigurations[$consumerConfiguration->getBrokerConfigurationReference()] = Reference::to($consumerConfiguration->getBrokerConfigurationReference());
         }
-        foreach ($publisherConfigurations as $publisherConfiguration) {
-            $topicConfiguration = $topicConfigurations[$topicReferenceMapping[$publisherConfiguration->defaultTopicName] ?? $publisherConfiguration->defaultTopicName] ?? null;
-            if ($topicConfiguration !== null) {
-                $publisherConfiguration->withDeliveryTimeoutsOfTheTopic($topicConfiguration->getConfiguration());
-            }
-            $publisherConfiguration->verifyConfirmationTimeout();
+        foreach ($publisherConfigurations as $publisherReference => $publisherConfiguration) {
+            $publisherConfiguration = $this->withTheDeliveryTimeoutsOfItsTopic($publisherConfiguration, $topicConfigurations[$topicReferenceMapping[$publisherConfiguration->defaultTopicName] ?? $publisherConfiguration->defaultTopicName] ?? null);
+            $publisherConfigurations[$publisherReference] = $publisherConfiguration;
+            $publisherConfiguration->verifyDeliveryTimeouts();
             $kafkaBrokerConfigurations[$publisherConfiguration->brokerConfigurationReference] = Reference::to($publisherConfiguration->brokerConfigurationReference);
         }
         if ($kafkaConsumers !== [] && ! array_key_exists(KafkaBrokerConfiguration::class, $kafkaBrokerConfigurations)) {
@@ -257,6 +255,24 @@ final class KafkaModule extends NoExternalConfigurationModule implements Annotat
     public function getModulePackageName(): string
     {
         return 'kafka';
+    }
+
+    private function withTheDeliveryTimeoutsOfItsTopic(KafkaPublisherConfiguration $publisherConfiguration, ?TopicConfiguration $topicConfiguration): KafkaPublisherConfiguration
+    {
+        $timeoutsOfTheTopic = array_diff_key(
+            array_intersect_key($topicConfiguration?->getConfiguration() ?? [], array_flip(['message.timeout.ms', 'request.timeout.ms'])),
+            $publisherConfiguration->getConfiguration(),
+        );
+        if ($timeoutsOfTheTopic === []) {
+            return $publisherConfiguration;
+        }
+
+        $publisherConfiguration = clone $publisherConfiguration;
+        foreach ($timeoutsOfTheTopic as $deliveryTimeout => $value) {
+            $publisherConfiguration->setConfiguration($deliveryTimeout, $value);
+        }
+
+        return $publisherConfiguration;
     }
 
     private function registerMessagePublisher(Configuration $messagingConfiguration, KafkaPublisherConfiguration $extensionObject, ServiceConfiguration $applicationConfiguration): void

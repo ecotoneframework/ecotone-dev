@@ -10,10 +10,13 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\Gateway\MessagePublisher;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
+use Ecotone\Api\Kafka\KafkaConsumer;
 use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Kafka\KafkaHeader;
 use Ecotone\Api\Kafka\KafkaMessageChannelBuilder;
+use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
@@ -124,6 +127,54 @@ final class ConsumerOfATopicWithManyPartitionsTest extends TestCase
         $ecotone->run('orders', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1000, executionTimeLimitInMilliseconds: 3000));
 
         $this->assertSame($this->orders(5), $ecotone->sendQueryWithRouting('orders.placed'));
+    }
+
+    public function test_kafka_consumer_finishing_when_no_messages_are_left_handles_every_message_waiting_on_many_partitions(): void
+    {
+        $topicName = KafkaTopicWithPartitions::create('many_partitions', partitions: 64);
+        $orders = new class () {
+            private array $placed = [];
+
+            #[KafkaConsumer('orders_consumer', topics: "reference('ordersTopic').getTopics()")]
+            public function place(string $order): void
+            {
+                $this->placed[] = $order;
+            }
+
+            #[QueryHandler('orders.placed')]
+            public function placed(): array
+            {
+                $placed = $this->placed;
+                sort($placed, SORT_NATURAL);
+
+                return $placed;
+            }
+        };
+        $ordersTopic = new class ($topicName) {
+            public function __construct(private string $topicName)
+            {
+            }
+
+            public function getTopics(): array
+            {
+                return [$this->topicName];
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [$orders::class],
+            [$orders, 'ordersTopic' => $ordersTopic, KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection()],
+            extensionObjects: [KafkaPublisherConfiguration::createWithDefaults($topicName)],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $publisher = $ecotone->getGateway(MessagePublisher::class);
+        for ($order = 1; $order <= 20; $order++) {
+            $publisher->sendWithMetadata("order-{$order}", 'text/plain', [KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME => "order-{$order}"]);
+        }
+
+        $ecotone->run('orders_consumer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame($this->orders(20), $ecotone->sendQueryWithRouting('orders.placed'));
     }
 
     #[DataProvider('reportingTheEndOfAPartition')]

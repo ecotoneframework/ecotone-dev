@@ -292,6 +292,15 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
             },
             "has an event handler for an event without a name: the service application triggers the projection by the name of the event, and a class name does not exist in another application. Give the event class a name with #[NamedEvent('order.was_placed')], or name the event in the handler, as in #[EventHandler('order.was_placed')].",
         ];
+        yield 'event named by a regular expression' => [
+            new #[Projection('unit_balances'), Asynchronous('unit_projections'), FromStream('unit_wallet_stream'), Stream('unit_wallet_stream')] class () {
+                #[EventHandler('wallet.(opened|closed)')]
+                public function whenChanged(array $event): void
+                {
+                }
+            },
+            "has an event handler for `wallet.(opened|closed)`, which is not an event name: the service application triggers the projection by the name of the event, and a class name does not exist in another application. Give the event class a name with #[NamedEvent('order.was_placed')], or name the event in the handler, as in #[EventHandler('order.was_placed')].",
+        ];
         yield 'streaming' => [
             new #[Projection('unit_balances'), Streaming('unit_projections')] class () {
                 #[EventHandler('wallet.was_opened')]
@@ -299,7 +308,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
                 {
                 }
             },
-            'is #[Streaming], and a unit runs a projection when the service application sends it an event, which tells it to read the shared event store: a streaming channel is not triggered that way, and the event does not carry its tags. Read the events with #[FromStream] or #[FromAggregateStream], add #[Partitioned] to project different aggregates at once, or keep this projection in the service application.',
+            'is #[Streaming], and a unit runs a projection when an event of the service application triggers it, while a #[Streaming] projection consumes a streaming channel by itself. Read the events with #[FromStream] or #[FromAggregateStream], add #[Partitioned] to project different aggregates at once, or keep this projection in the service application.',
         ];
     }
 
@@ -312,7 +321,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
             }
         };
 
-        $this->expectExceptionMessage('Projection ' . $projection::class . ' of composable unit `projector` is #[FromTaggedStream], and a unit runs a projection when the service application sends it an event, which tells it to read the shared event store: a streaming channel is not triggered that way, and the event does not carry its tags. Read the events with #[FromStream] or #[FromAggregateStream], add #[Partitioned] to project different aggregates at once, or keep this projection in the service application.');
+        $this->expectExceptionMessage('Projection ' . $projection::class . ' of composable unit `projector` is #[FromTaggedStream], and a unit runs a projection when an event of the service application triggers it, while that event does not carry its tags. Read the events with #[FromStream] or #[FromAggregateStream], add #[Partitioned] to project different aggregates at once, or keep this projection in the service application.');
 
         EcotoneLite::composableUnitFlowTesting(
             'projector',

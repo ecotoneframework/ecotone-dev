@@ -71,7 +71,6 @@ use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Projecting\Config\ProjectingModule;
 
 #[ModuleAnnotation]
-
 /**
  * licence Enterprise
  *
@@ -93,6 +92,7 @@ use Ecotone\Projecting\Config\ProjectingModule;
 final class ComposableModule implements AnnotationModule
 {
     private const IN_MEMORY_TRANSPORT = 'in-memory';
+    private const INNERMOST_PRECEDENCE = PHP_INT_MAX;
     private const TRANSPORTS_OF_ONE_APPLICATION = ['laravel-queue', 'symfony-messenger'];
     private const HANDLER_ATTRIBUTES = [CommandHandler::class, EventHandler::class, InternalHandler::class, Orchestrator::class];
 
@@ -815,7 +815,7 @@ final class ComposableModule implements AnnotationModule
         $projectionClass = $interfaceToCallRegistry->getClassDefinitionFor(Type::object($projection['className']));
         $described = "Projection {$projection['className']} of composable unit `{$unitName}`";
         if ($projectionClass->hasClassAnnotation(Type::object(Streaming::class)) || $projectionClass->hasClassAnnotation(Type::object(FromTaggedStream::class))) {
-            throw ConfigurationException::create("{$described} is " . ($projectionClass->hasClassAnnotation(Type::object(Streaming::class)) ? '#[Streaming]' : '#[FromTaggedStream]') . ', and a unit runs a projection when the service application sends it an event, which tells it to read the shared event store: a streaming channel is not triggered that way, and the event does not carry its tags. Read the events with #[FromStream] or #[FromAggregateStream], add #[Partitioned] to project different aggregates at once, or keep this projection in the service application.', ComposableErrorCode::ProjectionInUnit);
+            throw ConfigurationException::create($described . ($projectionClass->hasClassAnnotation(Type::object(Streaming::class)) ? ' is #[Streaming], and a unit runs a projection when an event of the service application triggers it, while a #[Streaming] projection consumes a streaming channel by itself.' : ' is #[FromTaggedStream], and a unit runs a projection when an event of the service application triggers it, while that event does not carry its tags.') . ' Read the events with #[FromStream] or #[FromAggregateStream], add #[Partitioned] to project different aggregates at once, or keep this projection in the service application.', ComposableErrorCode::ProjectionInUnit);
         }
         if ($projection['queues'] === []) {
             throw ConfigurationException::create("{$described} is not asynchronous, and a unit is reached through queues only: the service application could never trigger it. Add #[Asynchronous('{$unitName}')] to the projection class and register that queue channel, for example AmqpBackedMessageChannelBuilder::create('{$unitName}').", ComposableErrorCode::UnitHandlerNotAsynchronous);
@@ -1186,7 +1186,7 @@ final class ComposableModule implements AnnotationModule
             AroundInterceptorBuilder::create(
                 referenceName: ComposableInboundDispatch::class,
                 interfaceToCall: $interfaceToCallRegistry->getFor(ComposableInboundDispatch::class, 'sendToTheChannelOfAnAsynchronousHandler'),
-                precedence: PHP_INT_MAX,
+                precedence: self::INNERMOST_PRECEDENCE,
                 pointcut: AsynchronousRunningEndpoint::class,
             )
         );

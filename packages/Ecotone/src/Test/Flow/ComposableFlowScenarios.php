@@ -6,11 +6,13 @@ namespace Ecotone\Test\Flow;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\Orchestrator;
 use Ecotone\Api\Composable\ApplicationCommands;
 use Ecotone\Api\Composable\ComposableUnit;
 use Ecotone\Api\Composable\ExposedCommandHandler;
+use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -18,6 +20,9 @@ use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Projecting\FromStream;
+use Ecotone\Api\Projecting\Partitioned;
+use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
 use Ecotone\Composable\ComposableUnitBoot;
@@ -40,6 +45,8 @@ final class ComposableFlowScenarios
             self::resultOfAUnitArrivingOnTheQueueOfTheApplication(),
             self::commandOfAUnitSentToTheApplicationThatExposedIt(),
             self::commandOfAUnitArrivingAtAnExposedSynchronousHandler(),
+            self::partitionedProjectionOfAUnitTriggeredByAnEventOfTheApplication(name: 'composable partitioned projection of a unit triggered by an event of the application', coroutines: 1),
+            self::partitionedProjectionOfAUnitTriggeredByAnEventOfTheApplication(name: 'composable partitioned projection of a unit running on coroutines', coroutines: 2)->needingACoroutineRuntime(),
         ];
     }
 
@@ -207,6 +214,48 @@ final class ComposableFlowScenarios
                     ->expect(
                         ExpectedSpan::named('receive shop_app')->ofKind(SpanKind::Consumer)->containing(
                             ExpectedSpan::named('process class@anonymous::issue')->withAttributes([SpanAttribute::ENDPOINT_ID => 'ticket.issuing']),
+                        ),
+                    )
+                    ->withNoOtherSpans(),
+            ],
+        );
+    }
+
+    private static function partitionedProjectionOfAUnitTriggeredByAnEventOfTheApplication(string $name, int $coroutines): FlowScenario
+    {
+        $projection = new #[Projection('tenant_orders'), FromStream('tenant_stream'), Partitioned('tenantId'), Asynchronous('projections')] class () {
+            #[EventHandler('order.placed', endpointId: 'tenant_orders.placed')]
+            public function whenPlaced(array $event): void
+            {
+            }
+        };
+        $queueOfTheUnit = SimpleMessageChannelBuilder::createQueueChannel('projections');
+
+        return new FlowScenario(
+            name: $name,
+            classesToResolve: [$projection::class],
+            services: [$projection],
+            extensionObjects: [
+                ServiceConfiguration::createWithDefaults()->withServiceName('shop'),
+                $queueOfTheUnit,
+                new ComposableUnitBoot('projector'),
+            ],
+            stages: [
+                FlowStage::when(function (FlowTestSupport $ecotone) use ($queueOfTheUnit, $coroutines): void {
+                    $ecotone->withEvents([Event::createWithType('order.placed', [], [MessageHeaders::EVENT_AGGREGATE_ID => 'order-1', 'tenantId' => 'tenant-1'])]);
+                    EcotoneLite::bootstrapFlowTesting(extensionObjects: [$queueOfTheUnit], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)
+                        ->sendDirectToChannel('projections', '[]', [MessageHeaders::ROUTING_SLIP => 'projection:tenant_orders', MessageHeaders::CONTENT_TYPE => MediaType::APPLICATION_JSON, 'tenantId' => 'tenant-1']);
+                    $ecotone->run('projections', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withCoroutines($coroutines));
+                })
+                    ->expect(
+                        ExpectedSpan::named('receive projections')->ofKind(SpanKind::Consumer)->containing(
+                            ExpectedSpan::named('send projections')->ofKind(SpanKind::Producer)->containing(
+                                ExpectedSpan::named('receive projections')->ofKind(SpanKind::Consumer)->containing(
+                                    ExpectedSpan::named('process tenant_orders')->ofKind(SpanKind::Consumer)->withAttributes([SpanAttribute::PROJECTION_NAME => 'tenant_orders'])->containing(
+                                        ExpectedSpan::named('process class@anonymous::whenPlaced')->withAttributes([SpanAttribute::ENDPOINT_ID => 'tenant_orders.placed']),
+                                    ),
+                                ),
+                            ),
                         ),
                     )
                     ->withNoOtherSpans(),

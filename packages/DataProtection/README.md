@@ -1,5 +1,5 @@
-# This is Read Only Repository
-To contribute make use of [Ecotone-Dev repository](https://github.com/ecotoneframework/ecotone-dev).
+# This is a Read Only Repository
+Issues and pull requests are disabled here. Please [open an issue at Ecotone-Dev](https://github.com/ecotoneframework/ecotone-dev/issues), and we will review it and create a solution for it.
 
 <p align="left"><a href="https://ecotone.tech" target="_blank">
     <img src="https://github.com/ecotoneframework/ecotone-dev/blob/main/ecotone_small.png?raw=true">

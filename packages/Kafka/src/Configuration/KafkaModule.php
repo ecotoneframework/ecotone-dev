@@ -158,6 +158,7 @@ final class KafkaModule extends NoExternalConfigurationModule implements Annotat
             $kafkaBrokerConfigurations[$consumerConfiguration->getBrokerConfigurationReference()] = Reference::to($consumerConfiguration->getBrokerConfigurationReference());
         }
         foreach ($publisherConfigurations as $publisherConfiguration) {
+            $publisherConfiguration->verifyConfirmationTimeout();
             $kafkaBrokerConfigurations[$publisherConfiguration->brokerConfigurationReference] = Reference::to($publisherConfiguration->brokerConfigurationReference);
         }
         if ($kafkaConsumers !== [] && ! array_key_exists(KafkaBrokerConfiguration::class, $kafkaBrokerConfigurations)) {

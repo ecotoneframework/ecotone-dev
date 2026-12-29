@@ -366,11 +366,12 @@ final class KafkaAdmin
     {
         $producer = $this->getProducer($referenceName);
         $topicName = $this->getTopicNameForProducer($referenceName);
+        $publisherConfiguration = $this->getConfigurationForPublisher($referenceName);
+        $topicConfiguration = $this->getConfigurationForTopic($topicName);
+        $topicConfiguration->set('message.timeout.ms', (string) $publisherConfiguration->getMessageTimeout());
+        $topicConfiguration->set('request.timeout.ms', (string) $publisherConfiguration->getRequestTimeout());
 
-        return $producer->newTopic(
-            $topicName,
-            $this->getConfigurationForTopic($topicName)
-        );
+        return $producer->newTopic($topicName, $topicConfiguration);
     }
 
     /**

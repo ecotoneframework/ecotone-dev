@@ -6,6 +6,8 @@ namespace Ecotone\Api\Kafka;
 
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Gateway\MessagePublisher;
+use Ecotone\Api\Kafka\ErrorCode\KafkaErrorCode;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
@@ -22,9 +24,11 @@ use RdKafka\Conf;
  */
 final class KafkaPublisherConfiguration implements DefinedObject
 {
-    public const ACKNOWLEDGE_TIMEOUT = '8000';
+    public const ACKNOWLEDGE_TIMEOUT = '30000';
 
-    public const DEFAULT_CONFIRMATION_TIMEOUT = 12000;
+    private const REQUEST_TIMEOUT = '15000';
+
+    private const KAFKA_TIMEOUT_SCAN_INTERVAL = 1000;
 
     /**
      * @param array<string, string> $configuration
@@ -38,7 +42,7 @@ final class KafkaPublisherConfiguration implements DefinedObject
         private ?string $outputDefaultConversionMediaType = null,
         private bool $batchPublishing = false,
         private bool $nonBlockingConfirmation = false,
-        private int $confirmationTimeout = self::DEFAULT_CONFIRMATION_TIMEOUT,
+        private ?int $confirmationTimeout = null,
     ) {
     }
 
@@ -50,10 +54,6 @@ final class KafkaPublisherConfiguration implements DefinedObject
             [
                 // By default in the absence of idempotence a producer may inadvertently publish a record in duplicate our of order - if one of the queued records experiences timeout
                 'enable.idempotence' => 'true',
-                // This configuration sets the maximum amount of time (in milliseconds) that the producer will wait for an acknowledgment from the broker before considering the message send to have failed.
-                'message.timeout.ms' => self::ACKNOWLEDGE_TIMEOUT,
-                // This configuration sets the maximum amount of time (in milliseconds) that the producer will wait for a response from the broker for a request
-                'request.timeout.ms' => '15000',
                 /**
                  * 0: The producer does not wait for any acknowledgment from the broker. This provides the lowest latency but the weakest durability guarantees (messages can be lost if the broker fails).
                  * 1: The producer waits for the leader to write the record to its local log only. This provides better durability than 0 but still risks data loss if the leader fails immediately after acknowledging the record.
@@ -137,7 +137,34 @@ final class KafkaPublisherConfiguration implements DefinedObject
 
     public function getConfirmationTimeout(): int
     {
-        return $this->confirmationTimeout;
+        return $this->getMessageTimeout() + $this->getRequestTimeout() + self::KAFKA_TIMEOUT_SCAN_INTERVAL;
+    }
+
+    public function verifyConfirmationTimeout(): void
+    {
+        if ($this->confirmationTimeout === null || $this->getMessageTimeout() + $this->getRequestTimeout() <= $this->confirmationTimeout) {
+            return;
+        }
+
+        throw ConfigurationException::create(sprintf(
+            'Kafka publisher `%s` waits %d ms for delivery confirmation, but Kafka may take message.timeout.ms (%d ms) plus request.timeout.ms (%d ms) before it reports whether the message was stored, so a publish could be reported as failed and retried while Kafka still delivers it. Raise confirmationTimeoutInMilliseconds of withHighThroughputPublishing() to at least %d, lower message.timeout.ms and request.timeout.ms with setConfiguration() so they add up to at most %d, or leave the confirmation timeout out to wait as long as the Kafka timeouts.',
+            $this->referenceName,
+            $this->confirmationTimeout,
+            $this->getMessageTimeout(),
+            $this->getRequestTimeout(),
+            $this->getMessageTimeout() + $this->getRequestTimeout(),
+            $this->confirmationTimeout,
+        ), KafkaErrorCode::ConfirmationTimeoutShorterThanDeliveryTimeouts);
+    }
+
+    public function getMessageTimeout(): int
+    {
+        return (int) ($this->configuration['message.timeout.ms'] ?? ($this->confirmationTimeout === null ? self::ACKNOWLEDGE_TIMEOUT : max(1, intdiv($this->confirmationTimeout * 2, 3))));
+    }
+
+    public function getRequestTimeout(): int
+    {
+        return (int) ($this->configuration['request.timeout.ms'] ?? ($this->confirmationTimeout === null ? self::REQUEST_TIMEOUT : max(1, intdiv($this->confirmationTimeout, 3))));
     }
 
     public function getOutputDefaultConversionMediaType(): ?string
@@ -147,7 +174,11 @@ final class KafkaPublisherConfiguration implements DefinedObject
 
     public function getAsKafkaConfig(): Conf
     {
-        $configuration = $this->configuration;
+        $configuration = [
+            ...$this->configuration,
+            'message.timeout.ms' => (string) $this->getMessageTimeout(),
+            'request.timeout.ms' => (string) $this->getRequestTimeout(),
+        ];
         if ($this->batchPublishing && ! isset($configuration['linger.ms']) && ! isset($configuration['queue.buffering.max.ms'])) {
             $configuration['linger.ms'] = '20';
         }

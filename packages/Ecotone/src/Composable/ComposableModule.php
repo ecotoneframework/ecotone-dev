@@ -1079,7 +1079,7 @@ final class ComposableModule implements AnnotationModule
     {
         $messagingConfiguration->registerServiceDefinition(
             ComposableInboundGuard::class,
-            new Definition(ComposableInboundGuard::class, [$participant, $exportedHandlers, $privateHandlers, $queuesOfOtherParticipants, $handlersRunningInProcess, new Reference(AsyncHandlerAnnotationRegistry::class), Reference::to(MessageBuilder::class), new Reference(ChannelResolver::class)])
+            new Definition(ComposableInboundGuard::class, [$participant, $exportedHandlers, $privateHandlers, $queuesOfOtherParticipants, new Reference(AsyncHandlerAnnotationRegistry::class)])
         );
         $messagingConfiguration->registerServiceDefinition(ComposableLocalDelivery::class, new Definition(ComposableLocalDelivery::class, [$participant, Reference::to(MessageBuilder::class)]));
         foreach (array_keys($exportedHandlers) as $queue) {
@@ -1088,8 +1088,20 @@ final class ComposableModule implements AnnotationModule
         $messagingConfiguration->registerAroundMethodInterceptor(
             AroundInterceptorBuilder::create(
                 referenceName: ComposableInboundGuard::class,
-                interfaceToCall: $interfaceToCallRegistry->getFor(ComposableInboundGuard::class, 'dispatchToTheHandlerNamedFirst'),
+                interfaceToCall: $interfaceToCallRegistry->getFor(ComposableInboundGuard::class, 'checkMessageOfAnotherParticipant'),
                 precedence: Precedence::ERROR_CHANNEL_PRECEDENCE + 1,
+                pointcut: AsynchronousRunningEndpoint::class,
+            )
+        );
+        $messagingConfiguration->registerServiceDefinition(
+            ComposableInboundDispatch::class,
+            new Definition(ComposableInboundDispatch::class, [$participant, array_map(static fn (array $handlersOfTheQueue): array => array_diff_key($handlersOfTheQueue, $handlersRunningInProcess), $exportedHandlers), Reference::to(MessageBuilder::class), new Reference(ChannelResolver::class)])
+        );
+        $messagingConfiguration->registerAroundMethodInterceptor(
+            AroundInterceptorBuilder::create(
+                referenceName: ComposableInboundDispatch::class,
+                interfaceToCall: $interfaceToCallRegistry->getFor(ComposableInboundDispatch::class, 'sendToTheChannelOfAnAsynchronousHandler'),
+                precedence: PHP_INT_MAX,
                 pointcut: AsynchronousRunningEndpoint::class,
             )
         );

@@ -35,6 +35,11 @@ final class ComposableLocalDelivery extends AbstractChannelInterceptor
     {
     }
 
+    public static function isDeliveredBy(string $participant, Message $message): bool
+    {
+        return $message->getHeaders()->containsKey(self::LOCAL_HEADER) && $message->getHeaders()->get(self::LOCAL_HEADER) === $participant;
+    }
+
     public function preSend(Message $message, MessageChannel $messageChannel): ?Message
     {
         return $this->messageBuilder->fromMessage($message)->setHeader(self::LOCAL_HEADER, $this->participant)->build();

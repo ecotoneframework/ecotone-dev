@@ -7,10 +7,8 @@ namespace Ecotone\Composable;
 use Ecotone\Api\ErrorCode\ComposableErrorCode;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
-use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
-use Ecotone\Messaging\Handler\ChannelResolver;
 
 /**
  * licence Enterprise
@@ -36,26 +34,22 @@ final class ComposableInboundGuard
      * @param array<string, array<string, string>> $exportedHandlers
      * @param array<string, string> $privateHandlers
      * @param array<string, true> $queuesOfOtherParticipants
-     * @param array<string, true> $handlersRunningInProcess
      */
     public function __construct(
         private string $participant,
         private array $exportedHandlers,
         private array $privateHandlers,
         private array $queuesOfOtherParticipants,
-        private array $handlersRunningInProcess,
         private AsyncHandlerAnnotationRegistry $asynchronousHandlers,
-        private MessageBuilder $messageBuilder,
-        private ChannelResolver $channelResolver,
     ) {
     }
 
-    public function dispatchToTheHandlerNamedFirst(MethodInvocation $methodInvocation, Message $message): mixed
+    public function checkMessageOfAnotherParticipant(MethodInvocation $methodInvocation, Message $message): mixed
     {
         $queue = $this->queueWithExportedHandlers($message);
         $routingSlip = $message->getHeaders()->containsKey(MessageHeaders::ROUTING_SLIP) ? $message->getHeaders()->get(MessageHeaders::ROUTING_SLIP) : null;
         $words = is_string($routingSlip) ? explode(',', $routingSlip) : [''];
-        if ($queue === null || $this->isDeliveredByThisParticipant($message)) {
+        if ($queue === null || ComposableLocalDelivery::isDeliveredBy($this->participant, $message)) {
             return $methodInvocation->proceed();
         }
 
@@ -87,23 +81,7 @@ final class ComposableInboundGuard
             }
         }
 
-        if (isset($this->handlersRunningInProcess[$words[0]])) {
-            return $methodInvocation->proceed();
-        }
-
-        $this->channelResolver->resolve($this->exportedHandlers[$queue][$words[0]])->send(
-            $this->messageBuilder->fromMessage($message)
-                ->removeHeader(MessageHeaders::DELIVERY_DELAY)
-                ->setRoutingSlip(array_slice($words, 1))
-                ->build()
-        );
-
-        return null;
-    }
-
-    private function isDeliveredByThisParticipant(Message $message): bool
-    {
-        return $message->getHeaders()->containsKey(ComposableLocalDelivery::LOCAL_HEADER) && $message->getHeaders()->get(ComposableLocalDelivery::LOCAL_HEADER) === $this->participant;
+        return $methodInvocation->proceed();
     }
 
     private function whyItMayHaveBeenWaiting(string $word, string $queue): string

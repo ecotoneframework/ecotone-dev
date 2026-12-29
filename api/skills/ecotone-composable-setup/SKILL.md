@@ -200,6 +200,10 @@ Deploy in this order, so no message is sent to a handler that does not exist yet
 - **Adding a handler:** the unit first, then the application with the new file.
 - **Removing a handler:** the application first, then the unit once its queue is empty.
 
+**Registering the first unit of an existing application:** asynchronous messages already waiting on the application's
+own broker queues, and those old instances write during a rolling deploy, are rejected once and go to the dead letter.
+Let the queues drain first, or have a dead letter configured and replay them from it; replayed messages are handled.
+
 ## 5. When the flow has to continue
 
 Read [references/continuing-the-flow.md](references/continuing-the-flow.md) for the code of each:
@@ -215,6 +219,12 @@ Read [references/continuing-the-flow.md](references/continuing-the-flow.md) for 
 The unit is tested alone, with an in-memory queue in place of the broker:
 
 ```php
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Lite\EcotoneLite;
+
 $unit = EcotoneLite::composableUnitFlowTesting(
     unitName: 'image-renderer',
     classesToResolve: [ThumbnailRenderer::class],
@@ -231,17 +241,26 @@ $unit->sendCommandWithRouting('image.render_thumbnail', ['productId' => '1', 'im
 $unit->run('image_renderer', ExecutionPollingMetadata::createWithTestingSetup());
 ```
 
-The application's tests read the same file and need no broker. Limit the two methods of step 3 that use RabbitMQ to
-the other environments with `#[Environment(['dev', 'prod'])]`, and return this for the tests:
+The application's tests read the same file and need no broker. Return this for the tests, and limit the two methods of
+step 3 that use RabbitMQ to every other environment:
 
 ```php
 #[ServiceContext]
-#[Environment(['test'])]
+#[Environment(['test'])] // Symfony; 'testing' in Laravel
 public function imageRendererInTests(): ComposableUnit
 {
     return ComposableUnit::fromJson(file_get_contents(dirname(__DIR__, 2) . '/config/composable/image-renderer.json'))->withInMemoryTransport();
 }
 ```
+
+`#[Environment]` takes the names the application's framework uses. In an environment that no method lists the unit is
+not registered, so its commands have no handler there. List every one that is deployed, such as `staging`:
+
+| Application | Tests | The methods of step 3 |
+|---|---|---|
+| Symfony | `#[Environment(['test'])]` | `#[Environment(['dev', 'prod'])]` |
+| Laravel | `#[Environment(['testing'])]` | `#[Environment(['local', 'production'])]` |
+| Ecotone Lite | the name the tests pass as `environment` | the name passed otherwise, `dev` by default |
 
 Add a test to the unit that prints the configuration and compares it with the committed file, so a forgotten
 re-print fails the build. The [reference](references/continuing-the-flow.md#keep-the-committed-file-current) has it.

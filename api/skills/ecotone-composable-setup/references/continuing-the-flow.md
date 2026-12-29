@@ -140,7 +140,9 @@ to boot.
   creates the Ecotone tables that are missing, then `php bin/console ecotone:projection:init product_list`. The table
   the projection writes to is yours to create.
 - `#[Partitioned]` projects different aggregates at once, so it gains the most from `ecotone:run product_projections --coroutines=20`.
-  Give the connection pool at least as many connections as coroutines.
+  Give the connection pool at least as many connections as coroutines. MySQL and MariaDB work on Swoole and OpenSwoole;
+  PostgreSQL only on Swoole built with `--enable-swoole-pgsql`. Without it, run the consumer without `--coroutines`
+  and start more processes (`ecotone-open-swoole`).
 - Remove the projection from the application: one projection runs in one place.
 - `#[Streaming]` and `#[FromTaggedStream]` projections cannot run in a unit; keep them in the application.
 

@@ -416,6 +416,7 @@
             {"module":"Ecotone\\Lite\\Test\\Configuration\\EcotoneTestSupportModule","kind":"service","name":"Ecotone\\Lite\\Test\\DatabaseTablesSetUp","class":"Ecotone\\Lite\\Test\\WithoutDatabaseTables"},
             {"module":"Ecotone\\Mcp\\McpModule","kind":"service","name":"Ecotone\\Mcp\\McpApiTool","class":"Ecotone\\Mcp\\McpApiTool"},
             {"module":"Ecotone\\Mcp\\McpModule","kind":"service","name":"Ecotone\\Mcp\\McpCatalogueTool","class":"Ecotone\\Mcp\\McpCatalogueTool"},
+            {"module":"Ecotone\\Mcp\\McpModule","kind":"service","name":"Ecotone\\Mcp\\McpComposedSystem","class":"Ecotone\\Mcp\\McpComposedSystem"},
             {"module":"Ecotone\\Mcp\\McpModule","kind":"service","name":"Ecotone\\Mcp\\McpFlowGraph","class":"Ecotone\\Mcp\\McpFlowGraph"},
             {"module":"Ecotone\\Mcp\\McpModule","kind":"service","name":"Ecotone\\Mcp\\McpFlowTool","class":"Ecotone\\Mcp\\McpFlowTool"},
             {"module":"Ecotone\\Mcp\\McpModule","kind":"service","name":"Ecotone\\Mcp\\McpServer","class":"Ecotone\\Mcp\\McpServer"},

@@ -113,7 +113,7 @@ final class ConsumerOfATopicWithManyPartitionsTest extends TestCase
         $this->placeOrders($ecotone, 5);
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $this->placeOrders($ecotone, 20, firstOrder: 6);
+        $this->placeOrders($ecotone, orders: 20, firstOrder: 6);
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $this->assertSame($this->orders(25), $ecotone->sendQueryWithRouting('orders.placed'));
@@ -169,7 +169,7 @@ final class ConsumerOfATopicWithManyPartitionsTest extends TestCase
         );
         $publisher = $ecotone->getGateway(MessagePublisher::class);
         for ($order = 1; $order <= 20; $order++) {
-            $publisher->sendWithMetadata("order-{$order}", 'text/plain', [KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME => "order-{$order}"]);
+            $publisher->sendWithMetadata(data: "order-{$order}", sourceMediaType: 'text/plain', metadata: [KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME => "order-{$order}"]);
         }
 
         $ecotone->run('orders_consumer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
@@ -187,7 +187,7 @@ final class ConsumerOfATopicWithManyPartitionsTest extends TestCase
         $this->placeOrders($ecotone, 20);
 
         $ecotone->run('orders', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 20, executionTimeLimitInMilliseconds: 3000));
-        $this->placeOrders($ecotone, 10, firstOrder: 21);
+        $this->placeOrders($ecotone, orders: 10, firstOrder: 21);
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $this->assertSame($this->orders(30), $ecotone->sendQueryWithRouting('orders.placed'));

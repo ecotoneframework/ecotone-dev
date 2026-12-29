@@ -3069,9 +3069,9 @@ its execution time limit at or above ten seconds.
 `KafkaConsumerConfiguration::createWithDefaults()` switches on) for an empty receive, although its other partitions
 still held messages, and a partition reports its end again after each message read from it. A consumer of a Kafka
 message channel (`KafkaMessageChannelBuilder`) therefore waited 0.3 s, 0.9 s or 2.7 s between waiting messages: 100
-messages on a topic with 64 partitions took 7 to 10 s instead of 0.1 s. A consumer run with `finishWhenNoMessages`,
-also a `#[KafkaConsumer]`, ended at the end of the first partition it read, leaving the messages of the others for
-the next run.
+messages on a topic with 64 partitions took 4.6 to 12.7 s, and take 0.1 to 0.2 s now. A consumer run with
+`finishWhenNoMessages`, also a `#[KafkaConsumer]`, ended at the end of the first partition it read, leaving the
+messages of the others for the next run.
 
 **Now:** a receive goes on past the end of a partition until it gets a message, reaches its receive timeout, or every
 partition assigned to the consumer has reported its end. The consumer waits between receives only when nothing is

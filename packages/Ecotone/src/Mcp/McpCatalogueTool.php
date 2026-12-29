@@ -35,7 +35,7 @@ final class McpCatalogueTool implements McpTool
      * @param array<string, string> $transports
      * @param list<string> $features
      */
-    public function __construct(private McpFlowGraph $flowGraph, private string $serviceName, private array $transports, private array $features)
+    public function __construct(private McpFlowGraph $flowGraph, private string $serviceName, private array $transports, private array $features, private McpComposedSystem $composedSystem)
     {
     }
 
@@ -122,7 +122,7 @@ final class McpCatalogueTool implements McpTool
         $section = [];
         foreach ($this->sorted($graph->nodesOfKind(FlowNodeKind::CHANNEL)) as $channel) {
             $consumers = array_map(fn (FlowEdge $edge): string => $graph->node($edge->to)->label, $graph->edgesFrom($channel->id));
-            $entry = ['- ' . $channel->label . (($channel->attributes['pollable'] ?? false) ? ' (pollable, consumed by `ecotone:run ' . $channel->label . '`)' : '') . ($consumers === [] ? '' : ': ' . implode(', ', $consumers))];
+            $entry = ['- ' . $channel->label . (isset($this->composedSystem->queuesOfKnownHandlers[$channel->label]) ? ' (' . $this->queueOfAUnit($channel->label) . ')' : (($channel->attributes['pollable'] ?? false) ? ' (pollable, consumed by `ecotone:run ' . $channel->label . '`)' : '')) . ($consumers === [] ? '' : ': ' . implode(', ', $consumers))];
             if ($search === null || str_contains(strtolower(implode("\n", $entry)), $search)) {
                 $section = [...$section, ...$entry];
             }
@@ -147,6 +147,10 @@ final class McpCatalogueTool implements McpTool
             }
         }
         $this->append(lines: $lines, title: 'Distributed Bus', section: $section);
+        $this->append(lines: $lines, title: 'Other participants', section: array_values(array_filter(
+            array_map(static fn (string $entry): string => '- ' . $entry, $this->handledByComposableUnits()),
+            static fn (string $entry): bool => str_contains(strtolower($entry), $search),
+        )));
 
         if (count($lines) === 1) {
             $closest = $this->flowGraph->closestNames($search);
@@ -195,18 +199,30 @@ final class McpCatalogueTool implements McpTool
                 continue;
             }
             $consumers = array_map(fn (FlowEdge $edge): string => $graph->node($edge->to)->label, $graph->edgesFrom($channel->id));
-            if ($channel->label === $this->serviceName) {
+            if (isset($this->composedSystem->queuesOfKnownHandlers[$channel->label]) || in_array($channel->label, $this->composedSystem->queuesOfOtherParticipants, true)) {
+                continue;
+            }
+            if ($channel->label === $this->serviceName && ! $this->composedSystem->isAUnit()) {
                 $channels[] = $this->inboundDistributedChannel($channel->label);
                 continue;
             }
-            $channels[] = "{$channel->label} [" . ($this->transports[$channel->label] ?? 'pollable') . '] ' . ($consumers === [] ? 'no handlers in this service (an outgoing or reply channel)' : 'run by `ecotone:run ' . $channel->label . '`: ' . implode(', ', $consumers));
+            $channels[] = "{$channel->label} [" . ($this->transports[$channel->label] ?? 'pollable') . '] ' . ($consumers === [] ? 'no handlers in this service (an outgoing or reply channel)' : 'run by `ecotone:run ' . $channel->label . '`: ' . implode(', ', $consumers)) . $this->resultsOfUnitsReturnedOn($channel->label);
         }
         foreach ($this->transports as $name => $transport) {
-            if ($name === $this->serviceName && ! $graph->hasNode('channel:' . $name)) {
+            if (isset($this->composedSystem->queuesOfKnownHandlers[$name]) || in_array($name, $this->composedSystem->queuesOfOtherParticipants, true)) {
+                continue;
+            }
+            if ($name === $this->serviceName && ! $this->composedSystem->isAUnit() && ! $graph->hasNode('channel:' . $name)) {
                 $channels[] = $this->inboundDistributedChannel($name);
             } elseif (! $graph->hasNode('channel:' . $name)) {
                 $channels[] = "{$name} [{$transport}] no handlers in this service (an outgoing or reply channel)";
             }
+        }
+        foreach ($this->composedSystem->queuesOfKnownHandlers as $queue => $unit) {
+            $channels[] = "{$queue} [" . ($this->transports[$queue] ?? $unit['transport']) . '] ' . $this->queueOfAUnit($queue);
+        }
+        foreach ($this->composedSystem->queuesOfOtherParticipants as $queue) {
+            $channels[] = "{$queue} [" . ($this->transports[$queue] ?? 'pollable') . "] queue of another participant of service `{$this->serviceName}`: this unit only passes results on to it";
         }
         if ($channels !== []) {
             $lines[] = '';
@@ -225,6 +241,20 @@ final class McpCatalogueTool implements McpTool
                 $lines[] = "service `{$service}` subscribes to " . implode(', ', (array) $keys);
             }
         }
+        $handledByUnits = $this->handledByComposableUnits();
+        if ($handledByUnits !== []) {
+            $lines[] = '';
+            $lines[] = "## Other participants (parts of service `{$this->serviceName}` that run elsewhere: a message for one leaves this application over its queue)";
+            array_push($lines, ...$handledByUnits);
+        }
+        if ($this->composedSystem->isAUnit()) {
+            $lines[] = '';
+            $lines[] = '## Composable unit';
+            $lines[] = "This application is composable unit `{$this->composedSystem->unitName}` of service `{$this->serviceName}`. Every command handler, event handler, internal handler and orchestrator here is reached through its queue by the service application, and runs only while `ecotone:run <queue>` consumes that queue. A handler returns a result, which follows the routing slip the service application wrote. " . ($this->composedSystem->commandsOfOtherParticipants === [] ? 'The unit starts nothing outside itself.' : 'The unit also sends the service application the commands it exposed: `' . implode('`, `', array_keys($this->composedSystem->commandsOfOtherParticipants)) . '`.');
+            foreach ($this->composedSystem->queuesOfOtherParticipants as $queue) {
+                $lines[] = "It passes results on to queue `{$queue}` (send-only here, consumed by another participant of the service).";
+            }
+        }
 
         $tables = McpApplicationTables::describe((string) getcwd());
         if ($tables !== []) {
@@ -241,6 +271,37 @@ final class McpCatalogueTool implements McpTool
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function handledByComposableUnits(): array
+    {
+        $handled = [];
+        foreach ($this->composedSystem->commandsOfOtherParticipants as $routingKey => $destination) {
+            $handled[] = "command `{$routingKey}` is handled by {$destination['owner']} over queue `{$destination['queue']}`";
+        }
+        foreach ($this->composedSystem->subscriptionsOfUnits as $subscription) {
+            $handled[] = "events matching `{$subscription['pattern']}` go to handler `{$subscription['handler']}` of {$subscription['owner']} over queue `{$subscription['queue']}`";
+        }
+        foreach ($this->composedSystem->handlersReachedOnlyByName as $handler => $destination) {
+            $handled[] = "handler `{$handler}` of {$destination['owner']} is reached by its name only (an outputChannelName, a gateway or an #[Orchestrator] step naming it) over queue `{$destination['queue']}`";
+        }
+
+        return $handled;
+    }
+
+    private function queueOfAUnit(string $queue): string
+    {
+        return "queue of {$this->composedSystem->queuesOfKnownHandlers[$queue]['owner']}: this application only sends to it and does not consume it";
+    }
+
+    private function resultsOfUnitsReturnedOn(string $queue): string
+    {
+        $handlers = array_keys($this->composedSystem->handlersAUnitReturnsTo, $queue, true);
+
+        return $handlers === [] ? '' : '; a composable unit returns a result here to: `' . implode('`, `', $handlers) . '`';
     }
 
     private function inboundDistributedChannel(string $name): string

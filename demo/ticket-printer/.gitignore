@@ -1,0 +1,5 @@
+/vendor/
+/var/
+/phpunit.xml
+/.phpunit.cache/
+/.env

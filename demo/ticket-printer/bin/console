@@ -1,0 +1,12 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use TicketPrinter\TicketPrinterUnit;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$writtenByTheDemoEntrypoint = is_file(dirname(__DIR__) . '/.env') ? parse_ini_file(dirname(__DIR__) . '/.env', false, INI_SCANNER_RAW) : [];
+
+exit(TicketPrinterUnit::boot([...$writtenByTheDemoEntrypoint, ...getenv()])->console());

@@ -1,14 +1,18 @@
 # Ecotone demo
 
 Two services selling concert seats to each other over the Ecotone Distributed Bus on RabbitMQ, traced into Jaeger and
-operated from Ecotone Pulse:
+operated from Ecotone Pulse, and a composable unit that is part of one of them:
 
 - **ticketing**, a Symfony 8 service (`demo/ticketing`): the catalogue, the seats under a Dynamic Consistency Boundary,
   and ticket issuance
 - **storefront**, a Laravel 12 application (`demo/storefront`): customers, orders, the checkout, and a rush of synthetic
   buyers
 
-Both resolve `ecotone/*` from this repository's `packages/`, so they run the Ecotone you are working on.
+- **ticket-printer**, an Ecotone Lite console application (`demo/ticket-printer`): prints the barcode of every issued
+  ticket on OpenSwoole coroutines, as a composable unit of the ticketing service (see
+  [The ticket printer](#the-ticket-printer-a-composable-unit-of-ticketing))
+
+All three resolve `ecotone/*` from this repository's `packages/`, so they run the Ecotone you are working on.
 
 ## Run it
 
@@ -66,12 +70,84 @@ command without the variable. What changes:
 | `storefront` | FrankenPHP, the application booted per request | [Laravel Octane](https://laravel.com/docs/octane) on OpenSwoole, `DEMO_SWOOLE_WORKERS` workers |
 | `ticketing-worker`, `storefront-worker` | `ecotone:run`, one process per channel | the same, with the extension loaded |
 | `pulse` | FrankenPHP and one `ecotone:run` process per reply channel | `apps/Pulse/bin/openswoole-server.php`, and each reply channel consumed by one process on `PULSE_CONSUMER_COROUTINES` (default 6) coroutines |
+| `ticket-printer` | `ecotone:run ticket_printer` on `TICKET_PRINTER_COROUTINES` (default 8) OpenSwoole coroutines | the same |
 
 Ticketing and the storefront handle one message at a time per process in both modes, because they hand Ecotone the
 connection their framework owns (Doctrine ORM's `EntityManager`, Laravel's connection), and that is one per process.
 Pulse hands Ecotone a DSN, so Ecotone opens a connection per coroutine and Pulse's consumers handle several replies
 at once. A worker keeps the application between requests, so restart the container after editing PHP:
 `docker compose -f demo/docker-compose.yml restart ticketing storefront pulse`.
+
+## The ticket printer, a composable unit of ticketing
+
+Ticketing and the ticket printer are one service in two deployments: both carry the service name `ticketing`.
+Ticketing is the service application, and the printer is a composable unit of it, a participant that owns its handlers
+and its queue, and knows of the application only the queue it passes its result on to.
+
+Ticketing and the storefront talk over the Distributed Bus, where the sender names the service it sends to
+(`DistributedBus::sendCommand('storefront', ...)`, a `DistributedServiceMap`). Here ticketing names a handler, the way
+it names its own: an `#[Orchestrator]` returns the unit's handler followed by one of ticketing, and Ecotone writes the
+queue of each into the routing slip.
+
+1. Ticketing issues the tickets of an order and publishes `ticketing.tickets_issued` on its own `EventBus`
+   (`TicketIssuance::announceIssuedTickets`).
+2. Ticketing starts the round trip itself: `BarcodePrinting` handles the event and its `#[Orchestrator]` returns
+   `['ticket_printer.print_barcodes', 'ticketing.keep_barcodes']`. The message goes to the queue `ticket_printer` with
+   the slip `ticket_printer.print_barcodes,ticketing_printed_barcodes,ticketing.keep_barcodes`.
+3. The printer runs `BarcodePrinter::printBarcodes`, an `#[Asynchronous('ticket_printer')] #[InternalHandler]`: it
+   draws one barcode per ticket from its entry code and returns them. The next word of the slip is a queue, so the
+   result goes there.
+4. `TicketBarcodes::keep` is `#[Asynchronous('ticketing_printed_barcodes')]`, an ordinary asynchronous handler of
+   ticketing on a RabbitMQ queue of its own, which `ticketing-worker` consumes. It keeps each barcode beside the
+   rendered ticket, and the ticket page shows it in place of the placeholder stripes.
+
+No type crosses between them: the message carries a routing slip, an id and `application/json`, and each handler
+decodes the body into what its first parameter declares.
+
+What ticketing knows of the printer is one file, [`composable/ticket-printer.json`](composable/ticket-printer.json):
+the unit's handlers and the queue each sits on. Ticketing registers it from a `#[ServiceContext]` method
+(`MessagingInfrastructure::ticketPrinter`) with `ComposableUnit::fromJson(file_get_contents(...))`, and refuses to boot
+when the unit collides with it, for example on a handler or queue name. The printer is given no configuration of
+ticketing. What it knows of it is one queue name: it registers its own queue and a message channel for
+`ticketing_printed_barcodes`, the queue it passes its result on to, and it starts no flow of its own. In its tests
+ticketing reads the same file and calls `->withInMemoryTransport()` on it, so the file stays as the printer printed it. Each of its handlers has to be `#[Asynchronous]` on a queue, or it does not boot.
+
+The printer is Ecotone Lite, `EcotoneLite::composableUnit('ticket-printer', ...)->console()` in
+`demo/ticket-printer/bin/console`, with no framework and no database. It always consumes on OpenSwoole coroutines,
+whatever `DEMO_RUNTIME` is: `ecotone:run ticket_printer --coroutines=8` (`TICKET_PRINTER_COROUTINES`), reading RabbitMQ
+with `php-amqplib` (`AmqpLibConnectionFactory`), which a coroutine waits on without stopping the others. Each barcode
+takes 250 ms to draw (`TICKET_PRINTER_MILLISECONDS_PER_BARCODE`), so during a rush the log shows several orders being
+printed at once:
+
+```bash
+docker compose -f demo/docker-compose.yml logs -f ticket-printer
+```
+
+```
+ticket-printer: printing 2 barcodes of order 01a247d8-b8b8-794c-af8b-eeb4e45a04a6
+ticket-printer: printing 2 barcodes of order 01a247d8-b8ca-72f8-a876-18e3feb13340
+ticket-printer: printed 2 barcodes of order 01a247d8-b8b8-794c-af8b-eeb4e45a04a6
+```
+
+Buy a seat as described below and open its ticket from the order page: the stub carries the printed barcode a moment
+after the ticket appears. Stop the printer (`docker compose -f demo/docker-compose.yml stop ticket-printer`) and
+tickets are still issued, with the placeholder stripes; their messages wait in the queue `ticket_printer` and the
+barcodes arrive once it is started again.
+
+The checked-in file is what the printer prints itself with `bin/console ecotone:composable:config`. After adding,
+renaming or removing a handler of the printer, or moving one to another queue, write it again while the demo is
+running, and restart the printer, then ticketing:
+
+```bash
+demo/composable/print-ticket-printer-configuration.sh
+docker compose -f demo/docker-compose.yml restart ticket-printer
+docker compose -f demo/docker-compose.yml restart ticketing ticketing-worker
+```
+
+The printer goes first when it gains a handler, so that it is consuming before ticketing sends to it; ticketing still
+on the old file keeps sending what it knew. `BarcodePrinterTest` in the printer's tests fails when the checked-in file
+no longer matches the handlers, and `TicketPrinterUnitTest` in ticketing's tests when ticketing no longer boots with
+it. The printer is not listed in Ecotone Pulse, which follows ticketing and the storefront.
 
 ## What it looks like
 

@@ -23,7 +23,7 @@ final class TicketController extends AbstractController
         if ($ticket === null) {
             return $this->render(
                 'tickets/ticket.html.twig',
-                ['ticket' => null, 'concert' => null, 'refusal' => sprintf("There is no ticket %s. Ticket numbers are issued once an order's seats are sold; open the ticket from the order page of the storefront.", $ticketNumber)],
+                ['ticket' => null, 'concert' => null, 'barcode' => null, 'refusal' => sprintf("There is no ticket %s. Ticket numbers are issued once an order's seats are sold; open the ticket from the order page of the storefront.", $ticketNumber)],
                 new Response(status: Response::HTTP_NOT_FOUND),
             );
         }
@@ -31,6 +31,7 @@ final class TicketController extends AbstractController
         return $this->render('tickets/ticket.html.twig', [
             'ticket' => $ticket,
             'concert' => $this->queryBus->sendWithRouting('concert.detail', metadata: ['aggregate.id' => $ticket['concertId']]),
+            'barcode' => $this->queryBus->sendWithRouting('ticket.barcode', $ticketNumber),
             'refusal' => null,
         ]);
     }

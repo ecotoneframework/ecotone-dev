@@ -565,10 +565,25 @@ final class McpFlowGraph
      */
     public function resolve(string $reference): array
     {
+        $exact = $this->namedExactly($reference);
+
+        return $exact !== [] ? $exact : $this->named($reference)[1];
+    }
+
+    /**
+     * @return list<FlowNode>
+     */
+    public function namedExactly(string $reference): array
+    {
+        return $this->graph()->hasNode($reference) ? [$this->graph()->node($reference)] : $this->named($reference)[0];
+    }
+
+    /**
+     * @return array{0: list<FlowNode>, 1: list<FlowNode>}
+     */
+    private function named(string $reference): array
+    {
         $graph = $this->graph();
-        if ($graph->hasNode($reference)) {
-            return [$graph->node($reference)];
-        }
         $exact = [];
         $partial = [];
         $needle = strtolower(ltrim($reference, '\\'));
@@ -589,6 +604,6 @@ final class McpFlowGraph
             }
         }
 
-        return $exact !== [] ? $exact : $partial;
+        return [$exact, $partial];
     }
 }

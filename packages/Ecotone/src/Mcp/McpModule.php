@@ -16,6 +16,7 @@ use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Composable\ComposableParticipantDescription;
 use Ecotone\Messaging\Channel\TransportTypedMessageChannelBuilder;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
@@ -89,8 +90,9 @@ final class McpModule implements AnnotationModule
         $serviceName = ExtensionObjectResolver::resolveUnique(className: ServiceConfiguration::class, extensionObjects: $extensionObjects, default: ServiceConfiguration::createWithDefaults())->serviceName;
 
         $messagingConfiguration->registerServiceDefinition(McpFlowGraph::class, new Definition(McpFlowGraph::class, [new Reference(MessageFlowGraphBuilder::class), $this->handlerSignatures($interfaceToCallRegistry)]));
-        $messagingConfiguration->registerServiceDefinition(McpCatalogueTool::class, new Definition(McpCatalogueTool::class, [new Reference(McpFlowGraph::class), $serviceName, self::asynchronousTransports($extensionObjects), self::configurationInEffect($extensionObjects)]));
-        $messagingConfiguration->registerServiceDefinition(McpFlowTool::class, new Definition(McpFlowTool::class, [new Reference(McpFlowGraph::class), $serviceName]));
+        $messagingConfiguration->registerServiceDefinition(McpComposedSystem::class, McpComposedSystem::definitionFor(ExtensionObjectResolver::resolve(ComposableParticipantDescription::class, $extensionObjects)));
+        $messagingConfiguration->registerServiceDefinition(McpCatalogueTool::class, new Definition(McpCatalogueTool::class, [new Reference(McpFlowGraph::class), $serviceName, self::asynchronousTransports($extensionObjects), self::configurationInEffect($extensionObjects), new Reference(McpComposedSystem::class)]));
+        $messagingConfiguration->registerServiceDefinition(McpFlowTool::class, new Definition(McpFlowTool::class, [new Reference(McpFlowGraph::class), $serviceName, new Reference(McpComposedSystem::class)]));
 
         $messagingConfiguration->registerServiceDefinition(McpApiTool::class, new Definition(McpApiTool::class));
         $tools = [McpCatalogueTool::class, McpFlowTool::class, McpApiTool::class];

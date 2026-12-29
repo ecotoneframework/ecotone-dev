@@ -22,8 +22,10 @@
 #   DEMO_RUNTIME                   php (default) serves the applications and Pulse with FrankenPHP; swoole serves them with OpenSwoole and Pulse with Swoole
 #   DEMO_SWOOLE_WORKERS            OpenSwoole (Swoole for Pulse) worker processes of each web container when DEMO_RUNTIME=swoole, default 4
 #   PULSE_CONSUMER_COROUTINES      coroutines each of Pulse's reply consumers runs when DEMO_RUNTIME=swoole, default 6
+#   TICKET_PRINTER_COROUTINES      coroutines the ticket printer consumes on, always on OpenSwoole, default 8
+#   TICKET_PRINTER_MILLISECONDS_PER_BARCODE  how long the ticket printer takes to draw one barcode, default 250
 #
-# The repository root is mounted at /repo: the applications run from demo/ticketing, demo/storefront and apps/Pulse,
+# The repository root is mounted at /repo: the applications run from demo/ticketing, demo/storefront, demo/ticket-printer and apps/Pulse,
 # and resolve ecotone/* from packages/ through symlinked path repositories, so a package edit is live on the next request.
 #
 # Every application logs to stderr, so `docker compose -f demo/docker-compose.yml logs -f ticketing` shows it. Docker keeps
@@ -233,7 +235,7 @@ services:
     mem_limit: 2g
     <<: *app
     working_dir: /repo/demo/ticketing
-    command: ["worker", "ticketing", "ticketing_async", "ticketing_batch_completions"]
+    command: ["worker", "ticketing", "ticketing_async", "ticketing_batch_completions", "ticketing_printed_barcodes"]
     environment:
       <<: *ticketing-environment
       TICKETING_RENDER_FAILS_FOR_SEAT: ${TICKETING_RENDER_FAILS_FOR_SEAT:-}
@@ -244,6 +246,22 @@ services:
     depends_on:
       <<: *infrastructure
       ticketing:
+        condition: service_healthy
+
+  ticket-printer:
+    <<: *app
+    working_dir: /repo/demo/ticket-printer
+    command: ["printer"]
+    environment:
+      ECOTONE_LICENCE_KEY:
+      COMPOSER_AUTH:
+      DEMO_APP: ticket-printer
+      AMQP_DSN: amqp://guest:guest@rabbitmq:5672
+      TICKET_PRINTER_COROUTINES: ${TICKET_PRINTER_COROUTINES:-8}
+      TICKET_PRINTER_MILLISECONDS_PER_BARCODE: ${TICKET_PRINTER_MILLISECONDS_PER_BARCODE:-250}
+    healthcheck: *worker-healthcheck
+    depends_on:
+      rabbitmq:
         condition: service_healthy
 
   storefront:

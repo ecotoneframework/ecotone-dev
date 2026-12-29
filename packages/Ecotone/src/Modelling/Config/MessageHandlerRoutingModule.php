@@ -48,6 +48,7 @@ use Ecotone\Messaging\Handler\Transformer\TransformerBuilder;
 use Ecotone\Messaging\Handler\Transformer\TransformerProcessorBuilder;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\Config\Routing\BusRouteSelector;
+use Ecotone\Modelling\Config\Routing\BusRoutingExtension;
 use Ecotone\Modelling\Config\Routing\BusRoutingKeyResolver;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Modelling\Config\Routing\CommandBusRouteSelector;
@@ -173,17 +174,24 @@ final class MessageHandlerRoutingModule implements AnnotationModule
             $eventBusRouting->addObjectAlias($className, $attribute->getName());
             $eventBusTypeAliases[$attribute->getName()] = $className;
         }
+        $hintForCommandWithoutHandler = '';
+        $hintForQueryWithoutHandler = '';
+        foreach (ExtensionObjectResolver::resolve(BusRoutingExtension::class, $extensionObjects) as $busRoutingExtension) {
+            $busRoutingExtension->extend(messagingConfiguration: $messagingConfiguration, commandBusRouting: $commandBusRoutingConfig, eventBusRouting: $eventBusRouting, eventClassesByName: $eventBusTypeAliases);
+            $hintForCommandWithoutHandler .= $busRoutingExtension->hintForCommandWithoutHandler();
+            $hintForQueryWithoutHandler .= $busRoutingExtension->hintForQueryWithoutHandler();
+        }
 
         $messagingConfiguration
             ->registerMessageHandler(
                 MessageProcessorActivatorBuilder::create()
                     ->withInputChannelName(MessageBusChannel::COMMAND_CHANNEL_NAME_BY_NAME)
-                    ->chain($this->buildRouterProcessor($messagingConfiguration, $commandBusRoutingConfig, MessageBusChannel::COMMAND_CHANNEL_NAME_BY_NAME, $isRunningForFlowTesting))
+                    ->chain($this->buildRouterProcessor(messagingConfiguration: $messagingConfiguration, busRoutingConfig: $commandBusRoutingConfig, channel: MessageBusChannel::COMMAND_CHANNEL_NAME_BY_NAME, isRunningForFlowTesting: $isRunningForFlowTesting, hintForMessageWithoutHandler: $hintForCommandWithoutHandler))
             )
             ->registerMessageHandler(
                 MessageProcessorActivatorBuilder::create()
                     ->withInputChannelName(MessageBusChannel::QUERY_CHANNEL_NAME_BY_NAME)
-                    ->chain($this->buildRouterProcessor($messagingConfiguration, $queryBusRouting, MessageBusChannel::QUERY_CHANNEL_NAME_BY_NAME, $isRunningForFlowTesting))
+                    ->chain($this->buildRouterProcessor(messagingConfiguration: $messagingConfiguration, busRoutingConfig: $queryBusRouting, channel: MessageBusChannel::QUERY_CHANNEL_NAME_BY_NAME, isRunningForFlowTesting: $isRunningForFlowTesting, hintForMessageWithoutHandler: $hintForQueryWithoutHandler))
             )
             ->registerMessageHandler(
                 MessageProcessorActivatorBuilder::create()
@@ -239,7 +247,7 @@ final class MessageHandlerRoutingModule implements AnnotationModule
             );
     }
 
-    private function buildRouterProcessor(Configuration $messagingConfiguration, BusRoutingMapBuilder $busRoutingConfig, string $channel, bool $isRunningForFlowTesting, bool $isResolutionRequired = true): Definition
+    private function buildRouterProcessor(Configuration $messagingConfiguration, BusRoutingMapBuilder $busRoutingConfig, string $channel, bool $isRunningForFlowTesting, bool $isResolutionRequired = true, string $hintForMessageWithoutHandler = ''): Definition
     {
         $busRouteSelectorClass = match ($channel) {
             MessageBusChannel::COMMAND_CHANNEL_NAME_BY_NAME => CommandBusRouteSelector::class,
@@ -254,6 +262,7 @@ final class MessageHandlerRoutingModule implements AnnotationModule
         ];
         if (in_array($busRouteSelectorClass, [CommandBusRouteSelector::class, QueryBusRouteSelector::class], true)) {
             $busRouteSelectorArguments[] = $isRunningForFlowTesting;
+            $busRouteSelectorArguments[] = $hintForMessageWithoutHandler;
         }
 
         $routeResolver = new Definition(RouteToChannelResolver::class, [new Reference(ChannelResolver::class)]);

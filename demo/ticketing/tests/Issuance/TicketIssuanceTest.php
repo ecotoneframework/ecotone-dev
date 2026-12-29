@@ -13,8 +13,11 @@ use App\Catalogue\ScheduleConcert;
 use App\Catalogue\Tier;
 use App\Catalogue\Venue;
 use App\Infrastructure\EcotoneConfiguration;
+use App\Infrastructure\MessagingInfrastructure;
+use App\Issuance\BarcodePrinting;
 use App\Issuance\IssuedTicketRegistry;
 use App\Issuance\IssueTickets;
+use App\Issuance\TicketBarcodes;
 use App\Issuance\TicketIssuance;
 use App\Issuance\TicketIssuanceProcess;
 use App\Issuance\TicketIssuanceStart;
@@ -40,6 +43,7 @@ use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -47,6 +51,7 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Symfony\SymfonyConnectionReference;
 use Ecotone\Api\Symfony\SymfonyMessengerMessageChannelBuilder;
 use Ecotone\Test\LicenceTesting;
@@ -55,6 +60,8 @@ use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Transport\TransportInterface;
 use Symfony\Component\Uid\Uuid;
+use TicketPrinter\BarcodePrinter;
+use TicketPrinter\TicketPrinterUnit;
 
 /**
  * @internal
@@ -391,6 +398,68 @@ final class TicketIssuanceTest extends KernelTestCase
         self::assertSame(0, $ticketing->getGateway(DeadLetterGateway::class)->count());
     }
 
+    public function test_issued_tickets_get_their_barcodes_from_the_ticket_printer_unit_and_ticketing_keeps_them(): void
+    {
+        $storefront = $this->storefrontListening();
+        [$ticketing, $ticketPrinter] = $this->ticketingWithTheTicketPrinterUnit();
+        $concertId = $this->concertOnSale($ticketing);
+        $this->buy(ticketing: $ticketing, orderId: Uuid::v7()->toRfc4122(), concertId: $concertId, customerId: Uuid::v7()->toRfc4122(), seatCodes: ['A-1', 'C-1']);
+        $ticketing->run('ticketing_async', ExecutionPollingMetadata::createWithTestingSetup());
+        $tickets = $this->receivedByStorefront($storefront)[0]['event']['tickets'];
+        self::assertSame([null, null], array_map(static fn (array $ticket): ?string => $ticketing->sendQueryWithRouting('ticket.barcode', $ticket['ticketNumber']), $tickets));
+
+        $ticketPrinter->run(MessagingInfrastructure::TICKET_PRINTER_CHANNEL, ExecutionPollingMetadata::createWithTestingSetup());
+        self::assertSame([null, null], array_map(static fn (array $ticket): ?string => $ticketing->sendQueryWithRouting('ticket.barcode', $ticket['ticketNumber']), $tickets));
+        $ticketing->run(MessagingInfrastructure::PRINTED_BARCODES_CHANNEL, ExecutionPollingMetadata::createWithTestingSetup());
+
+        foreach ($tickets as $ticket) {
+            self::assertSame(
+                '101' . implode('', array_map(static fn (string $character): string => sprintf('%08b', ord($character)), str_split($ticket['entryCode']))) . '101',
+                $ticketing->sendQueryWithRouting('ticket.barcode', $ticket['ticketNumber']),
+            );
+        }
+    }
+
+    public function test_tickets_are_issued_and_announced_before_the_ticket_printer_has_printed_and_have_no_barcode_until_then(): void
+    {
+        $storefront = $this->storefrontListening();
+        [$ticketing] = $this->ticketingWithTheTicketPrinterUnit();
+        $concertId = $this->concertOnSale($ticketing);
+        $orderId = Uuid::v7()->toRfc4122();
+        $this->buy(ticketing: $ticketing, orderId: $orderId, concertId: $concertId, customerId: Uuid::v7()->toRfc4122(), seatCodes: ['A-1']);
+
+        $ticketing->run('ticketing_async', ExecutionPollingMetadata::createWithTestingSetup());
+        $ticketing->run(MessagingInfrastructure::PRINTED_BARCODES_CHANNEL, ExecutionPollingMetadata::createWithTestingSetup());
+
+        $ticket = $this->receivedByStorefront($storefront)[0]['event']['tickets'][0];
+        self::assertSame($ticket['ticketNumber'], $ticketing->sendQueryWithRouting('tickets.of_order', $orderId)[0]['ticketNumber']);
+        self::assertNull($ticketing->sendQueryWithRouting('ticket.barcode', $ticket['ticketNumber']));
+    }
+
+    public function test_of_the_barcodes_arriving_on_the_queue_of_ticketing_only_a_barcode_of_a_ticket_number_is_kept(): void
+    {
+        [$ticketing] = $this->ticketingWithTheTicketPrinterUnit();
+        $ticketNumber = Uuid::v7()->toRfc4122();
+        $keptTicketNumber = Uuid::v7()->toRfc4122();
+        mkdir($this->ticketFilesDirectory);
+
+        $ticketing->sendDirectToChannel(
+            MessagingInfrastructure::PRINTED_BARCODES_CHANNEL,
+            json_encode(['orderId' => Uuid::v7()->toRfc4122(), 'barcodes' => [
+                ['ticketNumber' => '../outside', 'barcode' => '101'],
+                ['ticketNumber' => $ticketNumber, 'barcode' => '<script>'],
+                ['ticketNumber' => $keptTicketNumber, 'barcode' => '101'],
+            ]], JSON_THROW_ON_ERROR),
+            [MessageHeaders::ROUTING_SLIP => TicketBarcodes::KEEP_BARCODES_CHANNEL, MessageHeaders::CONTENT_TYPE => MediaType::APPLICATION_JSON],
+        );
+        $ticketing->run(MessagingInfrastructure::PRINTED_BARCODES_CHANNEL, ExecutionPollingMetadata::createWithTestingSetup());
+
+        self::assertSame('101', $ticketing->sendQueryWithRouting('ticket.barcode', $keptTicketNumber));
+
+        self::assertNull($ticketing->sendQueryWithRouting('ticket.barcode', $ticketNumber));
+        self::assertSame([], glob(dirname($this->ticketFilesDirectory) . '/outside*') ?: []);
+    }
+
     public function test_the_demo_seed_sells_its_seats_without_announcing_tickets_to_the_storefront_while_a_real_order_of_the_same_concert_still_gets_them(): void
     {
         $storefront = $this->storefrontListening();
@@ -418,6 +487,35 @@ final class TicketIssuanceTest extends KernelTestCase
         return $this->bootstrapTicketing(renderFailsForSeat: $renderFailsForSeat, applicationHandlers: $recorder === null ? [] : [$recorder], ticketFilesDirectory: $ticketFilesDirectory ?? $this->ticketFilesDirectory);
     }
 
+    /**
+     * @return array{FlowTestSupport, FlowTestSupport}
+     */
+    private function ticketingWithTheTicketPrinterUnit(): array
+    {
+        $this->bootKernelOnEmptyTables();
+        $queueOfTheTicketPrinter = SimpleMessageChannelBuilder::createQueueChannel(MessagingInfrastructure::TICKET_PRINTER_CHANNEL);
+
+        return [
+            $this->bootstrapTicketing(renderFailsForSeat: '', applicationHandlers: [new BarcodePrinting()], extensionObjects: [
+                $queueOfTheTicketPrinter,
+                (new MessagingInfrastructure())->ticketPrinterWithInMemoryTransport(),
+            ]),
+            EcotoneLite::composableUnitFlowTesting(
+                unitName: TicketPrinterUnit::UNIT,
+                classesToResolve: [BarcodePrinter::class],
+                containerOrAvailableServices: [new BarcodePrinter(millisecondsPerBarcode: 0, narrate: static function (): void {
+                })],
+                extensionObjects: [
+                    ServiceConfiguration::createWithDefaults()->withServiceName(TicketPrinterUnit::SERVICE),
+                    $queueOfTheTicketPrinter,
+                    $this->inMemoryChannels()[MessagingInfrastructure::PRINTED_BARCODES_CHANNEL],
+                ],
+                enabledModules: [ModulePackageList::JMS_CONVERTER_PACKAGE],
+                licenceKey: LicenceTesting::VALID_LICENCE,
+            ),
+        ];
+    }
+
     private function ticketingWithTheDemoSeed(): FlowTestSupport
     {
         $this->bootKernelOnEmptyTables();
@@ -435,7 +533,7 @@ final class TicketIssuanceTest extends KernelTestCase
         $doctrine->getConnection()->executeStatement('TRUNCATE concerts, venues, messenger_messages, issued_tickets, concert_sales_ledger');
     }
 
-    private function bootstrapTicketing(string $renderFailsForSeat, array $applicationHandlers = [], ?string $ticketFilesDirectory = null): FlowTestSupport
+    private function bootstrapTicketing(string $renderFailsForSeat, array $applicationHandlers = [], ?string $ticketFilesDirectory = null, array $extensionObjects = []): FlowTestSupport
     {
         /** @var ManagerRegistry $doctrine */
         $doctrine = self::getContainer()->get('doctrine');
@@ -458,6 +556,7 @@ final class TicketIssuanceTest extends KernelTestCase
                 TicketIssuanceProcess::class,
                 TicketIssuance::class,
                 IssuedTicketRegistry::class,
+                TicketBarcodes::class,
                 ...array_map(static fn (object $handler): string => $handler::class, $applicationHandlers),
             ],
             containerOrAvailableServices: [
@@ -467,6 +566,7 @@ final class TicketIssuanceTest extends KernelTestCase
                 new TicketIssuanceStart(),
                 new TicketIssuance(new IssuedTicketRegistry($doctrine->getConnection())),
                 new IssuedTicketRegistry($doctrine->getConnection()),
+                new TicketBarcodes(),
                 ...$applicationHandlers,
                 'doctrine' => $doctrine,
                 'messenger.transport.ticketing_async' => $this->transport(),
@@ -477,10 +577,11 @@ final class TicketIssuanceTest extends KernelTestCase
                 'ticketingRenderFailsForSeat' => $renderFailsForSeat,
             ],
             extensionObjects: [
-                ...$this->inMemoryChannels(),
+                ...array_values($this->inMemoryChannels()),
                 SymfonyMessengerMessageChannelBuilder::create('ticketing_async'),
                 SimpleMessageChannelBuilder::createQueueChannel('ticketing_batch_completions'),
                 SymfonyConnectionReference::defaultManagerRegistry('default'),
+                ...$extensionObjects,
             ],
             pathToRootCatalog: dirname(__DIR__, 2),
             testConfiguration: TestConfiguration::createWithDefaults()->withTimeAt(new DateTimeImmutable('2026-10-25 12:00:00')),
@@ -546,7 +647,9 @@ final class TicketIssuanceTest extends KernelTestCase
             classesToResolve: [$storefront::class],
             containerOrAvailableServices: [$storefront],
             extensionObjects: [
-                ...$this->inMemoryChannels(),
+                $this->inMemoryChannels()['ticketing'],
+                $this->inMemoryChannels()['storefront'],
+                $this->inMemoryChannels()['ecotone_pulse'],
                 ServiceConfiguration::createWithDefaults()->withServiceName('storefront'),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticketing', channelName: 'ticketing'),
             ],
@@ -571,9 +674,10 @@ final class TicketIssuanceTest extends KernelTestCase
     private function inMemoryChannels(): array
     {
         return $this->inMemoryChannels ??= [
-            SimpleMessageChannelBuilder::createQueueChannel('ticketing'),
-            SimpleMessageChannelBuilder::createQueueChannel('storefront'),
-            SimpleMessageChannelBuilder::createQueueChannel('ecotone_pulse'),
+            'ticketing' => SimpleMessageChannelBuilder::createQueueChannel('ticketing'),
+            'storefront' => SimpleMessageChannelBuilder::createQueueChannel('storefront'),
+            'ecotone_pulse' => SimpleMessageChannelBuilder::createQueueChannel('ecotone_pulse'),
+            MessagingInfrastructure::PRINTED_BARCODES_CHANNEL => SimpleMessageChannelBuilder::createQueueChannel(MessagingInfrastructure::PRINTED_BARCODES_CHANNEL),
         ];
     }
 

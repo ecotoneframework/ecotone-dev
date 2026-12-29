@@ -60,4 +60,7 @@ enum LicenceErrorCode: int implements ErrorCode
     case PartitionDeadLetter = 12047;
     case FlowTracking = 12048;
     case DataProtection = 12049;
+    case ComposableUnitBoot = 12050;
+    case ComposableUnitRegistration = 12051;
+    case ComposableCommandHandlerExposure = 12052;
 }

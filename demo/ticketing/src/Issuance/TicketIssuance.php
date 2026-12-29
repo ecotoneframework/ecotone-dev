@@ -13,6 +13,7 @@ use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\Orchestrator;
 use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
+use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Symfony\Component\Uid\Uuid;
@@ -20,6 +21,8 @@ use Symfony\Component\Uid\Uuid;
 final class TicketIssuance
 {
     public const INPUT_CHANNEL = 'ticket.issuance';
+
+    public const TICKETS_ISSUED = 'ticketing.tickets_issued';
 
     private const ENTRY_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -107,8 +110,12 @@ final class TicketIssuance
 
     #[Asynchronous('ticketing_async')]
     #[InternalHandler(inputChannelName: 'ticket.announce', endpointId: 'announce_issued_tickets')]
-    public function announceIssuedTickets(IssuedTickets $issuedTickets, DistributedBus $distributedBus): void
+    public function announceIssuedTickets(IssuedTickets $issuedTickets, DistributedBus $distributedBus, EventBus $eventBus): void
     {
+        $eventBus->publishWithRouting(self::TICKETS_ISSUED, [
+            'orderId' => $issuedTickets->orderId,
+            'tickets' => array_map(static fn (Ticket $ticket): array => ['ticketNumber' => $ticket->ticketNumber, 'entryCode' => $ticket->entryCode], $issuedTickets->tickets),
+        ]);
         $distributedBus->convertAndPublishEvent(
             'tickets.issued',
             [

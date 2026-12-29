@@ -37,7 +37,7 @@ final class McpFlowTool implements McpTool
     private const MAX_LINES = 900;
     private const MAX_CODE_LEVEL = 3;
 
-    public function __construct(private McpFlowGraph $flowGraph, private string $serviceName)
+    public function __construct(private McpFlowGraph $flowGraph, private string $serviceName, private McpComposedSystem $composedSystem)
     {
     }
 
@@ -80,6 +80,10 @@ final class McpFlowTool implements McpTool
         $rendering = new McpFlowRendering(withCode: ($arguments['code'] ?? true) !== false);
 
         $candidates = $this->flowGraph->resolve($of);
+        $ownedByAnotherParticipant = $this->flowGraph->namedExactly($of) === [] ? $this->ownedByAnotherParticipant($of) : null;
+        if ($ownedByAnotherParticipant !== null) {
+            return $ownedByAnotherParticipant;
+        }
         if ($candidates === []) {
             $closest = $this->flowGraph->closestNames($of);
 
@@ -110,6 +114,9 @@ final class McpFlowTool implements McpTool
             $visited = [$start->id => true];
             $before = count($lines);
             $this->upstream(node: $start, level: 1, depth: $depth, visited: $visited, lines: $lines, rendering: $rendering);
+            foreach ($this->arrivingFromAnotherParticipant($start) as $arrival) {
+                $lines[] = '  ' . $arrival;
+            }
             if (count($lines) === $before) {
                 $lines[] = '  nothing in this service sends it: it comes from a controller, console command or test calling a bus or gateway directly' . ($start->kind === FlowNodeKind::EVENT ? ', or an event-sourced aggregate recording it' : '');
             }
@@ -133,6 +140,75 @@ final class McpFlowTool implements McpTool
         }
 
         return implode("\n", $lines);
+    }
+
+    private function ownedByAnotherParticipant(string $of): ?string
+    {
+        $continue = fn (string $owner): string => "Continue with ecotone_flow(of: \"{$of}\", direction: \"downstream\") on the Ecotone MCP of {$owner}.";
+        if (isset($this->composedSystem->commandsOfOtherParticipants[$of])) {
+            $destination = $this->composedSystem->commandsOfOtherParticipants[$of];
+
+            return "Nothing in this application handles `{$of}`: it is a command of {$destination['owner']} of service `{$this->serviceName}`, so the Command Bus of this application sends it to queue `{$destination['queue']}`, where its handler `{$destination['handler']}` runs. " . $continue($destination['owner']);
+        }
+        if (isset($this->composedSystem->handlersOfOtherParticipants[$of])) {
+            $destination = $this->composedSystem->handlersOfOtherParticipants[$of];
+
+            return "Nothing in this application handles `{$of}`: it is a handler of {$destination['owner']} of service `{$this->serviceName}`, so a message sent to it from this application (an outputChannelName, a gateway or an #[Orchestrator] step naming it) leaves over queue `{$destination['queue']}`. " . $continue($destination['owner']);
+        }
+        if (isset($this->composedSystem->queuesOfKnownHandlers[$of])) {
+            $unit = $this->composedSystem->queuesOfKnownHandlers[$of];
+
+            return "`{$of}` is the queue of {$unit['owner']} of service `{$this->serviceName}`: this application only sends to it and the unit consumes it. Handlers of the unit reached over it: `" . implode('`, `', $unit['handlers']) . "`. Continue with ecotone_flow(of: <one of them>, direction: \"downstream\") on the Ecotone MCP of {$unit['owner']}.";
+        }
+        if (in_array($of, $this->composedSystem->queuesOfOtherParticipants, true)) {
+            return "`{$of}` is the queue of another participant of service `{$this->serviceName}`: composable unit `{$this->composedSystem->unitName}` only passes a result on to it, when the routing slip the service application wrote names it next. Nothing here consumes it.";
+        }
+        $subscriptions = $this->composedSystem->subscriptionsMatching($of);
+        if ($subscriptions !== []) {
+            return "Nothing in this application handles `{$of}`: " . implode(' ', array_map(
+                fn (array $subscription): string => "handler `{$subscription['handler']}` of {$subscription['owner']} subscribes to events matching `{$subscription['pattern']}`, so the Event Bus of this application delivers it over queue `{$subscription['queue']}`. " . $continue($subscription['owner']),
+                $subscriptions,
+            ));
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function arrivingFromAnotherParticipant(FlowNode $node): array
+    {
+        $graph = $this->flowGraph->graph();
+        $arrivals = [];
+        foreach ([$node, ...array_map(fn (FlowEdge $edge): FlowNode => $graph->node($edge->to), $graph->edgesFrom($node->id))] as $candidate) {
+            foreach ($this->composedSystem->isAUnit() ? $this->flowGraph->asynchronousChannelsOf($candidate) : [] as $queue) {
+                $arrivals[$queue] = "⇐ arrives from the service application on queue `{$queue}`, and is handled only while `ecotone:run {$queue}` consumes it";
+            }
+            foreach ($this->handlerNamesOf($candidate) as $name) {
+                if (isset($this->composedSystem->commandsUnitsSend[$name])) {
+                    $arrivals["command {$name}"] = "⇐ also sent as command `{$name}` by a composable unit given it with ApplicationCommands, on queue `{$this->composedSystem->commandsUnitsSend[$name]}`, and is handled only while `ecotone:run {$this->composedSystem->commandsUnitsSend[$name]}` consumes it";
+                }
+                if (isset($this->composedSystem->handlersAUnitReturnsTo[$name])) {
+                    $arrivals[$name] = "⇐ also reached by the result of a handler of a composable unit, on queue `{$this->composedSystem->handlersAUnitReturnsTo[$name]}`, when an #[Orchestrator] of this application names `{$name}` after that handler";
+                }
+            }
+        }
+
+        return array_values($arrivals);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function handlerNamesOf(FlowNode $node): array
+    {
+        return array_values(array_filter(match ($node->kind) {
+            FlowNodeKind::COMMAND_HANDLER => (array) ($node->attributes['routingKeys'] ?? []),
+            FlowNodeKind::EVENT_HANDLER => [$node->attributes['endpointId'] ?? null],
+            FlowNodeKind::INTERNAL_HANDLER, FlowNodeKind::ORCHESTRATOR => [$node->attributes['inputChannel'] ?? null],
+            default => [],
+        }, is_string(...)));
     }
 
     private function codeOf(FlowNode $node, int $level, McpFlowRendering $rendering): ?string
@@ -232,6 +308,21 @@ final class McpFlowTool implements McpTool
             $this->leavingService(bus: $node, from: $from, level: $level, lines: $lines);
 
             return;
+        }
+        $indent = str_repeat('  ', $level);
+        if ($node->kind === FlowNodeKind::CHANNEL && isset($this->composedSystem->handlersOfOtherParticipants[$node->label])) {
+            $destination = $this->composedSystem->handlersOfOtherParticipants[$node->label];
+            $lines[] = "{$indent}⇒ leaves this application to handler `{$node->label}` of {$destination['owner']} over queue `{$destination['queue']}`: continue with ecotone_flow(of: \"{$node->label}\", direction: \"downstream\") on the Ecotone MCP of {$destination['owner']}";
+        }
+        $routingKey = (string) ($node->attributes['routingKey'] ?? $node->label);
+        if ($node->kind === FlowNodeKind::COMMAND && isset($this->composedSystem->commandsOfOtherParticipants[$routingKey])) {
+            $destination = $this->composedSystem->commandsOfOtherParticipants[$routingKey];
+            $lines[] = "{$indent}⇒ leaves this application to {$destination['owner']} over queue `{$destination['queue']}`, where its handler `{$destination['handler']}` runs: continue with ecotone_flow(of: \"{$routingKey}\", direction: \"downstream\") on the Ecotone MCP of {$destination['owner']}";
+        }
+        if ($node->kind === FlowNodeKind::EVENT) {
+            foreach ($this->composedSystem->subscriptionsMatching($routingKey) as $subscription) {
+                $lines[] = "{$indent}⇒ also leaves this application to handler `{$subscription['handler']}` of {$subscription['owner']} over queue `{$subscription['queue']}` (events matching `{$subscription['pattern']}`): continue with ecotone_flow(of: \"{$routingKey}\", direction: \"downstream\") on the Ecotone MCP of {$subscription['owner']}";
+            }
         }
         $arrivesFromOtherServices = $graph->edgesOfKind(FlowEdgeKind::DISTRIBUTES, to: $node->id) !== [];
         foreach ($graph->edgesFrom($node->id) as $edge) {

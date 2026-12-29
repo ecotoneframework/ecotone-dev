@@ -1,0 +1,11 @@
+{
+    "unitVersion": 1,
+    "service": "ticketing",
+    "unit": "ticket-printer",
+    "transport": "amqp",
+    "handlers": {
+        "ticket_printer.print_barcodes": "ticket_printer"
+    },
+    "commands": {},
+    "subscriptions": []
+}

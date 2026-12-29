@@ -44,7 +44,7 @@ class ClassDefinition
      */
     private array $nonPublicMethodNames;
 
-    private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation, bool $isReadonly, array $nonPublicMethodNames)
+    private function __construct(Type $classDescriptor, array $properties, array $annotations, array $publicMethodNames, bool $isAnnotation, bool $isReadonly, array $nonPublicMethodNames, private bool $isAbstract)
     {
         Assert::isTrue($classDescriptor->isClassOrInterface(), 'Cannot create class definition from non class ' . $classDescriptor->toString(), code: HandlerErrorCode::ClassDefinitionFromNonClass);
 
@@ -76,6 +76,7 @@ class ClassDefinition
             array_map(function (ReflectionMethod $method) {
                 return $method->getName();
             }, $reflectionClass->getMethods(ReflectionMethod::IS_PROTECTED | ReflectionMethod::IS_PRIVATE)),
+            $reflectionClass->isAbstract(),
         );
     }
 
@@ -97,6 +98,7 @@ class ClassDefinition
             array_map(function (ReflectionMethod $method) {
                 return $method->getName();
             }, $reflectionClass->getMethods(ReflectionMethod::IS_PROTECTED | ReflectionMethod::IS_PRIVATE)),
+            $reflectionClass->isAbstract(),
         );
     }
 
@@ -215,6 +217,11 @@ class ClassDefinition
     public function isReadonly(): bool
     {
         return $this->isReadonly;
+    }
+
+    public function isAbstract(): bool
+    {
+        return $this->isAbstract;
     }
 
     public function isAnnotation(): bool

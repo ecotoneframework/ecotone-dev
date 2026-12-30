@@ -117,7 +117,6 @@ database**:
 #[Partitioned]
 #[Asynchronous('product_projections')]
 #[FromStream('products', 'product')]
-#[Stream('products')]
 final class ProductList
 {
     #[EventHandler('product.was_added')]
@@ -126,10 +125,16 @@ final class ProductList
         $connection->insert('product_list', ['product_id' => $event['productId']]);
     }
 }
+
+#[Stream('products')]
+final class ProductsStream
+{
+}
 ```
 
 `#[FromStream]` names the stream and the aggregate type the application declares with `#[Stream('products')]` and
-`#[AggregateType('product')]` on its aggregate; `#[Stream]` on the projection tells the unit that stream exists. Do not
+`#[AggregateType('product')]` on its aggregate; `#[Stream('products')]` on a class of the unit tells the unit that stream
+exists. It goes on a class of its own, because `#[Stream]` on a projection is refused at boot. Do not
 register the aggregate's class in the unit: its command handlers belong to the application, and the unit would refuse
 to boot.
 

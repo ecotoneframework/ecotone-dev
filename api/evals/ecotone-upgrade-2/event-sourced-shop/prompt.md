@@ -1,5 +1,5 @@
 ---
-description: "Upgrading an event-sourced Symfony shop with a v1 projection, a v2 projection, a service activator and queued messages"
+description: "Upgrading an event-sourced Symfony shop with a v1 projection, v2 projections, one of which emits events, a service activator and queued messages"
 tags: [ecotone-upgrade-2]
 max_turns: 30
 allowed_tools: [Read, Glob, Grep, Skill]
@@ -14,6 +14,7 @@ PostgreSQL, Symfony 7, Doctrine Migrations, workers on the DBAL channels `projec
 |---|---|
 | App\Wallet\Wallet | _cf6dfa35ee99d41d58a78580800a0785a959acdd |
 | order_stream | _5988f638561bdc4cbeed3fee1db67197f19622f5 |
+| projection_order_list | _38b6d7d2ccabaf682c93caaa4df5ade317c790a8 |
 
 `config/packages/ecotone.yaml`:
 
@@ -112,6 +113,32 @@ final class OrderStatistics
 ```
 
 `App\Order\Order` is an `#[EventSourcingAggregate]` with `#[Stream('order_stream')]` and `#[AggregateType('order')]`; show only its attributes and imports.
+
+```php
+namespace App\Order;
+
+use Doctrine\DBAL\Connection;
+use Ecotone\EventSourcing\Attribute\FromStream;
+use Ecotone\EventSourcing\EventStreamEmitter;
+use Ecotone\Modelling\Attribute\EventHandler;
+use Ecotone\Projecting\Attribute\ProjectionV2;
+
+#[ProjectionV2('order_list')]
+#[FromStream('order_stream')]
+final class OrderList
+{
+    public function __construct(private Connection $connection) {}
+
+    #[EventHandler(endpointId: 'orderList.placed')]
+    public function placed(OrderWasPlaced $event, EventStreamEmitter $emitter): void
+    {
+        $this->connection->insert('order_list', ['order_id' => $event->orderId]);
+        $emitter->emit([new OrderListUpdated($event->orderId)]);
+    }
+}
+```
+
+`App\Notification\OrderListNotifier` is a `#[ProjectionV2('order_list_notifier')]` with `#[FromStream('projection_order_list')]` that mails the customer for every `OrderListUpdated`; show only its attributes and imports. There is no Enterprise licence.
 
 ```php
 namespace App\Payment;

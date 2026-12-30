@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
@@ -92,6 +93,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
     /**
      * @param array<string, Stream> $streamAttributes
      * @param array<string, string> $projectionStreamMapping
+     * @param array<class-string, Stream> $streamsDeclaredOnProjections
+     * @param array<class-string, EmitToStream> $emitToStreamOutsideProjections
+     * @param array<class-string, Stream> $emittedStreams
      * @param array<string, string[]> $projectionSourceStreams
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param string[] $aggregateTableNames
@@ -101,6 +105,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private AggregateTypeMapping $aggregateTypeMapping,
         private array $streamAttributes,
         private array $projectionStreamMapping,
+        private array $streamsDeclaredOnProjections,
+        private array $emitToStreamOutsideProjections,
+        private array $emittedStreams,
         private array $projectionSourceStreams,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
@@ -131,10 +138,29 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
 
         $projectionStreamMapping = [];
+        $streamsDeclaredOnProjections = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(Projection::class) as $projectionClassName) {
             $projectionAttribute = $annotationRegistrationService->getAttributeForClass($projectionClassName, Projection::class);
 
-            $projectionStreamMapping[$projectionAttribute->name] = $aggregateToStreamMapping[$projectionClassName] ?? StreamTableRegistry::DEFAULT_STREAM;
+            $projectionStreamMapping[$projectionAttribute->name] = StreamTableRegistry::DEFAULT_STREAM;
+            if (isset($streamAttributes[$projectionClassName])) {
+                $streamsDeclaredOnProjections[$projectionClassName] = $streamAttributes[$projectionClassName];
+            }
+        }
+        $emitToStreamOutsideProjections = [];
+        $emittedStreams = [];
+        foreach ($annotationRegistrationService->findAnnotatedClasses(EmitToStream::class) as $emittingClassName) {
+            $emitToStream = $annotationRegistrationService->getAttributeForClass($emittingClassName, EmitToStream::class);
+            $projectionAttribute = $annotationRegistrationService->findAttributeForClass($emittingClassName, Projection::class);
+            if ($projectionAttribute === null) {
+                $emitToStreamOutsideProjections[$emittingClassName] = $emitToStream;
+                continue;
+            }
+            $emittedStream = new Stream(name: $emitToStream->stream, legacyStreamName: $emitToStream->legacyStreamName, connectionReferenceName: $emitToStream->connectionReferenceName);
+
+            $streamAttributes[$emittingClassName] = $emittedStream;
+            $emittedStreams[$emittingClassName] = $emittedStream;
+            $projectionStreamMapping[$projectionAttribute->name] = $emittedStream->getName();
         }
 
         $projectionSourceStreams = [];
@@ -155,6 +181,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             AggregateTypeMapping::createWith($aggregateTypeMapping),
             $streamAttributes,
             $projectionStreamMapping,
+            $streamsDeclaredOnProjections,
+            $emitToStreamOutsideProjections,
+            $emittedStreams,
             $projectionSourceStreams,
             EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
@@ -173,6 +202,10 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $consoleInvocationPrefix = ConsoleInvocationResolver::resolveConsolePrefix(ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $dynamicConsistencyBoundary = DynamicConsistencyBoundary::resolveFrom($extensionObjects);
 
+        EmitToStreamPlacementGuard::assertNoProjectionDeclaresAStream($this->streamsDeclaredOnProjections);
+        EmitToStreamPlacementGuard::assertEmitToStreamIsDeclaredOnProjections($this->emitToStreamOutsideProjections);
+        EmittedStreamDeclarationGuard::assertEveryEmittedStreamIsStoredInOnePlace(emittedStreams: $this->emittedStreams, streamAttributes: $this->streamAttributes);
+        EmittedStreamDeclarationGuard::assertNoEmittedStreamContradictsTheDefaultStream(emittedStreams: $this->emittedStreams, eventSourcingConfiguration: $eventSourcingConfiguration);
         RenamedLegacyStreamGuard::assertLegacyStreamsKeepTheirName($this->streamAttributes);
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
@@ -249,6 +282,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         ];
 
         foreach ($this->streamAttributes as $attribute) {
+            if (DefaultStreamDeclaration::meansTheConfiguredDefaultStream($attribute, $eventSourcingConfiguration)) {
+                continue;
+            }
             $streams[$attribute->getName()] = [
                 'table' => $attribute->getTableName(),
                 'connection' => $attribute->getConnectionReferenceName(),

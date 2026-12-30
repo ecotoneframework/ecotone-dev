@@ -63,4 +63,5 @@ enum LicenceErrorCode: int implements ErrorCode
     case ComposableUnitBoot = 12050;
     case ComposableUnitRegistration = 12051;
     case ComposableCommandHandlerExposure = 12052;
+    case EmittingProjectionHeader = 12053;
 }

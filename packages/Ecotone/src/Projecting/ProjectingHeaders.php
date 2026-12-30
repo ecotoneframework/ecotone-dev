@@ -11,6 +11,7 @@ class ProjectingHeaders
 {
     public const PROJECTION_STATE = 'ecotone_projection_state';
     public const PROJECTION_NAME = 'ecotone_projection_name';
+    public const EMITTING_PROJECTION = 'ecotone_projection_emitting_projection';
     public const PROJECTION_EVENT_NAME = 'ecotone_projection_event_name';
     /**
      * Indicates whether the projection is live and should emit events.

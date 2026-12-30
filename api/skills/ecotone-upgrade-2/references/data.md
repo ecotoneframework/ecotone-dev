@@ -29,10 +29,16 @@ SELECT real_stream_name, stream_name FROM event_streams;
 
 - **A row that belongs to an aggregate:** `#[Stream(legacyStreamName: '<real_stream_name>')]` on the aggregate
   (`Ecotone\Api\EventSourcing\Stream`). Nothing is copied.
-- **A row written by `EventStreamEmitter` or `EventStore::appendTo()`:** declare the stream on a class Ecotone scans, the
-  projection that emits for example. In 1.x `emit()` wrote to `projection_<projection name>`; on 2.0 it writes to the
-  projection's own `#[Stream]` only with an Enterprise licence and otherwise to `ecotone_event_stream`. Without the
-  licence, declare the stream and write to it with `linkTo('projection_<name>', $events)`.
+- **A row named `projection_<projection name>`:** 1.x wrote the events of `EventStreamEmitter::emit()` there. Put
+  `#[EmitToStream(legacyStreamName: 'projection_<projection name>')]` (`Ecotone\Api\EventSourcing\EmitToStream`) on the
+  projection that emits, with the name copied from `real_stream_name`: a projection renamed since has a row under its old
+  name. `emit()` then keeps appending to that table, with and without a licence, and a projection reading the stream with
+  `#[FromStream('projection_<projection name>')]` continues from its position. Without the attribute `emit()` writes to
+  `ecotone_event_stream`. Nothing is copied.
+- **A row written by `EventStreamEmitter::linkTo()` or `EventStore::appendTo()`:** declare the stream with
+  `#[Stream(legacyStreamName: '<real_stream_name>')]` on a class Ecotone scans that is not a projection: 2.0 refuses
+  `#[Stream]` on a `#[Projection]` class. When the stream is the one a projection emits to, `#[EmitToStream]` on that
+  projection already declares it.
 - **One row per aggregate instance (`App\Order-123`):** the application used `withStreamPerAggregatePersistenceStrategy()`.
   No attribute can address these tables. Leave the aggregate on the default stream and copy the rows, in the order they
   were recorded, after `ecotone:migration:database:setup --initialize`:

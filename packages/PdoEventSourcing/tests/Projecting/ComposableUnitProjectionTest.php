@@ -112,7 +112,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
 
     public function test_projection_over_the_whole_stream_runs_in_a_unit(): void
     {
-        $unit = $this->unit(new #[Projection('unit_balances'), Asynchronous('unit_projections'), FromStream('unit_wallet_stream'), Stream('unit_wallet_stream')] class () {
+        $unit = $this->unit(new #[Projection('unit_balances'), Asynchronous('unit_projections'), FromStream('unit_wallet_stream')] class () {
             #[EventHandler('wallet.was_opened')]
             public function whenOpened(array $event, #[CurrentConnection] Connection $connection): void
             {
@@ -138,7 +138,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
     {
         $connectionFactory = new DbalConnectionFactory(['dsn' => $databaseDsn, 'connection_pool_size' => 10]);
         $this->prepareDatabase((new DbalConnectionFactory($databaseDsn))->createContext()->getDbalConnection());
-        $projection = new #[Projection('unit_balances'), Partitioned, Asynchronous('unit_projections'), FromStream('unit_wallet_stream', 'wallet'), Stream('unit_wallet_stream')] class () {
+        $projection = new #[Projection('unit_balances'), Partitioned, Asynchronous('unit_projections'), FromStream('unit_wallet_stream', 'wallet')] class () {
             private int $projectedAtOnce = 0;
             private int $mostProjectedAtOnce = 0;
             private ?Coroutine\Channel $threePartitionsAreBeingProjected = null;
@@ -203,7 +203,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
 
     public function test_asynchronous_rebuild_of_a_projection_runs_in_the_unit_on_a_channel_of_its_own(): void
     {
-        $projection = new #[Projection('unit_balances'), Partitioned, Asynchronous('unit_projections'), ProjectionRebuild(partitionBatchSize: 1, asyncChannelName: 'unit_rebuild'), FromStream('unit_wallet_stream', 'wallet'), Stream('unit_wallet_stream')] class () {
+        $projection = new #[Projection('unit_balances'), Partitioned, Asynchronous('unit_projections'), ProjectionRebuild(partitionBatchSize: 1, asyncChannelName: 'unit_rebuild'), FromStream('unit_wallet_stream', 'wallet')] class () {
             #[EventHandler]
             public function whenOpened(WalletWasOpened $event, #[CurrentConnection] Connection $connection): void
             {
@@ -235,7 +235,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
 
     public function test_polling_projection_runs_in_a_unit_beside_its_handlers_and_is_not_offered_to_the_application(): void
     {
-        $projection = new #[Projection('unit_balances'), Polling('unit_balances_poller'), FromStream('unit_wallet_stream'), Stream('unit_wallet_stream')] class () {
+        $projection = new #[Projection('unit_balances'), Polling('unit_balances_poller'), FromStream('unit_wallet_stream')] class () {
             #[EventHandler]
             public function whenOpened(WalletWasOpened $event, #[CurrentConnection] Connection $connection): void
             {
@@ -275,7 +275,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
     public static function projectionsAUnitRefuses(): iterable
     {
         yield 'synchronous' => [
-            new #[Projection('unit_balances'), FromStream('unit_wallet_stream'), Stream('unit_wallet_stream')] class () {
+            new #[Projection('unit_balances'), FromStream('unit_wallet_stream')] class () {
                 #[EventHandler('wallet.was_opened')]
                 public function whenOpened(array $event): void
                 {
@@ -284,7 +284,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
             "is not asynchronous, and a unit is reached through queues only: the service application could never trigger it. Add #[Asynchronous('projector')] to the projection class and register that queue channel, for example AmqpBackedMessageChannelBuilder::create('projector').",
         ];
         yield 'event without a name' => [
-            new #[Projection('unit_balances'), Asynchronous('unit_projections'), FromStream('unit_wallet_stream'), Stream('unit_wallet_stream')] class () {
+            new #[Projection('unit_balances'), Asynchronous('unit_projections'), FromStream('unit_wallet_stream')] class () {
                 #[EventHandler]
                 public function whenClosed(WalletWithoutAName $event): void
                 {
@@ -293,7 +293,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
             "has an event handler for an event without a name: the service application triggers the projection by the name of the event, and a class name does not exist in another application. Give the event class a name with #[NamedEvent('order.was_placed')], or name the event in the handler, as in #[EventHandler('order.was_placed')].",
         ];
         yield 'event named by a regular expression' => [
-            new #[Projection('unit_balances'), Asynchronous('unit_projections'), FromStream('unit_wallet_stream'), Stream('unit_wallet_stream')] class () {
+            new #[Projection('unit_balances'), Asynchronous('unit_projections'), FromStream('unit_wallet_stream')] class () {
                 #[EventHandler('wallet.(opened|closed)')]
                 public function whenChanged(array $event): void
                 {
@@ -359,7 +359,7 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
 
     private function partitionedBalances(): object
     {
-        return new #[Projection('unit_balances'), Partitioned, Asynchronous('unit_projections'), FromStream('unit_wallet_stream', 'wallet'), Stream('unit_wallet_stream')] class () {
+        return new #[Projection('unit_balances'), Partitioned, Asynchronous('unit_projections'), FromStream('unit_wallet_stream', 'wallet')] class () {
             #[EventHandler]
             public function whenOpened(WalletWasOpened $event, #[CurrentConnection] Connection $connection): void
             {
@@ -388,10 +388,12 @@ final class ComposableUnitProjectionTest extends ProjectingTestCase
     private function unitOn(ConnectionFactory $connectionFactory, array $handlers, array $extensionObjects = []): FlowTestSupport
     {
         $converter = $this->converter();
+        $streamOfTheApplication = new #[Stream('unit_wallet_stream')] class () {
+        };
 
         return EcotoneLite::composableUnitFlowTesting(
             'projector',
-            [WalletWasOpened::class, WalletWasCredited::class, WalletWithoutAName::class, $converter::class, ...array_map(static fn (object $handler): string => $handler::class, $handlers)],
+            [WalletWasOpened::class, WalletWasCredited::class, WalletWithoutAName::class, $converter::class, $streamOfTheApplication::class, ...array_map(static fn (object $handler): string => $handler::class, $handlers)],
             [...$handlers, $converter, DbalConnectionFactory::class => $connectionFactory],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withServiceName('shop'),

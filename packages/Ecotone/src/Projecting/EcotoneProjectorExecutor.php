@@ -43,6 +43,7 @@ class EcotoneProjectorExecutor implements ProjectorExecutor
         $metadata[ProjectingHeaders::PROJECTION_EVENT_NAME] = $event->eventName;
         $metadata = $this->withProjectionName($metadata);
         $metadata[ProjectingHeaders::PROJECTION_LIVE] = $this->isLive && ! $isRebuilding;
+        $metadata[ProjectingHeaders::EMITTING_PROJECTION] = $this->projectionName;
         $metadata[MessageHeaders::REPLY_CHANNEL] = $responseQueue = new QueueChannel('response_channel');
 
         $requestMessage = $this->messageBuilder->withPayload($event->getPayload())
@@ -88,6 +89,7 @@ class EcotoneProjectorExecutor implements ProjectorExecutor
         $headers = $this->withProjectionName([
             ProjectingHeaders::PROJECTION_STATE => $userState,
             ProjectingHeaders::PROJECTION_LIVE => $this->isLive && ! $isRebuilding,
+            ProjectingHeaders::EMITTING_PROJECTION => $this->projectionName,
         ]);
 
         $requestMessage = $this->messageBuilder->withPayload([])

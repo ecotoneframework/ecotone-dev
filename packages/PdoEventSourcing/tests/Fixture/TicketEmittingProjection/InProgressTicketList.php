@@ -5,8 +5,8 @@ namespace Test\Ecotone\EventSourcing\Fixture\TicketEmittingProjection;
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
-use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionDelete;
@@ -17,7 +17,7 @@ use Test\Ecotone\EventSourcing\Fixture\Ticket\Event\TicketWasRegistered;
 use Test\Ecotone\EventSourcing\Fixture\Ticket\Ticket;
 
 #[Projection(self::NAME)]
-#[Stream(self::EMITTED_STREAM)]
+#[EmitToStream(self::EMITTED_STREAM)]
 #[FromAggregateStream(Ticket::class)]
 /**
  * licence Apache-2.0

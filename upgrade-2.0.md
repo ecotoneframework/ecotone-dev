@@ -254,12 +254,26 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
 - `#[ProjectionState]` parameters must declare a default value (e.g. `array $state = []`, or
   `MyState $state = new MyState()`) — the framework passes `null` before a partition has any state, and a
   required, non-nullable parameter with no default cannot accept that.
-- `EventStreamEmitter::emit()` and `linkTo()` are both open source. **Without an Enterprise licence, `emit()` writes
-  to the default stream, `ecotone_event_stream`, whatever `#[Stream]` the projection declares.** `emit()` finds the
-  projection's `#[Stream]` by the projection's name, and a projection handler receives its name (the
-  `projection.name` header, `#[ProjectionName]`) only under a licence, so the open-core `emit()` has no name to look
-  the stream up by. Emitting into a projection's own `#[Stream]` therefore needs the licence; without one, name the
-  stream explicitly with `linkTo('my_stream', $events)`, which reaches any declared stream in open core.
+- `EventStreamEmitter::emit()` and `linkTo()` are both open source, and behave the same with and without an
+  Enterprise licence. **`emit()` writes to the stream the projection names with `#[EmitToStream]`**
+  (`Ecotone\Api\EventSourcing\EmitToStream`), and to the default stream, `ecotone_event_stream`, when the projection has
+  no such attribute:
+  ```php
+  #[Projection('order_list')]
+  #[FromAggregateStream(Order::class)]
+  #[EmitToStream('order_list_updates')]                              // a new stream
+  final class OrderList { /* ... $eventStreamEmitter->emit([new OrderListUpdated($orderId)]); */ }
+
+  #[EmitToStream(legacyStreamName: 'projection_order_list')]        // the stream Ecotone 1.x emitted to
+  ```
+  Ecotone 1.x emitted to the stream `projection_<projection name>`, stored in the table
+  `_<sha1('projection_<projection name>')>`. `#[EmitToStream(legacyStreamName: 'projection_order_list')]` keeps
+  appending to that table under the same stream name, so the events 1.x emitted stay where they are and a projection
+  reading the stream with `#[FromStream('projection_order_list')]` continues from its stored position. Take the name
+  from the `real_stream_name` column of the `event_streams` table, not from the code. `#[EmitToStream]` also declares
+  the stream: the database setup creates its table and `linkTo()` reaches it, with no `#[Stream]` beside it. The
+  attribute names a stream or a legacy stream, never both and never neither, and belongs on a `#[Projection]` class
+  only; every other usage is refused at bootstrap with the way out in the message.
 - Tests: `FlowTestSupport::triggerProjection()`/`resetProjection()`/`initializeProjection()`/`deleteProjection()`
   now drive the projection directly and synchronously — there is no more queued/asynchronous delay
   before they take effect, so a test that relied on "nothing happens until the next `->run()`" needs to drop
@@ -427,12 +441,13 @@ subsection below.
   see an event recorded without aggregate metadata (e.g. via `EventStore::appendTo()` directly, or a DCB decision
   model). `appendTo()` now throws `ConfigurationException` naming the projection and event; fix it by giving the
   event an aggregate, or by having a global `#[FromStream]` projection handle it instead.
-- **`EventStreamEmitter`.** `emit()` writes to the emitting class's `#[Stream]`, defaulting to `ecotone_event_stream`;
-  it no longer invents a `projection_<name>` stream. Reaching the class's own `#[Stream]` takes an Enterprise
-  licence; without one `emit()` writes to `ecotone_event_stream` (§3). `linkTo($streamName, ...)` still takes an
-  explicit target, but the stream must be declared by a `#[Stream]` attribute somewhere — an unknown name is a
-  configuration error instead of a table created behind your back. `emit()` is for projections only: called from
-  any other handler it throws `ConfigurationException` naming `linkTo()` as the way to write events from there.
+- **`EventStreamEmitter`.** `emit()` writes to the stream the projection names with `#[EmitToStream]`, defaulting to
+  `ecotone_event_stream`, with and without an Enterprise licence; it no longer invents a `projection_<name>` stream.
+  A projection that emitted on 1.x keeps its stream with `#[EmitToStream(legacyStreamName: 'projection_<name>')]`
+  (§3). `linkTo($streamName, ...)` still takes an explicit target, but the stream must be declared by a `#[Stream]`
+  or `#[EmitToStream]` attribute somewhere — an unknown name is a configuration error instead of a table created
+  behind your back. `emit()` is for projections only: called from any other handler it throws
+  `ConfigurationException` naming `linkTo()` as the way to write events from there.
 - **Tables are declared, not discovered.** Every stream table — including one declared with a non-default
   `connectionReferenceName` — is registered with `ecotone:migration:database:setup` under the `event_stream` feature,
   grouped by the connection it lives on; see §8 for the `--connection` option and how the missing-table error names the
@@ -1584,8 +1599,8 @@ The removed configuration, one by one:
   projection reading it through `#[FromStream('<name>')]`, and on `EventStore::appendTo()` for a name only known at
   runtime, once the append finds no table (a table your own migration created keeps working). Both apply to the database event store; the in-memory event store of a flow test has no tables, and
   still opens a stream on its first append. **How to adapt:** add `#[Stream('<name>')]` to the class that owns the
-  stream's events — an event-sourced aggregate, the projection that emits into it, or any class Ecotone scans — and
-  run the setup.
+  stream's events — an event-sourced aggregate or any class Ecotone scans — or `#[EmitToStream('<name>')]` to the
+  projection that emits to it, and run the setup.
 - In an `EcotoneLite` flow test, nothing: the bootstrap sets up the tables of every connection the test registers.
   A test that must see a table missing opts out with
   `TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false)`; a Symfony, Laravel or Tempest
@@ -2873,6 +2888,85 @@ handler. The message names the parameter, the handler and the three ways out:
 A nullable or defaulted parameter is unchanged: without a licence it receives `null` (or its default), as before.
 
 **How to adapt:** pick one of the three ways out the message names.
+
+### `#[Stream]` on a projection is refused; `#[EmitToStream]` names where `emit()` writes
+
+**Before:** on 2.0 betas up to 2.0.0-beta.17, `#[Stream('order_list_updates')]` on a `#[Projection]` class named the
+stream `EventStreamEmitter::emit()` wrote to, but only under an Enterprise licence: without one `emit()` wrote to
+`ecotone_event_stream` whatever the attribute said. On a projection the attribute also read as the stream the
+projection consumes, which it never was. On 1.x `emit()` wrote to `projection_<projection name>` and took no attribute.
+
+**Now:** the target of `emit()` has its own attribute, `#[EmitToStream]`, which works with and without a licence, and
+`#[Stream]` on a `#[Projection]` class is refused at bootstrap:
+
+```
+#[Stream] is declared on the projection App\OrderList, where it could be read as the stream the projection reads or as the stream it emits to. Replace it with #[EmitToStream('order_list_updates')] to make EventStreamEmitter::emit() write there, which also declares the stream for EventStreamEmitter::linkTo(). The streams the projection reads are named with #[FromStream] or #[FromAggregateStream]; to declare a stream it reads, move #[Stream('order_list_updates')] to the class that owns the stream's events, or to any other class Ecotone scans.
+```
+
+`#[EmitToStream]` on a class that is not a projection, with both a stream and a `legacyStreamName`, or with neither,
+is refused at bootstrap as well. So is a stream that another `#[Stream]` or `#[EmitToStream]` declares in a different
+table or on a different connection. Several projections may emit to one stream, and a `#[Stream]` on another class may
+declare the same stream the same way. A projection may emit to a stream it reads, `ecotone_event_stream` included.
+`#[EmitToStream('ecotone_event_stream')]` means the default stream as `EventSourcingConfiguration` stores it, in the
+table of `withDefaultEventStreamTableName()` on the configured connection, so it behaves as leaving the attribute out;
+naming the default stream with a `legacyStreamName`, or with a `connectionReferenceName` other than the configured
+one, is refused at bootstrap. A `#[Stream('ecotone_event_stream')]` on a class means the configured default stream in
+the same way, where it used to move the default stream to a table named `ecotone_event_stream`. A projection that handles the event
+type it emits into a stream it reads without an aggregate type is a loop of the application's own making, and Ecotone
+does not guard against it. The name of the emitting projection reaches `emit()` in the message header
+`ecotone_projection_emitting_projection`. It is not stored on the emitted event, and reading it is Enterprise, as
+`#[ProjectionName]` is (see the next entry).
+
+**How to adapt:**
+
+- A projection carrying `#[Stream('name')]` because it emits: replace it with `#[EmitToStream('name')]`, keeping
+  `legacyStreamName:` and `connectionReferenceName:` as they are. Under a licence the events keep landing in the same
+  stream.
+- The same projection **without a licence** wrote its emitted events to `ecotone_event_stream` on those betas. After
+  the change new events go to the named stream and the earlier ones stay in `ecotone_event_stream`. To keep one
+  stream, either leave the attribute out, so `emit()` keeps writing to `ecotone_event_stream`, or copy the emitted
+  events into the named stream before the release.
+- A projection that emitted on 1.x: add `#[EmitToStream(legacyStreamName: 'projection_<projection name>')]`, with the
+  name read from `event_streams.real_stream_name` (§3).
+- A projection carrying `#[Stream]` to declare a stream it reads, as a projection run in a composable unit did: move
+  the attribute to another class the application scans.
+- An application on an earlier 2.0 beta that combined `#[Stream('ecotone_event_stream')]` on any class with
+  `EventSourcingConfiguration::withDefaultEventStreamTableName()` or with an `EventSourcingConfiguration` on a
+  non-default connection: on those betas the attribute won, and the whole default stream (every aggregate without its
+  own `#[Stream]`, and what projections emitted there) was stored in the table `ecotone_event_stream` on the default
+  connection. Now the configuration wins, so the application reads and writes the configured table, and the events
+  written on the betas are no longer read. **Nothing refuses this at bootstrap.** Keep them in one of two ways, before
+  the release:
+  - point the configuration at where the events are: drop `withDefaultEventStreamTableName()` (the default table
+    name is `ecotone_event_stream`) and create the configuration on the default connection,
+    `EventSourcingConfiguration::createWithDefaults()`; or
+  - copy the events into the configured table, with the application stopped, in the order they were recorded:
+    `INSERT INTO <configured_table> (event_id, event_name, payload, metadata, created_at) SELECT event_id,
+    event_name, payload, metadata, created_at FROM ecotone_event_stream ORDER BY no`. When the configured connection
+    is another database, export the rows in that order and import them there.
+
+  An application with the default configuration, or without `#[Stream('ecotone_event_stream')]`, is not affected.
+
+### Reading the header `ecotone_projection_emitting_projection` without a licence is refused at bootstrap
+
+**Before:** there was no such header. A projection handler learned its projection's name only through
+`#[ProjectionName]`, under an Enterprise licence.
+
+**Now:** every message a projection handler or `#[ProjectionFlush]` method receives carries the projection's name in
+the header `ecotone_projection_emitting_projection`, with and without a licence, because `EventStreamEmitter::emit()`
+finds its stream by it. Like the other projection headers it also travels on the commands and events that handler
+sends. Reading it is Enterprise: without a licence, bootstrap refuses with a `LicensingException` a parameter of any
+handler or interceptor carrying `#[Header('ecotone_projection_emitting_projection')]`, and an attribute expression that
+names the header, such as `#[Payload("headers['ecotone_projection_emitting_projection']")]`:
+
+```
+#[Header('ecotone_projection_emitting_projection')] on $projectionName of App\OrderList::onOrderPlaced reads the name of the projection the message comes from, which is available only under an Ecotone Enterprise licence, and this application runs without one. Either obtain an Enterprise licence (see https://docs.ecotone.tech/enterprise), pass it as the licenceKey of your framework's Ecotone configuration or of EcotoneLite::bootstrap() and take the name with a #[ProjectionName] parameter, or remove the parameter.
+```
+
+With a licence the header is read like any other.
+
+**How to adapt:** nothing for an application that does not name the header. Otherwise take the name with
+`#[ProjectionName]` under a licence, or remove the parameter or the header from the expression.
 
 ### A bare boolean console option switches it on, on Symfony and Laravel
 
@@ -5730,7 +5824,7 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 9. Drop the persistence-strategy calls, and decide per aggregate whether it moves to `ecotone_event_stream` or stays on its 1.x table via `#[Stream(legacyStreamName: ...)]`; replace `#[FromStream(Aggregate::class)]` with `#[FromAggregateStream(Aggregate::class)]` (§4).
 10. Rename `#[ServiceActivator]` to `#[InternalHandler]`, checking positional arguments (§7a). Add an explicit `endpointId` to every `#[Asynchronous]` `#[InternalHandler]` (§14).
 11. Review changed defaults (§9) and set explicit values where the old behaviour is required.
-12. Provide an Enterprise licence key (trial: support@simplycodedsoftware.com) if you use multi-tenancy (§2), the distributed bus (§6), `EventStreamEmitter::emit()` into a projection's own `#[Stream]` (§3), `changingHeaders: true` on internal handlers, `#[ChannelInterceptor]`, `#[Fetch]` or consumers on more than one coroutine (`ecotone:run --coroutines`) (§14).
+12. Provide an Enterprise licence key (trial: support@simplycodedsoftware.com) if you use multi-tenancy (§2), the distributed bus (§6), `changingHeaders: true` on internal handlers, `#[ChannelInterceptor]`, `#[Fetch]` or consumers on more than one coroutine (`ecotone:run --coroutines`) (§14).
 13. Adopting DCB decision models: create the `event_tags` tables and, only for a 1.x table a model writes into,
     relax its aggregate `NOT NULL` constraints — while still on 1.x; deploy 2.0 to every node; release `#[EventTag]`;
     run `ecotone:event-store:backfill-tags` and wait for it to finish; only then release `#[DecisionModel]` (§4).

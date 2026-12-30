@@ -28,12 +28,13 @@ final class StreamNameMapper implements MessageProcessor, DefinedObject
     public function process(Message $message): Message
     {
         $headers = $message->getHeaders();
-        $streamName = $headers->containsKey(ProjectingHeaders::PROJECTION_NAME)
-            ? $this->projectionStreamMapping[$headers->get(ProjectingHeaders::PROJECTION_NAME)] ?? StreamTableRegistry::DEFAULT_STREAM
+        $streamName = $headers->containsKey(ProjectingHeaders::EMITTING_PROJECTION)
+            ? $this->projectionStreamMapping[$headers->get(ProjectingHeaders::EMITTING_PROJECTION)] ?? StreamTableRegistry::DEFAULT_STREAM
             : StreamTableRegistry::DEFAULT_STREAM;
 
         return $this->messageBuilder->fromMessage($message)
                 ->setHeader('ecotone.eventSourcing.eventStore.streamName', $streamName)
+                ->removeHeader(ProjectingHeaders::EMITTING_PROJECTION)
                 ->build();
     }
 

@@ -42,7 +42,6 @@ enum LicenceErrorCode: int implements ErrorCode
     case MessageFlowGraph = 12029;
     case McpServer = 12030;
     case DynamicConsistencyBoundary = 12031;
-    case PollingProjection = 12032;
     case StreamingProjection = 12033;
     case ProjectionStateInFlush = 12034;
     case ProjectionNameParameter = 12035;

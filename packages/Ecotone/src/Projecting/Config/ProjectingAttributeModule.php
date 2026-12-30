@@ -243,9 +243,6 @@ final class ProjectingAttributeModule implements AnnotationModule
         TaggedStreamProjectionGuard::assertNoPartitionByAFilterOnlyTag($this->partitionTagsByProjectionName, DynamicConsistencyBoundary::resolveFrom($extensionObjects)->filterOnlyTagNames());
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            if (! empty($this->pollingProjections)) {
-                throw LicensingException::create('#[Polling] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::PollingProjection);
-            }
             if (! empty($this->eventStreamingProjections)) {
                 throw LicensingException::create('#[Streaming] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::StreamingProjection);
             }

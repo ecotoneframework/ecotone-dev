@@ -93,7 +93,7 @@ final class ProjectingModule implements AnnotationModule
                     throw LicensingException::create("#[FromTaggedStream] on projection '{$builder->projectionName()}' requires Ecotone Enterprise licence. Partitioning a projection by the value of the tag '{$builder->partitionTag()}' is part of Ecotone Enterprise: either obtain a licence (see https://docs.ecotone.tech/enterprise) and pass it as the licenceKey of your framework's Ecotone configuration or of EcotoneLite::bootstrap(), or read the events with #[FromStream] for a projection over the whole stream.", LicenceErrorCode::TaggedStreamProjection);
                 }
                 if (! $builder instanceof EcotoneProjectionExecutorBuilder || ! $builder->isOpenSourceEligible()) {
-                    throw LicensingException::create('Projections with enterprise features (Partitioned, Streaming, Polling, ProjectionRebuild, ProjectionDeployment, async backfill) require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::EnterpriseProjectionFeatures);
+                    throw LicensingException::create('Projections with enterprise features (Partitioned, Streaming, ProjectionRebuild, ProjectionDeployment, async backfill) require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::EnterpriseProjectionFeatures);
                 }
             }
         }

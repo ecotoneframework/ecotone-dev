@@ -19,6 +19,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Dbal\Configuration\FlowTestingDbalConnections;
@@ -96,6 +97,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<class-string, Stream> $streamsDeclaredOnProjections
      * @param array<class-string, EmitToStream> $emitToStreamOutsideProjections
      * @param array<class-string, Stream> $emittedStreams
+     * @param array<class-string, string> $emittingProjectionNames
+     * @param array<class-string, array<string, string>> $streamsReadByEmittingProjections
      * @param array<string, string[]> $projectionSourceStreams
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param string[] $aggregateTableNames
@@ -108,6 +111,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $streamsDeclaredOnProjections,
         private array $emitToStreamOutsideProjections,
         private array $emittedStreams,
+        private array $emittingProjectionNames,
+        private array $streamsReadByEmittingProjections,
         private array $projectionSourceStreams,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
@@ -149,6 +154,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
         $emitToStreamOutsideProjections = [];
         $emittedStreams = [];
+        $emittingProjectionNames = [];
+        $streamsReadByEmittingProjections = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(EmitToStream::class) as $emittingClassName) {
             $emitToStream = $annotationRegistrationService->getAttributeForClass($emittingClassName, EmitToStream::class);
             $projectionAttribute = $annotationRegistrationService->findAttributeForClass($emittingClassName, Projection::class);
@@ -160,6 +167,13 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
             $streamAttributes[$emittingClassName] = $emittedStream;
             $emittedStreams[$emittingClassName] = $emittedStream;
+            $emittingProjectionNames[$emittingClassName] = $projectionAttribute->name;
+            foreach ($annotationRegistrationService->getAnnotationsForClass($emittingClassName, FromStream::class) as $fromStream) {
+                $streamsReadByEmittingProjections[$emittingClassName]["#[FromStream('{$fromStream->stream}')]"] = $fromStream->stream;
+            }
+            foreach ($annotationRegistrationService->getAnnotationsForClass($emittingClassName, FromAggregateStream::class) as $fromAggregateStream) {
+                $streamsReadByEmittingProjections[$emittingClassName]["#[FromAggregateStream({$fromAggregateStream->aggregateClass}::class)]"] = $aggregateToStreamMapping[$fromAggregateStream->aggregateClass] ?? StreamTableRegistry::DEFAULT_STREAM;
+            }
             $projectionStreamMapping[$projectionAttribute->name] = $emittedStream->getName();
         }
 
@@ -184,6 +198,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             $streamsDeclaredOnProjections,
             $emitToStreamOutsideProjections,
             $emittedStreams,
+            $emittingProjectionNames,
+            $streamsReadByEmittingProjections,
             $projectionSourceStreams,
             EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
@@ -205,6 +221,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         EmitToStreamPlacementGuard::assertNoProjectionDeclaresAStream($this->streamsDeclaredOnProjections);
         EmitToStreamPlacementGuard::assertEmitToStreamIsDeclaredOnProjections($this->emitToStreamOutsideProjections);
         EmittedStreamDeclarationGuard::assertEveryEmittedStreamIsStoredInOnePlace(emittedStreams: $this->emittedStreams, streamAttributes: $this->streamAttributes);
+        EmittedStreamDeclarationGuard::assertNoProjectionEmitsToAStreamItReads(emittedStreams: $this->emittedStreams, projectionNames: $this->emittingProjectionNames, streamsReadByEmittingProjections: $this->streamsReadByEmittingProjections);
         RenamedLegacyStreamGuard::assertLegacyStreamsKeepTheirName($this->streamAttributes);
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 

@@ -43,6 +43,29 @@ final class EmittedStreamDeclarationGuard
         }
     }
 
+    /**
+     * @param array<class-string, Stream> $emittedStreams
+     * @param array<class-string, string> $projectionNames
+     * @param array<class-string, array<string, string>> $streamsReadByEmittingProjections
+     */
+    public static function assertNoProjectionEmitsToAStreamItReads(array $emittedStreams, array $projectionNames, array $streamsReadByEmittingProjections): void
+    {
+        foreach ($emittedStreams as $projectionClass => $emittedStream) {
+            foreach ($streamsReadByEmittingProjections[$projectionClass] ?? [] as $sourceAttribute => $streamName) {
+                if ($streamName !== $emittedStream->getName()) {
+                    continue;
+                }
+
+                throw ConfigurationException::create(
+                    "Projection `{$projectionNames[$projectionClass]}` ({$projectionClass}) emits to the stream '{$streamName}' with #[EmitToStream] and reads that same stream through {$sourceAttribute}. "
+                    . 'The events it emits would be stored among the events it projects and come back to it. '
+                    . "Emit to a stream the projection does not read, for example #[EmitToStream('{$streamName}_updates')], and read that one from the projection that needs the emitted events.",
+                    DbalEventSourcingErrorCode::EmitToStreamTheProjectionReads
+                );
+            }
+        }
+    }
+
     private static function arguments(Stream $stream): string
     {
         $arguments = $stream->legacyStreamName !== null ? "legacyStreamName: '{$stream->legacyStreamName}'" : "'{$stream->getName()}'";

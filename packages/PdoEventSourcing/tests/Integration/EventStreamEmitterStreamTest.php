@@ -427,6 +427,44 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
         $this->bootstrap($onDefaultConnection, LicenceTesting::VALID_LICENCE, $onReportingConnection);
     }
 
+    public function test_emitting_to_a_stream_the_projection_reads_is_refused(): void
+    {
+        $projection = new #[Projection('reading_what_it_emits'), FromStream('emitted_notifications'), EmitToStream('emitted_notifications')] class () {
+            #[EventHandler(endpointId: 'readingWhatItEmits.onUpdate')]
+            public function onUpdate(TicketListUpdated $event): void
+            {
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(
+            'Projection `reading_what_it_emits` (' . $projection::class . ") emits to the stream 'emitted_notifications' with #[EmitToStream] and reads that same stream through #[FromStream('emitted_notifications')]. "
+            . 'The events it emits would be stored among the events it projects and come back to it. '
+            . "Emit to a stream the projection does not read, for example #[EmitToStream('emitted_notifications_updates')], and read that one from the projection that needs the emitted events."
+        );
+
+        $this->bootstrap($projection);
+    }
+
+    public function test_emitting_to_the_stream_of_the_aggregate_the_projection_reads_is_refused(): void
+    {
+        $projection = new #[Projection('emitting_to_its_aggregate_stream'), FromAggregateStream(Ticket::class), EmitToStream('ecotone_event_stream')] class () {
+            #[EventHandler(endpointId: 'emittingToItsAggregateStream.addTicket')]
+            public function addTicket(TicketWasRegistered $event): void
+            {
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(
+            'Projection `emitting_to_its_aggregate_stream` (' . $projection::class . ") emits to the stream 'ecotone_event_stream' with #[EmitToStream] and reads that same stream through #[FromAggregateStream(" . Ticket::class . '::class)]. '
+            . 'The events it emits would be stored among the events it projects and come back to it. '
+            . "Emit to a stream the projection does not read, for example #[EmitToStream('ecotone_event_stream_updates')], and read that one from the projection that needs the emitted events."
+        );
+
+        $this->bootstrap($projection);
+    }
+
     public function test_emit_to_stream_naming_both_a_stream_and_a_stream_of_ecotone_1x_is_refused(): void
     {
         $projection = new #[Projection('naming_both'), FromAggregateStream(Ticket::class), EmitToStream('ticket_list_updates', legacyStreamName: 'projection_ticket_list')] class () {

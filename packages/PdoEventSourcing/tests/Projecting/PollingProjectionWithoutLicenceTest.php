@@ -15,6 +15,7 @@ use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
@@ -59,7 +60,7 @@ final class PollingProjectionWithoutLicenceTest extends ProjectingTestCase
 
     public function test_polling_projection_catches_up_the_events_appended_before_it_was_deployed(): void
     {
-        $applicationBeforeTheProjection = $this->bootstrapWithTickets();
+        $applicationBeforeTheProjection = $this->bootstrapWithTickets([]);
         $applicationBeforeTheProjection->sendCommand(new RegisterTicketForPollingWithoutLicence('1'));
         $applicationBeforeTheProjection->sendCommand(new RegisterTicketForPollingWithoutLicence('2'));
 
@@ -148,7 +149,32 @@ final class PollingProjectionWithoutLicenceTest extends ProjectingTestCase
         self::assertSame(['1', '2', '3'], $ecotone->sendQueryWithRouting('storedTicketList.all'));
     }
 
-    private function bootstrapWithStoredTicketListFailingOnTheSecondTicket(int $timesToFail): FlowTestSupport
+    public function test_polling_projection_whose_handler_fails_once_fails_the_run_when_instant_retries_are_turned_off(): void
+    {
+        $ecotone = $this->bootstrapWithStoredTicketListFailingOnTheSecondTicket(
+            timesToFail: 1,
+            extensionObjects: [InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)],
+        );
+        $ecotone->sendCommand(new RegisterTicketForPollingWithoutLicence('1'));
+        $ecotone->sendCommand(new RegisterTicketForPollingWithoutLicence('2'));
+        $ecotone->sendCommand(new RegisterTicketForPollingWithoutLicence('3'));
+
+        $failure = null;
+        try {
+            $ecotone->run('stored_ticket_list_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        } catch (Throwable $exception) {
+            $failure = $exception;
+        }
+
+        self::assertSame('Ticket 2 cannot be projected yet', $failure?->getMessage());
+        self::assertSame([], $ecotone->sendQueryWithRouting('storedTicketList.all'));
+
+        $ecotone->run('stored_ticket_list_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        self::assertSame(['1', '2', '3'], $ecotone->sendQueryWithRouting('storedTicketList.all'));
+    }
+
+    private function bootstrapWithStoredTicketListFailingOnTheSecondTicket(int $timesToFail, array $extensionObjects = []): FlowTestSupport
     {
         $projection = new #[Projection('stored_ticket_list'), Polling('stored_ticket_list_poller'), FromAggregateStream(TicketForPollingWithoutLicence::class)] class (self::getConnectionFactory()->createContext()->getDbalConnection(), $timesToFail) {
             public function __construct(private Connection $connection, private int $timesToFail)
@@ -184,7 +210,7 @@ final class PollingProjectionWithoutLicenceTest extends ProjectingTestCase
                 return $this->connection->fetchFirstColumn('SELECT ticket_id FROM stored_ticket_list ORDER BY ticket_id');
             }
         };
-        $ecotone = $this->bootstrapWithTickets($projection);
+        $ecotone = $this->bootstrapWithTickets([$projection], $extensionObjects);
         $ecotone->runConsoleCommand('ecotone:projection:delete', ['name' => 'stored_ticket_list']);
         $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'stored_ticket_list']);
 
@@ -250,10 +276,10 @@ final class PollingProjectionWithoutLicenceTest extends ProjectingTestCase
             }
         };
 
-        return $this->bootstrapWithTickets($projection);
+        return $this->bootstrapWithTickets([$projection]);
     }
 
-    private function bootstrapWithTickets(object ...$projections): FlowTestSupport
+    private function bootstrapWithTickets(array $projections, array $extensionObjects = []): FlowTestSupport
     {
         $converter = new class () {
             #[Converter]
@@ -272,6 +298,7 @@ final class PollingProjectionWithoutLicenceTest extends ProjectingTestCase
         return $this->bootstrapFlowTesting(
             classesToResolve: [TicketForPollingWithoutLicence::class, $converter::class, ...array_map(fn (object $projection): string => $projection::class, $projections)],
             containerOrAvailableServices: [$converter, self::getConnectionFactory(), ...$projections],
+            extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
         );
     }

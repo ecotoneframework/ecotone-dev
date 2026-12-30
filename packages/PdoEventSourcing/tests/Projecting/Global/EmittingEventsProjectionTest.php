@@ -26,9 +26,9 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
-use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Projecting\FromAggregateStream;
@@ -277,7 +277,7 @@ final class EmittingEventsProjectionTest extends EventSourcingMessagingTestCase
 
     private function createEmittingProjection(): object
     {
-        return new #[Projection('emitting_projection'), FromAggregateStream(Ticket::class), Stream('notifications_stream')] class () {
+        return new #[Projection('emitting_projection'), FromAggregateStream(Ticket::class), EmitToStream('notifications_stream')] class () {
             private const STREAM_NAME = 'notifications_stream';
             private array $tickets = [];
 
@@ -333,7 +333,7 @@ final class EmittingEventsProjectionTest extends EventSourcingMessagingTestCase
 
     private function createNonLiveEmittingProjection(): object
     {
-        return new #[Projection('non_live_emitting_projection'), ProjectionDeployment(live: false), FromAggregateStream(Ticket::class), Stream('notifications_stream_non_live')] class () {
+        return new #[Projection('non_live_emitting_projection'), ProjectionDeployment(live: false), FromAggregateStream(Ticket::class), EmitToStream('notifications_stream_non_live')] class () {
             private const STREAM_NAME = 'notifications_stream_non_live';
             private array $tickets = [];
 
@@ -386,7 +386,7 @@ final class EmittingEventsProjectionTest extends EventSourcingMessagingTestCase
 
     private function createEmittingProjectionWithLinkToProjectionStream(): object
     {
-        return new #[Projection('emitting_linked_projection'), FromAggregateStream(Ticket::class), Stream('projection-emitting_linked_projection')] class () {
+        return new #[Projection('emitting_linked_projection'), FromAggregateStream(Ticket::class), EmitToStream('projection-emitting_linked_projection')] class () {
             private const STREAM_NAME = 'projection-emitting_linked_projection';
             private array $tickets = [];
 

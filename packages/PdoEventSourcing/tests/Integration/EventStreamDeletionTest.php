@@ -11,8 +11,8 @@ use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
+use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\EventStore;
-use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -157,7 +157,7 @@ final class EventStreamDeletionTest extends EventSourcingMessagingTestCase
 
     private function bootstrapEcotoneWithProjectionDeletingItsStreamOnReset(): FlowTestSupport
     {
-        $projection = new #[Projection('ticket_notifications'), FromAggregateStream(Ticket::class), Stream('ticket_notifications')] class () {
+        $projection = new #[Projection('ticket_notifications'), FromAggregateStream(Ticket::class), EmitToStream('ticket_notifications')] class () {
             #[EventHandler]
             public function whenRegistered(TicketWasRegistered $event): void
             {

@@ -35,8 +35,8 @@ final class UndeclaredStreamRefusalTest extends EventSourcingMessagingTestCase
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage(
-            "Projection `undeclared_stream_reader` reads event stream `nobody_declares_this_stream` through #[FromStream('nobody_declares_this_stream')], but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream] attribute declares. "
-            . "Declare it with #[Stream('nobody_declares_this_stream')] on the class that owns its events - an event-sourced aggregate, the projection that emits into it, or any class Ecotone scans - and create its table with ecotone:migration:database:setup --initialize (in an EcotoneLite flow test, \$ecotone->setupDatabaseTables()). "
+            "Projection `undeclared_stream_reader` reads event stream `nobody_declares_this_stream` through #[FromStream('nobody_declares_this_stream')], but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream] or #[EmitToStream] attribute declares. "
+            . "Declare it with #[Stream('nobody_declares_this_stream')] on the class that owns its events - an event-sourced aggregate or any class Ecotone scans - or with #[EmitToStream('nobody_declares_this_stream')] on the projection that emits to it, and create its table with ecotone:migration:database:setup --initialize (in an EcotoneLite flow test, \$ecotone->setupDatabaseTables()). "
             . 'Or use a declared stream: ecotone_event_stream.'
         );
 
@@ -49,8 +49,8 @@ final class UndeclaredStreamRefusalTest extends EventSourcingMessagingTestCase
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage(
-            'Event stream `nobody_declares_this_stream` is appended to, but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream] attribute declares. '
-            . "Declare it with #[Stream('nobody_declares_this_stream')] on the class that owns its events - an event-sourced aggregate, the projection that emits into it, or any class Ecotone scans - and create its table with ecotone:migration:database:setup --initialize (in an EcotoneLite flow test, \$ecotone->setupDatabaseTables()). "
+            'Event stream `nobody_declares_this_stream` is appended to, but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream] or #[EmitToStream] attribute declares. '
+            . "Declare it with #[Stream('nobody_declares_this_stream')] on the class that owns its events - an event-sourced aggregate or any class Ecotone scans - or with #[EmitToStream('nobody_declares_this_stream')] on the projection that emits to it, and create its table with ecotone:migration:database:setup --initialize (in an EcotoneLite flow test, \$ecotone->setupDatabaseTables()). "
             . 'Or use a declared stream: ecotone_event_stream.'
         );
 

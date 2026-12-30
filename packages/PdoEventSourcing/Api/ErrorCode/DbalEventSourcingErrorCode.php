@@ -40,4 +40,8 @@ enum DbalEventSourcingErrorCode: int implements ErrorCode
     case AggregateIdentifierMissing = 40525;
     case ConcurrentAppendUniqueConstraintViolated = 40526;
     case TagVersionLockedByConcurrentTransaction = 40527;
+    case EmitToStreamNamingTwoStreams = 40528;
+    case EmitToStreamWithoutStream = 40529;
+    case StreamDeclaredOnProjection = 40530;
+    case EmitToStreamOutsideProjection = 40531;
 }

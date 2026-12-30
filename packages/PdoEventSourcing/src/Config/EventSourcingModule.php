@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
@@ -92,6 +93,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
     /**
      * @param array<string, Stream> $streamAttributes
      * @param array<string, string> $projectionStreamMapping
+     * @param array<class-string, Stream> $streamsDeclaredOnProjections
+     * @param array<class-string, EmitToStream> $emitToStreamOutsideProjections
      * @param array<string, string[]> $projectionSourceStreams
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param string[] $aggregateTableNames
@@ -101,6 +104,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private AggregateTypeMapping $aggregateTypeMapping,
         private array $streamAttributes,
         private array $projectionStreamMapping,
+        private array $streamsDeclaredOnProjections,
+        private array $emitToStreamOutsideProjections,
         private array $projectionSourceStreams,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
@@ -131,10 +136,28 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
 
         $projectionStreamMapping = [];
+        $streamsDeclaredOnProjections = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(Projection::class) as $projectionClassName) {
             $projectionAttribute = $annotationRegistrationService->getAttributeForClass($projectionClassName, Projection::class);
 
-            $projectionStreamMapping[$projectionAttribute->name] = $aggregateToStreamMapping[$projectionClassName] ?? StreamTableRegistry::DEFAULT_STREAM;
+            $projectionStreamMapping[$projectionAttribute->name] = StreamTableRegistry::DEFAULT_STREAM;
+            if (isset($streamAttributes[$projectionClassName])) {
+                $streamsDeclaredOnProjections[$projectionClassName] = $streamAttributes[$projectionClassName];
+            }
+        }
+        $emitToStreamOutsideProjections = [];
+        foreach ($annotationRegistrationService->findAnnotatedClasses(EmitToStream::class) as $emittingClassName) {
+            /** @var EmitToStream $emitToStream */
+            $emitToStream = $annotationRegistrationService->getAttributeForClass($emittingClassName, EmitToStream::class);
+            $projectionAttribute = $annotationRegistrationService->findAttributeForClass($emittingClassName, Projection::class);
+            if ($projectionAttribute === null) {
+                $emitToStreamOutsideProjections[$emittingClassName] = $emitToStream;
+                continue;
+            }
+            $emittedStream = new Stream($emitToStream->stream, $emitToStream->legacyStreamName, $emitToStream->connectionReferenceName);
+
+            $streamAttributes[$emittingClassName] = $emittedStream;
+            $projectionStreamMapping[$projectionAttribute->name] = $emittedStream->getName();
         }
 
         $projectionSourceStreams = [];
@@ -155,6 +178,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             AggregateTypeMapping::createWith($aggregateTypeMapping),
             $streamAttributes,
             $projectionStreamMapping,
+            $streamsDeclaredOnProjections,
+            $emitToStreamOutsideProjections,
             $projectionSourceStreams,
             EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
@@ -173,6 +198,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $consoleInvocationPrefix = ConsoleInvocationResolver::resolveConsolePrefix(ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $dynamicConsistencyBoundary = DynamicConsistencyBoundary::resolveFrom($extensionObjects);
 
+        EmitToStreamPlacementGuard::assertNoProjectionDeclaresAStream($this->streamsDeclaredOnProjections);
+        EmitToStreamPlacementGuard::assertEmitToStreamIsDeclaredOnProjections($this->emitToStreamOutsideProjections);
         RenamedLegacyStreamGuard::assertLegacyStreamsKeepTheirName($this->streamAttributes);
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 

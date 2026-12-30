@@ -1289,6 +1289,7 @@ final class MessagingSystemConfiguration implements Configuration
         }
         (new Container\Compiler\VerifyEnterpriseLicenceForFetchedAggregates($this->isRunningForEnterpriseLicence))->process($builder);
         (new Container\Compiler\VerifyEnterpriseLicenceForClosureExpressions($this->isRunningForEnterpriseLicence))->process($builder);
+        (new Container\Compiler\VerifyEnterpriseLicenceForEmittingProjectionHeader($this->isRunningForEnterpriseLicence))->process($builder);
 
         (new Container\Compiler\ValidateRequiredReferencesPass(
             $this->requiredReferences,

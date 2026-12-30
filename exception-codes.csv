@@ -229,6 +229,7 @@ code,case
 12050,LicenceErrorCode::ComposableUnitBoot
 12051,LicenceErrorCode::ComposableUnitRegistration
 12052,LicenceErrorCode::ComposableCommandHandlerExposure
+12053,LicenceErrorCode::EmittingProjectionHeader
 20001,MessagingErrorCode::BatchPublishingNotEnabled
 20002,MessagingErrorCode::CacheDirectoryNotCreatable
 20003,MessagingErrorCode::CacheFileNotReplaceable

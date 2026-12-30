@@ -147,14 +147,13 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
         $emitToStreamOutsideProjections = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(EmitToStream::class) as $emittingClassName) {
-            /** @var EmitToStream $emitToStream */
             $emitToStream = $annotationRegistrationService->getAttributeForClass($emittingClassName, EmitToStream::class);
             $projectionAttribute = $annotationRegistrationService->findAttributeForClass($emittingClassName, Projection::class);
             if ($projectionAttribute === null) {
                 $emitToStreamOutsideProjections[$emittingClassName] = $emitToStream;
                 continue;
             }
-            $emittedStream = new Stream($emitToStream->stream, $emitToStream->legacyStreamName, $emitToStream->connectionReferenceName);
+            $emittedStream = new Stream(name: $emitToStream->stream, legacyStreamName: $emitToStream->legacyStreamName, connectionReferenceName: $emitToStream->connectionReferenceName);
 
             $streamAttributes[$emittingClassName] = $emittedStream;
             $projectionStreamMapping[$projectionAttribute->name] = $emittedStream->getName();

@@ -221,7 +221,7 @@ final class DeliveryTimeoutsTest extends TestCase
     public function test_a_kafka_message_timeout_that_never_ends_is_refused(): void
     {
         $this->expectExceptionCode(KafkaErrorCode::MessageTimeoutNeverEnds->value);
-        $this->expectExceptionMessage('Kafka publisher `Ecotone\Api\Gateway\MessagePublisher` sets message.timeout.ms to 0, so Kafka never stops trying to deliver a message and never reports a failure Ecotone could wait for: a publish reported as failed could still be delivered, and a retry would store it twice. Set message.timeout.ms to a positive number of milliseconds with setConfiguration(), or remove it to use the default of 30000 ms.');
+        $this->expectExceptionMessage('Kafka publisher `Ecotone\Api\Gateway\MessagePublisher` sets message.timeout.ms to 0, so Kafka never stops trying to deliver a message and never reports a failure Ecotone could wait for: a publish reported as failed could still be delivered, and a retry would store it twice. Set message.timeout.ms to a positive number of milliseconds with setConfiguration(), or remove it to use the default of 20000 ms.');
 
         $this->bootstrapPublisher(
             KafkaPublisherConfiguration::createWithDefaults(topicName: Uuid::v7()->toRfc4122())

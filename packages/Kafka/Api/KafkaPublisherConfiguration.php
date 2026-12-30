@@ -24,9 +24,9 @@ use RdKafka\Conf;
  */
 final class KafkaPublisherConfiguration implements DefinedObject
 {
-    public const ACKNOWLEDGE_TIMEOUT = '30000';
+    public const ACKNOWLEDGE_TIMEOUT = '20000';
 
-    private const REQUEST_TIMEOUT = '15000';
+    private const REQUEST_TIMEOUT = '10000';
 
     private const KAFKA_TIMEOUT_SCAN_INTERVAL = 1000;
 

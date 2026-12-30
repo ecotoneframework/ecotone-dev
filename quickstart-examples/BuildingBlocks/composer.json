@@ -28,9 +28,9 @@
     },
     "require": {
         "beberlei/assert": "^3.3.2",
-        "ecotone/ecotone": "~2.0.0-beta.17",
-        "ecotone/jms-converter": "~2.0.0-beta.17",
-        "ecotone/pdo-event-sourcing": "~2.0.0-beta.17",
+        "ecotone/ecotone": "~2.0.0-beta.18",
+        "ecotone/jms-converter": "~2.0.0-beta.18",
+        "ecotone/pdo-event-sourcing": "~2.0.0-beta.18",
         "moneyphp/money": "^4.1.0",
         "ramsey/uuid": "^4.0"
     },

@@ -3,6 +3,20 @@
 All notable changes to Ecotone will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0-beta.18] - 2026-12-30
+
+## What's Changed
+* feat(modelling): a state-based aggregate or saga can be a readonly class returning its next state by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/827
+* feat: every Ecotone exception carries its own code, grouped by its first two digits by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/828
+* feat(composable): delegate work to composable units on their own runtime while the application stays as it is by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/829
+* feat(skills): coding agents can set up a composable unit for an Ecotone application by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/830
+* fix(kafka): a consumer reads every assigned partition before it counts a receive as empty by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/831
+* fix(kafka): a publisher waits for Kafka's own delivery report by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/832
+* feat(event-sourcing): a projection names the stream emit() writes to with #[EmitToStream] by @dgafka in https://github.com/ecotoneframework/ecotone-dev/pull/833
+
+
+**Full Changelog**: https://github.com/ecotoneframework/ecotone-dev/compare/2.0.0-beta.17...2.0.0-beta.18
+
 ## [2.0.0-beta.17] - 2026-12-19
 
 ## What's Changed

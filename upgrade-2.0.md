@@ -2927,6 +2927,22 @@ does not guard against it. The name of the emitting projection reaches `emit()` 
   name read from `event_streams.real_stream_name` (§3).
 - A projection carrying `#[Stream]` to declare a stream it reads, as a projection run in a composable unit did: move
   the attribute to another class the application scans.
+- An application on an earlier 2.0 beta that combined `#[Stream('ecotone_event_stream')]` on any class with
+  `EventSourcingConfiguration::withDefaultEventStreamTableName()` or with an `EventSourcingConfiguration` on a
+  non-default connection: on those betas the attribute won, and the whole default stream (every aggregate without its
+  own `#[Stream]`, and what projections emitted there) was stored in the table `ecotone_event_stream` on the default
+  connection. Now the configuration wins, so the application reads and writes the configured table, and the events
+  written on the betas are no longer read. **Nothing refuses this at bootstrap.** Keep them in one of two ways, before
+  the release:
+  - point the configuration at where the events are: drop `withDefaultEventStreamTableName()` (the default table
+    name is `ecotone_event_stream`) and create the configuration on the default connection,
+    `EventSourcingConfiguration::createWithDefaults()`; or
+  - copy the events into the configured table, with the application stopped, in the order they were recorded:
+    `INSERT INTO <configured_table> (event_id, event_name, payload, metadata, created_at) SELECT event_id,
+    event_name, payload, metadata, created_at FROM ecotone_event_stream ORDER BY no`. When the configured connection
+    is another database, export the rows in that order and import them there.
+
+  An application with the default configuration, or without `#[Stream('ecotone_event_stream')]`, is not affected.
 
 ### Reading the header `ecotone_projection_emitting_projection` without a licence is refused at bootstrap
 

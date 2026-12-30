@@ -211,6 +211,61 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
         self::assertSame(['100', '123'], $ecotone->sendQueryWithRouting('getUpdatedTickets'));
     }
 
+    #[DataProvider('licences')]
+    public function test_two_projections_emit_to_the_same_stream(?string $licenceKey): void
+    {
+        $registered = new #[Projection('registered_tickets'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
+            #[EventHandler(endpointId: 'registeredTickets.addTicket')]
+            public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
+            {
+                $eventStreamEmitter->emit([new TicketListUpdated('registered-' . $event->getTicketId())]);
+            }
+        };
+        $audited = new #[Projection('audited_tickets'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
+            #[EventHandler(endpointId: 'auditedTickets.addTicket')]
+            public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
+            {
+                $eventStreamEmitter->emit([new TicketListUpdated('audited-' . $event->getTicketId())]);
+            }
+        };
+
+        $ecotone = $this->bootstrap($registered, $licenceKey, $audited);
+        $ecotone->sendCommand(new RegisterTicket('123', 'Johnny', 'alert'));
+
+        self::assertEqualsCanonicalizing(
+            [new TicketListUpdated('registered-123'), new TicketListUpdated('audited-123')],
+            array_map(fn ($event) => $event->getPayload(), $ecotone->getGateway(EventStore::class)->load('emitted_notifications'))
+        );
+    }
+
+    #[DataProvider('licences')]
+    public function test_emitting_to_a_stream_another_class_declares_the_same_way(?string $licenceKey): void
+    {
+        $projection = new #[Projection('emitting_to_a_shared_stream'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
+            #[EventHandler(endpointId: 'emittingToASharedStream.addTicket')]
+            public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
+            {
+                $eventStreamEmitter->emit([new TicketListUpdated($event->getTicketId())]);
+            }
+        };
+        $notifications = new #[Stream('emitted_notifications')] class () {
+            #[CommandHandler('notifyAboutTicket')]
+            public function notify(string $ticketId, EventStreamEmitter $eventStreamEmitter): void
+            {
+                $eventStreamEmitter->linkTo('emitted_notifications', [new TicketListUpdated($ticketId)]);
+            }
+        };
+
+        $ecotone = $this->bootstrap($projection, $licenceKey, $notifications);
+        $ecotone->sendCommandWithRouting('notifyAboutTicket', '100');
+        $ecotone->sendCommand(new RegisterTicket('123', 'Johnny', 'alert'));
+
+        self::assertEquals(
+            [new TicketListUpdated('100'), new TicketListUpdated('123')],
+            array_map(fn ($event) => $event->getPayload(), $ecotone->getGateway(EventStore::class)->load('emitted_notifications'))
+        );
+    }
+
     public function test_emit_to_stream_naming_both_a_stream_and_a_stream_of_ecotone_1x_is_refused(): void
     {
         $projection = new #[Projection('naming_both'), FromAggregateStream(Ticket::class), EmitToStream('ticket_list_updates', legacyStreamName: 'projection_ticket_list')] class () {

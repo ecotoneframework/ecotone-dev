@@ -2906,8 +2906,9 @@ table or on a different connection. Several projections may emit to one stream, 
 declare the same stream the same way. A projection may emit to a stream it reads, `ecotone_event_stream` included:
 `#[EmitToStream('ecotone_event_stream')]` behaves as leaving the attribute out. A projection that handles the event
 type it emits into a stream it reads without an aggregate type is a loop of the application's own making, and Ecotone
-does not guard against it. The name of the emitting projection reaches `emit()` inside the process only: it is
-not stored on the emitted event and `#[ProjectionName]` stays Enterprise.
+does not guard against it. The name of the emitting projection reaches `emit()` in the message header
+`ecotone_projection_emitting_projection`. It is not stored on the emitted event, and reading it is Enterprise, as
+`#[ProjectionName]` is (see the next entry).
 
 **How to adapt:**
 
@@ -2922,6 +2923,27 @@ not stored on the emitted event and `#[ProjectionName]` stays Enterprise.
   name read from `event_streams.real_stream_name` (§3).
 - A projection carrying `#[Stream]` to declare a stream it reads, as a projection run in a composable unit did: move
   the attribute to another class the application scans.
+
+### Reading the header `ecotone_projection_emitting_projection` without a licence is refused at bootstrap
+
+**Before:** there was no such header. A projection handler learned its projection's name only through
+`#[ProjectionName]`, under an Enterprise licence.
+
+**Now:** every message a projection handler or `#[ProjectionFlush]` method receives carries the projection's name in
+the header `ecotone_projection_emitting_projection`, with and without a licence, because `EventStreamEmitter::emit()`
+finds its stream by it. Like the other projection headers it also travels on the commands and events that handler
+sends. Reading it is Enterprise: without a licence, bootstrap refuses with a `LicensingException` a parameter of any
+handler or interceptor carrying `#[Header('ecotone_projection_emitting_projection')]`, and an attribute expression that
+names the header, such as `#[Payload("headers['ecotone_projection_emitting_projection']")]`:
+
+```
+#[Header('ecotone_projection_emitting_projection')] on $projectionName of App\OrderList::onOrderPlaced reads the name of the projection the message comes from, which is available only under an Ecotone Enterprise licence, and this application runs without one. Either obtain an Enterprise licence (see https://docs.ecotone.tech/enterprise), pass it as the licenceKey of your framework's Ecotone configuration or of EcotoneLite::bootstrap() and take the name with a #[ProjectionName] parameter, or remove the parameter.
+```
+
+With a licence the header is read like any other.
+
+**How to adapt:** nothing for an application that does not name the header. Otherwise take the name with
+`#[ProjectionName]` under a licence, or remove the parameter or the header from the expression.
 
 ### A bare boolean console option switches it on, on Symfony and Laravel
 

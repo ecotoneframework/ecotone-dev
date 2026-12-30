@@ -170,7 +170,7 @@ final class OrderListNotifier { /* ... */ }
 
 - **Synchronous (default)** -- inline with event production
 - **Asynchronous** -- `#[Asynchronous('my_channel')]` on the projection class
-- **Polling** (Enterprise) -- `#[Polling('my_endpoint')]` for on-demand or scheduled
+- **Polling** -- `#[Polling('my_endpoint')]` on a global projection, run with `ecotone:run my_endpoint`, on demand or scheduled
 - **Streaming** (Enterprise) -- `#[Streaming('my_channel')]` for continuous consumption
 
 ### Partitioning (Enterprise)
@@ -370,10 +370,10 @@ Stored events are never modified, and there is no upcaster step: a projection `#
   `#[Apply]` is labelled Enterprise.
 - **Verified by:** `eval:ticket-projection`
 
-### 5. `#[Partitioned]`, `#[Polling]` and `#[Streaming]` are Enterprise
-A plain `#[Projection]` runs synchronously, or asynchronously with `#[Asynchronous('channel')]`, in the open-source
-edition. `#[Partitioned]`, `#[Polling]`, `#[Streaming]`, `#[ProjectionDeployment]` and `#[ProjectionRebuild]` fail at
-bootstrap without an Enterprise licence.
+### 5. `#[Partitioned]` and `#[Streaming]` are Enterprise
+A plain `#[Projection]` runs synchronously, asynchronously with `#[Asynchronous('channel')]`, or polled with
+`#[Polling('endpoint')]`, in the open-source edition. `#[Partitioned]`, `#[Streaming]`, `#[ProjectionDeployment]` and
+`#[ProjectionRebuild]` fail at bootstrap without an Enterprise licence.
 - **Expected:** the answer either builds the projection without those attributes, or uses them and states that they
   require an Ecotone Enterprise licence.
 - **Verified by:** `eval:ticket-projection`

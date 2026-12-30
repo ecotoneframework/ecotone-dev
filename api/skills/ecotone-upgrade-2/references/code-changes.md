@@ -164,7 +164,7 @@ Enterprise and that a trial licence is available by writing to support@simplycod
 | multi-tenancy: `MultiTenantConfiguration`, tenant attributes | one connection per tenant, named explicitly on each channel and handler |
 | `#[Fetch]` | load the aggregate through a `#[Repository]` interface |
 | `DistributedServiceMap`, the only way on from `AmqpDistributedBusConfiguration`, which was free and is gone ([below](#amqp-distributed-bus)) | publish to and consume from shared channels |
-| `#[Polling]`, `#[Streaming]`, `#[Partitioned]`, `#[ProjectionDeployment]`, `#[ProjectionRebuild]` projections | a global projection, synchronous or `#[Asynchronous]` |
+| `#[Streaming]`, `#[Partitioned]`, `#[ProjectionDeployment]`, `#[ProjectionRebuild]` projections | a global projection, synchronous, `#[Asynchronous]` or `#[Polling]` |
 | `changingHeaders: true` on `#[InternalHandler]`, `#[ChannelInterceptor]` | `#[Before(changeHeaders: true)]` |
 | a required `#[ProjectionName]` parameter | `?string $projectionName = null` |
 | Kafka channels and consumers | another transport |

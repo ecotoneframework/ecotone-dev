@@ -6,6 +6,7 @@ namespace Ecotone\EventSourcing\Config;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
+use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Messaging\Config\ConfigurationException;
 
@@ -40,6 +41,28 @@ final class EmittedStreamDeclarationGuard
                     DbalEventSourcingErrorCode::EmittedStreamDeclaredInTwoPlaces
                 );
             }
+        }
+    }
+
+    /**
+     * @param array<class-string, Stream> $emittedStreams
+     */
+    public static function assertNoEmittedStreamContradictsTheDefaultStream(array $emittedStreams, EventSourcingConfiguration $eventSourcingConfiguration): void
+    {
+        foreach ($emittedStreams as $emittingClass => $emittedStream) {
+            if (! DefaultStreamDeclaration::namesTheDefaultStream($emittedStream) || DefaultStreamDeclaration::meansTheConfiguredDefaultStream($emittedStream, $eventSourcingConfiguration)) {
+                continue;
+            }
+
+            throw ConfigurationException::create(
+                '#[EmitToStream(' . self::arguments($emittedStream) . ")] on {$emittingClass} names the default stream '{$emittedStream->getName()}' and stores it in the table '{$emittedStream->getTableName()}' on the connection '{$emittedStream->getConnectionReferenceName()}', "
+                . "while EventSourcingConfiguration stores the default stream in the table '{$eventSourcingConfiguration->getDefaultEventStreamTableName()}' on the connection '{$eventSourcingConfiguration->getConnectionReferenceName()}'. "
+                . 'The default stream holds the events of every aggregate without #[Stream], so it has one table on one connection. '
+                . "To emit to the default stream, use #[EmitToStream('{$emittedStream->getName()}')] or remove the attribute. "
+                . 'To store the default stream elsewhere, use EventSourcingConfiguration::create($connectionReferenceName)->withDefaultEventStreamTableName($tableName). '
+                . 'To emit to a stream of its own, name another stream.',
+                DbalEventSourcingErrorCode::EmitToDefaultStreamStoredElsewhere
+            );
         }
     }
 

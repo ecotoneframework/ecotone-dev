@@ -205,6 +205,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         EmitToStreamPlacementGuard::assertNoProjectionDeclaresAStream($this->streamsDeclaredOnProjections);
         EmitToStreamPlacementGuard::assertEmitToStreamIsDeclaredOnProjections($this->emitToStreamOutsideProjections);
         EmittedStreamDeclarationGuard::assertEveryEmittedStreamIsStoredInOnePlace(emittedStreams: $this->emittedStreams, streamAttributes: $this->streamAttributes);
+        EmittedStreamDeclarationGuard::assertNoEmittedStreamContradictsTheDefaultStream(emittedStreams: $this->emittedStreams, eventSourcingConfiguration: $eventSourcingConfiguration);
         RenamedLegacyStreamGuard::assertLegacyStreamsKeepTheirName($this->streamAttributes);
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
@@ -281,6 +282,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         ];
 
         foreach ($this->streamAttributes as $attribute) {
+            if (DefaultStreamDeclaration::meansTheConfiguredDefaultStream($attribute, $eventSourcingConfiguration)) {
+                continue;
+            }
             $streams[$attribute->getName()] = [
                 'table' => $attribute->getTableName(),
                 'connection' => $attribute->getConnectionReferenceName(),

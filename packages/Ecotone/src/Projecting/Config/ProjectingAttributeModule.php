@@ -356,7 +356,8 @@ final class ProjectingAttributeModule implements AnnotationModule
         if ($isPolling && $asynchronousChannelName !== null) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Asynchronous] attributes. " .
-                'A projection must be either polling-based or event-driven (synchronous/asynchronous), not both.',
+                'A projection must be either polling-based or event-driven (synchronous/asynchronous), not both. ' .
+                'Either remove #[Asynchronous] to project each time its #[Polling] endpoint is run, or remove #[Polling] to project when the consumer of its #[Asynchronous] channel handles a published event.',
                 ProjectingErrorCode::PollingWithAsynchronous
             );
         }
@@ -372,14 +373,16 @@ final class ProjectingAttributeModule implements AnnotationModule
         if ($isPolling && $isEventStreaming) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Streaming] attributes. " .
-                'A projection must be either polling-based or streaming-based, not both.',
+                'A projection must be either polling-based or streaming-based, not both. ' .
+                "Either remove #[Streaming] to read the projection's streams each time its #[Polling] endpoint is run, or remove #[Polling] to consume the events of the streaming channel.",
                 ProjectingErrorCode::PollingWithStreaming
             );
         }
         if ($isPolling && $isPartitioned) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Partitioned] attributes. " .
-                'Polling projections cannot be partitioned.',
+                'Polling projections cannot be partitioned. ' .
+                'Either remove #[Partitioned] to poll the whole stream as a global projection, or remove #[Polling] and run the partitioned projection synchronously or with #[Asynchronous].',
                 ProjectingErrorCode::PollingWithPartitioned
             );
         }

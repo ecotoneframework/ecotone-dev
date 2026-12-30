@@ -12,6 +12,7 @@ use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Kafka\KafkaPublisherConfiguration;
 use Ecotone\Kafka\Inbound\BatchCommitCoordinator;
 use Ecotone\Kafka\Inbound\IntervalCommit;
+use Ecotone\Kafka\Inbound\PartitionsReadToTheEnd;
 use Ecotone\Kafka\Outbound\KafkaDeliveryTracker;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -65,6 +66,11 @@ final class KafkaAdmin
      * @var BatchCommitCoordinator[]
      */
     private array $batchCommitCoordinators = [];
+
+    /**
+     * @var PartitionsReadToTheEnd[]
+     */
+    private array $partitionsReadToTheEnd = [];
 
     /**
      * @var KafkaDeliveryTracker[]
@@ -167,6 +173,18 @@ final class KafkaAdmin
         return $batchCommitCoordinator;
     }
 
+    public function getPartitionsReadToTheEnd(KafkaConsumer $consumer, string $endpointId, string $channelName, string $groupMember): PartitionsReadToTheEnd
+    {
+        $consumerKey = $this->consumerKey(endpointId: $endpointId, channelName: $channelName, groupMember: $groupMember);
+        $partitionsReadToTheEnd = $this->partitionsReadToTheEnd[$consumerKey] ?? null;
+        if ($partitionsReadToTheEnd === null || $partitionsReadToTheEnd->consumer !== $consumer) {
+            $partitionsReadToTheEnd = new PartitionsReadToTheEnd($consumer);
+            $this->partitionsReadToTheEnd[$consumerKey] = $partitionsReadToTheEnd;
+        }
+
+        return $partitionsReadToTheEnd;
+    }
+
     /**
      * @return array{consumer: KafkaConsumer, topics: string[]}
      */
@@ -227,7 +245,7 @@ final class KafkaAdmin
         } catch (Exception $exception) {
             $this->loggingGateway->info('Failed to close consumer: ' . $exception->getMessage(), ['exception' => $exception]);
         } finally {
-            unset($this->initializedConsumers[$consumerKey], $this->batchCommitCoordinators[$consumerKey]);
+            unset($this->initializedConsumers[$consumerKey], $this->batchCommitCoordinators[$consumerKey], $this->partitionsReadToTheEnd[$consumerKey]);
         }
     }
 
@@ -270,6 +288,7 @@ final class KafkaAdmin
         $conf->setRebalanceCb(
             static function (KafkaConsumer $consumer, int $error, ?array $partitions = null) use ($kafkaAdmin, $consumerKey, $isCooperative): void {
                 $partitions ??= [];
+                $kafkaAdmin->get()?->forgetTheEndOfRebalancedPartitions(consumerKey: $consumerKey, consumer: $consumer, partitions: $partitions);
                 if ($error === RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS) {
                     if ($isCooperative) {
                         assert(method_exists($consumer, 'incrementalAssign'));
@@ -315,6 +334,19 @@ final class KafkaAdmin
         }
 
         $batchCommitCoordinator->recordAnswerOfTheBroker(error: $error, partitions: $partitions);
+    }
+
+    /**
+     * @param TopicPartition[] $partitions
+     */
+    private function forgetTheEndOfRebalancedPartitions(string $consumerKey, KafkaConsumer $consumer, array $partitions): void
+    {
+        $partitionsReadToTheEnd = $this->partitionsReadToTheEnd[$consumerKey] ?? null;
+        if ($partitionsReadToTheEnd === null || $partitionsReadToTheEnd->consumer !== $consumer) {
+            return;
+        }
+
+        $partitionsReadToTheEnd->forget($partitions);
     }
 
     /**

@@ -70,9 +70,12 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         if ($timeoutInMilliseconds <= self::MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING && $consumer->getAssignment() === []) {
             $timeoutInMilliseconds = self::MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING;
         }
-        $message = $consumption->sharesTheProcessWithOtherCoroutines
-            ? $this->consumeLettingOtherCoroutinesRun(consumer: $consumer, timeoutInMilliseconds: $timeoutInMilliseconds)
-            : $consumer->consume($timeoutInMilliseconds);
+        $message = $this->consumeUntilAMessageOrTheEndOfEveryAssignedPartition(
+            consumer: $consumer,
+            partitionsReadToTheEnd: $this->kafkaAdmin->getPartitionsReadToTheEnd(consumer: $consumer, endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember),
+            timeoutInMilliseconds: $timeoutInMilliseconds,
+            sharesTheProcessWithOtherCoroutines: $consumption->sharesTheProcessWithOtherCoroutines,
+        );
 
         // RD_KAFKA_RESP_ERR__ALL_BROKERS_DOWN, RD_KAFKA_RESP_ERR__ASSIGN_PARTITIONS, RD_KAFKA_RESP_ERR__REVOKE_PARTITIONS
         if (in_array($message->err, [RD_KAFKA_RESP_ERR__TIMED_OUT, RD_KAFKA_RESP_ERR__PARTITION_EOF,  RD_KAFKA_RESP_ERR__TRANSPORT])) {
@@ -134,6 +137,21 @@ final class KafkaInboundChannelAdapter implements MessagePoller
                     $consumer->consume(self::SERVING_THE_GROUP_POLL_IN_MILLISECONDS);
                 },
             );
+        }
+    }
+
+    private function consumeUntilAMessageOrTheEndOfEveryAssignedPartition(KafkaConsumer $consumer, PartitionsReadToTheEnd $partitionsReadToTheEnd, int $timeoutInMilliseconds, bool $sharesTheProcessWithOtherCoroutines): KafkaMessage
+    {
+        $deadline = hrtime(true) + $timeoutInMilliseconds * 1_000_000;
+        while (true) {
+            $remainingInMilliseconds = max(0, intdiv($deadline - hrtime(true), 1_000_000));
+            $message = $sharesTheProcessWithOtherCoroutines
+                ? $this->consumeLettingOtherCoroutinesRun(consumer: $consumer, timeoutInMilliseconds: $remainingInMilliseconds)
+                : $consumer->consume($remainingInMilliseconds);
+            $partitionsReadToTheEnd->record($message);
+            if ($message->err !== RD_KAFKA_RESP_ERR__PARTITION_EOF || $remainingInMilliseconds === 0 || $partitionsReadToTheEnd->everyAssignedPartitionIsReadToTheEnd()) {
+                return $message;
+            }
         }
     }
 

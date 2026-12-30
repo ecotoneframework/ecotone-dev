@@ -1,10 +1,5 @@
 <?php
 
-/**
- * licence Enterprise
- *
- * Use requires an Ecotone Enterprise licence (see LICENSE-ENTERPRISE; trial: https://ecotone.tech/pricing).
- */
 declare(strict_types=1);
 
 namespace Ecotone\Api\Attribute;
@@ -12,7 +7,9 @@ namespace Ecotone\Api\Attribute;
 use Attribute;
 
 /**
- * @link https://docs.ecotone.tech/modelling/event-sourcing/setting-up-projections/execution-modes#polling-enterprise
+ * licence Apache-2.0
+ *
+ * @link https://docs.ecotone.tech/modelling/event-sourcing/setting-up-projections/execution-modes#polling
  */
 #[Attribute(Attribute::TARGET_CLASS)]
 class Polling

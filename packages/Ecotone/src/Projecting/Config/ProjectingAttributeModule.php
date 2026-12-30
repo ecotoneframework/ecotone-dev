@@ -243,9 +243,6 @@ final class ProjectingAttributeModule implements AnnotationModule
         TaggedStreamProjectionGuard::assertNoPartitionByAFilterOnlyTag($this->partitionTagsByProjectionName, DynamicConsistencyBoundary::resolveFrom($extensionObjects)->filterOnlyTagNames());
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence()) {
-            if (! empty($this->pollingProjections)) {
-                throw LicensingException::create('#[Polling] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::PollingProjection);
-            }
             if (! empty($this->eventStreamingProjections)) {
                 throw LicensingException::create('#[Streaming] projections require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::StreamingProjection);
             }
@@ -359,7 +356,8 @@ final class ProjectingAttributeModule implements AnnotationModule
         if ($isPolling && $asynchronousChannelName !== null) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Asynchronous] attributes. " .
-                'A projection must be either polling-based or event-driven (synchronous/asynchronous), not both.',
+                'A projection must be either polling-based or event-driven (synchronous/asynchronous), not both. ' .
+                'Either remove #[Asynchronous] to project each time its #[Polling] endpoint is run, or remove #[Polling] to project when the consumer of its #[Asynchronous] channel handles a published event.',
                 ProjectingErrorCode::PollingWithAsynchronous
             );
         }
@@ -375,14 +373,16 @@ final class ProjectingAttributeModule implements AnnotationModule
         if ($isPolling && $isEventStreaming) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Streaming] attributes. " .
-                'A projection must be either polling-based or streaming-based, not both.',
+                'A projection must be either polling-based or streaming-based, not both. ' .
+                "Either remove #[Streaming] to read the projection's streams each time its #[Polling] endpoint is run, or remove #[Polling] to consume the events of the streaming channel, which requires Ecotone Enterprise as every #[Streaming] projection does.",
                 ProjectingErrorCode::PollingWithStreaming
             );
         }
         if ($isPolling && $isPartitioned) {
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Partitioned] attributes. " .
-                'Polling projections cannot be partitioned.',
+                'Polling projections cannot be partitioned. ' .
+                'Either remove #[Partitioned] to poll the whole stream as a global projection, or remove #[Polling] and run the partitioned projection synchronously or with #[Asynchronous], which requires Ecotone Enterprise as every #[Partitioned] projection does.',
                 ProjectingErrorCode::PollingWithPartitioned
             );
         }

@@ -6,7 +6,6 @@ namespace Test\Ecotone\Projecting;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\EventHandler;
-use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -192,6 +191,7 @@ final class ProjectionEnterpriseTest extends TestCase
         };
 
         $this->expectException(LicensingException::class);
+        $this->expectExceptionMessage('Projections with enterprise features (Partitioned, Streaming, ProjectionRebuild, ProjectionDeployment, async backfill) require Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.');
 
         EcotoneLite::bootstrapFlowTesting(
             [],
@@ -203,24 +203,6 @@ final class ProjectionEnterpriseTest extends TestCase
     public function test_streaming_projection_requires_licence(): void
     {
         $projection = new #[Projection('test'), Streaming('streaming_channel')] class {
-            #[EventHandler('*')]
-            public function handle(array $event): void
-            {
-            }
-        };
-
-        $this->expectException(LicensingException::class);
-
-        EcotoneLite::bootstrapFlowTesting(
-            [],
-            [$projection],
-            enabledModules: [],
-        );
-    }
-
-    public function test_polling_projection_requires_licence(): void
-    {
-        $projection = new #[Projection('test'), FromStream('test_stream'), Polling('test_endpoint')] class {
             #[EventHandler('*')]
             public function handle(array $event): void
             {

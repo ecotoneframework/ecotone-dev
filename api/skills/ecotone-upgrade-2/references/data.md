@@ -169,7 +169,7 @@ encrypted with the shared key. For an erasure request those have to be handled s
 | `#[FromStream(Order::class)]`, and `#[FromStream('orders')]` when `Order` owns that stream | `#[FromAggregateStream(Order::class)]` |
 | `#[ProjectionState] array $state` | `#[ProjectionState] array $state = []`: a default is required |
 | `ProjectionRunningConfiguration::createEventDriven('x')` | delete it; this is the default |
-| `ProjectionRunningConfiguration::createPolling('x')` | `#[Polling(endpointId: 'x')]` (Enterprise), or `#[Asynchronous('<channel>')]` without a licence |
+| `ProjectionRunningConfiguration::createPolling('x')` | `#[Polling(endpointId: 'x')]` on the projection class: no licence needed |
 
 A projection handles each event in one handler: merge two handlers of the same event, and replace `'order.*'` patterns with
 one handler per event. `ProjectionManager` is gone: use the console commands below, and `#[ProjectionStateGateway]` to read

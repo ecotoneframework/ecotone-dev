@@ -235,16 +235,25 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
     `reset`/`rebuild` and `delete` operations.
   - **running** — there is nothing to call. A projection runs whenever an event it handles is published:
     synchronously in the publishing process, or through its channel's consumer (`ecotone:run <channel>`) when the
-    projection is `#[Asynchronous]`, or through `ecotone:run <endpointId>` when it is `#[Polling]`. To catch a
+    projection is `#[Asynchronous]`, or through `ecotone:run <endpointId>` when it is `#[Polling]` (open source on a
+    global projection). To catch a
     projection up without a new event, backfill it. In a flow test, `FlowTestSupport::triggerProjection()` runs it.
 - Replace `ProjectionRunningConfiguration` / `ProjectionSetupConfiguration` / `ProjectionLifeCycleConfiguration`
   with `#[Polling(endpointId:)]`, `#[Streaming]`, `#[Partitioned]`, `#[Asynchronous]` on the projection class.
+  `ProjectionRunningConfiguration::createPolling('x')` becomes `#[Polling(endpointId: 'x')]` on a global projection,
+  its direct replacement, and runs without a licence. One thing differs from 1.x: with the DBAL module, whose
+  asynchronous endpoints run in a database transaction by default, a handler that fails is retried instantly up to 3
+  times within the same `ecotone:run` (the instant retry default of [section 9](#9-changed-defaults)). A handler that fails
+  once no longer fails the run, and a side effect it has outside the database can run up to 4 times for that event.
+  When the retries run out the run fails, nothing of its batch is stored, and the next run projects those events once.
+  `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)` brings back the 1.x
+  behaviour, where the first failure fails the run.
   `#[ProjectionInitialization]`/`#[ProjectionReset]`/`#[ProjectionDelete]` keep their names and move to
   `Ecotone\Api`.
-- **Which of these need an Enterprise licence.** `#[Polling]`, `#[Streaming]`, `#[Partitioned]`,
+- **Which of these need an Enterprise licence.** `#[Streaming]`, `#[Partitioned]`,
   `#[ProjectionDeployment]`, `#[ProjectionRebuild]` and an asynchronous `#[ProjectionBackfill]` are Enterprise, and a
   projection using any of them is refused at bootstrap without a licence (`LicensingException`). A global projection,
-  synchronous or `#[Asynchronous]`, is open core, and so are all four `ecotone:projection:init|backfill|rebuild|delete`
+  synchronous, `#[Asynchronous]` or `#[Polling]`, is open core, and so are all four `ecotone:projection:init|backfill|rebuild|delete`
   commands — `ecotone:projection:rebuild` runs without a licence; `#[ProjectionRebuild]` only configures how a rebuild
   is batched and which channel runs it.
 - Console: the `ecotone:es:*` commands are removed with no direct replacement for `reset-projection`,
@@ -1750,7 +1759,7 @@ test needs nothing: its bootstrap sets the table up.
 | `ExecutionPollingMetadata::createWithTestingSetup()` messages handled | 1 | 100 | `createWithTestingSetup(handledMessageLimit: 1)` |
 | `ExecutionPollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | `PollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
-| Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
+| Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; a `#[Polling]` projection, whose endpoint is an asynchronous endpoint, on the same condition as any other; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
 | Instant retries on the command bus | disabled | enabled (3 retries, every exception) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
 | Kafka publisher: how long librdkafka tries to deliver a message (`message.timeout.ms`) | 8000 configured, 300000 applied (see §14) | 20000 | `KafkaPublisherConfiguration::createWithDefaults()->setConfiguration('message.timeout.ms', '...')` |
 | Kafka publisher: how long librdkafka waits for a request (`request.timeout.ms`) | 15000 configured, 30000 applied (see §14) | 10000 | `->setConfiguration('request.timeout.ms', '...')` |

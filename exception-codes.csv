@@ -674,6 +674,7 @@ code,case
 40529,DbalEventSourcingErrorCode::EmitToStreamWithoutStream
 40530,DbalEventSourcingErrorCode::StreamDeclaredOnProjection
 40531,DbalEventSourcingErrorCode::EmitToStreamOutsideProjection
+40532,DbalEventSourcingErrorCode::EmittedStreamDeclaredInTwoPlaces
 41001,DecisionModelErrorCode::ConcurrentAppendConflictOnTag
 41002,DecisionModelErrorCode::AggregateChangedSinceLoaded
 41003,DecisionModelErrorCode::AggregateIdentifierNotResolvedFromMessage

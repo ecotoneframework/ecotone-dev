@@ -266,6 +266,58 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
         );
     }
 
+    public function test_emitting_to_a_stream_another_class_declares_as_a_stream_of_ecotone_1x_is_refused(): void
+    {
+        $projection = new #[Projection('emitting_to_a_new_table'), FromAggregateStream(Ticket::class), EmitToStream('projection_ticket_list')] class () {
+            #[EventHandler(endpointId: 'emittingToANewTable.addTicket')]
+            public function addTicket(TicketWasRegistered $event): void
+            {
+            }
+        };
+        $legacyStream = new #[Stream(legacyStreamName: 'projection_ticket_list')] class () {
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(
+            "The stream 'projection_ticket_list' is declared in two ways that store it in different places: "
+            . "#[EmitToStream('projection_ticket_list')] on " . $projection::class . " in the table 'projection_ticket_list' on the connection '" . DbalConnectionFactory::class . "', and "
+            . "#[Stream(legacyStreamName: 'projection_ticket_list')] on " . $legacyStream::class . " in the table '_" . sha1('projection_ticket_list') . "' on the connection '" . DbalConnectionFactory::class . "'. "
+            . 'A stream has one table on one connection, so the events written through one declaration would never be read through the other. '
+            . "Declare it the same way in both places: #[EmitToStream(legacyStreamName: 'projection_ticket_list')] on the first or #[Stream('projection_ticket_list')] on the second. "
+            . 'Or name another stream in one of them.'
+        );
+
+        $this->bootstrap($projection, LicenceTesting::VALID_LICENCE, $legacyStream);
+    }
+
+    public function test_two_projections_emitting_to_one_stream_on_different_connections_are_refused(): void
+    {
+        $onDefaultConnection = new #[Projection('emitting_on_the_default_connection'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
+            #[EventHandler(endpointId: 'emittingOnTheDefaultConnection.addTicket')]
+            public function addTicket(TicketWasRegistered $event): void
+            {
+            }
+        };
+        $onReportingConnection = new #[Projection('emitting_on_the_reporting_connection'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] class () {
+            #[EventHandler(endpointId: 'emittingOnTheReportingConnection.addTicket')]
+            public function addTicket(TicketWasRegistered $event): void
+            {
+            }
+        };
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage(
+            "The stream 'emitted_notifications' is declared in two ways that store it in different places: "
+            . "#[EmitToStream('emitted_notifications')] on " . $onDefaultConnection::class . " in the table 'emitted_notifications' on the connection '" . DbalConnectionFactory::class . "', and "
+            . "#[EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] on " . $onReportingConnection::class . " in the table 'emitted_notifications' on the connection 'reporting_connection'. "
+            . 'A stream has one table on one connection, so the events written through one declaration would never be read through the other. '
+            . "Declare it the same way in both places: #[EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] on the first or #[EmitToStream('emitted_notifications')] on the second. "
+            . 'Or name another stream in one of them.'
+        );
+
+        $this->bootstrap($onDefaultConnection, LicenceTesting::VALID_LICENCE, $onReportingConnection);
+    }
+
     public function test_emit_to_stream_naming_both_a_stream_and_a_stream_of_ecotone_1x_is_refused(): void
     {
         $projection = new #[Projection('naming_both'), FromAggregateStream(Ticket::class), EmitToStream('ticket_list_updates', legacyStreamName: 'projection_ticket_list')] class () {

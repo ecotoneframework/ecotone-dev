@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Kafka\Integration;
 
 use ArrayObject;
+use DateTimeImmutable;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
@@ -194,6 +195,26 @@ final class CoroutineExecutionsTest extends TestCase
         $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 5), $ecotone->sendQueryWithRouting('parcel.shipped'));
     }
 
+    public function test_consumer_on_coroutines_handles_the_messages_waiting_on_many_partitions_without_waiting_between_them(): void
+    {
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 64), initialTime: new DateTimeImmutable('2026-01-01 12:00:00 UTC'));
+        $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 2);
+
+        $ecotone->run('shipments', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 16, executionTimeLimitInMilliseconds: 1000)->withCoroutines(4));
+
+        $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 2), $ecotone->sendQueryWithRouting('parcel.shipped'));
+    }
+
+    public function test_consumer_on_coroutines_finishing_when_no_messages_are_left_handles_every_message_waiting_on_many_partitions(): void
+    {
+        $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 64));
+        $this->shipParcels($ecotone, customers: 8, parcelsOfEachCustomer: 2);
+
+        $ecotone->run('shipments', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withCoroutines(4));
+
+        $this->assertSame($this->parcelsOfCustomers(customers: 8, parcelsOfEachCustomer: 2), $ecotone->sendQueryWithRouting('parcel.shipped'));
+    }
+
     public function test_consumer_on_more_coroutines_than_partitions_of_its_topic_handles_every_message_once_in_order(): void
     {
         $ecotone = $this->bootstrapShipments(KafkaTopicWithPartitions::create('coroutine_shipments', partitions: 1));
@@ -365,7 +386,7 @@ final class CoroutineExecutionsTest extends TestCase
     /**
      * @param array<PollingMetadata|KafkaConsumerConfiguration> $configurations
      */
-    private function bootstrapShipments(string $topicName, array $configurations = [], ?string $failingOnceFor = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, int $commitIntervalInMessages = 1, array $consumerSettings = [], ?string $outlastingThePollIntervalOnceFor = null): FlowTestSupport
+    private function bootstrapShipments(string $topicName, array $configurations = [], ?string $failingOnceFor = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND, int $commitIntervalInMessages = 1, array $consumerSettings = [], ?string $outlastingThePollIntervalOnceFor = null, ?DateTimeImmutable $initialTime = null): FlowTestSupport
     {
         $shipments = $this->shipments($failingOnceFor, $outlastingThePollIntervalOnceFor);
         $consumerConfiguration = KafkaConsumerConfiguration::createWithDefaults('shipments');
@@ -385,6 +406,7 @@ final class CoroutineExecutionsTest extends TestCase
                 ...$configurations,
             ],
             enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            initialTime: $initialTime,
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }

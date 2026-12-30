@@ -5554,6 +5554,25 @@ not, whatever connection it had.
 (§15). An application that ran on the in-memory event store outside a flow test needs a database connection and
 `ecotone:migration:database:setup`.
 
+### In a flow test, an in-memory projection reads only the streams it declares, in time order
+
+**Before:** with events kept in memory, a global projection received the events of every stream, declared or not, one
+stream after another. Its position was one number over all of them, so an event appended to one stream could make the
+projection skip or repeat events of another, and a projection that linked an event it also handles received it back
+without end.
+**Now:** it reads as it does on a database. It receives only the events of the streams it declares, filtered by the
+aggregate type and the event names it handles, keeps one position for each stream, and receives the events of several
+streams in the order of their timestamps. Events with the same timestamp come in the order the streams are declared.
+**How to adapt:** only flow tests are affected.
+- A projection that no longer receives an event does not declare the stream the event is in. Add
+  `#[FromStream('<name>')]` or `#[FromAggregateStream(<Aggregate>::class)]` to the projection, or seed the stream it
+  declares: `withEvents()` appends to the default stream `ecotone_event_stream`, `withEventStream('<name>', $events)`
+  to the one you name.
+- For a projection declaring `#[FromAggregateStream]`, or `#[FromStream]` with an `aggregateType`, seed events with
+  `withEventsFor()`, or give them the `MessageHeaders::EVENT_AGGREGATE_TYPE` header.
+- A test asserting the order of events from several streams expects them in time order. Set the time of the seeded
+  events with `at:`, or with the `MessageHeaders::TIMESTAMP` header.
+
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
 

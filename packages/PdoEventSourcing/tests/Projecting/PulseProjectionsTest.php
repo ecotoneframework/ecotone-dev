@@ -17,6 +17,8 @@ use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\EventSourcing\Event;
+use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -27,6 +29,7 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Projecting\FromAggregateStream;
+use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionBackfill;
@@ -271,6 +274,28 @@ final class PulseProjectionsTest extends EventSourcingMessagingTestCase
         self::assertSame(['total' => 2, 'inspected' => 2, 'behind' => 2, 'atLeast' => false], $behind['partitions']);
         self::assertSame(['total' => 2, 'inspected' => 2, 'behind' => 1, 'atLeast' => false], $oneBehind['partitions']);
         self::assertNull($behind['eventsBehind']);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_projection_of_two_streams_reports_one_position_per_declared_stream(string $storage): void
+    {
+        $projection = new #[Projection('tickets_of_two_streams'), FromAggregateStream(Ticket::class), FromStream('pulse_second_stream')] class () {
+            #[EventHandler]
+            public function when(TicketWasRegistered $event): void
+            {
+            }
+        };
+        $this->bootstrap($storage, [$projection, new #[Stream('pulse_second_stream')] class () {}]);
+        $eventNotHandled = Event::createWithType('ticket.not_projected', ['ticketId' => 'ticket-1'], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1', MessageHeaders::EVENT_AGGREGATE_TYPE => 'other', MessageHeaders::EVENT_AGGREGATE_VERSION => 1]);
+
+        $this->orderService->withEventStream('pulse_second_stream', [$eventNotHandled]);
+        $this->orderService->sendCommand(new RegisterTicket('ticket-1', 'John', 'bug'));
+        $this->orderService->sendCommand(new RegisterTicket('ticket-2', 'John', 'bug'));
+
+        self::assertSame(
+            md5('pulse_second_stream=1:;ecotone_event_stream=2:;'),
+            $this->requestSnapshot()['projections'][0]['positionDigest'],
+        );
     }
 
     #[DataProvider('storages')]

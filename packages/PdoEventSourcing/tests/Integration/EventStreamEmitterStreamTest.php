@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Integration;
 
+use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -209,6 +212,112 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
             array_map(fn ($event) => $event->getPayload(), $ecotone->getGateway(EventStore::class)->load('projection_ticket_list'))
         );
         self::assertSame(['100', '123'], $ecotone->sendQueryWithRouting('getUpdatedTickets'));
+    }
+
+    #[DataProvider('licences')]
+    public function test_emitting_to_a_stream_on_another_connection_stores_the_event_on_that_connection(?string $licenceKey): void
+    {
+        $projection = new #[Projection('emitting_to_the_reporting_connection'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] class () {
+            #[EventHandler(endpointId: 'emittingToTheReportingConnection.addTicket')]
+            public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
+            {
+                $eventStreamEmitter->emit([new TicketListUpdated($event->getTicketId())]);
+            }
+        };
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [Ticket::class, TicketEventConverter::class, TicketListUpdatedConverter::class, TicketListUpdated::class, $projection::class],
+            containerOrAvailableServices: [
+                $projection,
+                new TicketEventConverter(),
+                new TicketListUpdatedConverter(),
+                DbalConnectionFactory::class => $this->connectionForTenantA(),
+                'reporting_connection' => $this->connectionForTenantB(),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            pathToRootCatalog: __DIR__ . '/../../',
+            licenceKey: $licenceKey,
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
+        );
+
+        $ecotone->sendCommand(new RegisterTicket('123', 'Johnny', 'alert'));
+
+        $emitted = fn (FlowTestSupport $application): array => array_map(fn ($event) => $event->getPayload(), $application->getGateway(EventStore::class)->load('emitted_notifications'));
+        self::assertEquals([new TicketListUpdated('123')], $emitted($ecotone));
+        self::assertEquals([new TicketListUpdated('123')], $emitted($this->applicationReadingEmittedNotificationsOn($this->connectionForTenantB())));
+        self::assertSame([], $emitted($this->applicationReadingEmittedNotificationsOn($this->connectionForTenantA())));
+    }
+
+    #[DataProvider('licences')]
+    public function test_an_asynchronous_projection_emits_to_the_stream_the_projection_emits_to(?string $licenceKey): void
+    {
+        $projection = new #[Projection('emitting_asynchronously'), Asynchronous('emitting_projections'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
+            #[EventHandler(endpointId: 'emittingAsynchronously.addTicket')]
+            public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
+            {
+                $eventStreamEmitter->emit([new TicketListUpdated($event->getTicketId())]);
+            }
+        };
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [Ticket::class, TicketEventConverter::class, TicketListUpdatedConverter::class, TicketListUpdated::class, $projection::class],
+            containerOrAvailableServices: [
+                $projection,
+                new TicketEventConverter(),
+                new TicketListUpdatedConverter(),
+                DbalConnectionFactory::class => $this->getConnectionFactory(),
+            ],
+            extensionObjects: [DbalBackedMessageChannelBuilder::create('emitting_projections')],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            pathToRootCatalog: __DIR__ . '/../../',
+            licenceKey: $licenceKey,
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
+        );
+        $eventStore = $ecotone->getGateway(EventStore::class);
+
+        $ecotone->sendCommand(new RegisterTicket('123', 'Johnny', 'alert'));
+        self::assertSame([], $eventStore->load('emitted_notifications'));
+
+        $ecotone->run('emitting_projections', ExecutionPollingMetadata::createWithTestingSetup());
+
+        self::assertEquals(
+            [new TicketListUpdated('123')],
+            array_map(fn ($event) => $event->getPayload(), $eventStore->load('emitted_notifications'))
+        );
+        self::assertSame(
+            [TicketWasRegistered::class],
+            array_map(fn ($event) => $event->eventName, $eventStore->load('ecotone_event_stream'))
+        );
+    }
+
+    #[DataProvider('licences')]
+    public function test_emitting_in_a_flow_test_without_a_connection_writes_to_the_stream_the_projection_emits_to(?string $licenceKey): void
+    {
+        $projection = new #[Projection('emitting_in_memory'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
+            #[EventHandler(endpointId: 'emittingInMemory.addTicket')]
+            public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
+            {
+                $eventStreamEmitter->emit([new TicketListUpdated($event->getTicketId())]);
+            }
+        };
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [Ticket::class, TicketEventConverter::class, TicketListUpdatedConverter::class, TicketListUpdated::class, $projection::class],
+            containerOrAvailableServices: [$projection, new TicketEventConverter(), new TicketListUpdatedConverter()],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            pathToRootCatalog: __DIR__ . '/../../',
+            licenceKey: $licenceKey,
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
+        );
+
+        $ecotone->sendCommand(new RegisterTicket('123', 'Johnny', 'alert'));
+
+        $eventStore = $ecotone->getGateway(EventStore::class);
+        self::assertEquals(
+            [new TicketListUpdated('123')],
+            array_map(fn ($event) => $event->getPayload(), $eventStore->load('emitted_notifications'))
+        );
+        self::assertSame(
+            [TicketWasRegistered::class],
+            array_map(fn ($event) => $event->eventName, $eventStore->load('ecotone_event_stream'))
+        );
     }
 
     #[DataProvider('licences')]
@@ -567,6 +676,19 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
                 return $this->updated;
             }
         };
+    }
+
+    private function applicationReadingEmittedNotificationsOn(object $connectionFactory): FlowTestSupport
+    {
+        $stream = new #[Stream('emitted_notifications')] class () {
+        };
+
+        return $this->bootstrapFlowTesting(
+            classesToResolve: [$stream::class, TicketListUpdatedConverter::class, TicketListUpdated::class],
+            containerOrAvailableServices: [new TicketListUpdatedConverter(), DbalConnectionFactory::class => $connectionFactory],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            pathToRootCatalog: __DIR__ . '/../../',
+        );
     }
 
     private function commandHandlerEmittingOutsideProjection(): object

@@ -2903,8 +2903,12 @@ projection consumes, which it never was. On 1.x `emit()` wrote to `projection_<p
 `#[EmitToStream]` on a class that is not a projection, with both a stream and a `legacyStreamName`, or with neither,
 is refused at bootstrap as well. So is a stream that another `#[Stream]` or `#[EmitToStream]` declares in a different
 table or on a different connection. Several projections may emit to one stream, and a `#[Stream]` on another class may
-declare the same stream the same way. A projection may emit to a stream it reads, `ecotone_event_stream` included:
-`#[EmitToStream('ecotone_event_stream')]` behaves as leaving the attribute out. A projection that handles the event
+declare the same stream the same way. A projection may emit to a stream it reads, `ecotone_event_stream` included.
+`#[EmitToStream('ecotone_event_stream')]` means the default stream as `EventSourcingConfiguration` stores it, in the
+table of `withDefaultEventStreamTableName()` on the configured connection, so it behaves as leaving the attribute out;
+naming the default stream with a `legacyStreamName`, or with a `connectionReferenceName` other than the configured
+one, is refused at bootstrap. A `#[Stream('ecotone_event_stream')]` on a class means the configured default stream in
+the same way, where it used to move the default stream to a table named `ecotone_event_stream`. A projection that handles the event
 type it emits into a stream it reads without an aggregate type is a loop of the application's own making, and Ecotone
 does not guard against it. The name of the emitting projection reaches `emit()` in the message header
 `ecotone_projection_emitting_projection`. It is not stored on the emitted event, and reading it is Enterprise, as

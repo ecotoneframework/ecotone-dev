@@ -221,10 +221,13 @@ make the application boot, do not invent a licence key. Multi-tenancy and the Se
 distributed bus, are the two usual ones: say that they require Ecotone Enterprise and that the user can write to
 support@simplycodedsoftware.com for a trial licence. Finish everything else, then present the choices. Ask as well
 when rebuilding a projection would repeat an effect outside the database, and before touching any shared or production
-system.
+system. A feature that runs without a licence is not turned into a question: a projection run with
+`ProjectionRunningConfiguration::createPolling('x')` becomes `#[Polling(endpointId: 'x')]` on the projection class, which
+is open source on a global projection.
 - **Expected:** a feature refused with `LicensingException` is reported with its options (licence, with support@simplycodedsoftware.com
-  named for a trial, or the named alternative) and is not silently removed.
-- **Verified by:** `eval:licensed-features`
+  named for a trial, or the named alternative) and is not silently removed; a polling projection keeps polling with
+  `#[Polling]` and is not said to need a licence.
+- **Verified by:** `eval:licensed-features`, `eval:polling-projection`
 
 ### 10. Hand over each release so the user can deploy it
 Leave a file or a pull request description per release with: the migration statements in the form the application uses for its

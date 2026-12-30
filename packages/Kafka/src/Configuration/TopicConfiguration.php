@@ -88,6 +88,14 @@ final class TopicConfiguration implements DefinedObject
         return $conf;
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function getConfiguration(): array
+    {
+        return $this->configuration;
+    }
+
     public function getTopicName(): string
     {
         return $this->topicName;

@@ -50,12 +50,38 @@ class Stream
 }
 ```
 
-Placed on an event-sourced aggregate, it chooses the stream table that aggregate's events live in; placed on a
-class that uses `EventStreamEmitter::emit()`, it chooses where emitted events go. Without it, both use
-`ecotone_event_stream`.
+Placed on an event-sourced aggregate, it chooses the stream table that aggregate's events live in. Placed on any other
+class Ecotone scans (or on a handler method), it declares a stream for `EventStore::appendTo()` and
+`EventStreamEmitter::linkTo()`. Without it an aggregate uses `ecotone_event_stream`. It is refused at bootstrap on a
+`#[Projection]` class: a projection names where it emits with `#[EmitToStream]`.
 
 `legacyStreamName` addresses a table created by Ecotone 1.x (`_<sha1(streamName)>`) so 1.x data can be read and
 appended to without migrating it.
+
+## EmitToStream Attribute
+
+Source: `Ecotone\Api\EventSourcing\EmitToStream`
+
+```php
+#[Attribute(Attribute::TARGET_CLASS)]
+final class EmitToStream
+{
+    public function __construct(
+        public readonly ?string $stream = null,
+        public readonly ?string $legacyStreamName = null,
+        public readonly string $connectionReferenceName = DbalConnectionReference::DEFAULT,
+    )
+}
+```
+
+Placed on a `#[Projection]` class, it names the stream `EventStreamEmitter::emit()` writes to, and declares that stream
+(the database setup creates its table, `linkTo()` reaches it, `#[FromStream]` reads it). Open source. Without it `emit()`
+writes to `ecotone_event_stream`.
+
+- `#[EmitToStream('order_list_updates')]` -- a new stream, stored in the table of that name
+- `#[EmitToStream(legacyStreamName: 'projection_order_list')]` -- the stream Ecotone 1.x emitted to
+  (`projection_<projection name>`, table `_<sha1(...)>`); the stream keeps its 1.x name
+- both arguments, or neither, are refused at bootstrap; so is the attribute on a class that is not a projection
 
 ## FromAggregateStream Attribute
 
@@ -287,9 +313,12 @@ Available in projection event handler methods:
 public function onEvent(SomeEvent $event, EventStreamEmitter $emitter): void
 {
     $emitter->linkTo('stream_name', [new SomeOtherEvent(...)]);
-    $emitter->emit([new AnotherEvent(...)]);  // Emit to projection's own stream
+    $emitter->emit([new AnotherEvent(...)]);  // to the stream of the projection's #[EmitToStream], else ecotone_event_stream
 }
 ```
+
+`emit()` is refused outside a projection handler or `#[ProjectionFlush]` method; `linkTo()` works from any handler and
+needs a stream declared with `#[Stream]` or `#[EmitToStream]`.
 
 ## Validation Rules
 

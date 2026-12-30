@@ -178,24 +178,36 @@ class OrderListProjection
 ### Projection with EventStreamEmitter
 
 ```php
+use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
+use Ecotone\Api\EventSourcing\Stream;
 
-#[Projection('notifications')]
+#[Projection('order_list')]
 #[FromAggregateStream(Order::class)]
-class NotificationProjection
+#[EmitToStream('order_list_updates')]
+class OrderListProjection
 {
     #[EventHandler]
     public function onOrderPlaced(OrderWasPlaced $event, EventStreamEmitter $emitter): void
     {
+        // To the stream #[EmitToStream] names; without the attribute, to ecotone_event_stream:
+        $emitter->emit([new OrderListUpdated($event->orderId)]);
+
+        // To any other declared stream, by name:
         $emitter->linkTo('notification_stream', [
             new NotificationRequested($event->orderId, 'Order placed'),
         ]);
-
-        // Or emit to projection's own stream:
-        $emitter->emit([new OrderListUpdated($event->orderId)]);
     }
 }
+
+#[Stream('notification_stream')]   // declares the stream linkTo() writes to; never on a projection class
+final class NotificationStream
+{
+}
 ```
+
+`#[EmitToStream]` is open source. An application upgraded from Ecotone 1.x keeps the stream 1.x emitted to with
+`#[EmitToStream(legacyStreamName: 'projection_order_list')]`.
 
 **Emit suppression during rebuild:** When a projection is rebuilt with the `ecotone:projection:rebuild` console command, emitted events via `EventStreamEmitter` are automatically suppressed. The projection state is replayed from events, but `linkTo()` and `emit()` calls do not publish to downstream streams. This prevents duplicate events in linked streams during rebuild.
 

@@ -52,6 +52,8 @@ workers) and a database you may use: a local or staging copy, never production. 
 
 1. **Inventory.** Search the application for what [references/code-changes.md](references/code-changes.md) and
    [references/data.md](references/data.md) list, and read `SELECT real_stream_name, stream_name FROM event_streams`.
+   Find every `EventStreamEmitter::emit()` call and the projection it is in: each wrote to a `projection_<projection name>`
+   row of `event_streams`, which release 3 has to keep (rule 2).
    Report early what may block release 3: the platform (PHP 8.2+, Symfony 6.4+ or Laravel 11+, `doctrine/dbal` 4.2.3+, ORM 3
    with DoctrineBundle 2.12+), licences and removed features (rule 9). An AMQP distributed bus
    [moves to the Service Map](references/code-changes.md#amqp-distributed-bus) while still on 1.x. With `ecotone/data-protection`
@@ -122,10 +124,26 @@ final class Order {}
 final class Wallet {}
 ```
 
+A projection that calls `EventStreamEmitter::emit()` wrote on 1.x to the stream `projection_<projection name>`. On 2.0
+`emit()` writes to `ecotone_event_stream` unless the projection names its stream, so an emitting projection left as it was
+**boots without an error and its new events land apart from the ones 1.x emitted**: whatever reads that stream never sees
+them. Give each emitting projection the 1.x stream, with and without an Enterprise licence:
+
+```php
+#[Projection('order_list')]
+#[FromAggregateStream(Order::class)]
+#[EmitToStream(legacyStreamName: 'projection_order_list')]   // Ecotone\Api\EventSourcing\EmitToStream
+final class OrderList {}
+```
+
+`#[EmitToStream]` declares the stream as well: add no `#[Stream]` for it, and never put `#[Stream]` on a projection, which
+2.0 refuses at boot. Versions up to 2.0.0-beta.17 have no `#[EmitToStream]`, so require a newer one.
+
 Take the names from the `event_streams` table, not from the code, and account for every row of it. Keep an existing
 `#[AggregateType]`; never add one whose value differs from the `_aggregate_type` the events carry.
 - **Expected:** every event-sourced aggregate with stored events declares `#[Stream(legacyStreamName: '<1.x name>')]` (or
-  its rows are copied as `references/data.md` describes), and no `#[Stream('orders')]` is left pointing at a new table.
+  its rows are copied as `references/data.md` describes), no `#[Stream('orders')]` is left pointing at a new table, and
+  every projection calling `emit()` declares `#[EmitToStream(legacyStreamName: '<its projection_... row of event_streams>')]`.
 - **Verified by:** `eval:event-sourced-shop`
 
 ### 3. Replace v1 projections on 1.x, and keep the stream names of v2 ones
@@ -185,6 +203,8 @@ need the first, the third and the last:
 - a new command on an *existing* aggregate and saga succeeds and continues its history;
 - the read model of *every* projection, v1 and v2, equals its baseline, and one new event then changes it exactly once:
   a lost position shows only when the projection handles its next event;
+- an event emitted by a projection after the upgrade is read from its `projection_<name>` stream beside the ones 1.x
+  emitted, and a projection reading that stream handles it once, continuing from its stored position;
 - each consumer handles the messages queued by 1.x, and a 1.x dead letter is replayed;
 - values encrypted by 1.x, in events and in messages, read as their recorded plaintext;
 - the test suite passes with at least as many tests as before.

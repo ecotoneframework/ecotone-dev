@@ -124,6 +124,42 @@ class TicketListProjection
 }
 ```
 
+### Emitting events from a projection
+
+A projection handler (or its `#[ProjectionFlush]` method) takes `EventStreamEmitter` and calls `emit()` to store and
+publish events of its own. `#[EmitToStream]` on the projection class names the stream they are written to; without it
+they go to `ecotone_event_stream`. It is open source and behaves the same with an Enterprise licence.
+
+```php
+use Ecotone\Api\EventSourcing\EmitToStream;
+use Ecotone\Api\EventSourcing\EventStreamEmitter;
+
+#[Projection('order_list')]
+#[FromAggregateStream(Order::class)]
+#[EmitToStream('order_list_updates')]                          // declares the stream too: its table comes from the database setup
+final class OrderList
+{
+    #[EventHandler]
+    public function onPlaced(OrderWasPlaced $event, EventStreamEmitter $emitter): void
+    {
+        $emitter->emit([new OrderListUpdated($event->orderId)]);
+    }
+}
+
+#[Projection('order_list_notifier')]
+#[FromStream('order_list_updates')]                            // another projection reads what was emitted
+final class OrderListNotifier { /* ... */ }
+```
+
+- `#[EmitToStream(legacyStreamName: 'projection_order_list')]` keeps appending to the stream Ecotone 1.x emitted to
+  (1.x named it `projection_<projection name>`). Name a stream or a `legacyStreamName`, never both.
+- Never put `#[Stream]` on a projection: it is refused at bootstrap, because it reads as either the stream the
+  projection consumes or the one it emits to. `#[FromStream]` / `#[FromAggregateStream]` name what it reads,
+  `#[EmitToStream]` where it emits. `#[EmitToStream]` on a class that is not a projection is refused as well.
+- `emit()` works only inside a projection. From any other handler write with
+  `EventStreamEmitter::linkTo('stream_name', $events)` to a stream declared with `#[Stream('stream_name')]` on a class
+  that is not a projection (or with a projection's `#[EmitToStream]`).
+
 ### Execution Modes
 
 - **Synchronous (default)** -- inline with event production

@@ -83,8 +83,10 @@ writes to `ecotone_event_stream`.
   (`projection_<projection name>`, table `_<sha1(...)>`); the stream keeps its 1.x name
 - both arguments, or neither, are refused at bootstrap; so is the attribute on a class that is not a projection
 - `connectionReferenceName:` stores the emitted stream on another DBAL connection
-- refused at bootstrap too: a stream the projection reads itself, and a stream another `#[Stream]` or `#[EmitToStream]`
-  declares in a different table or on a different connection
+- refused at bootstrap too: a stream another `#[Stream]` or `#[EmitToStream]` declares in a different table or on a
+  different connection
+- a projection may emit to a stream it reads; one that handles the event type it emits into a stream it reads without
+  an aggregate type loops, and Ecotone does not guard against it
 
 ## FromAggregateStream Attribute
 

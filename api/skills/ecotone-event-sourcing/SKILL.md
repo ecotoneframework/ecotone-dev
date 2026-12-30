@@ -156,10 +156,11 @@ final class OrderListNotifier { /* ... */ }
 - Never put `#[Stream]` on a projection: it is refused at bootstrap, because it reads as either the stream the
   projection consumes or the one it emits to. `#[FromStream]` / `#[FromAggregateStream]` name what it reads,
   `#[EmitToStream]` where it emits. `#[EmitToStream]` on a class that is not a projection is refused as well.
-- Emit to a stream the projection does not read: naming the stream of its own `#[FromStream]` or
-  `#[FromAggregateStream]` is refused at bootstrap. Several projections may emit to one stream. A stream declared
-  twice (`#[EmitToStream]`, `#[Stream]`) is declared the same way in both places: the same name or `legacyStreamName`
-  and the same `connectionReferenceName`.
+- Several projections may emit to one stream. A stream declared twice (`#[EmitToStream]`, `#[Stream]`) is declared
+  the same way in both places: the same name or `legacyStreamName` and the same `connectionReferenceName`.
+- A projection may emit to a stream it reads; `#[EmitToStream('ecotone_event_stream')]` behaves as leaving the
+  attribute out. A projection that handles the event type it emits into a stream it reads without an aggregate type
+  handles its own events in a loop: Ecotone does not guard against it.
 - `emit()` works only inside a projection. From any other handler write with
   `EventStreamEmitter::linkTo('stream_name', $events)` to a stream declared with `#[Stream('stream_name')]` on a class
   that is not a projection (or with a projection's `#[EmitToStream]`).

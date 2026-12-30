@@ -242,7 +242,7 @@ final class ComposableFlowScenarios
             ],
             stages: [
                 FlowStage::when(function (FlowTestSupport $ecotone) use ($queueOfTheUnit, $coroutines): void {
-                    $ecotone->withEvents([Event::createWithType('order.placed', [], [MessageHeaders::EVENT_AGGREGATE_ID => 'order-1', 'tenantId' => 'tenant-1'])]);
+                    $ecotone->withEventStream('tenant_stream', [Event::createWithType('order.placed', [], [MessageHeaders::EVENT_AGGREGATE_ID => 'order-1', 'tenantId' => 'tenant-1'])]);
                     EcotoneLite::bootstrapFlowTesting(extensionObjects: [$queueOfTheUnit], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)
                         ->sendDirectToChannel('projections', '[]', [MessageHeaders::ROUTING_SLIP => 'projection:tenant_orders', MessageHeaders::CONTENT_TYPE => MediaType::APPLICATION_JSON, 'tenantId' => 'tenant-1']);
                     $ecotone->run('projections', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withCoroutines($coroutines));

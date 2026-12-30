@@ -28,6 +28,7 @@ use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagIndex;
 use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\EventSourcing\Projecting\AggregateIdPartitionProvider;
 use Ecotone\EventSourcing\Projecting\DbalTagPartitionProvider;
 use Ecotone\EventSourcing\Projecting\PartitionState\DbalProjectionStateStorage;
@@ -330,10 +331,8 @@ final class EventSourcingProjectingModule implements AnnotationModule
                 InMemoryEventStoreStreamSource::class,
                 new Definition(InMemoryEventStoreStreamSource::class, [
                     new Reference(InMemoryEventStore::class),
-                    null,
-                    null,
-                    null,
-                    [],
+                    new Reference(StreamFilterRegistry::class),
+                    new Reference(EventMapper::class),
                     $this->tagPartitionedProjectionNames,
                 ])
             );

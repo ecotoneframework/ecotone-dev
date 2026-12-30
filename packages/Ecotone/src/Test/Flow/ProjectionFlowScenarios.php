@@ -209,7 +209,7 @@ final class ProjectionFlowScenarios
 
         return new FlowScenario('event-driven projection', [$projection::class], [$projection], [], [
             FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
-                $ecotone->withEvents([Event::createWithType('order.placed', ['orderId' => '1'])]);
+                $ecotone->withEventStream('orders_stream', [Event::createWithType('order.placed', ['orderId' => '1'])]);
                 $ecotone->publishEventWithRouting('order.placed', [], metadata: $metadata);
             })
                 ->expect(
@@ -233,7 +233,7 @@ final class ProjectionFlowScenarios
 
         return new FlowScenario('asynchronous projection', [$projection::class], [$projection], [SimpleMessageChannelBuilder::createQueueChannel('projections')], [
             FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
-                $ecotone->withEvents([Event::createWithType('order.placed', ['orderId' => '1'])]);
+                $ecotone->withEventStream('orders_stream', [Event::createWithType('order.placed', ['orderId' => '1'])]);
                 $ecotone->publishEventWithRouting('order.placed', [], metadata: $metadata);
             })->leavingWorkPending()
                 ->expect(
@@ -289,7 +289,7 @@ final class ProjectionFlowScenarios
 
         return new FlowScenario('partitioned projection triggered for one partition', [$projection::class], [$projection], [], [
             FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
-                $ecotone->withEvents([
+                $ecotone->withEventStream('tenant_stream', [
                     Event::createWithType('order.placed', [], [MessageHeaders::EVENT_AGGREGATE_ID => 'order-1', 'tenantId' => 'tenant-1']),
                 ]);
                 $ecotone->publishEventWithRouting('order.placed', [], metadata: [...$metadata, MessageHeaders::EVENT_AGGREGATE_ID => 'order-1', 'tenantId' => 'tenant-1']);

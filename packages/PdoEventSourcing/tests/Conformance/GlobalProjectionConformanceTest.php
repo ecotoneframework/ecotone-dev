@@ -6,9 +6,11 @@ namespace Test\Ecotone\EventSourcing\Conformance;
 
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\Attribute\NamedEvent;
 use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\Event;
@@ -245,6 +247,26 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         self::assertSame($beforeReset, $projection->sequences);
     }
 
+    #[DataProvider('storages')]
+    public function test_a_named_event_reaches_the_handler_of_its_class(string $storage): void
+    {
+        $projection = new #[Projection('named_events'), FromStream('conformance_orders')] class () {
+            public array $orderIds = [];
+
+            #[EventHandler]
+            public function when(OrderPlacedForGlobalProjectionConformance $event): void
+            {
+                $this->orderIds[] = $event->orderId;
+            }
+        };
+        $ecotone = $this->bootstrap($storage, $projection);
+
+        $ecotone->withEventStream('conformance_orders', [new OrderPlacedForGlobalProjectionConformance('order-1')]);
+        $ecotone->triggerProjection('named_events');
+
+        self::assertSame(['order-1'], $projection->orderIds);
+    }
+
     private function projectionOfTwoStreams(): object
     {
         return new #[Projection('two_streams'), FromStream('conformance_orders'), FromStream('conformance_payments')] class () {
@@ -287,17 +309,30 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
             new #[Stream('conformance_payments')] class () {},
             new #[Stream('conformance_linked')] class () {},
         ];
-        $classesToResolve = [$projection::class, InvoiceOfSharedConformanceStream::class, ...array_map(static fn (object $stream): string => $stream::class, $streams)];
+        $converter = new class () {
+            #[Converter]
+            public function fromOrderPlaced(OrderPlacedForGlobalProjectionConformance $event): array
+            {
+                return ['orderId' => $event->orderId];
+            }
+
+            #[Converter]
+            public function toOrderPlaced(array $event): OrderPlacedForGlobalProjectionConformance
+            {
+                return new OrderPlacedForGlobalProjectionConformance($event['orderId']);
+            }
+        };
+        $classesToResolve = [$projection::class, $converter::class, OrderPlacedForGlobalProjectionConformance::class, InvoiceOfSharedConformanceStream::class, ...array_map(static fn (object $stream): string => $stream::class, $streams)];
 
         return $storage === 'in-memory'
             ? $this->bootstrapFlowTesting(
                 classesToResolve: $classesToResolve,
-                containerOrAvailableServices: [$projection],
+                containerOrAvailableServices: [$projection, $converter],
                 enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE],
             )
             : $this->bootstrapFlowTesting(
                 classesToResolve: $classesToResolve,
-                containerOrAvailableServices: [$projection, DbalConnectionFactory::class => self::getConnectionFactory()],
+                containerOrAvailableServices: [$projection, $converter, DbalConnectionFactory::class => self::getConnectionFactory()],
                 enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             );
     }
@@ -325,4 +360,16 @@ final class InvoiceOfSharedConformanceStream
  */
 final class InvoiceRecordedInSharedConformanceStream
 {
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+#[NamedEvent('conformance.order_placed')]
+final class OrderPlacedForGlobalProjectionConformance
+{
+    public function __construct(public readonly string $orderId)
+    {
+    }
 }

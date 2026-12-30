@@ -7,95 +7,166 @@ declare(strict_types=1);
 
 namespace Ecotone\Projecting\InMemory;
 
+use function array_fill_keys;
+use function array_keys;
 use function count;
 
-use Ecotone\Api\EventSourcing\FieldType;
-use Ecotone\Api\EventSourcing\MetadataMatcher;
-use Ecotone\Api\EventSourcing\Operator;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
+use Ecotone\Api\EventSourcing\Event;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
+use Ecotone\EventSourcing\Mapping\EventMapper;
+use Ecotone\Messaging\Support\Assert;
+use Ecotone\Modelling\Config\Routing\BusRoutingMap;
+use Ecotone\Projecting\StreamFilter;
+use Ecotone\Projecting\StreamFilterRegistry;
 use Ecotone\Projecting\StreamPage;
 use Ecotone\Projecting\StreamSource;
 
+use function explode;
 use function in_array;
-use function is_array;
 
-use ReflectionProperty;
-
-class InMemoryEventStoreStreamSource implements StreamSource
+final class InMemoryEventStoreStreamSource implements StreamSource
 {
     /**
-     * @param array<string>|null $projectionNames Projection names this source handles, null means all projections
-     * @param array<string> $eventNames Event names to filter by, empty array means no filtering
+     * @param string[] $tagPartitionedProjectionNames
      */
     public function __construct(
         private InMemoryEventStore $eventStore,
-        private ?array $projectionNames = null,
-        private ?string $streamName = null,
-        private ?string $partitionHeader = null,
-        private array $eventNames = [],
-        private array $tagPartitionedProjectionNames = [],
+        private StreamFilterRegistry $streamFilterRegistry,
+        private EventMapper $eventMapper,
+        private array $tagPartitionedProjectionNames,
     ) {
     }
 
     public function canHandle(string $projectionName): bool
     {
-        if (in_array($projectionName, $this->tagPartitionedProjectionNames, true)) {
-            return false;
-        }
-
-        return $this->projectionNames === null || in_array($projectionName, $this->projectionNames, true);
+        return ! in_array($projectionName, $this->tagPartitionedProjectionNames, true);
     }
 
     public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
     {
-        // Position is 0-based index into the global event array (like InMemoryStreamSource)
-        $from = $lastPosition !== null ? (int) $lastPosition : 0;
+        $filtersByStream = $this->filtersByStreamOf($projectionName);
+        $positions = $this->positionsOf(array_keys($filtersByStream), $lastPosition);
 
-        // Determine which streams to read from
-        $streams = $this->getStreamsToRead();
+        $events = [];
+        while (count($events) < $count) {
+            $nextEvent = null;
+            $nextStream = null;
+            foreach ($filtersByStream as $streamName => $streamFilters) {
+                $positions[$streamName] = $this->positionBeforeNextMatchingEvent($streamName, $streamFilters, $positions[$streamName]);
+                $candidate = $this->eventStore->eventAt($streamName, $positions[$streamName] + 1);
 
-        // Collect all events from all streams
-        $allEvents = [];
-        foreach ($streams as $stream) {
-            if (! $this->eventStore->hasStream($stream)) {
-                continue;
+                if ($candidate !== null && ($nextEvent === null || $this->timestampOf($candidate) < $this->timestampOf($nextEvent))) {
+                    $nextEvent = $candidate;
+                    $nextStream = $streamName;
+                }
             }
 
-            $metadataMatcher = new MetadataMatcher();
-            if ($partitionKey !== null && $this->partitionHeader !== null) {
-                $metadataMatcher = $metadataMatcher
-                    ->withMetadataMatch($this->partitionHeader, Operator::EQUALS, $partitionKey);
+            if ($nextEvent === null) {
+                break;
             }
 
-            // Filter by event names if specified (optimization for partitioned projections)
-            if ($this->eventNames !== []) {
-                $metadataMatcher = $metadataMatcher
-                    ->withMetadataMatch('event_name', Operator::IN, $this->eventNames, FieldType::MESSAGE_PROPERTY);
-            }
-
-            // Load all events from this stream (starting from position 1)
-            $events = $this->eventStore->load($stream, 1, null, $metadataMatcher);
-            $allEvents = array_merge($allEvents, is_array($events) ? $events : iterator_to_array($events));
+            $events[] = $nextEvent;
+            $positions[$nextStream]++;
         }
 
-        // Slice based on global position
-        $events = array_slice($allEvents, $from, $count);
-        $to = $from + count($events);
-
-        return new StreamPage($events, (string) $to);
+        return new StreamPage($events, $this->encodePositions($positions));
     }
 
-    private function getStreamsToRead(): array
+    /**
+     * @return array<string, StreamFilter[]>
+     */
+    private function filtersByStreamOf(string $projectionName): array
     {
-        if ($this->streamName !== null) {
-            return [$this->streamName];
+        $filtersByStream = [];
+        foreach ($this->streamFilterRegistry->provide($projectionName) as $streamFilter) {
+            $filtersByStream[$streamFilter->streamName][] = $streamFilter;
+        }
+        Assert::isTrue(
+            $filtersByStream !== [],
+            "Projection '{$projectionName}' declares no stream, so there is nothing to read from the in-memory event store. Name the streams it reads with #[FromStream] or #[FromAggregateStream] on the projection class.",
+            code: ProjectingErrorCode::ProjectionWithoutStreamSource,
+        );
+
+        return $filtersByStream;
+    }
+
+    /**
+     * @param StreamFilter[] $streamFilters
+     */
+    private function positionBeforeNextMatchingEvent(string $streamName, array $streamFilters, int $position): int
+    {
+        while (($event = $this->eventStore->eventAt($streamName, $position + 1)) !== null && ! $this->matchesAnyFilter($streamFilters, $event)) {
+            $position++;
         }
 
-        // Read from all streams (global stream)
-        $reflection = new ReflectionProperty($this->eventStore, 'streams');
-        $allStreams = array_keys($reflection->getValue($this->eventStore));
+        return $position;
+    }
 
-        // Filter out internal streams (starting with $)
-        return array_filter($allStreams, fn ($stream) => ! str_starts_with($stream, '$'));
+    /**
+     * @param StreamFilter[] $streamFilters
+     */
+    private function matchesAnyFilter(array $streamFilters, Event $event): bool
+    {
+        foreach ($streamFilters as $streamFilter) {
+            if ($streamFilter->aggregateType !== null && ($event->metadata[MessageHeaders::EVENT_AGGREGATE_TYPE] ?? null) !== $streamFilter->aggregateType) {
+                continue;
+            }
+            if ($streamFilter->eventNames === [] || $this->matchesEventName($streamFilter->eventNames, $this->eventMapper->mapEventToName($event))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param string[] $eventNames
+     */
+    private function matchesEventName(array $eventNames, string $eventName): bool
+    {
+        foreach ($eventNames as $pattern) {
+            if (BusRoutingMap::globMatch($pattern, $eventName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function timestampOf(Event $event): int
+    {
+        return (int) $event->metadata[MessageHeaders::TIMESTAMP];
+    }
+
+    /**
+     * @param string[] $streamNames
+     * @return array<string, int>
+     */
+    private function positionsOf(array $streamNames, ?string $lastPosition): array
+    {
+        $positions = array_fill_keys($streamNames, 0);
+        foreach (explode(';', $lastPosition ?? '') as $encodedPosition) {
+            [$streamName, $position] = [...explode('=', $encodedPosition, 2), ''];
+            if (isset($positions[$streamName])) {
+                $positions[$streamName] = (int) $position;
+            }
+        }
+
+        return $positions;
+    }
+
+    /**
+     * @param array<string, int> $positions
+     */
+    private function encodePositions(array $positions): string
+    {
+        $encoded = '';
+        foreach ($positions as $streamName => $position) {
+            $encoded .= "{$streamName}={$position}:;";
+        }
+
+        return $encoded;
     }
 }

@@ -74,7 +74,7 @@ final class DbalTagBackfiller
             $batch = $this->deserialize($eventStore, $rows, $streamName, $skipUndeserializable);
 
             $report->recordScanned($batch);
-            $this->tables->raisingMissingTablesInstruction($eventStore, fn () => $this->indexBatch($connection, $tableName, $batch, $dryRun, $report));
+            $this->tables->raisingMissingTablesInstruction($streamName, fn () => $this->indexBatch(connection: $connection, tableName: $tableName, batch: $batch, dryRun: $dryRun, report: $report));
 
             $position = $report->lastNo() + 1;
         } while ($rows !== [] && count($rows) === $batchSize);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Database;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Dbal\Database\DbalTableManager;
 use Ecotone\Dbal\Database\MissingTableInstructions;
@@ -37,6 +38,7 @@ final class TagTableManager implements DbalTableManager
 
     public function __construct(
         private bool $isUsed,
+        private string $connectionReferenceName,
         private ?string $consoleInvocationPrefix = null,
     ) {
     }
@@ -100,15 +102,51 @@ final class TagTableManager implements DbalTableManager
 
     public function getDefinition(): Definition
     {
-        return new Definition(self::class, [$this->isUsed, $this->consoleInvocationPrefix]);
+        return new Definition(self::class, [$this->isUsed, $this->connectionReferenceName, $this->consoleInvocationPrefix]);
     }
 
     public function getMissingTableInstructions(): string
     {
         return MissingTableInstructions::build(
-            self::FEATURE_NAME,
-            self::TAGGED_EVENTS_TABLE . ', ' . self::TAG_VERSIONS_TABLE,
-            $this->consoleInvocationPrefix
+            featureName: self::FEATURE_NAME,
+            tableName: self::TAGGED_EVENTS_TABLE . ', ' . self::TAG_VERSIONS_TABLE,
+            consoleInvocationPrefix: $this->consoleInvocationPrefix,
+            connectionReferenceName: $this->connectionReferenceName,
         );
+    }
+
+    public function isSetUpOn(string $connectionReferenceName): bool
+    {
+        return $this->connectionReferenceName === $connectionReferenceName;
+    }
+
+    public function getTaggedEventOnOtherConnectionInstructions(string $streamName, string $streamConnectionReferenceName): string
+    {
+        $eventStoreConnection = self::describe($this->connectionReferenceName);
+        $streamConnection = self::describe($streamConnectionReferenceName);
+
+        return sprintf(
+            "The '%s, %s' table required by the '%s' feature does not exist on %s, where event stream '%s' is stored. "
+            . 'Ecotone sets the tag tables up on %s only, where the event store is, so ecotone:migration:database:setup does not create them on %s, '
+            . 'and tags written there would not be read by decision models or #[FromTaggedStream] projections. '
+            . 'Keep a stream with tagged events on the connection of the event store: declare it with %s, '
+            . 'or append the tagged events to a stream that is already stored there. If its events do not need tags, remove #[EventTag] from their classes. '
+            . 'An event-sourced aggregate always writes tags while Dynamic Consistency Boundary is enabled: keep its stream there too, or remove DynamicConsistencyBoundaryConfiguration.',
+            self::TAGGED_EVENTS_TABLE,
+            self::TAG_VERSIONS_TABLE,
+            self::FEATURE_NAME,
+            $streamConnection,
+            $streamName,
+            $eventStoreConnection,
+            $streamConnection,
+            $this->connectionReferenceName === DbalConnectionReference::DEFAULT
+                ? "#[Stream('{$streamName}')]"
+                : "#[Stream('{$streamName}', connectionReferenceName: '{$this->connectionReferenceName}')]",
+        );
+    }
+
+    private static function describe(string $connectionReferenceName): string
+    {
+        return $connectionReferenceName === DbalConnectionReference::DEFAULT ? 'the default connection' : "connection '{$connectionReferenceName}'";
     }
 }

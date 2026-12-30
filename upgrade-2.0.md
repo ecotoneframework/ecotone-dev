@@ -5136,6 +5136,25 @@ with `EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPosit
 **How to adapt:** nothing. An application that appends in long transactions on a stream receiving more than 5000
 events meanwhile raises `maxPositionsBehind`.
 
+### The tag tables are set up on the event store's connection
+
+**Before:** Ecotone read and wrote `ecotone_tagged_events` and `ecotone_tag_versions` on the connection of the event
+store, but `ecotone:migration:database:setup` and `$ecotone->setupDatabaseTables()` created them on the default
+connection. With `EventSourcingConfiguration::create('events_connection')` the first tagged event failed with a
+missing-table error, unless the application had created the two tables there itself.
+**Now:** the setup creates them on the connection of the event store, and the missing-table error names it. With the
+event store on the default connection nothing changes.
+**How to adapt:** with the event store on another connection, run `ecotone:migration:database:setup --initialize`
+after the upgrade; tables that already exist there are kept. Tag tables an earlier setup created on the default
+connection stay there. The event store does not use them for its own streams, and Ecotone does not drop them.
+
+Keep every stream with tagged events on the connection of the event store. A tagged event appended to a `#[Stream]` on
+another connection writes its tags beside that stream, where decision models and `#[FromTaggedStream]` do not read
+them. With the event store on `events_connection` and such a stream on the default connection, a new setup no longer
+creates tag tables on the default connection, so that append is refused with an error naming both connections (error
+code 40535); an existing installation keeps its tables and behaves as before. With `DynamicConsistencyBoundaryConfiguration`
+an event-sourced aggregate always writes tags, so its stream belongs on the connection of the event store too.
+
 ### A stream declared on a handler method gets its table from the database setup
 
 **Before:** `#[Stream('name')]` on a handler method routed its events to that stream, but only a `#[Stream]` on a

@@ -46,4 +46,5 @@ enum DbalEventSourcingErrorCode: int implements ErrorCode
     case EmitToStreamOutsideProjection = 40531;
     case EmittedStreamDeclaredInTwoPlaces = 40532;
     case EmitToDefaultStreamStoredElsewhere = 40534;
+    case TaggedEventOnOtherConnectionThanEventStore = 40535;
 }

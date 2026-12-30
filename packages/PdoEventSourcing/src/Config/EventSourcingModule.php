@@ -248,6 +248,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             TagTableManager::class,
             new Definition(TagTableManager::class, [
                 $this->declaresEventTagsOrCountedAggregates && $dynamicConsistencyBoundary->isEnabled() && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
+                $eventSourcingConfiguration->getConnectionReferenceName(),
                 $consoleInvocationPrefix,
             ])
         );
@@ -255,7 +256,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $moduleReferenceSearchService->store(AggregateStreamMapping::class, $this->aggregateToStreamMapping);
         $moduleReferenceSearchService->store(AggregateTypeMapping::class, $this->aggregateTypeMapping);
 
-        $this->registerEventStoreInstance($messagingConfiguration, $eventSourcingConfiguration, $streamTableRegistry, $consoleInvocationPrefix, $interfaceToCallRegistry, $dynamicConsistencyBoundary, EventStoreKeptInMemory::isDecidedBy($extensionObjects));
+        $this->registerEventStoreInstance(messagingConfiguration: $messagingConfiguration, eventSourcingConfiguration: $eventSourcingConfiguration, streamTableRegistry: $streamTableRegistry, interfaceToCallRegistry: $interfaceToCallRegistry, dynamicConsistencyBoundary: $dynamicConsistencyBoundary, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects));
         $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $this->registerEventStore($messagingConfiguration, $eventSourcingConfiguration);
         $this->registerEventStreamEmitter($messagingConfiguration, $eventSourcingConfiguration);
@@ -298,7 +299,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         Configuration $messagingConfiguration,
         EventSourcingConfiguration $eventSourcingConfiguration,
         StreamTableRegistry $streamTableRegistry,
-        ?string $consoleInvocationPrefix,
         InterfaceToCallRegistry $interfaceToCallRegistry,
         DynamicConsistencyBoundary $dynamicConsistencyBoundary,
         bool $eventStoreKeptInMemory,
@@ -351,7 +351,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 new Reference(AppendStrategy::class),
                 new Reference(MissingEventStreamTable::class),
                 new Reference(EcotoneClockInterface::class),
-                $consoleInvocationPrefix,
             ])
         );
         $messagingConfiguration->registerServiceDefinition(
@@ -407,7 +406,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
         $messagingConfiguration->registerServiceDefinition(
             EnterpriseDbalTagCollaborator::class,
-            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
+            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), Reference::to(TagTableManager::class), Reference::to(StreamTableRegistry::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             DbalTagCollaborator::class,
@@ -504,7 +503,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         return [
             ...$this->buildEventSourcingRepositoryBuilder($serviceExtensions),
             ...$tableManagerReferences,
-            new DbalTableManagerReference(TagTableManager::class),
+            new DbalTableManagerReference(TagTableManager::class, $eventSourcingConfiguration->getConnectionReferenceName()),
             ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration),
         ];
     }

@@ -81,7 +81,6 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
         AppendStrategy $appendStrategy,
         private MissingEventStreamTable $missingEventStreamTable,
         private EcotoneClockInterface $clock,
-        private ?string $consoleInvocationPrefix = null,
     ) {
         $this->tagCollaborator = $tagCollaborator;
         $this->appendStrategy = $appendStrategy;
@@ -509,11 +508,6 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
         }
 
         return $events;
-    }
-
-    public function consoleInvocationPrefix(): ?string
-    {
-        return $this->consoleInvocationPrefix;
     }
 
     public function getConnectionForStream(string $streamName): Connection

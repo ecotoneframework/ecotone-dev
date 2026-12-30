@@ -82,6 +82,9 @@ writes to `ecotone_event_stream`.
 - `#[EmitToStream(legacyStreamName: 'projection_order_list')]` -- the stream Ecotone 1.x emitted to
   (`projection_<projection name>`, table `_<sha1(...)>`); the stream keeps its 1.x name
 - both arguments, or neither, are refused at bootstrap; so is the attribute on a class that is not a projection
+- `connectionReferenceName:` stores the emitted stream on another DBAL connection
+- refused at bootstrap too: a stream the projection reads itself, and a stream another `#[Stream]` or `#[EmitToStream]`
+  declares in a different table or on a different connection
 
 ## FromAggregateStream Attribute
 

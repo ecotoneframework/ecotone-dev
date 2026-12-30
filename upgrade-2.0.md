@@ -272,8 +272,9 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
   reading the stream with `#[FromStream('projection_order_list')]` continues from its stored position. Take the name
   from the `real_stream_name` column of the `event_streams` table, not from the code. `#[EmitToStream]` also declares
   the stream: the database setup creates its table and `linkTo()` reaches it, with no `#[Stream]` beside it. The
-  attribute names a stream or a legacy stream, never both and never neither, and belongs on a `#[Projection]` class
-  only; every other usage is refused at bootstrap with the way out in the message.
+  attribute names a stream or a legacy stream, never both and never neither, belongs on a `#[Projection]` class
+  only, and names a stream the projection does not read; every other usage is refused at bootstrap with the way out
+  in the message.
 - Tests: `FlowTestSupport::triggerProjection()`/`resetProjection()`/`initializeProjection()`/`deleteProjection()`
   now drive the projection directly and synchronously — there is no more queued/asynchronous delay
   before they take effect, so a test that relied on "nothing happens until the next `->run()`" needs to drop
@@ -2901,7 +2902,10 @@ projection consumes, which it never was. On 1.x `emit()` wrote to `projection_<p
 ```
 
 `#[EmitToStream]` on a class that is not a projection, with both a stream and a `legacyStreamName`, or with neither,
-is refused at bootstrap as well. The name of the emitting projection reaches `emit()` inside the process only: it is
+is refused at bootstrap as well. So is a stream the projection itself reads through `#[FromStream]` or
+`#[FromAggregateStream]`, and a stream that another `#[Stream]` or `#[EmitToStream]` declares in a different table or on
+a different connection. Several projections may emit to one stream, and a `#[Stream]` on another class may declare the
+same stream the same way. The name of the emitting projection reaches `emit()` inside the process only: it is
 not stored on the emitted event and `#[ProjectionName]` stays Enterprise.
 
 **How to adapt:**

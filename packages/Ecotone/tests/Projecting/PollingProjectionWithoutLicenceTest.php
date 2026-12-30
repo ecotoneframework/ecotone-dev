@@ -194,7 +194,7 @@ final class PollingProjectionWithoutLicenceTest extends TestCase
                     {
                     }
                 },
-                "Projection 'ticket_list' cannot use both #[Polling] and #[Partitioned] attributes. Polling projections cannot be partitioned. Either remove #[Partitioned] to poll the whole stream as a global projection, or remove #[Polling] and run the partitioned projection synchronously or with #[Asynchronous].",
+                "Projection 'ticket_list' cannot use both #[Polling] and #[Partitioned] attributes. Polling projections cannot be partitioned. Either remove #[Partitioned] to poll the whole stream as a global projection, or remove #[Polling] and run the partitioned projection synchronously or with #[Asynchronous], which requires Ecotone Enterprise as every #[Partitioned] projection does.",
             ],
             'streaming' => [
                 new #[Projection('ticket_list'), Polling('ticket_list_poller'), Streaming('ticket_events')] class () {
@@ -203,7 +203,7 @@ final class PollingProjectionWithoutLicenceTest extends TestCase
                     {
                     }
                 },
-                "Projection 'ticket_list' cannot use both #[Polling] and #[Streaming] attributes. A projection must be either polling-based or streaming-based, not both. Either remove #[Streaming] to read the projection's streams each time its #[Polling] endpoint is run, or remove #[Polling] to consume the events of the streaming channel.",
+                "Projection 'ticket_list' cannot use both #[Polling] and #[Streaming] attributes. A projection must be either polling-based or streaming-based, not both. Either remove #[Streaming] to read the projection's streams each time its #[Polling] endpoint is run, or remove #[Polling] to consume the events of the streaming channel, which requires Ecotone Enterprise as every #[Streaming] projection does.",
             ],
             'asynchronous' => [
                 new #[Projection('ticket_list'), Polling('ticket_list_poller'), FromStream('tickets'), Asynchronous('projections')] class () {

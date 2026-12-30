@@ -374,7 +374,7 @@ final class ProjectingAttributeModule implements AnnotationModule
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Streaming] attributes. " .
                 'A projection must be either polling-based or streaming-based, not both. ' .
-                "Either remove #[Streaming] to read the projection's streams each time its #[Polling] endpoint is run, or remove #[Polling] to consume the events of the streaming channel.",
+                "Either remove #[Streaming] to read the projection's streams each time its #[Polling] endpoint is run, or remove #[Polling] to consume the events of the streaming channel, which requires Ecotone Enterprise as every #[Streaming] projection does.",
                 ProjectingErrorCode::PollingWithStreaming
             );
         }
@@ -382,7 +382,7 @@ final class ProjectingAttributeModule implements AnnotationModule
             throw ConfigurationException::create(
                 "Projection '{$projectionAttribute->name}' cannot use both #[Polling] and #[Partitioned] attributes. " .
                 'Polling projections cannot be partitioned. ' .
-                'Either remove #[Partitioned] to poll the whole stream as a global projection, or remove #[Polling] and run the partitioned projection synchronously or with #[Asynchronous].',
+                'Either remove #[Partitioned] to poll the whole stream as a global projection, or remove #[Polling] and run the partitioned projection synchronously or with #[Asynchronous], which requires Ecotone Enterprise as every #[Partitioned] projection does.',
                 ProjectingErrorCode::PollingWithPartitioned
             );
         }

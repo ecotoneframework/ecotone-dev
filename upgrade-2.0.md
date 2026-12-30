@@ -3064,9 +3064,10 @@ delivered the message, and a retry of the publish stored it a second time.
 publish waits as long as librdkafka may take to report: `message.timeout.ms` plus `request.timeout.ms`, plus the
 second librdkafka takes to notice a timeout. A publish that fails, fails with the reason Kafka reports, such as
 `Local: Message timed out`, and Kafka will not deliver that message later. The defaults are 20 s for
-`message.timeout.ms` (8 s before) and 10 s for `request.timeout.ms` (15 s before), so a request that hangs leaves
-librdkafka time to send the message once more. A publish to an unreachable broker fails after about 20 s, and one
-whose request hangs after at most 31 s; the process waits that long. A
+`message.timeout.ms` (8 s configured and 300 s applied before) and 10 s for `request.timeout.ms` (15 s configured
+and 30 s applied before), so a request that hangs leaves librdkafka time to send the message once more. A publish
+to an unreachable broker fails after about 20 s, and one whose request hangs after at most 31 s; the process waits
+that long. A
 `TopicConfiguration` that sets either timeout for the publisher's topic still applies when the publisher does not
 set it, and Ecotone waits for it too.
 

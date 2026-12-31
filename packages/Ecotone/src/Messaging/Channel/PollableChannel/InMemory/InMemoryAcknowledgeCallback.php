@@ -8,11 +8,13 @@ use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Channel\DelayableQueueChannel;
 use Ecotone\Messaging\Channel\QueueChannel;
 use Ecotone\Messaging\Endpoint\AcknowledgementCallback;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\Assert;
+use Ecotone\Messaging\Support\GenericMessage;
 
 /**
  * licence Apache-2.0
@@ -24,8 +26,24 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
         private Message                   $message,
         private FinalFailureStrategy      $failureStrategy = FinalFailureStrategy::RESEND,
         private bool                      $isAutoAcked = true,
-        private InMemoryAcknowledgeStatus $status = InMemoryAcknowledgeStatus::AWAITING
+        private InMemoryAcknowledgeStatus $status = InMemoryAcknowledgeStatus::AWAITING,
+        private int                       $requeueCount = 0,
     ) {
+    }
+
+    public static function attachedTo(Message $message, QueueChannel|DelayableQueueChannel $queueChannel, FinalFailureStrategy $failureStrategy, bool $isAutoAcked, int $requeueCount = 0): Message
+    {
+        return GenericMessage::createWithArrayHeaders($message->getPayload(), [
+            ...$message->getHeaders()->headers(),
+            MessageHeaders::CONSUMER_ACK_HEADER_LOCATION => InMemoryQueueAcknowledgeInterceptor::ECOTONE_IN_MEMORY_QUEUE_ACK,
+            InMemoryQueueAcknowledgeInterceptor::ECOTONE_IN_MEMORY_QUEUE_ACK => new self(
+                queueChannel: $queueChannel,
+                message: $message,
+                failureStrategy: $failureStrategy,
+                isAutoAcked: $isAutoAcked,
+                requeueCount: $requeueCount,
+            ),
+        ]);
     }
 
     public function redeliverAsPutOn(MessageChannel $channel, Message $message): void
@@ -74,8 +92,6 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
         $this->status = InMemoryAcknowledgeStatus::IGNORED;
     }
 
-    private int $requeueCount = 0;
-
     /**
      * Reject the message and requeue so that it will be redelivered
      */
@@ -90,7 +106,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
             throw new MessagingException('Requeue loop was detected', MessagingErrorCode::ChannelRequeueLoopDetected);
         }
 
-        $this->queueChannel->send($this->message);
+        $this->queueChannel->send($this->messageToRedeliver());
     }
 
     /**
@@ -107,7 +123,7 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
             throw new MessagingException('Requeue loop was detected', MessagingErrorCode::ChannelRequeueLoopDetected);
         }
 
-        $this->queueChannel->sendToBeginning($this->message);
+        $this->queueChannel->sendToBeginning($this->messageToRedeliver());
     }
 
     /**
@@ -124,6 +140,17 @@ final class InMemoryAcknowledgeCallback implements AcknowledgementCallback
             throw new MessagingException('Requeue loop was detected', MessagingErrorCode::ChannelRequeueLoopDetected);
         }
 
-        $this->queueChannel->send($this->message);
+        $this->queueChannel->send($this->messageToRedeliver());
+    }
+
+    private function messageToRedeliver(): Message
+    {
+        return self::attachedTo(
+            message: $this->message,
+            queueChannel: $this->queueChannel,
+            failureStrategy: $this->failureStrategy,
+            isAutoAcked: $this->isAutoAcked,
+            requeueCount: $this->requeueCount,
+        );
     }
 }

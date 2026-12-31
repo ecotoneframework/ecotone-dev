@@ -177,14 +177,15 @@ channel whose subscription keys match its routing key (`*` globs such as `'order
 - **Expected:** the answer states that every service sending through `DistributedBus` needs an Ecotone Enterprise licence key, read from configuration or an environment variable rather than committed to source code.
 - **Verified by:** `eval:order-to-inventory`
 
-### 6. The tenant reaches another service only when the metadata gives it
-The Distributed Bus never passes on the tenant of the running handler: the other service may set up its tenants
-differently. Give it in the metadata under the header name the other service uses, for example
-`metadata: ['tenant' => 'tenant_a']`. Outside a handler, a sender that uses `MultiTenantConfiguration` and sends over a
-multi-tenant database channel needs it as well, because the tenant chooses the database. When the two services name the
-tenant header differently, give the name of the other service, and outside a handler your own name too:
-`metadata: ['tenant' => 'tenant_a', 'organisation' => 'tenant_a']`.
-- **Expected:** every `DistributedBus` call for a tenant gives it in `metadata` under the header name of the receiving service, and a call outside a handler over a multi-tenant database channel also under the sender's own tenant header name.
+### 6. The tenant of the receiving service is named with `targetTenant`
+The tenant header of a service that uses `MultiTenantConfiguration` is local: it chooses that service's database and
+outbox and is taken out before a distributed message leaves. Name the tenant for the other service with the parameter
+`targetTenant`, which every `DistributedBus` method has:
+`convertAndSendCommand(..., targetTenant: 'tenant_a')`. The receiving service reads it as the tenant header of its own
+`MultiTenantConfiguration`, whatever that header is called there, with nothing to configure. Outside a handler, a sender
+that sends over a multi-tenant database channel also gives its own tenant, `metadata: ['tenant' => 'tenant_a']`, because
+that chooses the database. In a handler that runs for a tenant, the running tenant chooses it.
+- **Expected:** every `DistributedBus` call for a tenant names it with `targetTenant`, no call relies on a tenant header in `metadata` to reach the other service, and a call outside a handler over a multi-tenant database channel also gives the sender's own tenant header in `metadata`.
 - **Verified by:** `eval:tenant-to-another-service`
 
 ## Enterprise Upgrade Paths

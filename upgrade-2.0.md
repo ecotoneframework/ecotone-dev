@@ -2748,6 +2748,22 @@ use Ecotone\Api\Scheduling\Duration;
   sees the header it added on the first delivery when the message comes back, as it already did on DBAL. **How to
   adapt:** nothing, unless a test relied on the retried message missing a header a negative-precedence
   `#[ChannelInterceptor]` adds, or the interceptor is not idempotent: make it keep a header that is already there.
+- **A message that always fails on an in-memory queue ends after 100 returns to the queue.** **Before:** a message put
+  back on a queue channel had no acknowledgement on its second delivery, so its second failure lost it. **Now:** it is
+  put back each time it fails, up to 100 times per message. The next failure ends the run of the consumer with
+  "Requeue loop was detected", also with `stopOnError: false`, and the message is gone; the other messages stay in the
+  queue for the next run. When the run stops on errors, each run ends with the exception of the handler until that
+  limit is reached. **How to adapt:** where a handler always fails, let an error channel take the failed message, with
+  `ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('errors')` or
+  `PollingMetadata::create('orders')->withErrorChannelName('errors')`, or drop it with
+  `SimpleMessageChannelBuilder::createQueueChannel('orders', finalFailureStrategy: FinalFailureStrategy::IGNORE)`.
+- **The entries of a batch sent over a bus get the headers of the batch.** **Before:** the metadata given
+  with a `BatchMessage` over the Command Bus, the Event Bus or the Distributed Bus did not reach its entries, nor did the
+  handler they were sent to. **Now:** each entry has the metadata, the delay, the priority, the time to live and the
+  correlation of the batch, and its own headers win. The message id stays its own. A batch of a `MessagePublisher` is
+  unchanged. **How to adapt:** a header that `#[Deduplicated('orderId')]` reads must be given for each entry with
+  `append($order, ['orderId' => $order->id])`: given once for the whole batch, it is the same for every entry, and only
+  the first one is handled.
 - **`EventStore::load()` and `loadAggregateEvents()` refuse a `count` of `0` on DBAL too.** Before, DBAL returned no
   events while in-memory refused; both now throw `InvalidArgumentException` saying a count caps how many events are
   loaded and to pass `null` for all of them. **How to adapt:** pass `null`, or skip the call, where you passed `0`.
@@ -4238,12 +4254,13 @@ any release without an upgrade note.
 
 ### A tenant over the Distributed Bus, and messages without a tenant in a tenant's database (Enterprise)
 
-A distributed message sent from a handler that runs for a tenant is stored in the database of that tenant and leaves
-without the tenant header. That does not change: Ecotone does not know how the other service sets up its tenants, so
-the tenant is passed on only when you give it.
+The tenant header of a service is local: it chooses the database and the outbox of that service. A distributed message
+names the tenant of the receiving service with a parameter of its own, `targetTenant`.
 
 **Before:**
 
+- A tenant given in `metadata` of a `DistributedBus` call reached the other service as a header, so both services had to
+  agree on the name of the header, or the sender gave it under both names.
 - `DistributedBus` called outside a handler ignored a tenant given in `metadata` when it chose the database, so a
   send over a multi-tenant database channel was refused with "Lack of context about tenant" (code 50048).
 - A message without a tenant header received from a multi-tenant database channel was refused with the same code. A
@@ -4255,20 +4272,29 @@ the tenant is passed on only when you give it.
 
 **Now:**
 
-- The tenant given in `metadata` chooses the database of a send made outside a handler, and reaches the other service
-  as a header. In a handler that runs for a tenant, that tenant still chooses the database and `metadata` only the
-  header.
+- All five methods of `DistributedBus` take `targetTenant`, a text or a whole number. It travels as the header
+  `ecotone.distributed.targetTenant`, and the receiving service reads it as the tenant header of its own
+  `MultiTenantConfiguration`, before a transaction, deduplication or a connection is opened. Nothing is configured
+  there. A service without `MultiTenantConfiguration` ignores it. It is not passed on to the messages the handler sends.
+- The tenant header named in the sender's own `MultiTenantConfiguration` never leaves the sender, also when it is given
+  in `metadata` or in the headers of a batch entry. Outside a handler it still chooses the database the message is stored
+  in. In a handler that runs for a tenant, the running tenant chooses it, whatever `metadata` says.
+- A message from an older sender, with only a tenant header, is handled for that tenant as before. When both arrive,
+  `targetTenant` wins.
+- A reply carries the `targetTenant` of its request and never the tenant header of the answering service.
 - A message without a tenant header received from a multi-tenant database channel is handled for the tenant whose
   database it was received from, also when a default connection is configured. The handler does not get a tenant
   header by this, but the tenant is activated: `#[OnTenantActivation]` and `#[OnTenantDeactivation]` hooks run, and so
   does the connection switch of Laravel and Tempest. A message with a tenant header keeps its own tenant. Messages
   from any other channel and from scheduled methods are handled as before.
-- A tenant given as a whole number, `metadata: ['tenant' => 1]`, is the tenant `'1'` over every bus, and any other type
-  than text or a whole number is refused with code 50061; before, both ended in a `TypeError` or in code 50048.
+- A tenant given as a whole number, `metadata: ['tenant' => 1]`, is the tenant `'1'` over every bus, and a tenant header
+  that is neither text nor a whole number is refused with code 50061; before, both ended in a `TypeError` or in code
+  50048.
 - Tenants mapped by whole numbers, `['1' => 'first_connection', '2' => 'second_connection']`, can be consumed from a
   multi-tenant database channel, which ended in a `TypeError`.
 
-**How to adapt:** give the tenant in the metadata when the other service needs it:
+**How to adapt:** name the tenant of the other service with `targetTenant`. Outside a handler, a sender that stores the
+message in a tenant's database gives its own tenant in `metadata` as well:
 
 ```php
 $distributedBus->convertAndSendCommand(
@@ -4276,8 +4302,26 @@ $distributedBus->convertAndSendCommand(
     routingKey: 'ticket.register',
     command: new RegisterTicket('Printer is broken'),
     metadata: ['tenant' => 'tenant_a'],
+    targetTenant: 'tenant_a',
 );
 ```
+
+A class of your own that implements `DistributedBus` adds the parameter to all five methods. A channel that lists its
+headers by name (`withHeaderMapping()`) lists `ecotone.distributed.*`.
+
+Services are upgraded one after the other in one of two orders:
+
+- **The sender's own tenant header has the same name as the receiver's.** Upgrade the receiving service first: it still
+  understands the plain header. Then upgrade the sender, together with `targetTenant`. The other way round, the old
+  receiver gets no tenant and refuses the message with code 50048.
+- **The sender has no tenants of its own, or names its header differently.** Upgrade the sender first and send
+  `targetTenant` beside the plain header: an old receiver uses the plain one, a new one `targetTenant`. Then upgrade the
+  receiving service, and then leave out the plain header.
+
+A requester that reads the tenant from a reply reads it from `ecotone.distributed.targetTenant`. A request with only a
+plain tenant header gets its reply without a tenant once the answering service is upgraded, so in the second order the
+requester names `targetTenant` before that. In the first order, a requester that needs the tenant in the reply is
+upgraded in the same step as the answering service.
 
 If you use a default connection, have both of these switched off, and rely on messages without a tenant from a tenant's
 database being handled on the default connection, send those messages with their tenant, or read them from a channel on

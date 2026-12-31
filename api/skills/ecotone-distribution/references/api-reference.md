@@ -13,27 +13,31 @@ interface DistributedBus
         string $routingKey,
         string $command,
         string $sourceMediaType = MediaType::TEXT_PLAIN,
-        array $metadata = []
+        array $metadata = [],
+        string|int|null $targetTenant = null
     ): void;
 
     public function convertAndSendCommand(
         string $targetServiceName,
         string $routingKey,
         object|array $command,
-        array $metadata = []
+        array $metadata = [],
+        string|int|null $targetTenant = null
     ): void;
 
     public function publishEvent(
         string $routingKey,
         string $event,
         string $sourceMediaType = MediaType::TEXT_PLAIN,
-        array $metadata = []
+        array $metadata = [],
+        string|int|null $targetTenant = null
     ): void;
 
     public function convertAndPublishEvent(
         string $routingKey,
         object|array $event,
-        array $metadata = []
+        array $metadata = [],
+        string|int|null $targetTenant = null
     ): void;
 }
 ```
@@ -46,6 +50,9 @@ interface DistributedBus
 | `convertAndSendCommand` | Specific service | Object/array (auto-converted) |
 | `publishEvent` | All subscribers | Raw string |
 | `convertAndPublishEvent` | All subscribers | Object/array (auto-converted) |
+
+`targetTenant` names the tenant of the receiving service, which reads it as the tenant header of its own
+`MultiTenantConfiguration`. The sender's own tenant header in `metadata` never leaves the sender.
 
 ## MessagePublisher Interface
 

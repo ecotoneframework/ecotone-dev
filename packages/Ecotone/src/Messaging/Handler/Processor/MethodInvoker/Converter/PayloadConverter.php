@@ -14,7 +14,6 @@ use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\ParameterConverter;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\InvalidArgumentException;
-use Ecotone\Projecting\ProjectingHeaders;
 use ReflectionClass;
 
 /**
@@ -43,11 +42,6 @@ class PayloadConverter implements ParameterConverter
         $parameterMediaType = MediaType::createApplicationXPHP();
 
         $parameterType = $this->targetType;
-
-        $projectedEventClass = $this->projectedEventClassFor(message: $message, parameterType: $parameterType);
-        if ($projectedEventClass !== null && $this->canConvertParameter(Type::createFromVariable($data), $sourceMediaType, $projectedEventClass, $parameterMediaType)) {
-            return $this->doConversion($data, Type::createFromVariable($data), $sourceMediaType, $projectedEventClass, $parameterMediaType);
-        }
 
         if (
             $parameterType->accepts($data)
@@ -121,27 +115,6 @@ class PayloadConverter implements ParameterConverter
         }
 
         return Type::object($concreteClass);
-    }
-
-    private function projectedEventClassFor(Message $message, Type $parameterType): ?Type
-    {
-        $headers = $message->getHeaders();
-        if (! is_array($message->getPayload()) || $headers->containsKey(MessageHeaders::TYPE_ID) || ! $headers->containsKey(ProjectingHeaders::PROJECTION_EVENT_NAME)) {
-            return null;
-        }
-
-        $eventClass = $this->mapper->mapNameToEventType($headers->get(ProjectingHeaders::PROJECTION_EVENT_NAME));
-        if (! class_exists($eventClass)) {
-            return null;
-        }
-
-        foreach ($parameterType->getUnionTypes() as $type) {
-            if ($type->isCompoundObjectType() ? ! $parameterType->accepts($message->getPayload()) : $type->isClassOrInterface() && is_a($eventClass, $type->toString(), true)) {
-                return Type::object($eventClass);
-            }
-        }
-
-        return null;
     }
 
     private function hintForNotInstantiableParameterType(Type $parameterType): string

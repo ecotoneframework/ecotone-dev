@@ -7,6 +7,7 @@ namespace Test\Ecotone\EventSourcing\Conformance;
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
@@ -27,6 +28,9 @@ use Ecotone\Api\EventSourcing\EventStreamEmitter;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
@@ -40,10 +44,12 @@ use Ecotone\Api\Projecting\ProjectionFlush;
 use Ecotone\Api\Projecting\ProjectionInitialization;
 use Ecotone\Api\Projecting\ProjectionReset;
 use Ecotone\Api\Projecting\ProjectionState;
+use Ecotone\Messaging\MessagingException;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
+use TypeError;
 
 /**
  * licence Apache-2.0
@@ -191,6 +197,94 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
 
         self::assertEquals([new ParcelWeighed('parcel-1', 5)], $global->handled);
         self::assertEquals($global->handled, $partitioned->handled);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_message_a_projection_handler_sends_is_not_converted_to_the_event_the_projection_handles(string $storage): void
+    {
+        $receiver = new class () {
+            public array $received = [];
+
+            #[CommandHandler('parcel.notify')]
+            public function notify(object $command): void
+            {
+                $this->received[] = $command;
+            }
+
+            #[Asynchronous('commands'), CommandHandler('parcel.notifyLater', endpointId: 'parcel.notifyLater.endpoint')]
+            public function notifyLater(object $command): void
+            {
+                $this->received[] = $command;
+            }
+
+            #[EventHandler('parcel.noted')]
+            public function noted(object $event): void
+            {
+                $this->received[] = $event;
+            }
+
+            #[Asynchronous('events'), EventHandler('parcel.notedLater', endpointId: 'parcel.notedLater.endpoint')]
+            public function notedLater(object $event): void
+            {
+                $this->received[] = $event;
+            }
+        };
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public int $refused = 0;
+
+            #[EventHandler]
+            public function when(ParcelWeighed $event, #[Reference] CommandBus $commandBus, #[Reference] EventBus $eventBus): void
+            {
+                $payload = ['parcelId' => $event->parcelId, 'kilograms' => $event->kilograms];
+                foreach ([
+                    static fn () => $commandBus->sendWithRouting('parcel.notify', $payload),
+                    static fn () => $eventBus->publishWithRouting('parcel.noted', $payload),
+                ] as $send) {
+                    try {
+                        $send();
+                    } catch (MessagingException) {
+                        $this->refused++;
+                    }
+                }
+                $commandBus->sendWithRouting('parcel.notifyLater', $payload);
+                $eventBus->publishWithRouting('parcel.notedLater', $payload);
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection, $receiver], extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('commands'), SimpleMessageChannelBuilder::createQueueChannel('events')]);
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
+        $ecotone->triggerProjection('parcels');
+
+        foreach (['commands', 'events'] as $channel) {
+            try {
+                $ecotone->run($channel, ExecutionPollingMetadata::createWithTestingSetup(stopOnError: true));
+                self::fail();
+            } catch (TypeError) {
+            }
+        }
+
+        self::assertSame(2, $projection->refused);
+        self::assertSame([], $receiver->received);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_global_projection_handler_of_a_named_array_receives_a_stored_field_the_event_class_no_longer_has(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public array $handled = [];
+
+            #[EventHandler(ParcelWeighed::class)]
+            public function when(array $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+        $stored = ['parcelId' => 'parcel-1', 'kilograms' => 5, 'removedField' => 'kept'];
+
+        $this->append($ecotone, Event::createWithType(ParcelWeighed::class, $stored));
+        $ecotone->triggerProjection('parcels');
+
+        self::assertSame([$stored], $projection->handled);
     }
 
     #[DataProvider('storages')]
@@ -1088,7 +1182,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
     /**
      * @param object[] $projections
      */
-    private function bootstrap(string $storage, array $projections, ?DbalConnectionFactory $connection = null): FlowTestSupport
+    private function bootstrap(string $storage, array $projections, ?DbalConnectionFactory $connection = null, array $extensionObjects = []): FlowTestSupport
     {
         $converter = new class () {
             #[Converter]
@@ -1183,6 +1277,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $converter,
                 ...($storage === 'in-memory' ? [] : [DbalConnectionFactory::class => $connection ?? ($storage === 'sqlite' ? $this->sqliteConnection() : self::getConnectionFactory())]),
             ],
+            extensionObjects: $extensionObjects,
             enabledModules: [
                 ModulePackageList::EVENT_SOURCING_PACKAGE,
                 ...($storage === 'in-memory' ? [] : [ModulePackageList::DBAL_PACKAGE]),

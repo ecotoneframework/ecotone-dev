@@ -11,16 +11,19 @@ use Ecotone\AnnotationFinder\AnnotatedDefinition;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\LicenceDecider;
 use Ecotone\Messaging\Config\PriorityBasedOnType;
+use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Router\RouteToChannelResolver;
+use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\Config\Routing\BusRoutingKeyResolver;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
@@ -254,6 +257,13 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
             ]),
             new Definition(RouteToChannelResolver::class, [new Reference(ChannelResolver::class)]),
             new Reference(MessageBuilder::class),
+            new Reference(ConversionService::REFERENCE_NAME),
+            new Reference(EventMapper::class),
+            array_map(static function (array $handler) use ($interfaceToCallRegistry): ?Type {
+                $interfaceToCall = $interfaceToCallRegistry->getFor(...explode('::', $handler['handler']));
+
+                return $interfaceToCall->hasNoParameters() ? null : $interfaceToCall->getFirstParameter()->getTypeDescriptor();
+            }, $handlersByChannel),
         ]);
     }
 }

@@ -174,8 +174,8 @@ final class ComposableApplicationCommandsTest extends TestCase
         $shop = $this->application([$tickets], [...$channels, ExposedCommandHandler::create('ticket.storing', 'shop_app'), ComposableUnit::fromJson($printer->getInMemoryConsoleWriter()->getWrittenContent())]);
 
         $shop->sendCommandWithRouting('orders.place', 'order-1', MediaType::TEXT_PLAIN);
-        $printer->run('printer', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $printer->run('printer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['ticket of order-1'], $shop->sendQueryWithRouting('ticket.stored'));
     }
@@ -490,7 +490,7 @@ final class ComposableApplicationCommandsTest extends TestCase
         ]);
 
         $unit->sendCommandWithRouting('ticket.issue', ['ticketId' => 'ticket-1', 'holder' => 'Ada'])->sendCommandWithRouting('ticket.rename', ['ticketId' => 'ticket-1', 'holder' => 'Grace']);
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame('Grace', $shop->sendQueryWithRouting('ticket.holder', metadata: ['aggregate.id' => 'ticket-1']));
     }

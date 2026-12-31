@@ -175,7 +175,7 @@ final class InboundAndRefusalsTest extends TestCase
         $billing = $this->unit('billing', [$this->appendingHandlers()], $channels);
         $this->sendFromOutside($channels['billing'], 'x', [MessageHeaders::ROUTING_SLIP => $routingSlip, MessageHeaders::CONTENT_TYPE => MediaType::TEXT_PLAIN]);
 
-        $billing->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
+        $billing->run('billing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame($recorded, $billing->sendQueryWithRouting('billing.recorded'));
     }
@@ -201,7 +201,7 @@ final class InboundAndRefusalsTest extends TestCase
         );
         $this->sendFromOutside($channels['billing'], 'x', [MessageHeaders::ROUTING_SLIP => 'billing.append,shop_app,shop.store,shipping,shipping.pack', MessageHeaders::CONTENT_TYPE => MediaType::TEXT_PLAIN]);
 
-        $billing->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
+        $billing->run('billing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $sent = $billing->popRecordedMessagesFrom('shop_app');
 
         self::assertCount(1, $sent);

@@ -94,6 +94,7 @@ trait DbalConsumerHelperTrait
                     }
 
                     $this->deleteMessage($deliveryId);
+                    $this->deleteMessagesExpiredBefore($this->now()->unixTime()->inSeconds() + 1);
                 }
             } catch (RetryableException $e) {
                 // maybe next time we'll get more luck
@@ -141,23 +142,25 @@ trait DbalConsumerHelperTrait
             return;
         }
 
-        $delete = $this->getConnection()->createQueryBuilder()
-            ->delete($this->getContext()->getTableName())
-            ->andWhere('(time_to_live IS NOT NULL) AND (time_to_live < :now)')
-            ->andWhere('delivery_id IS NULL')
-            ->andWhere('redelivered = :redelivered')
-
-            ->setParameter('now', $now->unixTime()->inSeconds(), DbalType::BIGINT)
-            ->setParameter('redelivered', false, DbalType::BOOLEAN)
-        ;
-
         try {
-            $delete->executeStatement();
+            $this->deleteMessagesExpiredBefore($now->unixTime()->inSeconds());
         } catch (RetryableException $e) {
             // maybe next time we'll get more luck
         }
 
         $this->removeExpiredMessagesLastExecutedAt = $now;
+    }
+
+    private function deleteMessagesExpiredBefore(int $expiredBefore): void
+    {
+        $this->getConnection()->createQueryBuilder()
+            ->delete($this->getContext()->getTableName())
+            ->andWhere('(time_to_live IS NOT NULL) AND (time_to_live < :expiredBefore)')
+            ->andWhere('delivery_id IS NULL')
+            ->andWhere('redelivered = :redelivered')
+            ->setParameter('expiredBefore', $expiredBefore, DbalType::BIGINT)
+            ->setParameter('redelivered', false, DbalType::BOOLEAN)
+            ->executeStatement();
     }
 
     private function deleteMessage(string $deliveryId): void

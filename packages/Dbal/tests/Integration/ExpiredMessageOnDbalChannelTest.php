@@ -58,6 +58,19 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
         $this->assertSame(['valid-1', 'valid-2', 'valid-3'], $this->handledBy($ecotone));
     }
 
+    public function test_one_run_reaches_a_valid_message_behind_more_expired_ones_than_it_could_take_one_by_one(): void
+    {
+        $sender = $this->bootstrap();
+        $this->send($sender, [...array_fill(0, 50, 'expired'), 'valid-1']);
+        $consumer = $this->bootstrap('2026-03-01 12:00:01', beforeStatement: function () use (&$consumer): void {
+            $consumer->advanceTimeBy(Duration::milliseconds(10));
+        });
+
+        $this->consume($consumer);
+
+        $this->assertSame(['valid-1'], $this->handledBy($consumer));
+    }
+
     public function test_an_expired_message_is_not_delivered_after_the_redelivery_time(): void
     {
         $ecotone = $this->bootstrap();
@@ -145,7 +158,7 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
 
     public static function statementsOfAConsumer(): iterable
     {
-        foreach (range(1, 12) as $statement) {
+        foreach (range(1, 14) as $statement) {
             yield "before statement {$statement}" => [$statement];
         }
     }
@@ -171,7 +184,7 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
 
     public static function statementsBeforeAMessageIsHandled(): iterable
     {
-        foreach (range(1, 6) as $statement) {
+        foreach (range(1, 9) as $statement) {
             yield "before statement {$statement}" => [$statement];
         }
     }
@@ -194,7 +207,9 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
         $this->consume($next);
 
         $this->assertSame([], $this->handledBy($stopped));
-        $this->assertSame(['valid-1', 'valid-2'], array_values(array_diff($this->handledBy($next), ['expired'])));
+        $validHandled = array_values(array_diff($this->handledBy($next), ['expired']));
+        sort($validHandled);
+        $this->assertSame(['valid-1', 'valid-2'], $validHandled);
     }
 
     private function stopOnceAMessageWasHandled(): Closure

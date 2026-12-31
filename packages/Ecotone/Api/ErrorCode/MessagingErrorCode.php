@@ -106,5 +106,6 @@ enum MessagingErrorCode: int implements ErrorCode
     case ConfirmationTimeoutNotPositive = 20093;
     case TenantActivatedWhileAnotherIsActive = 20094;
     case MessageGroupIdAlreadyUsed = 20095;
+    case CoroutineChannelTakesNoBatchMessage = 20096;
     case HeaderValueOfWrongType = 20700;
 }

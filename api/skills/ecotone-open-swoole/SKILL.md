@@ -284,6 +284,15 @@ A `#[ChannelInterceptor]` or `#[Presend]` with a precedence below 2001, the defa
 An unreadable delay it sets fails with the same exception, but the sender's work is stored by then. Set the delay in the
 metadata of the send instead.
 
+The channel takes no `Ecotone\Api\Messaging\BatchMessage` (code `20096`, refused before the commit too). Send its
+entries one by one:
+
+```php
+foreach ($batchMessage->entries as $entry) {
+    $bus->sendWithRouting('notifications.send', $entry['payload'], metadata: $entry['headers']);
+}
+```
+
 A `#[ConsoleCommand]` holds messages just like a bus call: it releases them only after the console command returns
 successfully and Ecotone commits. A long-running console command keeps its messages held for its whole execution.
 Run a sending console command inside a Swoole or OpenSwoole coroutine; otherwise the send is refused. Ending an

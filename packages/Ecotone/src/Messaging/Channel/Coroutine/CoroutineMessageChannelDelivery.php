@@ -6,7 +6,6 @@ namespace Ecotone\Messaging\Channel\Coroutine;
 
 use DateTimeInterface;
 use Ecotone\Api\Attribute\Priority;
-use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\BatchMessage;
@@ -14,8 +13,8 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\InvalidMessageHeaderException;
-use Ecotone\Messaging\Support\LicensingException;
 
 /**
  * licence Enterprise
@@ -104,7 +103,7 @@ final class CoroutineMessageChannelDelivery
     private function refuseBatch(Message $message): void
     {
         if ($message->getPayload() instanceof BatchMessage) {
-            throw LicensingException::create('Sending BatchMessage is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::BatchMessage);
+            throw ConfigurationException::create("Coroutine message channel `{$this->channelName}` cannot take a BatchMessage, because it holds and starts every message on its own, with its own delay and priority. Send the entries one by one: foreach (\$batchMessage->entries as \$entry) { \$commandBus->sendWithRouting('<routing key>', \$entry['payload'], metadata: \$entry['headers']); }. For events call \$eventBus->publishWithRouting() with the same arguments. Or publish the batch to a Message Broker with \$messagePublisher->convertAndSend(\$batchMessage).", MessagingErrorCode::CoroutineChannelTakesNoBatchMessage);
         }
     }
 

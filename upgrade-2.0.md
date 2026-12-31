@@ -5094,7 +5094,9 @@ on. Every `#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 
 delay or priority it sets that cannot be read fails with the same exception `20700` (a delay failed with a `TypeError`
 before), but the command is stored by then and the messages sent after the refused one are lost.
 
-A `BatchMessage`, which this channel never took, is now refused before the commit too, with the exception it had.
+A `BatchMessage`, which this channel never took, is now refused before the commit too. It has a code of its own,
+`20096` (`MessagingErrorCode::CoroutineChannelTakesNoBatchMessage`), a `ConfigurationException` in place of the
+`LicensingException` `12008` that asked for a licence.
 
 **How to adapt:** nothing for a delay given as a number, a `Duration` or a date. Where metadata from outside, such as a
 request parameter, ends up in `deliveryDelay`, turn it into an integer or a `Duration` first, and leave the header out
@@ -5109,6 +5111,14 @@ the same value both times:
 public function delay(#[Header('requestedDelay')] string $requestedDelay): array
 {
     return [MessageHeaders::DELIVERY_DELAY => $requestedDelay];
+}
+```
+
+Send the entries of a `BatchMessage` one by one:
+
+```php
+foreach ($batchMessage->entries as $entry) {
+    $commandBus->sendWithRouting('<routing key>', $entry['payload'], metadata: $entry['headers']);
 }
 ```
 

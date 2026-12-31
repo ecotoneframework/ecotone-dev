@@ -32,7 +32,6 @@ use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\ServiceContext;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\Attribute\TimeToLive;
-use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
@@ -87,6 +86,8 @@ use Throwable;
 #[RequiresMethod(Coroutine::class, 'create')]
 final class CoroutineMessageChannelTest extends TestCase
 {
+    private const BATCH_REFUSED = "Coroutine message channel `async` cannot take a BatchMessage, because it holds and starts every message on its own, with its own delay and priority. Send the entries one by one: foreach (\$batchMessage->entries as \$entry) { \$commandBus->sendWithRouting('<routing key>', \$entry['payload'], metadata: \$entry['headers']); }. For events call \$eventBus->publishWithRouting() with the same arguments. Or publish the batch to a Message Broker with \$messagePublisher->convertAndSend(\$batchMessage).";
+
     public function test_handler_runs_on_a_coroutine_of_the_sending_process(): void
     {
         $handler = new class () {
@@ -764,40 +765,48 @@ final class CoroutineMessageChannelTest extends TestCase
         ];
     }
 
-    public function test_a_batch_message_fails_its_command_before_any_message_is_sent(): void
+    public function test_a_batch_message_fails_its_command_before_any_message_is_sent_and_its_entries_sent_one_by_one_are_handled(): void
     {
         $handler = new class () {
+            public int $attempts = 0;
             public array $handled = [];
 
-            #[CommandHandler('send')]
-            public function send(bool $batch, #[Reference] CommandBus $bus): void
+            #[CommandHandler('send.batch')]
+            public function send_batch(BatchMessage $batchMessage, #[Reference] CommandBus $commandBus): void
             {
-                $bus->sendWithRouting('handle', 'first');
-                $bus->sendWithRouting('handle', $batch ? BatchMessage::constructEmpty()->append('entry') : 'second');
-                $bus->sendWithRouting('handle', 'third');
+                $this->attempts++;
+                $commandBus->sendWithRouting('handle', 'first');
+                $commandBus->sendWithRouting('handle', $batchMessage);
+            }
+
+            #[CommandHandler('send.entries')]
+            public function send_entries(BatchMessage $batchMessage, #[Reference] CommandBus $commandBus): void
+            {
+                foreach ($batchMessage->entries as $entry) {
+                    $commandBus->sendWithRouting('handle', $entry['payload'], metadata: $entry['headers']);
+                }
             }
 
             #[Asynchronous('async')]
             #[CommandHandler('handle', endpointId: 'handle.endpoint')]
-            public function handle(string $payload): void
+            public function handle(string $payload, #[Header('tenant')] ?string $tenant = null): void
             {
-                $this->handled[] = $payload;
+                $this->handled[] = [$payload, $tenant];
             }
         };
-        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $ecotone = self::bootstrap_with_pinned_time($handler, [InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3)]);
+        $batchMessage = BatchMessage::constructEmpty()->append('second', ['tenant' => 'a'])->append('third', ['tenant' => 'b']);
         $failure = null;
 
-        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
-            try {
-                $ecotone->sendCommandWithRouting('send', true);
-            } catch (Throwable $exception) {
-                $failure = $exception;
-            }
-            $ecotone->sendCommandWithRouting('send', false);
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, $batchMessage, &$failure): void {
+            $failure = self::failure_of(static fn () => $ecotone->sendCommandWithRouting('send.batch', $batchMessage));
+            $ecotone->sendCommandWithRouting('send.entries', $batchMessage);
         });
 
-        $this->assertSame(LicenceErrorCode::BatchMessage->value, $failure?->getCode());
-        $this->assertSame(['first', 'second', 'third'], $handler->handled);
+        $this->assertSame(MessagingErrorCode::CoroutineChannelTakesNoBatchMessage->value, $failure?->getCode());
+        $this->assertSame(self::BATCH_REFUSED, $failure->getMessage());
+        $this->assertSame(1, $handler->attempts);
+        $this->assertSame([['second', 'a'], ['third', 'b']], $handler->handled);
     }
 
     #[DataProvider('readable_delays')]
@@ -872,6 +881,35 @@ final class CoroutineMessageChannelTest extends TestCase
         $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
         $this->assertStringStartsWith('Coroutine message channel `async` cannot take a message whose `deliveryDelay` header is text that is not a number.', $failure->getMessage());
         $this->assertSame(['before', 'after'], $handler->handled);
+    }
+
+    public function test_a_batch_message_sent_outside_a_command_is_refused_with_the_same_exception_at_once(): void
+    {
+        $handler = new class () {
+            public array $handled = [];
+
+            #[Asynchronous('async')]
+            #[EventHandler('happened', endpointId: 'happened.endpoint')]
+            public function handle(string $payload): void
+            {
+                $this->handled[] = $payload;
+            }
+        };
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->publishEventWithRouting('happened', BatchMessage::constructEmpty()->append('entry'));
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $ecotone->publishEventWithRouting('happened', 'after');
+        });
+
+        $this->assertSame(MessagingErrorCode::CoroutineChannelTakesNoBatchMessage->value, $failure?->getCode());
+        $this->assertSame(self::BATCH_REFUSED, $failure->getMessage());
+        $this->assertSame(['after'], $handler->handled);
     }
 
     public function test_an_unreadable_delay_a_channel_interceptor_sets_before_the_holding_fails_the_command_before_any_message_is_sent(): void
@@ -982,9 +1020,9 @@ final class CoroutineMessageChannelTest extends TestCase
         };
     }
 
-    private static function bootstrap_with_pinned_time(object $handler): FlowTestSupport
+    private static function bootstrap_with_pinned_time(object $handler, array $extensionObjects = []): FlowTestSupport
     {
-        $ecotone = EcotoneLite::bootstrapFlowTesting(classesToResolve: [], containerOrAvailableServices: [$handler], extensionObjects: [CoroutineMessageChannelBuilder::create('async')], licenceKey: LicenceTesting::VALID_LICENCE, initialTime: new DateTimeImmutable('2026-03-01 12:00:00'));
+        $ecotone = EcotoneLite::bootstrapFlowTesting(classesToResolve: [], containerOrAvailableServices: [$handler], extensionObjects: [CoroutineMessageChannelBuilder::create('async'), ...$extensionObjects], licenceKey: LicenceTesting::VALID_LICENCE, initialTime: new DateTimeImmutable('2026-03-01 12:00:00'));
         $ecotone->whenWaiting(static function (DateTimeImmutable $now) use ($ecotone): void {
             $ecotone->changeTimeTo($now);
         });

@@ -21,6 +21,7 @@ use Ecotone\Messaging\Config\PriorityBasedOnType;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
+use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Router\RouteToChannelResolver;
 use Ecotone\Messaging\Handler\Type;
@@ -259,11 +260,25 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
             new Reference(MessageBuilder::class),
             new Reference(ConversionService::REFERENCE_NAME),
             new Reference(EventMapper::class),
-            array_map(static function (array $handler) use ($interfaceToCallRegistry): ?Type {
-                $interfaceToCall = $interfaceToCallRegistry->getFor(...explode('::', $handler['handler']));
-
-                return $interfaceToCall->hasNoParameters() ? null : $interfaceToCall->getFirstParameter()->getTypeDescriptor();
-            }, $handlersByChannel),
+            array_map(static fn (array $handler): array => self::builtTypesOf($interfaceToCallRegistry->getFor(...explode('::', $handler['handler']))), $handlersByChannel),
         ]);
+    }
+
+    /**
+     * @return array{builtTypes: string[], classLeftAsStored: ?string}
+     */
+    private static function builtTypesOf(InterfaceToCall $handler): array
+    {
+        if ($handler->hasNoParameters()) {
+            return ['builtTypes' => [], 'classLeftAsStored' => null];
+        }
+
+        $parameterType = $handler->getFirstParameter()->getTypeDescriptor();
+        $builtTypes = array_filter($parameterType->getUnionTypes(), static fn (Type $type): bool => $type->isClassOrInterface() || ($type->isCompoundObjectType() && ! $parameterType->accepts([])));
+
+        return [
+            'builtTypes' => array_values(array_map(static fn (Type $type): string => $type->toString(), $builtTypes)),
+            'classLeftAsStored' => $parameterType->isUnionType() || ! $parameterType->isClassOrInterface() ? null : $parameterType->toString(),
+        ];
     }
 }

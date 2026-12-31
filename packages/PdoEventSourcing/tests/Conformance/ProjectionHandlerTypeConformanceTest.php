@@ -8,12 +8,14 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\Before;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\NamedEvent;
+use Ecotone\Api\Attribute\Payload;
 use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Attribute\Priority;
 use Ecotone\Api\Attribute\QueryHandler;
@@ -432,6 +434,76 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $this->expectExceptionMessage(MessageHeaders::EVENT_AGGREGATE_ID);
 
         $ecotone->publishEvent(new ParcelInsured('parcel-1'), [MessageHeaders::EVENT_STREAM_NAME => 'couriers', MessageHeaders::EVENT_AGGREGATE_TYPE => 'courier']);
+    }
+
+    #[DataProvider('storages')]
+    public function test_an_interceptor_of_a_global_projection_handler_receives_the_object_the_handler_receives(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $interceptor = new class () {
+            public array $intercepted = [];
+
+            #[Before(pointcut: EventHandler::class)]
+            public function before(#[Payload] mixed $event): void
+            {
+                $this->intercepted[] = $event;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection, $interceptor]);
+
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
+        $ecotone->triggerProjection('parcels');
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 5)], $interceptor->intercepted);
+        self::assertEquals($interceptor->intercepted, $projection->handled);
+    }
+
+    #[DataProvider('storages')]
+    public function test_an_expression_of_a_global_projection_handler_reads_the_object_the_handler_receives(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(?ParcelWeighed $event, #[Payload(expression: 'payload.kilograms')] int $kilograms): void
+            {
+                $this->handled[] = $kilograms;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
+        $ecotone->triggerProjection('parcels');
+
+        self::assertSame([5], $projection->handled);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_expression_of_a_global_projection_handler_typed_exactly_as_its_event_reads_the_stored_array(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(ParcelWeighed $event, #[Payload(expression: "payload['kilograms']")] int $kilograms): void
+            {
+                $this->handled[] = [$event, $kilograms];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
+        $ecotone->triggerProjection('parcels');
+
+        self::assertEquals([[new ParcelWeighed('parcel-1', 5), 5]], $projection->handled);
     }
 
     #[DataProvider('storages')]

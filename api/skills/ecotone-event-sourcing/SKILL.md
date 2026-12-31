@@ -135,6 +135,8 @@ class TicketListProjection
 
 - Prefer concrete events or a union of them. One handler typed on an interface, an abstract class or `object` makes the
   whole projection read every event of its streams. The events no handler fits are skipped without building their class.
+- The interceptors of a handler typed on more than its exact event (`object`, a nullable event, a union, an interface, a
+  parent class), and the expressions of its other parameters, see the event as an object: `payload.orderId`.
 - The application knows a class that Ecotone scans, or that an `#[Apply]` method or an `#[EventHandler]` takes. An event
   of an unknown extending class is left out; name it in a union, or type the handler on an interface. A flow test scans
   only `classesToResolve`, so list there each extending class the test stores.

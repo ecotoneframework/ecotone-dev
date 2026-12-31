@@ -5584,8 +5584,16 @@ type of the parameter. A handler typed `object` failed, and so did one typed `?O
 memory and in a partitioned projection the same handlers worked. A handler typed `OrderPlaced|array` received the array.
 **Now:** the class of the stored event is built whenever the parameter can take it, as in memory and in a partitioned
 projection. `OrderPlaced|array` receives `OrderPlaced` when a converter from the array to it exists.
-**How to adapt:** nothing, unless a handler typed on an event or an array, in a global projection on a database, reads
-the array. Type it `array` and name the event, `#[EventHandler('<event name>')]`, to keep the array.
+Everything on such a handler sees what the handler gets. When it is typed `object`, a nullable event, a union, an
+interface or a parent class of the event, its interceptors and the expressions of its other parameters receive the
+object as the payload, no longer the stored array. A handler typed exactly as its event (`OrderPlaced $event`) is not
+concerned: its interceptors and expressions keep the stored array.
+**How to adapt:** nothing, unless something on such a handler, in a global projection on a database, reads the array:
+
+- An interceptor: type its parameter as the handler types the event, `?OrderPlaced $event` in place of `array $event`.
+- An expression: read the property, `#[Payload(expression: 'payload.orderId')]` in place of `payload['orderId']`.
+- To keep the array everywhere, the handler included, type the handler `array` and name the event,
+  `#[EventHandler('<event name>')]`.
 
 ### An event that is in no partition of a partitioned projection no longer fails its publisher (Enterprise)
 

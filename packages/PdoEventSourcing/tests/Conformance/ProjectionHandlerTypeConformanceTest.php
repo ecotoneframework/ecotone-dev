@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Conformance;
 
+use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -11,8 +12,17 @@ use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\Attribute\NamedEvent;
+use Ecotone\Api\Attribute\Polling;
+use Ecotone\Api\Attribute\Priority;
+use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\Dbal\Attribute\CurrentConnection;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\EventSourcing\Event;
+use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\EventStreamEmitter;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -22,8 +32,14 @@ use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
+use Ecotone\Api\Projecting\ProjectionExecution;
+use Ecotone\Api\Projecting\ProjectionFlush;
+use Ecotone\Api\Projecting\ProjectionInitialization;
+use Ecotone\Api\Projecting\ProjectionReset;
+use Ecotone\Api\Projecting\ProjectionState;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
 /**
@@ -250,6 +266,264 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone->publishEvent(new ParcelWeighed('parcel-1', 5), [MessageHeaders::EVENT_STREAM_NAME => 'parcels', MessageHeaders::EVENT_AGGREGATE_TYPE => 'parcel']);
     }
 
+    #[DataProvider('storages')]
+    public function test_every_handler_that_fits_an_event_is_called_once_from_the_most_exact_one_with_the_state_of_the_one_before(string $storage): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $flushed = [];
+            public int $calledWithoutState = 0;
+
+            #[EventHandler]
+            public function any(object $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'object'];
+            }
+
+            #[EventHandler]
+            public function tracked(TrackedEvent $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'interface'];
+            }
+
+            #[EventHandler, Priority(5)]
+            public function ofParcel(ParcelEvent $event): void
+            {
+                $this->calledWithoutState++;
+            }
+
+            #[EventHandler]
+            public function moved(ParcelMoved $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'parent'];
+            }
+
+            #[EventHandler]
+            public function returned(ParcelReturned|InsuredEvent $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'event itself'];
+            }
+
+            #[ProjectionFlush]
+            public function flush(#[ProjectionState] array $state = []): void
+            {
+                $this->flushed[] = $state;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->flushed = [];
+                $this->calledWithoutState = 0;
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $flushed = [];
+            public int $calledWithoutState = 0;
+
+            #[EventHandler]
+            public function any(object $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'object'];
+            }
+
+            #[EventHandler]
+            public function tracked(TrackedEvent $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'interface'];
+            }
+
+            #[EventHandler, Priority(5)]
+            public function ofParcel(ParcelEvent $event): void
+            {
+                $this->calledWithoutState++;
+            }
+
+            #[EventHandler]
+            public function moved(ParcelMoved $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'parent'];
+            }
+
+            #[EventHandler]
+            public function returned(ParcelReturned|InsuredEvent $event, #[ProjectionState] array $state = []): array
+            {
+                return [...$state, 'event itself'];
+            }
+
+            #[ProjectionFlush]
+            public function flush(#[ProjectionState] array $state = []): void
+            {
+                $this->flushed[] = $state;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->flushed = [];
+                $this->calledWithoutState = 0;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true);
+        $afterFirstEvent = ['event itself', 'parent', 'interface', 'object'];
+        $afterSecondEvent = [...$afterFirstEvent, ...$afterFirstEvent];
+
+        $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'), new ParcelReturned('parcel-1', 'Oslo'));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+
+        self::assertSame([$afterFirstEvent, $afterSecondEvent], $global->flushed);
+        self::assertSame($global->flushed, $partitioned->flushed);
+        self::assertSame([2, 2], [$global->calledWithoutState, $partitioned->calledWithoutState]);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels_by_id']);
+
+        self::assertSame([$afterFirstEvent, $afterSecondEvent], $global->flushed);
+        self::assertSame($global->flushed, $partitioned->flushed);
+        self::assertSame([2, 2], [$global->calledWithoutState, $partitioned->calledWithoutState]);
+    }
+
+    #[DataProvider('storages')]
+    public function test_handlers_as_exact_as_each_other_are_called_by_priority_and_then_as_declared(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public array $called = [];
+
+            #[EventHandler]
+            public function any(object $event): void
+            {
+                $this->called[] = 'object';
+            }
+
+            #[EventHandler]
+            public function tracked(TrackedEvent $event): void
+            {
+                $this->called[] = 'declared first';
+            }
+
+            #[EventHandler]
+            public function insured(InsuredEvent $event): void
+            {
+                $this->called[] = 'declared second';
+            }
+
+            #[EventHandler, Priority(5)]
+            public function ofParcel(ParcelEvent $event): void
+            {
+                $this->called[] = 'with priority';
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+
+        $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'));
+        $ecotone->triggerProjection('parcels');
+
+        self::assertSame(['with priority', 'declared first', 'declared second', 'object'], $projection->called);
+    }
+
+    #[DataProvider('storages')]
+    public function test_events_emitted_by_several_handlers_of_one_event_keep_the_order_of_the_handlers(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), Polling('parcels_runner'), FromStream('parcels')] class () {
+            #[EventHandler]
+            public function any(object $event, #[Reference] EventStreamEmitter $emitter): void
+            {
+                $emitter->linkTo('couriers', [Event::createWithType('from.object', [])]);
+            }
+
+            #[EventHandler]
+            public function returned(ParcelReturned $event, #[Reference] EventStreamEmitter $emitter): void
+            {
+                $emitter->linkTo('couriers', [Event::createWithType('from.event', [])]);
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+
+        $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'), new ParcelReturned('parcel-1', 'Oslo'));
+        $ecotone->triggerProjection('parcels');
+
+        self::assertSame(['from.event', 'from.object', 'from.event', 'from.object'], array_map(static fn (Event $event): string => $event->eventName, [...$ecotone->getGateway(EventStore::class)->load('couriers')]));
+    }
+
+    public static function databases(): iterable
+    {
+        yield 'dbal' => ['dbal'];
+        yield 'sqlite' => ['sqlite'];
+    }
+
+    #[DataProvider('databases')]
+    public function test_what_the_first_handler_wrote_is_rolled_back_when_the_second_fails(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public bool $fails = true;
+
+            #[EventHandler]
+            public function any(object $event): void
+            {
+                if ($this->fails) {
+                    throw new RuntimeException('second handler failed');
+                }
+            }
+
+            #[EventHandler]
+            public function returned(ParcelReturned $event, #[CurrentConnection] Connection $connection): void
+            {
+                $connection->insert('returned_parcels', ['parcel_id' => $event->parcelId]);
+            }
+
+            #[QueryHandler('parcels.returned')]
+            public function all(#[CurrentConnection] Connection $connection): array
+            {
+                return $connection->fetchFirstColumn('SELECT parcel_id FROM returned_parcels');
+            }
+
+            #[ProjectionInitialization]
+            public function init(#[CurrentConnection] Connection $connection): void
+            {
+                $connection->executeStatement('DROP TABLE IF EXISTS returned_parcels');
+                $connection->executeStatement('CREATE TABLE returned_parcels (parcel_id VARCHAR(36))');
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone->initializeProjection('parcels');
+        $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'));
+
+        try {
+            $ecotone->triggerProjection('parcels');
+            self::fail('The failure of the second handler has to reach the caller');
+        } catch (RuntimeException $exception) {
+            self::assertSame('second handler failed', $exception->getMessage());
+        }
+        self::assertSame([], $ecotone->sendQueryWithRouting('parcels.returned'));
+
+        $projection->fails = false;
+        $ecotone->triggerProjection('parcels');
+
+        self::assertSame(['parcel-1'], $ecotone->sendQueryWithRouting('parcels.returned'));
+    }
+
+    #[DataProvider('storages')]
+    public function test_two_handlers_of_the_event_itself_are_refused_with_both_named(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            #[EventHandler]
+            public function byClass(ParcelReturned $event): void
+            {
+            }
+
+            #[EventHandler(ParcelReturned::NAME)]
+            public function byName(array $event): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'));
+
+        $this->expectExceptionCode(HandlerErrorCode::RouterMultipleEndpointsResolved->value);
+        $this->expectExceptionMessage('::byClass and ' . $projection::class . '::byName. Join these handlers into one, or remove one of them.');
+
+        $ecotone->triggerProjection('parcels');
+    }
+
     private function append(FlowTestSupport $ecotone, object ...$events): void
     {
         $ecotone->withEventStream('parcels', array_map(function (object $event): Event {
@@ -308,7 +582,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         };
 
         return $this->bootstrapFlowTesting(
-            classesToResolve: [Parcel::class, Courier::class],
+            classesToResolve: [Parcel::class, Courier::class, ParcelReturned::class],
             containerOrAvailableServices: [
                 ...$projections,
                 ...($withJms ? [] : [$converter]),
@@ -423,4 +697,38 @@ final class CourierHired
     public function __construct(public readonly string $courierId)
     {
     }
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+interface ParcelEvent
+{
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+interface TrackedEvent
+{
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+interface InsuredEvent
+{
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+#[NamedEvent(ParcelReturned::NAME)]
+final class ParcelReturned extends ParcelMoved implements ParcelEvent, TrackedEvent, InsuredEvent
+{
+    public const NAME = 'parcel.returned';
 }

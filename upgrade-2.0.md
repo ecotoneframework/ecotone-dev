@@ -5595,6 +5595,19 @@ not read failed on a database too. A handler typed `object` accepts every event,
 an aggregate type the projection does not declare. An event that has only some of these headers still fails.
 **How to adapt:** nothing.
 
+### Every handler of a projection that fits an event is called
+
+**Before:** a projection called one handler for one event. When two of its handlers fitted the same event, such as one
+typed `OrderPlaced` and one typed `object`, an interface or a parent class, the projection failed with
+`Expected only one endpoint to route, but got more`.
+**Now:** each handler that fits is called once. The order is: the handler of the event's own class or name, then of a
+concrete parent class with the nearest first, then of interfaces and abstract classes, then of `object`. Among handlers
+of the same kind `#[Priority]` decides, then the order they are declared in. Each handler receives the
+`#[ProjectionState]` the one before it returned, and a handler that returns nothing leaves it as it is.
+**How to adapt:** nothing for a projection that works today. Two handlers for the event itself, or for the same type,
+still fail, and the message now names them. When two handlers must not both count an event, narrow the type of the wider
+one or remove one of them.
+
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
 

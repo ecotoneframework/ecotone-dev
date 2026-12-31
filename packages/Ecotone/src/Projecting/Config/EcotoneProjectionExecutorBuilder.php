@@ -16,11 +16,11 @@ use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\LicenceDecider;
+use Ecotone\Messaging\Config\PriorityBasedOnType;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
-use Ecotone\Messaging\Handler\Router\RouterProcessor;
 use Ecotone\Messaging\Handler\Router\RouteToChannelResolver;
-use Ecotone\Modelling\Config\Routing\BusRouteSelector;
+use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\Config\Routing\BusRoutingKeyResolver;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
@@ -28,6 +28,8 @@ use Ecotone\Projecting\EcotoneProjectorExecutor;
 use Ecotone\Projecting\EnterpriseProjectionNameHeader;
 use Ecotone\Projecting\OpenCoreProjectionNameHeader;
 use Ecotone\Projecting\ProjectingHeaders;
+use Ecotone\Projecting\ProjectionHandlersRouter;
+use Ecotone\Projecting\ProjectionHandlersSelector;
 use Ecotone\Projecting\ProjectionNameHeader;
 use Ecotone\Projecting\ProjectionOperationEndpoint;
 
@@ -213,20 +215,37 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
     private function buildExecutionRouter(MessagingContainerBuilder $builder): Definition
     {
         $routerMap = new BusRoutingMapBuilder();
-        foreach ($this->projectionEventHandlers as $eventHandler) {
-            $routerMap->addRoutesFromAnnotatedFinding($eventHandler, $builder->getInterfaceToCallRegistry());
+        $handlersByChannel = [];
+        $interfacesAndAbstractClasses = [];
+        foreach (array_values($this->projectionEventHandlers) as $position => $eventHandler) {
+            $routes = $routerMap->getRoutesFromAnnotatedFinding($eventHandler, $builder->getInterfaceToCallRegistry());
+            foreach ($routes as $route) {
+                if (interface_exists($route) || (class_exists($route) && $builder->getInterfaceToCallRegistry()->getClassDefinitionFor(Type::object($route))->isAbstract())) {
+                    $interfacesAndAbstractClasses[] = $route;
+                }
+            }
+            $channel = $routerMap->addRoutesFromAnnotatedFinding($eventHandler, $builder->getInterfaceToCallRegistry());
+            $handlersByChannel[$channel] = [
+                'handler' => $eventHandler->getClassName() . '::' . $eventHandler->getMethodName(),
+                'routes' => $routes,
+                'priority' => PriorityBasedOnType::fromAnnotatedFinding($eventHandler)->getNumber(),
+                'position' => $position,
+            ];
         }
         foreach ($this->namedEvents as $className => $eventName) {
             $routerMap->addObjectAlias($className, $eventName);
         }
 
-        return new Definition(RouterProcessor::class, [
-            new Definition(BusRouteSelector::class, [
+        return new Definition(ProjectionHandlersRouter::class, [
+            new Definition(ProjectionHandlersSelector::class, [
                 $routerMap->compile(),
                 new Definition(BusRoutingKeyResolver::class, [ProjectingHeaders::PROJECTION_EVENT_NAME]),
+                $handlersByChannel,
+                $interfacesAndAbstractClasses,
+                $this->namedEvents,
             ]),
             new Definition(RouteToChannelResolver::class, [new Reference(ChannelResolver::class)]),
-            true,
+            new Reference(MessageBuilder::class),
         ]);
     }
 }

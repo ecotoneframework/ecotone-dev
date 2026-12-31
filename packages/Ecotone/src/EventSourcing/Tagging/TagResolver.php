@@ -4,19 +4,37 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Tagging;
 
+use function array_diff;
 use function array_diff_key;
+use function array_filter;
+use function array_flip;
+use function array_key_first;
+use function array_keys;
 use function array_slice;
 use function count;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\EventSourcing\Mapping\EventMapper;
+use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateClassDefinition;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
+use Ecotone\Modelling\AggregateIdString;
+use Ecotone\Modelling\NoCorrectIdentifierDefinedException;
 
+use function implode;
 use function is_object;
+use function is_string;
 use function min;
 
 use const PHP_INT_MAX;
+
+use function sprintf;
 
 /**
  * licence Enterprise
@@ -42,6 +60,7 @@ final class TagResolver
         private readonly EventTagRegistry $eventTagRegistry,
         private readonly AggregateCounterTags $aggregateCounterTags,
         private readonly EventMapper $eventMapper,
+        private readonly AggregateDefinitionRegistry $aggregateDefinitionRegistry,
     ) {
     }
 
@@ -69,6 +88,17 @@ final class TagResolver
     public function resolveGuardedBump(AppendCondition $appendCondition): AppendedTags
     {
         return $this->resolve([], $appendCondition, bumpsEveryConditionTag: true, incrementsUncapturedTags: false);
+    }
+
+    public function withIdentifiersInDeclaredOrder(EventCriteria $criteria): EventCriteria
+    {
+        $ordered = null;
+        foreach ($criteria->branches() as $branch) {
+            $orderedBranch = $this->branchWithIdentifiersInDeclaredOrder($branch);
+            $ordered = $ordered === null ? $orderedBranch : $ordered->or($orderedBranch);
+        }
+
+        return $ordered;
     }
 
     /**
@@ -196,6 +226,113 @@ final class TagResolver
         }
 
         return $matching;
+    }
+
+    private function branchWithIdentifiersInDeclaredOrder(EventCriteria $branch): EventCriteria
+    {
+        $ordered = EventCriteria::any();
+        foreach ($branch->tags as $position => $tag) {
+            $ordered = $ordered->andTag($tag['name'], $position === 0
+                ? $this->aggregateIdOfCriterion($branch, $tag['name'], $tag['value'])
+                : $this->aggregateIdInDeclaredOrder($tag['name'], $tag['value']));
+        }
+        $ordered = $ordered->ofTypes(...$branch->eventTypes)->afterTagSequence($branch->tagSequenceLowerBound);
+
+        return $branch->limit === null ? $ordered : $ordered->limit($branch->limit);
+    }
+
+    private function aggregateIdOfCriterion(EventCriteria $criterion, string $tagName, string $aggregateId): string
+    {
+        $identifiers = $criterion->givenAggregate?->identifiers;
+        if ($identifiers === null) {
+            return $this->aggregateIdInDeclaredOrder($tagName, $aggregateId);
+        }
+
+        if (count($identifiers) !== 1) {
+            return $this->aggregateIdOf($criterion->givenAggregate->aggregateClass, $identifiers);
+        }
+
+        $aggregateClass = $this->aggregateCounterTags->aggregateClassCountedBy($tagName);
+        if ($aggregateClass === null || ! $this->aggregateDefinitionRegistry->getFor($aggregateClass)->hasSeveralIdentifiers()) {
+            return $aggregateId;
+        }
+
+        $isGivenByName = is_string(array_key_first($identifiers));
+
+        return $this->aggregateIdOf($aggregateClass, ($isGivenByName ? null : AggregateIdString::identifiersIn($aggregateId)) ?? $identifiers);
+    }
+
+    /**
+     * @param class-string $aggregateClass
+     * @param array<string|int, mixed> $identifiers
+     */
+    private function aggregateIdOf(string $aggregateClass, array $identifiers): string
+    {
+        $aggregateDefinition = $this->aggregateDefinitionRegistry->has($aggregateClass)
+            ? $this->aggregateDefinitionRegistry->getFor($aggregateClass)
+            : AggregateDefinitionResolver::resolve($aggregateClass, InterfaceToCallRegistry::createEmpty());
+
+        if (! $aggregateDefinition->hasSeveralIdentifiers()) {
+            throw $this->notOneIdentifier($aggregateDefinition, $identifiers);
+        }
+
+        $undeclared = array_diff(array_keys($identifiers), $aggregateDefinition->getIdentifierNames());
+        $undeclaredNames = array_filter($undeclared, is_string(...));
+        $aggregateId = AggregateIdString::ofAggregate(
+            $aggregateClass,
+            $aggregateDefinition->inDeclaredOrder(array_diff_key($identifiers, array_flip($undeclaredNames))),
+        );
+        if ($undeclared !== []) {
+            $withoutName = count($undeclared) - count($undeclaredNames);
+
+            throw new InvalidArgumentException(sprintf(
+                'EventCriteria::aggregate() was given %s for %s, which declares the identifiers (%s). Give a value for each declared identifier under its own name and nothing else.',
+                implode(', ', [...$undeclaredNames, ...match ($withoutName) {
+                    0 => [],
+                    1 => ['one value without a name'],
+                    default => ["{$withoutName} values without a name"],
+                }]),
+                $aggregateClass,
+                implode(', ', $aggregateDefinition->getIdentifierNames()),
+            ), EventSourcingErrorCode::EventCriteriaAggregateIdentifierNotDeclared);
+        }
+
+        return $aggregateId;
+    }
+
+    /**
+     * @param array<string|int, mixed> $identifiers
+     */
+    private function notOneIdentifier(AggregateClassDefinition $aggregateDefinition, array $identifiers): NoCorrectIdentifierDefinedException
+    {
+        $identifierName = implode(', ', $aggregateDefinition->getIdentifierNames());
+        if ($identifiers === []) {
+            return NoCorrectIdentifierDefinedException::create(sprintf(
+                'EventCriteria::aggregate() was given an empty array for %s, which has one identifier (%s). Pass its value.',
+                $aggregateDefinition->getClassName(),
+                $identifierName,
+            ), ModellingErrorCode::AggregateIdentifierValueMissing);
+        }
+
+        return NoCorrectIdentifierDefinedException::create(sprintf(
+            'EventCriteria::aggregate() was given %d values for %s, which has one identifier (%s). Pass the value of that identifier alone; to watch several aggregates, combine one criterion for each with or().',
+            count($identifiers),
+            $aggregateDefinition->getClassName(),
+            $identifierName,
+        ), ModellingErrorCode::AggregateIdentifierIsArray);
+    }
+
+    private function aggregateIdInDeclaredOrder(string $tagName, string $aggregateId): string
+    {
+        $aggregateClass = $this->aggregateCounterTags->aggregateClassCountedBy($tagName);
+        if ($aggregateClass === null) {
+            return $aggregateId;
+        }
+
+        $aggregateDefinition = $this->aggregateDefinitionRegistry->getFor($aggregateClass);
+        $identifiers = $aggregateDefinition->hasSeveralIdentifiers() ? AggregateIdString::identifiersIn($aggregateId) : null;
+
+        return $identifiers === null ? $aggregateId : AggregateIdString::from($aggregateDefinition->inDeclaredOrder($identifiers));
     }
 
     /**

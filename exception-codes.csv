@@ -646,6 +646,8 @@ code,case
 40033,EventSourcingErrorCode::TagValueTooLong
 40034,EventSourcingErrorCode::TagValueTrailingWhitespace
 40035,EventSourcingErrorCode::NoEventCarriesTag
+40036,EventSourcingErrorCode::EventCriteriaAggregateClassNotFound
+40037,EventSourcingErrorCode::EventCriteriaAggregateIdentifierNotDeclared
 40501,DbalEventSourcingErrorCode::GapTrackingMaxPositionsBehindBelowOne
 40502,DbalEventSourcingErrorCode::GapTrackingCutOffNotPositive
 40503,DbalEventSourcingErrorCode::StreamWithoutName

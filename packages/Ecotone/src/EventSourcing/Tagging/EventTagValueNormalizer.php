@@ -11,7 +11,8 @@ use function get_debug_type;
 use function is_array;
 use function is_bool;
 use function is_scalar;
-use function preg_match_all;
+use function mb_check_encoding;
+use function mb_strlen;
 use function rtrim;
 use function sprintf;
 use function str_contains;
@@ -38,6 +39,8 @@ use Stringable;
  */
 final class EventTagValueNormalizer
 {
+    private const MAXIMUM_LENGTH = 255;
+
     /**
      * @return string[]
      */
@@ -74,14 +77,31 @@ final class EventTagValueNormalizer
         ), EventSourcingErrorCode::TagValueTypeUnsupported);
     }
 
+    public static function assertNotTooLong(string $tagName, string $value): void
+    {
+        $characterCount = mb_strlen($value, 'UTF-8');
+        if ($characterCount <= self::MAXIMUM_LENGTH) {
+            return;
+        }
+
+        throw ConfigurationException::create(sprintf(
+            "Tag '%s' value cannot be longer than %d characters, got %d. Tag the event with a shorter value, for example a hash or a UUID that stands for it. "
+            . "The value of a tag named '%s<aggregate type>' is the id of the aggregate, with several identifiers a JSON object of every identifier name and value: use shorter identifier values or shorter names of the #[Identifier] properties, "
+            . 'or keep one #[Identifier] whose value stands for all of them, and the values themselves as plain properties.',
+            $tagName,
+            self::MAXIMUM_LENGTH,
+            $characterCount,
+            AggregateCounterTag::NAME_PREFIX,
+        ), EventSourcingErrorCode::TagValueTooLong);
+    }
+
     private static function validate(string $tagName, string $value): string
     {
         if ($value === '') {
             throw ConfigurationException::create(sprintf("Tag '%s' value cannot be empty.", $tagName), EventSourcingErrorCode::TagValueEmpty);
         }
 
-        $characterCount = preg_match_all('/./su', $value);
-        if ($characterCount === false) {
+        if (! mb_check_encoding($value, 'UTF-8')) {
             throw ConfigurationException::create(sprintf("Tag '%s' value must be valid UTF-8.", $tagName), EventSourcingErrorCode::TagValueNotUtf8);
         }
 
@@ -89,9 +109,7 @@ final class EventTagValueNormalizer
             throw ConfigurationException::create(sprintf("Tag '%s' value cannot contain a NUL byte.", $tagName), EventSourcingErrorCode::TagValueContainsNulByte);
         }
 
-        if ($characterCount > 255) {
-            throw ConfigurationException::create(sprintf("Tag '%s' value cannot be longer than 255 characters, got %d.", $tagName, $characterCount), EventSourcingErrorCode::TagValueTooLong);
-        }
+        self::assertNotTooLong($tagName, $value);
 
         if (rtrim($value) !== $value) {
             throw ConfigurationException::create(sprintf("Tag '%s' value '%s' cannot have trailing whitespace.", $tagName, $value), EventSourcingErrorCode::TagValueTrailingWhitespace);

@@ -16,6 +16,7 @@ use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTags;
 use Ecotone\EventSourcing\Tagging\EventTagRegistry;
+use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ParameterConverterAnnotationFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -60,6 +61,7 @@ final class DecisionBoundaryEvaluator
         private readonly array $parameterConverters,
         private readonly EventTagRegistry $eventTagRegistry,
         private readonly AggregateCounterTags $aggregateCounterTags,
+        private readonly TagResolver $tagResolver,
     ) {
     }
 
@@ -74,6 +76,7 @@ final class DecisionBoundaryEvaluator
             ],
             Reference::to(EventTagRegistry::class),
             Reference::to(AggregateCounterTags::class),
+            Reference::to(TagResolver::class),
         ]);
     }
 
@@ -91,7 +94,7 @@ final class DecisionBoundaryEvaluator
 
         $this->assertTheCriteriaAreScopedBySomethingCounted($criteria);
 
-        return $criteria;
+        return $this->tagResolver->withIdentifiersInDeclaredOrder($criteria);
     }
 
     private function assertTheCriteriaAreScopedBySomethingCounted(EventCriteria $criteria): void

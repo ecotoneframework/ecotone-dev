@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\EventSourcing;
 
+use function array_map;
+use function class_exists;
+use function count;
+
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTag;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateIdString;
 
+use function get_object_vars;
 use function in_array;
 use function is_array;
 
@@ -37,6 +42,7 @@ final class EventCriteria
         private readonly array $branches = [],
         public readonly int $tagSequenceLowerBound = 0,
         public readonly ?int $limit = null,
+        public readonly ?AggregateGivenToCriteria $givenAggregate = null,
     ) {
     }
 
@@ -51,6 +57,13 @@ final class EventCriteria
      */
     public static function aggregate(string $aggregateClass, string|int|Stringable|array $identifier): self
     {
+        if (! class_exists($aggregateClass)) {
+            throw new InvalidArgumentException(sprintf(
+                'EventCriteria::aggregate() cannot load the class %s, whose #[AggregateType] and identifiers name the counter tag. Pass the class of an aggregate this application can autoload; the class of an aggregate another service stores has to be installed here too.',
+                $aggregateClass,
+            ), EventSourcingErrorCode::EventCriteriaAggregateClassNotFound);
+        }
+
         $aggregateType = (new ReflectionClass($aggregateClass))->getAttributes(AggregateType::class)[0] ?? null;
         if ($aggregateType === null) {
             throw new InvalidArgumentException(sprintf(
@@ -59,9 +72,15 @@ final class EventCriteria
             ), EventSourcingErrorCode::EventCriteriaAggregateWithoutAggregateType);
         }
 
-        return self::tag(
-            AggregateCounterTag::nameFor($aggregateType->newInstance()->getName()),
-            AggregateIdString::from(is_array($identifier) ? $identifier : [$identifier]),
+        $identifiers = is_array($identifier) ? $identifier : [$identifier];
+        $isOnlyIdentifier = count($identifiers) === 1;
+
+        return new self(
+            tags: [['name' => AggregateCounterTag::nameFor($aggregateType->newInstance()->getName()), 'value' => AggregateIdString::from($identifiers)]],
+            givenAggregate: new AggregateGivenToCriteria($aggregateClass, array_map(
+                static fn (mixed $value): ?string => $value === null && ! $isOnlyIdentifier ? null : (string) $value,
+                $identifiers,
+            )),
         );
     }
 
@@ -74,21 +93,21 @@ final class EventCriteria
     {
         $this->assertNarrowsASingleCriterion('andTag');
 
-        return new self([...$this->tags, ['name' => $name, 'value' => $value]], $this->eventTypes, [], $this->tagSequenceLowerBound, $this->limit);
+        return $this->with(['tags' => [...$this->tags, ['name' => $name, 'value' => $value]]]);
     }
 
     public function ofTypes(string ...$eventTypes): self
     {
         $this->assertNarrowsASingleCriterion('ofTypes');
 
-        return new self($this->tags, $eventTypes, [], $this->tagSequenceLowerBound, $this->limit);
+        return $this->with(['eventTypes' => $eventTypes]);
     }
 
     public function afterTagSequence(int $tagSequence): self
     {
         $this->assertNarrowsASingleCriterion('afterTagSequence');
 
-        return new self($this->tags, $this->eventTypes, [], $tagSequence, $this->limit);
+        return $this->with(['tagSequenceLowerBound' => $tagSequence]);
     }
 
     public function limit(int $count): self
@@ -101,7 +120,7 @@ final class EventCriteria
             ), EventSourcingErrorCode::EventCriteriaLimitBelowOne);
         }
 
-        return new self($this->tags, $this->eventTypes, [], $this->tagSequenceLowerBound, $count);
+        return $this->with(['limit' => $count]);
     }
 
     public function or(self $other): self
@@ -129,6 +148,14 @@ final class EventCriteria
     public function matchesEventType(string $eventType): bool
     {
         return $this->eventTypes === [] || in_array($eventType, $this->eventTypes, true);
+    }
+
+    /**
+     * @param array<string, mixed> $changedProperties
+     */
+    private function with(array $changedProperties): self
+    {
+        return new self(...[...get_object_vars($this), ...$changedProperties]);
     }
 
     private function assertNarrowsASingleCriterion(string $method): void

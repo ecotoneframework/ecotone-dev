@@ -326,7 +326,7 @@ code,case
 20094,MessagingErrorCode::TenantActivatedWhileAnotherIsActive
 20095,MessagingErrorCode::MessageGroupIdAlreadyUsed
 20096,MessagingErrorCode::CoroutineChannelTakesNoBatchMessage
-20700,MessagingErrorCode::HeaderValueOfWrongType
+20097,MessagingErrorCode::HeaderValueOfWrongType
 21001,HandlerErrorCode::ClassDefinitionFromNonClass
 21002,HandlerErrorCode::ClassPropertyNotFound
 21005,HandlerErrorCode::ClassPropertyAttributeNotFound

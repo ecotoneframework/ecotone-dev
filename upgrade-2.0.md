@@ -5078,7 +5078,7 @@ although other channels accept them. The text `''` and `'-abc'`, `NAN` and a del
 as no delay or as a wrong one.
 
 **Now:** the headers are read when the message is sent, before the commit. A value the channel cannot take fails the
-command as a whole with an `InvalidMessageHeaderException` (code `20700`, `MessagingErrorCode::HeaderValueOfWrongType`):
+command as a whole with an `InvalidMessageHeaderException` (code `20097`, `MessagingErrorCode::HeaderValueOfWrongType`):
 nothing is stored, none of its messages is sent, and the instant retry does not repeat it. The same holds for an asynchronous handler, a business interface and
 a console command that sends. A message sent outside of them gets the same exception. The exception names the channel,
 the header and the kind of value, never the value itself.
@@ -5093,7 +5093,7 @@ back the date. A date is still compared with the clock when the message is sent 
 
 One case is still refused only after the commit: a header set by a channel interceptor that runs when the message is sent
 on. Every `#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 does, the default precedence included. A
-delay or priority it sets that cannot be read fails with the same exception `20700` (a delay failed with a `TypeError`
+delay or priority it sets that cannot be read fails with the same exception `20097` (a delay failed with a `TypeError`
 before), but the command is stored by then and the messages sent after the refused one are lost. The instant retry does not
 repeat the command.
 

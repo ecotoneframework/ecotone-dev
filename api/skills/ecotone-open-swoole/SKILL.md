@@ -269,7 +269,7 @@ sending coroutine next yields to the event loop or ends. The caller does not wai
 
 The `deliveryDelay` and `priority` headers are checked when the message is sent, before the commit. A value the channel
 cannot read, such as the text `'abc'` or an empty text as a delay, fails the sender with an `InvalidMessageHeaderException`
-(code `20700`, `Ecotone\Api\ErrorCode\MessagingErrorCode::HeaderValueOfWrongType`): its transaction is rolled back and
+(code `20097`, `Ecotone\Api\ErrorCode\MessagingErrorCode::HeaderValueOfWrongType`): its transaction is rolled back and
 none of its messages is sent. A delay is an integer or float of milliseconds, the text of a number, a
 `Ecotone\Api\Scheduling\Duration` or a `DateTimeInterface`; zero, a negative number and a past date mean no delay.
 Validate a delay that comes from a request before the send, and leave the header out when there is none:

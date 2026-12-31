@@ -536,6 +536,109 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         $this->assertSame([[1, 2, 3], []], array_map(static fn (DbalConnectionFactory $factory): array => array_map('intval', $factory->establishConnection()->fetchFirstColumn('SELECT id FROM coroutine_channel_released_orders ORDER BY id')), array_values($tenants)));
     }
 
+    #[DataProvider('ways_a_refused_message_is_received_again')]
+    public function test_what_an_interceptor_sends_for_a_refused_message_belongs_to_that_message_and_to_its_tenant(?string $asynchronousErrorChannel): void
+    {
+        $tenants = ['a' => new DbalConnectionFactory('sqlite:////tmp/ecotone_coroutine_channel_release_audit_tenant_a.db'), 'b' => new DbalConnectionFactory('sqlite:////tmp/ecotone_coroutine_channel_release_audit_tenant_b.db')];
+        foreach ($tenants as $factory) {
+            $connection = $factory->establishConnection();
+            $connection->executeStatement('DROP TABLE IF EXISTS coroutine_channel_released_audits');
+            $connection->executeStatement('CREATE TABLE coroutine_channel_released_audits (name VARCHAR(255))');
+        }
+        $orders = new class () {
+            public bool $refuses = true;
+            public array $headers = [];
+
+            #[CommandHandler('orders.place')]
+            public function place(int $order, #[Reference] CommandBus $bus): void
+            {
+                $bus->sendWithRouting('order.notify', $order);
+            }
+
+            #[ChannelInterceptor('async')]
+            public function check(int $order, #[Reference] CommandBus $bus): void
+            {
+                if ($this->refuses) {
+                    throw new RuntimeException("order {$order} is refused");
+                }
+                $bus->sendWithRouting('audit.at_once', $order);
+                $bus->sendWithRouting('audit.later', $order);
+            }
+
+            #[CommandHandler('audit.at_once')]
+            public function audit_at_once(int $order, #[Headers] array $headers, #[CurrentConnection] Connection $connection): void
+            {
+                $connection->insert('coroutine_channel_released_audits', ['name' => 'at once']);
+                $this->headers['at once'] = $headers;
+            }
+
+            #[Asynchronous('audits')]
+            #[CommandHandler('audit.later', endpointId: 'audit.later.endpoint')]
+            public function audit_later(int $order, #[Headers] array $headers, #[CurrentConnection] Connection $connection): void
+            {
+                $connection->insert('coroutine_channel_released_audits', ['name' => 'later']);
+                $this->headers['later'] = $headers;
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler('order.notify', endpointId: 'order.notify.endpoint')]
+            public function notify(int $order, #[Headers] array $headers): void
+            {
+                $this->headers['received'] = $headers;
+            }
+
+            #[CommandHandler('failures.replay')]
+            public function replay_failures(#[Reference] DeadLetterGateway $deadLetter): void
+            {
+                $deadLetter->replayAll();
+            }
+
+            #[CommandHandler('failures.delete')]
+            public function delete_failures(#[Reference] DeadLetterGateway $deadLetter): void
+            {
+                $deadLetter->deleteAll();
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [],
+            containerOrAvailableServices: [$orders, 'tenant_a_connection' => $tenants['a'], 'tenant_b_connection' => $tenants['b']],
+            extensionObjects: [
+                CoroutineMessageChannelBuilder::create('async'),
+                DbalBackedMessageChannelBuilder::create('audits')->withReceiveTimeout(1),
+                SimpleMessageChannelBuilder::createQueueChannel('failures_async'),
+                DbalConfiguration::createWithDefaults()->withDeduplication(false),
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['a' => 'tenant_a_connection', 'b' => 'tenant_b_connection']),
+                ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel($asynchronousErrorChannel ?? DbalDeadLetterBuilder::STORE_CHANNEL),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        foreach (['a', 'b'] as $tenant) {
+            $ecotone->sendCommandWithRouting(routingKey: 'failures.delete', metadata: ['tenant' => $tenant]);
+        }
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting(routingKey: 'orders.place', command: 2, metadata: ['tenant' => 'b']));
+        $orders->refuses = false;
+
+        $asynchronousErrorChannel === null
+            ? $ecotone->sendCommandWithRouting(routingKey: 'failures.replay', metadata: ['tenant' => 'b'])
+            : $ecotone->run($asynchronousErrorChannel, ExecutionPollingMetadata::createWithTestingSetup());
+        foreach (['a', 'b'] as $_) {
+            $ecotone->run('audits', ExecutionPollingMetadata::createWithTestingSetup());
+        }
+
+        $received = $orders->headers['received'];
+        $belongsToTheReceived = ['b', $received[MessageHeaders::MESSAGE_CORRELATION_ID], $received[MessageHeaders::MESSAGE_ID]];
+        $belongingOf = static fn (array $headers): array => [$headers['tenant'], $headers[MessageHeaders::MESSAGE_CORRELATION_ID], $headers[MessageHeaders::PARENT_MESSAGE_ID]];
+        $this->assertSame([$belongsToTheReceived, $belongsToTheReceived], [$belongingOf($orders->headers['at once']), $belongingOf($orders->headers['later'])]);
+        $this->assertSame([[], ['at once', 'later']], array_map(static fn (DbalConnectionFactory $factory): array => $factory->establishConnection()->fetchFirstColumn('SELECT name FROM coroutine_channel_released_audits ORDER BY name'), array_values($tenants)));
+    }
+
+    public static function ways_a_refused_message_is_received_again(): iterable
+    {
+        yield 'replayed from the dead letter' => [null];
+        yield 'consumed from an asynchronous error channel' => ['failures_async'];
+    }
+
     public function test_a_refused_message_is_checked_behind_a_queue_whose_header_mapping_does_not_name_its_header(): void
     {
         $extensionObjects = [

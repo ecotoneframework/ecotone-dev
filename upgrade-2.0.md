@@ -5132,6 +5132,92 @@ header, sees those messages overtake the ones waiting in a DBAL or in-memory cha
 attribute or the header where the order of sending has to be kept. A flow test that asserted the order of sending for
 such messages on an in-memory channel asserts the priority order instead.
 
+### An error message of a failed send keeps the headers the channel's mapping leaves out
+
+**Before:** `withHeaderMapping()` on a channel names the headers it sends. When the send itself failed, the message went
+to the channel's error channel with only those headers: the others were gone, `parentId` too, and the correlation id was
+a new one. The dead letter could not be traced back to what caused it. The error channel of a failed send is the one set
+with `withErrorChannel()` on `PollableChannelConfiguration` for one channel, or on `GlobalPollableChannelConfiguration`
+for every channel without a configuration of its own.
+
+**Now:** the error message carries the headers the message had when it reached the channel, the ones the mapping leaves
+out included. The message id, `correlationId` and `parentId` are the original ones. The payload is the converted one,
+with its content type. What is sent to the broker is unchanged: every send, every send retry and every replay from the
+dead letter carries only the mapped headers.
+
+**Delayed retries behind a failed send now end.** With `ErrorHandlerConfiguration` handling the error channel of a
+channel with a mapping, the mapping left `ecotone_retry_number` out of the error message. Each failed send counted as the
+first, so a message whose send kept failing was retried without end. Now it goes to the dead letter after the configured
+retries, or, without a dead letter channel, to the final failure strategy of the endpoint.
+
+**A header you left out of the mapping because it must not leave the process now stands in the error message, and so in
+the `ecotone_error_messages` table of the dead letter.** The same goes for every other place your error channel writes to.
+
+- An error channel that is itself a channel to a broker or a database applies its own mapping, `*` by default. An
+  in-memory queue channel does not map error messages; they stay in the process.
+- A left-out header whose value cannot be converted or stored (its converter throws, a resource, `INF` or `NAN`) is
+  dropped alone. One line in the log names it, without its value, and the failed message is kept.
+- The lines about the failed send are logged without the left-out headers. A header you name in
+  `ServiceConfiguration::withHeadersInLogContext()` is logged by what handles the error channel, such as delayed
+  retries, as it is before the send; remove it in front of the error channel, as below, to avoid that.
+- With `ecotone/data-protection`, a left-out header that is sensitive on that channel is encrypted in the error message.
+  If its value is not a scalar, it cannot be encrypted: it is left out of the error message, and one line in the log names
+  the header and the channel.
+- An outbox with a mapping of its own stores only what that mapping lets through, so a failed forwarding cannot bring the
+  rest back. To have a header in the error message and not on the target, let it through on the outbox and leave it out
+  on the target channel.
+
+**How to adapt:** to keep a header out of the dead letter, send the failed messages through a handler that removes it:
+
+```php
+#[ServiceContext]
+public function ordersChannel(): array
+{
+    return [
+        AmqpBackedMessageChannelBuilder::create('orders')->withHeaderMapping('tenant,routingSlip,contentType,__TypeId__,ecotone_retry_number'),
+        PollableChannelConfiguration::createWithDefaults('orders')->withErrorChannel('failed_orders'),
+    ];
+}
+
+#[InternalHandler('failed_orders', outputChannelName: DbalDeadLetterBuilder::STORE_CHANNEL)]
+#[RemoveHeader('accessToken')]
+public function withoutAccessToken(Message $message): Message
+{
+    return $message;
+}
+```
+
+If the error channel is set for all channels, put the same handler in front of it there:
+`GlobalPollableChannelConfiguration::createWithDefaults()->withErrorChannel('failed_orders')`. The handler then gets the
+failed messages of every channel without a `PollableChannelConfiguration` of its own.
+
+An error channel that is a channel to a broker leaves the header out with its own `withHeaderMapping()`.
+
+If you use delayed retries behind a channel with a mapping, check that its dead letter is read, or, without one, that the
+final failure strategy of the endpoint is the one you want.
+
+### The Kafka partition key of an error message comes from the headers the channel's mapping lets through
+
+**Before:** when an error channel was a Kafka channel with `withHeaderMapping()`, the partition key, which is
+the key of the Kafka record, was taken from the headers before the mapping: `KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME`, `ecotone.modelling.aggregate.id` or
+`_aggregate_id`, although the mapping left them out. Their value left the process as the key. An error message whose
+`ecotone.modelling.aggregate.id` could not be read was refused, and the failed message was lost.
+
+**Now:** a key header the mapping lets through is the partition key, otherwise the message id is, as for an ordinary message
+on that channel. The exception is a `BatchMessage` that a handler returns to the channel: as before, the key of its
+messages can still come from a key header the mapping leaves out. The new rule holds for every error message, of a failed
+handler as well as of a failed send. An error message whose `ecotone.modelling.aggregate.id` cannot be read is sent with
+its message id as the key, and one line in the log names the header without its value. A channel without a mapping keeps
+its keys, and a Kafka `MessagePublisher` is unchanged.
+
+**How to adapt:** if the error messages of one aggregate or customer have to stay on one partition, let the key header
+through:
+
+```php
+KafkaMessageChannelBuilder::create('failed_orders')
+    ->withHeaderMapping('tenant,_aggregate_id,routingSlip,contentType,__TypeId__,ecotone_retry_number');
+```
+
 ### `#[WithoutDatabaseTransaction]` no longer switches deduplication off; `#[WithoutDeduplication]` does
 
 **Before:** a handler marked `#[WithoutDatabaseTransaction]` was never deduplicated, `#[Deduplicated]` included, so
@@ -5999,3 +6085,4 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 16. Add `ecotone:migration:database:setup --initialize` (or its `--sql` output, fed to your migration tool) to your deployment (§8).
 17. Move framework YAML/PHP config options into `#[ServiceContext]` (§12).
 18. With `ecotone/data-protection`: keep every 1.x key configured, check that every key name in use is configured, set `withBackwardCompatibilityKeyFor1x()` if the 1.x default key was not the one passed to `create()`, and upgrade every reader of a protected channel or stream before 2.0 writes to it (§14).
+19. Where a channel leaves a header out with `withHeaderMapping()` because it must not leave the process: that header now stands in the error message of a failed send and in the dead letter table; remove it in front of the error channel if it must not (§14, *An error message of a failed send keeps the headers the channel's mapping leaves out*).

@@ -8,6 +8,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -16,6 +17,8 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\BatchMessage;
+use Ecotone\Api\Tracing\TracingConfiguration;
+use Ecotone\Api\Tracing\TracingLevel;
 use Ecotone\Test\LicenceTesting;
 use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -88,6 +91,33 @@ final class InMemoryQueueRedeliveryTest extends TestCase
         self::assertSame(['milk'], $orders->handled);
     }
 
+    public static function queuesReachedThroughAnotherChannel(): iterable
+    {
+        foreach (['delayable' => true, 'by priority' => false] as $kind => $delayable) {
+            yield "{$kind} queue recorded by tracing" => [[
+                SimpleMessageChannelBuilder::createQueueChannel(messageChannelName: 'batched', delayable: $delayable),
+                TracingConfiguration::createWithDefaults()->withLevel(TracingLevel::Framework),
+            ]];
+            yield "{$kind} queue behind a dynamic channel" => [[
+                DynamicMessageChannelBuilder::createRoundRobin(thisMessageChannelName: 'batched', channelNames: ['queue_of_batched']),
+                SimpleMessageChannelBuilder::createQueueChannel(messageChannelName: 'queue_of_batched', delayable: $delayable),
+            ]];
+        }
+    }
+
+    #[DataProvider('queuesReachedThroughAnotherChannel')]
+    public function test_failed_message_of_a_batch_is_put_back_on_a_queue_reached_through_another_channel(array $batchedChannel): void
+    {
+        [$ecotone, $orders] = $this->shop(strategy: FinalFailureStrategy::RESEND, batchedChannel: $batchedChannel);
+        $orders->failures = ['milk' => 3];
+
+        $ecotone->sendCommandWithRouting('order.placeBatch', 'milk');
+        $this->consume($ecotone, 'order.placeBatch');
+
+        self::assertSame(['milk' => 4], $orders->attempts);
+        self::assertSame(['milk'], $orders->handled);
+    }
+
     public static function routingKeys(): iterable
     {
         yield 'a message sent alone' => ['order.place'];
@@ -137,7 +167,7 @@ final class InMemoryQueueRedeliveryTest extends TestCase
         $ecotone->run($routingKey === 'order.place' ? 'orders' : 'batched.endpoint', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: $stopOnError));
     }
 
-    private function shop(FinalFailureStrategy $strategy, bool $delayable = true, ?string $errorChannel = null): array
+    private function shop(FinalFailureStrategy $strategy, bool $delayable = true, ?string $errorChannel = null, array $batchedChannel = []): array
     {
         $orders = new class () {
             public array $failures = [];
@@ -180,7 +210,7 @@ final class InMemoryQueueRedeliveryTest extends TestCase
             containerOrAvailableServices: [$orders],
             extensionObjects: [
                 SimpleMessageChannelBuilder::createQueueChannel(messageChannelName: 'orders', delayable: $delayable, finalFailureStrategy: $strategy),
-                SimpleMessageChannelBuilder::createQueueChannel(messageChannelName: 'batched', delayable: $delayable, finalFailureStrategy: $strategy),
+                ...($batchedChannel === [] ? [SimpleMessageChannelBuilder::createQueueChannel(messageChannelName: 'batched', delayable: $delayable, finalFailureStrategy: $strategy)] : $batchedChannel),
                 SimpleMessageChannelBuilder::createQueueChannel('errors'),
                 $errorChannel === null ? $configuration : $configuration->withDefaultErrorChannel($errorChannel),
             ],

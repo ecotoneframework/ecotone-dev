@@ -104,7 +104,7 @@ class SaveAggregateServiceTemplate
                 ? $propertyReaderAccessor->getPropertyValue(PropertyPath::createWith($aggregateIdName), $aggregate)
                 : null;
 
-            if (! $id) {
+            if ($aggregateDefinition->hasSeveralIdentifiers() ? $id === null : ! $id) {
                 if (! $throwOnNoIdentifier) {
                     continue;
                 }

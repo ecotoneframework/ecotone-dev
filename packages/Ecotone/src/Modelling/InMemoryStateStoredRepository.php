@@ -63,7 +63,7 @@ class InMemoryStateStoredRepository implements StateStoredRepository
      */
     public function findBy(string $aggregateClassName, array $identifiers): ?object
     {
-        $key = $this->getKey($identifiers);
+        $key = AggregateIdString::ofAggregate($aggregateClassName, $identifiers);
 
         if (isset($this->aggregates[$aggregateClassName][$key])) {
             return $this->aggregates[$aggregateClassName][$key];
@@ -77,23 +77,13 @@ class InMemoryStateStoredRepository implements StateStoredRepository
      */
     public function save(array $identifiers, object $aggregate, array $metadata, ?int $expectedVersion): void
     {
-        $key = $this->getKey($identifiers);
+        $key = AggregateIdString::ofAggregate($aggregate::class, $identifiers);
         $currentVersion = $this->versions[$aggregate::class][$key] ?? 0;
         if ($expectedVersion !== null && $expectedVersion !== $currentVersion) {
-            throw ConcurrencyException::forStaleAggregate($aggregate::class, AggregateIdString::from($identifiers), $expectedVersion, $currentVersion);
+            throw ConcurrencyException::forStaleAggregate($aggregate::class, $key, $expectedVersion, $currentVersion);
         }
 
         $this->aggregates[$aggregate::class][$key] = $aggregate;
         $this->versions[$aggregate::class][$key] = $currentVersion + 1;
-    }
-
-    private function getKey(array $identifiers): string
-    {
-        $key = '';
-        foreach ($identifiers as $identifier) {
-            $key .= (string)$identifier;
-        }
-
-        return $key;
     }
 }

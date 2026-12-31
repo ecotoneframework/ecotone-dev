@@ -32,6 +32,7 @@ class StateStoredRepositoryAdapter implements AggregateRepository
 
     public function findBy(string $aggregateClassName, array $identifiers): ?ResolvedAggregate
     {
+        $identifiers = $this->aggregateDefinitionRegistry->getFor($aggregateClassName)->inDeclaredOrder($identifiers);
         $counterCapturedAtLoad = $this->aggregateCounter->captureFor($aggregateClassName, $identifiers);
         $aggregate = $this->standardRepository->findBy($aggregateClassName, $identifiers);
 
@@ -51,10 +52,11 @@ class StateStoredRepositoryAdapter implements AggregateRepository
 
     public function save(ResolvedAggregate $aggregate, array $metadata): ?int
     {
-        $this->aggregateCounter->bumpGuarded($aggregate->getAggregateClassName(), $aggregate->getIdentifiers(), $aggregate->getCounterCapturedAtLoad());
+        $identifiers = $this->aggregateDefinitionRegistry->getFor($aggregate->getAggregateClassName())->inDeclaredOrder($aggregate->getIdentifiers());
+        $this->aggregateCounter->bumpGuarded($aggregate->getAggregateClassName(), $identifiers, $aggregate->getCounterCapturedAtLoad());
 
         $this->standardRepository->save(
-            $aggregate->getIdentifiers(),
+            $identifiers,
             $aggregate->getAggregateInstance(),
             $metadata,
             $aggregate->getVersionBeforeHandling()

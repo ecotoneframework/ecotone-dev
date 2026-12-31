@@ -98,6 +98,49 @@ final class AggregatesTest extends TestCase
         self::assertSame('archived', $orders->getAggregate($this->orderAggregate(), 'order-1')->status());
     }
 
+    public function test_state_stored_aggregate_of_a_unit_with_several_identifiers_is_found_by_all_of_them(): void
+    {
+        $shelf = new #[Aggregate] #[Asynchronous('shelves')] class () {
+            #[Identifier]
+            private string $warehouseId;
+            #[Identifier]
+            private string $shelfId;
+            private bool $isEmpty = false;
+
+            #[CommandHandler('shelves.add', endpointId: 'shelves.add.endpoint')]
+            public static function add(#[Header('warehouseId')] string $warehouseId, #[Header('shelfId')] string $shelfId): self
+            {
+                $shelf = new self();
+                $shelf->warehouseId = $warehouseId;
+                $shelf->shelfId = $shelfId;
+
+                return $shelf;
+            }
+
+            #[CommandHandler('shelves.empty', endpointId: 'shelves.empty.endpoint', identifierMetadataMapping: ['shelfId' => 'shelfId', 'warehouseId' => 'warehouseId'])]
+            public function empty(): void
+            {
+                $this->isEmpty = true;
+            }
+
+            public function isEmpty(): bool
+            {
+                return $this->isEmpty;
+            }
+        };
+        $channels = $this->channelsOf(['shelves']);
+        $shelves = $this->unit('shelves', [$shelf::class, $this->jsonConverter()], $channels);
+        $shop = $this->application([$this->jsonConverter()], $channels, [$this->configurationOf($shelves)]);
+
+        $shop->sendCommandWithRouting('shelves.add', metadata: ['warehouseId' => 'w1', 'shelfId' => 's1']);
+        $shop->sendCommandWithRouting('shelves.add', metadata: ['warehouseId' => 'w2', 'shelfId' => 's1']);
+        $shop->sendCommandWithRouting('shelves.empty', metadata: ['shelfId' => 's1', 'warehouseId' => 'w1']);
+        $this->consume($shelves, 'shelves');
+
+        self::assertTrue($shelves->getAggregate($shelf::class, ['warehouseId' => 'w1', 'shelfId' => 's1'])->isEmpty());
+        self::assertFalse($shelves->getAggregate($shelf::class, ['warehouseId' => 'w2', 'shelfId' => 's1'])->isEmpty());
+    }
+
     public function test_event_sourced_aggregate_of_a_unit_is_created_by_a_factory_command_sent_by_the_application(): void
     {
         [$shop, $tickets] = $this->shopWithTicketsUnit();

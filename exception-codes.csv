@@ -543,6 +543,7 @@ code,case
 30087,ModellingErrorCode::InitialStateMethodInvalidSignature
 30088,ModellingErrorCode::RepositoryNotAvailableForAggregate
 30089,ModellingErrorCode::EventSourcedAggregateWithSeveralIdentifiers
+30090,ModellingErrorCode::OneOfSeveralAggregateIdentifiersMissing
 31001,DistributionErrorCode::CommandHandlerNotDistributed
 31002,DistributionErrorCode::MessageDistributedToWrongService
 31003,DistributionErrorCode::UnknownPayloadType
@@ -840,6 +841,7 @@ code,case
 50056,DatabaseErrorCode::ObjectManagerIdentityCollision
 50057,DatabaseErrorCode::ObjectManagerConnectionNotManagerRegistry
 50058,DatabaseErrorCode::CurrentConnectionObjectManagerWithoutOrm
+50059,DatabaseErrorCode::DocumentStoreAggregateIdTooLong
 51001,DeduplicationErrorCode::DeduplicationRecordNotConfirmed
 51002,DeduplicationErrorCode::DeduplicationRemovalTimeNotPositive
 51003,DeduplicationErrorCode::DeduplicatedWithWithoutDeduplication

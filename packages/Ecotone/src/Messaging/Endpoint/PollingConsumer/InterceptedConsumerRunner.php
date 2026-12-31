@@ -7,10 +7,10 @@ use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
-use Ecotone\Api\Messaging\MessagePoller;
 use Ecotone\Messaging\Endpoint\ConsumerLifecycle;
 use Ecotone\Messaging\Endpoint\EndpointRunner;
 use Ecotone\Messaging\Endpoint\Interceptor\PcntlTerminationListener;
+use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\PollerReportingLeftMessages;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\ReceivedMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\WaitingAfterEmptyReceives;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
@@ -29,7 +29,7 @@ class InterceptedConsumerRunner implements EndpointRunner
 {
     public function __construct(
         private NonProxyGateway             $gateway,
-        private MessagePoller               $messagePoller,
+        private PollerReportingLeftMessages $messagePoller,
         private PollingMetadata             $defaultPollingMetadata,
         private EcotoneClockInterface       $clock,
         private PcntlTerminationListener    $pcntlTerminationListener,
@@ -102,12 +102,13 @@ class InterceptedConsumerRunner implements EndpointRunner
         $interceptedGateway = new InterceptedGateway($this->gateway, $interceptors);
 
         $pollsContinuously = $this->pollsContinuously($pollingMetadata);
+        $messagePoller = new InterceptedMessagePoller(
+            messagePoller: $pollsContinuously ? $this->waitingAfterEmptyReceives($pollingMetadata) : $this->messagePoller,
+            interceptors: $interceptors,
+            drainsAQueue: $this->drainsAQueue,
+        );
         $taskExecutor = new PollToGatewayTaskExecutor(
-            messagePoller: new InterceptedMessagePoller(
-                messagePoller: $pollsContinuously ? $this->waitingAfterEmptyReceives($pollingMetadata) : $this->messagePoller,
-                interceptors: $interceptors,
-                drainsAQueue: $this->drainsAQueue,
-            ),
+            messagePoller: $messagePoller,
             gateway: $interceptedGateway,
             messagingEntrypoint: $this->messagingEntrypoint,
             asyncHandlerAnnotationRegistry: $this->asyncHandlerAnnotationRegistry,
@@ -130,7 +131,7 @@ class InterceptedConsumerRunner implements EndpointRunner
                 $interceptors,
                 $this->messagingEntrypoint,
                 $pollingMetadata->getEndpointId(),
-                $this->messagePoller
+                $messagePoller
             );
         } else {
             return $interceptedConsumer;
@@ -145,7 +146,7 @@ class InterceptedConsumerRunner implements EndpointRunner
             && $pollingMetadata->cron === '';
     }
 
-    private function waitingAfterEmptyReceives(PollingMetadata $pollingMetadata): MessagePoller
+    private function waitingAfterEmptyReceives(PollingMetadata $pollingMetadata): PollerReportingLeftMessages
     {
         if ($pollingMetadata->finishWhenNoMessages) {
             return $this->messagePoller;

@@ -151,6 +151,11 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
         return new Definition(ScheduledRunOfMethod::class);
     }
 
+    protected function pollerReportingLeftMessages(Definition|Reference $compiledPoller): Definition|Reference
+    {
+        return $compiledPoller;
+    }
+
     protected function withContinuesPolling(): bool
     {
         return $this->continuousPolling;

@@ -20,6 +20,7 @@ use Ecotone\Messaging\Endpoint\AcknowledgeConfirmationInterceptor;
 use Ecotone\Messaging\Endpoint\InboundChannelAdapterEntrypoint;
 use Ecotone\Messaging\Endpoint\Interceptor\PcntlTerminationListener;
 use Ecotone\Messaging\Endpoint\MessageHandlerConsumerBuilder;
+use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\MessageReceivingPoller;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -108,7 +109,7 @@ abstract class InterceptedPollingConsumerBuilder implements MessageHandlerConsum
 
         $consumerRunner = new Definition(InterceptedConsumerRunner::class, [
             $gateway,
-            $this->compileMessagePoller($builder, $messageHandlerBuilder),
+            new Definition(MessageReceivingPoller::class, [$this->compileMessagePoller($builder, $messageHandlerBuilder)]),
             new PollingMetadataReference($endpointId),
             new Reference(EcotoneClockInterface::class),
             new Reference(PcntlTerminationListener::class),

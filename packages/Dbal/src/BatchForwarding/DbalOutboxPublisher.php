@@ -64,12 +64,12 @@ final class DbalOutboxPublisher
     ) {
     }
 
-    public function publishBatch(): int
+    public function publishBatch(): PublishedBatch
     {
-        return $this->flowTracking->publishingStepsAfterCommit(fn (): int => $this->forwardClaimedBatch());
+        return $this->flowTracking->publishingStepsAfterCommit(fn (): PublishedBatch => $this->forwardClaimedBatch());
     }
 
-    private function forwardClaimedBatch(): int
+    private function forwardClaimedBatch(): PublishedBatch
     {
         /** @var DbalContext $context */
         $context = $this->connectionFactory->createContext();
@@ -77,15 +77,23 @@ final class DbalOutboxPublisher
 
         $connection->beginTransaction();
         try {
-            $drainedRecords = $this->claimPendingRecords($context, $connection);
-            if ($drainedRecords === []) {
+            $nowInSeconds = $this->clock->now()->unixTime()->inSeconds();
+            $claimedRows = $this->claimPendingRows(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
+            if ($claimedRows === []) {
                 $this->markExpiredClaimsForRedelivery($context, $connection);
-                $drainedRecords = $this->claimPendingRecords($context, $connection);
+                $claimedRows = $this->claimPendingRows(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             }
+            if ($claimedRows === []) {
+                $connection->commit();
+
+                return PublishedBatch::forwarded(0);
+            }
+
+            $drainedRecords = $this->removeExpiredRows(context: $context, connection: $connection, claimedRows: $claimedRows, nowInSeconds: $nowInSeconds);
             if ($drainedRecords === []) {
                 $connection->commit();
 
-                return 0;
+                return PublishedBatch::onlyExpired();
             }
 
             $deliveredRowIds = [];
@@ -100,7 +108,7 @@ final class DbalOutboxPublisher
             $this->releaseRows($context, $connection, $releasedRowIds);
             $connection->commit();
 
-            return count($deliveredRowIds);
+            return PublishedBatch::forwarded(count($deliveredRowIds));
         } catch (Throwable $exception) {
             $connection->rollBack();
 
@@ -125,19 +133,21 @@ final class DbalOutboxPublisher
     }
 
     /**
-     * @return array<int, array{rowId: string, targetChannelName: string|null, payload: string, headers: array<string, mixed>}>
+     * @return array<int, array<string, mixed>>
      */
-    private function claimPendingRecords(DbalContext $context, Connection $connection): array
+    private function claimPendingRows(DbalContext $context, Connection $connection, int $nowInSeconds): array
     {
-        $nowInSeconds = $this->clock->now()->unixTime()->inSeconds();
-
-        $claimedRows = $this->supportsLockedFetch($connection)
+        return $this->supportsLockedFetch($connection)
             ? $this->fetchPendingRowsWithLock($context, $connection, $nowInSeconds)
             : $this->fetchPendingRowsWithClaimMarker($context, $connection, $nowInSeconds);
-        if ($claimedRows === []) {
-            return [];
-        }
+    }
 
+    /**
+     * @param array<int, array<string, mixed>> $claimedRows
+     * @return array<int, array{rowId: string, targetChannelName: string|null, payload: string, headers: array<string, mixed>}>
+     */
+    private function removeExpiredRows(DbalContext $context, Connection $connection, array $claimedRows, int $nowInSeconds): array
+    {
         $expiredRowIds = [];
         $records = [];
         foreach ($claimedRows as $claimedRow) {

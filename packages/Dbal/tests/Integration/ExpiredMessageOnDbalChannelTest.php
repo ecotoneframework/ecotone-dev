@@ -6,13 +6,6 @@ namespace Test\Ecotone\Dbal\Integration;
 
 use Closure;
 use DateTimeImmutable;
-use Doctrine\DBAL\Driver\Connection as DriverConnection;
-use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
-use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
-use Doctrine\DBAL\Driver\PDO\MySQL\Driver as MySQLDriver;
-use Doctrine\DBAL\Driver\PDO\PgSQL\Driver as PgSQLDriver;
-use Doctrine\DBAL\Driver\PDO\SQLite\Driver as SQLiteDriver;
-use Doctrine\DBAL\Driver\Statement;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\QueryHandler;
@@ -356,7 +349,7 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
 
         return $this->bootstrapFlowTesting(
             classesToResolve: [$orders::class],
-            containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $this->connectionFactoryCalling($beforeStatement === null ? null : static fn (int $statement) => $beforeStatement($statement, $orders->placed()))],
+            containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $beforeStatement === null ? new DbalConnectionFactory(self::databaseDsn()) : $this->connectionFactoryCalling(static fn (int $statement) => $beforeStatement($statement, $orders->placed()))],
             extensionObjects: [
                 DbalBackedMessageChannelBuilder::create('orders')->withFinalFailureStrategy($finalFailureStrategy),
                 DbalBackedMessageChannelBuilder::create('invoices'),
@@ -367,44 +360,5 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
                 ->withTimeAt(new DateTimeImmutable($time))
                 ->withDatabaseTablesSetUpOnBootstrap($beforeStatement === null),
         );
-    }
-
-    private function connectionFactoryCalling(?Closure $beforeStatement): DbalConnectionFactory
-    {
-        if ($beforeStatement === null) {
-            return new DbalConnectionFactory(self::databaseDsn());
-        }
-        $driver = new class () extends AbstractDriverMiddleware {
-            public function __construct()
-            {
-                $dsn = (string) getenv('DATABASE_DSN');
-                parent::__construct(match (true) {
-                    str_starts_with($dsn, 'mysql') => new MySQLDriver(),
-                    str_starts_with($dsn, 'sqlite') => new SQLiteDriver(),
-                    default => new PgSQLDriver(),
-                });
-            }
-
-            public function connect(array $params): DriverConnection
-            {
-                return new class (parent::connect($params), $params['beforeStatement']) extends AbstractConnectionMiddleware {
-                    private int $statement = 0;
-
-                    public function __construct(DriverConnection $connection, private Closure $beforeStatement)
-                    {
-                        parent::__construct($connection);
-                    }
-
-                    public function prepare(string $sql): Statement
-                    {
-                        ($this->beforeStatement)(++$this->statement);
-
-                        return parent::prepare($sql);
-                    }
-                };
-            }
-        };
-
-        return new DbalConnectionFactory(['dsn' => self::databaseDsn(), 'connection' => ['driverClass' => $driver::class, 'beforeStatement' => $beforeStatement]]);
     }
 }

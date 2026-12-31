@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\BatchForwarding;
 
+use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\PollOutcome;
+
 /**
  * licence Enterprise
  *
@@ -35,17 +37,26 @@ final class DbalBatchPublisher
     {
     }
 
-    public function publish(): ?int
+    public function publish(): int|PollOutcome|null
     {
         $publishedAmount = 0;
+        $mayHaveLeftMessages = false;
         foreach ($this->outboxPublishers as $outboxPublisher) {
-            $publishedAmount += $outboxPublisher->publishBatch();
+            $publishedBatch = $outboxPublisher->publishBatch();
+            $publishedAmount += $publishedBatch->forwardedAmount;
+            $mayHaveLeftMessages = $mayHaveLeftMessages || $publishedBatch->mayHaveLeftMessages;
         }
 
         if ($publishedAmount > 0) {
             $this->previousPublishFoundNothing = false;
 
             return $publishedAmount;
+        }
+
+        if ($mayHaveLeftMessages) {
+            $this->previousPublishFoundNothing = false;
+
+            return PollOutcome::nothingReceivedButMessagesMayBeLeft();
         }
 
         if ($this->previousPublishFoundNothing) {

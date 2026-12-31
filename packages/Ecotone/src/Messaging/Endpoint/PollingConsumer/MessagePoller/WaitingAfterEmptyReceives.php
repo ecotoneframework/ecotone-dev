@@ -6,15 +6,13 @@ namespace Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller;
 
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
-use Ecotone\Api\Messaging\Message;
-use Ecotone\Api\Messaging\MessagePoller;
 use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
 
 /**
  * licence Apache-2.0
  */
-final class WaitingAfterEmptyReceives implements MessagePoller
+final class WaitingAfterEmptyReceives implements PollerReportingLeftMessages
 {
     private const GROWING_WAITS_IN_MILLISECONDS = [300, 900, 2700];
     private const SHORTEST_WAIT_IN_MILLISECONDS = [1];
@@ -25,29 +23,29 @@ final class WaitingAfterEmptyReceives implements MessagePoller
     /**
      * @param non-empty-list<int> $waitsInMilliseconds
      */
-    private function __construct(private MessagePoller $messagePoller, private EcotoneClockInterface $clock, private array $waitsInMilliseconds)
+    private function __construct(private PollerReportingLeftMessages $messagePoller, private EcotoneClockInterface $clock, private array $waitsInMilliseconds)
     {
         $this->startedAt = $clock->now();
     }
 
-    public static function growing(MessagePoller $messagePoller, EcotoneClockInterface $clock): self
+    public static function growing(PollerReportingLeftMessages $messagePoller, EcotoneClockInterface $clock): self
     {
         return new self(messagePoller: $messagePoller, clock: $clock, waitsInMilliseconds: self::GROWING_WAITS_IN_MILLISECONDS);
     }
 
-    public static function shortest(MessagePoller $messagePoller, EcotoneClockInterface $clock): self
+    public static function shortest(PollerReportingLeftMessages $messagePoller, EcotoneClockInterface $clock): self
     {
         return new self(messagePoller: $messagePoller, clock: $clock, waitsInMilliseconds: self::SHORTEST_WAIT_IN_MILLISECONDS);
     }
 
-    public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
+    public function poll(PollingMetadata $pollingMetadata): PollOutcome
     {
         $receiveStartedAt = $this->clock->now();
-        $message = $this->messagePoller->receiveWithTimeout($pollingMetadata);
-        if ($message !== null) {
+        $outcome = $this->messagePoller->poll($pollingMetadata);
+        if ($outcome->message !== null || $outcome->mayHaveLeftMessages) {
             $this->emptyReceivesInARow = 0;
 
-            return $message;
+            return $outcome;
         }
 
         $wait = Duration::milliseconds($this->waitsInMilliseconds[min($this->emptyReceivesInARow, count($this->waitsInMilliseconds) - 1)]);
@@ -63,7 +61,7 @@ final class WaitingAfterEmptyReceives implements MessagePoller
             $this->clock->sleep($nextReceiveAt->durationSince($this->clock->now()));
         }
 
-        return null;
+        return $outcome;
     }
 
     public function onConsumerStop(): void

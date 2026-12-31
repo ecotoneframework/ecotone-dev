@@ -6,12 +6,11 @@ use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
-use Ecotone\Api\Messaging\MessagePoller;
 
 /**
  * licence Apache-2.0
  */
-class InvocationPollerAdapter implements MessagePoller
+class InvocationPollerAdapter implements PollerReportingLeftMessages
 {
     public function __construct(
         private object $serviceToCall,
@@ -21,11 +20,14 @@ class InvocationPollerAdapter implements MessagePoller
     ) {
     }
 
-    public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
+    public function poll(PollingMetadata $pollingMetadata): PollOutcome
     {
         $result = $this->serviceToCall->{$this->methodName}();
+        if ($result instanceof PollOutcome) {
+            return $result;
+        }
         if ($result === null) {
-            return null;
+            return PollOutcome::received(null);
         }
         $message = $result instanceof Message
             ? $this->messageBuilder->fromMessage($result)
@@ -35,7 +37,7 @@ class InvocationPollerAdapter implements MessagePoller
             $message = $message->setHeader(MessageHeaders::INBOUND_REQUEST_CHANNEL, $this->inboundRequestChannelName);
         }
 
-        return $message->build();
+        return PollOutcome::received($message->build());
     }
 
     public function onConsumerStop(): void

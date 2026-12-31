@@ -19,6 +19,7 @@ use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncEndpointAnnotationContext;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ConsumerCoroutines;
 use Ecotone\Messaging\Endpoint\PollingConsumer\InterceptedConsumerRunner;
+use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\MessageReceivingPoller;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PolledMessageFailureAnswer;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollingConsumerErrorChannelInterceptor;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollsInCycle;
@@ -63,6 +64,11 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
         return new Definition(ScheduledRunOfQueue::class);
     }
 
+    protected function pollerReportingLeftMessages(Definition|Reference $compiledPoller): Definition|Reference
+    {
+        return new Definition(MessageReceivingPoller::class, [$compiledPoller]);
+    }
+
     /**
      * @return string[]
      */
@@ -94,7 +100,7 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
 
     public function registerConsumer(MessagingContainerBuilder $builder): void
     {
-        $messagePoller = $this->compile($builder);
+        $messagePoller = $this->pollerReportingLeftMessages($this->compile($builder));
         $gateway = $this->compileGateway($builder);
         $consumerRunner = new Definition(InterceptedConsumerRunner::class, [
             $gateway,

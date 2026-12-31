@@ -10,6 +10,7 @@ namespace Ecotone\Dbal\MultiTenant;
 final class ActiveTenants
 {
     public ?string $currentActiveTenant = null;
+    public mixed $tenantOfDistributedSend = null;
 
     public function __construct(public ?string $pollingConsumerTenant)
     {

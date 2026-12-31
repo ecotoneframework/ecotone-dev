@@ -72,7 +72,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         } else {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull();
-            Assert::notNull($connectionReference, "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", code: DatabaseErrorCode::MultiTenantHeaderMissing);
+            Assert::notNull(valueToCheck: $connectionReference, exceptionMessage: $this->lackOfTenant(), code: DatabaseErrorCode::MultiTenantHeaderMissing);
         }
 
         $connectionFactory = $this->container->get($this->getConnectionReference($connectionReference));
@@ -91,7 +91,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         } else {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull();
-            Assert::notNull($connectionReference, "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", code: DatabaseErrorCode::MultiTenantHeaderMissing);
+            Assert::notNull(valueToCheck: $connectionReference, exceptionMessage: $this->lackOfTenant(), code: DatabaseErrorCode::MultiTenantHeaderMissing);
         }
 
         /** @var DbalContext $dbalConnection */
@@ -109,7 +109,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             $tenant = $this->getCurrentTenantOrNull();
 
             if ($tenant === null) {
-                throw new InvalidArgumentException("Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", DatabaseErrorCode::MultiTenantHeaderMissing);
+                throw new InvalidArgumentException($this->lackOfTenant(), DatabaseErrorCode::MultiTenantHeaderMissing);
             } else {
                 throw new InvalidArgumentException("Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", DatabaseErrorCode::MultiTenantMappingMissing);
             }
@@ -130,7 +130,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         $tenant = $this->getCurrentTenantOrNull();
 
         if ($tenant === null) {
-            throw new InvalidArgumentException("Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message.", DatabaseErrorCode::MultiTenantHeaderMissing);
+            throw new InvalidArgumentException($this->lackOfTenant(), DatabaseErrorCode::MultiTenantHeaderMissing);
         }
 
         return $tenant;
@@ -171,6 +171,32 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         return $result;
     }
 
+    public function useTenantOfDistributedSend(MethodInvocation $methodInvocation, Message $message): mixed
+    {
+        $tenant = $message->getHeaders()->containsKey($this->tenantHeaderName) ? $message->getHeaders()->get($this->tenantHeaderName) : null;
+        if ($tenant === null || $this->hasActiveTenant()) {
+            return $methodInvocation->proceed();
+        }
+
+        $activeTenants = $this->activeTenants();
+        $activeTenants->tenantOfDistributedSend = $tenant;
+        try {
+            return $methodInvocation->proceed();
+        } finally {
+            $activeTenants->tenantOfDistributedSend = null;
+        }
+    }
+
+    private function lackOfTenant(): string
+    {
+        return "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message. "
+            . 'The tenant decides which database connection is used. Take the way that fits: '
+            . "(1) You send the message: give it the tenant with `metadata: ['{$this->tenantHeaderName}' => '...']` over the Command, Query, Event or Distributed Bus. The Distributed Bus never takes the tenant of the running handler along. "
+            . '(2) The message comes from another application or from a schedule: resolve its tenant with #[WithTenantResolver] on the #[KafkaConsumer], #[RabbitConsumer] or #[Scheduled] method. '
+            . '(3) The message belongs to no tenant: handle it on a default connection with MultiTenantConfiguration::createWithDefaultConnection(), and switch database transactions and deduplication off in DbalConfiguration, because both need a tenant. '
+            . "(4) The database channel belongs to no tenant: give it a connection of its own with DbalBackedMessageChannelBuilder::create('channel_name', 'its_connection_reference').";
+    }
+
     private function getCurrentTenantOrNull(): ?string
     {
         $pollingConsumerTenant = $this->activeTenants()->pollingConsumerTenant;
@@ -180,11 +206,8 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
         $headers = $this->messagingEntrypoint->send([], MessageHeadersPropagatorInterceptor::GET_CURRENTLY_PROPAGATED_HEADERS_CHANNEL);
 
-        if (! array_key_exists($this->tenantHeaderName, $headers)) {
-            return null;
-        }
-
-        return $headers[$this->tenantHeaderName];
+        return $headers[$this->tenantHeaderName]
+            ?? $this->activeTenants()->tenantOfDistributedSend;
     }
 
     public function getCurrentConnectionReferenceOrNull(?string $tenant = null): string|ConnectionReference|null

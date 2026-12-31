@@ -21,6 +21,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Interceptor\Precedence;
@@ -196,6 +197,15 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                 0,
                 MessageHeadersPropagatorInterceptor::class . '::' . 'disablePollingConsumerPropagation'
             ));
+
+            $messagingConfiguration->registerAroundMethodInterceptor(
+                AroundInterceptorBuilder::create(
+                    referenceName: $multiTenantConfig->getReferenceName(),
+                    interfaceToCall: $interfaceToCallRegistry->getFor(HeaderBasedMultiTenantConnectionFactory::class, 'useTenantOfDistributedSend'),
+                    precedence: Precedence::BETWEEN_INSTANT_RETRY_AND_TRANSACTION_PRECEDENCE,
+                    pointcut: DistributedBus::class,
+                )
+            );
 
             /** Register interceptor to propagate current active tenant */
             $messagingConfiguration->registerAroundMethodInterceptor(

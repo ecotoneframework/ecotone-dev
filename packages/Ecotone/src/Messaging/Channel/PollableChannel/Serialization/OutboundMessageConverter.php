@@ -15,6 +15,7 @@ use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
 use Ecotone\Messaging\Support\FrameworkHeaders;
+use TypeError;
 
 /**
  * licence Apache-2.0
@@ -77,7 +78,43 @@ class OutboundMessageConverter
         );
     }
 
+    public function prepareFailedMessage(Message $failedMessage, ConversionService $conversionService): OutboundMessage
+    {
+        $outboundMessage = $this->prepareWithoutDeliveryOptions($failedMessage, $conversionService);
+        $headers = $outboundMessage->getHeaders();
+        if (! $this->isReadableAsPriority($headers[MessageHeaders::PRIORITY] ?? null)) {
+            unset($headers[MessageHeaders::PRIORITY]);
+        }
+
+        return new OutboundMessage(
+            payload: $outboundMessage->getPayload(),
+            headers: $headers,
+            contentType: $outboundMessage->getContentType(),
+            deliveryDelay: null,
+            timeToLive: null,
+            priority: null,
+        );
+    }
+
     public function prepare(Message $messageToConvert, ConversionService $conversionService): OutboundMessage
+    {
+        $outboundMessage = $this->prepareWithoutDeliveryOptions($messageToConvert, $conversionService);
+        $deliveryDelay = $this->normalizeDeliveryDelay(
+            $messageToConvert->getHeaders()->containsKey(MessageHeaders::DELIVERY_DELAY) ? $messageToConvert->getHeaders()->get(MessageHeaders::DELIVERY_DELAY) : $this->defaultDeliveryDelay,
+            $messageToConvert->getHeaders()->getTimestamp(),
+        );
+
+        return new OutboundMessage(
+            payload: $outboundMessage->getPayload(),
+            headers: $outboundMessage->getHeaders(),
+            contentType: $outboundMessage->getContentType(),
+            deliveryDelay: $deliveryDelay,
+            timeToLive: $messageToConvert->getHeaders()->containsKey(MessageHeaders::TIME_TO_LIVE) ? $messageToConvert->getHeaders()->get(MessageHeaders::TIME_TO_LIVE) : $this->defaultTimeToLive,
+            priority: $messageToConvert->getHeaders()->containsKey(MessageHeaders::PRIORITY) ? $messageToConvert->getHeaders()->get(MessageHeaders::PRIORITY) : $this->defaultPriority,
+        );
+    }
+
+    private function prepareWithoutDeliveryOptions(Message $messageToConvert, ConversionService $conversionService): OutboundMessage
     {
         $messagePayload = $messageToConvert->getPayload();
 
@@ -146,18 +183,13 @@ class OutboundMessageConverter
         }
         $applicationHeaders[MessageHeaders::CONTENT_TYPE] = $sourceMediaType?->toString();
 
-        $deliveryDelay = $this->normalizeDeliveryDelay(
-            $messageToConvert->getHeaders()->containsKey(MessageHeaders::DELIVERY_DELAY) ? $messageToConvert->getHeaders()->get(MessageHeaders::DELIVERY_DELAY) : $this->defaultDeliveryDelay,
-            $messageToConvert->getHeaders()->getTimestamp(),
-        );
-
         return new OutboundMessage(
-            $messagePayload,
-            array_merge($applicationHeaders, $this->staticHeadersToAdd),
-            $applicationHeaders[MessageHeaders::CONTENT_TYPE],
-            $deliveryDelay,
-            $messageToConvert->getHeaders()->containsKey(MessageHeaders::TIME_TO_LIVE) ? $messageToConvert->getHeaders()->get(MessageHeaders::TIME_TO_LIVE) : $this->defaultTimeToLive,
-            $messageToConvert->getHeaders()->containsKey(MessageHeaders::PRIORITY) ? $messageToConvert->getHeaders()->get(MessageHeaders::PRIORITY) : $this->defaultPriority,
+            payload: $messagePayload,
+            headers: array_merge($applicationHeaders, $this->staticHeadersToAdd),
+            contentType: $applicationHeaders[MessageHeaders::CONTENT_TYPE],
+            deliveryDelay: null,
+            timeToLive: null,
+            priority: null,
         );
     }
 
@@ -195,6 +227,17 @@ class OutboundMessageConverter
         }
 
         return $deliveryDelay;
+    }
+
+    private function isReadableAsPriority(mixed $priority): bool
+    {
+        try {
+            new OutboundMessage(payload: null, headers: [], contentType: null, deliveryDelay: null, timeToLive: null, priority: $priority);
+        } catch (TypeError) {
+            return false;
+        }
+
+        return true;
     }
 
     private function doesRequireConversion(

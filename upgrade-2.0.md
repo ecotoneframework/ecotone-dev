@@ -2805,6 +2805,15 @@ use Ecotone\Api\Scheduling\Duration;
   `'false'` as a workaround: that text matches no boolean on SQLite and in memory. Record the metadata as a boolean,
   not as the text `"true"` or the number `1`, the two values the stores read differently. Check a read that relied on
   the old result, such as `NOT_IN [true]` returning the events with `true`: it now returns other events.
+- **A failed message with a delay, time to live or priority that cannot be read reaches the error channel.** **Before:** a
+  bus or gateway with `#[ErrorChannel]` that was given a delay, a time to live or a priority that is no number, such as
+  `[MessageHeaders::DELIVERY_DELAY => 'tomorrow']`, failed with a `TypeError` about that header while it passed the failure
+  on: the caller never saw the exception of the handler, and the error channel and the dead letter got nothing. **Now:** the
+  failed message reaches the error channel with the exception of the handler, and it can be listed in the dead letter and
+  replayed. The delay and the time to live are not on a failed message, as before; a priority that cannot be read is left
+  out too, and one that can be read stays. When an asynchronous channel refuses the message because of such a header, that
+  `TypeError` is the failure the error channel gets. **How to adapt:** nothing, unless the caller caught this `TypeError`: a
+  bus with an error channel no longer throws it.
 - **A missing dead-letter table fails fast.** **Before:** `DbalDeadLetterStore` treated a missing table as a transient
   failure and retried storing the failed message three times on an exponential backoff, closing the connection each
   time, before raising the setup instructions. **Now:** the `ConfigurationException` naming the

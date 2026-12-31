@@ -86,9 +86,9 @@ public function test_with_event_store(): void
 }
 ```
 
-## Testing with Multiple Identifiers
+## Testing with Several Identifiers
 
-When an aggregate has composite identifiers, pass an array to `getAggregate()`.
+When a state-stored aggregate has several identifiers, pass an array to `getAggregate()`.
 
 ```php
 $ecotone = EcotoneLite::bootstrapFlowTesting([ShelfItem::class]);

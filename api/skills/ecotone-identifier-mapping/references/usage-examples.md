@@ -28,7 +28,9 @@ class OrderProcess
 }
 ```
 
-## Multiple Identifiers (Composite Key)
+## Several Identifiers (State-Stored Only)
+
+For state-stored aggregates and sagas only. An event-sourced one keeps a single `#[Identifier]` made of all the values.
 
 ```php
 #[Aggregate]
@@ -121,7 +123,7 @@ $commandBus->sendWithRouting('order.cancel', metadata: ['aggregate.id' => $order
 $queryBus->sendWithRouting('order.getStatus', metadata: ['aggregate.id' => $orderId]);
 ```
 
-### With Multiple Identifiers
+### With Several Identifiers
 
 Pass an array to `aggregate.id`:
 

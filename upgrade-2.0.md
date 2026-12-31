@@ -670,8 +670,9 @@ Outside the third rule above, a counter is never bumped blindly, except by `back
 **Aggregates are inside the boundary.** With DCB enabled, every aggregate class — `#[EventSourcingAggregate]` and
 state-based `#[Aggregate]` alike; `#[Saga]` and `#[EventSourcingSaga]` are process managers and are exempt — keeps
 one counter per instance in `ecotone_tag_versions`: tag name `aggregate_<AggregateType>`, tag value the aggregate's
-identifier (the string the stream's `aggregate_id` column stores; a composite identifier is the JSON map of its
-parts). Every save of the aggregate bumps it with the same guarded `UPDATE` a tag uses. The counter is never indexed:
+identifier. For an event-sourced aggregate that is the string the stream's `aggregate_id` column stores. For a
+state-based aggregate with several identifiers it is a JSON object of all of them in the order the class declares them;
+an event-sourced aggregate has exactly one (§14, *An aggregate with several identifiers is stored under all of them*). Every save of the aggregate bumps it with the same guarded `UPDATE` a tag uses. The counter is never indexed:
 `loadByCriteria()` on it returns no events, only its captured version, and the aggregate is still loaded from its
 own stream or repository, snapshots included.
 
@@ -4041,6 +4042,86 @@ hand-built `AppendCondition::forAggregate()` may now see the refusal it was alwa
 3. Add `#[Version]` to each document-store aggregate or saga that is changed concurrently.
 4. Fix flow tests that create one aggregate id twice.
 
+### An aggregate with several identifiers is stored under all of them, and an event-sourced one is refused
+
+This concerns only classes with more than one identifier (`#[Identifier]` or `#[IdentifierMethod]`, inherited ones and those
+from a trait included). A class with one identifier keeps its document id, headers and keys as they were.
+
+**Before:** The document store and the in-memory repository of a flow test used the identifiers differently. The document
+store kept an aggregate under its **last** identifier only, so `['warehouseId' => 'w1', 'productId' => 'p1']` and
+`['warehouseId' => 'w2', 'productId' => 'p1']` were one document, and the second overwrote or was refused by the first.
+Eloquent and Tempest also looked a model up by the last identifier only. An event-sourced aggregate with several
+identifiers was accepted at bootstrap although its events are stored under one aggregate id.
+
+**Now:**
+
+- **An `#[EventSourcingAggregate]` or `#[EventSourcingSaga]` with several identifiers is refused at bootstrap**, whichever
+  repository stores it, your own included, with a `ConfigurationException` (code 30089) naming the class and its identifiers.
+- **A state-stored aggregate or saga is stored under all its identifiers.** The document id is a JSON object of every
+  identifier in the order the class declares them, its own and its traits' properties first, then those of its parents, then
+  `#[IdentifierMethod]` names: `{"warehouseId":"w1","productId":"p1"}`. Every value is written as a string. The order in
+  which a message, `aggregate.id` or `#[Fetch]` gives them does not matter. `aggregate.id` given as an array also reaches an
+  aggregate of another service or of a composable unit now, where it arrived as text and was taken for the first identifier.
+- **A document id longer than 255 characters is refused** before anything is written (code 50059). With DCB enabled the
+  aggregate's counter tag has the same limit and refuses first (code 40033).
+- **A missing or `null` identifier among several is refused** when the aggregate is loaded or saved (code 30090). `0`, `"0"` and an
+  empty text count as values among several identifiers, where saving refused them before. The in-memory repository accepted `null`
+  before. It also accepted a list without names, `['w1', 'p1']`, as did the document store:
+  name every identifier, `['warehouseId' => 'w1', 'productId' => 'p1']`.
+- **`EventCriteria::aggregate()` takes several identifiers in any order**, also of an aggregate only another service registers. It refuses
+  one left out (code 30090), a name the class does not declare (code 40037) and a class that cannot be loaded (code 40036), where the
+  boundary guarded nothing before or, for the class, a `ReflectionException` was thrown. Only one of several identifiers, as a plain
+  value or an array with one entry, is refused with code 30090 too, for an aggregate the application registers. For an aggregate
+  class the application does not register, a single value is not checked against several identifiers, so the decision is not
+  guarded unless every identifier is given by its name.
+  An aggregate with one identifier given an empty array (code 30011) or several values (code 30034) is refused as well.
+- **An Eloquent or Tempest model with several identifiers is refused** (codes 70007 and 72004), at bootstrap when the application has
+  no state-stored `#[Repository]` of its own, otherwise when a command, query or save reaches the repository of Eloquent or Tempest. A
+  model your own `#[Repository]` stores works as before. Doctrine ORM entities with a composite key work as before.
+- **The `_aggregate_id` header of an event recorded by such an aggregate is that JSON text**, with slashes and letters outside
+  ASCII written as they are: `{"venue":"hall/Łódź","number":"7"}`. A handler in the same process received an array before. After
+  a channel it received `{"venue":"hall\/\u0141\u00f3d\u017a","number":7}`, or no header when no JSON converter was registered.
+  The Kafka record key of these events becomes that JSON text too.
+- **`#[PartitionDeadLetter]` keys of such an aggregate are its class name, a colon and that JSON text**, for the commands it
+  handles and for the events it records. The key of a command joined the values with a comma in the order they were
+  given, so `('a,b', 'c')` and `('a', 'b,c')` held each other back, and one aggregate addressed in another order was not held
+  behind its failed message.
+
+**How to adapt:**
+
+1. **Event-sourced:** keep one `#[Identifier]` made of all the values, assign it in the `#[Apply]` method of the first event,
+   and keep the values as plain properties. If its state can be stored instead, make it an `#[Aggregate]` or `#[Saga]`.
+
+   ```php
+   #[EventSourcingAggregate]
+   final class StockItem
+   {
+       #[Identifier]
+       private string $stockItemId;      // "w1:p1"
+       private string $warehouseId;
+       private string $productId;
+   }
+   ```
+
+2. **Document store:** a document stored under the last identifier is **not found any more**, and Ecotone neither reads the
+   old id nor moves the document: a command to an existing aggregate fails with `AggregateNotFoundException`, and creating it stores
+   a second document. Write such documents again under the new id before you rely on them: read each one from the collection
+   `aggregates_<class name>` through `DocumentStore`, add it under the new id and delete the old one. Where two aggregates
+   shared their last identifier, only one of them was kept.
+3. **During the deployment** processes of the old version do not find the documents of the new one, nor the other way round.
+   Stop the consumers and requests that change these aggregates while you deploy.
+4. **Later changes:** renaming or reordering `#[Identifier]` properties of such a class changes its document id. Treat it as a
+   data migration.
+5. **Eloquent and Tempest:** make the primary key of the model its only identifier and leave the other values as plain
+   attributes, or store the aggregate elsewhere or with your own `#[Repository]`.
+6. **A handler reading `_aggregate_id`** of such an aggregate receives a string: decode it with `json_decode($aggregateId, true)`. An
+   event that waited in a channel during the upgrade still carries the earlier text and is handled; its partition key stays
+   the earlier one.
+7. **`#[PartitionDeadLetter]`:** replay or delete the messages held for such aggregates before you deploy. A replayed command
+   calculates its key again, so after the upgrade a command held under the old key is handled when you replay it, but it does not
+   release the next one of that key: replay them one by one, each `replay()` takes the oldest. Until then a new command or
+   event of the same aggregate is not held behind them and is handled first.
+
 ### Projection state is saved under a version check, not a row lock
 
 **Before:** a projection run loaded its partition's position with `SELECT ... FOR UPDATE` (except on SQLite), so a
@@ -5994,7 +6075,7 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 13. Adopting DCB decision models: create the `event_tags` tables and, only for a 1.x table a model writes into,
     relax its aggregate `NOT NULL` constraints — while still on 1.x; deploy 2.0 to every node; release `#[EventTag]`;
     run `ecotone:event-store:backfill-tags` and wait for it to finish; only then release `#[DecisionModel]` (§4).
-14. Add the `version` column to `ecotone_document_store`, pass an expected version (or `DocumentStore::LAST_WRITE_WINS`) to `updateDocument()` / `upsertDocument()`, and add `#[Version]` to document-store aggregates that are changed concurrently (§14).
+14. Give every event-sourced aggregate and saga exactly one identifier, and write documents of state-stored ones with several identifiers again under their new id (§14). Add the `version` column to `ecotone_document_store`, pass an expected version (or `DocumentStore::LAST_WRITE_WINS`) to `updateDocument()` / `upsertDocument()`, and add `#[Version]` to document-store aggregates that are changed concurrently (§14).
 15. Add `ecotone:projection:init --all` to your deployment, after the database setup (§8). Add the `version` column to `ecotone_projection_state` (`ALTER TABLE ecotone_projection_state ADD COLUMN version INTEGER NOT NULL DEFAULT 0`), and check which commands and asynchronous endpoints now retry by default (§9, §14).
 16. Add `ecotone:migration:database:setup --initialize` (or its `--sql` output, fed to your migration tool) to your deployment (§8).
 17. Move framework YAML/PHP config options into `#[ServiceContext]` (§12).

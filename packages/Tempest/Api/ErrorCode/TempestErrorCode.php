@@ -15,4 +15,5 @@ enum TempestErrorCode: int implements ErrorCode
 
     case ConnectionWithoutDbalInstalled = 72001;
     case VersionedModelNotSupported = 72002;
+    case TempestModelWithSeveralIdentifiers = 72004;
 }

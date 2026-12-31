@@ -36,6 +36,8 @@ class EloquentRepository implements StateStoredRepository
 
     public function findBy(string $aggregateClassName, array $identifiers): ?object
     {
+        EloquentModelIdentifier::assertHasOneIdentifier($this->aggregateDefinitionRegistry->getFor($aggregateClassName));
+
         $aggregate = call_user_func([$aggregateClassName, 'find'], array_pop($identifiers));
         $versionColumn = $this->versionColumnOf($aggregateClassName);
 
@@ -49,6 +51,8 @@ class EloquentRepository implements StateStoredRepository
     public function save(array $identifiers, object $aggregate, array $metadata, ?int $versionBeforeHandling): void
     {
         $aggregateDefinition = $this->aggregateDefinitionRegistry->getFor($aggregate::class);
+        EloquentModelIdentifier::assertHasOneIdentifier($aggregateDefinition);
+
         $versionColumn = $aggregateDefinition->getAggregateVersionProperty();
         if ($versionColumn === null) {
             $aggregate->save();

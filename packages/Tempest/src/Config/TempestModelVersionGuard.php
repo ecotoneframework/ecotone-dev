@@ -11,7 +11,7 @@ use Ecotone\Api\Tempest\ErrorCode\TempestErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
-use Ecotone\Tempest\TempestRepository;
+use Ecotone\Tempest\TempestModel;
 use Tempest\Database\IsDatabaseModel;
 
 /**
@@ -24,9 +24,8 @@ final class TempestModelVersionGuard
      */
     public static function assertNoVersionedTempestModel(array $aggregateClasses, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
-        $tempestRepository = new TempestRepository();
         foreach ($aggregateClasses as $aggregateClass) {
-            if (! $tempestRepository->canHandle($aggregateClass)) {
+            if (! TempestModel::isUsedBy($aggregateClass)) {
                 continue;
             }
 

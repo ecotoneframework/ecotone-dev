@@ -1006,6 +1006,79 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
     }
 
+    #[DataProvider('storages')]
+    public function test_a_handler_typed_on_a_concrete_parent_receives_it_and_each_event_class_the_application_knows_to_extend_it(string $storage): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(ParcelMoved $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(ParcelMoved $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true);
+        $expected = [new ParcelMoved('parcel-1', 'Oslo'), new ParcelReturned('parcel-1', 'Oslo'), new ParcelMovedAbroad('parcel-1', 'Riga')];
+
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'), new ParcelReturned('parcel-1', 'Oslo'), new ParcelMovedAbroad('parcel-1', 'Riga'), new ParcelMovedUnknownToTheApplication('parcel-1', 'Rome'));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_handler_typed_on_a_concrete_parent_does_not_make_the_projection_read_other_events(string $storage): void
+    {
+        $projection = new #[Projection('moved_parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public int $batches = 0;
+
+            #[EventHandler]
+            public function when(ParcelMoved $event): void
+            {
+            }
+
+            #[ProjectionFlush]
+            public function flush(): void
+            {
+                $this->batches++;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+
+        $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelInsured('parcel-1'), new ParcelReturned('parcel-1', 'Oslo'));
+        $ecotone->triggerProjection('moved_parcels');
+
+        self::assertSame(1, $projection->batches);
+    }
+
     private function append(FlowTestSupport $ecotone, object ...$events): void
     {
         $ecotone->withEventStream('parcels', array_map(function (object $event): Event {
@@ -1168,6 +1241,11 @@ final class Courier
     {
         $this->courierId = $event->courierId;
     }
+
+    #[Apply]
+    public function whenParcelMovedAbroad(ParcelMovedAbroad $event): void
+    {
+    }
 }
 
 /**
@@ -1220,5 +1298,21 @@ final class ParcelReturned extends ParcelMoved implements ParcelEvent, TrackedEv
  * @internal
  */
 abstract class StoredParcelEvent
+{
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+final class ParcelMovedAbroad extends ParcelMoved
+{
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+final class ParcelMovedUnknownToTheApplication extends ParcelMoved
 {
 }

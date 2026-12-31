@@ -5628,6 +5628,17 @@ stored name belongs to no class of the application, and the position moves past 
   to the stream it reads, as it does for a handler typed `object`. Append such an event to a stream of its own, or type
   the handler on concrete events.
 
+### A projection handler typed on a parent class receives the event classes that extend it
+
+**Before:** a projection handler typed on a class that is not abstract received the events of that class, and nothing
+of the classes extending it.
+**Now:** it also receives the events of each class extending it that the application knows: a class Ecotone scans, or
+one an `#[Apply]` method or an `#[EventHandler]` takes. The projection still asks the event store for these events only.
+**How to adapt:** a stored event whose class extends the parent and is unknown to the application is left out. To
+receive it, name that event in a union (`OrderChanged|OrderCancelled`), or type the handler on an interface the events
+implement. Events passed over before are handled after a rebuild, as in the entry above. A projection that must handle the parent
+alone has to leave the others out in the handler.
+
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
 

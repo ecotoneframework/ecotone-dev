@@ -245,6 +245,40 @@ final class TagPartitionedProjectionTest extends ProjectingTestCase
     }
 
     #[DataProvider('implementations')]
+    public function test_a_handler_typed_on_a_concrete_parent_receives_a_named_event_extending_it_live_and_on_rebuild(string $implementation): void
+    {
+        $projection = new #[Projection('concert_changes'), FromTaggedStream('concert'), Partitioned] class () {
+            private array $changes = [];
+
+            #[EventHandler]
+            public function whenChanged(SeatChangedForTaggedProjection $event): void
+            {
+                $this->changes[] = $event;
+            }
+
+            #[QueryHandler('concert.changes')]
+            public function changes(): array
+            {
+                return $this->changes;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->changes = [];
+            }
+        };
+        $ecotone = $this->bootstrap($implementation, [$projection]);
+
+        $ecotone->sendCommand(new ReserveSeatForTaggedProjection('concert-1', 'A1'));
+        $ecotone->sendCommand(new UpgradeSeatForTaggedProjection('concert-1', 'A1'));
+        self::assertEquals([new SeatUpgradedForTaggedProjection('concert-1', 'A1')], $ecotone->sendQueryWithRouting('concert.changes'));
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'concert_changes']);
+        self::assertEquals([new SeatUpgradedForTaggedProjection('concert-1', 'A1')], $ecotone->sendQueryWithRouting('concert.changes'));
+    }
+
+    #[DataProvider('implementations')]
     public function test_a_handler_typed_on_an_interface_receives_each_event_of_it_carrying_the_tag_live_and_on_rebuild(string $implementation): void
     {
         $projection = new #[Projection('concert_sales'), FromTaggedStream('concert'), Partitioned] class () {
@@ -733,7 +767,11 @@ final readonly class UpgradeSeatForTaggedProjection
 }
 
 #[NamedEvent('tagged_projection.seat_upgraded')]
-final readonly class SeatUpgradedForTaggedProjection
+final readonly class SeatUpgradedForTaggedProjection extends SeatChangedForTaggedProjection
+{
+}
+
+readonly class SeatChangedForTaggedProjection
 {
     public function __construct(
         #[EventTag('concert')] public string $concertId,

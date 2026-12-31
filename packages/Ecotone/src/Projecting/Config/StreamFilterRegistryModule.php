@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Ecotone\Projecting\Config;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
+use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\ModuleAnnotation;
@@ -123,6 +124,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
         $projectionEventNames = [];
         $disabledFiltering = [];
         $routingMapBuilder = new BusRoutingMapBuilder();
+        $knownClasses = self::classesKnownToApplication($annotationFinder, $interfaceToCallRegistry);
 
         foreach ($annotationFinder->findCombined(Projection::class, EventHandler::class) as $projectionEventHandler) {
             /** @var Projection $projectionAttribute */
@@ -153,10 +155,9 @@ final class StreamFilterRegistryModule implements AnnotationModule
                     );
                 }
 
-                if (class_exists($route) && isset($namedEvents[$route])) {
-                    $projectionEventNames[$projectionName][] = $namedEvents[$route];
-                } else {
-                    $projectionEventNames[$projectionName][] = $route;
+                $subclasses = array_filter($knownClasses, static fn (string $className): bool => is_subclass_of($className, $route));
+                foreach ([$route, ...$subclasses] as $eventType) {
+                    $projectionEventNames[$projectionName][] = $namedEvents[$eventType] ?? $eventType;
                 }
             }
         }
@@ -168,6 +169,25 @@ final class StreamFilterRegistryModule implements AnnotationModule
         }
 
         return $projectionEventNames;
+    }
+
+    /**
+     * @return class-string[]
+     */
+    private static function classesKnownToApplication(AnnotationFinder $annotationFinder, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    {
+        $handledTypes = [];
+        foreach ([...$annotationFinder->findAnnotatedMethods(Apply::class), ...$annotationFinder->findAnnotatedMethods(EventHandler::class)] as $method) {
+            $interfaceToCall = $interfaceToCallRegistry->getFor($method->getClassName(), $method->getMethodName());
+            if ($interfaceToCall->hasNoParameters()) {
+                continue;
+            }
+            foreach ($interfaceToCall->getFirstParameter()->getTypeDescriptor()->getUnionTypes() as $type) {
+                $handledTypes[] = $type->toString();
+            }
+        }
+
+        return array_filter(array_unique([...$annotationFinder->findAnnotatedClasses('*'), ...$handledTypes]), class_exists(...));
     }
 
     public static function isInterfaceOrAbstractClass(string $route, InterfaceToCallRegistry $interfaceToCallRegistry): bool

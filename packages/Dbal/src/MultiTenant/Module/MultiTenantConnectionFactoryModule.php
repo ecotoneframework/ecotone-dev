@@ -151,6 +151,10 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
 
         foreach ($multiTenantConfigurations as $multiTenantConfig) {
             $messagingConfiguration->registerServiceDefinition(
+                PollTurn::class,
+                new Definition(PollTurn::class, [max(1, count($multiTenantConfig->tenantToConnectionMapping))])
+            );
+            $messagingConfiguration->registerServiceDefinition(
                 $multiTenantConfig->getReferenceName(),
                 new Definition(
                     HeaderBasedMultiTenantConnectionFactory::class,

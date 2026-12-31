@@ -29,6 +29,7 @@ final class ChannelFlowScenarios
             self::combinedChannelPassesThroughEachChannelInOrder(),
             self::asynchronousEndpointOnTwoChannelsPassesThroughBoth(),
             self::dynamicChannelSendsRoundRobin(),
+            self::finishingRunReachesTheSecondChannelOfADynamicChannel(),
             self::finishingRunOnAFixedRateHandlesEveryWaitingMessage(),
         ];
     }
@@ -133,6 +134,36 @@ final class ChannelFlowScenarios
                     ExpectedSpan::named('send orders_b')->containing(ExpectedSpan::named('receive orders')->withAttributes(['flowId' => '2'])->containing(ExpectedSpan::named('process class@anonymous::place'))),
                 ),
         ]);
+    }
+
+    private static function finishingRunReachesTheSecondChannelOfADynamicChannel(): FlowScenario
+    {
+        $orders = new class () {
+            #[Asynchronous('orders')]
+            #[CommandHandler('order.place', endpointId: 'order.placing')]
+            public function place(string $orderId): void
+            {
+            }
+        };
+
+        return new FlowScenario(
+            name: 'finishing run of a dynamic channel handles a message waiting only on its second channel',
+            classesToResolve: [$orders::class],
+            services: [$orders],
+            extensionObjects: [
+                SimpleMessageChannelBuilder::createQueueChannel('orders_a'),
+                SimpleMessageChannelBuilder::createQueueChannel('orders_b'),
+                DynamicMessageChannelBuilder::createRoundRobin('orders', ['orders_a', 'orders_b'])->withHeaderSendingStrategy('lane', ['b' => 'orders_b']),
+            ],
+            stages: [
+                FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('order.place', '1', metadata: [...$metadata, 'lane' => 'b']))
+                    ->expect(ExpectedSpan::named('send command')->containing(ExpectedSpan::named('send orders'), ExpectedSpan::named('send orders_b')))
+                    ->withNoOtherSpans()
+                    ->leavingWorkPending(),
+                FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages()))
+                    ->expect(ExpectedSpan::named('send orders_b')->containing(ExpectedSpan::named('receive orders')->containing(ExpectedSpan::named('process class@anonymous::place')))),
+            ],
+        );
     }
 
     private static function finishingRunOnAFixedRateHandlesEveryWaitingMessage(): FlowScenario

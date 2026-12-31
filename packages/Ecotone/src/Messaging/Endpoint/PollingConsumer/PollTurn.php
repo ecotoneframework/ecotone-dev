@@ -11,6 +11,15 @@ use Ecotone\Messaging\Execution\ExecutionScope;
  */
 final class PollTurn
 {
+    public function __construct(private readonly int $numberOfTurns)
+    {
+    }
+
+    public function numberOfTurns(): int
+    {
+        return $this->numberOfTurns;
+    }
+
     public function begin(string $turn): void
     {
         $this->turnOfExecution()->turn = $turn;

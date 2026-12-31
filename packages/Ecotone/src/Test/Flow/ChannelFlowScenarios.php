@@ -12,6 +12,7 @@ use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
 
@@ -30,7 +31,7 @@ final class ChannelFlowScenarios
             self::asynchronousEndpointOnTwoChannelsPassesThroughBoth(),
             self::dynamicChannelSendsRoundRobin(),
             self::finishingRunReachesTheSecondChannelOfADynamicChannel(),
-            self::finishingRunOnAFixedRateHandlesEveryWaitingMessage(),
+            self::finishingRunOnACronHandlesEveryWaitingMessage(),
         ];
     }
 
@@ -166,7 +167,7 @@ final class ChannelFlowScenarios
         );
     }
 
-    private static function finishingRunOnAFixedRateHandlesEveryWaitingMessage(): FlowScenario
+    private static function finishingRunOnACronHandlesEveryWaitingMessage(): FlowScenario
     {
         $orders = new class () {
             #[Asynchronous('orders')]
@@ -185,12 +186,12 @@ final class ChannelFlowScenarios
         $handledBy = fn (string $method): ExpectedSpan => ExpectedSpan::named('send orders')->containing(ExpectedSpan::named('receive orders')->containing(ExpectedSpan::named('process class@anonymous::' . $method)));
 
         return new FlowScenario(
-            name: 'finishing run of a channel with a fixed rate expression handles every waiting message',
+            name: 'finishing run of a channel with a cron handles every waiting message',
             classesToResolve: [$orders::class],
             services: [$orders],
             extensionObjects: [
                 SimpleMessageChannelBuilder::createQueueChannel('orders'),
-                PollingMetadata::create('orders')->withFixedRateExpression('500'),
+                PollingMetadata::create('orders')->withCron('* * * * *'),
             ],
             stages: [
                 FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
@@ -200,7 +201,7 @@ final class ChannelFlowScenarios
                     ->expect($sent, $sent)
                     ->withNoOtherSpans()
                     ->leavingWorkPending(),
-                FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withExecutionAmountLimit(2)))
+                FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->advanceTimeBy(Duration::seconds(1))->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withExecutionAmountLimit(3)))
                     ->expect($handledBy('place'), $handledBy('cancel')),
             ],
         );

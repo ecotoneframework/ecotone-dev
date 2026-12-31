@@ -26,6 +26,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
+use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\DecisionModelConcurrencyException;
@@ -296,6 +297,92 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         $this->expectException(DecisionModelConcurrencyException::class);
 
         $ecotone->sendCommandWithRouting('use', new UseVoucherOnAnotherConnection('voucher-1', 'refused'));
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_decision_fetching_an_aggregate_of_another_connection_is_refused_at_start(bool $inMemory): void
+    {
+        $handler = new class () {
+            #[CommandHandler('use')]
+            public function use(UseVoucherOnAnotherConnection $command, #[Fetch('payload.voucherId')] PlainVoucherBookOnAnotherConnection $book, VoucherUsesOnAnotherConnection $uses): array
+            {
+                return [];
+            }
+        };
+
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$handler], $inMemory, classes: [PlainVoucherBookOnAnotherConnection::class]));
+
+        self::assertSame(DecisionModelErrorCode::FetchedAggregateOnOtherConnection->value, $exception->getCode());
+        self::assertStringContainsString(PlainVoucherBookOnAnotherConnection::class . ' is fetched into ' . $handler::class . '::use, which appends to stream \'ecotone_event_stream\' on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection), but changes of ' . PlainVoucherBookOnAnotherConnection::class . ' are tracked with its stream \'second_books\' on connection \'second_connection\'', $exception->getMessage());
+        self::assertStringContainsString('Let ' . $handler::class . '::use append on the connection of the aggregate, with #[Stream(\'<stream>\', connectionReferenceName: \'second_connection\')], or store the aggregate on the connection of the handler, with connectionReferenceName: \'' . DbalConnectionFactory::class . '\' in a #[Stream] on ' . PlainVoucherBookOnAnotherConnection::class . ', or fetch the aggregate in a separate handler', $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
+        self::assertStringContainsString('Two reference names count as two connections, also when they lead to one database', $exception->getMessage());
+    }
+
+    public function test_a_boundary_decision_fetching_an_aggregate_of_another_connection_is_refused_without_any_decision_model(): void
+    {
+        $handler = new class () {
+            #[DecisionBoundary]
+            public static function boundary(UseVoucherOnAnotherConnection $command): EventCriteria
+            {
+                return EventCriteria::tag('voucher', $command->voucherId);
+            }
+
+            #[CommandHandler('use')]
+            public function use(UseVoucherOnAnotherConnection $command, #[Fetch('payload.voucherId')] PlainVoucherBookOnAnotherConnection $book): array
+            {
+                return [];
+            }
+        };
+
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$handler], classes: [PlainVoucherBookOnAnotherConnection::class], withModel: false));
+
+        self::assertSame(DecisionModelErrorCode::FetchedAggregateOnOtherConnection->value, $exception->getCode());
+    }
+
+    public function test_a_state_based_aggregate_fetched_into_a_decision_on_another_connection_is_refused_at_start(): void
+    {
+        $handler = new class () {
+            #[CommandHandler('use')]
+            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            public function use(UseVoucherOnAnotherConnection $command, #[Fetch('payload.voucherId')] VoucherCardOnDefaultConnection $card, VoucherUsesOnAnotherConnection $uses): array
+            {
+                return [];
+            }
+        };
+
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$handler], classes: [VoucherCardOnDefaultConnection::class]));
+
+        self::assertSame(DecisionModelErrorCode::FetchedAggregateOnOtherConnection->value, $exception->getCode());
+        self::assertStringContainsString('which appends to stream \'second_stream\' on connection \'second_connection\', but changes of ' . VoucherCardOnDefaultConnection::class . ' are tracked as every state-based aggregate on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection)', $exception->getMessage());
+        self::assertStringContainsString('with #[Stream(\'<stream>\', connectionReferenceName: \'' . DbalConnectionFactory::class . '\')], or fetch the aggregate in a separate handler', $exception->getMessage());
+        self::assertStringNotContainsString('store the aggregate on the connection of the handler', $exception->getMessage());
+    }
+
+    #[DataProvider('storages')]
+    public function test_an_event_sourced_aggregate_without_a_stream_fetched_into_a_decision_on_another_connection_is_refused_at_start(bool $inMemory): void
+    {
+        $handler = new class () {
+            #[CommandHandler('use')]
+            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            public function use(UseVoucherOnAnotherConnection $command, #[Fetch('payload.voucherId')] PlainVoucherBookOnDefaultConnection $book, VoucherUsesOnAnotherConnection $uses): array
+            {
+                return [];
+            }
+        };
+
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$handler], $inMemory, classes: [PlainVoucherBookOnDefaultConnection::class]));
+
+        self::assertSame(DecisionModelErrorCode::FetchedAggregateOnOtherConnection->value, $exception->getCode());
+        self::assertSame(
+            PlainVoucherBookOnDefaultConnection::class . ' is fetched into ' . $handler::class . '::use, which appends to stream \'second_stream\' on connection \'second_connection\', '
+            . 'but changes of ' . PlainVoucherBookOnDefaultConnection::class . ' are tracked with its stream \'ecotone_event_stream\' on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection), so a change saved while the handler decides would not be noticed. '
+            . 'Let ' . $handler::class . '::use append on the connection of the aggregate, with #[Stream(\'<stream>\', connectionReferenceName: \'' . DbalConnectionFactory::class . '\')], '
+            . 'or store the aggregate on the connection of the handler, with connectionReferenceName: \'second_connection\' in a #[Stream] on ' . PlainVoucherBookOnDefaultConnection::class . ', or fetch the aggregate in a separate handler. '
+            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
+            . 'Two reference names count as two connections, also when they lead to one database.',
+            $exception->getMessage(),
+        );
     }
 
     #[DataProvider('storages')]

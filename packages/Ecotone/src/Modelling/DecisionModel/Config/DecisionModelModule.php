@@ -56,6 +56,7 @@ use Ecotone\Modelling\DecisionModel\DecisionModelExecutorRegistry;
 use Ecotone\Modelling\DecisionModel\DecisionModelHandler;
 use Ecotone\Modelling\DecisionModel\DecisionModelHandlers;
 use Ecotone\Modelling\DecisionModel\DecisionModelTagResolvabilityGuard;
+use Ecotone\Modelling\DecisionModel\FetchedAggregateConnectionGuard;
 use Ecotone\Modelling\DecisionModel\Snapshot\DecisionModelSnapshotStore;
 use Ecotone\Modelling\EventSourcingExecutor\ApplyMethodExecutorBuilder;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
@@ -182,6 +183,7 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
         self::assertNoAggregateWithoutCounterTagFetchedIntoADecision($this->handlers, DynamicConsistencyBoundary::resolveFrom($extensionObjects)->classesWithoutCounterTag());
 
         $tagConnections = TagConnections::resolveFrom($extensionObjects);
+        FetchedAggregateConnectionGuard::assertEveryFetchedAggregateIsCountedWhereTheHandlerAppends($this->handlers, $tagConnections);
 
         foreach ($this->handlers->loadingBeforeInvocation() as $handler) {
             $batchLoaderReference = self::BATCH_LOADER_REFERENCE_PREFIX . $handler->key();

@@ -2788,6 +2788,23 @@ use Ecotone\Api\Scheduling\Duration;
   code. Decisions already recorded are not repaired: look for the handlers that take a `#[DecisionModel(aggregate: ...)]`
   with an `#[Apply]` method for an event with `#[NamedEvent]`, check what they recorded while that model was in use, and
   correct it with new events.
+- **A boolean in a metadata match finds the events that carry that boolean.** **Before (2.0 betas up to
+  2.0.0-beta.18):** on MySQL and MariaDB, `withMetadataMatch('urgent', Operator::EQUALS, true)` did not find the events
+  with `true`, and with `false` it also found the events with `true` and with a text such as `phone`;
+  `Operator::NOT_EQUALS` was wrong in the same way. A boolean in the list of `Operator::IN` or `Operator::NOT_IN` was
+  compared as `1` or as an empty text, on PostgreSQL and SQLite too: `IN [false]` found nothing on any database, and
+  `NOT_IN [true]` kept the events with `true` on PostgreSQL, MySQL and MariaDB. The operators `<`, `<=`, `>` and `>=`
+  given a boolean compared the value as a number with `1` or `0` on MySQL and MariaDB. **Before (1.x):** a single
+  boolean was matched correctly on PostgreSQL and MySQL; on MariaDB `false` also found the events with a text such as
+  `phone`, and `NOT_EQUALS` was wrong in the same way. A boolean in a list was compared as `1` or as an empty text on
+  all three. **Now:** `true`, `false`, a missing key and any other text are told apart on every database as in memory,
+  and a boolean in a list compares as it does with `EQUALS` and `NOT_EQUALS`. One difference between the stores
+  remains: the text `"true"` counts as `true` on PostgreSQL, MySQL and MariaDB, the number `1` counts as `true` on
+  SQLite, and in memory neither does. The operators `<`, `<=`, `>` and `>=` given a boolean compare it as text on MySQL
+  and MariaDB too, as PostgreSQL does. **How to adapt:** pass the boolean where you matched the text `'true'` or
+  `'false'` as a workaround: that text matches no boolean on SQLite and in memory. Record the metadata as a boolean,
+  not as the text `"true"` or the number `1`, the two values the stores read differently. Check a read that relied on
+  the old result, such as `NOT_IN [true]` returning the events with `true`: it now returns other events.
 - **A missing dead-letter table fails fast.** **Before:** `DbalDeadLetterStore` treated a missing table as a transient
   failure and retried storing the failed message three times on an exponential backoff, closing the connection each
   time, before raising the setup instructions. **Now:** the `ConfigurationException` naming the

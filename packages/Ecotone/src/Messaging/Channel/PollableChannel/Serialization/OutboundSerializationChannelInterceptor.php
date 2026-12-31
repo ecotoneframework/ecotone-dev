@@ -22,6 +22,7 @@ final class OutboundSerializationChannelInterceptor extends AbstractChannelInter
         private OutboundMessageConverter $outboundMessageConverter,
         private ConversionService $conversionService,
         private MessageBuilder $messageBuilder,
+        private BatchEntriesWithHeadersOfBatch $batchEntries,
     ) {
     }
 
@@ -34,8 +35,9 @@ final class OutboundSerializationChannelInterceptor extends AbstractChannelInter
             return $message;
         }
 
-        if ($message->getPayload() instanceof BatchMessage) {
-            return $message;
+        $payload = $message->getPayload();
+        if ($payload instanceof BatchMessage) {
+            return $this->batchEntries->of($message, $payload);
         }
 
         $outboundMessage = $this->outboundMessageConverter->prepare($message, $this->conversionService);

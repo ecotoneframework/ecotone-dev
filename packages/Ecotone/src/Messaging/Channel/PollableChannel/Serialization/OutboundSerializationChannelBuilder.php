@@ -46,6 +46,7 @@ final class OutboundSerializationChannelBuilder implements ChannelInterceptorBui
             ]),
             Reference::to(ConversionService::REFERENCE_NAME),
             Reference::to(MessageBuilder::class),
+            new Definition(BatchEntriesWithHeadersOfBatch::class, [Reference::to(MessageBuilder::class)]),
         ]);
     }
 }

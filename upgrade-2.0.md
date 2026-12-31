@@ -1237,6 +1237,14 @@ statement to run — the same text as the table above, generated instead of hand
 is tenant-selected via the `tenant` header on a multi-tenant setup, and refuses to run against a default connection
 when the header is missing.
 
+**Before:** in earlier 2.0 betas a `--legacyStream=` table that does not exist was reported as consistent. On PostgreSQL a table
+given as `schema.table` was never found, so it was reported as consistent too, and a name without a schema was answered by
+a table of that name in any schema.
+**Now:** a table that does not exist is one of the reported problems. On PostgreSQL the name leads to the table an append
+would use: `schema.table`, or the first table of that name in the search path.
+**How to adapt:** correct the names a deploy gate passes with `--legacyStream=`, and write `schema.table` for a table outside
+the search path. Run the command again for tables of another schema that it reported as consistent.
+
 #### Decision-model snapshots
 
 A decision model folds its whole scope on every read. For a long-lived scope — a wallet, a subscription, an account

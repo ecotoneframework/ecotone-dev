@@ -99,6 +99,20 @@ final class TagVerifySchemaConsoleCommandTest extends EventSourcingMessagingTest
         self::assertStringContainsString(TagTableManager::TAG_VERSIONS_TABLE, $problems);
     }
 
+    public function test_a_legacy_stream_table_that_does_not_exist_is_reported_with_the_way_out(): void
+    {
+        $ecotone = $this->bootstrapEcotone();
+
+        $result = $this->runVerify($ecotone, ['legacyStream' => ['other.orders', 'unknown_orders']]);
+
+        self::assertSame(['Problem and fix'], $result->columnHeaders);
+        self::assertSame([
+            ["Table 'other.orders' does not exist. Fix:\nCheck the table name given with --legacyStream, and on PostgreSQL write schema.table when the table is not in the search path."],
+            ["Table 'unknown_orders' does not exist. Fix:\nCheck the table name given with --legacyStream, and on PostgreSQL write schema.table when the table is not in the search path."],
+        ], $result->rows);
+        self::assertStringContainsString('consistent', $this->runVerify($ecotone, [])->rows[0][0]);
+    }
+
     public function test_missing_not_null_relaxation_on_a_legacy_stream_is_caught(): void
     {
         $this->skipUnlessPostgres();

@@ -24,6 +24,7 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\Attributes\TestWith;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
 /**
@@ -65,6 +66,7 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
     {
         if (self::getConnectionFactory()->createContext()->getDbalConnection()->getDatabasePlatform() instanceof PostgreSQLPlatform) {
             $this->executeOnApplicationSchema('DROP SCHEMA IF EXISTS ticket_office CASCADE');
+            $this->executeOnApplicationSchema('DROP TABLE IF EXISTS legacy_orders');
         }
         parent::tearDown();
     }
@@ -147,6 +149,43 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
         self::assertSame([], $eventStore->loadByCriteria(EventCriteria::tag('concert', 'concert-1'))->events);
     }
 
+    public function test_verifying_a_legacy_stream_of_another_schema_reports_its_constraints_with_a_statement_that_removes_them(): void
+    {
+        $ecotone = $this->bootstrap();
+        $this->createLegacyStream('ticket_office.legacy_orders');
+
+        $problem = $this->verifyLegacyStream($ecotone, 'ticket_office.legacy_orders');
+        self::assertStringContainsString("Table 'ticket_office.legacy_orders' still enforces NOT NULL on aggregate columns", $problem);
+        self::assertStringContainsString('ALTER TABLE "ticket_office"."legacy_orders" DROP CONSTRAINT', $problem);
+        $this->executeOnApplicationSchema(explode("Fix:\n", $problem)[1]);
+
+        self::assertStringContainsString('Schema is consistent', $this->verifyLegacyStream($ecotone, 'ticket_office.legacy_orders'));
+    }
+
+    public function test_verifying_a_legacy_stream_without_a_schema_ignores_a_table_of_that_name_in_another_schema(): void
+    {
+        $ecotone = $this->bootstrap();
+        $this->createLegacyStream('ticket_office.legacy_orders');
+        $this->executeOnApplicationSchema('CREATE TABLE legacy_orders (no BIGSERIAL PRIMARY KEY)');
+
+        self::assertStringContainsString('Schema is consistent', $this->verifyLegacyStream($ecotone, 'legacy_orders'));
+    }
+
+    #[TestWith(['unknown_orders'])]
+    #[TestWith(['ticket_office.unknown_orders'])]
+    #[TestWith(['unknown_schema.unknown_orders'])]
+    #[TestWith(['legacy_orders'])]
+    public function test_verifying_a_legacy_stream_that_its_name_does_not_lead_to_reports_it_as_missing(string $tableName): void
+    {
+        $ecotone = $this->bootstrap();
+        $this->createLegacyStream('ticket_office.legacy_orders');
+
+        $problem = $this->verifyLegacyStream($ecotone, $tableName);
+
+        self::assertStringStartsWith("Table '{$tableName}' does not exist.", $problem);
+        self::assertStringContainsString('on PostgreSQL write schema.table when the table is not in the search path', $problem);
+    }
+
     private function bootstrap(array $handlers = [], bool $withTags = true): FlowTestSupport
     {
         $converters = new class () {
@@ -179,6 +218,24 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
     private function backfillTags(FlowTestSupport $ecotone): ConsoleCommandResultSet
     {
         return $ecotone->resultOfConsoleCommand('ecotone:event-store:backfill-tags');
+    }
+
+    private function verifyLegacyStream(FlowTestSupport $ecotone, string $tableName): string
+    {
+        return implode("\n", array_column($ecotone->resultOfConsoleCommand('ecotone:event-store:verify-schema', ['legacyStream' => [$tableName]])->rows, 0));
+    }
+
+    private function createLegacyStream(string $tableName): void
+    {
+        $this->executeOnApplicationSchema(<<<SQL
+            CREATE TABLE {$tableName} (
+                no BIGSERIAL PRIMARY KEY,
+                metadata JSONB NOT NULL,
+                CONSTRAINT aggregate_version_not_null CHECK ((metadata->>'_aggregate_version') IS NOT NULL),
+                CONSTRAINT aggregate_type_not_null CHECK ((metadata->>'_aggregate_type') IS NOT NULL),
+                CONSTRAINT aggregate_id_not_null CHECK ((metadata->>'_aggregate_id') IS NOT NULL)
+            )
+            SQL);
     }
 
     private function conflictOf(Closure $action): DecisionModelConcurrencyException

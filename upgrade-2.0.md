@@ -2768,6 +2768,26 @@ use Ecotone\Api\Scheduling\Duration;
   the comparisons) still never return an event lacking the field. **How to adapt:** if you used a negative match to
   load only the events that *carry* a field, there is no operator for that any more: add an `EQUALS`/`IN` on the
   values you expect, or filter the loaded events yourself.
+- **A decision model over an aggregate sees the aggregate's `#[NamedEvent]` events.** **Before (2.0 betas up to
+  2.0.0-beta.18; 1.x has no decision models):** a `#[DecisionModel(aggregate: Wallet::class)]` asked the event store for
+  its events by their class names, so an event stored under the name its `#[NamedEvent]` gives was not read. The model was
+  folded without it, on an empty history when every event is named, and the decision was made on that state without an
+  error. **Now:** the events are read by the name they are stored under, and also by their class name, so events recorded
+  before the class was given a name are read too, as the aggregate and a model scoped by tags read them. Snapshots of
+  models that fold no named event, and of models scoped by tags, stay valid. **What to expect on upgrade:** a stored
+  snapshot of a model that folds a named event may hold the wrong state, so it is not continued: the whole history is
+  folded and this warning is logged:
+
+  ```
+  Snapshot of DecisionModel App\WalletBalance for Wallet|w-1 ignored to self-heal system, folding the whole history instead. Reason: the model reads a different set of stored events than when the snapshot was taken, because the model was changed or Ecotone was upgraded
+  ```
+
+  It repeats at each read of that instance until a handler that appends writes the new snapshot, so an instance that only
+  query handlers read keeps logging it. While processes of the previous version still run, each version ignores the
+  snapshots of the other, and the warning repeats until the last of them has stopped. **How to adapt:** nothing in the
+  code. Decisions already recorded are not repaired: look for the handlers that take a `#[DecisionModel(aggregate: ...)]`
+  with an `#[Apply]` method for an event with `#[NamedEvent]`, check what they recorded while that model was in use, and
+  correct it with new events.
 - **A missing dead-letter table fails fast.** **Before:** `DbalDeadLetterStore` treated a missing table as a transient
   failure and retried storing the failed message three times on an exponential backoff, closing the connection each
   time, before raising the setup instructions. **Now:** the `ConfigurationException` naming the

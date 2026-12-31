@@ -89,7 +89,7 @@ final class DecisionModelSnapshotStore
         }
 
         if ($envelope->foldShape !== $foldShape) {
-            return $this->ignore($modelClass, $scopeKey, 'the model folds a different set of events than when the snapshot was taken');
+            return $this->ignore(modelClass: $modelClass, scopeKey: $scopeKey, reason: 'the model reads a different set of stored events than when the snapshot was taken, because the model was changed or Ecotone was upgraded');
         }
 
         try {

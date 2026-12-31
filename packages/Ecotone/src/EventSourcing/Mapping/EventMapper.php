@@ -46,7 +46,11 @@ final class EventMapper
 
     public function mapEventToName(object $event): string
     {
-        $type = $event instanceof Event ? $event->eventName : $event::class;
+        return $this->mapEventTypeToName($event instanceof Event ? $event->eventName : $event::class);
+    }
+
+    public function mapEventTypeToName(string $type): string
+    {
         if (array_key_exists($type, $this->eventToNameMapping)) {
             return $this->eventToNameMapping[$type];
         }

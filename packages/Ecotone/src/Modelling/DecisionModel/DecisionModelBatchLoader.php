@@ -322,7 +322,7 @@ final class DecisionModelBatchLoader
      */
     private function readEventsOfEachAggregateInstance(array $instancesByParameterName, array $snapshotsByParameterName): array
     {
-        $eventClassesByReadKey = [];
+        $storedEventNamesByReadKey = [];
         $instanceByReadKey = [];
         $fromVersionByReadKey = [];
         foreach ($instancesByParameterName as $parameterName => $instance) {
@@ -334,15 +334,15 @@ final class DecisionModelBatchLoader
             $readKey = self::readKeyOf($instance, $snapshot);
             $instanceByReadKey[$readKey] = $instance;
             $fromVersionByReadKey[$readKey] = max(1, $snapshot?->coveredPosition ?? 1);
-            $eventClassesByReadKey[$readKey] = array_values(array_unique([
-                ...$eventClassesByReadKey[$readKey] ?? [],
-                ...$instance->handledEventClasses(),
+            $storedEventNamesByReadKey[$readKey] = array_values(array_unique([
+                ...$storedEventNamesByReadKey[$readKey] ?? [],
+                ...$instance->storedEventNames(),
             ]));
         }
 
         $eventsByReadKey = [];
         foreach ($instanceByReadKey as $readKey => $instance) {
-            $eventsByReadKey[$readKey] = $this->readAggregateEvents($instance, $fromVersionByReadKey[$readKey], $eventClassesByReadKey[$readKey]);
+            $eventsByReadKey[$readKey] = $this->readAggregateEvents(instance: $instance, fromVersion: $fromVersionByReadKey[$readKey], storedEventNames: $storedEventNamesByReadKey[$readKey]);
         }
 
         return $eventsByReadKey;
@@ -353,14 +353,14 @@ final class DecisionModelBatchLoader
      */
     private function wholeHistoryOf(AggregateBackedDecisionModelInstance $instance): array
     {
-        return $this->readAggregateEvents($instance, 1, $instance->handledEventClasses());
+        return $this->readAggregateEvents(instance: $instance, fromVersion: 1, storedEventNames: $instance->storedEventNames());
     }
 
     /**
-     * @param class-string[] $eventClasses
+     * @param string[] $storedEventNames
      * @return Event[]
      */
-    private function readAggregateEvents(AggregateBackedDecisionModelInstance $instance, int $fromVersion, array $eventClasses): array
+    private function readAggregateEvents(AggregateBackedDecisionModelInstance $instance, int $fromVersion, array $storedEventNames): array
     {
         return [...$this->eventStore->loadAggregateEvents(
             $instance->streamName(),
@@ -368,7 +368,7 @@ final class DecisionModelBatchLoader
             $instance->aggregateId(),
             $fromVersion,
             null,
-            $eventClasses,
+            $storedEventNames,
         )];
     }
 

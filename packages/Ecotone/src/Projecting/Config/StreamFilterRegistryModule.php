@@ -29,6 +29,7 @@ use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Projecting\StreamFilter;
@@ -138,7 +139,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
 
             $routes = $routingMapBuilder->getRoutesFromAnnotatedFinding($projectionEventHandler, $interfaceToCallRegistry);
             foreach ($routes as $route) {
-                if ($route === '*' || $route === 'object') {
+                if ($route === '*' || $route === 'object' || self::isInterfaceOrAbstractClass($route, $interfaceToCallRegistry)) {
                     $projectionEventNames[$projectionName] = [];
                     $disabledFiltering[$projectionName] = true;
                     break;
@@ -167,6 +168,11 @@ final class StreamFilterRegistryModule implements AnnotationModule
         }
 
         return $projectionEventNames;
+    }
+
+    public static function isInterfaceOrAbstractClass(string $route, InterfaceToCallRegistry $interfaceToCallRegistry): bool
+    {
+        return interface_exists($route) || (class_exists($route) && $interfaceToCallRegistry->getClassDefinitionFor(Type::object($route))->isAbstract());
     }
 
     private static function assertIsNotAggregateClass(AnnotationFinder $annotationFinder, string $streamName, string $projectionName, string $projectionClassName): void

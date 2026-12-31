@@ -19,8 +19,8 @@ use Ecotone\Messaging\Config\LicenceDecider;
 use Ecotone\Messaging\Config\PriorityBasedOnType;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
+use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Router\RouteToChannelResolver;
-use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\Config\Routing\BusRoutingKeyResolver;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
@@ -195,12 +195,16 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
 
     public function compile(MessagingContainerBuilder $builder): Definition|Reference
     {
-        $routerProcessor = $this->buildExecutionRouter($builder);
+        $routerMap = new BusRoutingMapBuilder();
+        $handlersByChannel = $this->routeEventHandlers($routerMap, $builder->getInterfaceToCallRegistry());
+        $eventHandlersRouting = $routerMap->compile();
+
         return new Definition(EcotoneProjectorExecutor::class, [
             new Reference(MessagingEntrypointService::class),
             new Reference(MessageHeadersPropagatorInterceptor::class),
             $this->projectionName,
-            $routerProcessor,
+            $this->buildExecutionRouter(eventHandlersRouting: $eventHandlersRouting, handlersByChannel: $handlersByChannel, interfaceToCallRegistry: $builder->getInterfaceToCallRegistry()),
+            $eventHandlersRouting,
             LicenceDecider::prepareDefinition(ProjectionNameHeader::class, OpenCoreProjectionNameHeader::class, EnterpriseProjectionNameHeader::class),
             new Reference(MessageBuilder::class),
             $this->initChannel,
@@ -212,22 +216,16 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
         ]);
     }
 
-    private function buildExecutionRouter(MessagingContainerBuilder $builder): Definition
+    /**
+     * @return array<string, array{handler: string, routes: string[], priority: int, position: int}>
+     */
+    private function routeEventHandlers(BusRoutingMapBuilder $routerMap, InterfaceToCallRegistry $interfaceToCallRegistry): array
     {
-        $routerMap = new BusRoutingMapBuilder();
         $handlersByChannel = [];
-        $interfacesAndAbstractClasses = [];
         foreach (array_values($this->projectionEventHandlers) as $position => $eventHandler) {
-            $routes = $routerMap->getRoutesFromAnnotatedFinding($eventHandler, $builder->getInterfaceToCallRegistry());
-            foreach ($routes as $route) {
-                if (interface_exists($route) || (class_exists($route) && $builder->getInterfaceToCallRegistry()->getClassDefinitionFor(Type::object($route))->isAbstract())) {
-                    $interfacesAndAbstractClasses[] = $route;
-                }
-            }
-            $channel = $routerMap->addRoutesFromAnnotatedFinding($eventHandler, $builder->getInterfaceToCallRegistry());
-            $handlersByChannel[$channel] = [
+            $handlersByChannel[$routerMap->addRoutesFromAnnotatedFinding($eventHandler, $interfaceToCallRegistry)] = [
                 'handler' => $eventHandler->getClassName() . '::' . $eventHandler->getMethodName(),
-                'routes' => $routes,
+                'routes' => $routerMap->getRoutesFromAnnotatedFinding($eventHandler, $interfaceToCallRegistry),
                 'priority' => PriorityBasedOnType::fromAnnotatedFinding($eventHandler)->getNumber(),
                 'position' => $position,
             ];
@@ -236,12 +234,22 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
             $routerMap->addObjectAlias($className, $eventName);
         }
 
+        return $handlersByChannel;
+    }
+
+    /**
+     * @param array<string, array{handler: string, routes: string[], priority: int, position: int}> $handlersByChannel
+     */
+    private function buildExecutionRouter(Definition $eventHandlersRouting, array $handlersByChannel, InterfaceToCallRegistry $interfaceToCallRegistry): Definition
+    {
+        $routes = array_merge(...array_values(array_column($handlersByChannel, 'routes')));
+
         return new Definition(ProjectionHandlersRouter::class, [
             new Definition(ProjectionHandlersSelector::class, [
-                $routerMap->compile(),
+                $eventHandlersRouting,
                 new Definition(BusRoutingKeyResolver::class, [ProjectingHeaders::PROJECTION_EVENT_NAME]),
                 $handlersByChannel,
-                $interfacesAndAbstractClasses,
+                array_values(array_filter($routes, static fn (string $route): bool => StreamFilterRegistryModule::isInterfaceOrAbstractClass($route, $interfaceToCallRegistry))),
                 $this->namedEvents,
             ]),
             new Definition(RouteToChannelResolver::class, [new Reference(ChannelResolver::class)]),

@@ -5608,6 +5608,26 @@ of the same kind `#[Priority]` decides, then the order they are declared in. Eac
 still fail, and the message now names them. When two handlers must not both count an event, narrow the type of the wider
 one or remove one of them.
 
+### A projection handler typed on an interface or an abstract class receives the events of that type
+
+**Before:** a projection handler typed on an interface or an abstract class received nothing from a database. The
+projection asked the event store for events of that name only, and no event is stored under the name of an interface.
+**Now:** it receives every event of that type, in memory and on every database. One such handler makes the projection
+read each event of its streams. An event that no handler fits is skipped without building its class, also when its
+stored name belongs to no class of the application, and the position moves past it.
+**How to adapt:**
+
+- Such a handler was silent on a database and now runs. It starts from where the position of the projection stands, so
+  the events passed over before are handled only after `ecotone:projection:rebuild`, a backfill of the deleted
+  projection, or a reset.
+- To keep the filter in the query, type the handler on the concrete events or on a union of them
+  (`OrderPlaced|OrderShipped`). Measured on PostgreSQL with 50,000 events of which 100 match: a global projection took
+  0.3 s with the filter and 0.4 s without it. A partitioned projection whose 50,000 events are all in one partition took
+  0.03 s with the filter and 0.9 s without it.
+- When the projection is `#[Partitioned]` by aggregate, a database now refuses to append an event without an aggregate
+  to the stream it reads, as it does for a handler typed `object`. Append such an event to a stream of its own, or type
+  the handler on concrete events.
+
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
 

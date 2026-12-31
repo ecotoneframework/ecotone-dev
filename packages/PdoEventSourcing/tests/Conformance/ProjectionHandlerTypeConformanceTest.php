@@ -20,10 +20,12 @@ use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\Attribute\CurrentConnection;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\ErrorCode\HandlerErrorCode;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -32,6 +34,7 @@ use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
+use Ecotone\Api\Projecting\ProjectionDelete;
 use Ecotone\Api\Projecting\ProjectionExecution;
 use Ecotone\Api\Projecting\ProjectionFlush;
 use Ecotone\Api\Projecting\ProjectionInitialization;
@@ -524,6 +527,485 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone->triggerProjection('parcels');
     }
 
+    #[DataProvider('storagesWithEachConverter')]
+    public function test_a_handler_typed_on_an_interface_receives_each_event_of_it(string $storage, bool $withJms): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $expected = [new ParcelWeighed('parcel-1', 5), new ParcelWeighed('parcel-1', 6)];
+
+        $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'), new ParcelWeighed('parcel-1', 6));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+    }
+
+    #[DataProvider('storagesWithEachConverter')]
+    public function test_a_handler_typed_on_an_abstract_class_receives_each_event_extending_it(string $storage, bool $withJms): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(StoredParcelEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(StoredParcelEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $expected = [new ParcelInsured('parcel-1')];
+
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelInsured('parcel-1'), new ParcelMoved('parcel-1', 'Oslo'));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+    }
+
+    #[DataProvider('storagesWithEachConverter')]
+    public function test_a_handler_of_a_union_with_an_interface_receives_each_event_of_both(string $storage, bool $withJms): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent|ParcelMoved $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent|ParcelMoved $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $expected = [new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo')];
+
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelInsured('parcel-1'), new ParcelMoved('parcel-1', 'Oslo'));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+    }
+
+    #[DataProvider('storagesWithEachConverter')]
+    public function test_a_handler_typed_on_an_interface_leaves_the_other_handlers_what_fits_them(string $storage, bool $withJms): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function tracked(TrackedEvent $event): void
+            {
+                $this->handled[] = ['tracked' => $event];
+            }
+
+            #[EventHandler]
+            public function moved(ParcelMoved $event): void
+            {
+                $this->handled[] = ['moved' => $event];
+            }
+
+            #[EventHandler('parcel.painted')]
+            public function named(array $event): void
+            {
+                $this->handled[] = ['named' => $event['colour']];
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function tracked(TrackedEvent $event): void
+            {
+                $this->handled[] = ['tracked' => $event];
+            }
+
+            #[EventHandler]
+            public function moved(ParcelMoved $event): void
+            {
+                $this->handled[] = ['moved' => $event];
+            }
+
+            #[EventHandler('parcel.painted')]
+            public function named(array $event): void
+            {
+                $this->handled[] = ['named' => $event['colour']];
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $expected = [['tracked' => new ParcelWeighed('parcel-1', 5)], ['moved' => new ParcelMoved('parcel-1', 'Oslo')], ['named' => 'red']];
+
+        $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'), Event::createWithType('parcel.painted', ['colour' => 'red']));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+    }
+
+    #[DataProvider('storagesWithEachConverter')]
+    public function test_an_event_no_handler_takes_is_skipped_and_the_projection_moves_on(string $storage, bool $withJms): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $expected = [new ParcelWeighed('parcel-1', 5)];
+
+        $this->append($ecotone, Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1']), Event::createWithType('App\Removed\ParcelPainted', ['parcelId' => 'parcel-1']), Event::createWithType(ParcelInsured::class, ['stored' => 'before the class changed']), new ParcelWeighed('parcel-1', 5));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels_by_id']);
+        self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
+    }
+
+    #[DataProvider('storages')]
+    public function test_only_an_interface_makes_a_projection_read_the_events_it_does_not_handle(string $storage): void
+    {
+        $handlingInterface = new #[Projection('tracked_parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public int $batches = 0;
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+            }
+
+            #[ProjectionFlush]
+            public function flush(): void
+            {
+                $this->batches++;
+            }
+        };
+        $handlingConcreteEvents = new #[Projection('weighed_parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public int $batches = 0;
+
+            #[EventHandler]
+            public function when(ParcelWeighed|ParcelReturned $event): void
+            {
+            }
+
+            #[EventHandler('parcel.painted')]
+            public function whenPainted(array $event): void
+            {
+            }
+
+            #[ProjectionFlush]
+            public function flush(): void
+            {
+                $this->batches++;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$handlingInterface, $handlingConcreteEvents], withJms: true);
+
+        $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5));
+        $ecotone->triggerProjection(['tracked_parcels', 'weighed_parcels']);
+
+        self::assertSame([3, 1], [$handlingInterface->batches, $handlingConcreteEvents->batches]);
+    }
+
+    #[DataProvider('storages')]
+    public function test_an_event_driven_projection_typed_on_an_interface_runs_for_a_published_event_of_it(string $storage): void
+    {
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true);
+
+        $ecotone->sendCommandWithRouting('courier.hire', ['courierId' => 'courier-1']);
+        $ecotone->sendCommandWithRouting('parcel.weigh', ['parcelId' => 'parcel-1', 'kilograms' => 5]);
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 5)], $global->handled);
+        self::assertEquals($global->handled, $partitioned->handled);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_polling_projection_typed_on_an_interface_receives_each_event_of_it(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), Polling('parcels_runner'), FromStream('parcels')] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+
+        $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5));
+        $ecotone->run('parcels_runner', ExecutionPollingMetadata::createWithTestingSetup());
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 5)], $projection->handled);
+    }
+
+    public static function waysToReplay(): iterable
+    {
+        foreach (self::databases() as $name => [$storage]) {
+            yield "{$name} reset" => [$storage, 'reset'];
+            yield "{$name} rebuild" => [$storage, 'rebuild'];
+            yield "{$name} delete and backfill" => [$storage, 'backfill'];
+        }
+    }
+
+    #[DataProvider('waysToReplay')]
+    public function test_events_passed_over_before_a_handler_was_typed_on_an_interface_are_handled_after_a_replay_only(string $storage, string $replay): void
+    {
+        $connection = $storage === 'sqlite' ? $this->sqliteConnection() : self::getConnectionFactory();
+        $before = [
+            new #[Projection('parcels'), FromStream('parcels')] class () {
+                #[EventHandler]
+                public function when(ParcelMoved $event): void
+                {
+                }
+            },
+            new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned] class () {
+                #[EventHandler]
+                public function when(ParcelMoved $event): void
+                {
+                }
+            },
+        ];
+        $ecotone = $this->bootstrap(storage: $storage, projections: $before, withJms: true, connection: $connection);
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+
+        $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent|ParcelMoved $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $partitioned = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned, ProjectionExecution(eventLoadingBatchSize: 1)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent|ParcelMoved $event): void
+            {
+                $this->handled[] = $event;
+            }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->handled = [];
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true, connection: $connection);
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 6));
+        $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 6)], $global->handled);
+        self::assertEquals($global->handled, $partitioned->handled);
+
+        foreach (['parcels', 'parcels_by_id'] as $projection) {
+            match ($replay) {
+                'reset' => $ecotone->resetProjection($projection)->triggerProjection($projection),
+                'rebuild' => $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => $projection]),
+                'backfill' => $ecotone->deleteProjection($projection)->initializeProjection($projection)->runConsoleCommand('ecotone:projection:backfill', ['name' => $projection]),
+            };
+        }
+
+        $all = [new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'), new ParcelWeighed('parcel-1', 6)];
+        self::assertEquals($all, $global->handled);
+        self::assertEquals($global->handled, $partitioned->handled);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_event_of_no_aggregate_is_refused_in_a_stream_whose_partitioned_projection_is_typed_on_an_interface(string $storage): void
+    {
+        $projection = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned] class () {
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+
+        $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
+
+        $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
+    }
+
     private function append(FlowTestSupport $ecotone, object ...$events): void
     {
         $ecotone->withEventStream('parcels', array_map(function (object $event): Event {
@@ -541,7 +1023,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
     /**
      * @param object[] $projections
      */
-    private function bootstrap(string $storage, array $projections, bool $withJms = false): FlowTestSupport
+    private function bootstrap(string $storage, array $projections, bool $withJms = false, ?DbalConnectionFactory $connection = null): FlowTestSupport
     {
         $converter = new class () {
             #[Converter]
@@ -586,7 +1068,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             containerOrAvailableServices: [
                 ...$projections,
                 ...($withJms ? [] : [$converter]),
-                ...($storage === 'in-memory' ? [] : [DbalConnectionFactory::class => $storage === 'sqlite' ? $this->sqliteConnection() : self::getConnectionFactory()]),
+                ...($storage === 'in-memory' ? [] : [DbalConnectionFactory::class => $connection ?? ($storage === 'sqlite' ? $this->sqliteConnection() : self::getConnectionFactory())]),
             ],
             enabledModules: [
                 ModulePackageList::EVENT_SOURCING_PACKAGE,
@@ -634,7 +1116,7 @@ final class Parcel
  * licence Apache-2.0
  * @internal
  */
-final class ParcelWeighed
+final class ParcelWeighed implements TrackedEvent
 {
     public function __construct(public readonly string $parcelId, public readonly int $kilograms)
     {
@@ -656,7 +1138,7 @@ class ParcelMoved
  * licence Apache-2.0
  * @internal
  */
-final class ParcelInsured
+final class ParcelInsured extends StoredParcelEvent
 {
     public function __construct(public readonly string $parcelId)
     {
@@ -731,4 +1213,12 @@ interface InsuredEvent
 final class ParcelReturned extends ParcelMoved implements ParcelEvent, TrackedEvent, InsuredEvent
 {
     public const NAME = 'parcel.returned';
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+abstract class StoredParcelEvent
+{
 }

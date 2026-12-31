@@ -15,6 +15,7 @@ use Ecotone\Api\Console\ConsoleCommandResultSet;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\DecisionModelConcurrencyException;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
@@ -26,6 +27,7 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\TestWith;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
+use Throwable;
 
 /**
  * licence Enterprise
@@ -186,6 +188,21 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
         self::assertStringContainsString('on PostgreSQL write schema.table when the table is not in the search path', $problem);
     }
 
+    public function test_an_append_refused_by_the_constraints_of_a_legacy_table_works_after_running_the_printed_statement(): void
+    {
+        $this->createLegacyStream('ticket_office.ecotone_orders');
+        $eventStore = $this->bootstrap()->getGateway(EventStore::class);
+        $append = fn () => $eventStore->appendTo(self::STREAM, [new SeatReservedInAnotherSchema('concert-1', 'A1')]);
+
+        $refusal = $this->refusalOf($append);
+        self::assertSame(DbalEventSourcingErrorCode::LegacyAggregateConstraintRejectedEvent->value, $refusal->getCode());
+        self::assertStringContainsString('ALTER TABLE "ticket_office"."ecotone_orders" DROP CONSTRAINT', $refusal->getMessage());
+        $this->executeOnApplicationSchema(explode("\n\n", explode("Fix:\n", $refusal->getMessage())[1])[0]);
+        $append();
+
+        self::assertSame(['A1'], $this->seatsIn($eventStore->loadByCriteria(EventCriteria::tag('concert', 'concert-1'))->events));
+    }
+
     private function bootstrap(array $handlers = [], bool $withTags = true): FlowTestSupport
     {
         $converters = new class () {
@@ -230,7 +247,11 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
         $this->executeOnApplicationSchema(<<<SQL
             CREATE TABLE {$tableName} (
                 no BIGSERIAL PRIMARY KEY,
+                event_id UUID NOT NULL UNIQUE,
+                event_name VARCHAR(100) NOT NULL,
+                payload JSON NOT NULL,
                 metadata JSONB NOT NULL,
+                created_at TIMESTAMP(6) NOT NULL,
                 CONSTRAINT aggregate_version_not_null CHECK ((metadata->>'_aggregate_version') IS NOT NULL),
                 CONSTRAINT aggregate_type_not_null CHECK ((metadata->>'_aggregate_type') IS NOT NULL),
                 CONSTRAINT aggregate_id_not_null CHECK ((metadata->>'_aggregate_id') IS NOT NULL)
@@ -243,6 +264,17 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
         try {
             $action();
         } catch (DecisionModelConcurrencyException $exception) {
+            return $exception;
+        }
+
+        self::fail('Expected a refusal');
+    }
+
+    private function refusalOf(Closure $action): Throwable
+    {
+        try {
+            $action();
+        } catch (Throwable $exception) {
             return $exception;
         }
 

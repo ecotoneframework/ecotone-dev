@@ -334,9 +334,9 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
 
         $fix = $platform instanceof PostgreSQLPlatform
             ? sprintf(
-                'SET lock_timeout = \'2s\'; ALTER TABLE "%s" DROP CONSTRAINT IF EXISTS aggregate_version_not_null, '
+                'SET lock_timeout = \'2s\'; ALTER TABLE %s DROP CONSTRAINT IF EXISTS aggregate_version_not_null, '
                 . 'DROP CONSTRAINT IF EXISTS aggregate_type_not_null, DROP CONSTRAINT IF EXISTS aggregate_id_not_null;',
-                $tableName,
+                EventStreamSchemaFactory::for($connection)->quoteIdentifier($tableName),
             )
             : sprintf(
                 'MODIFY each generated aggregate column (aggregate_version, aggregate_type, aggregate_id) on `%s` '

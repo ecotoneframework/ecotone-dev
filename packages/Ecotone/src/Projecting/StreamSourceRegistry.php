@@ -23,18 +23,27 @@ final class StreamSourceRegistry
 
     public function getFor(string $projectionName): StreamSource
     {
-        foreach ($this->userlandSources as $source) {
+        return $this->firstHandling($this->userlandSources, $projectionName)
+            ?? $this->firstHandling($this->builtinSources, $projectionName)
+            ?? throw InvalidArgumentException::create("No stream source found for projection: {$projectionName}", ProjectingErrorCode::StreamSourceNotFound);
+    }
+
+    public function isReadByUserlandSource(string $projectionName): bool
+    {
+        return $this->firstHandling($this->userlandSources, $projectionName) !== null;
+    }
+
+    /**
+     * @param StreamSource[] $sources
+     */
+    private function firstHandling(array $sources, string $projectionName): ?StreamSource
+    {
+        foreach ($sources as $source) {
             if ($source->canHandle($projectionName)) {
                 return $source;
             }
         }
 
-        foreach ($this->builtinSources as $source) {
-            if ($source->canHandle($projectionName)) {
-                return $source;
-            }
-        }
-
-        throw InvalidArgumentException::create("No stream source found for projection: {$projectionName}", ProjectingErrorCode::StreamSourceNotFound);
+        return null;
     }
 }

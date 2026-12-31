@@ -44,8 +44,11 @@ use Ecotone\Api\Projecting\ProjectionFlush;
 use Ecotone\Api\Projecting\ProjectionInitialization;
 use Ecotone\Api\Projecting\ProjectionReset;
 use Ecotone\Api\Projecting\ProjectionState;
-use Ecotone\Messaging\MessagingException;
+use Ecotone\Api\Projecting\StreamSource as ApplicationStreamSource;
+use Ecotone\Projecting\StreamPage;
+use Ecotone\Projecting\StreamSource;
 use Ecotone\Test\LicenceTesting;
+use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
@@ -230,7 +233,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             }
         };
         $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
-            public int $refused = 0;
+            public array $refusals = [];
 
             #[EventHandler]
             public function when(ParcelWeighed $event, #[Reference] CommandBus $commandBus, #[Reference] EventBus $eventBus): void
@@ -242,8 +245,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 ] as $send) {
                     try {
                         $send();
-                    } catch (MessagingException) {
-                        $this->refused++;
+                    } catch (Exception $exception) {
+                        $this->refusals[] = $exception->getCode();
                     }
                 }
                 $commandBus->sendWithRouting('parcel.notifyLater', $payload);
@@ -262,7 +265,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             }
         }
 
-        self::assertSame(2, $projection->refused);
+        self::assertSame([HandlerErrorCode::MethodParameterNotResolved->value, HandlerErrorCode::MethodParameterNotResolved->value], $projection->refusals);
         self::assertSame([], $receiver->received);
     }
 
@@ -353,6 +356,81 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $this->expectExceptionMessage(MessageHeaders::EVENT_AGGREGATE_ID);
 
         $ecotone->publishEvent(new ParcelWeighed('parcel-1', 5), [MessageHeaders::EVENT_STREAM_NAME => 'parcels', MessageHeaders::EVENT_AGGREGATE_TYPE => 'parcel']);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_partitioned_projection_read_by_a_stream_source_of_the_application_runs_for_an_event_of_a_stream_it_does_not_declare(string $storage): void
+    {
+        $projection = new #[Projection('parcels_by_id'), FromStream('parcels', aggregateType: 'parcel'), Partitioned] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(object $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $source = $this->streamSourceOfTheApplication();
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection, $source]);
+
+        $ecotone->sendCommandWithRouting('courier.hire', ['courierId' => 'courier-1']);
+
+        self::assertSame(['couriers:courier:courier-1'], array_unique($source->partitionKeys));
+        self::assertEquals([new ParcelWeighed('read by the application', 7)], $projection->handled);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_partitioned_projection_read_by_a_stream_source_of_the_application_runs_for_an_event_whose_aggregate_type_it_does_not_name(string $storage): void
+    {
+        $projection = new #[Projection('parcels_by_id'), FromStream('parcels', aggregateType: 'archived_parcel'), Partitioned] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(ParcelWeighed $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $source = $this->streamSourceOfTheApplication();
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection, $source]);
+
+        $ecotone->sendCommandWithRouting('parcel.weigh', ['parcelId' => 'parcel-1', 'kilograms' => 5]);
+
+        self::assertSame(['parcels:parcel:parcel-1'], array_unique($source->partitionKeys));
+        self::assertEquals([new ParcelWeighed('read by the application', 7)], $projection->handled);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_partitioned_projection_read_by_a_stream_source_of_the_application_does_not_run_for_an_event_of_no_partition(string $storage): void
+    {
+        $projection = new #[Projection('parcels_by_id'), FromStream('parcels', aggregateType: 'parcel'), Partitioned] class () {
+            #[EventHandler]
+            public function when(object $event): void
+            {
+            }
+        };
+        $source = $this->streamSourceOfTheApplication();
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection, $source]);
+
+        $ecotone->publishEvent(new ParcelInsured('parcel-1'));
+
+        self::assertSame([], $source->partitionKeys);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_published_event_naming_a_stream_without_its_aggregate_fails_for_a_projection_read_by_a_stream_source_of_the_application(string $storage): void
+    {
+        $projection = new #[Projection('parcels_by_id'), FromStream('parcels', aggregateType: 'parcel'), Partitioned] class () {
+            #[EventHandler]
+            public function when(object $event): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection, $this->streamSourceOfTheApplication()]);
+
+        $this->expectExceptionMessage(MessageHeaders::EVENT_AGGREGATE_ID);
+
+        $ecotone->publishEvent(new ParcelInsured('parcel-1'), [MessageHeaders::EVENT_STREAM_NAME => 'couriers', MessageHeaders::EVENT_AGGREGATE_TYPE => 'courier']);
     }
 
     #[DataProvider('storages')]
@@ -1340,6 +1418,27 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             ],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
+    }
+
+    private function streamSourceOfTheApplication(): StreamSource
+    {
+        return new #[ApplicationStreamSource] class () implements StreamSource {
+            public array $partitionKeys = [];
+
+            public function canHandle(string $projectionName): bool
+            {
+                return $projectionName === 'parcels_by_id';
+            }
+
+            public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
+            {
+                $this->partitionKeys[] = $partitionKey;
+
+                return $lastPosition === 'read'
+                    ? new StreamPage([], $lastPosition)
+                    : new StreamPage([Event::create(new ParcelWeighed('read by the application', 7))], 'read');
+            }
+        };
     }
 
     private function sqliteConnection(): DbalConnectionFactory

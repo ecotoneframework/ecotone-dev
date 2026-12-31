@@ -5593,6 +5593,9 @@ publishing it failed with `Header with name _stream_name does not exists`. An ev
 not read failed on a database too. A handler typed `object` accepts every event, so it failed for all of these.
 **Now:** the projection does not run for an event that names no stream and no aggregate, or that belongs to a stream or
 an aggregate type the projection does not declare. An event that has only some of these headers still fails.
+A projection that a `#[StreamSource]` of the application reads still runs for an event of any stream and aggregate type,
+with the partition of that event: what it declares says nothing about what such a source reads. Only an event with none
+of these headers does not start it either.
 **How to adapt:** nothing.
 
 ### Every handler of a projection that fits an event is called

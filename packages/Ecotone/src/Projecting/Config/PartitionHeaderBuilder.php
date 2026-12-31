@@ -28,6 +28,7 @@ use Ecotone\Messaging\Handler\InterfaceParameter;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\ParameterConverterBuilder;
 use Ecotone\Projecting\StreamFilterRegistry;
+use Ecotone\Projecting\StreamSourceRegistry;
 
 class PartitionHeaderBuilder implements ParameterConverterBuilder
 {
@@ -42,6 +43,6 @@ class PartitionHeaderBuilder implements ParameterConverterBuilder
 
     public function compile(InterfaceToCall $interfaceToCall): Definition
     {
-        return new Definition(PartitionHeaderConverter::class, [new Reference(StreamFilterRegistry::class), $this->projectionName]);
+        return new Definition(PartitionHeaderConverter::class, [new Reference(StreamFilterRegistry::class), new Reference(StreamSourceRegistry::class), $this->projectionName]);
     }
 }

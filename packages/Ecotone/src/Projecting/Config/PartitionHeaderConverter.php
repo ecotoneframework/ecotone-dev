@@ -27,13 +27,17 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Handler\ParameterConverter;
 use Ecotone\Projecting\AggregatePartitionKey;
 use Ecotone\Projecting\StreamFilterRegistry;
+use Ecotone\Projecting\StreamSourceRegistry;
 
 class PartitionHeaderConverter implements ParameterConverter
 {
     private const PARTITION_HEADERS = [MessageHeaders::EVENT_STREAM_NAME, MessageHeaders::EVENT_AGGREGATE_TYPE, MessageHeaders::EVENT_AGGREGATE_ID];
 
-    public function __construct(private StreamFilterRegistry $streamFilterRegistry, private string $projectionName)
-    {
+    public function __construct(
+        private StreamFilterRegistry $streamFilterRegistry,
+        private StreamSourceRegistry $streamSourceRegistry,
+        private string $projectionName,
+    ) {
     }
 
     /**
@@ -48,12 +52,21 @@ class PartitionHeaderConverter implements ParameterConverter
 
         $streamName = $headers->get(MessageHeaders::EVENT_STREAM_NAME);
         $aggregateType = $headers->get(MessageHeaders::EVENT_AGGREGATE_TYPE);
+        $partitionKey = AggregatePartitionKey::compose(streamName: $streamName, aggregateType: $aggregateType, aggregateId: $headers->get(MessageHeaders::EVENT_AGGREGATE_ID));
+
+        return $this->streamSourceRegistry->isReadByUserlandSource($this->projectionName) || $this->isDeclared(streamName: $streamName, aggregateType: $aggregateType)
+            ? [$partitionKey]
+            : [];
+    }
+
+    private function isDeclared(string $streamName, string $aggregateType): bool
+    {
         foreach ($this->streamFilterRegistry->provide($this->projectionName) as $streamFilter) {
             if ($streamFilter->streamName === $streamName && $streamFilter->aggregateType === $aggregateType) {
-                return [AggregatePartitionKey::compose(streamName: $streamName, aggregateType: $aggregateType, aggregateId: $headers->get(MessageHeaders::EVENT_AGGREGATE_ID))];
+                return true;
             }
         }
 
-        return [];
+        return false;
     }
 }

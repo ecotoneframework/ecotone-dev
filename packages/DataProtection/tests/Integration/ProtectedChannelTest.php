@@ -8,6 +8,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Headers;
+use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\Key;
@@ -15,11 +16,15 @@ use Ecotone\Api\DataProtection\Sensitive;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
+use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\LicenceTesting;
+use Ecotone\Test\StubLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -213,6 +218,60 @@ final class ProtectedChannelTest extends TestCase
     private function channel(string $mediaType): SimpleMessageChannelBuilder
     {
         return SimpleMessageChannelBuilder::createQueueChannel('shipments', conversionMediaType: $mediaType);
+    }
+
+    public function test_sensitive_header_the_mapping_left_out_reaches_the_error_channel_unreadable(): void
+    {
+        $failed = $this->headersOfFailedShipment(['recipient' => 'Sherlock', 'carrier' => 'Royal Mail'], StubLogger::create());
+
+        self::assertSame('Royal Mail', $failed['carrier']);
+        self::assertNotSame('', $failed['recipient']);
+        self::assertStringNotContainsString('Sherlock', $failed['recipient']);
+    }
+
+    public function test_sensitive_header_the_mapping_left_out_that_can_not_be_encrypted_is_dropped_and_logged_once_by_name(): void
+    {
+        $logger = StubLogger::create();
+
+        $failed = $this->headersOfFailedShipment(['recipient' => ['name' => 'Sherlock'], 'carrier' => 'Royal Mail'], $logger);
+
+        self::assertSame('Royal Mail', $failed['carrier']);
+        self::assertArrayNotHasKey('recipient', $failed);
+        $lines = [...$logger->getError(), ...$logger->getInfo()];
+        self::assertCount(1, array_filter($lines, fn (string $line): bool => str_contains($line, '`recipient`') && str_contains($line, '`shipments`')));
+        self::assertStringNotContainsString('Sherlock', implode("\n", $lines));
+    }
+
+    private function headersOfFailedShipment(array $metadata, StubLogger $logger): array
+    {
+        $failedShipments = new class () {
+            public array $failed = [];
+
+            #[InternalHandler('failed_shipments')]
+            public function failed(#[Headers] array $headers): void
+            {
+                $this->failed[] = $headers;
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [ShipParcel::class, $failedShipments::class],
+            containerOrAvailableServices: [$this->shipments(), $failedShipments, 'logger' => $logger],
+            extensionObjects: [
+                $this->keys(),
+                ChannelProtectionConfiguration::create('shipments')->withSensitiveHeader('recipient'),
+                SimpleMessageChannelBuilder::create(messageChannelName: 'shipments', messageChannel: ChannelRefusingSends::always('shipments'), conversionMediaType: MediaType::APPLICATION_JSON)->withHeaderMapping('nothing'),
+                PollableChannelConfiguration::create('shipments', RetryTemplateBuilder::fixedBackOff(1)->maxRetries(1))->withErrorChannel('failed_shipments'),
+                JMSConverterConfiguration::createWithDefaults(),
+            ],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $ecotone->sendCommand(new ShipParcel('parcel-1', 'Baker Street 221b'), metadata: $metadata);
+
+        self::assertCount(1, $failedShipments->failed);
+
+        return $failedShipments->failed[0];
     }
 
     private function shipments(): object

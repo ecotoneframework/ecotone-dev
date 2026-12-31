@@ -7,6 +7,7 @@ namespace App\Tests\Tenancy;
 use App\Tests\Support\FailureRepliesTrait;
 use App\Tests\Support\MultiTenantServicesTrait;
 use App\Tests\Support\ReleasingWebTestCase;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
@@ -167,7 +168,8 @@ final class TenantProjectionActionsTest extends ReleasingWebTestCase
             $this->services['orders']->initializeProjection('tenant_orders');
             self::fail('initialization without a tenant was accepted');
         } catch (Throwable $exception) {
-            self::assertSame('Lack of context about tenant in Message Headers. Please add `tenant` header metadata to your message.', $exception->getMessage());
+            self::assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $exception->getCode());
+            self::assertStringStartsWith('Lack of context about tenant in Message Headers. Please add `tenant` header metadata to your message.', $exception->getMessage());
         }
     }
 

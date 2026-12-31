@@ -40,6 +40,7 @@ final class CoroutineMessageChannelHeldMessageSender
         private ConfiguredMessagingSystem $messagingSystem,
         private ErrorChannelService $errorChannelService,
         private LoggingGateway $logger,
+        private CoroutineMessageChannelUnsentMessages $unsentMessages,
         private array $errorChannelNames,
         private array $channelsThatAreTheirOwnErrorChannel,
     ) {
@@ -59,7 +60,7 @@ final class CoroutineMessageChannelHeldMessageSender
         } catch (Throwable $failure) {
             $target->tookTheMessage()
                 ? $this->logHandledAnyway(channelName: $channelName, message: $message, failure: $failure)
-                : $this->keepFailed(channelName: $channelName, message: $message, failure: $failure);
+                : $this->keepFailed(channelName: $channelName, message: $this->unsentMessages->marked($channelName, $message), failure: $failure);
         }
     }
 

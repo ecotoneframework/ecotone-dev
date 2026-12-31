@@ -66,7 +66,9 @@ final class CoroutineMessageChannelConsumer implements EndpointRunner
 
     public static function withoutDelayedRetries(PollingMetadata $pollingMetadata, DeadLetterChannels $deadLetterChannels): PollingMetadata
     {
-        return self::goingOnAfterAFailure($pollingMetadata)->withErrorChannelName($deadLetterChannels->of($pollingMetadata->getErrorChannelName()));
+        $goingOn = self::goingOnAfterAFailure($pollingMetadata);
+
+        return $goingOn->withErrorChannelName($deadLetterChannels->of($goingOn->getErrorChannelName()));
     }
 
     public function consumeWaiting(): void

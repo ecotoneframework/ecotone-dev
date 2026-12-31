@@ -4,31 +4,47 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Messaging\Execution;
 
+use Closure;
+use DateTimeImmutable;
+use DateTimeInterface;
+use Ecotone\Api\Attribute\Around;
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\MessageGateway;
+use Ecotone\Api\Attribute\Payload;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\GlobalPollableChannelConfiguration;
+use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
+use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Interceptor\MethodInvocation;
+use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ErrorContext;
+use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Tracing\Span;
 use Ecotone\Api\Tracing\SpanRecorder;
 use Ecotone\Api\Tracing\TracingConfiguration;
 use Ecotone\Test\CoroutineTesting;
 use Ecotone\Test\LicenceTesting;
+use Ecotone\Test\StaticMessageBuilder;
+use Fiber;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresMethod;
@@ -216,20 +232,29 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         yield 'it is a coroutine channel whose interceptor fails' => ['failing_async', 'Its error channel `failing_async` failed with LogicException (code 19)', [CoroutineMessageChannelBuilder::create('failing_async')]];
     }
 
-    public function test_an_error_channel_that_is_an_asynchronous_channel_hands_the_failed_message_to_its_own_handler_like_every_failed_message(): void
+    #[DataProvider('asynchronous_error_channels')]
+    public function test_a_refused_message_on_an_asynchronous_error_channel_is_handled_once_the_interceptors_let_it_pass(array $extensionObjects, bool $isPolled): void
     {
-        foreach ([CoroutineMessageChannelBuilder::create('failures_async'), SimpleMessageChannelBuilder::createQueueChannel('failures_async')] as $errorChannel) {
-            [$ecotone, $orders, $logger] = $this->bootstrap_orders([ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures_async'), $errorChannel]);
-            $orders->refuse = 2;
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders($extensionObjects);
+        $orders->refuse = 2;
+        $orders->refusals = 1;
 
-            CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('orders.place', [1, 2, 3]));
-            if ($errorChannel instanceof SimpleMessageChannelBuilder) {
-                $this->assertSame([1, 3], $orders->notified);
-                $ecotone->run('failures_async', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
-            }
+        $this->placing_orders_consumed_from_the_error_channel($ecotone, $isPolled);
 
-            $this->assertSame([[1, 2, 3], 1, []], [$orders->notified, $orders->attempts, $logger->lost]);
-        }
+        $this->assertSame([[1, 2, 3], ['async' => 1, 'failures_async' => 1]], [$orders->notified, $orders->asked[2]]);
+        $this->assertSame([1, [], [], [false, false, false]], [$orders->attempts, $orders->failures, $logger->lost, $orders->headerSeen]);
+    }
+
+    #[DataProvider('asynchronous_error_channels')]
+    public function test_a_refused_message_on_an_asynchronous_error_channel_that_is_refused_again_goes_to_the_error_channel_of_that_channel(array $extensionObjects, bool $isPolled): void
+    {
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders($extensionObjects);
+        $orders->refuse = 2;
+
+        $this->placing_orders_consumed_from_the_error_channel($ecotone, $isPolled);
+
+        $this->assertSame([[1, 3], ['async' => 1, 'failures_async' => 1]], [$orders->notified, $orders->asked[2]]);
+        $this->assertSame([1, [[2, 'order 2 is refused', 'failures_async']], []], [$orders->attempts, $orders->failures, $logger->lost]);
     }
 
     public static function asynchronous_error_channels(): iterable
@@ -239,6 +264,267 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
             yield "{$kind} of the application" => [[$errorChannel, $ofItsOwn, ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures_async')], $kind === 'queue'];
             yield "{$kind} of the channel" => [[$errorChannel, $ofItsOwn, PollableChannelConfiguration::createWithDefaults('async')->withErrorChannel('failures_async')], $kind === 'queue'];
         }
+    }
+
+    #[DataProvider('asynchronous_error_channels')]
+    public function test_an_asynchronous_handler_of_the_error_channel_gets_the_refused_message_without_asking_the_interceptors(array $extensionObjects, bool $isPolled): void
+    {
+        $errorHandler = new class () {
+            public array $failed = [];
+
+            #[Asynchronous('failures_async')]
+            #[InternalHandler('failures.asynchronous', endpointId: 'failures.asynchronous.endpoint')]
+            public function failed(int $order, #[Header(ErrorContext::EXCEPTION_MESSAGE)] string $failure): void
+            {
+                $this->failed[] = [$order, $failure];
+            }
+        };
+        $extensionObjects[2] = $extensionObjects[2] instanceof ServiceConfiguration
+            ? $extensionObjects[2]->withDefaultErrorChannel('failures.asynchronous')
+            : $extensionObjects[2]->withErrorChannel('failures.asynchronous');
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders($extensionObjects, [$errorHandler]);
+        $orders->refuse = 2;
+
+        $this->placing_orders_consumed_from_the_error_channel($ecotone, $isPolled);
+
+        $this->assertSame([[[2, 'order 2 is refused']], [1, 3], ['async' => 1]], [$errorHandler->failed, $orders->notified, $orders->asked[2]]);
+        $this->assertSame([[], []], [$orders->failures, $logger->lost]);
+    }
+
+    public function test_a_queue_that_is_its_own_error_channel_keeps_a_message_refused_again_until_it_passes(): void
+    {
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders([SimpleMessageChannelBuilder::createQueueChannel('failures_async'), ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures_async')]);
+        $orders->refuse = 2;
+        $orders->refusals = 3;
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('orders.place', [1, 2, 3]));
+        $consumeOne = static fn () => $ecotone->run('failures_async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, stopOnError: false));
+
+        $consumeOne();
+        $consumeOne();
+        $this->assertSame([[1, 3], 3, []], [$orders->notified, array_sum($orders->asked[2]), $logger->lost]);
+        $consumeOne();
+
+        $this->assertSame([[1, 2, 3], 4, []], [$orders->notified, array_sum($orders->asked[2]), $logger->lost]);
+    }
+
+    public function test_a_refused_message_whose_handling_another_interceptor_ends_does_not_fail_the_next_message(): void
+    {
+        [$ecotone, $orders, $interceptor] = $this->bootstrap_orders_refused_on_a_queue([2, 3]);
+        $interceptor->atOrder = static fn (int $order): bool => $order !== 2;
+        $orders->refuse = 2;
+
+        $ecotone->run('failures_async', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+
+        $this->assertSame([[3], []], [$orders->notified, $orders->failures]);
+    }
+
+    public function test_a_refused_message_whose_handling_another_interceptor_ends_is_handled_when_it_comes_again_and_passes(): void
+    {
+        [$ecotone, $orders, $interceptor] = $this->bootstrap_orders_refused_on_a_queue(refused: [2], errorChannelOfTheQueue: 'failures_async');
+        $interceptor->atOrder = static function () use ($interceptor): never {
+            $interceptor->atOrder = null;
+
+            throw new LogicException('interrupted');
+        };
+        $orders->refuse = 2;
+        $orders->refusals = 1;
+        $consumeOne = static fn () => $ecotone->run('failures_async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, stopOnError: false));
+
+        $consumeOne();
+        $this->assertSame([[], 0, null], [$orders->notified, $orders->refusals, $interceptor->atOrder]);
+        $consumeOne();
+
+        $this->assertSame([2], $orders->notified);
+        $this->assertCount(1, array_unique($interceptor->messageIds));
+        $this->assertCount(2, $interceptor->messageIds);
+    }
+
+    public function test_a_refused_message_does_not_fail_one_an_interceptor_handles_before_it_goes_on(): void
+    {
+        [$ecotone, $orders, $interceptor] = $this->bootstrap_orders_refused_on_a_queue([2, 3]);
+        $consumeOne = static fn () => $ecotone->run('failures_async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, stopOnError: false));
+        $interceptor->atOrder = static function (int $order) use ($consumeOne): bool {
+            if ($order === 2) {
+                $consumeOne();
+            }
+
+            return true;
+        };
+        $orders->refuse = 2;
+
+        $consumeOne();
+
+        $this->assertSame([[3], [[2, 'order 2 is refused', 'failures_async']]], [$orders->notified, $orders->failures]);
+    }
+
+    public function test_a_refused_message_does_not_fail_one_that_is_handled_while_its_own_handling_waits(): void
+    {
+        [$ecotone, $orders, $interceptor] = $this->bootstrap_orders_refused_on_a_queue([2, 3]);
+        $interceptor->atOrder = static function (int $order): bool {
+            if ($order === 2) {
+                Fiber::suspend();
+            }
+
+            return true;
+        };
+        $orders->refuse = 2;
+        $consumeOne = static fn () => $ecotone->run('failures_async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, stopOnError: false));
+        $first = new Fiber($consumeOne);
+        $second = new Fiber($consumeOne);
+
+        $first->start();
+        $second->start();
+        $this->assertSame([[3], []], [$orders->notified, $orders->failures]);
+        $first->resume();
+
+        $this->assertSame([[3], [[2, 'order 2 is refused', 'failures_async']]], [$orders->notified, $orders->failures]);
+    }
+
+    private function bootstrap_orders_refused_on_a_queue(array $refused, string $errorChannelOfTheQueue = 'failures'): array
+    {
+        $interceptor = new class () {
+            public bool $refusesAll = true;
+            public ?Closure $atOrder = null;
+            public array $messageIds = [];
+
+            #[ChannelInterceptor('async')]
+            public function refuse_all(): void
+            {
+                if ($this->refusesAll) {
+                    throw new RuntimeException('every order is refused');
+                }
+            }
+
+            #[Around(precedence: Precedence::ERROR_CHANNEL_PRECEDENCE + 1, pointcut: AsynchronousRunningEndpoint::class)]
+            public function between(MethodInvocation $invocation, #[Payload] int $order, #[Header(MessageHeaders::MESSAGE_ID)] string $messageId): mixed
+            {
+                $this->messageIds[] = $messageId;
+
+                return $this->atOrder === null || ($this->atOrder)($order) ? $invocation->proceed() : null;
+            }
+        };
+        [$ecotone, $orders] = $this->bootstrap_orders([
+            SimpleMessageChannelBuilder::createQueueChannel('failures_async'),
+            PollingMetadata::create('failures_async')->withErrorChannelName($errorChannelOfTheQueue),
+            ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures_async'),
+        ], [$interceptor]);
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('orders.place', $refused));
+        $interceptor->refusesAll = false;
+
+        return [$ecotone, $orders, $interceptor];
+    }
+
+    #[DataProvider('asynchronous_error_channels')]
+    public function test_a_delayed_retry_of_the_error_channel_asks_the_interceptors_again(array $extensionObjects, bool $isPolled): void
+    {
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders([
+            ...$extensionObjects,
+            ErrorHandlerConfiguration::createWithDeadLetterChannel('retried', RetryTemplateBuilder::fixedBackOff(1)->maxRetries(2), 'failures'),
+            PollingMetadata::create('failures_async')->withErrorChannelName('retried'),
+        ], initialTime: new DateTimeImmutable('2026-01-01 12:00:00 UTC'));
+        $orders->refuse = 2;
+        $orders->refusals = 2;
+
+        $this->placing_orders_consumed_from_the_error_channel($ecotone, $isPolled);
+        if ($isPolled) {
+            $ecotone->advanceTimeBy(Duration::seconds(1))->run('failures_async', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        }
+
+        $this->assertSame([[1, 2, 3], ['async' => 1, 'failures_async' => 2], [], []], [$orders->notified, $orders->asked[2], $orders->failures, $logger->lost]);
+    }
+
+    #[DataProvider('asynchronous_error_channels')]
+    public function test_the_interceptors_are_asked_once_for_a_received_message_whose_handler_is_retried_at_once(array $extensionObjects, bool $isPolled): void
+    {
+        [$ecotone, $orders] = $this->bootstrap_orders([...$extensionObjects, InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(true, 2)]);
+        $orders->refuse = 2;
+        $orders->refusals = 1;
+        $orders->failHandlingOf = 2;
+
+        $this->placing_orders_consumed_from_the_error_channel($ecotone, $isPolled);
+
+        $this->assertSame([['async' => 1, 'failures_async' => 1], 3], [$orders->asked[2], $orders->handlingFailed]);
+        $this->assertSame([[2, 'notifying about 2 failed', 'failures_async']], $orders->failures);
+    }
+
+    #[DataProvider('asynchronous_error_channels')]
+    public function test_a_message_refused_again_is_not_retried_at_once(array $extensionObjects, bool $isPolled): void
+    {
+        [$ecotone, $orders] = $this->bootstrap_orders([...$extensionObjects, InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(true, 2)]);
+        $orders->refuse = 2;
+
+        $this->placing_orders_consumed_from_the_error_channel($ecotone, $isPolled);
+
+        $this->assertSame([['async' => 1, 'failures_async' => 1], [[2, 'order 2 is refused', 'failures_async']]], [$orders->asked[2], $orders->failures]);
+    }
+
+    public function test_the_header_of_a_refused_message_is_neither_taken_from_a_caller_nor_passed_on_by_a_handler(): void
+    {
+        $reports = new class () {
+            public array $reported = [];
+
+            #[InternalHandler('failures.reported')]
+            public function failed(int $order, #[Headers] array $headers, #[Reference] CommandBus $bus): void
+            {
+                $bus->sendWithRouting(routingKey: 'report', command: $order, metadata: $headers);
+                $bus->sendWithRouting(routingKey: 'report', command: $order);
+            }
+
+            #[Asynchronous('reports')]
+            #[CommandHandler('report', endpointId: 'report.endpoint')]
+            public function report(int $order, #[Headers] array $headers): void
+            {
+                $this->reported[] = [$order, array_key_exists('ecotone.coroutine_message_channel.not_sent', $headers)];
+            }
+        };
+        [$ecotone, $orders] = $this->bootstrap_orders([SimpleMessageChannelBuilder::createQueueChannel('reports'), ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures.reported')], [$reports]);
+        $orders->refuse = 2;
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('orders.place', [2]));
+        $ecotone->sendCommandWithRouting(routingKey: 'report', command: 2, metadata: ['ecotone.coroutine_message_channel.not_sent' => 'async']);
+        $ecotone->run('reports', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([[[2, false], [2, false], [2, false]], ['async' => 1]], [$reports->reported, $orders->asked[2]]);
+    }
+
+    #[DataProvider('asynchronous_error_channels')]
+    public function test_headers_an_interceptor_changes_do_not_replace_those_of_the_consumer_that_asked(array $extensionObjects, bool $isPolled): void
+    {
+        $changes = new class () {
+            #[ChannelInterceptor('async', precedence: -5, changeHeaders: true)]
+            public function change(): array
+            {
+                return [MessageHeaders::POLLED_CHANNEL_NAME => 'changed', 'changed' => 'yes'];
+            }
+        };
+        [$ecotone, $orders] = $this->bootstrap_orders($extensionObjects, [$changes]);
+        $orders->refuse = 2;
+        $orders->refusals = 1;
+        $orders->failHandlingOf = 2;
+
+        $this->placing_orders_consumed_from_the_error_channel($ecotone, $isPolled);
+
+        $this->assertSame([[1, 3], [[2, 'notifying about 2 failed', 'failures_async']]], [$orders->notified, $orders->failures]);
+    }
+
+    #[DataProvider('names_that_cannot_be_read')]
+    public function test_a_message_naming_no_known_coroutine_channel_in_its_header_is_not_handled(string|int $refusedBy): void
+    {
+        [$ecotone, $orders] = $this->bootstrap_orders([ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures')]);
+        $message = StaticMessageBuilder::withPayload(2)->setHeader('ecotone.coroutine_message_channel.not_sent', $refusedBy)->build();
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->getGateway(OrderNotifications::class)->notify($message));
+
+        $this->assertSame([[], ['async' => 1], [MessagingErrorCode::CoroutineChannelOfUnsentMessageUnknown->value]], [$orders->notified, $orders->asked[2], $orders->failureCodes]);
+    }
+
+    public static function names_that_cannot_be_read(): iterable
+    {
+        yield 'unknown' => ['gone'];
+        yield 'unknown behind a known one' => ['async,gone'];
+        yield 'empty' => [''];
+        yield 'badly encoded' => ['async%2'];
+        yield 'not a text' => [1];
     }
 
     #[DataProvider('asynchronous_error_channels')]
@@ -428,7 +714,7 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         $this->assertSame([[1, 3], 2, []], [$orders->notified, count($orders->failures), $logger->lost]);
     }
 
-    private function bootstrap_orders(array $extensionObjects = [], array $services = []): array
+    private function bootstrap_orders(array $extensionObjects = [], array $services = [], ?DateTimeInterface $initialTime = null): array
     {
         $logger = new class () extends AbstractLogger {
             public array $lost = [];
@@ -446,6 +732,11 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         };
         $orders = new class () {
             public ?int $refuse = null;
+            public int $refusals = PHP_INT_MAX;
+            public ?int $failHandlingOf = null;
+            public int $handlingFailed = 0;
+            public array $asked = [];
+            public array $headerSeen = [];
             public int $attempts = 0;
             public array $sent = [];
             public array $notified = [];
@@ -472,18 +763,26 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
             }
 
             #[ChannelInterceptor('async')]
-            public function check(int $order, #[Header(MessageHeaders::MESSAGE_ID)] string $id, #[Header(MessageHeaders::MESSAGE_CORRELATION_ID)] string $correlationId): void
+            public function check(int $order, #[Header(MessageHeaders::MESSAGE_ID)] string $id, #[Header(MessageHeaders::MESSAGE_CORRELATION_ID)] string $correlationId, #[Header(MessageHeaders::POLLED_CHANNEL_NAME)] ?string $polledChannel): void
             {
                 $this->sent[$order] = [$id, $correlationId];
-                if ($order === $this->refuse) {
+                $askedAt = $polledChannel ?? 'async';
+                $this->asked[$order][$askedAt] = ($this->asked[$order][$askedAt] ?? 0) + 1;
+                if ($order === $this->refuse && $this->refusals > 0) {
+                    $this->refusals--;
                     throw new RuntimeException("order {$order} is refused", 17);
                 }
             }
 
             #[Asynchronous('async')]
             #[CommandHandler('order.notify', endpointId: 'order.notify.endpoint')]
-            public function notify(int $order): void
+            public function notify(int $order, #[Headers] array $headers): void
             {
+                if ($order === $this->failHandlingOf) {
+                    $this->handlingFailed++;
+                    throw new RuntimeException("notifying about {$order} failed");
+                }
+                $this->headerSeen[] = array_key_exists('ecotone.coroutine_message_channel.not_sent', $headers);
                 $this->notified[] = $order;
                 sort($this->notified);
             }
@@ -539,11 +838,17 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
             }
         };
 
-        return [$this->bootstrap([$orders, 'logger' => $logger, ...$services], $extensionObjects), $orders, $logger];
+        return [$this->bootstrap(services: [$orders, 'logger' => $logger, ...$services], extensionObjects: $extensionObjects, initialTime: $initialTime), $orders, $logger];
     }
 
-    private function bootstrap(array $services, array $extensionObjects = []): FlowTestSupport
+    private function bootstrap(array $services, array $extensionObjects = [], ?DateTimeInterface $initialTime = null): FlowTestSupport
     {
-        return EcotoneLite::bootstrapFlowTesting([], $services, extensionObjects: [CoroutineMessageChannelBuilder::create('async')->withCoroutines(1), ...$extensionObjects], licenceKey: LicenceTesting::VALID_LICENCE);
+        return EcotoneLite::bootstrapFlowTesting(classesToResolve: [OrderNotifications::class], containerOrAvailableServices: $services, extensionObjects: [CoroutineMessageChannelBuilder::create('async')->withCoroutines(1), ...$extensionObjects], licenceKey: LicenceTesting::VALID_LICENCE, initialTime: $initialTime);
     }
+}
+
+interface OrderNotifications
+{
+    #[MessageGateway('order.notify')]
+    public function notify(Message $message): void;
 }

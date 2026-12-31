@@ -5259,6 +5259,47 @@ public function check(PlaceOrder $order): void
 
 Configure one of the error channels above, connected to a dead letter, to keep the messages that fail after the commit.
 
+A message that fails there is not tried again with a delay. Where an `ErrorHandlerConfiguration` retries the error channel,
+the message goes to its dead letter at once: the delayed retry would hand it to the handler past the interceptor that
+refused it.
+
+Wherever such a message is received next, every interceptor of the channel with a precedence below 2001 runs once more, all
+of them before the handler, outside its transaction and instant retries:
+
+- At a replay from the dead letter, the message is then handled before the replay call returns.
+- On an asynchronous error channel, a queue as well as a coroutine channel, the consumer runs them and then the handler of
+  the message. An error channel with an asynchronous handler of its own gets the message as it is.
+
+If an interceptor fails again, the message is not handled and goes where it goes when its handler fails: to the error
+channel of the consumer (`PollingMetadata`), else to the default one, and with a dead letter there back to it. `replayAll`
+goes on with the next message. Without such an error channel the replay fails and the message stays in the dead letter. A
+coroutine channel that is its own error channel logs the message as lost, or fails the replay; a queue keeps it.
+
+If the handler fails, the message returns to the dead letter as before, and its next replay does not run the interceptors.
+
+The message is recognised by the header `ecotone.coroutine_message_channel.not_sent`, which holds the names of the channels
+it did not pass. Ecotone sets and removes it and passes it through a queue whatever its header mapping; a value in the
+metadata of a caller is ignored. When a named channel is no longer registered as a coroutine channel, the message fails with
+code `20098` and is not handled: register the channel again, or name a target channel in the replay. Replay these messages
+before you remove the last coroutine channel of the application, because nothing looks at the header without one.
+
+Some replays do not run the interceptors, as before:
+
+- of a message that went to the dead letter before the upgrade,
+- to a target channel named in the replay,
+- of a message the send retries of the channel gave to the error channel, because an interceptor with a precedence below 0
+  failed.
+
+**Before you upgrade:** check the dead letter and the waiting delayed retries for commands that sent to a coroutine channel
+and failed with the exception of one of its interceptors. They can be stored already: a replay or retry stores them again
+and sends all their messages again. Handle what is missing and delete them.
+
+**While you upgrade:** replay the messages that failed after the commit, and consume their asynchronous error channel, only
+when every node runs the new version. An older node does not know the header and hands them to the handler without running
+the interceptors.
+
+A `deliveryDelay` on the message is not waited for at a replay, as before.
+
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 
 **Before:** `#[Delayed]` and `#[TimeToLive]` took `shouldReplaceExistingHeader`, `true` by default, and `#[Priority]`

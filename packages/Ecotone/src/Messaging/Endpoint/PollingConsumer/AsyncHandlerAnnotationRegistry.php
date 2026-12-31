@@ -30,8 +30,9 @@ class AsyncHandlerAnnotationRegistry
 {
     /**
      * @param array<string, object[]> $channelToAnnotations
+     * @param array<string, list<string>> $channelToConsumedChannels
      */
-    public function __construct(private array $channelToAnnotations)
+    public function __construct(private array $channelToAnnotations, private array $channelToConsumedChannels)
     {
     }
 
@@ -47,12 +48,17 @@ class AsyncHandlerAnnotationRegistry
                 array_values($annotations),
             )),
             $this->channelToAnnotations,
-        ));
+        ), $this->channelToConsumedChannels);
     }
 
     public function runsHandlerOf(string $channel): bool
     {
         return array_key_exists($channel, $this->channelToAnnotations);
+    }
+
+    public function isConsumedFrom(string $channel, string $consumedChannel): bool
+    {
+        return in_array(needle: $consumedChannel, haystack: $this->channelToConsumedChannels[$channel] ?? [], strict: true);
     }
 
     /**

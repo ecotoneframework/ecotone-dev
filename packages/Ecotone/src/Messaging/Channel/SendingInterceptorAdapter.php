@@ -64,7 +64,8 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
     public function sendBehind(string $channelInterceptorClass, Message $message, MessageChannel $target): void
     {
         $position = array_search(needle: $channelInterceptorClass, haystack: array_map(static fn (ChannelInterceptor $channelInterceptor): string => $channelInterceptor::class, $this->sortedChannelInterceptors), strict: true);
-        $this->sendThrough(channelInterceptors: array_slice($this->sortedChannelInterceptors, $position === false ? 0 : $position + 1), message: $message, target: $target, sendingChannel: $target);
+        $behind = array_filter(array_slice($this->sortedChannelInterceptors, $position === false ? 0 : $position + 1), static fn (ChannelInterceptor $channelInterceptor): bool => ! $channelInterceptor instanceof CollectingChannelInterceptor);
+        $this->sendThrough(channelInterceptors: $behind, message: $message, target: $target, sendingChannel: $target);
     }
 
     /**

@@ -8,6 +8,7 @@ use Ecotone\Api\ExtensionObject\GlobalPollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
+use Ecotone\Messaging\Handler\Recoverability\DeadLetterChannels;
 
 /**
  * licence Enterprise
@@ -40,7 +41,10 @@ final class CoroutineMessageChannelErrorChannels
             ?? ExtensionObjectResolver::resolveUnique(className: ServiceConfiguration::class, extensionObjects: $extensionObjects, default: ServiceConfiguration::createWithDefaults())->defaultErrorChannel;
         $ofChannels = array_column(array: ExtensionObjectResolver::resolve(PollableChannelConfiguration::class, $extensionObjects), column_key: 'errorChannelName', index_key: 'channelName');
 
-        return array_filter(array_combine($channelNames, array_map(static fn (string $channelName): ?string => $ofChannels[$channelName] ?? $ofEveryChannel, $channelNames)));
+        $configured = array_filter(array_combine($channelNames, array_map(static fn (string $channelName): ?string => $ofChannels[$channelName] ?? $ofEveryChannel, $channelNames)));
+        $deadLetterChannels = new DeadLetterChannels(DeadLetterChannels::configuredBy($extensionObjects));
+
+        return array_map($deadLetterChannels->of(...), $configured);
     }
 
     /**

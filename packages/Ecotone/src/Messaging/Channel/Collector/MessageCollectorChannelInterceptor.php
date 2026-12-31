@@ -7,13 +7,13 @@ namespace Ecotone\Messaging\Channel\Collector;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
-use Ecotone\Messaging\Channel\ChannelInterceptor;
+use Ecotone\Messaging\Channel\CollectingChannelInterceptor;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
 /**
  * licence Apache-2.0
  */
-final class MessageCollectorChannelInterceptor extends AbstractChannelInterceptor implements ChannelInterceptor
+final class MessageCollectorChannelInterceptor extends AbstractChannelInterceptor implements CollectingChannelInterceptor
 {
     public function __construct(
         private CollectorStorage $collectorStorage,

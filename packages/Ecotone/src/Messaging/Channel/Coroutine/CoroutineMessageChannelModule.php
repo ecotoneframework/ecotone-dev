@@ -24,6 +24,7 @@ use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\AsynchronousModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -33,6 +34,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
+use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
 use Ecotone\Messaging\Handler\Gateway\ErrorChannelService;
 use Ecotone\Messaging\Handler\Gathering\HandlersRecordingIntoOneGroup;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
@@ -40,6 +42,7 @@ use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Support\LicensingException;
+use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 use Ecotone\Projecting\Config\ProjectionRuns;
 
 #[ModuleAnnotation]
@@ -81,6 +84,7 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
         $this->validateChannels(configuration: $messagingConfiguration, extensions: $extensionObjects, channels: $channels);
         $channelNames = array_values(array_map(static fn (CoroutineMessageChannelBuilder $channel) => $channel->messageChannelName, $channels));
         $this->registerRelease(configuration: $messagingConfiguration, registry: $interfaceToCallRegistry, errorChannelNames: CoroutineMessageChannelErrorChannels::configuredFor($channelNames, $extensionObjects));
+        $this->registerCheckOfUnsentMessages(configuration: $messagingConfiguration, registry: $interfaceToCallRegistry, channelNames: $channelNames);
         $handlers = $this->coroutineHandlers($channelNames, $extensionObjects);
         $this->refuseUnsupportedDeliveryAttributes($handlers, $interfaceToCallRegistry);
         $this->registerCoroutinesOfChannels(configuration: $messagingConfiguration, handlers: $handlers, registry: $interfaceToCallRegistry, channels: $channels);
@@ -249,6 +253,7 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
             new Reference(ConfiguredMessagingSystem::class),
             new Reference(ErrorChannelService::class),
             new Reference(LoggingGateway::class),
+            new Reference(CoroutineMessageChannelUnsentMessages::class),
             $errorChannelNamesApart,
             array_keys(array_diff_key($errorChannelNames, $errorChannelNamesApart)),
         ]));
@@ -259,6 +264,23 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
             precedence: Precedence::BETWEEN_INSTANT_RETRY_AND_TRANSACTION_PRECEDENCE,
             pointcut: CommandBus::class . '||' . AsynchronousRunningEndpoint::class . '||' . MessageGateway::class . '||' . ConsoleCommand::class,
         ));
+    }
+
+    /**
+     * @param list<string> $channelNames
+     */
+    private function registerCheckOfUnsentMessages(Configuration $configuration, InterfaceToCallRegistry $registry, array $channelNames): void
+    {
+        $configuration->registerServiceDefinition(CoroutineMessageChannelUnsentMessages::class, new Definition(CoroutineMessageChannelUnsentMessages::class, [new Reference(ConfiguredMessagingSystem::class), new Reference(MessageBuilder::class), $channelNames]));
+        $configuration->registerServiceDefinition(CoroutineMessageChannelUnsentMessageCheck::class, new Definition(CoroutineMessageChannelUnsentMessageCheck::class, [new Reference(CoroutineMessageChannelUnsentMessages::class), new Reference(MessageHeadersPropagatorInterceptor::class), new Reference(AsyncHandlerAnnotationRegistry::class)]));
+        foreach (['askInterceptors' => Precedence::ERROR_CHANNEL_PRECEDENCE - 2, 'failRefused' => Precedence::ERROR_CHANNEL_PRECEDENCE + 2] as $method => $precedence) {
+            $configuration->registerAroundMethodInterceptor(AroundInterceptorBuilder::create(
+                referenceName: CoroutineMessageChannelUnsentMessageCheck::class,
+                interfaceToCall: $registry->getFor(CoroutineMessageChannelUnsentMessageCheck::class, $method),
+                precedence: $precedence,
+                pointcut: AsynchronousRunningEndpoint::class,
+            ));
+        }
     }
 
     private function registerFailureLogging(Configuration $configuration, InterfaceToCallRegistry $registry, array $channelNames, array $handlers): void

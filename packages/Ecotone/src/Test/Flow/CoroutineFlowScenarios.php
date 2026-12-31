@@ -10,17 +10,20 @@ use Ecotone\Api\Attribute\Collected;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Gathered;
+use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\CollectedMessages;
 use Ecotone\Api\Messaging\GatheredParts;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionRebuild;
@@ -93,9 +96,9 @@ final class CoroutineFlowScenarios
             }
 
             #[ChannelInterceptor('notifications')]
-            public function check(string $orderId): void
+            public function check(string $orderId, #[Header(MessageHeaders::POLLED_CHANNEL_NAME)] ?string $receivedFrom): void
             {
-                if ($orderId === 'refused') {
+                if ($orderId === 'refused' && $receivedFrom === null) {
                     throw new RuntimeException('order is refused');
                 }
             }
@@ -108,7 +111,7 @@ final class CoroutineFlowScenarios
         };
 
         return (new FlowScenario(
-            name: 'message refused after the commit goes to the error channel of its coroutine message channel',
+            name: 'message refused after the commit goes to the error channel of its coroutine message channel and is handled there once the interceptors let it pass',
             classesToResolve: [$orders::class],
             services: [$orders],
             extensionObjects: [CoroutineMessageChannelBuilder::create('notifications'), SimpleMessageChannelBuilder::createQueueChannel('notifications_not_sent'), PollableChannelConfiguration::neverRetry('notifications')->withErrorChannel('notifications_not_sent')],
@@ -126,6 +129,14 @@ final class CoroutineFlowScenarios
                                     ExpectedSpan::named('process class@anonymous::notify')->withAttributes([SpanAttribute::ENDPOINT_ID => 'order.notifying']),
                                 ),
                             ),
+                        ),
+                    )
+                    ->withNoOtherSpans(),
+                FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->run('notifications_not_sent', ExecutionPollingMetadata::createWithFinishWhenNoMessages()))
+                    ->expect(
+                        ExpectedSpan::named('receive notifications_not_sent')->ofKind(SpanKind::Consumer)->withStatus(SpanStatus::Ok)->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => 'notifications_not_sent'])->containing(
+                            ExpectedSpan::named('send notifications')->ofKind(SpanKind::Producer)->withStatus(SpanStatus::Ok)->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => 'notifications'])->endingAfterTheTransaction(),
+                            ExpectedSpan::named('process class@anonymous::notify')->withStatus(SpanStatus::Ok)->withAttributes([SpanAttribute::ENDPOINT_ID => 'order.notifying']),
                         ),
                     )
                     ->withNoOtherSpans(),

@@ -282,12 +282,22 @@ $bus->send(new SendNotification($command->orderId), metadata: $command->delayInM
 
 A `#[ChannelInterceptor]` or `#[Presend]` with a precedence below 2001, the default included, runs only after the commit.
 A failure there, an unreadable delay it sets included, is no failure of the sender: the caller gets its result, nothing
-is run again, and the sender's other messages are sent. The failed message goes to the error channel of the channel
-(`PollableChannelConfiguration::createWithDefaults('notifications')->withErrorChannel('failures')`), else to that of
-`GlobalPollableChannelConfiguration`, else to `ServiceConfiguration::withDefaultErrorChannel('failures')`, else it is
-logged and lost. The error channel of `PollingMetadata` or `#[ErrorChannel]` is for a failing handler only. A message whose
-interceptor failed after the channel took it is handled and only logged. An interceptor that has to stop the sender gets a precedence above 2001: it runs once, before the commit,
-and its failure rolls the sender back. Set a delay in the metadata of the send, not in an interceptor.
+is run again, and the sender's other messages are sent. Without an error channel the failed message is logged and lost.
+Set the default error channel to the dead letter first. It keeps a message refused after the commit, one refused again at
+its replay, and one whose handler fails:
+
+```php
+ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL)
+```
+
+(`Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder`.) For a message refused after the commit,
+`PollableChannelConfiguration::createWithDefaults('notifications')->withErrorChannel('failures')` for one channel, then
+`GlobalPollableChannelConfiguration` for every channel, come before the default. They keep only that case. The error channel
+of `PollingMetadata` or `#[ErrorChannel]` is for a failing handler only. A message whose interceptor failed after the channel
+took it is handled and only logged.
+
+An interceptor that has to stop the sender gets a precedence above 2001: it runs once, before the commit, and its failure
+rolls the sender back. Set a delay in the metadata of the send, not in an interceptor.
 
 The channel takes no `Ecotone\Api\Messaging\BatchMessage` (code `20096`, refused before the commit too). Send its
 entries one by one:
@@ -395,6 +405,17 @@ replay does not go through the channel: the handler runs in the code that replay
 before the replay call returns, with the endpoint's transaction and instant retries. A replay does not use delayed
 retries: one that fails again goes straight back to the dead letter with the handler's exception, as a new entry
 with no retry count, and `replayAll` goes on to the next message.
+
+A message that failed after the commit, before the channel took it, goes to the dead letter at once, also where delayed
+retries are configured. Its replay first runs the channel's interceptors with a precedence below 2001 again, then the
+handler. An asynchronous error channel (a queue or a coroutine channel) does the same when it receives the message, unless
+that error channel has an asynchronous handler of its own, which gets the message as it is. An interceptor that still
+fails sends the message where a failing handler sends it: to the error channel of the consumer (`PollingMetadata`), else
+to the default one. With the dead letter there it is stored again and `replayAll` goes on. With neither of the two, for
+example with only the error channel of `PollableChannelConfiguration`, the replay fails with the interceptor's exception, the
+message stays in the dead letter, and `replayAll` stops at it. A replay to a named target channel does not run them, and no
+replay waits for the message's `deliveryDelay`. Code `20098` means that the coroutine channel the message
+still has to pass is no longer registered.
 
 Error channels, instant retries, delayed retries and dead letter use the ordinary asynchronous consumer pipeline.
 Without an error channel, the channel and endpoint are logged with the exception and message headers, then the
@@ -519,5 +540,5 @@ when there is no delay.
 ### 16. A failure after the commit does not fail the sender, and needs an error channel to be kept
 A channel interceptor below precedence 2001 runs after the commit. Its failure leaves the sender successful, so the
 message is kept only by an error channel, and a check that has to stop the sender runs at a precedence above 2001.
-- **Expected:** the answer says that a `#[ChannelInterceptor]` with the default precedence that fails leaves the sending command stored, successful and not repeated, while its other messages are sent; it configures an error channel with `PollableChannelConfiguration`, `GlobalPollableChannelConfiguration` or `ServiceConfiguration::withDefaultErrorChannel()`, or states that the message is only logged and lost without one; for a check that must stop the command it uses a precedence above 2001.
+- **Expected:** the answer says that a `#[ChannelInterceptor]` with the default precedence that fails leaves the sending command stored, successful and not repeated, while its other messages are sent; to keep the message it configures `ServiceConfiguration::withDefaultErrorChannel()` with the dead letter, or, where it uses the error channel of `PollableChannelConfiguration` or `GlobalPollableChannelConfiguration`, says that a failing handler or a message refused again at its replay needs the default one too, or states that the message is only logged and lost without one; for a check that must stop the command it uses a precedence above 2001.
 - **Verified by:** `eval:check-before-the-commit`

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Handler\Gateway;
 
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Messaging\Handler\Recoverability\ReplayChannels;
 
 /**
  * Class MethodCallToMessageConverter
@@ -36,6 +37,6 @@ class MethodCallToMessageConverter
             }
         }
 
-        return $messageBuilder;
+        return $messageBuilder->removeHeader(ReplayChannels::NOT_SENT);
     }
 }

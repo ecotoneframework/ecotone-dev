@@ -108,4 +108,6 @@ enum MessagingErrorCode: int implements ErrorCode
     case MessageGroupIdAlreadyUsed = 20095;
     case CoroutineChannelTakesNoBatchMessage = 20096;
     case HeaderValueOfWrongType = 20097;
+    case CoroutineChannelOfUnsentMessageUnknown = 20098;
+    case CoroutineChannelIsItsOwnErrorChannel = 20099;
 }

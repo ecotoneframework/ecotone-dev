@@ -578,7 +578,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
 
         try {
             $ecotone->triggerProjection('parcels');
-            self::fail('The failure of the second handler has to reach the caller');
+            self::fail();
         } catch (RuntimeException $exception) {
             self::assertSame('second handler failed', $exception->getMessage());
         }
@@ -609,6 +609,29 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
 
         $this->expectExceptionCode(HandlerErrorCode::RouterMultipleEndpointsResolved->value);
         $this->expectExceptionMessage('::byClass and ' . $projection::class . '::byName. Join these handlers into one, or remove one of them.');
+
+        $ecotone->triggerProjection('parcels');
+    }
+
+    #[DataProvider('storages')]
+    public function test_two_handlers_of_the_same_type_are_refused_with_both_named(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels'), Polling('parcels_runner')] class () {
+            #[EventHandler]
+            public function first(TrackedEvent $event): void
+            {
+            }
+
+            #[EventHandler]
+            public function second(TrackedEvent $event): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
+
+        $this->expectExceptionCode(HandlerErrorCode::RouterMultipleEndpointsResolved->value);
+        $this->expectExceptionMessage('the projection handles event ' . ParcelWeighed::class . ' as ' . TrackedEvent::class . ' in ' . $projection::class . '::first and ' . $projection::class . '::second. Join these handlers into one, or remove one of them.');
 
         $ecotone->triggerProjection('parcels');
     }
@@ -1090,6 +1113,39 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
 
         $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_event_of_no_aggregate_is_refused_in_a_stream_whose_global_projection_of_an_aggregate_is_typed_on_an_interface(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromAggregateStream(Parcel::class)] class () {
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+
+        $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
+
+        $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_event_of_no_aggregate_extending_the_parent_a_handler_is_typed_on_is_refused_in_a_stream_read_with_an_aggregate_type(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels', aggregateType: 'parcel')] class () {
+            #[EventHandler]
+            public function when(ParcelMoved $event): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+        $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
+
+        $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
+
+        $ecotone->withEventStream('parcels', [Event::create(new ParcelReturned('parcel-1', 'Oslo'))]);
     }
 
     #[DataProvider('storages')]

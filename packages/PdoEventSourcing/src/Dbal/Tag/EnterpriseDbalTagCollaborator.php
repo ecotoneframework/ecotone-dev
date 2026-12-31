@@ -49,9 +49,9 @@ final class EnterpriseDbalTagCollaborator implements DbalTagCollaborator
         $versions = new DbalTagVersionRegister($logger);
         $this->index = new DbalTagIndex();
 
-        $this->appender = new DbalTagConditionalAppender($tagResolver, $tables, $versions, $this->index, $transactionRequirement, $taggedAppendRequiresTransaction);
+        $this->appender = new DbalTagConditionalAppender(tagResolver: $tagResolver, tables: $tables, versions: $versions, index: $this->index, transactionRequirement: $transactionRequirement, taggedAppendRequiresTransaction: $taggedAppendRequiresTransaction);
         $this->reader = new DbalTaggedEventReader($tagResolver, $tables, $versions, $this->index);
-        $this->backfiller = new DbalTagBackfiller($tagResolver, $tables, $versions, $this->index, $transactionRequirement);
+        $this->backfiller = new DbalTagBackfiller(tagResolver: $tagResolver, tables: $tables, versions: $versions, index: $this->index, transactionRequirement: $transactionRequirement);
     }
 
     public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, EventCriteria $criteria): LoadedEvents

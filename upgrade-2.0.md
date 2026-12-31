@@ -852,7 +852,7 @@ the same transaction, moves the tag under its own feet and fails on every retry 
 **Transactions are required.** Tagged appends (events carrying an `#[EventTag]`, or any append with an
 `AppendCondition`), every aggregate save, decision-model handlers and `ecotone:event-store:backfill-tags` write the tag
 versions, the events or the aggregate, and the tag index as one unit, so they need an active database transaction. The event store never opens one itself:
-without it the append throws `Ecotone\Messaging\Config\ConfigurationException` naming the switch to turn on.
+without it the append throws `Ecotone\Messaging\Config\ConfigurationException` naming the connection and the setting to change.
 Transactions are on by default in `DbalConfiguration::createWithDefaults()`; if you disabled them, enable the one that
 covers the entry point:
 
@@ -866,6 +866,24 @@ public function dbal(): DbalConfiguration
         ->withTransactionOnConsoleCommands(true);         // ecotone:event-store:backfill-tags
 }
 ```
+
+Ecotone opens these transactions on the default connection only. With the event store on another connection
+(`EventSourcingConfiguration::create('second_connection')`), name that connection too, and choose the one that keeps the
+dead letters and the deduplication:
+
+```php
+#[ServiceContext]
+public function dbal(): DbalConfiguration
+{
+    return DbalConfiguration::createWithDefaults()
+        ->withDefaultConnectionReferenceNames([DbalConnectionFactory::class, 'second_connection'])
+        ->withDeadLetter(true, DbalConnectionFactory::class)
+        ->withDeduplication(true, DbalConnectionFactory::class);
+}
+```
+
+With several connections listed, a `#[CurrentConnection]` without a name is refused at bootstrap: name the connection
+in it, `#[CurrentConnection('second_connection')]`.
 
 A handler marked `#[WithoutDatabaseTransaction]` opts out of the bus transaction, so a tagged append from it fails
 the same way, and the message names the attribute. Calling `EventStore::appendTo()` with tagged events outside a handler (a script) needs a transaction opened

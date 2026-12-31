@@ -46,15 +46,20 @@ final class TagTransactionRequirement
         }
 
         $connectionReferenceName = $this->streamTableRegistry->connectionReferenceFor($streamName);
+        $connectionInPhp = self::inPhp($connectionReferenceName);
 
         throw ConfigurationException::create(
             'Appending tagged events (or events with an AppendCondition), or saving an aggregate while Dynamic Consistency Boundary is enabled, '
             . "requires an active database transaction on the connection `{$connectionReferenceName}`, so the tag versions and the events or the aggregate commit or roll back together. "
-            . ($this->transactionsOnItToo($connectionReferenceName)
-                ?? 'Enable transactions with DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true) for command handlers, '
-                . 'DbalConfiguration::createWithDefaults()->withTransactionOnAsynchronousEndpoints(true) for asynchronous handlers, '
-                . 'remove #[WithoutDatabaseTransaction] from the handler if it carries one, '
-                . 'or begin a transaction yourself around EventStore::appendTo().'),
+            . ($this->opensTransactionOn($connectionReferenceName)
+                ? 'Ecotone opened none for this handler: in your DbalConfiguration set withTransactionOnCommandBus(true) for command handlers, withTransactionOnConsoleCommands(true) for console commands '
+                . 'or withTransactionOnAsynchronousEndpoints(true) for asynchronous handlers and take its channel out of withoutTransactionOnAsynchronousEndpoints([...]); '
+                . "on the handler remove #[WithoutDatabaseTransaction], and add {$connectionInPhp} to #[DbalTransaction([...])] if it carries one. "
+                : $this->openTransactionsOnItToo($connectionReferenceName) . 'and name the connection of the dead letters and the deduplication, ' . $this->namedForDeadLettersAndDeduplication() . '. '
+                . 'The handler then needs a transaction too: keep withTransactionOnCommandBus(true) for command handlers, withTransactionOnConsoleCommands(true) for console commands '
+                . 'or withTransactionOnAsynchronousEndpoints(true) for asynchronous handlers and its channel out of withoutTransactionOnAsynchronousEndpoints([...]), '
+                . "remove #[WithoutDatabaseTransaction], and add {$connectionInPhp} to #[DbalTransaction([...])] if it carries one. ")
+            . 'Or begin a transaction on that connection yourself around EventStore::appendTo().',
             DbalEventSourcingErrorCode::TaggedAppendWithoutTransaction
         );
     }
@@ -70,31 +75,37 @@ final class TagTransactionRequirement
         throw ConfigurationException::create(
             "Backfilling tag indexes (ecotone:event-store:backfill-tags) requires an active database transaction on the connection `{$connectionReferenceName}`, "
             . 'so the tag versions and the index rows commit or roll back together. '
-            . ($this->transactionsOnItToo($connectionReferenceName)
-                ?? 'Enable it with DbalConfiguration::createWithDefaults()->withTransactionOnConsoleCommands(true).'),
+            . ($this->opensTransactionOn($connectionReferenceName)
+                ? 'Enable it in your DbalConfiguration with withTransactionOnConsoleCommands(true).'
+                : $this->openTransactionsOnItToo($connectionReferenceName) . 'name the connection of the dead letters and the deduplication, ' . $this->namedForDeadLettersAndDeduplication() . ', '
+                . 'and keep withTransactionOnConsoleCommands(true).'),
             DbalEventSourcingErrorCode::TagBackfillWithoutTransaction
         );
     }
 
-    private function transactionsOnItToo(string $connectionReferenceName): ?string
+    private function opensTransactionOn(string $connectionReferenceName): bool
     {
-        if (in_array($connectionReferenceName, $this->connectionsInTransaction, true)) {
-            return null;
-        }
+        return in_array($connectionReferenceName, $this->connectionsInTransaction, true);
+    }
 
-        $names = array_map(
-            static fn (string $name): string => $name === DbalConnectionReference::DEFAULT ? 'DbalConnectionFactory::class' : "'{$name}'",
-            [...$this->connectionsInTransaction, $connectionReferenceName],
-        );
-
+    private function openTransactionsOnItToo(string $connectionReferenceName): string
+    {
         return sprintf(
-            'Ecotone opens no transaction on that connection: DbalConfiguration opens the transaction of a message on `%s`. '
-            . 'Open transactions on it too: DbalConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames([%s]), '
-            . 'and name one of them for the dead letters and the deduplication, which cannot tell among several: withDeadLetter(true, %s) and withDeduplication(true, %s).',
+            'Ecotone opens transactions only on `%s`: in your DbalConfiguration add withDefaultConnectionReferenceNames([%s]), ',
             implode('`, `', $this->connectionsInTransaction),
-            implode(', ', $names),
-            $names[0],
-            $names[0],
+            implode(', ', array_map(self::inPhp(...), [...$this->connectionsInTransaction, $connectionReferenceName])),
         );
+    }
+
+    private function namedForDeadLettersAndDeduplication(): string
+    {
+        $connection = self::inPhp($this->connectionsInTransaction[0]);
+
+        return "withDeadLetter(true, {$connection}) and withDeduplication(true, {$connection})";
+    }
+
+    private static function inPhp(string $connectionReferenceName): string
+    {
+        return $connectionReferenceName === DbalConnectionReference::DEFAULT ? 'DbalConnectionFactory::class' : "'{$connectionReferenceName}'";
     }
 }

@@ -466,7 +466,8 @@ subsection below.
   configuration error.** Such a projection reads its stream filtered by aggregate type, so it would silently never
   see an event recorded without aggregate metadata (e.g. via `EventStore::appendTo()` directly, or a DCB decision
   model). `appendTo()` now throws `ConfigurationException` naming the projection and event; fix it by giving the
-  event an aggregate, or by having a global `#[FromStream]` projection handle it instead.
+  event an aggregate, by appending it to a stream of its own, by typing the handlers on concrete events that do not
+  include it, or by having a global projection with `#[FromStream]` and no `aggregateType` handle it instead.
 - **`EventStreamEmitter`.** `emit()` writes to the stream the projection names with `#[EmitToStream]`, defaulting to
   `ecotone_event_stream`, with and without an Enterprise licence; it no longer invents a `projection_<name>` stream.
   A projection that emitted on 1.x keeps its stream with `#[EmitToStream(legacyStreamName: 'projection_<name>')]`

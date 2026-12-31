@@ -1310,6 +1310,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
+        $this->expectExceptionMessage(self::refusalOfAnEventWithoutAnAggregate('parcel.unknown', 'parcels_by_id'));
 
         $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
     }
@@ -1326,6 +1327,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
+        $this->expectExceptionMessage(self::refusalOfAnEventWithoutAnAggregate('parcel.unknown', 'parcels'));
 
         $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
     }
@@ -1343,8 +1345,71 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone->withEventStream('parcels', [Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1'])]);
 
         $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
+        $this->expectExceptionMessage(self::refusalOfAnEventWithoutAnAggregate(ParcelReturned::NAME, 'parcels'));
 
         $ecotone->withEventStream('parcels', [Event::create(new ParcelReturned('parcel-1', 'Oslo'))]);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_event_is_taken_with_an_aggregate_or_in_a_stream_of_its_own_beside_a_projection_reading_by_aggregate_type(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromAggregateStream(Parcel::class)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
+        $ecotone->withEventStream('couriers', [Event::create(new ParcelWeighed('parcel-2', 6))]);
+        $ecotone->triggerProjection('parcels');
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 5)], $projection->handled);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_event_without_an_aggregate_is_taken_beside_a_projection_reading_by_aggregate_type_whose_concrete_events_do_not_include_it(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromAggregateStream(Parcel::class)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(ParcelWeighed $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+
+        $ecotone->withEventStream('parcels', [Event::create(new ParcelInsured('parcel-1'))]);
+        $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
+        $ecotone->triggerProjection('parcels');
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 5)], $projection->handled);
+    }
+
+    #[DataProvider('databases')]
+    public function test_a_global_projection_of_a_stream_without_an_aggregate_type_handles_an_event_without_an_aggregate(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(TrackedEvent $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
+
+        $ecotone->withEventStream('parcels', [Event::create(new ParcelWeighed('parcel-1', 5))]);
+        $ecotone->triggerProjection('parcels');
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 5)], $projection->handled);
     }
 
     #[DataProvider('storages')]
@@ -1418,6 +1483,15 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone->triggerProjection('moved_parcels');
 
         self::assertSame(1, $projection->batches);
+    }
+
+    private static function refusalOfAnEventWithoutAnAggregate(string $eventName, string $projectionName): string
+    {
+        return "Cannot append event {$eventName} without an aggregate to stream 'parcels': "
+            . "projection '{$projectionName}' handles this event and reads the stream by aggregate type "
+            . '(#[Partitioned], #[FromAggregateStream], or #[FromStream] with an aggregateType), so it would never see it. '
+            . 'Record the event with an aggregate, append it to a stream of its own, type the handlers of the projection on concrete events that do not include it, '
+            . 'or make the projection a global one with #[FromStream] without an aggregateType, if it has to handle events without an aggregate.';
     }
 
     private function append(FlowTestSupport $ecotone, object ...$events): void

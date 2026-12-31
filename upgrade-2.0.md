@@ -127,6 +127,21 @@ command, query, event or asynchronous message already did. Without the header no
 
 **How to adapt:** nothing, unless an activation hook must not run for console commands.
 
+### A round-robin dynamic channel is polled for every tenant on every channel
+
+**Before:** with a `MultiTenantConfiguration`, each poll moved both to the next tenant and to the next channel of a
+dynamic channel. With tenants `a`, `b` and `DynamicMessageChannelBuilder::createRoundRobin('orders', ['one', 'two'])`
+only `a` on `one` and `b` on `two` were ever polled: messages of `a` on `two` and of `b` on `one` were never handled.
+The same happened whenever the number of tenants and the number of channels had a common divisor, and equally with
+`createRoundRobinWithDifferentChannels()`, `createThrottlingStrategy()` and `createWithHeaderBasedStrategy()`.
+
+**Now:** the channels are taken in turn for each tenant separately: `a` on `one`, `b` on `one`, `a` on `two`, `b` on
+`two`, and again from the start. Without tenants the order is unchanged.
+
+**How to adapt:** nothing in the configuration. Expect messages that were left on such channels to be handled once the
+upgraded consumer runs: look at what waits there before you deploy, and remove what must not be handled any more. A
+test asserting the order in which channels are polled with tenants mapped sees the new order.
+
 ### 2b. `#[MultiTenantConnection]` is replaced by `#[CurrentConnection]`
 
 **Before:** a handler took the active tenant's connection with
@@ -3011,13 +3026,15 @@ only if you relied on it being ignored. An endpoint whose `PollingMetadata` sets
 On a pinned test clock that took about ten polls, and against a broker each empty poll waits for the broker's receive
 timeout, so a test run of an idle AMQP queue took about ten seconds.
 
-**Now:** the run stops on the first receive that returns no message, so an idle queue ends a run after one receive
-timeout (see the next section for the receive no longer waiting). A receive that failed — a lost connection retried through the connection retry template — is not an empty
-one: the run keeps going and handles the messages waiting behind it, where before that failed poll ended the run. A
-channel that stays unreachable is retried through the whole connection retry template, and then the run throws the
-connection failure, where before it ended quietly: `ecotone:run orders --finishWhenNoMessages` against a database or
-broker that is down now exits with an error after the back-off — about two minutes with the default
-`exponentialBackOff(1000, 3)->maxRetries(5)`.
+**Now:** no clock decides it: an idle queue without tenants ends the run on its first receive that returns no message.
+With tenants, or with a dynamic channel that receives from several channels, the run ends once each of them was found
+empty (see the next section), and the receive no longer waits for the receive timeout (see the section after it). A
+receive that failed — a lost connection retried through the connection retry template — is not an empty one: the run
+keeps going and handles the messages waiting behind it, where before that failed poll ended the run. A channel that
+stays unreachable is retried through the whole connection retry template, and then the run throws the connection
+failure, where before it ended quietly: `ecotone:run orders --finishWhenNoMessages` against a database or broker that
+is down now exits with an error after the back-off — about two minutes with the default `exponentialBackOff(1000,
+3)->maxRetries(5)`.
 
 **How to adapt:** nothing, unless a test relied on a message becoming available a few milliseconds after the channel
 went empty within the same run: call `run()` again after it arrives. A cron job or CI step that runs
@@ -3033,6 +3050,59 @@ returns is still sent to its channel and handled, and a method returning `null` 
 projection's one execution projects every event in its stream, so `$ecotone->run('tickets_runner',
 ExecutionPollingMetadata::createWithFinishWhenNoMessages())` leaves it caught up. Before, these runs stopped only once
 10 ms of the clock had passed, which on a pinned test clock depended on how long the execution took.
+
+### A finish-when-no-messages run waits for its schedule once
+
+**Before:** an endpoint of a channel with a cron, a cron expression or a fixed-rate expression waited for its schedule
+before every receive, also in a run with `--finishWhenNoMessages`. With the cron `0 * * * *` and three waiting
+messages such a run handled one message an hour, and ended an hour after the last one.
+
+**Now:** the run waits for its schedule before the first receive only. Then it handles all waiting messages one after
+another and ends when no message is left. A receive that failed is retried after the back-off of the connection retry
+template, not at the next time of the schedule. The same holds for a `#[KafkaConsumer]` or `#[RabbitConsumer]` method.
+
+Unchanged: a run without finish-when-no-messages keeps its schedule between receives, a `#[Scheduled]` method is called
+once, and the limits of the run still end it.
+
+**How to adapt:** nothing, unless the schedule was there to slow down the handling in such a run. To handle one message
+per run, add `--handledMessageLimit=1`; to keep the pace, run the consumer without `--finishWhenNoMessages`.
+
+### Finish-when-no-messages ends after every tenant and every channel was found empty
+
+**Before (2.0.0-beta.18):** the first empty receive ended the run, also when it had polled only one of several tenants
+or one of several channels. With tenants `a`, `b`, a run that found `a` empty ended while a message of `b` was
+waiting; a `DynamicMessageChannelBuilder::createRoundRobin('orders', ['one', 'two'])` ended at an empty `one` while
+`two` had messages, also without tenants.
+
+**Now:** the run ends once a whole cycle found no message. A cycle is one receive for every tenant on every channel: as
+many empty receives in a row as there are tenants in the `MultiTenantConfiguration` times channels the dynamic channel
+receives from. A received message starts the count again, when it is received and once more when it was handled, and so
+does a receive that failed. A channel that `createThrottlingStrategy()` skips counts as an empty receive. A dynamic
+channel that receives from other dynamic channels counts its own channels times the most any of them needs. A channel
+with `withCustomReceivingStrategy()` counts as one channel, and one plain channel without tenants still ends the run on
+its first empty receive. With `withCoroutines()` the coroutines of one consumer count together.
+
+The endpoints of one process take their tenants from one shared order. The run reaches every tenant on every channel as
+long as no other endpoint of the same process, such as a second consumer or a coroutine message channel, takes
+tenants while it runs.
+
+Only consumers of a channel count tenants and channels. A `#[KafkaConsumer]` or `#[RabbitConsumer]` method reads the
+same topic or queue whatever the tenants are, so its run still ends on the first empty receive.
+
+**How to adapt:** nothing in the configuration. An idle run receives once for every tenant on every channel before it
+ends. What each of those empty receives costs depends on the channel:
+
+- DBAL, AMQP queue, Redis: it does not wait, so the run only makes more queries. `withReceiveTimeout()` is not used in
+  such a run.
+- SQS: one second, whatever `withReceiveTimeout()` says.
+- AMQP stream: up to one second, or the channel's own `withReceiveTimeout()` when you set one.
+- Kafka: until every assigned partition was read to its end, at most the receive timeout (10 seconds by default). A
+  consumer that has no partition assigned yet waits up to 10 seconds, also with a shorter timeout.
+
+With four tenants and three SQS channels an idle run therefore takes about twelve seconds. Bound a run that must end
+sooner with `--executionTimeLimit`.
+
+A test or cron job that ran `--finishWhenNoMessages` several times to reach every tenant or channel needs one run.
 
 ### Finish-when-no-messages does not wait for the receive timeout
 

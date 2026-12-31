@@ -9,11 +9,14 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Messaging\Channel\DynamicChannel\ChannelsOfDynamicChannelInCycle;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
 use Ecotone\Messaging\Config\Configuration;
+use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
+use Ecotone\Messaging\Endpoint\PollingConsumer\ChannelsInCycle;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Support\LicensingException;
 
@@ -49,6 +52,13 @@ final class DynamicMessageChannelModule extends NoExternalConfigurationModule im
 
         if (! $messagingConfiguration->isRunningForEnterpriseLicence() && ! empty($dynamicMessageChannelBuilders)) {
             throw LicensingException::create('Dynamic message channels are available only as part of Ecotone Enterprise. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::DynamicMessageChannel);
+        }
+
+        if ($dynamicMessageChannelBuilders !== []) {
+            $messagingConfiguration->registerServiceDefinition(
+                ChannelsInCycle::class,
+                new Definition(ChannelsOfDynamicChannelInCycle::class, [ChannelsOfDynamicChannelInCycle::countedByName($dynamicMessageChannelBuilders)]),
+            );
         }
     }
 

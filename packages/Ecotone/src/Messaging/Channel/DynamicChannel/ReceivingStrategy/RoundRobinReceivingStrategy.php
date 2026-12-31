@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Channel\DynamicChannel\ReceivingStrategy;
 
 use Ecotone\Messaging\Channel\DynamicChannel\ChannelReceivingStrategy;
+use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 
 /**
  * licence Enterprise
@@ -26,23 +27,26 @@ use Ecotone\Messaging\Channel\DynamicChannel\ChannelReceivingStrategy;
  */
 final class RoundRobinReceivingStrategy implements ChannelReceivingStrategy
 {
-    public function __construct(
-        private array $channelNames,
-        private int   $currentChannelIndex = 0,
-    ) {
+    private const TURN_OF_POLLS_WITHOUT_ONE = '';
 
+    /** @var array<string, int> */
+    private array $nextChannelIndexes = [];
+
+    /**
+     * @param string[] $channelNames
+     */
+    public function __construct(
+        private readonly array $channelNames,
+        private readonly PollTurn $pollTurn,
+    ) {
     }
 
     public function decide(): string
     {
-        $channelName = $this->channelNames[$this->currentChannelIndex];
+        $turn = $this->pollTurn->running() ?? self::TURN_OF_POLLS_WITHOUT_ONE;
+        $channelIndex = $this->nextChannelIndexes[$turn] ?? 0;
+        $this->nextChannelIndexes[$turn] = ($channelIndex + 1) % count($this->channelNames);
 
-        $this->currentChannelIndex++;
-
-        if ($this->currentChannelIndex >= count($this->channelNames)) {
-            $this->currentChannelIndex = 0;
-        }
-
-        return $channelName;
+        return $this->channelNames[$channelIndex];
     }
 }

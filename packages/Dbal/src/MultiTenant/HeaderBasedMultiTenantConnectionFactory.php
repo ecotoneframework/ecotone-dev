@@ -14,7 +14,7 @@ use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
-use Ecotone\Messaging\Channel\DynamicChannel\ReceivingStrategy\RoundRobinReceivingStrategy;
+use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -44,7 +44,8 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         private MessagingEntrypointService $messagingEntrypoint,
         private ContainerInterface  $container,
         private LoggingGateway $loggingGateway,
-        private RoundRobinReceivingStrategy $roundRobinReceivingStrategy,
+        private RoundRobinOfTenants $roundRobinOfTenants,
+        private PollTurn $pollTurn,
         private string|ConnectionReference|null $defaultConnectionName = null,
         private readonly ?string $pollingConsumerTenant = null,
     ) {
@@ -53,12 +54,15 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
     public function enablePollingConsumerPropagation(): void
     {
-        $this->activeTenants()->pollingConsumerTenant = $this->roundRobinReceivingStrategy->decide();
+        $tenant = $this->roundRobinOfTenants->takeNextTenant();
+        $this->activeTenants()->pollingConsumerTenant = $tenant;
+        $this->pollTurn->begin($tenant);
     }
 
     public function disablePollingConsumerPropagation(): void
     {
         $this->activeTenants()->pollingConsumerTenant = null;
+        $this->pollTurn->end();
     }
 
     public function getManager(?string $tenant = null): ObjectManager

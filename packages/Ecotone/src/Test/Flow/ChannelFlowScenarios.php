@@ -9,8 +9,10 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
 
@@ -28,6 +30,8 @@ final class ChannelFlowScenarios
             self::combinedChannelPassesThroughEachChannelInOrder(),
             self::asynchronousEndpointOnTwoChannelsPassesThroughBoth(),
             self::dynamicChannelSendsRoundRobin(),
+            self::finishingRunReachesTheSecondChannelOfADynamicChannel(),
+            self::finishingRunOnACronHandlesEveryWaitingMessage(),
         ];
     }
 
@@ -131,5 +135,75 @@ final class ChannelFlowScenarios
                     ExpectedSpan::named('send orders_b')->containing(ExpectedSpan::named('receive orders')->withAttributes(['flowId' => '2'])->containing(ExpectedSpan::named('process class@anonymous::place'))),
                 ),
         ]);
+    }
+
+    private static function finishingRunReachesTheSecondChannelOfADynamicChannel(): FlowScenario
+    {
+        $orders = new class () {
+            #[Asynchronous('orders')]
+            #[CommandHandler('order.place', endpointId: 'order.placing')]
+            public function place(string $orderId): void
+            {
+            }
+        };
+
+        return new FlowScenario(
+            name: 'finishing run of a dynamic channel handles a message waiting only on its second channel',
+            classesToResolve: [$orders::class],
+            services: [$orders],
+            extensionObjects: [
+                SimpleMessageChannelBuilder::createQueueChannel('orders_a'),
+                SimpleMessageChannelBuilder::createQueueChannel('orders_b'),
+                DynamicMessageChannelBuilder::createRoundRobin('orders', ['orders_a', 'orders_b'])->withHeaderSendingStrategy('lane', ['b' => 'orders_b']),
+            ],
+            stages: [
+                FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('order.place', '1', metadata: [...$metadata, 'lane' => 'b']))
+                    ->expect(ExpectedSpan::named('send command')->containing(ExpectedSpan::named('send orders'), ExpectedSpan::named('send orders_b')))
+                    ->withNoOtherSpans()
+                    ->leavingWorkPending(),
+                FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages()))
+                    ->expect(ExpectedSpan::named('send orders_b')->containing(ExpectedSpan::named('receive orders')->containing(ExpectedSpan::named('process class@anonymous::place')))),
+            ],
+        );
+    }
+
+    private static function finishingRunOnACronHandlesEveryWaitingMessage(): FlowScenario
+    {
+        $orders = new class () {
+            #[Asynchronous('orders')]
+            #[CommandHandler('order.place', endpointId: 'order.placing')]
+            public function place(string $orderId): void
+            {
+            }
+
+            #[Asynchronous('orders')]
+            #[CommandHandler('order.cancel', endpointId: 'order.cancelling')]
+            public function cancel(string $orderId): void
+            {
+            }
+        };
+        $sent = ExpectedSpan::named('send command')->containing(ExpectedSpan::named('send orders'));
+        $handledBy = fn (string $method): ExpectedSpan => ExpectedSpan::named('send orders')->containing(ExpectedSpan::named('receive orders')->containing(ExpectedSpan::named('process class@anonymous::' . $method)));
+
+        return new FlowScenario(
+            name: 'finishing run of a channel with a cron handles every waiting message',
+            classesToResolve: [$orders::class],
+            services: [$orders],
+            extensionObjects: [
+                SimpleMessageChannelBuilder::createQueueChannel('orders'),
+                PollingMetadata::create('orders')->withCron('* * * * *'),
+            ],
+            stages: [
+                FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
+                    $ecotone->sendCommandWithRouting('order.place', '1', metadata: $metadata);
+                    $ecotone->sendCommandWithRouting('order.cancel', '1', metadata: $metadata);
+                })
+                    ->expect($sent, $sent)
+                    ->withNoOtherSpans()
+                    ->leavingWorkPending(),
+                FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->advanceTimeBy(Duration::seconds(1))->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withExecutionAmountLimit(3)))
+                    ->expect($handledBy('place'), $handledBy('cancel')),
+            ],
+        );
     }
 }

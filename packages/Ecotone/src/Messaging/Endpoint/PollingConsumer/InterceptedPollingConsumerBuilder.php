@@ -125,6 +125,8 @@ abstract class InterceptedPollingConsumerBuilder implements MessageHandlerConsum
             $handlersHandlingOneMessageAtATime,
             $waitsWhenIdle,
             $this->withContinuesPolling(),
+            new Definition(ScheduledRunOfQueue::class),
+            new Definition(PollsInCycle::class, arguments: [$messageHandlerBuilder->getInputMessageChannelName(), new Reference(ChannelsInCycle::class), new Reference(PollTurn::class)], factory: 'ofChannel'),
         ]);
         $builder->registerPollingEndpoint(
             endpointId: $endpointId,

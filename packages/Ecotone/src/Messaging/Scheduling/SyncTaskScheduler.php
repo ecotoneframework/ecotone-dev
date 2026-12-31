@@ -46,6 +46,11 @@ class SyncTaskScheduler
         }
     }
 
+    public function hasExecuted(): bool
+    {
+        return $this->triggerContext->lastActualExecutionTime() !== null;
+    }
+
     /**
      * @return bool
      */

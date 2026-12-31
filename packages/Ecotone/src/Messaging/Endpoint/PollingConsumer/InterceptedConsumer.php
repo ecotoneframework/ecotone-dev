@@ -105,7 +105,7 @@ class InterceptedConsumer implements ConsumerLifecycle
      * @return ConsumerInterceptor[]
      * @throws \Ecotone\Messaging\MessagingException
      */
-    public static function createInterceptorsForPollingMetadata(PollingMetadata $pollingMetadata, LoggerInterface $logger, EcotoneClockInterface $clock, PcntlTerminationListener $pcntlTerminationListener): array
+    public static function createInterceptorsForPollingMetadata(PollingMetadata $pollingMetadata, LoggerInterface $logger, EcotoneClockInterface $clock, PcntlTerminationListener $pcntlTerminationListener, EmptyPollsInARow $emptyPollsInARow): array
     {
         $interceptors = [];
         if ($pollingMetadata->handledMessageLimit > 0) {
@@ -124,7 +124,7 @@ class InterceptedConsumer implements ConsumerLifecycle
             $interceptors[] = new TimeLimitInterceptor($clock, $pollingMetadata->executionTimeLimitInMilliseconds);
         }
         if ($pollingMetadata->finishWhenNoMessages) {
-            $interceptors[] = new FinishWhenNoMessagesInterceptor();
+            $interceptors[] = new FinishWhenNoMessagesInterceptor($emptyPollsInARow);
         }
         $interceptors[] = new ConnectionExceptionRetryInterceptor($clock, $logger, $pollingMetadata->connectionRetryTemplate, $pollingMetadata->stopOnError);
 

@@ -298,6 +298,7 @@ jobs:
         packages/Ecotone/tests/Messaging/Execution/ConsumerCoroutinesTest.php
         packages/Ecotone/tests/Messaging/Execution/CoroutineTestingTest.php
         packages/Ecotone/tests/Messaging/Execution/CoroutineMessageChannelTest.php
+        packages/Ecotone/tests/Messaging/Unit/Channel/DynamicChannel/FinishWhenNoMessagesOnDynamicChannelTest.php
         packages/Ecotone/tests/Tracing/CoroutineExecutionRecordingTest.php
         packages/Ecotone/tests/Tracing/TracingFlowConformanceTest.php
         packages/OpenTelemetry/tests/Integration/OpenTelemetryFlowConformanceTest.php

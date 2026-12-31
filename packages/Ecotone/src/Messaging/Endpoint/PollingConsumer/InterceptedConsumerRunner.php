@@ -46,14 +46,17 @@ class InterceptedConsumerRunner implements EndpointRunner
         private array $handlersHandlingOneMessageAtATime,
         private bool $waitsWhenIdle,
         private bool $pollsContinuously,
+        private ScheduledRun $scheduledRun,
+        private PollsInCycle $pollsInCycle,
     ) {
     }
 
     public function runEndpointWithExecutionPollingMetadata(?ExecutionPollingMetadata $executionPollingMetadata = null): void
     {
         $pollingMetadata = $this->defaultPollingMetadata->applyExecutionPollingMetadata($executionPollingMetadata);
+        $emptyPollsInARow = new EmptyPollsInARow(pollsInCycle: $this->pollsInCycle->number);
         if ($pollingMetadata->coroutines === 1) {
-            $this->createConsumer($executionPollingMetadata)->run();
+            $this->createConsumer($executionPollingMetadata, $emptyPollsInARow)->run();
 
             return;
         }
@@ -68,7 +71,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         $this->consumerCoroutines->consume(
             endpointId: $pollingMetadata->getEndpointId(),
             coroutines: $pollingMetadata->coroutines,
-            createConsumer: fn (): ConsumerLifecycle => $this->createConsumer($executionPollingMetadata),
+            createConsumer: fn (): ConsumerLifecycle => $this->createConsumer($executionPollingMetadata, $emptyPollsInARow),
         );
     }
 
@@ -85,11 +88,17 @@ class InterceptedConsumerRunner implements EndpointRunner
         ))->execute($pollingMetadata);
     }
 
-    public function createConsumer(?ExecutionPollingMetadata $executionPollingMetadata): ConsumerLifecycle
+    private function createConsumer(?ExecutionPollingMetadata $executionPollingMetadata, EmptyPollsInARow $emptyPollsInARow): ConsumerLifecycle
     {
         $this->logger->info('Message Consumer starting to consume messages');
         $pollingMetadata = $this->defaultPollingMetadata->applyExecutionPollingMetadata($executionPollingMetadata);
-        $interceptors = InterceptedConsumer::createInterceptorsForPollingMetadata($pollingMetadata, $this->logger, $this->clock, $this->pcntlTerminationListener);
+        $interceptors = InterceptedConsumer::createInterceptorsForPollingMetadata(
+            pollingMetadata: $pollingMetadata,
+            logger: $this->logger,
+            clock: $this->clock,
+            pcntlTerminationListener: $this->pcntlTerminationListener,
+            emptyPollsInARow: $emptyPollsInARow,
+        );
         $interceptedGateway = new InterceptedGateway($this->gateway, $interceptors);
 
         $pollsContinuously = $this->pollsContinuously($pollingMetadata);
@@ -108,10 +117,11 @@ class InterceptedConsumerRunner implements EndpointRunner
         );
         $interceptedConsumer = $pollsContinuously
             ? new ContinuousPollingConsumer(taskExecutor: $taskExecutor, pollingMetadata: $pollingMetadata, clock: $this->clock)
-            : new ScheduledTaskConsumer(
+            : $this->scheduledRun->consumer(
                 taskScheduler: SyncTaskScheduler::createWithEmptyTriggerContext($this->clock, $pollingMetadata),
                 trigger: $this->createTrigger($pollingMetadata),
                 taskExecutor: $taskExecutor,
+                pollingMetadata: $pollingMetadata,
             );
 
         if ($interceptors) {

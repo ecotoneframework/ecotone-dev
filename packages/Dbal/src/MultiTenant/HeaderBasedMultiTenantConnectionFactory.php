@@ -146,7 +146,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
     public function hasActiveTenant(): bool
     {
-        return $this->getCurrentTenantOrNull() !== null;
+        return $this->givenTenant() !== null;
     }
 
     public function propagateTenant(MethodInvocation $methodInvocation, Message $message): mixed
@@ -207,6 +207,11 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
     private function getCurrentTenantOrNull(): ?string
     {
+        return $this->tenantAsText($this->givenTenant());
+    }
+
+    private function givenTenant(): mixed
+    {
         $pollingConsumerTenant = $this->activeTenants()->pollingConsumerTenant;
         if ($pollingConsumerTenant !== null) {
             return $pollingConsumerTenant;
@@ -217,6 +222,23 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         return $headers[$this->tenantHeaderName]
             ?? $this->headersPropagator->noteOfReceivedMessage(self::TENANT_OF_RECEIVED_MESSAGE)
             ?? $this->activeTenants()->tenantOfDistributedSend;
+    }
+
+    private function tenantAsText(mixed $tenant): ?string
+    {
+        if ($tenant === null || is_string($tenant)) {
+            return $tenant;
+        }
+        if (is_int($tenant)) {
+            return (string) $tenant;
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            "The tenant in the `%s` header is of type %s, so no database connection can be chosen by it. Give it as text or as a whole number, the way it is a key of `tenantToConnectionMapping` in MultiTenantConfiguration, for example `metadata: ['%s' => 'tenant_a']`.",
+            $this->tenantHeaderName,
+            get_debug_type($tenant),
+            $this->tenantHeaderName,
+        ), DatabaseErrorCode::MultiTenantHeaderInvalid);
     }
 
     public function getCurrentConnectionReferenceOrNull(?string $tenant = null): string|ConnectionReference|null

@@ -846,6 +846,7 @@ code,case
 50057,DatabaseErrorCode::ObjectManagerConnectionNotManagerRegistry
 50058,DatabaseErrorCode::CurrentConnectionObjectManagerWithoutOrm
 50059,DatabaseErrorCode::DocumentStoreAggregateIdTooLong
+50061,DatabaseErrorCode::MultiTenantHeaderInvalid
 51001,DeduplicationErrorCode::DeduplicationRecordNotConfirmed
 51002,DeduplicationErrorCode::DeduplicationRemovalTimeNotPositive
 51003,DeduplicationErrorCode::DeduplicatedWithWithoutDeduplication

@@ -5574,6 +5574,17 @@ streams in the order of their timestamps. Events with the same timestamp come fi
 - A test asserting the order of events from several streams expects them in time order. Set the time of the seeded
   events with `at:`, or with the `MessageHeaders::TIMESTAMP` header.
 
+### A global projection on a database builds the class of the stored event
+
+**Before:** a global projection on a database gave its handlers the stored array and built an object only from the
+type of the parameter. A handler typed `object` failed, and so did one typed `?OrderPlaced` or
+`OrderPlaced|OrderCancelled` with the JMS converter. The union failed with converters of the application too. In
+memory and in a partitioned projection the same handlers worked. A handler typed `OrderPlaced|array` received the array.
+**Now:** the class of the stored event is built whenever the parameter can take it, as in memory and in a partitioned
+projection. `OrderPlaced|array` receives `OrderPlaced` when a converter from the array to it exists.
+**How to adapt:** nothing, unless a handler typed on an event or an array, in a global projection on a database, reads
+the array. Type it `array` and name the event, `#[EventHandler('<event name>')]`, to keep the array.
+
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
 

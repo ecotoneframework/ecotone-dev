@@ -163,7 +163,7 @@ final class InMemoryEventStoreStreamSource implements StreamSource
     {
         $positions = array_fill_keys($streamNames, 0);
         foreach (explode(';', $lastPosition ?? '') as $encodedPosition) {
-            [$streamName, $position] = [...explode('=', $encodedPosition, 2), ''];
+            [$streamName, $position] = [...explode(separator: '=', string: $encodedPosition, limit: 2), ''];
             if (isset($positions[$streamName])) {
                 $positions[$streamName] = (int) $position;
             }

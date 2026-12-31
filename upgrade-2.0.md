@@ -5600,13 +5600,21 @@ an aggregate type the projection does not declare. An event that has only some o
 **Before:** a projection called one handler for one event. When two of its handlers fitted the same event, such as one
 typed `OrderPlaced` and one typed `object`, an interface or a parent class, the projection failed with
 `Expected only one endpoint to route, but got more`.
-**Now:** each handler that fits is called once. The order is: the handler of the event's own class or name, then of a
-concrete parent class with the nearest first, then of interfaces and abstract classes, then of `object`. Among handlers
-of the same kind `#[Priority]` decides, then the order they are declared in. Each handler receives the
-`#[ProjectionState]` the one before it returned, and a handler that returns nothing leaves it as it is.
+**Now:** each handler that fits is called once, from the most exact one to the widest:
+
+1. the handler of the event's own class or name;
+2. of a concrete parent class, the nearest first;
+3. of an interface or an abstract class;
+4. of `object`, or of a name with a wildcard (`order.*`).
+
+A handler of a union stands where the member closest to the event stands. `#[Priority]`, then the order of declaration,
+decides only between handlers of the third group, and between those of the fourth. Unlike on the event bus, it never
+moves a handler before a more exact one. Each handler receives the `#[ProjectionState]` the one before it returned, and
+a handler that returns nothing leaves it as it is.
 **How to adapt:** nothing for a projection that works today. Two handlers for the event itself, or for the same type,
-still fail, and the message now names them. When two handlers must not both count an event, narrow the type of the wider
-one or remove one of them.
+are still refused, and the message now names them. The refusal comes when the projection handles the first such event.
+Only an event-driven projection with two handlers of the same parameter type is refused already at bootstrap. When two
+handlers must not both count an event, narrow the type of the wider one or remove one of them.
 
 ### A projection handler typed on an interface or an abstract class receives the events of that type
 
@@ -5624,9 +5632,10 @@ stored name belongs to no class of the application, and the position moves past 
   (`OrderPlaced|OrderShipped`). Measured on PostgreSQL with 50,000 events of which 100 match: a global projection took
   0.3 s with the filter and 0.4 s without it. A partitioned projection whose 50,000 events are all in one partition took
   0.03 s with the filter and 0.9 s without it.
-- When the projection is `#[Partitioned]` by aggregate, a database now refuses to append an event without an aggregate
-  to the stream it reads, as it does for a handler typed `object`. Append such an event to a stream of its own, or type
-  the handler on concrete events.
+- When the projection reads its stream with an aggregate type, a database now refuses to append any event without an
+  aggregate to that stream, as it does for a handler typed `object`. That is a `#[Partitioned]` projection by aggregate,
+  a global one with `#[FromAggregateStream]`, and one with `#[FromStream]` that names an `aggregateType`. Append such an
+  event to a stream of its own, or type the handler on concrete events.
 
 ### A projection handler typed on a parent class receives the event classes that extend it
 
@@ -5634,10 +5643,17 @@ stored name belongs to no class of the application, and the position moves past 
 of the classes extending it.
 **Now:** it also receives the events of each class extending it that the application knows: a class Ecotone scans, or
 one an `#[Apply]` method or an `#[EventHandler]` takes. The projection still asks the event store for these events only.
-**How to adapt:** a stored event whose class extends the parent and is unknown to the application is left out. To
-receive it, name that event in a union (`OrderChanged|OrderCancelled`), or type the handler on an interface the events
-implement. Events passed over before are handled after a rebuild, as in the entry above. A projection that must handle the parent
-alone has to leave the others out in the handler.
+**How to adapt:**
+
+- A stored event whose class extends the parent and is unknown to the application is left out. To receive it, name that
+  event in a union (`OrderChanged|OrderCancelled`), or type the handler on an interface the events implement.
+- A flow test scans only the classes in `classesToResolve`. List there each extending class the test stores, unless a
+  handler or an `#[Apply]` method of a listed class takes it.
+- Events passed over before are handled after a rebuild, as in the entry above.
+- A projection that must handle the parent alone has to leave the others out in the handler.
+- When the projection reads its stream with an aggregate type (`#[Partitioned]` by aggregate, `#[FromAggregateStream]`,
+  or `#[FromStream]` with an `aggregateType`), a database now refuses to append an event of an extending class without
+  an aggregate to that stream, as it did for the parent. Append such an event to a stream of its own.
 
 ### A projection must not handle an event it writes itself
 

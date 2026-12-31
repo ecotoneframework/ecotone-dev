@@ -110,6 +110,8 @@ Key points:
 - Stream name in `withEventStream` must match the stream the projection reads: `'ecotone_event_stream'` unless the
   aggregate declares `#[Stream('...')]`
 - Wrap each event in `Event::create()` from `Ecotone\Api\EventSourcing\Event`
+- A handler typed on a concrete parent class receives an extending event only when the test knows that class: list it in
+  `classesToResolve`, unless a handler or an `#[Apply]` method of a listed class takes it.
 - A projection declaring `#[FromAggregateStream]` receives only events whose `MessageHeaders::EVENT_AGGREGATE_TYPE` is
   that aggregate: its class name, or the name in its `#[AggregateType('...')]`. With `#[FromStream('...')]` and no
   aggregate type, leave the header out

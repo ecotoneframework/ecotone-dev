@@ -135,9 +135,20 @@ class TicketListProjection
 
 - Prefer concrete events or a union of them. One handler typed on an interface, an abstract class or `object` makes the
   whole projection read every event of its streams. The events no handler fits are skipped without building their class.
-- When several handlers fit one event, each is called once: the handler of the event itself first, then of a parent
-  class, then of interfaces and abstract classes, then of `object`; within a kind by `#[Priority]`, then as declared.
-  Each receives the `#[ProjectionState]` the one before it returned. Two handlers for the event itself are refused.
+- The application knows a class that Ecotone scans, or that an `#[Apply]` method or an `#[EventHandler]` takes. An event
+  of an unknown extending class is left out; name it in a union, or type the handler on an interface. A flow test scans
+  only `classesToResolve`, so list there each extending class the test stores.
+- When several handlers fit one event, each is called once, in this order:
+  1. the handler of the event's own class or name
+  2. of a concrete parent class, the nearest first
+  3. of an interface or an abstract class
+  4. of `object`, or of a name with a wildcard (`order.*`)
+- A handler of a union stands where its member closest to the event stands. `#[Priority]`, then the order of
+  declaration, decides only within group 3 and within group 4. Unlike on the event bus, it never moves a handler before
+  a more exact one.
+- Each handler receives the `#[ProjectionState]` the one before it returned. One that returns nothing leaves the state.
+- Two handlers for the event itself, or of the same type, are refused. The refusal comes when the first such event is
+  handled, not at deploy; only an event-driven projection with the same parameter type twice is refused at bootstrap.
 - A handler that starts to receive more events handles those stored before only after a rebuild.
 
 ### Emitting events from a projection

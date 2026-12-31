@@ -37,12 +37,12 @@ final class GlobalProjectionInMemoryTest extends TestCase
         };
         $ecotone = $this->bootstrap($projection);
 
-        $this->append($ecotone, 'orders', [1, 4]);
-        $this->append($ecotone, 'payments', [2, 3, 5]);
+        $this->append(ecotone: $ecotone, streamName: 'orders', sequences: [1, 4]);
+        $this->append(ecotone: $ecotone, streamName: 'payments', sequences: [2, 3, 5]);
         $ecotone->triggerProjection('two_streams');
-        $this->append($ecotone, 'orders', [6]);
+        $this->append(ecotone: $ecotone, streamName: 'orders', sequences: [6]);
         $ecotone->triggerProjection('two_streams');
-        $this->append($ecotone, 'payments', [7]);
+        $this->append(ecotone: $ecotone, streamName: 'payments', sequences: [7]);
         $ecotone->triggerProjection('two_streams');
 
         self::assertSame([1, 2, 3, 4, 5, 6, 7], $projection->sequences);
@@ -61,8 +61,8 @@ final class GlobalProjectionInMemoryTest extends TestCase
         };
         $ecotone = $this->bootstrap($projection);
 
-        $this->append($ecotone, 'payments', [1]);
-        $this->append($ecotone, 'orders', [2]);
+        $this->append(ecotone: $ecotone, streamName: 'payments', sequences: [1]);
+        $this->append(ecotone: $ecotone, streamName: 'orders', sequences: [2]);
         $ecotone->triggerProjection('one_stream');
 
         self::assertSame([2], $projection->sequences);
@@ -86,20 +86,17 @@ final class GlobalProjectionInMemoryTest extends TestCase
         };
         $ecotone = $this->bootstrap($projection);
 
-        $this->append($ecotone, 'orders', [1]);
+        $this->append(ecotone: $ecotone, streamName: 'orders', sequences: [1]);
         $ecotone->triggerProjection('copying');
 
         self::assertSame([1], $projection->sequences);
         self::assertCount(1, $ecotone->getEventStreamEvents('copies'));
     }
 
-    /**
-     * @param int[] $sequences
-     */
     private function append(FlowTestSupport $ecotone, string $streamName, array $sequences): void
     {
         $ecotone->withEventStream($streamName, array_map(
-            static fn (int $sequence): Event => Event::createWithType('sequence.recorded', ['sequence' => $sequence], [MessageHeaders::TIMESTAMP => 1_700_000_000 + $sequence]),
+            static fn (int $sequence): Event => Event::createWithType(eventType: 'sequence.recorded', event: ['sequence' => $sequence], metadata: [MessageHeaders::TIMESTAMP => 1_700_000_000 + $sequence]),
             $sequences,
         ));
     }

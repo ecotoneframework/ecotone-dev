@@ -286,7 +286,7 @@ final class PulseProjectionsTest extends EventSourcingMessagingTestCase
             }
         };
         $this->bootstrap($storage, [$projection, new #[Stream('pulse_second_stream')] class () {}]);
-        $eventNotHandled = Event::createWithType('ticket.not_projected', ['ticketId' => 'ticket-1'], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1', MessageHeaders::EVENT_AGGREGATE_TYPE => 'other', MessageHeaders::EVENT_AGGREGATE_VERSION => 1]);
+        $eventNotHandled = Event::createWithType(eventType: 'ticket.not_projected', event: ['ticketId' => 'ticket-1'], metadata: [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1', MessageHeaders::EVENT_AGGREGATE_TYPE => 'other', MessageHeaders::EVENT_AGGREGATE_VERSION => 1]);
 
         $this->orderService->withEventStream('pulse_second_stream', [$eventNotHandled]);
         $this->orderService->sendCommand(new RegisterTicket('ticket-1', 'John', 'bug'));

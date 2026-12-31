@@ -2788,6 +2788,23 @@ use Ecotone\Api\Scheduling\Duration;
   code. Decisions already recorded are not repaired: look for the handlers that take a `#[DecisionModel(aggregate: ...)]`
   with an `#[Apply]` method for an event with `#[NamedEvent]`, check what they recorded while that model was in use, and
   correct it with new events.
+- **A projection gets the events stored before their class was given a `#[NamedEvent]`.** **Before (2.0 betas up to
+  2.0.0-beta.18, and a `#[Partitioned]` projection on 1.x):** once a class had a `#[NamedEvent]`, a projection on a
+  database read its events under that name only. The events stored earlier, under the class name, were skipped without
+  an error, also when the projection was built again. **Now:** a handler of the class, and a handler that listens to
+  the name, such as `#[EventHandler('order.placed')]`, get the events stored under either. A projection with
+  `#[FromTaggedStream]` already did, and the patterns you give `EventStreamingChannelAdapter::withEventNames()` match
+  as you write them. **How to adapt:** a projection built or run since the class got its name does not go back for what
+  it missed: build it again with `ecotone:projection:rebuild <name>` once no process of the previous version handles
+  the projection any more. The command only prepares the rebuild: whatever consumes the projection runs it, which can
+  be a worker of the channel that `#[ProjectionRebuild]` names, and a process of the previous version would skip the
+  older events again and mark the rebuild as done. The projection then shows more rows than before. Without a rebuild a
+  handler can also be called for old events for the first time: a new projection starts with them, and a
+  `#[Partitioned]` projection reads those of an aggregate that has no event under the new name yet. If such a handler
+  does more than write the projection, such as sending a message, check that this is safe for old events first. If you
+  give `EventStreamingChannelAdapter::withEventNames()` the name of such an event, list its class too, for example
+  `withEventNames(['order.placed', OrderPlaced::class])`: otherwise the events stored before the name do not reach the
+  channel.
 - **A boolean in a metadata match finds the events that carry that boolean.** **Before (2.0 betas up to
   2.0.0-beta.18):** on MySQL and MariaDB, `withMetadataMatch('urgent', Operator::EQUALS, true)` did not find the events
   with `true`, and with `false` it also found the events with `true` and with a text such as `phone`;

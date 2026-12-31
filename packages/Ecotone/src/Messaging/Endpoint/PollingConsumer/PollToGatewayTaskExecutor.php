@@ -29,6 +29,11 @@ class PollToGatewayTaskExecutor
 
     public function execute(PollingMetadata $pollingMetadata): void
     {
+        $this->headersPropagator->pollMessage(fn () => $this->pollAndHandle($pollingMetadata));
+    }
+
+    private function pollAndHandle(PollingMetadata $pollingMetadata): void
+    {
         try {
             $this->messagingEntrypoint->send([], MessageHeadersPropagatorInterceptor::ENABLE_POLLING_CONSUMER_PROPAGATION_CONTEXT);
 

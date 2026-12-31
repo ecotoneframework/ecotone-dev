@@ -319,6 +319,7 @@ jobs:
         packages/Kafka/tests/Integration/CoroutineExecutionsTest.php
         Monorepo/CrossModuleTests/Tests/CoroutineOutboxTest.php
         packages/Dbal/tests/Integration/CoroutineManagerRegistryTest.php
+        packages/Dbal/tests/Integration/MultiTenant/CoroutineTenantOfReceivedMessageTest.php
     steps:
     - name: PHP 8.5 with OpenSwoole
       if: matrix.runtime.extension == 'openswoole'

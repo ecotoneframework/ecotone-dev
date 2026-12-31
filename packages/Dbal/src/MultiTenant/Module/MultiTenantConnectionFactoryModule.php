@@ -25,6 +25,7 @@ use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Interceptor\Precedence;
+use Ecotone\Dbal\DbalInboundChannelAdapterBuilder;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Dbal\MultiTenant\MultiTenantHeaderResolver;
 use Ecotone\Dbal\MultiTenant\RoundRobinOfTenants;
@@ -163,6 +164,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                         $multiTenantConfig->tenantHeaderName,
                         $multiTenantConfig->tenantToConnectionMapping,
                         Reference::to(MessagingEntrypointService::class),
+                        Reference::to(MessageHeadersPropagatorInterceptor::class),
                         Reference::to(ContainerInterface::class),
                         Reference::to(LoggingGateway::class),
                         new Definition(
@@ -178,6 +180,11 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
             );
             $messagingConfiguration->registerServiceDefinition(
                 MultiTenantConnectionFactory::class,
+                new Reference($multiTenantConfig->getReferenceName())
+            );
+
+            $messagingConfiguration->registerServiceDefinition(
+                DbalInboundChannelAdapterBuilder::receivedMessageListenerFor($multiTenantConfig->getReferenceName()),
                 new Reference($multiTenantConfig->getReferenceName())
             );
 

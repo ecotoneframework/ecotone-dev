@@ -26,6 +26,11 @@ class DbalInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapterBuild
         return new self($queueName, $endpointId, $requestChannelName, $connectionReferenceName);
     }
 
+    public static function receivedMessageListenerFor(string $connectionReferenceName): string
+    {
+        return ReceivedMessageListener::class . '.' . $connectionReferenceName;
+    }
+
     public function compile(MessagingContainerBuilder $builder): Definition
     {
         $connectionFactory = CachedConnectionFactory::compileIn($builder, $this->connectionReferenceName, DbalReconnectableConnectionFactory::definitionFor($this->connectionReferenceName));
@@ -39,6 +44,8 @@ class DbalInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapterBuild
             $this->finalFailureStrategy,
         ]);
 
+        $receivedMessageListener = self::receivedMessageListenerFor($this->connectionReferenceName);
+
         return new Definition(DbalInboundChannelAdapter::class, [
             $connectionFactory,
             $this->declareOnStartup,
@@ -47,6 +54,7 @@ class DbalInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapterBuild
             $inboundMessageConverter,
             new Reference(ConversionService::REFERENCE_NAME),
             new Reference(EnqueueTableManager::referenceFor($this->connectionReferenceName)),
+            $builder->has($receivedMessageListener) ? new Reference($receivedMessageListener) : new Definition(NoReceivedMessageListener::class),
         ]);
     }
 }

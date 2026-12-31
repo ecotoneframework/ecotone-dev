@@ -14,6 +14,7 @@ use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
+use Ecotone\Dbal\ReceivedMessageListener;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
@@ -28,10 +29,11 @@ use Psr\Container\ContainerInterface;
 /**
  * licence Apache-2.0
  */
-final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnectionFactory
+final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnectionFactory, ReceivedMessageListener
 {
     public const TENANT_ACTIVATED_CHANNEL_NAME = 'ecotone.multi_tenant_propagation_channel.activate';
     public const TENANT_DEACTIVATED_CHANNEL_NAME = 'ecotone.multi_tenant_propagation_channel.deactivate';
+    private const TENANT_OF_RECEIVED_MESSAGE = 'tenantOfReceivedMessage';
 
     /**
      * @param array<string, string|ConnectionReference> $connectionReferenceMapping
@@ -42,6 +44,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         private string              $tenantHeaderName,
         private array               $connectionReferenceMapping,
         private MessagingEntrypointService $messagingEntrypoint,
+        private MessageHeadersPropagatorInterceptor $headersPropagator,
         private ContainerInterface  $container,
         private LoggingGateway $loggingGateway,
         private RoundRobinOfTenants $roundRobinOfTenants,
@@ -63,6 +66,11 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     {
         $this->activeTenants()->pollingConsumerTenant = null;
         $this->pollTurn->end();
+    }
+
+    public function messageReceived(): void
+    {
+        $this->headersPropagator->noteOnReceivedMessage(self::TENANT_OF_RECEIVED_MESSAGE, $this->activeTenants()->pollingConsumerTenant);
     }
 
     public function getManager(?string $tenant = null): ObjectManager
@@ -207,6 +215,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         $headers = $this->messagingEntrypoint->send([], MessageHeadersPropagatorInterceptor::GET_CURRENTLY_PROPAGATED_HEADERS_CHANNEL);
 
         return $headers[$this->tenantHeaderName]
+            ?? $this->headersPropagator->noteOfReceivedMessage(self::TENANT_OF_RECEIVED_MESSAGE)
             ?? $this->activeTenants()->tenantOfDistributedSend;
     }
 

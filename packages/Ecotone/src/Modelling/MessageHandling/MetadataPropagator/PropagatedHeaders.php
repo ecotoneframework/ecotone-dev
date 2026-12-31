@@ -15,6 +15,8 @@ final class PropagatedHeaders implements CopiedToChildExecution
     public array $headersOfHandledMessages = [];
     /** @var MessageCausation[] */
     public array $causationChain = [];
+    /** @var array<int, array<string, mixed>> */
+    public array $notesOfReceivedMessages = [];
     public bool $isPollingConsumer = false;
     public int $lastCoroutineStartedBeforeTheHandledMessage = 0;
 
@@ -27,6 +29,7 @@ final class PropagatedHeaders implements CopiedToChildExecution
         $copy = new self();
         $copy->headersOfHandledMessages = [end($this->headersOfHandledMessages)];
         $copy->causationChain = $this->causationChain;
+        $copy->notesOfReceivedMessages = $this->notesOfReceivedMessages === [] ? [] : [end($this->notesOfReceivedMessages)];
         $copy->lastCoroutineStartedBeforeTheHandledMessage = $this->lastCoroutineStartedBeforeTheHandledMessage;
 
         return $copy;

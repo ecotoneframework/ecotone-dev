@@ -118,6 +118,32 @@ class MessageHeadersPropagatorInterceptor
         return $this->propagatedHeaders()->isPollingConsumer;
     }
 
+    public function pollMessage(Closure $pollAndHandle): void
+    {
+        $propagated = $this->propagatedHeaders();
+        $propagated->notesOfReceivedMessages[] = [];
+        try {
+            $pollAndHandle();
+        } finally {
+            array_pop($propagated->notesOfReceivedMessages);
+        }
+    }
+
+    public function noteOnReceivedMessage(string $name, mixed $value): void
+    {
+        $propagated = $this->propagatedHeaders();
+        if ($propagated->notesOfReceivedMessages !== []) {
+            $propagated->notesOfReceivedMessages[array_key_last($propagated->notesOfReceivedMessages)][$name] = $value;
+        }
+    }
+
+    public function noteOfReceivedMessage(string $name): mixed
+    {
+        $notes = end($this->propagatedHeaders()->notesOfReceivedMessages);
+
+        return $notes === false ? null : $notes[$name] ?? null;
+    }
+
     public function handleConsumedMessage(Closure $handle): void
     {
         $propagated = $this->propagatedHeaders();

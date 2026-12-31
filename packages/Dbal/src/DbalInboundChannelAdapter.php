@@ -26,6 +26,7 @@ class DbalInboundChannelAdapter extends EnqueueInboundChannelAdapter
         InboundMessageConverter $inboundMessageConverter,
         ConversionService $conversionService,
         private EnqueueTableManager $tableManager,
+        private ReceivedMessageListener $receivedMessageListener,
     ) {
         parent::__construct($connectionFactory, $declareOnStartup, $queueName, $receiveTimeoutInMilliseconds, $inboundMessageConverter, $conversionService);
     }
@@ -33,10 +34,16 @@ class DbalInboundChannelAdapter extends EnqueueInboundChannelAdapter
     public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
     {
         try {
-            return parent::receiveWithTimeout($pollingMetadata);
+            $message = parent::receiveWithTimeout($pollingMetadata);
         } catch (Throwable $failure) {
             throw MissingTableFailure::explained($failure, $this->tableManager);
         }
+
+        if ($message !== null) {
+            $this->receivedMessageListener->messageReceived();
+        }
+
+        return $message;
     }
 
     public function initialize(): void

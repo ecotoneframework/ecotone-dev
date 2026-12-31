@@ -24,6 +24,7 @@ class PollToGatewayTaskExecutor
         private AsyncEndpointAnnotationContext $asyncEndpointAnnotationContext,
         private MessageBuilder $messageBuilder,
         private MessageHeadersPropagatorInterceptor $headersPropagator,
+        private HeadersOfPolledMessage $headersOfPolledMessage,
     ) {
     }
 
@@ -52,6 +53,7 @@ class PollToGatewayTaskExecutor
             try {
                 $this->headersPropagator->handleConsumedMessage(fn () => $this->gateway->execute([
                     $this->messageBuilder->fromMessage($message)
+                        ->setMultipleHeaders($this->headersOfPolledMessage->addedTo($message))
                         ->setHeader(MessageHeaders::CONSUMER_POLLING_METADATA, $pollingMetadata)
                         ->build(),
                 ]));

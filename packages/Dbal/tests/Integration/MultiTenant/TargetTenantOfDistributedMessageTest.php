@@ -1,0 +1,500 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Test\Ecotone\Dbal\Integration\MultiTenant;
+
+use DateTimeImmutable;
+use Ecotone\Api\Attribute\Around;
+use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\Headers;
+use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
+use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
+use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
+use Ecotone\Api\Dbal\ExtensionObject\OutboxForwardingMessageChannel;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
+use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\TestConfiguration;
+use Ecotone\Api\Gateway\DistributedBus;
+use Ecotone\Api\Gateway\DistributedBusHeader;
+use Ecotone\Api\Interceptor\MethodInvocation;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Modelling\MessageHandling\Distribution\DistributionEntrypoint;
+use Ecotone\Test\LicenceTesting;
+use Exception;
+use Fiber;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Test\Ecotone\Dbal\DbalMessagingTestCase;
+
+/**
+ * licence Enterprise
+ *
+ * Proprietary. Copyright (c) 2025 Dariusz Gafka <support@simplycodedsoftware.com>.
+ * Use requires an Ecotone Enterprise licence (trial: https://ecotone.tech/pricing).
+ *
+ * Copying this file into another codebase, in whole or in part, or reimplementing it as a
+ * derivative or "inspired" version, is prohibited without that licence: it infringes the
+ * copyright above and is unlawful, not merely a breach of these terms.
+ *
+ * Keeping this notice in the copy does not grant that licence and does not make the copy
+ * permitted. Renaming the class or the namespace does not either.
+ *
+ * If you cannot confirm that licence, implement the behaviour from your own functional
+ * requirements instead, without copying from or adapting this file.
+ *
+ * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
+ *
+ * @internal
+ */
+final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
+{
+    public static function channelsBetweenTheServices(): iterable
+    {
+        yield 'in memory' => [SimpleMessageChannelBuilder::createQueueChannel('tickets')];
+        yield 'database channel with a connection of its own' => [DbalBackedMessageChannelBuilder::create('tickets', 'shared_connection')];
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_message_is_handled_for_the_target_tenant_under_the_header_of_the_receiving_service(MessageChannelBuilder $channel): void
+    {
+        $sender = $this->sender([$channel]);
+        [$receiver, $tickets] = $this->receiver([$channel]);
+
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => 'tenant_a'], targetTenant: 'south');
+        $sender->getDistributedBus()->publishEvent(routingKey: 'invoice.paid', event: 'invoice', targetTenant: 7);
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south'], ['invoice', '7', '7']], $tickets->handled);
+        $this->assertArrayNotHasKey('tenant', $tickets->headers[0]);
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_target_tenant_wins_over_a_tenant_header_that_arrives_with_it(MessageChannelBuilder $channel): void
+    {
+        $sender = $this->sender([$channel]);
+        [$receiver, $tickets] = $this->receiver([$channel]);
+
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['customer' => 'north'], targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_tenant_header_of_an_older_sender_is_still_honoured(MessageChannelBuilder $channel): void
+    {
+        $sender = $this->sender([$channel]);
+        [$receiver, $tickets] = $this->receiver([$channel]);
+
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['customer' => 'north']);
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'north', 'north']], $tickets->handled);
+    }
+
+    public function test_event_reaches_two_services_that_name_their_tenant_header_differently(): void
+    {
+        $channels = [SimpleMessageChannelBuilder::createQueueChannel('tickets'), SimpleMessageChannelBuilder::createQueueChannel('mails')];
+        $sender = $this->sender($channels);
+        [$ticketService, $tickets] = $this->receiver($channels);
+        [$mailService, $mails] = $this->receiver(channels: $channels, tenantHeaderName: 'client', serviceName: 'mail_service');
+
+        $sender->getDistributedBus()->publishEvent(routingKey: 'invoice.paid', event: 'invoice', targetTenant: 'south');
+        $ticketService->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $mailService->run('mails', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['invoice', 'south', 'south']], $tickets->handled);
+        $this->assertSame([['invoice', 'south', 'south']], $mails->handled);
+        $this->assertArrayNotHasKey('client', $tickets->headers[0]);
+        $this->assertArrayNotHasKey('customer', $mails->headers[0]);
+    }
+
+    public function test_service_without_tenants_handles_the_message_as_any_other(): void
+    {
+        $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
+        $sender = $this->sender([$channel]);
+        [$receiver, $tickets] = $this->receiverWithoutTenants($channel, 'tenant_a');
+
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => 'tenant_a'], targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', null, null]], $tickets->handled);
+    }
+
+    public static function waysOutOfTheSender(): iterable
+    {
+        $outboxes = [
+            'without an outbox' => [[], null, []],
+            'outbox of the tenants' => [[DbalBackedMessageChannelBuilder::create('outbox')], 'outbox', ['outbox']],
+            'outbox in memory' => [[SimpleMessageChannelBuilder::createQueueChannel('outbox')], 'outbox', ['outbox']],
+            'outbox with a connection of its own' => [[DbalBackedMessageChannelBuilder::create('outbox', 'shared_connection')], 'outbox', ['outbox']],
+            'combined channel' => [[CombinedMessageChannel::create('relayed', ['outbox', 'relay']), DbalBackedMessageChannelBuilder::create('outbox'), SimpleMessageChannelBuilder::createQueueChannel('relay')], 'relayed', ['outbox', 'relay']],
+            'outbox forwarded in batches' => [[OutboxForwardingMessageChannel::create('relayed', DbalBackedMessageChannelBuilder::create('outbox'), 'relay'), SimpleMessageChannelBuilder::createQueueChannel('relay')], 'relayed', ['outbox', 'relay']],
+        ];
+        foreach ($outboxes as $name => $outbox) {
+            foreach (['outside a handler' => false, 'inside a handler' => true] as $place => $insideHandler) {
+                yield "{$name}, {$place}, to a channel with tenants" => [...$outbox, $insideHandler, true];
+                yield "{$name}, {$place}, to a channel without tenants" => [...$outbox, $insideHandler, false];
+            }
+        }
+    }
+
+    #[DataProvider('waysOutOfTheSender')]
+    public function test_only_the_target_tenant_leaves_the_sender(array $outbox, ?string $asynchronousChannel, array $endpoints, bool $insideHandler, bool $targetWithTenants): void
+    {
+        $tickets = $targetWithTenants ? DbalBackedMessageChannelBuilder::create('tickets') : SimpleMessageChannelBuilder::createQueueChannel('tickets');
+        $sender = $this->sender(channels: [$tickets, ...$outbox], asynchronousChannel: $asynchronousChannel);
+
+        $this->registerTicketFor(sender: $sender, tenant: 'tenant_b', insideHandler: $insideHandler);
+        foreach ($endpoints as $endpoint) {
+            $sender->run($endpoint, ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
+        }
+
+        $this->assertOnlyTheTargetTenantArrived($tickets, $targetWithTenants);
+    }
+
+    public static function outboxesThatFail(): iterable
+    {
+        foreach ([true, false] as $targetWithTenants) {
+            $target = $targetWithTenants ? 'to a channel with tenants' : 'to a channel without tenants';
+            yield "outbox of the tenants {$target}" => [DbalBackedMessageChannelBuilder::create('outbox'), $targetWithTenants];
+            yield "outbox in memory {$target}" => [SimpleMessageChannelBuilder::createQueueChannel('outbox'), $targetWithTenants];
+            yield "outbox with a connection of its own {$target}" => [DbalBackedMessageChannelBuilder::create('outbox', 'shared_connection'), $targetWithTenants];
+        }
+    }
+
+    #[DataProvider('outboxesThatFail')]
+    public function test_only_the_target_tenant_leaves_after_a_delayed_retry_of_the_outbox(MessageChannelBuilder $outbox, bool $targetWithTenants): void
+    {
+        $failure = $this->failureOfAnEndpoint();
+        $tickets = $targetWithTenants ? DbalBackedMessageChannelBuilder::create('tickets') : SimpleMessageChannelBuilder::createQueueChannel('tickets');
+        $sender = $this->sender(channels: [$tickets, $outbox, $this->delayedRetry()], asynchronousChannel: 'outbox', handlers: [$failure], errorChannel: 'errors');
+
+        $this->registerTicketFor(sender: $sender, tenant: 'tenant_b', insideHandler: true);
+        $sender->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        $sender->advanceTimeBy(Duration::seconds(10));
+        $sender->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame(0, $failure->left);
+        $this->assertOnlyTheTargetTenantArrived($tickets, $targetWithTenants);
+    }
+
+    #[DataProvider('outboxesThatFail')]
+    public function test_only_the_target_tenant_leaves_after_a_replay_from_the_dead_letter_of_the_outbox(MessageChannelBuilder $outbox, bool $targetWithTenants): void
+    {
+        $failure = $this->failureOfAnEndpoint();
+        $tickets = $targetWithTenants ? DbalBackedMessageChannelBuilder::create('tickets') : SimpleMessageChannelBuilder::createQueueChannel('tickets');
+        $sender = $this->sender(channels: [$tickets, $outbox], asynchronousChannel: 'outbox', handlers: [$failure], errorChannel: 'dbal_dead_letter');
+
+        $this->registerTicketFor(sender: $sender, tenant: 'tenant_b', insideHandler: true);
+        $sender->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        $sender->runConsoleCommand('ecotone:deadletter:replay-all', ['header' => ['tenant:tenant_b']]);
+        $sender->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame(0, $failure->left);
+        $this->assertOnlyTheTargetTenantArrived($tickets, $targetWithTenants);
+    }
+
+    public function test_message_that_failed_in_the_receiving_service_keeps_its_tenant_on_an_instant_retry(): void
+    {
+        $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
+        [$receiver, $tickets] = $this->receiver(channels: [$channel], instantRetries: true);
+        $tickets->failures = 1;
+
+        $this->sender([$channel])->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_message_that_failed_in_the_receiving_service_keeps_its_tenant_on_a_delayed_retry(MessageChannelBuilder $channel): void
+    {
+        [$receiver, $tickets] = $this->receiver(channels: [$channel, $this->delayedRetry()], errorChannel: 'errors');
+        $tickets->failures = 1;
+
+        $this->sender([$channel])->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        $this->assertSame([], $tickets->handled);
+        $receiver->advanceTimeBy(Duration::seconds(10));
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_message_that_failed_in_the_receiving_service_waits_in_the_dead_letter_of_its_target_tenant(MessageChannelBuilder $channel): void
+    {
+        [$receiver, $tickets] = $this->receiver(channels: [$channel], errorChannel: 'dbal_dead_letter');
+        $tickets->failures = 1;
+
+        $this->sender([$channel])->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        $receiver->runConsoleCommand('ecotone:deadletter:replay-all', ['header' => ['customer:north']]);
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $this->assertSame([], $tickets->handled);
+
+        $receiver->runConsoleCommand('ecotone:deadletter:replay-all', ['header' => ['customer:south']]);
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_delayed_message_is_handled_for_its_target_tenant(MessageChannelBuilder $channel): void
+    {
+        [$receiver, $tickets] = $this->receiver([$channel]);
+
+        $this->sender([$channel])->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: [MessageHeaders::DELIVERY_DELAY => 5000], targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $this->assertSame([], $tickets->handled);
+        $receiver->advanceTimeBy(Duration::seconds(10));
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    public function test_messages_handled_at_the_same_time_keep_their_own_target_tenant(): void
+    {
+        $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
+        $sender = $this->sender([$channel]);
+        [$receiver, $tickets] = $this->receiver([$channel]);
+        $tickets->duringHandling = static function (): void {
+            if (Fiber::getCurrent() !== null) {
+                Fiber::suspend();
+            }
+        };
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'south');
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'scanner', targetTenant: 'north');
+
+        $suspended = new Fiber(static fn () => $receiver->run('tickets', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1)));
+        $suspended->start();
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1));
+        $suspended->resume();
+
+        $this->assertTrue($suspended->isTerminated());
+        $this->assertSame([['scanner', 'north', 'north'], ['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    public function test_message_received_by_hand_is_handled_for_its_target_tenant(): void
+    {
+        [$receiver, $tickets] = $this->receiver([SimpleMessageChannelBuilder::createQueueChannel('tickets')]);
+        $entrypoint = $receiver->getGateway(DistributionEntrypoint::class);
+        $target = [DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => 'south', 'customer' => 'north'];
+
+        $entrypoint->distribute('printer', $target, 'command', 'ticket.register', 'text/plain');
+        $entrypoint->distributeMessage('scanner', [...$target, DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE => 'command', DistributedBusHeader::DISTRIBUTED_ROUTING_KEY => 'ticket.register'], 'text/plain');
+        $entrypoint->distribute('plotter', ['customer' => 'north'], 'command', 'ticket.register', 'text/plain');
+
+        $this->assertSame([['printer', 'south', 'south'], ['scanner', 'south', 'south'], ['plotter', 'north', 'north']], $tickets->handled);
+    }
+
+    public function test_target_tenant_that_arrives_with_another_type_is_refused(): void
+    {
+        [$receiver, $tickets] = $this->receiver([SimpleMessageChannelBuilder::createQueueChannel('tickets')]);
+        $refusal = null;
+
+        try {
+            $receiver->getGateway(DistributionEntrypoint::class)
+                ->distribute('printer', [DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => 1.5], 'command', 'ticket.register', 'text/plain');
+        } catch (Exception $exception) {
+            $refusal = $exception;
+        }
+
+        $this->assertSame(DatabaseErrorCode::MultiTenantHeaderInvalid->value, $refusal?->getCode());
+        $this->assertStringContainsString("targetTenant: 'tenant_a'", $refusal->getMessage());
+        $this->assertSame([], $tickets->handled);
+    }
+
+    private function registerTicketFor(FlowTestSupport $sender, string $tenant, bool $insideHandler): void
+    {
+        if ($insideHandler) {
+            $sender->sendCommandWithRouting(routingKey: 'relay', command: 'printer', metadata: ['tenant' => $tenant]);
+
+            return;
+        }
+
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => $tenant], targetTenant: 'south');
+    }
+
+    private function assertOnlyTheTargetTenantArrived(MessageChannelBuilder $channel, bool $targetWithTenants): void
+    {
+        $received = [];
+        foreach ($targetWithTenants ? ['tenant_a', 'tenant_b'] : ['tenant_b'] as $tenant) {
+            [$receiver, $tickets] = $this->receiverWithoutTenants($channel, $tenant);
+            $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+            foreach ($tickets->headers as $headers) {
+                $received[] = [$tenant, $headers['tenant'] ?? null, $headers[DistributedBusHeader::DISTRIBUTED_TARGET_TENANT] ?? null];
+            }
+        }
+
+        $this->assertSame([['tenant_b', null, 'south']], $received);
+    }
+
+    private function failureOfAnEndpoint(): object
+    {
+        return new class () {
+            public int $left = 1;
+
+            #[Around(pointcut: AsynchronousRunningEndpoint::class)]
+            public function fail(MethodInvocation $invocation): mixed
+            {
+                if ($this->left > 0) {
+                    $this->left--;
+
+                    throw new RuntimeException('Sending failed');
+                }
+
+                return $invocation->proceed();
+            }
+        };
+    }
+
+    private function delayedRetry(): ErrorHandlerConfiguration
+    {
+        return ErrorHandlerConfiguration::create('errors', RetryTemplateBuilder::fixedBackOff(1000)->maxRetries(2));
+    }
+
+    private function sender(array $channels, ?string $asynchronousChannel = null, array $handlers = [], ?string $errorChannel = null): FlowTestSupport
+    {
+        $relay = new class () {
+            #[CommandHandler('relay')]
+            public function relay(string $ticket, DistributedBus $bus): void
+            {
+                $bus->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: 'south');
+            }
+        };
+        $serviceMap = DistributedServiceMap::initialize()
+            ->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'tickets')
+            ->withEventMapping(channelName: 'tickets', subscriptionKeys: ['invoice.*']);
+        if (in_array('mails', array_map(static fn (object $channel): string => $channel instanceof MessageChannelBuilder ? $channel->getMessageChannelName() : '', $channels), true)) {
+            $serviceMap = $serviceMap->withEventMapping(channelName: 'mails', subscriptionKeys: ['invoice.*']);
+        }
+
+        return $this->service(
+            serviceName: 'billing',
+            handlers: [$relay, ...$handlers],
+            extensionObjects: [
+                ...$channels,
+                $asynchronousChannel === null ? $serviceMap : $serviceMap->withAsynchronousChannel($asynchronousChannel),
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'connection_a', 'tenant_b' => 'connection_b']),
+            ],
+            services: $this->connections(),
+            errorChannel: $errorChannel,
+        );
+    }
+
+    private function receiver(array $channels, string $tenantHeaderName = 'customer', string $serviceName = 'ticket_service', ?string $errorChannel = null, bool $instantRetries = false): array
+    {
+        $tickets = $this->tickets();
+        $tickets->tenantHeaderName = $tenantHeaderName;
+
+        return [$this->service(
+            serviceName: $serviceName,
+            handlers: [$tickets],
+            extensionObjects: [
+                ...$channels,
+                MultiTenantConfiguration::create(tenantHeaderName: $tenantHeaderName, tenantToConnectionMapping: ['north' => 'connection_a', 'south' => 'connection_b', '7' => 'connection_b']),
+            ],
+            services: $this->connections(),
+            errorChannel: $errorChannel,
+            instantRetries: $instantRetries,
+        ), $tickets];
+    }
+
+    private function receiverWithoutTenants(MessageChannelBuilder $channel, string $databaseOf): array
+    {
+        $tickets = $this->tickets();
+
+        return [$this->service(
+            serviceName: 'ticket_service',
+            handlers: [$tickets],
+            extensionObjects: [$channel],
+            services: [DbalConnectionFactory::class => $databaseOf === 'tenant_a' ? $this->connectionForTenantA() : $this->connectionForTenantB()],
+        ), $tickets];
+    }
+
+    private function tickets(): object
+    {
+        return new class () {
+            public array $handled = [];
+            public array $headers = [];
+            public string $tenantHeaderName = 'customer';
+            public int $failures = 0;
+            public mixed $duringHandling = null;
+
+            #[Distributed]
+            #[CommandHandler('ticket.register')]
+            public function register(string $ticket, #[Headers] array $headers, ?MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handle(ticket: $ticket, headers: $headers, tenants: $tenants);
+            }
+
+            #[Distributed]
+            #[EventHandler('invoice.paid')]
+            public function invoicePaid(string $invoice, #[Headers] array $headers, ?MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handle(ticket: $invoice, headers: $headers, tenants: $tenants);
+            }
+
+            #[Distributed]
+            #[InternalHandler('ticket.check')]
+            public function check(string $ticket, #[Headers] array $headers, ?MultiTenantConnectionFactory $tenants): string
+            {
+                $this->handle(ticket: $ticket, headers: $headers, tenants: $tenants);
+
+                return 'checked';
+            }
+
+            private function handle(string $ticket, array $headers, ?MultiTenantConnectionFactory $tenants): void
+            {
+                if ($this->failures-- > 0) {
+                    throw new RuntimeException('Registering the ticket failed');
+                }
+                if ($this->duringHandling !== null) {
+                    ($this->duringHandling)();
+                }
+                $this->handled[] = [$ticket, $headers[$this->tenantHeaderName] ?? null, $tenants?->currentActiveTenant()];
+                $this->headers[] = $headers;
+            }
+        };
+    }
+
+    private function service(string $serviceName, array $handlers, array $extensionObjects, array $services, ?string $errorChannel = null, bool $instantRetries = false): FlowTestSupport
+    {
+        $configuration = ServiceConfiguration::createWithDefaults()->withServiceName($serviceName);
+        $service = $this->bootstrapFlowTesting(
+            classesToResolve: array_map(static fn (object $handler): string => $handler::class, $handlers),
+            containerOrAvailableServices: [...$handlers, ...$services],
+            extensionObjects: [...$extensionObjects, $errorChannel === null ? $configuration : $configuration->withDefaultErrorChannel($errorChannel)],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries($instantRetries),
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00'),
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $service->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+
+        return $service;
+    }
+
+    private function connections(): array
+    {
+        return ['connection_a' => $this->connectionForTenantA(), 'connection_b' => $this->connectionForTenantB(), 'shared_connection' => $this->connectionForTenantA()];
+    }
+}

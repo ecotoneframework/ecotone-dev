@@ -20,6 +20,8 @@ use Ecotone\Messaging\Config\ServiceCacheConfiguration;
 use Ecotone\Messaging\Console\DelegatingConsoleWriter;
 use Ecotone\Messaging\Console\PlainConsoleWriter;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ChannelsInCycle;
+use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfPolledMessage;
+use Ecotone\Messaging\Endpoint\PollingConsumer\NoHeadersOfPolledMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\NoPolledMessageFailureAnswer;
 use Ecotone\Messaging\Endpoint\PollingConsumer\OneChannelInCycle;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PolledMessageFailureAnswer;
@@ -75,6 +77,7 @@ class RegisterSingletonMessagingServices implements CompilerPass
         $this->registerDefault($builder, EventMapper::class, new Definition(EventMapper::class, factory: 'createEmpty'));
         $this->registerDefault($builder, LicenceDecider::class, new Definition(LicenceDecider::class, [$this->bootstrapConfiguration->isRunningForEnterprise()]));
         $this->registerDefault($builder, PolledMessageFailureAnswer::class, new Definition(NoPolledMessageFailureAnswer::class));
+        $this->registerDefault($builder, id: HeadersOfPolledMessage::class, definition: new Definition(NoHeadersOfPolledMessage::class));
         $this->registerDefault($builder, id: ChannelsInCycle::class, definition: new Definition(OneChannelInCycle::class));
         $this->registerDefault($builder, id: PollTurn::class, definition: new Definition(PollTurn::class, [1]));
         $this->registerDefault($builder, PendingDeliveryRegistry::class, new Definition(PendingDeliveryRegistry::class, [new Reference(LoggingGateway::class)]));

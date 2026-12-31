@@ -31,6 +31,7 @@ use Ecotone\Dbal\DbalInboundChannelAdapterBuilder;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Dbal\MultiTenant\MultiTenantHeaderResolver;
 use Ecotone\Dbal\MultiTenant\RoundRobinOfTenants;
+use Ecotone\Dbal\MultiTenant\TargetTenantOfReceivedMessage;
 use Ecotone\Dbal\MultiTenant\TenantOfSendingService;
 use Ecotone\Messaging\Attribute\ChannelAdapter;
 use Ecotone\Messaging\Attribute\MessageConsumer;
@@ -43,6 +44,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
+use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfPolledMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
@@ -50,6 +52,7 @@ use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInterceptorBuilder;
 use Ecotone\Messaging\Support\LicensingException;
+use Ecotone\Modelling\MessageHandling\Distribution\DistributionEntrypoint;
 use Ecotone\Modelling\MessageHandling\Distribution\Module\DistributedBusWithServiceMapModule;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 use Psr\Container\ContainerInterface;
@@ -241,6 +244,24 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                     referenceName: TenantOfSendingService::class,
                 ));
             }
+
+            $messagingConfiguration->registerServiceDefinition(
+                TargetTenantOfReceivedMessage::class,
+                new Definition(TargetTenantOfReceivedMessage::class, [$multiTenantConfig->tenantHeaderName])
+            );
+            $messagingConfiguration->registerServiceDefinition(
+                HeadersOfPolledMessage::class,
+                new Reference(TargetTenantOfReceivedMessage::class)
+            );
+            $messagingConfiguration->registerBeforeMethodInterceptor(
+                MethodInterceptorBuilder::create(
+                    interceptorReference: Reference::to(TargetTenantOfReceivedMessage::class),
+                    interceptorInterface: $interfaceToCallRegistry->getFor(TargetTenantOfReceivedMessage::class, 'asTenantOfThisService'),
+                    precedence: Precedence::SYSTEM_PRECEDENCE_BEFORE,
+                    pointcut: DistributionEntrypoint::class,
+                    changeHeaders: true,
+                )
+            );
 
             /** Register interceptor to propagate current active tenant */
             $messagingConfiguration->registerAroundMethodInterceptor(

@@ -40,6 +40,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         private AsyncEndpointAnnotationContext $asyncEndpointAnnotationContext,
         private MessageBuilder $messageBuilder,
         private MessageHeadersPropagatorInterceptor $headersPropagator,
+        private HeadersOfPolledMessage $headersOfPolledMessage,
         private ConsumerCoroutines $consumerCoroutines,
         private bool $drainsAQueue,
         private array $streamsConsumed,
@@ -85,6 +86,7 @@ class InterceptedConsumerRunner implements EndpointRunner
             asyncEndpointAnnotationContext: $this->asyncEndpointAnnotationContext,
             messageBuilder: $this->messageBuilder,
             headersPropagator: $this->headersPropagator,
+            headersOfPolledMessage: $this->headersOfPolledMessage,
         ))->execute($pollingMetadata);
     }
 
@@ -114,6 +116,7 @@ class InterceptedConsumerRunner implements EndpointRunner
             asyncEndpointAnnotationContext: $this->asyncEndpointAnnotationContext,
             messageBuilder: $this->messageBuilder,
             headersPropagator: $this->headersPropagator,
+            headersOfPolledMessage: $this->headersOfPolledMessage,
         );
         $interceptedConsumer = $pollsContinuously
             ? new ContinuousPollingConsumer(taskExecutor: $taskExecutor, pollingMetadata: $pollingMetadata, clock: $this->clock)

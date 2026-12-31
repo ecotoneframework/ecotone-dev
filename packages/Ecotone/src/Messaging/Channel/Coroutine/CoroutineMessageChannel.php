@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Channel\Coroutine;
 
 use Closure;
-use DateTimeInterface;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
-use Ecotone\Api\Scheduling\DatePoint;
-use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Scheduling\SleepInterface;
 use Ecotone\Messaging\Channel\ConsumedInTheSendingProcess;
 use Ecotone\Messaging\Channel\MessagePriority;
@@ -44,21 +41,15 @@ final class CoroutineMessageChannel extends QueueChannel implements ConsumedInTh
 
     private int $consumers = 0;
 
-    public function __construct(private string $name, private ContainerInterface $container, private CoroutineMessageChannelCoroutines $coroutines, private EcotoneClockInterface $clock, private MessageBuilder $messageBuilder, private SleepInterface $sleep)
+    public function __construct(private string $name, private ContainerInterface $container, private CoroutineMessageChannelCoroutines $coroutines, private EcotoneClockInterface $clock, private MessageBuilder $messageBuilder, private SleepInterface $sleep, private CoroutineMessageChannelDelivery $delivery)
     {
         parent::__construct($name);
     }
 
     public function send(Message $message): void
     {
-        $delay = $message->getHeaders()->containsKey(MessageHeaders::DELIVERY_DELAY) ? $message->getHeaders()->get(MessageHeaders::DELIVERY_DELAY) : 0;
-        $delay = match (true) {
-            $delay instanceof Duration => $delay->inMilliseconds(),
-            $delay instanceof DateTimeInterface => DatePoint::createFromInterface($delay)->durationSince($this->clock->now())->inMilliseconds(),
-            default => $delay,
-        };
-        if ($delay > 0) {
-            $dueAt = $this->clock->now()->add(Duration::milliseconds($delay));
+        $dueAt = $this->delivery->dueAt($message);
+        if ($dueAt !== null) {
             $this->schedule(function () use ($message, $dueAt): void {
                 $this->sleep->sleep($dueAt->durationSince($this->clock->now()));
                 $this->enqueue($this->messageBuilder->fromMessage($message)->removeHeader(MessageHeaders::DELIVERY_DELAY)->build());

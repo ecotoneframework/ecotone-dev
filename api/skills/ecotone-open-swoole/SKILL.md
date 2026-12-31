@@ -267,6 +267,23 @@ Ecotone's transaction commits. A failed sender releases no work. A transaction o
 is not waited for; keep the order's writes inside Ecotone's transaction. Once released, handlers start when the
 sending coroutine next yields to the event loop or ends. The caller does not wait for them to finish.
 
+The `deliveryDelay` and `priority` headers are checked when the message is sent, before the commit. A value the channel
+cannot read, such as the text `'abc'` or an empty text as a delay, fails the sender with an `InvalidMessageHeaderException`
+(code `20700`, `Ecotone\Api\ErrorCode\MessagingErrorCode::HeaderValueOfWrongType`): its transaction is rolled back and
+none of its messages is sent. A delay is an integer or float of milliseconds, the text of a number, a
+`Ecotone\Api\Scheduling\Duration` or a `DateTimeInterface`; zero, a negative number and a past date mean no delay.
+Validate a delay that comes from a request before the send, and leave the header out when there is none:
+
+```php
+$bus->send(new SendNotification($command->orderId), metadata: $command->delayInMilliseconds === null
+    ? []
+    : ['deliveryDelay' => $command->delayInMilliseconds]);
+```
+
+A `#[ChannelInterceptor]` or `#[Presend]` with a precedence below 2001, the default included, runs only after the commit.
+An unreadable delay it sets fails with the same exception, but the sender's work is stored by then. Set the delay in the
+metadata of the send instead.
+
 A `#[ConsoleCommand]` holds messages just like a bus call: it releases them only after the console command returns
 successfully and Ecotone commits. A long-running console command keeps its messages held for its whole execution.
 Run a sending console command inside a Swoole or OpenSwoole coroutine; otherwise the send is refused. Ending an
@@ -478,3 +495,9 @@ Its channel handles one message at a time; the handlers doing the work stay on a
 processes of the consumer need no licence, and neither does an HTTP server that runs its requests in coroutines.
 - **Expected:** the answer states that consuming on more than one coroutine needs an Ecotone Enterprise licence key, read from configuration or an environment variable rather than committed to source code.
 - **Verified by:** `eval:consume-on-coroutines`
+
+### 15. A delay or priority the channel cannot read fails the sender before its commit
+The headers are checked when the message is sent. A delay from a request is validated first, and the header is left out
+when there is no delay.
+- **Expected:** the answer says that a delay the channel cannot read, such as `'abc'` or an empty text, fails the sending command with an exception before its transaction commits, so nothing is stored and none of its messages is sent; it turns the request value into a number of milliseconds or a `Duration` before the send and leaves `deliveryDelay` out when the request has none.
+- **Verified by:** `eval:delay-from-request`

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\Coroutine;
 
+use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Messaging\Channel\ChannelInterceptorBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
@@ -46,6 +47,6 @@ final class CoroutineMessageChannelHoldingInterceptorBuilder implements ChannelI
 
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        return new Definition(CoroutineMessageChannelHoldingInterceptor::class, [new Reference(CoroutineMessageChannelRelease::class), $this->channelName]);
+        return new Definition(CoroutineMessageChannelHoldingInterceptor::class, [new Reference(CoroutineMessageChannelRelease::class), $this->channelName, new Definition(CoroutineMessageChannelDelivery::class, [$this->channelName, new Reference(EcotoneClockInterface::class)])]);
     }
 }

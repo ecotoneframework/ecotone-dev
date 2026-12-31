@@ -325,6 +325,7 @@ code,case
 20093,MessagingErrorCode::ConfirmationTimeoutNotPositive
 20094,MessagingErrorCode::TenantActivatedWhileAnotherIsActive
 20095,MessagingErrorCode::MessageGroupIdAlreadyUsed
+20700,MessagingErrorCode::HeaderValueOfWrongType
 21001,HandlerErrorCode::ClassDefinitionFromNonClass
 21002,HandlerErrorCode::ClassPropertyNotFound
 21005,HandlerErrorCode::ClassPropertyAttributeNotFound

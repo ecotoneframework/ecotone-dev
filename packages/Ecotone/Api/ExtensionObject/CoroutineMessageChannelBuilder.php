@@ -11,6 +11,7 @@ use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Messaging\Channel\Coroutine\CoroutineMessageChannel;
 use Ecotone\Messaging\Channel\Coroutine\CoroutineMessageChannelConsumer;
 use Ecotone\Messaging\Channel\Coroutine\CoroutineMessageChannelCoroutines;
+use Ecotone\Messaging\Channel\Coroutine\CoroutineMessageChannelDelivery;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
@@ -77,6 +78,6 @@ final class CoroutineMessageChannelBuilder implements MessageChannelBuilder, Del
 
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        return new Definition(CoroutineMessageChannel::class, [$this->messageChannelName, new Reference(ContainerInterface::class), new Reference(CoroutineMessageChannelCoroutines::class), new Reference(EcotoneClockInterface::class), new Reference(MessageBuilder::class), new Reference(CoroutineMessageChannel::SLEEP_SERVICE_ID)]);
+        return new Definition(CoroutineMessageChannel::class, [$this->messageChannelName, new Reference(ContainerInterface::class), new Reference(CoroutineMessageChannelCoroutines::class), new Reference(EcotoneClockInterface::class), new Reference(MessageBuilder::class), new Reference(CoroutineMessageChannel::SLEEP_SERVICE_ID), new Definition(CoroutineMessageChannelDelivery::class, [$this->messageChannelName, new Reference(EcotoneClockInterface::class)])]);
     }
 }

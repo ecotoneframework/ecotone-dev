@@ -5066,6 +5066,52 @@ MCP catalogue no longer list them. A file stored by a newer Ecotone than the one
 configuration the three commands refuse to run and name it, and `ecotone:flow:dump` still works.
 
 
+### A coroutine message channel refuses a delay or priority it cannot read before the command is stored (Enterprise)
+
+**Before:** a message sent to a coroutine message channel (`CoroutineMessageChannelBuilder`) while a command ran was
+held until the command had committed, and its `deliveryDelay` was read only then. A delay that is no number, for example
+`'abc'`, failed at that point with a `TypeError`: the command was stored, its caller got an error, and the messages
+sent after the refused one were lost. The text of a number, for example `'500'`, and `true` failed the same way,
+although other channels accept them. The text `''` and `'-abc'`, `NAN` and a delay too large for the clock were taken
+as no delay or as a wrong one.
+
+**Now:** the headers are read when the message is sent, before the commit. A value the channel cannot take fails the
+command as a whole with an `InvalidMessageHeaderException` (code `20700`, `MessagingErrorCode::HeaderValueOfWrongType`):
+nothing is stored and none of its messages is sent. The same holds for an asynchronous handler, a business interface and
+a console command that sends. A message sent outside of them gets the same exception. The exception names the channel,
+the header and the kind of value, never the value itself.
+
+| Header | Accepted | Refused |
+|---|---|---|
+| `deliveryDelay` | an integer or a float of milliseconds, the text of a number (`'500'`, `'1000.0'`), a boolean (`true` is 1 ms), a `Duration`, a `DateTimeInterface` | other text, also `''` and `'-abc'`, an array, any other object, `NAN`, an infinite number, and a delay or date more than about 292000 years ahead |
+| `priority` | everything it accepted before | an object, `NAN`, an infinite float, a float outside of 64 bits |
+
+`null`, `false`, a negative number and a date in the past still mean no delay, however large the number and however far
+back the date. A date is still compared with the clock when the message is sent on after the commit.
+
+One case is still refused only after the commit: a header set by a channel interceptor that runs when the message is sent
+on. Every `#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 does, the default precedence included. A
+delay or priority it sets that cannot be read fails with the same exception `20700` (a delay failed with a `TypeError`
+before), but the command is stored by then and the messages sent after the refused one are lost.
+
+A `BatchMessage`, which this channel never took, is now refused before the commit too, with the exception it had.
+
+**How to adapt:** nothing for a delay given as a number, a `Duration` or a date. Where metadata from outside, such as a
+request parameter, ends up in `deliveryDelay`, turn it into an integer or a `Duration` first, and leave the header out
+when there is no delay: an empty text no longer counts as none.
+
+Where a channel interceptor sets the header, pass it in the metadata of the send instead, or give the interceptor a
+precedence above 2001. It then runs before the message is held, and once more when it is sent on, so it has to return
+the same value both times:
+
+```php
+#[ChannelInterceptor('async', changeHeaders: true, precedence: 2010)]
+public function delay(#[Header('requestedDelay')] string $requestedDelay): array
+{
+    return [MessageHeaders::DELIVERY_DELAY => $requestedDelay];
+}
+```
+
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 
 **Before:** `#[Delayed]` and `#[TimeToLive]` took `shouldReplaceExistingHeader`, `true` by default, and `#[Priority]`

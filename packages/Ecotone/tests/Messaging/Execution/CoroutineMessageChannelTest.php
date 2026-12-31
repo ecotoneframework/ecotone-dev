@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Test\Ecotone\Messaging\Execution;
 
 use Closure;
+use DateInterval;
+use DateTime;
 use DateTimeImmutable;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\Collected;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\ConsoleCommand;
@@ -29,6 +32,8 @@ use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\ServiceContext;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\Attribute\TimeToLive;
+use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -41,6 +46,7 @@ use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Gateway\GatheredGroups;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\CollectedMessages;
 use Ecotone\Api\Messaging\CollectedReleaseReason;
 use Ecotone\Api\Messaging\ErrorContext;
@@ -72,6 +78,7 @@ use RuntimeException;
 use Stringable;
 use Swoole\Coroutine;
 use Swoole\Event;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -650,6 +657,339 @@ final class CoroutineMessageChannelTest extends TestCase
     public static function delivery_delays(): array
     {
         return [[500], [Duration::milliseconds(500)], [new DateTimeImmutable('2026-03-01 12:00:00.500000')]];
+    }
+
+    #[DataProvider('unreadable_delays')]
+    public function test_a_message_with_an_unreadable_delay_fails_its_command_before_any_message_is_sent(mixed $delay, string $given): void
+    {
+        $handler = self::handler_sending_three_messages();
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, $delay, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting(routingKey: 'send', command: 'broken', metadata: ['delays' => [null, $delay, null]]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $ecotone->sendCommandWithRouting('send', 'next');
+        });
+
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertSame("Coroutine message channel `async` cannot take a message whose `deliveryDelay` header is {$given}. Accepted are a number of milliseconds (500, 500.0 or '500'), a boolean (true is 1 millisecond), an Ecotone\\Api\\Scheduling\\Duration such as Duration::milliseconds(500), and a DateTimeInterface with the moment to handle the message at, up to about 292000 years after 1970. Leave the header out for no delay.", $failure->getMessage());
+        $this->assertSame(['next 0', 'next 1', 'next 2'], array_column($handler->handled, 0));
+    }
+
+    public static function unreadable_delays(): array
+    {
+        return [
+            'text' => ['abc', 'text that is not a number'],
+            'text starting with a number' => ['12abc', 'text that is not a number'],
+            'empty text' => ['', 'text that is not a number'],
+            'text starting with a minus' => ['-abc', 'text that is not a number'],
+            'hexadecimal text' => ['0x1F', 'text that is not a number'],
+            'a date as text' => ['2026-03-01T12:00:01Z', 'text that is not a number'],
+            'text of a number that is infinite as a float' => ['1e400', 'the text of a number that is not finite'],
+            'text of a negative number that is infinite as a float' => ['-1e400', 'the text of a number that is not finite'],
+            'text of a number that is too large' => ['1e20', 'the text of a number that is too large'],
+            'empty array' => [[], 'a value of type array'],
+            'array' => [[500], 'a value of type array'],
+            'object' => [new DateInterval('PT1S'), 'a value of type DateInterval'],
+            'not a number' => [NAN, 'a number that is not finite'],
+            'infinite' => [INF, 'a number that is not finite'],
+            'negative infinite' => [-INF, 'a number that is not finite'],
+            'float outside of 64 bits' => [1e20, 'a number that is too large'],
+            'integer that is too large in microseconds' => [PHP_INT_MAX, 'a number that is too large'],
+            'integer that is too large for the clock' => [9_222_500_000_000_000, 'a number that is too large'],
+            'duration that is too large' => [Duration::microseconds(PHP_INT_MAX), 'a Duration that is too large'],
+            'date that is too far in the future' => [self::first_of_january(300_000), 'a date that is too far in the future'],
+            'date whose timestamp does not fit 64 bits' => [self::first_of_january(10 ** 12), 'a date that is too far in the future'],
+        ];
+    }
+
+    private static function first_of_january(int $year): DateTimeImmutable
+    {
+        return (new DateTimeImmutable('2026-03-01 12:00:00'))->setDate(year: $year, month: 1, day: 1);
+    }
+
+    #[DataProvider('unreadable_priorities')]
+    public function test_a_message_with_an_unreadable_priority_fails_its_command_before_any_message_is_sent(mixed $priority, string $given): void
+    {
+        $handler = self::handler_sending_three_messages();
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, $priority, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting(routingKey: 'send', command: 'broken', metadata: ['priorities' => [1, $priority, 1]]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $ecotone->sendCommandWithRouting('send', 'next');
+        });
+
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertSame("Coroutine message channel `async` cannot take a message whose `priority` header is {$given}. Accepted are a number such as 5, of which the whole part counts, and text, a boolean or an array, which PHP casts to a whole number; the waiting message with the highest one is handled first. Leave the header out for the default priority of 1.", $failure->getMessage());
+        $this->assertSame(['next 0', 'next 1', 'next 2'], array_column($handler->handled, 0));
+    }
+
+    public static function unreadable_priorities(): array
+    {
+        return [
+            'duration' => [Duration::seconds(1), 'a value of type Ecotone\\Api\\Scheduling\\Duration'],
+            'object' => [new DateInterval('PT1S'), 'a value of type DateInterval'],
+            'not a number' => [NAN, 'a number that is not finite'],
+            'infinite' => [INF, 'a number that is not finite'],
+            'float outside of 64 bits' => [1e20, 'a number that is too large'],
+        ];
+    }
+
+    #[DataProvider('priorities_cast_to_whole_numbers')]
+    public function test_priorities_order_the_waiting_messages_as_whole_numbers(array $priorities): void
+    {
+        $handler = self::handler_sending_three_messages();
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting(routingKey: 'send', command: 'order', metadata: ['priorities' => $priorities]));
+
+        $this->assertSame(['order 1', 'order 2', 'order 0'], array_column($handler->handled, 0));
+    }
+
+    public static function priorities_cast_to_whole_numbers(): array
+    {
+        return [
+            'text and an array' => [['abc', '7', [5]]],
+            'booleans' => [[false, 2, true]],
+            'fractions' => [[1, 2.1, 2.9]],
+        ];
+    }
+
+    public function test_a_batch_message_fails_its_command_before_any_message_is_sent(): void
+    {
+        $handler = new class () {
+            public array $handled = [];
+
+            #[CommandHandler('send')]
+            public function send(bool $batch, #[Reference] CommandBus $bus): void
+            {
+                $bus->sendWithRouting('handle', 'first');
+                $bus->sendWithRouting('handle', $batch ? BatchMessage::constructEmpty()->append('entry') : 'second');
+                $bus->sendWithRouting('handle', 'third');
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler('handle', endpointId: 'handle.endpoint')]
+            public function handle(string $payload): void
+            {
+                $this->handled[] = $payload;
+            }
+        };
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting('send', true);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $ecotone->sendCommandWithRouting('send', false);
+        });
+
+        $this->assertSame(LicenceErrorCode::BatchMessage->value, $failure?->getCode());
+        $this->assertSame(['first', 'second', 'third'], $handler->handled);
+    }
+
+    #[DataProvider('readable_delays')]
+    public function test_a_readable_delay_is_resolved_to_its_milliseconds(mixed $delay, string $handledAt): void
+    {
+        $handler = self::handler_sending_three_messages();
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting(routingKey: 'send', command: 'accepted', metadata: ['delays' => [null, $delay, null]]));
+
+        $handled = array_column(array: $handler->handled, column_key: 1, index_key: 0);
+        ksort($handled);
+        $this->assertSame(['accepted 0' => '12:00:00.000000', 'accepted 1' => $handledAt, 'accepted 2' => '12:00:00.000000'], $handled);
+    }
+
+    public static function readable_delays(): array
+    {
+        return [
+            'text of a number' => ['500', '12:00:00.500000'],
+            'text of a decimal number' => ['1000.0', '12:00:01.000000'],
+            'text of a number with an exponent' => ['1e3', '12:00:01.000000'],
+            'text of a number between spaces' => [' 500 ', '12:00:00.500000'],
+            'text of a fraction' => ['0.5', '12:00:00.000500'],
+            'float' => [500.0, '12:00:00.500000'],
+            'fraction' => [500.7, '12:00:00.500700'],
+            'mutable date' => [new DateTime('2026-03-01 12:00:00.500000'), '12:00:00.500000'],
+            'true' => [true, '12:00:00.001000'],
+            'false' => [false, '12:00:00.000000'],
+            'null' => [null, '12:00:00.000000'],
+            'zero' => [0, '12:00:00.000000'],
+            'text of zero' => ['0', '12:00:00.000000'],
+            'negative number' => [-5, '12:00:00.000000'],
+            'negative number too large in microseconds' => [-(10 ** 18), '12:00:00.000000'],
+            'negative fraction' => [-1.5, '12:00:00.000000'],
+            'text of a negative number' => ['-5', '12:00:00.000000'],
+            'negative duration' => [Duration::milliseconds(-5), '12:00:00.000000'],
+            'negative float outside of 64 bits' => [-1e19, '12:00:00.000000'],
+            'text of a negative number outside of 64 bits' => ['-1e19', '12:00:00.000000'],
+            'negative duration that is as long as possible' => [Duration::microseconds(PHP_INT_MIN), '12:00:00.000000'],
+            'date in the past' => [new DateTimeImmutable('2026-03-01 11:00:00'), '12:00:00.000000'],
+            'date before the range of the clock' => [self::first_of_january(-300_000), '12:00:00.000000'],
+            'date in the past whose timestamp does not fit 64 bits' => [self::first_of_january(-(10 ** 12)), '12:00:00.000000'],
+            'date with another time zone' => [new DateTimeImmutable('2026-03-02 02:00:00.500000+14:00'), '12:00:00.500000'],
+        ];
+    }
+
+    public function test_an_unreadable_delay_sent_outside_a_command_is_refused_with_the_same_exception_at_once(): void
+    {
+        $handler = new class () {
+            public array $handled = [];
+
+            #[Asynchronous('async')]
+            #[EventHandler('happened', endpointId: 'happened.endpoint')]
+            public function handle(string $payload): void
+            {
+                $this->handled[] = $payload;
+            }
+        };
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            $ecotone->publishEventWithRouting('happened', 'before');
+            try {
+                $ecotone->publishEventWithRouting(routingKey: 'happened', event: 'broken', metadata: [MessageHeaders::DELIVERY_DELAY => 'abc']);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $ecotone->publishEventWithRouting('happened', 'after');
+        });
+
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertStringStartsWith('Coroutine message channel `async` cannot take a message whose `deliveryDelay` header is text that is not a number.', $failure->getMessage());
+        $this->assertSame(['before', 'after'], $handler->handled);
+    }
+
+    public function test_an_unreadable_delay_a_channel_interceptor_sets_before_the_holding_fails_the_command_before_any_message_is_sent(): void
+    {
+        $handler = new class () {
+            public array $handled = [];
+
+            #[CommandHandler('send')]
+            public function send(array $delays, #[Reference] CommandBus $commandBus): void
+            {
+                foreach ($delays as $delay) {
+                    $commandBus->sendWithRouting('handle', "delay {$delay}", metadata: ['requestedDelay' => $delay]);
+                }
+            }
+
+            #[ChannelInterceptor('async', changeHeaders: true, precedence: 2010)]
+            public function delay(#[Header('requestedDelay')] string $requestedDelay): array
+            {
+                return [MessageHeaders::DELIVERY_DELAY => $requestedDelay];
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler('handle', endpointId: 'handle.endpoint')]
+            public function handle(string $payload, #[Reference] EcotoneClockInterface $clock): void
+            {
+                $this->handled[] = [$payload, $clock->now()->format('H:i:s.u')];
+            }
+        };
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            $failure = self::failure_of(static fn () => $ecotone->sendCommandWithRouting('send', ['100', 'abc']));
+            $ecotone->sendCommandWithRouting('send', ['500']);
+        });
+
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertSame([['delay 500', '12:00:00.500000']], $handler->handled);
+    }
+
+    public function test_an_unreadable_delay_a_channel_interceptor_sets_at_the_release_is_refused_with_the_same_exception(): void
+    {
+        $handler = new class () {
+            public array $handled = [];
+
+            #[ChannelInterceptor('async', changeHeaders: true)]
+            public function delay(string $payload): array
+            {
+                return [MessageHeaders::DELIVERY_DELAY => 'abc'];
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler('handle', endpointId: 'handle.endpoint')]
+            public function handle(string $payload): void
+            {
+                $this->handled[] = $payload;
+            }
+        };
+        $ecotone = self::bootstrap_with_pinned_time($handler);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting('handle', 'payload');
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertStringStartsWith('Coroutine message channel `async` cannot take a message whose `deliveryDelay` header is text that is not a number.', $failure->getMessage());
+        $this->assertSame([], $handler->handled);
+    }
+
+    private static function failure_of(Closure $send): ?Throwable
+    {
+        try {
+            $send();
+        } catch (Throwable $exception) {
+            return $exception;
+        }
+
+        return null;
+    }
+
+    private static function handler_sending_three_messages(): object
+    {
+        return new class () {
+            public array $handled = [];
+
+            #[CommandHandler('send')]
+            public function send(string $payload, #[Reference] CommandBus $bus, #[Header('delays')] array $delays = [], #[Header('priorities')] array $priorities = []): void
+            {
+                foreach ([0, 1, 2] as $number) {
+                    $bus->sendWithRouting(routingKey: 'handle', command: "{$payload} {$number}", metadata: [
+                        MessageHeaders::DELIVERY_DELAY => $delays[$number] ?? null,
+                        MessageHeaders::PRIORITY => $priorities[$number] ?? null,
+                    ]);
+                }
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler('handle', endpointId: 'handle.endpoint')]
+            public function handle(string $payload, #[Reference] EcotoneClockInterface $clock): void
+            {
+                $this->handled[] = [$payload, $clock->now()->format('H:i:s.u')];
+            }
+        };
+    }
+
+    private static function bootstrap_with_pinned_time(object $handler): FlowTestSupport
+    {
+        $ecotone = EcotoneLite::bootstrapFlowTesting(classesToResolve: [], containerOrAvailableServices: [$handler], extensionObjects: [CoroutineMessageChannelBuilder::create('async')], licenceKey: LicenceTesting::VALID_LICENCE, initialTime: new DateTimeImmutable('2026-03-01 12:00:00'));
+        $ecotone->whenWaiting(static function (DateTimeImmutable $now) use ($ecotone): void {
+            $ecotone->changeTimeTo($now);
+        });
+
+        return $ecotone;
     }
 
     public function test_a_retried_sender_discards_messages_from_its_failed_attempt(): void

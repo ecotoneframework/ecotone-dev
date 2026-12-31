@@ -59,6 +59,7 @@
             {"module":"Ecotone\\Messaging\\Channel\\Collector\\Config\\CollectorModule","kind":"interceptor","name":"around Ecotone\\Messaging\\Channel\\Collector\\CollectorSenderInterceptor::send#2","position":"around","target":"Ecotone\\Messaging\\Channel\\Collector\\CollectorSenderInterceptor::send"},
             {"module":"Ecotone\\Messaging\\Channel\\Collector\\Config\\CollectorModule","kind":"service","name":"Ecotone\\Messaging\\Channel\\Collector\\CollectorSenderInterceptor.orders_a","class":"Ecotone\\Messaging\\Channel\\Collector\\CollectorSenderInterceptor"},
             {"module":"Ecotone\\Messaging\\Channel\\Collector\\Config\\CollectorModule","kind":"service","name":"Ecotone\\Messaging\\Channel\\Collector\\CollectorSenderInterceptor.orders_b","class":"Ecotone\\Messaging\\Channel\\Collector\\CollectorSenderInterceptor"},
+            {"module":"Ecotone\\Messaging\\Channel\\DynamicChannel\\Config\\DynamicMessageChannelModule","kind":"service","name":"Ecotone\\Messaging\\Endpoint\\PollingConsumer\\ChannelsInCycle","class":"Ecotone\\Messaging\\Channel\\DynamicChannel\\ChannelsOfDynamicChannelInCycle"},
             {"module":"Ecotone\\Messaging\\Channel\\Collector\\Config\\CollectorModule","kind":"service","name":"polling.orders_a.collector_storage","class":"Ecotone\\Messaging\\Channel\\Collector\\CollectorStorage"},
             {"module":"Ecotone\\Messaging\\Channel\\Collector\\Config\\CollectorModule","kind":"service","name":"polling.orders_b.collector_storage","class":"Ecotone\\Messaging\\Channel\\Collector\\CollectorStorage"}
         ],

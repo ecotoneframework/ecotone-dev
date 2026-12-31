@@ -42,7 +42,6 @@ use Ecotone\Messaging\Handler\RequestReplyProducer;
 use Ecotone\Messaging\Handler\Router\HeaderRouter;
 use Ecotone\Messaging\Handler\Router\InvocationRouter;
 use Ecotone\Messaging\Handler\Router\Router;
-use Ecotone\Messaging\Handler\Router\RouterProcessor;
 use Ecotone\Messaging\Handler\Transformer\TransformerResultToMessageConverter;
 use Ecotone\Messaging\MessageHandler;
 use Ecotone\Modelling\AggregateFlow\LoadAggregate\LoadAggregateMessageProcessor;
@@ -56,7 +55,6 @@ use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagato
 use Ecotone\Modelling\Repository\AllAggregateRepository;
 use Ecotone\Projecting\PartitionBatchDispatcher;
 use Ecotone\Projecting\ProjectingManager;
-use Ecotone\Projecting\ProjectionHandlersRouter;
 use Ecotone\Projecting\ProjectionStateStorageRegistry;
 use Ecotone\Projecting\StreamSourceRegistry;
 use Ecotone\Tracing\Tracer;
@@ -243,10 +241,11 @@ final class RecordExecutionCompilerPass implements CompilerPass
                 Gateway::class => $this->withRecordedEntry($arguments, $builder),
                 BeforeSendChannelInterceptor::class => $this->recorded(value: $arguments, role: self::PRESEND, builder: $builder),
                 InvocationRouter::class => $this->recorded(value: $arguments, role: self::ROUTER, builder: $builder),
-                RouterProcessor::class, ProjectionHandlersRouter::class => $this->withRecordedRoutes($this->recorded(value: $arguments, role: null, builder: $builder)),
                 Router::class => $this->withRecordedRouterRoutes($this->recorded(value: $arguments, role: null, builder: $builder)),
                 MethodInvokerProcessor::class => $this->recorded(value: $arguments, role: self::roleOfProcessor($arguments, $role), builder: $builder),
-                default => $this->recorded(value: $arguments, role: $role, builder: $builder),
+                default => self::isRouterWithRecordedRoutes($value)
+                    ? $this->withRecordedRoutes($this->recorded(value: $arguments, role: null, builder: $builder))
+                    : $this->recorded(value: $arguments, role: $role, builder: $builder),
             };
         }
         $value->replaceArguments($arguments);
@@ -409,14 +408,16 @@ final class RecordExecutionCompilerPass implements CompilerPass
     private static function handlerNamed(string $interface, mixed $processor): string
     {
         if (! str_contains($interface, '::')) {
-            return match ($processor instanceof Definition ? $processor->getClassName() : '') {
-                RouterProcessor::class, ProjectionHandlersRouter::class => 'the router',
-                default => 'the chain',
-            };
+            return self::isRouterWithRecordedRoutes($processor) ? 'the router' : 'the chain';
         }
         [$class, $method] = explode('::', $interface, 2);
 
         return ExecutionRecordingTracer::shortClassOf($class) . '::' . $method;
+    }
+
+    private static function isRouterWithRecordedRoutes(mixed $value): bool
+    {
+        return $value instanceof Definition && is_a(object_or_class: $value->getClassName(), class: RouterWithRecordedRoutes::class, allow_string: true);
     }
 
     private function withRecordedReply(Definition $requestReplyProducer, ContainerBuilder $builder): Definition

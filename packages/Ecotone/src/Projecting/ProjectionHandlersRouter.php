@@ -16,15 +16,15 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Conversion\ConversionService;
-use Ecotone\Messaging\Handler\MessageProcessor;
 use Ecotone\Messaging\Handler\Router\RouteResolver;
 use Ecotone\Messaging\Handler\Router\RouteSelector;
 use Ecotone\Messaging\Handler\Type;
+use Ecotone\Tracing\Execution\RouterWithRecordedRoutes;
 
 use function is_a;
 use function is_array;
 
-final class ProjectionHandlersRouter implements MessageProcessor
+final class ProjectionHandlersRouter implements RouterWithRecordedRoutes
 {
     /**
      * @param array<string, ?Type> $eventTypes

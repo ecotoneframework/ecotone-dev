@@ -4,13 +4,13 @@ namespace Ecotone\Messaging\Handler\Router;
 
 use Ecotone\Api\ErrorCode\HandlerErrorCode;
 use Ecotone\Api\Messaging\Message;
-use Ecotone\Messaging\Handler\MessageProcessor;
 use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Tracing\Execution\RouterWithRecordedRoutes;
 
 /**
  * licence Apache-2.0
  */
-class RouterProcessor implements MessageProcessor
+class RouterProcessor implements RouterWithRecordedRoutes
 {
     public function __construct(
         private RouteSelector $routeSelector,

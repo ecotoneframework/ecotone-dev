@@ -17,6 +17,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -26,6 +27,7 @@ use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionDelete;
 use Ecotone\Api\Projecting\ProjectionExecution;
 use Ecotone\Api\Projecting\ProjectionFlush;
+use Ecotone\Api\Projecting\ProjectionState;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
@@ -50,13 +52,13 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         $projection = $this->projectionOfTwoStreams();
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_orders', [1]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1]);
         $ecotone->triggerProjection('two_streams');
-        $this->append($ecotone, 'conformance_payments', [2]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [2]);
         $ecotone->triggerProjection('two_streams');
-        $this->append($ecotone, 'conformance_orders', [3]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [3]);
         $ecotone->triggerProjection('two_streams');
-        $this->append($ecotone, 'conformance_payments', [4]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [4]);
         $ecotone->triggerProjection('two_streams');
 
         self::assertSame([1, 2, 3, 4], $projection->sequences);
@@ -68,8 +70,8 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         $projection = $this->projectionOfTwoStreams();
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_orders', [1, 4, 5]);
-        $this->append($ecotone, 'conformance_payments', [2, 3, 6]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1, 4, 5]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [2, 3, 6]);
         $ecotone->triggerProjection('two_streams');
 
         self::assertSame([1, 2, 3, 4, 5, 6], $projection->sequences);
@@ -81,8 +83,8 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         $projection = $this->projectionOfTwoStreams();
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_payments', [3, 4], timestamp: 10);
-        $this->append($ecotone, 'conformance_orders', [1, 2], timestamp: 10);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [3, 4], timestamp: 10);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1, 2], timestamp: 10);
         $ecotone->triggerProjection('two_streams');
 
         self::assertSame([1, 2, 3, 4], $projection->sequences);
@@ -94,8 +96,8 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         $projection = $this->projectionOfTwoStreams();
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_orders', [10, 1]);
-        $this->append($ecotone, 'conformance_payments', [5, 20]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [10, 1]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [5, 20]);
         $ecotone->triggerProjection('two_streams');
 
         self::assertSame([5, 10, 1, 20], $projection->sequences);
@@ -123,10 +125,10 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         };
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_orders', [1, 4, 5]);
-        $this->append($ecotone, 'conformance_payments', [2, 3]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1, 4, 5]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [2, 3]);
         $ecotone->triggerProjection('small_batches');
-        $this->append($ecotone, 'conformance_orders', [6]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [6]);
         $ecotone->triggerProjection('small_batches');
 
         self::assertSame([[1, 2], [3, 4], [5], [6]], $projection->batches);
@@ -151,7 +153,7 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         };
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_orders', [1]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1]);
         $ecotone->triggerProjection('linking');
 
         self::assertSame([1], $projection->sequences);
@@ -180,9 +182,9 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         };
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_orders', [1, 2]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1, 2]);
         $ecotone->triggerProjection('linking_to_declared');
-        $this->append($ecotone, 'conformance_orders', [3]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [3]);
         $ecotone->triggerProjection('linking_to_declared');
 
         self::assertSame([1, 2, 3], $projection->sequences);
@@ -195,8 +197,8 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         $projection = $this->projectionOfTwoStreams();
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_linked', [1]);
-        $this->append($ecotone, 'conformance_orders', [2]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_linked', sequences: [1]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [2]);
         $ecotone->triggerProjection('two_streams');
 
         self::assertSame([2], $projection->sequences);
@@ -216,13 +218,13 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         };
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_shared', range(1, 8), aggregateType: 'conformance_receipt');
-        $this->append($ecotone, 'conformance_shared', [9], aggregateType: 'conformance_invoice');
-        $this->append($ecotone, 'conformance_shared', [10], aggregateType: 'conformance_invoice', eventName: 'conformance.not_handled');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_shared', sequences: range(1, 8), aggregateType: 'conformance_receipt');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_shared', sequences: [9], aggregateType: 'conformance_invoice');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_shared', sequences: [10], aggregateType: 'conformance_invoice', eventName: 'conformance.not_handled');
         $ecotone->triggerProjection('invoices');
-        $this->append($ecotone, 'conformance_shared', [11], aggregateType: 'conformance_receipt');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_shared', sequences: [11], aggregateType: 'conformance_receipt');
         $ecotone->triggerProjection('invoices');
-        $this->append($ecotone, 'conformance_shared', [12, 13], aggregateType: 'conformance_invoice');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_shared', sequences: [12, 13], aggregateType: 'conformance_invoice');
         $ecotone->triggerProjection('invoices');
 
         self::assertSame([9, 12, 13], $projection->sequences);
@@ -234,10 +236,10 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         $projection = $this->projectionOfTwoStreams();
         $ecotone = $this->bootstrap($storage, $projection);
 
-        $this->append($ecotone, 'conformance_orders', [1]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1]);
         $ecotone->triggerProjection('two_streams');
-        $this->append($ecotone, 'conformance_payments', [2, 4]);
-        $this->append($ecotone, 'conformance_orders', [3]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [2, 4]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [3]);
         $ecotone->triggerProjection('two_streams');
         $beforeReset = $projection->sequences;
 
@@ -267,6 +269,111 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         self::assertSame(['order-1'], $projection->orderIds);
     }
 
+    #[DataProvider('storages')]
+    public function test_a_polling_projection_of_two_streams_run_by_its_poller_handles_each_event_once_in_time_order(string $storage): void
+    {
+        $projection = new #[Projection('polled_streams'), Polling('polled_streams_runner'), FromStream('conformance_orders'), FromStream('conformance_payments')] class () {
+            public array $sequences = [];
+
+            #[EventHandler('conformance.recorded')]
+            public function when(array $event): void
+            {
+                $this->sequences[] = $event['sequence'];
+            }
+        };
+        $ecotone = $this->bootstrap($storage, $projection);
+        $untilCaughtUp = ExecutionPollingMetadata::createWithFinishWhenNoMessages();
+
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1, 4]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [2, 3]);
+        $ecotone->run('polled_streams_runner', $untilCaughtUp);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [5]);
+        $ecotone->run('polled_streams_runner', $untilCaughtUp);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [6]);
+        $ecotone->run('polled_streams_runner', $untilCaughtUp);
+
+        self::assertSame([1, 2, 3, 4, 5, 6], $projection->sequences);
+    }
+
+    #[DataProvider('storages')]
+    public function test_an_event_driven_projection_of_two_streams_handles_each_event_once_in_time_order(string $storage): void
+    {
+        $projection = $this->projectionOfTwoStreams();
+        $ecotone = $this->bootstrap($storage, $projection);
+
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1, 4]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [2, 3]);
+        $ecotone->publishEventWithRouting('conformance.recorded', ['sequence' => 0]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [5]);
+        $ecotone->publishEventWithRouting('conformance.recorded', ['sequence' => 0]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [6]);
+        $ecotone->publishEventWithRouting('conformance.recorded', ['sequence' => 0]);
+
+        self::assertSame([1, 2, 3, 4, 5, 6], $projection->sequences);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_projection_whose_handler_fails_part_way_continues_each_stream_from_its_stored_position(string $storage): void
+    {
+        $projection = new #[Projection('failing_part_way'), ProjectionExecution(eventLoadingBatchSize: 2), FromStream('conformance_orders'), FromStream('conformance_payments')] class () {
+            public array $attempted = [];
+            public array $projected = [];
+            private bool $hasFailed = false;
+
+            #[EventHandler('conformance.recorded')]
+            public function when(array $event, #[ProjectionState] array $state = []): array
+            {
+                $this->attempted[] = $event['sequence'];
+                if ($event['sequence'] === 4 && ! $this->hasFailed) {
+                    $this->hasFailed = true;
+                    throw new RuntimeException('The fourth event fails once');
+                }
+
+                return $this->projected = [...$state, $event['sequence']];
+            }
+        };
+        $ecotone = $this->bootstrap($storage, $projection);
+
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [1, 3]);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [2, 4]);
+        $failure = null;
+        try {
+            $ecotone->triggerProjection('failing_part_way');
+        } catch (RuntimeException $exception) {
+            $failure = $exception->getMessage();
+        }
+        $ecotone->triggerProjection('failing_part_way');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [5]);
+        $ecotone->triggerProjection('failing_part_way');
+
+        self::assertSame('The fourth event fails once', $failure);
+        self::assertSame([1, 2, 3, 4, 3, 4, 5], $projection->attempted);
+        self::assertSame([1, 2, 3, 4, 5], $projection->projected);
+    }
+
+    #[DataProvider('storages')]
+    public function test_events_with_equal_timestamps_come_from_the_named_streams_before_the_aggregate_streams(string $storage): void
+    {
+        $projection = new #[Projection('named_and_aggregate_streams'), FromAggregateStream(InvoiceOfSharedConformanceStream::class), FromStream('conformance_payments'), FromAggregateStream(CreditNoteOfConformanceStream::class), FromStream('conformance_orders')] class () {
+            public array $sequences = [];
+
+            #[EventHandler('conformance.recorded')]
+            public function when(array $event): void
+            {
+                $this->sequences[] = $event['sequence'];
+            }
+        };
+        $ecotone = $this->bootstrap($storage, $projection);
+
+        $this->append(ecotone: $ecotone, streamName: 'conformance_credit_notes', sequences: [7, 8], timestamp: 10, aggregateType: 'conformance_credit_note');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_shared', sequences: [5, 6], timestamp: 10, aggregateType: 'conformance_invoice');
+        $this->append(ecotone: $ecotone, streamName: 'conformance_orders', sequences: [3, 4], timestamp: 10);
+        $this->append(ecotone: $ecotone, streamName: 'conformance_payments', sequences: [1, 2], timestamp: 10);
+        $ecotone->triggerProjection('named_and_aggregate_streams');
+
+        self::assertSame([1, 2, 3, 4, 5, 6, 7, 8], $projection->sequences);
+    }
+
     private function projectionOfTwoStreams(): object
     {
         return new #[Projection('two_streams'), FromStream('conformance_orders'), FromStream('conformance_payments')] class () {
@@ -286,13 +393,10 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
         };
     }
 
-    /**
-     * @param int[] $sequences
-     */
     private function append(FlowTestSupport $ecotone, string $streamName, array $sequences, ?int $timestamp = null, string $aggregateType = 'conformance', string $eventName = 'conformance.recorded'): void
     {
         $ecotone->getGateway(EventStore::class)->appendTo($streamName, array_map(
-            static fn (int $sequence): Event => Event::createWithType($eventName, ['sequence' => $sequence], [
+            static fn (int $sequence): Event => Event::createWithType(eventType: $eventName, event: ['sequence' => $sequence], metadata: [
                 MessageHeaders::TIMESTAMP => self::FIRST_EVENT_TIMESTAMP + ($timestamp ?? $sequence),
                 MessageHeaders::EVENT_AGGREGATE_TYPE => $aggregateType,
                 MessageHeaders::EVENT_AGGREGATE_ID => "{$streamName}-{$sequence}",
@@ -322,7 +426,7 @@ final class GlobalProjectionConformanceTest extends EventSourcingMessagingTestCa
                 return new OrderPlacedForGlobalProjectionConformance($event['orderId']);
             }
         };
-        $classesToResolve = [$projection::class, $converter::class, OrderPlacedForGlobalProjectionConformance::class, InvoiceOfSharedConformanceStream::class, ...array_map(static fn (object $stream): string => $stream::class, $streams)];
+        $classesToResolve = [$projection::class, $converter::class, OrderPlacedForGlobalProjectionConformance::class, InvoiceOfSharedConformanceStream::class, CreditNoteOfConformanceStream::class, ...array_map(static fn (object $stream): string => $stream::class, $streams)];
 
         return $storage === 'in-memory'
             ? $this->bootstrapFlowTesting(
@@ -347,6 +451,22 @@ final class InvoiceOfSharedConformanceStream
 {
     #[Identifier]
     private string $invoiceId;
+
+    #[Apply]
+    public function whenRecorded(InvoiceRecordedInSharedConformanceStream $event): void
+    {
+    }
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+#[EventSourcingAggregate, Stream('conformance_credit_notes'), AggregateType('conformance_credit_note')]
+final class CreditNoteOfConformanceStream
+{
+    #[Identifier]
+    private string $creditNoteId;
 
     #[Apply]
     public function whenRecorded(InvoiceRecordedInSharedConformanceStream $event): void

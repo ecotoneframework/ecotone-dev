@@ -5562,7 +5562,8 @@ projection skip or repeat events of another, and a projection that linked an eve
 without end.
 **Now:** it reads as it does on a database. It receives only the events of the streams it declares, filtered by the
 aggregate type and the event names it handles, keeps one position for each stream, and receives the events of several
-streams in the order of their timestamps. Events with the same timestamp come in the order the streams are declared.
+streams in the order of their timestamps. Events with the same timestamp come first from the streams named by
+`#[FromStream]`, then from those named by `#[FromAggregateStream]`, each group in the order it is declared.
 **How to adapt:** only flow tests are affected.
 - A projection that no longer receives an event does not declare the stream the event is in. Add
   `#[FromStream('<name>')]` or `#[FromAggregateStream(<Aggregate>::class)]` to the projection, or seed the stream it

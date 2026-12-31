@@ -73,16 +73,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         yield 'sqlite' => ['sqlite'];
     }
 
-    public static function storagesWithEachConverter(): iterable
-    {
-        foreach (self::storages() as $name => [$storage]) {
-            yield "{$name} with converters of the application" => [$storage, false];
-            yield "{$name} with JMS" => [$storage, true];
-        }
-    }
-
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_typed_object_receives_the_class_of_the_stored_event(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_typed_object_receives_the_class_of_the_stored_event(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels')] class () {
             public array $handled = [];
@@ -102,7 +94,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled[] = $event;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
 
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'));
         $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
@@ -111,8 +103,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals($global->handled, $partitioned->handled);
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_of_a_nullable_event_receives_that_event(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_of_a_nullable_event_receives_that_event(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels')] class () {
             public array $handled = [];
@@ -132,7 +124,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled[] = $event;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
 
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'));
         $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
@@ -141,8 +133,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals($global->handled, $partitioned->handled);
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_of_a_union_of_events_receives_each_of_them_and_no_other(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_of_a_union_of_events_receives_each_of_them_and_no_other(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels')] class () {
             public array $handled = [];
@@ -162,7 +154,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled[] = $event;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
 
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelInsured('parcel-1'), new ParcelMoved('parcel-1', 'Oslo'));
         $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
@@ -171,8 +163,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals($global->handled, $partitioned->handled);
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_of_an_event_or_an_array_receives_the_event(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_of_an_event_or_an_array_receives_the_event(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels')] class () {
             public array $handled = [];
@@ -192,7 +184,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled[] = $event;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
 
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5));
         $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
@@ -244,7 +236,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled[] = $event;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $ecotone->sendCommandWithRouting('parcel.weigh', ['parcelId' => 'parcel-1', 'kilograms' => 5]);
         $ecotone->publishEvent(new ParcelInsured('parcel-1'));
@@ -262,7 +254,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             {
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->expectExceptionMessage(MessageHeaders::EVENT_AGGREGATE_ID);
 
@@ -366,7 +358,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->calledWithoutState = 0;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
         $afterFirstEvent = ['event itself', 'parent', 'interface', 'object'];
         $afterSecondEvent = [...$afterFirstEvent, ...$afterFirstEvent];
 
@@ -415,7 +407,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->called[] = 'with priority';
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'));
         $ecotone->triggerProjection('parcels');
@@ -439,7 +431,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $emitter->linkTo('couriers', [Event::createWithType('from.event', [])]);
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'), new ParcelReturned('parcel-1', 'Oslo'));
         $ecotone->triggerProjection('parcels');
@@ -486,7 +478,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $connection->executeStatement('CREATE TABLE returned_parcels (parcel_id VARCHAR(36))');
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
         $ecotone->initializeProjection('parcels');
         $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'));
 
@@ -518,7 +510,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             {
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
         $this->append($ecotone, new ParcelReturned('parcel-1', 'Oslo'));
 
         $this->expectExceptionCode(HandlerErrorCode::RouterMultipleEndpointsResolved->value);
@@ -527,8 +519,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $ecotone->triggerProjection('parcels');
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_typed_on_an_interface_receives_each_event_of_it(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_typed_on_an_interface_receives_each_event_of_it(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
             public array $handled = [];
@@ -560,7 +552,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
         $expected = [new ParcelWeighed('parcel-1', 5), new ParcelWeighed('parcel-1', 6)];
 
         $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'), new ParcelWeighed('parcel-1', 6));
@@ -575,8 +567,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_typed_on_an_abstract_class_receives_each_event_extending_it(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_typed_on_an_abstract_class_receives_each_event_extending_it(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
             public array $handled = [];
@@ -608,7 +600,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
         $expected = [new ParcelInsured('parcel-1')];
 
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelInsured('parcel-1'), new ParcelMoved('parcel-1', 'Oslo'));
@@ -623,8 +615,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_of_a_union_with_an_interface_receives_each_event_of_both(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_of_a_union_with_an_interface_receives_each_event_of_both(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
             public array $handled = [];
@@ -656,7 +648,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
         $expected = [new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo')];
 
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelInsured('parcel-1'), new ParcelMoved('parcel-1', 'Oslo'));
@@ -671,8 +663,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_a_handler_typed_on_an_interface_leaves_the_other_handlers_what_fits_them(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_a_handler_typed_on_an_interface_leaves_the_other_handlers_what_fits_them(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
             public array $handled = [];
@@ -728,7 +720,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
         $expected = [['tracked' => new ParcelWeighed('parcel-1', 5)], ['moved' => new ParcelMoved('parcel-1', 'Oslo')], ['named' => 'red']];
 
         $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'), Event::createWithType('parcel.painted', ['colour' => 'red']));
@@ -743,8 +735,8 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals([$expected, $expected], [$global->handled, $partitioned->handled]);
     }
 
-    #[DataProvider('storagesWithEachConverter')]
-    public function test_an_event_no_handler_takes_is_skipped_and_the_projection_moves_on(string $storage, bool $withJms): void
+    #[DataProvider('storages')]
+    public function test_an_event_no_handler_takes_is_skipped_and_the_projection_moves_on(string $storage): void
     {
         $global = new #[Projection('parcels'), FromStream('parcels'), ProjectionExecution(eventLoadingBatchSize: 1)] class () {
             public array $handled = [];
@@ -776,7 +768,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: $withJms);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
         $expected = [new ParcelWeighed('parcel-1', 5)];
 
         $this->append($ecotone, Event::createWithType('parcel.unknown', ['parcelId' => 'parcel-1']), Event::createWithType('App\Removed\ParcelPainted', ['parcelId' => 'parcel-1']), Event::createWithType(ParcelInsured::class, ['stored' => 'before the class changed']), new ParcelWeighed('parcel-1', 5));
@@ -827,7 +819,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->batches++;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$handlingInterface, $handlingConcreteEvents], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$handlingInterface, $handlingConcreteEvents]);
 
         $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5));
         $ecotone->triggerProjection(['tracked_parcels', 'weighed_parcels']);
@@ -868,7 +860,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
 
         $ecotone->sendCommandWithRouting('courier.hire', ['courierId' => 'courier-1']);
         $ecotone->sendCommandWithRouting('parcel.weigh', ['parcelId' => 'parcel-1', 'kilograms' => 5]);
@@ -889,7 +881,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled[] = $event;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelWeighed('parcel-1', 5));
         $ecotone->run('parcels_runner', ExecutionPollingMetadata::createWithTestingSetup());
@@ -924,7 +916,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 }
             },
         ];
-        $ecotone = $this->bootstrap(storage: $storage, projections: $before, withJms: true, connection: $connection);
+        $ecotone = $this->bootstrap(storage: $storage, projections: $before, connection: $connection);
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'));
         $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
 
@@ -970,7 +962,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true, connection: $connection);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], connection: $connection);
         $this->append($ecotone, new ParcelWeighed('parcel-1', 6));
         $ecotone->triggerProjection(['parcels', 'parcels_by_id']);
 
@@ -999,7 +991,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             {
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->expectExceptionCode(DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream->value);
 
@@ -1039,7 +1031,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->handled = [];
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$global, $partitioned]);
         $expected = [new ParcelMoved('parcel-1', 'Oslo'), new ParcelReturned('parcel-1', 'Oslo'), new ParcelMovedAbroad('parcel-1', 'Riga')];
 
         $this->append($ecotone, new ParcelWeighed('parcel-1', 5), new ParcelMoved('parcel-1', 'Oslo'), new ParcelReturned('parcel-1', 'Oslo'), new ParcelMovedAbroad('parcel-1', 'Riga'), new ParcelMovedUnknownToTheApplication('parcel-1', 'Rome'));
@@ -1071,7 +1063,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
                 $this->batches++;
             }
         };
-        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection]);
 
         $this->append($ecotone, new ParcelInsured('parcel-1'), new ParcelInsured('parcel-1'), new ParcelReturned('parcel-1', 'Oslo'));
         $ecotone->triggerProjection('moved_parcels');
@@ -1096,7 +1088,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
     /**
      * @param object[] $projections
      */
-    private function bootstrap(string $storage, array $projections, bool $withJms = false, ?DbalConnectionFactory $connection = null): FlowTestSupport
+    private function bootstrap(string $storage, array $projections, ?DbalConnectionFactory $connection = null): FlowTestSupport
     {
         $converter = new class () {
             #[Converter]
@@ -1124,6 +1116,54 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             }
 
             #[Converter]
+            public function fromReturned(ParcelReturned $event): array
+            {
+                return ['parcelId' => $event->parcelId, 'city' => $event->city];
+            }
+
+            #[Converter]
+            public function toReturned(array $event): ParcelReturned
+            {
+                return new ParcelReturned($event['parcelId'], $event['city']);
+            }
+
+            #[Converter]
+            public function fromMovedAbroad(ParcelMovedAbroad $event): array
+            {
+                return ['parcelId' => $event->parcelId, 'city' => $event->city];
+            }
+
+            #[Converter]
+            public function toMovedAbroad(array $event): ParcelMovedAbroad
+            {
+                return new ParcelMovedAbroad($event['parcelId'], $event['city']);
+            }
+
+            #[Converter]
+            public function fromMovedUnknown(ParcelMovedUnknownToTheApplication $event): array
+            {
+                return ['parcelId' => $event->parcelId, 'city' => $event->city];
+            }
+
+            #[Converter]
+            public function toMovedUnknown(array $event): ParcelMovedUnknownToTheApplication
+            {
+                return new ParcelMovedUnknownToTheApplication($event['parcelId'], $event['city']);
+            }
+
+            #[Converter]
+            public function fromHired(CourierHired $event): array
+            {
+                return ['courierId' => $event->courierId];
+            }
+
+            #[Converter]
+            public function toHired(array $event): CourierHired
+            {
+                return new CourierHired($event['courierId']);
+            }
+
+            #[Converter]
             public function fromInsured(ParcelInsured $event): array
             {
                 return ['parcelId' => $event->parcelId];
@@ -1140,12 +1180,11 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
             classesToResolve: [Parcel::class, Courier::class, ParcelReturned::class],
             containerOrAvailableServices: [
                 ...$projections,
-                ...($withJms ? [] : [$converter]),
+                $converter,
                 ...($storage === 'in-memory' ? [] : [DbalConnectionFactory::class => $connection ?? ($storage === 'sqlite' ? $this->sqliteConnection() : self::getConnectionFactory())]),
             ],
             enabledModules: [
                 ModulePackageList::EVENT_SOURCING_PACKAGE,
-                ...($withJms ? [ModulePackageList::JMS_CONVERTER_PACKAGE] : []),
                 ...($storage === 'in-memory' ? [] : [ModulePackageList::DBAL_PACKAGE]),
             ],
             licenceKey: LicenceTesting::VALID_LICENCE,

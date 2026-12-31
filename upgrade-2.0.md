@@ -5168,6 +5168,40 @@ connection.
   committed: when the projection runs inside the transaction that stores that event, an event can be left out or handled
   twice, also one that is already committed. One reference name for each database avoids it.
 
+### A global projection over a multi-tenant connection that is not the default one is refused
+
+**Before:** tenants registered under a reference name of their own
+(`MultiTenantConfiguration::create('tenant', [...], 'tenants')`) could store events per tenant, while the state of a
+projection was kept on the default connection, which all tenants share. The position of a global projection, one
+without `#[Partitioned]`, was therefore taken from one tenant to the next, and events of that tenant were left out
+without an error.
+**Now:** Ecotone refuses such a projection at bootstrap (error code 42517), with a message naming the projection, the
+stream and the connection of the tenants. One of several streams on that connection is enough. The same holds for an
+`EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run of
+a projection that no such class takes; a projection it takes is not refused. A `#[Partitioned]` projection, by
+aggregate id or by tag, is not refused. Neither is a projection over a connection that is not multi-tenant, nor
+anything when the tenants are registered as the default connection.
+**How to adapt:** register the tenants as the default connection, so that events and state are both kept per tenant.
+Leave the reference name out of `MultiTenantConfiguration`, and remove it from `EventSourcingConfiguration::create()`
+and from every `#[Stream]` that names it. Then run `ecotone:migration:database:setup --initialize` for every tenant and
+`ecotone:projection:rebuild` for each global projection in every tenant, because the positions stored so far are mixed.
+A `#[Partitioned]` projection has no state on the connection of its tenant yet, so rebuild it in every tenant too.
+
+If you keep tenants under a name of their own and run `#[Partitioned]` projections over their events, the state of all
+tenants stays in one table on the default connection, where nothing tells the tenants apart:
+
+- Aggregate ids, or the values of the tag, must be unique over all tenants. When two tenants have an equal one, they
+  share one state: the position one of them reached is taken for the other, and events are left out without an error.
+  A run by the event of an aggregate already worked like this. A trigger and `ecotone:projection:backfill` found no
+  partitions of such tenants before this version, or failed; now they find them, so the same loss applies there.
+  `ecotone:projection:rebuild` found none either; now it handles every event of the active tenant, but with an equal
+  id it moves the shared state to that tenant's position, so the next run in the other tenant handles events again or
+  leaves them out.
+- `ecotone:projection:delete` in one tenant removes the state of every tenant, while `#[ProjectionDelete]` runs in that
+  tenant only. A rebuild resets only the partitions of the tenant it runs in.
+
+If the ids are not unique, register the tenants as the default connection.
+
 ### The tag tables are set up on the event store's connection
 
 **Before:** Ecotone read and wrote `ecotone_tagged_events` and `ecotone_tag_versions` on the connection of the event

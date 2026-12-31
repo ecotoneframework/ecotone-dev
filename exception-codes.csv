@@ -780,6 +780,7 @@ code,case
 42514,DbalProjectingErrorCode::MaxGapAbovePosition
 42515,DbalProjectingErrorCode::MalformedPosition
 42516,DbalProjectingErrorCode::PositionNotAdvancing
+42517,DbalProjectingErrorCode::ProjectionStateSharedByTenants
 50001,DatabaseErrorCode::ConnectionPoolWaitSecondsNotNumeric
 50002,DatabaseErrorCode::TableManagerNotFoundForFeature
 50003,DatabaseErrorCode::SetupManagerNotRegisteredForConnection

@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
@@ -19,9 +20,11 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Api\Projecting\EventStreamingChannelAdapter;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
+use Ecotone\Api\Projecting\StateStorage;
 use Ecotone\Dbal\Configuration\FlowTestingDbalConnections;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
@@ -46,6 +49,7 @@ use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\EventStore\RecordedEventFormat;
 use Ecotone\EventSourcing\EventStore\Tag\InMemoryTagCollaborator;
 use Ecotone\EventSourcing\Mapping\EventMapper;
+use Ecotone\EventSourcing\Projecting\PartitionState\ProjectionStateSharedByTenants;
 use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
 use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenceNames;
 use Ecotone\EventSourcing\StreamTableRegistry;
@@ -115,6 +119,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $emittedStreams,
         private array $projectionSourceStreams,
         private array $globalProjectionStreamFilters,
+        private bool $declaresStateStorage,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
         private array $aggregateTableNames,
@@ -196,6 +201,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             emittedStreams: $emittedStreams,
             projectionSourceStreams: $projectionSourceStreams,
             globalProjectionStreamFilters: array_diff_key(StreamFilterRegistryModule::collectStreamFilters($annotationRegistrationService), $partitionedProjections),
+            declaresStateStorage: $annotationRegistrationService->findAnnotatedClasses(StateStorage::class) !== [],
             declaresEventTagsOrCountedAggregates: EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             stateStoredCountedAggregateClasses: array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
             aggregateTableNames: array_values(array_unique(array_map(
@@ -233,6 +239,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 TablesReadUnderSeveralReferenceNames::class,
                 TablesReadUnderSeveralReferenceNames::resolvedFrom($this->globalProjectionStreamFilters, $streamTableRegistry)->getDefinition(),
             );
+            $this->refuseProjectionStateSharedByTenants(messagingConfiguration: $messagingConfiguration, extensionObjects: $extensionObjects, streamTableRegistry: $streamTableRegistry);
         }
         $messagingConfiguration->registerServiceDefinition(StreamTableRegistry::class, $streamTableRegistry->getDefinition());
 
@@ -286,6 +293,24 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 }
             }
         }
+    }
+
+    /**
+     * @param object[] $extensionObjects
+     */
+    private function refuseProjectionStateSharedByTenants(Configuration $messagingConfiguration, array $extensionObjects, StreamTableRegistry $streamTableRegistry): void
+    {
+        $projectionStateSharedByTenants = ProjectionStateSharedByTenants::resolvedFrom(
+            globalProjectionStreamFilters: $this->globalProjectionStreamFilters,
+            eventStreamingChannelAdapters: ExtensionObjectResolver::resolve(EventStreamingChannelAdapter::class, $extensionObjects),
+            multiTenantConfigurations: ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects),
+            streamTableRegistry: $streamTableRegistry,
+        );
+        if (! $this->declaresStateStorage) {
+            $projectionStateSharedByTenants->refuseAny();
+        }
+
+        $messagingConfiguration->registerServiceDefinition(ProjectionStateSharedByTenants::class, $projectionStateSharedByTenants->getDefinition());
     }
 
     private function buildStreamTableRegistry(EventSourcingConfiguration $eventSourcingConfiguration): StreamTableRegistry

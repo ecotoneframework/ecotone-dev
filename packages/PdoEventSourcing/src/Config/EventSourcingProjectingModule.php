@@ -31,6 +31,7 @@ use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\Projecting\AggregateIdPartitionProvider;
 use Ecotone\EventSourcing\Projecting\DbalTagPartitionProvider;
 use Ecotone\EventSourcing\Projecting\PartitionState\DbalProjectionStateStorage;
+use Ecotone\EventSourcing\Projecting\PartitionState\ProjectionStateSharedByTenants;
 use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreAggregateStreamSource;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreGlobalStreamSource;
@@ -366,6 +367,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             new Definition(DbalProjectionStateStorage::class, [
                 new Reference(DbalConnectionReference::DEFAULT),
                 new Reference(ProjectionStateTableManager::class),
+                new Reference(ProjectionStateSharedByTenants::class),
             ])
         );
     }

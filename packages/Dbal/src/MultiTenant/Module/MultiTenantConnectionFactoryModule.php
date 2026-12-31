@@ -26,9 +26,9 @@ use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Dbal\MultiTenant\MultiTenantHeaderResolver;
+use Ecotone\Dbal\MultiTenant\RoundRobinOfTenants;
 use Ecotone\Messaging\Attribute\ChannelAdapter;
 use Ecotone\Messaging\Attribute\MessageConsumer;
-use Ecotone\Messaging\Channel\DynamicChannel\ReceivingStrategy\RoundRobinReceivingStrategy;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -37,6 +37,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
+use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -160,11 +161,12 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                         Reference::to(ContainerInterface::class),
                         Reference::to(LoggingGateway::class),
                         new Definition(
-                            RoundRobinReceivingStrategy::class,
+                            RoundRobinOfTenants::class,
                             [
                                 array_keys($multiTenantConfig->tenantToConnectionMapping),
                             ]
                         ),
+                        Reference::to(PollTurn::class),
                         $multiTenantConfig->defaultConnectionName,
                     ]
                 )

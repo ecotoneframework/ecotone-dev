@@ -19,6 +19,7 @@ use Ecotone\Messaging\Channel\DynamicChannel\SendingStrategy\RoundRobinSendingSt
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
+use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -61,7 +62,7 @@ final class DynamicMessageChannelBuilder implements MessageChannelBuilder
         return new self(
             $thisMessageChannelName,
             new Definition(RoundRobinSendingStrategy::class, [$sendingChannelNames]),
-            new Definition(RoundRobinReceivingStrategy::class, [$receivingChannelNames]),
+            new Definition(RoundRobinReceivingStrategy::class, [$receivingChannelNames, Reference::to(PollTurn::class)]),
             receivingChannelNames: $receivingChannelNames,
             sendingChannelNames: $sendingChannelNames,
         );
@@ -82,7 +83,7 @@ final class DynamicMessageChannelBuilder implements MessageChannelBuilder
         return new self(
             $thisMessageChannelName,
             new Definition(RoundRobinSendingStrategy::class, [$channelNames]),
-            new Definition(RoundRobinReceivingStrategy::class, [$channelNames]),
+            new Definition(RoundRobinReceivingStrategy::class, [$channelNames, Reference::to(PollTurn::class)]),
             receivingChannelNames: $channelNames,
             sendingChannelNames: $channelNames,
         );
@@ -125,7 +126,7 @@ final class DynamicMessageChannelBuilder implements MessageChannelBuilder
                 $headerMapping,
                 $defaultChannelName,
             ]),
-            new Definition(RoundRobinReceivingStrategy::class, [array_unique(array_merge(array_values($headerMapping)))]),
+            new Definition(RoundRobinReceivingStrategy::class, [array_unique(array_merge(array_values($headerMapping))), Reference::to(PollTurn::class)]),
             receivingChannelNames: array_values(array_unique(array_values($headerMapping))),
             sendingChannelNames: array_values(array_unique(array_filter([...array_values($headerMapping), $defaultChannelName]))),
         );
@@ -145,7 +146,7 @@ final class DynamicMessageChannelBuilder implements MessageChannelBuilder
             new Definition(SkippingReceivingStrategy::class, [
                 Reference::to(MessagingEntrypointService::class),
                 $thisMessageChannelName,
-                new Definition(RoundRobinReceivingStrategy::class, [$channelNames]),
+                new Definition(RoundRobinReceivingStrategy::class, [$channelNames, Reference::to(PollTurn::class)]),
                 $requestChannelName,
             ]),
             receivingChannelNames: $channelNames,

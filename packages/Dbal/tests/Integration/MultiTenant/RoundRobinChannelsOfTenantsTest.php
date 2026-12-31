@@ -18,6 +18,7 @@ use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Test\LicenceTesting;
+use Fiber;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
@@ -70,16 +71,16 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
         $laneMapping = static fn (array $lanes): array => array_combine($lanes, $lanes);
 
         yield 'round robin' => [static fn (array $lanes): DynamicMessageChannelBuilder => DynamicMessageChannelBuilder::createRoundRobin('orders', $lanes)->withHeaderSendingStrategy('lane', $laneMapping($lanes))];
-        yield 'round robin with different channels' => [static fn (array $lanes): DynamicMessageChannelBuilder => DynamicMessageChannelBuilder::createRoundRobinWithDifferentChannels('orders', $lanes, $lanes)->withHeaderSendingStrategy('lane', $laneMapping($lanes))];
-        yield 'throttling' => [static fn (array $lanes): DynamicMessageChannelBuilder => DynamicMessageChannelBuilder::createThrottlingStrategy('orders', 'lane.isServed', $lanes)->withHeaderSendingStrategy('lane', $laneMapping($lanes))];
-        yield 'header based' => [static fn (array $lanes): DynamicMessageChannelBuilder => DynamicMessageChannelBuilder::createWithHeaderBasedStrategy('orders', 'lane', $laneMapping($lanes))];
+        yield 'round robin with different channels' => [static fn (array $lanes): DynamicMessageChannelBuilder => DynamicMessageChannelBuilder::createRoundRobinWithDifferentChannels(thisMessageChannelName: 'orders', sendingChannelNames: $lanes, receivingChannelNames: $lanes)->withHeaderSendingStrategy('lane', $laneMapping($lanes))];
+        yield 'throttling' => [static fn (array $lanes): DynamicMessageChannelBuilder => DynamicMessageChannelBuilder::createThrottlingStrategy(thisMessageChannelName: 'orders', requestChannelName: 'lane.isServed', channelNames: $lanes)->withHeaderSendingStrategy('lane', $laneMapping($lanes))];
+        yield 'header based' => [static fn (array $lanes): DynamicMessageChannelBuilder => DynamicMessageChannelBuilder::createWithHeaderBasedStrategy(thisMessageChannelName: 'orders', headerName: 'lane', headerMapping: $laneMapping($lanes))];
     }
 
     #[DataProvider('channelsReceivedInTurn')]
     public function test_every_channel_of_every_tenant_is_polled_in_turn(Closure $orders): void
     {
-        $ecotone = $this->bootstrapOrders(['tenant_a', 'tenant_b'], $orders(['one', 'two']), ['one', 'two']);
-        $this->placeOrderInEveryLane($ecotone, ['tenant_a', 'tenant_b'], ['one', 'two']);
+        $ecotone = $this->bootstrapOrders(tenants: ['tenant_a', 'tenant_b'], orders: $orders(['one', 'two']), lanes: ['one', 'two']);
+        $this->placeOrderInEveryLane(ecotone: $ecotone, tenants: ['tenant_a', 'tenant_b'], lanes: ['one', 'two']);
 
         $this->assertSame(
             [['tenant_a/one'], ['tenant_b/one'], ['tenant_a/two'], ['tenant_b/two']],
@@ -90,32 +91,32 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
     public function test_three_tenants_with_two_channels_are_polled_evenly(): void
     {
         $tenants = ['tenant_a', 'tenant_b', 'tenant_c'];
-        $ecotone = $this->bootstrapOrders($tenants, self::roundRobin(['one', 'two']), ['one', 'two']);
-        $this->placeOrderInEveryLane($ecotone, $tenants, ['one', 'two']);
-        $this->placeOrderInEveryLane($ecotone, $tenants, ['one', 'two']);
+        $ecotone = $this->bootstrapOrders(tenants: $tenants, orders: self::roundRobin(['one', 'two']), lanes: ['one', 'two']);
+        $this->placeOrderInEveryLane(ecotone: $ecotone, tenants: $tenants, lanes: ['one', 'two']);
+        $this->placeOrderInEveryLane(ecotone: $ecotone, tenants: $tenants, lanes: ['one', 'two']);
 
-        $turn = [['tenant_a/one'], ['tenant_b/one'], ['tenant_c/one'], ['tenant_a/two'], ['tenant_b/two'], ['tenant_c/two']];
-        $this->assertSame([...$turn, ...$turn], $this->ordersHandledByEachPoll($ecotone, polls: 12));
+        $cycle = [['tenant_a/one'], ['tenant_b/one'], ['tenant_c/one'], ['tenant_a/two'], ['tenant_b/two'], ['tenant_c/two']];
+        $this->assertSame([...$cycle, ...$cycle], $this->ordersHandledByEachPoll($ecotone, polls: 12));
     }
 
     public function test_two_tenants_with_three_channels_are_polled_evenly(): void
     {
         $tenants = ['tenant_a', 'tenant_b'];
         $lanes = ['one', 'two', 'three'];
-        $ecotone = $this->bootstrapOrders($tenants, self::roundRobin($lanes), $lanes);
-        $this->placeOrderInEveryLane($ecotone, $tenants, $lanes);
-        $this->placeOrderInEveryLane($ecotone, $tenants, $lanes);
+        $ecotone = $this->bootstrapOrders(tenants: $tenants, orders: self::roundRobin($lanes), lanes: $lanes);
+        $this->placeOrderInEveryLane(ecotone: $ecotone, tenants: $tenants, lanes: $lanes);
+        $this->placeOrderInEveryLane(ecotone: $ecotone, tenants: $tenants, lanes: $lanes);
 
-        $turn = [['tenant_a/one'], ['tenant_b/one'], ['tenant_a/two'], ['tenant_b/two'], ['tenant_a/three'], ['tenant_b/three']];
-        $this->assertSame([...$turn, ...$turn], $this->ordersHandledByEachPoll($ecotone, polls: 12));
+        $cycle = [['tenant_a/one'], ['tenant_b/one'], ['tenant_a/two'], ['tenant_b/two'], ['tenant_a/three'], ['tenant_b/three']];
+        $this->assertSame([...$cycle, ...$cycle], $this->ordersHandledByEachPoll($ecotone, polls: 12));
     }
 
     public function test_an_empty_channel_of_one_tenant_does_not_hold_up_the_others(): void
     {
-        $ecotone = $this->bootstrapOrders(['tenant_a', 'tenant_b'], self::roundRobin(['one', 'two']), ['one', 'two']);
-        $this->placeOrder($ecotone, 'tenant_b', 'one');
-        $this->placeOrder($ecotone, 'tenant_a', 'two');
-        $this->placeOrder($ecotone, 'tenant_b', 'two');
+        $ecotone = $this->bootstrapOrders(tenants: ['tenant_a', 'tenant_b'], orders: self::roundRobin(['one', 'two']), lanes: ['one', 'two']);
+        $this->placeOrder(ecotone: $ecotone, tenant: 'tenant_b', lane: 'one');
+        $this->placeOrder(ecotone: $ecotone, tenant: 'tenant_a', lane: 'two');
+        $this->placeOrder(ecotone: $ecotone, tenant: 'tenant_b', lane: 'two');
 
         $this->assertSame(
             [[], ['tenant_b/one'], ['tenant_a/two'], ['tenant_b/two']],
@@ -123,19 +124,19 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
         );
     }
 
-    public function test_a_failed_poll_takes_only_its_own_place_in_the_turn(): void
+    public function test_a_failed_poll_takes_only_its_own_place_in_the_cycle(): void
     {
         $ecotone = $this->bootstrapOrders(
-            ['tenant_a', 'tenant_b'],
-            DynamicMessageChannelBuilder::createThrottlingStrategy('orders', 'lane.isServed', ['one', 'two'])->withHeaderSendingStrategy('lane', ['one' => 'one', 'two' => 'two']),
-            ['one', 'two'],
+            tenants: ['tenant_a', 'tenant_b'],
+            orders: DynamicMessageChannelBuilder::createThrottlingStrategy(thisMessageChannelName: 'orders', requestChannelName: 'lane.isServed', channelNames: ['one', 'two'])->withHeaderSendingStrategy('lane', ['one' => 'one', 'two' => 'two']),
+            lanes: ['one', 'two'],
         );
-        $this->placeOrderInEveryLane($ecotone, ['tenant_a', 'tenant_b'], ['one', 'two']);
+        $this->placeOrderInEveryLane(ecotone: $ecotone, tenants: ['tenant_a', 'tenant_b'], lanes: ['one', 'two']);
         $ecotone->sendCommandWithRouting('lane.failNextDecision', metadata: ['tenant' => 'tenant_a']);
 
         try {
             $this->ordersHandledByEachPoll($ecotone, polls: 1);
-            $this->fail('The poll was expected to fail');
+            $this->fail();
         } catch (RuntimeException $exception) {
             $this->assertSame('Lane cannot be decided', $exception->getMessage());
         }
@@ -146,9 +147,30 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
         );
     }
 
+    public function test_a_poll_keeps_its_tenant_while_another_execution_polls_for_the_next_one(): void
+    {
+        $ecotone = $this->bootstrapOrders(
+            tenants: ['tenant_a', 'tenant_b'],
+            orders: DynamicMessageChannelBuilder::createThrottlingStrategy(thisMessageChannelName: 'orders', requestChannelName: 'lane.isServed', channelNames: ['lanes'])->withHeaderSendingStrategy(headerName: 'area', headerMapping: [], defaultChannelName: 'lanes'),
+            lanes: ['one', 'two'],
+            innerChannels: [DynamicMessageChannelBuilder::createRoundRobin('lanes', ['one', 'two'])->withHeaderSendingStrategy('lane', ['one' => 'one', 'two' => 'two'])],
+        );
+        $this->placeOrderInEveryLane(ecotone: $ecotone, tenants: ['tenant_a', 'tenant_b'], lanes: ['one', 'two']);
+        $this->assertSame([['tenant_a/one'], ['tenant_b/one']], $this->ordersHandledByEachPoll($ecotone, polls: 2));
+        $ecotone->sendCommandWithRouting('lane.suspendNextDecision', metadata: ['tenant' => 'tenant_a']);
+
+        $suspended = new Fiber(fn (): array => $this->ordersHandledByEachPoll($ecotone, polls: 1));
+        $suspended->start();
+        $handledMeanwhile = $this->ordersHandledByEachPoll($ecotone, polls: 1);
+        $suspended->resume();
+
+        $this->assertSame([['tenant_b/two']], $handledMeanwhile);
+        $this->assertSame([['tenant_a/two']], $suspended->getReturn());
+    }
+
     public function test_without_tenants_channels_are_polled_one_after_another(): void
     {
-        $ecotone = $this->bootstrapOrders([], self::roundRobin(['one', 'two']), ['one', 'two']);
+        $ecotone = $this->bootstrapOrders(tenants: [], orders: self::roundRobin(['one', 'two']), lanes: ['one', 'two']);
         foreach (['one', 'two', 'one', 'two'] as $lane) {
             $ecotone->sendCommandWithRouting('order.place', 'shop/' . $lane, metadata: ['lane' => $lane]);
         }
@@ -168,7 +190,7 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
     {
         foreach ($tenants as $tenant) {
             foreach ($lanes as $lane) {
-                $this->placeOrder($ecotone, $tenant, $lane);
+                $this->placeOrder(ecotone: $ecotone, tenant: $tenant, lane: $lane);
             }
         }
     }
@@ -189,11 +211,12 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
         return $handled;
     }
 
-    private function bootstrapOrders(array $tenants, DynamicMessageChannelBuilder $orders, array $lanes): FlowTestSupport
+    private function bootstrapOrders(array $tenants, DynamicMessageChannelBuilder $orders, array $lanes, array $innerChannels = []): FlowTestSupport
     {
         $handler = new class () {
             private array $handled = [];
             private bool $failsNextDecision = false;
+            private bool $suspendsNextDecision = false;
 
             #[Asynchronous('orders')]
             #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]
@@ -217,9 +240,19 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
                 $this->failsNextDecision = true;
             }
 
+            #[CommandHandler('lane.suspendNextDecision')]
+            public function suspendNextDecision(): void
+            {
+                $this->suspendsNextDecision = true;
+            }
+
             #[InternalHandler('lane.isServed')]
             public function isServed(): bool
             {
+                if ($this->suspendsNextDecision) {
+                    $this->suspendsNextDecision = false;
+                    Fiber::suspend();
+                }
                 if ($this->failsNextDecision) {
                     $this->failsNextDecision = false;
 
@@ -239,10 +272,11 @@ final class RoundRobinChannelsOfTenantsTest extends DbalMessagingTestCase
             ];
 
         return $this->bootstrapFlowTesting(
-            [$handler::class],
-            [$handler, ...$connections],
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: [$handler, ...$connections],
             extensionObjects: [
                 $orders,
+                ...$innerChannels,
                 ...array_map(static fn (string $lane) => DbalBackedMessageChannelBuilder::create($lane)->withReceiveTimeout(1), $lanes),
                 ...($tenants === [] ? [] : [MultiTenantConfiguration::create(
                     tenantHeaderName: 'tenant',

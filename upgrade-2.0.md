@@ -127,6 +127,21 @@ command, query, event or asynchronous message already did. Without the header no
 
 **How to adapt:** nothing, unless an activation hook must not run for console commands.
 
+### 2a-1. A round-robin dynamic channel is polled for every tenant on every channel
+
+**Before:** with a `MultiTenantConfiguration`, each poll moved both to the next tenant and to the next channel of a
+dynamic channel. With tenants `a`, `b` and `DynamicMessageChannelBuilder::createRoundRobin('orders', ['one', 'two'])`
+only `a` on `one` and `b` on `two` were ever polled: messages of `a` on `two` and of `b` on `one` were never handled.
+The same happened whenever the number of tenants and the number of channels had a common divisor, and equally with
+`createRoundRobinWithDifferentChannels()`, `createThrottlingStrategy()` and `createWithHeaderBasedStrategy()`.
+
+**Now:** the channels are taken in turn for each tenant separately: `a` on `one`, `b` on `one`, `a` on `two`, `b` on
+`two`, and again from the start. Without tenants the order is unchanged.
+
+**How to adapt:** nothing in the configuration. Expect messages that were left on such channels to be handled once the
+upgraded consumer runs: look at what waits there before you deploy, and remove what must not be handled any more. A
+test asserting the order in which channels are polled with tenants mapped sees the new order.
+
 ### 2b. `#[MultiTenantConnection]` is replaced by `#[CurrentConnection]`
 
 **Before:** a handler took the active tenant's connection with

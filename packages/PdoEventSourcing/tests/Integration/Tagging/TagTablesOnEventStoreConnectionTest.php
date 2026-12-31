@@ -112,7 +112,10 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
         self::assertSame(DbalEventSourcingErrorCode::TaggedEventOnOtherConnectionThanEventStore->value, $exception->getCode());
         self::assertStringContainsString("does not exist on connection 'second_connection', where event stream 'voucher_stream' is stored", $exception->getMessage());
         self::assertStringContainsString('Ecotone sets the tag tables up on the default connection only', $exception->getMessage());
+        self::assertStringContainsString("does not create them on connection 'second_connection', and although a decision appending there reads its tags there, #[FromTaggedStream] projections do not, nor does EventStore::loadByCriteria() with a plain tag", $exception->getMessage());
+        self::assertStringNotContainsString('would not be read by decision models', $exception->getMessage());
         self::assertStringContainsString("declare it with #[Stream('voucher_stream')], or append", $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
         self::assertStringNotContainsString(DbalConnectionFactory::class, $exception->getMessage());
     }
 

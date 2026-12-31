@@ -7,6 +7,7 @@ namespace Ecotone\Modelling\DecisionModel;
 use function class_exists;
 
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
 
 use function get_class;
@@ -35,6 +36,19 @@ use ReflectionMethod;
  */
 final class DecisionModelStreamResolver
 {
+    public static function resolveForHandler(InterfaceToCall $interfaceToCall, bool $isDeclaredOnAggregate): string
+    {
+        if (! class_exists(Stream::class)) {
+            return AggregateDefinitionResolver::DEFAULT_STREAM;
+        }
+
+        if ($isDeclaredOnAggregate) {
+            return $interfaceToCall->findSingleClassAnnotation(Stream::class)?->getName() ?? AggregateDefinitionResolver::DEFAULT_STREAM;
+        }
+
+        return $interfaceToCall->findSingleMethodAnnotation(Stream::class)?->getName() ?? self::declaredOnTheClassItself($interfaceToCall->getInterfaceName());
+    }
+
     public static function resolveFor(string|object $objectToInvokeOn, string $methodName): string
     {
         if (! class_exists(Stream::class)) {
@@ -45,12 +59,20 @@ final class DecisionModelStreamResolver
 
         $methodReflection = new ReflectionMethod($className, $methodName);
         foreach ($methodReflection->getAttributes(Stream::class) as $attribute) {
-            return $attribute->newInstance()->getTableName();
+            return $attribute->newInstance()->getName();
         }
 
+        return self::declaredOnTheClassItself($className);
+    }
+
+    /**
+     * @param class-string $className
+     */
+    private static function declaredOnTheClassItself(string $className): string
+    {
         $classReflection = new ReflectionClass($className);
         foreach ($classReflection->getAttributes(Stream::class) as $attribute) {
-            return $attribute->newInstance()->getTableName();
+            return $attribute->newInstance()->getName();
         }
 
         return AggregateDefinitionResolver::DEFAULT_STREAM;

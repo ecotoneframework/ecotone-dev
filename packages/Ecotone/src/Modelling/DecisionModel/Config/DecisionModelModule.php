@@ -22,11 +22,13 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Interceptor\Precedence;
+use Ecotone\EventSourcing\EventStore\DecisionLoad;
 use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\EventSourcing\Tagging\Config\DynamicConsistencyBoundary;
 use Ecotone\EventSourcing\Tagging\DynamicConsistencyBoundaryDisabled;
 use Ecotone\EventSourcing\Tagging\EventTagRegistry;
 use Ecotone\EventSourcing\Tagging\EventTagRegistryBuilder;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -179,6 +181,8 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
         self::assertNoSagaFetchedIntoADecision($this->handlers);
         self::assertNoAggregateWithoutCounterTagFetchedIntoADecision($this->handlers, DynamicConsistencyBoundary::resolveFrom($extensionObjects)->classesWithoutCounterTag());
 
+        $tagConnections = TagConnections::resolveFrom($extensionObjects);
+
         foreach ($this->handlers->loadingBeforeInvocation() as $handler) {
             $batchLoaderReference = self::BATCH_LOADER_REFERENCE_PREFIX . $handler->key();
 
@@ -186,12 +190,17 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
                 $batchLoaderReference,
                 new Definition(DecisionModelBatchLoader::class, [
                     Reference::to(EventStore::RAW_REFERENCE),
+                    Reference::to(DecisionLoad::class),
                     Reference::to(TagResolver::class),
                     $handler->modelLoaderDefinitions(),
                     $handler->aggregateBackedModelLoaderDefinitions(),
                     $handler->fetchedAggregateCaptureDefinitions(),
                     $handler->decisionBoundaryDefinitions(),
                     Reference::to(DecisionModelSnapshotStore::class),
+                    $handler->streamName(),
+                    $handler->key(),
+                    $handler->aggregateBackedParametersReadWithTheirCounter($tagConnections),
+                    $tagConnections->isOnEventStoreConnection($handler->streamName()) ? null : $tagConnections->connectionOfStream($handler->streamName()),
                 ]),
             );
 

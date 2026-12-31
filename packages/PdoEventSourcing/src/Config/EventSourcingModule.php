@@ -45,6 +45,7 @@ use Ecotone\EventSourcing\EventSerializer;
 use Ecotone\EventSourcing\EventSourcingRepositoryBuilder;
 use Ecotone\EventSourcing\EventStore\AppendStrategy\AppendStrategy;
 use Ecotone\EventSourcing\EventStore\AsGivenRecordedEventFormat;
+use Ecotone\EventSourcing\EventStore\DecisionLoad;
 use Ecotone\EventSourcing\EventStore\GuardedTagBump;
 use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\EventStore\RecordedEventFormat;
@@ -56,7 +57,9 @@ use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenc
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTags;
 use Ecotone\EventSourcing\Tagging\Config\DynamicConsistencyBoundary;
+use Ecotone\EventSourcing\Tagging\CriteriaConnection;
 use Ecotone\EventSourcing\Tagging\EventTagRegistryBuilder;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
@@ -108,6 +111,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<string, string[]> $projectionSourceStreams
      * @param array<string, StreamFilter[]> $globalProjectionStreamFilters
      * @param class-string[] $stateStoredCountedAggregateClasses
+     * @param class-string[] $eventSourcedAggregateClasses
      * @param string[] $aggregateTableNames
      */
     private function __construct(
@@ -123,6 +127,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private bool $declaresStateStorage,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
+        private array $eventSourcedAggregateClasses,
         private array $aggregateTableNames,
     ) {
     }
@@ -205,6 +210,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             declaresStateStorage: $annotationRegistrationService->findAnnotatedClasses(StateStorage::class) !== [],
             declaresEventTagsOrCountedAggregates: EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             stateStoredCountedAggregateClasses: array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
+            eventSourcedAggregateClasses: $eventSourcedAggregateClasses,
             aggregateTableNames: array_values(array_unique(array_map(
                 static fn (Stream $stream): string => $stream->getTableName(),
                 array_intersect_key($streamAttributes, array_flip($eventSourcedAggregateClasses)),
@@ -371,6 +377,10 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 GuardedTagBump::class,
                 new Reference(InMemoryEventStore::class),
             );
+            $messagingConfiguration->registerServiceDefinition(
+                DecisionLoad::class,
+                new Reference(InMemoryEventStore::class),
+            );
 
             return;
         }
@@ -400,6 +410,10 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
         $messagingConfiguration->registerServiceDefinition(
             GuardedTagBump::class,
+            new Reference(DbalEventStore::class)
+        );
+        $messagingConfiguration->registerServiceDefinition(
+            DecisionLoad::class,
             new Reference(DbalEventStore::class)
         );
 
@@ -451,7 +465,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
         $messagingConfiguration->registerServiceDefinition(
             EnterpriseDbalTagCollaborator::class,
-            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), Reference::to(TagTableManager::class), Reference::to(StreamTableRegistry::class), Reference::to(TagTransactionRequirement::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
+            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), Reference::to(TagTableManager::class), Reference::to(StreamTableRegistry::class), Reference::to(CriteriaConnection::class), Reference::to(TagTransactionRequirement::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             DbalTagCollaborator::class,
@@ -549,8 +563,26 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             ...$this->buildEventSourcingRepositoryBuilder($serviceExtensions),
             ...$tableManagerReferences,
             new DbalTableManagerReference(TagTableManager::class, $eventSourcingConfiguration->getConnectionReferenceName()),
+            $this->tagConnections($streamTableRegistry),
             ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration),
         ];
+    }
+
+    private function tagConnections(StreamTableRegistry $streamTableRegistry): TagConnections
+    {
+        $connectionsByStreamName = [];
+        foreach ($streamTableRegistry->declaredStreamNames() as $streamName) {
+            $connectionsByStreamName[$streamName] = $streamTableRegistry->connectionReferenceFor($streamName);
+        }
+
+        return TagConnections::createWith(
+            eventStoreConnection: $streamTableRegistry->connectionReferenceFor(StreamTableRegistry::DEFAULT_STREAM),
+            connectionsByStreamName: $connectionsByStreamName,
+            streamNamesByEventSourcedAggregate: [
+                ...array_fill_keys($this->eventSourcedAggregateClasses, null),
+                ...array_intersect_key($this->aggregateToStreamMapping->getAggregateToStreamMapping(), array_flip($this->eventSourcedAggregateClasses)),
+            ],
+        );
     }
 
     private function buildEventSourcingRepositoryBuilder(array $serviceExtensions): array

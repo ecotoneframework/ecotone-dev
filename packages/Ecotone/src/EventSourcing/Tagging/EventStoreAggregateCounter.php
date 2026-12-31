@@ -44,7 +44,7 @@ final class EventStoreAggregateCounter implements AggregateCounter
     {
         $counterTag = $this->counterTagOf($aggregateClassName, $identifiers);
 
-        return $counterTag === null ? AppendCondition::empty() : AppendCondition::fromCapturedVersions([$this->captureNow($counterTag)]);
+        return $counterTag === null ? AppendCondition::empty() : $this->conditionOf($counterTag);
     }
 
     public function bumpGuarded(string $aggregateClassName, array $identifiers, AppendCondition $capturedAtLoad): void
@@ -80,7 +80,15 @@ final class EventStoreAggregateCounter implements AggregateCounter
      */
     private function captureNow(array $counterTag): array
     {
-        return $this->eventStore->loadByCriteria(EventCriteria::tag($counterTag['name'], $counterTag['value']))->appendCondition->expectedTagVersions()[0];
+        return $this->conditionOf($counterTag)->expectedTagVersions()[0];
+    }
+
+    /**
+     * @param array{name: string, value: string} $counterTag
+     */
+    private function conditionOf(array $counterTag): AppendCondition
+    {
+        return $this->eventStore->loadByCriteria(EventCriteria::tag($counterTag['name'], $counterTag['value']))->appendCondition;
     }
 
     /**

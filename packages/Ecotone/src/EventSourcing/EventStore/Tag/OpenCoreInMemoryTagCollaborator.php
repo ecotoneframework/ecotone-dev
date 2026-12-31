@@ -20,6 +20,11 @@ final class OpenCoreInMemoryTagCollaborator implements InMemoryTagCollaborator
         throw DynamicConsistencyBoundaryDisabled::exception();
     }
 
+    public function loadForDecisionOn(InMemoryEventStore $eventStore, string $streamName, EventCriteria $criteria, string $handlerName): LoadedEvents
+    {
+        throw DynamicConsistencyBoundaryDisabled::exception();
+    }
+
     public function appendEventsWithTagCondition(InMemoryEventStore $eventStore, string $streamName, array $events, ?AppendCondition $appendCondition): void
     {
         throw DynamicConsistencyBoundaryDisabled::exception();

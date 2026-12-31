@@ -22,14 +22,9 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Projecting;
 
-use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
-use Ecotone\Api\Dbal\DbalConnectionFactory;
-use Ecotone\Api\Dbal\ManagerRegistryConnectionFactory;
-use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Messaging\MessageHeaders;
-use Ecotone\Dbal\AlreadyConnectedDbalConnectionFactory;
-use Ecotone\EventSourcing\Database\MissingEventStreamTable;
+use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Projecting\PartitionProvider;
@@ -43,9 +38,8 @@ class AggregateIdPartitionProvider implements PartitionProvider
      * @param array<string> $partitionedProjections List of projection names this provider handles
      */
     public function __construct(
-        private DbalConnectionFactory|ManagerRegistryConnectionFactory|MultiTenantConnectionFactory|AlreadyConnectedDbalConnectionFactory $connectionFactory,
+        private DbalEventStore $eventStore,
         private StreamTableRegistry $streamTableRegistry,
-        private MissingEventStreamTable $missingEventStreamTable,
         private array $partitionedProjections = [],
     ) {
     }
@@ -57,7 +51,7 @@ class AggregateIdPartitionProvider implements PartitionProvider
 
     public function count(StreamFilter $filter): int
     {
-        $connection = $this->getConnection();
+        $connection = $this->eventStore->getConnectionForStream($filter->streamName);
         $schema = EventStreamSchemaFactory::for($connection);
 
         $tableName = $this->streamTableRegistry->tableFor($filter->streamName);
@@ -74,13 +68,13 @@ class AggregateIdPartitionProvider implements PartitionProvider
 
             return (int) $result->fetchOne();
         } catch (TableNotFoundException) {
-            throw $this->missingEventStreamTable->exceptionFor($tableName);
+            throw $this->eventStore->missingStreamTableException($tableName, $filter->streamName);
         }
     }
 
     public function partitions(StreamFilter $filter, ?int $limit = null, int $offset = 0): iterable
     {
-        $connection = $this->getConnection();
+        $connection = $this->eventStore->getConnectionForStream($filter->streamName);
         $schema = EventStreamSchemaFactory::for($connection);
 
         $tableName = $this->streamTableRegistry->tableFor($filter->streamName);
@@ -107,20 +101,7 @@ class AggregateIdPartitionProvider implements PartitionProvider
                 yield "{$filter->streamName}:{$filter->aggregateType}:{$aggregateId}";
             }
         } catch (TableNotFoundException) {
-            throw $this->missingEventStreamTable->exceptionFor($tableName);
+            throw $this->eventStore->missingStreamTableException($tableName, $filter->streamName);
         }
-    }
-
-    private function getConnection(): Connection
-    {
-        if ($this->connectionFactory instanceof MultiTenantConnectionFactory) {
-            return $this->connectionFactory->getConnection();
-        }
-
-        if ($this->connectionFactory instanceof AlreadyConnectedDbalConnectionFactory) {
-            return $this->connectionFactory->getConnection();
-        }
-
-        return $this->connectionFactory->establishConnection();
     }
 }

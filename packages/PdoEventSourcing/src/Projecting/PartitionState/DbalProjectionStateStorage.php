@@ -43,12 +43,15 @@ class DbalProjectionStateStorage implements ProjectionStateStorage
     public function __construct(
         private DbalConnectionFactory|ManagerRegistryConnectionFactory|MultiTenantConnectionFactory|AlreadyConnectedDbalConnectionFactory $connectionFactory,
         private ProjectionStateTableManager $tableManager,
+        private ProjectionStateSharedByTenants $projectionStateSharedByTenants,
         private ?array $projectionNames = null,
     ) {
     }
 
     public function canHandle(string $projectionName): bool
     {
+        $this->projectionStateSharedByTenants->refuse($projectionName);
+
         return $this->projectionNames === null || in_array($projectionName, $this->projectionNames, true);
     }
 

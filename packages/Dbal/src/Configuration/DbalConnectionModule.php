@@ -18,6 +18,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\ManagerRegistryProvider;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ExtensionObject\ConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Dbal\ObjectManager\ObjectManagerOfCurrentConnection;
@@ -110,6 +111,11 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
 
         $connectionFactories = $dbalConfiguration->defaultConnectionReferenceNames ?: [DbalConnectionReference::DEFAULT];
 
+        $multiTenantConfigurations = ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects);
+        $tenantsUnderTheirOwnName = $multiTenantConfigurations !== [] && ! in_array($multiTenantConfigurations[0]->getReferenceName(), $connectionFactories, true)
+            ? self::howTenantsBecomeTheDefaultConnection($multiTenantConfigurations[0])
+            : '';
+
         foreach ($connectionFactories as $connectionFactory) {
             $messagingConfiguration->requireReference(
                 $connectionFactory,
@@ -119,7 +125,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                     'For Laravel, add LaravelConnectionReference::defaultConnection() to your ServiceContext. ' .
                     'See: https://docs.ecotone.tech/modules/dbal-support#configuration',
                     $connectionFactory
-                )
+                ) . ($connectionFactory === DbalConnectionReference::DEFAULT ? $tenantsUnderTheirOwnName : '')
             );
         }
 
@@ -131,7 +137,6 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                 Connection::class,
             ), LicenceErrorCode::CurrentConnectionObjectManager);
         }
-        $multiTenantConfigurations = ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects);
         $attributeWithoutAConnectionName = match (true) {
             isset($this->connectionsInjectedIntoParameters[self::CONNECTION_MESSAGES_ARE_HANDLED_ON]) => 'CurrentConnection',
             isset($this->objectManagersInjectedIntoParameters[self::CONNECTION_MESSAGES_ARE_HANDLED_ON]) => 'CurrentConnectionObjectManager',
@@ -222,5 +227,23 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
     public function getModulePackageName(): string
     {
         return ModulePackageList::DBAL_PACKAGE;
+    }
+
+    private static function howTenantsBecomeTheDefaultConnection(MultiTenantConfiguration $multiTenantConfiguration): string
+    {
+        $fallbackConnection = $multiTenantConfiguration->defaultConnectionName;
+
+        return sprintf(
+            " This application registers its tenants as '%s'. If what Ecotone stores is to be kept per tenant, such as events and the state of projections, use the tenants as the default connection by leaving the reference name out of MultiTenantConfiguration: %s. "
+            . 'If it is to be shared by all tenants, register the connection they share as the default one.',
+            $multiTenantConfiguration->getReferenceName(),
+            $fallbackConnection === null
+                ? "MultiTenantConfiguration::create('{$multiTenantConfiguration->tenantHeaderName}', [...])"
+                : sprintf(
+                    "MultiTenantConfiguration::createWithDefaultConnection('%s', [...], '%s')",
+                    $multiTenantConfiguration->tenantHeaderName,
+                    $fallbackConnection instanceof ConnectionReference ? $fallbackConnection->getReferenceName() : $fallbackConnection,
+                ),
+        );
     }
 }

@@ -14,6 +14,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\LoadedEvents;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
+use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\EventSourcing\Tagging\MatchedEvents;
 use Ecotone\EventSourcing\Tagging\TagKey;
 use Ecotone\EventSourcing\Tagging\TagResolver;
@@ -53,7 +54,7 @@ final class DbalTaggedEventReader
             return new LoadedEvents([], AppendCondition::empty());
         }
 
-        $captured = $this->readingIndex($eventStore, fn (): array => $this->versions->capture($connection, $this->tagResolver->countedTagsOfCriteria($criteria)));
+        $captured = $this->readingIndex(fn (): array => $this->versions->capture($connection, $this->tagResolver->countedTagsOfCriteria($criteria)));
 
         return new LoadedEvents(
             $criteria->limit === null ? $this->everyEventMatching($eventStore, $connection, $criteria, $tags) : $this->pageOfEventsMatching($eventStore, $connection, $criteria, $tags),
@@ -67,7 +68,7 @@ final class DbalTaggedEventReader
      */
     private function everyEventMatching(DbalEventStore $eventStore, Connection $connection, EventCriteria $criteria, array $tags): array
     {
-        $flags = $this->readingIndex($eventStore, fn (): array => $this->index->flagsFor($connection, $tags, $this->tagResolver->pushDownableTagSequenceLowerBounds($criteria)));
+        $flags = $this->readingIndex(fn (): array => $this->index->flagsFor(connection: $connection, tags: $tags, tagSequenceLowerBounds: $this->tagResolver->pushDownableTagSequenceLowerBounds($criteria)));
 
         return $this->matchingEvents($criteria, $flags, $this->index->eventsReferencedBy($eventStore, $connection, $flags));
     }
@@ -84,13 +85,13 @@ final class DbalTaggedEventReader
         $events = [];
 
         do {
-            $sequences = $this->readingIndex($eventStore, fn (): array => $this->index->sequencesOfTagAfter($connection, $positionTag, $afterTagSequence, $criteria->limit));
+            $sequences = $this->readingIndex(fn (): array => $this->index->sequencesOfTagAfter(connection: $connection, tag: $positionTag, afterTagSequence: $afterTagSequence, limit: $criteria->limit));
             if ($sequences === []) {
                 break;
             }
 
             $upToTagSequence = $sequences[count($sequences) - 1];
-            $flags = $this->readingIndex($eventStore, fn (): array => $this->index->flagsWithinSequences($connection, $tags, $positionTagKey, $afterTagSequence, $upToTagSequence));
+            $flags = $this->readingIndex(fn (): array => $this->index->flagsWithinSequences(connection: $connection, tags: $tags, positionTagKey: $positionTagKey, afterTagSequence: $afterTagSequence, upToTagSequence: $upToTagSequence));
             $events = [...$events, ...$this->matchingEvents($criteria, $flags, $this->index->eventsReferencedBy($eventStore, $connection, $flags))];
             $afterTagSequence = $upToTagSequence;
         } while (count($events) < $criteria->limit && count($sequences) === $criteria->limit);
@@ -103,12 +104,12 @@ final class DbalTaggedEventReader
      * @param callable(): T $read
      * @return T
      */
-    private function readingIndex(DbalEventStore $eventStore, callable $read): mixed
+    private function readingIndex(callable $read): mixed
     {
         try {
             return $read();
         } catch (TableNotFoundException) {
-            throw $this->tables->missingTablesException($eventStore);
+            throw $this->tables->missingTablesException(StreamTableRegistry::DEFAULT_STREAM);
         }
     }
 

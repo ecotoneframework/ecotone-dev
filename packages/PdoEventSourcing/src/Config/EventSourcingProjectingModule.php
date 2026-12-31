@@ -23,17 +23,19 @@ use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionStateGateway;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
-use Ecotone\EventSourcing\Database\MissingEventStreamTable;
 use Ecotone\EventSourcing\Database\ProjectionStateTableManager;
 use Ecotone\EventSourcing\Database\TagTableManager;
+use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagIndex;
 use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\Projecting\AggregateIdPartitionProvider;
 use Ecotone\EventSourcing\Projecting\DbalTagPartitionProvider;
 use Ecotone\EventSourcing\Projecting\PartitionState\DbalProjectionStateStorage;
+use Ecotone\EventSourcing\Projecting\PartitionState\ProjectionStateSharedByTenants;
 use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreAggregateStreamSource;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreGlobalStreamSource;
+use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenceNames;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -304,9 +306,8 @@ final class EventSourcingProjectingModule implements AnnotationModule
             $messagingConfiguration->registerServiceDefinition(
                 AggregateIdPartitionProvider::class,
                 new Definition(AggregateIdPartitionProvider::class, [
-                    new Reference(DbalConnectionReference::DEFAULT),
+                    new Reference(DbalEventStore::class),
                     new Reference(StreamTableRegistry::class),
-                    new Reference(MissingEventStreamTable::class),
                     $this->partitionedProjectionNames,
                 ])
             );
@@ -316,7 +317,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             $messagingConfiguration->registerServiceDefinition(
                 DbalTagPartitionProvider::class,
                 new Definition(DbalTagPartitionProvider::class, [
-                    new Reference(DbalConnectionReference::DEFAULT),
+                    new Reference(DbalEventStore::class),
                     new Definition(DbalTagIndex::class),
                     new Reference(TagTableManager::class),
                     $this->tagPartitionedProjectionNames,
@@ -366,6 +367,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             new Definition(DbalProjectionStateStorage::class, [
                 new Reference(DbalConnectionReference::DEFAULT),
                 new Reference(ProjectionStateTableManager::class),
+                new Reference(ProjectionStateSharedByTenants::class),
             ])
         );
     }
@@ -379,11 +381,11 @@ final class EventSourcingProjectingModule implements AnnotationModule
         $messagingConfiguration->registerServiceDefinition(
             EventStoreGlobalStreamSource::class,
             new Definition(EventStoreGlobalStreamSource::class, [
-                new Reference(DbalConnectionReference::DEFAULT),
+                new Reference(DbalEventStore::class),
                 new Reference(EcotoneClockInterface::class),
                 new Reference(StreamTableRegistry::class),
                 new Reference(StreamFilterRegistry::class),
-                new Reference(MissingEventStreamTable::class),
+                new Reference(TablesReadUnderSeveralReferenceNames::class),
                 $this->globalStreamProjectionNames,
                 $eventSourcingConfiguration->getGapTrackingMaxPositionsBehind(),
                 $eventSourcingConfiguration->getGapTrackingCutOffAfter()->getDefinition(),

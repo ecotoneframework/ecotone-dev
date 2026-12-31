@@ -10,6 +10,7 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\EventStreamSchema;
+use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\EventSourcing\Tagging\AppendedTags;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\EventSourcing\Tagging\TagVersionChange;
@@ -68,7 +69,7 @@ final class DbalTagConditionalAppender
             TagTransactionRequirement::assertActiveForTaggedAppend($connection);
         }
 
-        $expected = $this->tables->raisingMissingTablesInstruction($eventStore, fn () => $this->bumpGuarded($connection, $appended));
+        $expected = $this->tables->raisingMissingTablesInstruction($streamName, fn () => $this->bumpGuarded($connection, $appended));
 
         $eventStore->insertEventRows($connection, $schema, $streamName, $tableName, $rows);
         $this->index->insertRows(
@@ -87,7 +88,7 @@ final class DbalTagConditionalAppender
             TagTransactionRequirement::assertActiveForTaggedAppend($connection);
         }
 
-        $this->tables->raisingMissingTablesInstruction($eventStore, fn () => $this->bumpGuarded($connection, $appended));
+        $this->tables->raisingMissingTablesInstruction(StreamTableRegistry::DEFAULT_STREAM, fn () => $this->bumpGuarded($connection, $appended));
     }
 
     /**

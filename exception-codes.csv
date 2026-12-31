@@ -678,6 +678,7 @@ code,case
 40532,DbalEventSourcingErrorCode::EmittedStreamDeclaredInTwoPlaces
 40533,DbalEventSourcingErrorCode::EmitToStreamTheProjectionReads
 40534,DbalEventSourcingErrorCode::EmitToDefaultStreamStoredElsewhere
+40535,DbalEventSourcingErrorCode::TaggedEventOnOtherConnectionThanEventStore
 41001,DecisionModelErrorCode::ConcurrentAppendConflictOnTag
 41002,DecisionModelErrorCode::AggregateChangedSinceLoaded
 41003,DecisionModelErrorCode::AggregateIdentifierNotResolvedFromMessage
@@ -779,6 +780,7 @@ code,case
 42514,DbalProjectingErrorCode::MaxGapAbovePosition
 42515,DbalProjectingErrorCode::MalformedPosition
 42516,DbalProjectingErrorCode::PositionNotAdvancing
+42517,DbalProjectingErrorCode::ProjectionStateSharedByTenants
 50001,DatabaseErrorCode::ConnectionPoolWaitSecondsNotNumeric
 50002,DatabaseErrorCode::TableManagerNotFoundForFeature
 50003,DatabaseErrorCode::SetupManagerNotRegisteredForConnection

@@ -8,7 +8,7 @@ use Closure;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\EventSourcing\Database\TagTableManager;
-use Ecotone\EventSourcing\Dbal\DbalEventStore;
+use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -31,27 +31,36 @@ use Ecotone\Messaging\Config\ConfigurationException;
  */
 final class DbalTagTables
 {
+    public function __construct(
+        private readonly TagTableManager $tagTableManager,
+        private readonly StreamTableRegistry $streamTableRegistry,
+    ) {
+    }
+
     /**
      * @template T
      * @param Closure(): T $operation
      * @return T
      */
-    public function raisingMissingTablesInstruction(DbalEventStore $eventStore, Closure $operation): mixed
+    public function raisingMissingTablesInstruction(string $streamName, Closure $operation): mixed
     {
         try {
             return $operation();
         } catch (TableNotFoundException) {
-            throw $this->missingTablesException($eventStore);
+            throw $this->missingTablesException($streamName);
         }
     }
 
-    public function missingTablesException(DbalEventStore $eventStore): ConfigurationException
+    public function missingTablesException(string $streamName): ConfigurationException
     {
-        return ConfigurationException::create($this->tableManagerFor($eventStore)->getMissingTableInstructions(), DbalEventSourcingErrorCode::TagTablesMissing);
-    }
+        $streamConnectionReferenceName = $this->streamTableRegistry->connectionReferenceFor($streamName);
+        if ($this->tagTableManager->isSetUpOn($streamConnectionReferenceName)) {
+            return ConfigurationException::create($this->tagTableManager->getMissingTableInstructions(), DbalEventSourcingErrorCode::TagTablesMissing);
+        }
 
-    private function tableManagerFor(DbalEventStore $eventStore): TagTableManager
-    {
-        return new TagTableManager(true, $eventStore->consoleInvocationPrefix());
+        return ConfigurationException::create(
+            $this->tagTableManager->getTaggedEventOnOtherConnectionInstructions(streamName: $streamName, streamConnectionReferenceName: $streamConnectionReferenceName),
+            DbalEventSourcingErrorCode::TaggedEventOnOtherConnectionThanEventStore
+        );
     }
 }

@@ -19,8 +19,9 @@ use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionExecution;
 use Ecotone\Api\Projecting\ProjectionFlush;
-use Ecotone\EventSourcing\Database\MissingEventStreamTable;
+use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreGlobalStreamSource;
+use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenceNames;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Scheduling\StubUTCClock;
 use Ecotone\Projecting\StreamFilter;
@@ -154,12 +155,12 @@ final class MultiStreamOrderingAcrossBatchesTest extends ProjectingTestCase
         $projection = $this->createOrderingProjection(batchSize: 1);
         $ecotone = $this->bootstrapEcotone($projection);
         $source = new EventStoreGlobalStreamSource(
-            self::getConnectionFactory(),
-            new StubUTCClock(),
-            StreamTableRegistry::createWith([], DbalConnectionFactory::class),
-            new StreamFilterRegistry([$projection::NAME => [new StreamFilter('ordered_stream_a'), new StreamFilter('ordered_stream_b')]]),
-            new MissingEventStreamTable(),
-            [$projection::NAME],
+            eventStore: $ecotone->getServiceFromContainer(DbalEventStore::class),
+            clock: new StubUTCClock(),
+            streamTableRegistry: StreamTableRegistry::createWith([], DbalConnectionFactory::class),
+            streamFilterRegistry: new StreamFilterRegistry([$projection::NAME => [new StreamFilter('ordered_stream_a'), new StreamFilter('ordered_stream_b')]]),
+            tablesReadUnderSeveralReferenceNames: new TablesReadUnderSeveralReferenceNames([]),
+            handledProjectionNames: [$projection::NAME],
             maxPositionsBehind: 3,
         );
 

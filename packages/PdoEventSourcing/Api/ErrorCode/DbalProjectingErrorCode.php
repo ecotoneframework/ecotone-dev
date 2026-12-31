@@ -29,4 +29,5 @@ enum DbalProjectingErrorCode: int implements ErrorCode
     case MaxGapAbovePosition = 42514;
     case MalformedPosition = 42515;
     case PositionNotAdvancing = 42516;
+    case ProjectionStateSharedByTenants = 42517;
 }

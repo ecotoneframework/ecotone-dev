@@ -11,23 +11,19 @@ use function count;
 
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
-use Ecotone\Api\Dbal\DbalConnectionFactory;
-use Ecotone\Api\Dbal\ManagerRegistryConnectionFactory;
-use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
-use Ecotone\Dbal\AlreadyConnectedDbalConnectionFactory;
-use Ecotone\EventSourcing\Database\MissingEventStreamTable;
+use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 use Ecotone\EventSourcing\Projecting\StreamEvent;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Modelling\Config\Routing\BusRoutingMap;
+use Ecotone\Projecting\StreamFilter;
 use Ecotone\Projecting\StreamFilterRegistry;
 use Ecotone\Projecting\StreamPage;
 use Ecotone\Projecting\StreamSource;
@@ -41,11 +37,11 @@ class EventStoreGlobalStreamSource implements StreamSource
      * @param string[] $handledProjectionNames
      */
     public function __construct(
-        private DbalConnectionFactory|ManagerRegistryConnectionFactory|MultiTenantConnectionFactory|AlreadyConnectedDbalConnectionFactory $connectionFactory,
+        private DbalEventStore $eventStore,
         private EcotoneClockInterface $clock,
         private StreamTableRegistry $streamTableRegistry,
         private StreamFilterRegistry $streamFilterRegistry,
-        private MissingEventStreamTable $missingEventStreamTable,
+        private TablesReadUnderSeveralReferenceNames $tablesReadUnderSeveralReferenceNames,
         private array $handledProjectionNames,
         private int $maxPositionsBehind = 5_000,
         private ?Duration $gapCutOffAfter = null,
@@ -57,15 +53,6 @@ class EventStoreGlobalStreamSource implements StreamSource
         return in_array($projectionName, $this->handledProjectionNames, true);
     }
 
-    private function getConnection(): Connection
-    {
-        if ($this->connectionFactory instanceof MultiTenantConnectionFactory) {
-            return $this->connectionFactory->getConnection();
-        }
-
-        return $this->connectionFactory->createContext()->getDbalConnection();
-    }
-
     public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
     {
         Assert::null($partitionKey, 'Partition key is not supported for EventStoreGlobalStreamSource', code: DbalProjectingErrorCode::GlobalStreamWithPartitionKey);
@@ -73,14 +60,16 @@ class EventStoreGlobalStreamSource implements StreamSource
         $streamFilters = $this->streamFilterRegistry->provide($projectionName);
         Assert::isTrue(count($streamFilters) > 0, "No stream filter found for projection: {$projectionName}", code: DbalProjectingErrorCode::StreamFilterNotFound);
 
-        return $this->loadFromMultipleStreams($streamFilters, $lastPosition, $count);
+        return $this->loadFromMultipleStreams(projectionName: $projectionName, streamFilters: $streamFilters, lastPosition: $lastPosition, count: $count);
     }
 
     /**
      * @return StreamEvent[]
      */
-    private function loadTableEvents(Connection $connection, string $streamTable, GapAwarePosition $tracking, int $count): array
+    private function loadTableEvents(string $streamName, GapAwarePosition $tracking, int $count): array
     {
+        $connection = $this->eventStore->getConnectionForStream($streamName);
+        $streamTable = $this->streamTableRegistry->tableFor($streamName);
         $quotedTable = EventStreamSchemaFactory::for($connection)->quoteIdentifier($streamTable);
         [$gapQueryPart, $gapQueryPartParams, $gapQueryPartParamTypes] = match (($gaps = $tracking->getGaps()) > 0) {
             true => ['OR no IN (:gaps)', ['gaps' => $gaps], ['gaps' => ArrayParameterType::INTEGER]],
@@ -110,14 +99,14 @@ class EventStoreGlobalStreamSource implements StreamSource
                 );
             }
         } catch (TableNotFoundException) {
-            throw $this->missingEventStreamTable->exceptionFor($streamTable);
+            throw $this->eventStore->missingStreamTableException($streamTable, $streamName);
         }
 
         return $events;
     }
 
     /**
-     * @param \Ecotone\Projecting\StreamFilter[] $streamFilters
+     * @param StreamFilter[] $streamFilters
      * @param array<string, mixed> $metadata
      */
     private function matchesAnyFilter(array $streamFilters, string $eventName, array $metadata): bool
@@ -151,26 +140,26 @@ class EventStoreGlobalStreamSource implements StreamSource
     }
 
     /**
-     * @param \Ecotone\Projecting\StreamFilter[] $streamFilters
+     * @param StreamFilter[] $streamFilters
      */
-    private function loadFromMultipleStreams(array $streamFilters, ?string $lastPosition, int $count): StreamPage
+    private function loadFromMultipleStreams(string $projectionName, array $streamFilters, ?string $lastPosition, int $count): StreamPage
     {
         $positions = $this->decodeMultiStreamPositions($lastPosition);
-        $connection = $this->getConnection();
         $cutoffTimestamp = $this->gapCutOffAfter ? $this->clock->now()->sub($this->gapCutOffAfter)->getTimestamp() : 0;
 
         $filtersByTable = [];
         foreach ($streamFilters as $streamFilter) {
-            $filtersByTable[$this->streamTableRegistry->tableFor($streamFilter->streamName)][] = $streamFilter;
+            $filtersByTable[$this->tableOnItsConnection($streamFilter->streamName)][] = $streamFilter;
         }
-        $limit = count($filtersByTable) === 1 ? $count : (int) ceil($count / count($filtersByTable)) + 5;
+        $filtersByTable = $this->joinReferenceNamesOfOneTable($projectionName, $filtersByTable);
+        $limit = count($filtersByTable) <= 1 ? $count : (int) ceil($count / count($filtersByTable)) + 5;
 
         $tracking = [];
         $tableEvents = [];
         $offsets = [];
         foreach ($filtersByTable as $streamTable => $tableFilters) {
-            $tracking[$streamTable] = GapAwarePosition::fromString($this->positionOf($tableFilters, $positions));
-            $tableEvents[$streamTable] = $this->loadTableEvents($connection, $streamTable, $tracking[$streamTable], $limit);
+            $tracking[$streamTable] = $this->furthestPositionOf($tableFilters, $positions);
+            $tableEvents[$streamTable] = $this->loadTableEvents(streamName: $tableFilters[0]->streamName, tracking: $tracking[$streamTable], count: $limit);
             $offsets[$streamTable] = 0;
         }
 
@@ -182,7 +171,7 @@ class EventStoreGlobalStreamSource implements StreamSource
                 while (true) {
                     $candidate = $tableEvents[$streamTable][$offsets[$streamTable]] ?? null;
                     if ($candidate === null && count($tableEvents[$streamTable]) === $limit) {
-                        $tableEvents[$streamTable] = $this->loadTableEvents($connection, $streamTable, $tracking[$streamTable], $limit);
+                        $tableEvents[$streamTable] = $this->loadTableEvents(streamName: $tableFilters[0]->streamName, tracking: $tracking[$streamTable], count: $limit);
                         $offsets[$streamTable] = 0;
                         continue;
                     }
@@ -209,7 +198,7 @@ class EventStoreGlobalStreamSource implements StreamSource
             $offsets[$nextTable]++;
         }
 
-        $newPositions = [];
+        $newPositions = array_intersect_key($positions, array_flip(array_map(static fn (StreamFilter $streamFilter): string => $streamFilter->streamName, $streamFilters)));
         foreach ($tracking as $streamTable => $tableTracking) {
             $unprojectedFilledGaps = [];
             foreach (array_slice($tableEvents[$streamTable], $offsets[$streamTable]) as $unprojectedEvent) {
@@ -219,7 +208,7 @@ class EventStoreGlobalStreamSource implements StreamSource
             }
 
             $tableTracking->cutOffGapsFurtherBehindThan($this->maxPositionsBehind);
-            $this->cutOffGapsKeptTooLong($tableTracking, $connection, EventStreamSchemaFactory::for($connection)->quoteIdentifier($streamTable));
+            $this->cutOffGapsKeptTooLong($tableTracking, $filtersByTable[$streamTable][0]->streamName);
             $newPosition = (string) new GapAwarePosition(
                 $tableTracking->getPosition(),
                 [...$tableTracking->getGaps(), ...$unprojectedFilledGaps],
@@ -232,19 +221,71 @@ class EventStoreGlobalStreamSource implements StreamSource
         return new StreamPage($events, $this->encodeMultiStreamPositions($newPositions));
     }
 
-    /**
-     * @param \Ecotone\Projecting\StreamFilter[] $tableFilters
-     * @param array<string, string> $positions
-     */
-    private function positionOf(array $tableFilters, array $positions): ?string
+    private function tableOnItsConnection(string $streamName): string
     {
-        foreach ($tableFilters as $streamFilter) {
-            if (isset($positions[$streamFilter->streamName])) {
-                return $positions[$streamFilter->streamName];
+        return $this->streamTableRegistry->connectionReferenceFor($streamName) . ':' . $this->streamTableRegistry->tableFor($streamName);
+    }
+
+    /**
+     * @param array<string, StreamFilter[]> $filtersByTable
+     * @return array<string, StreamFilter[]>
+     */
+    private function joinReferenceNamesOfOneTable(string $projectionName, array $filtersByTable): array
+    {
+        foreach ($this->tablesReadUnderSeveralReferenceNames->of($projectionName) as $tableName) {
+            $tableStartingWith = [];
+            foreach ($filtersByTable as $streamTable => $tableFilters) {
+                if ($this->streamTableRegistry->tableFor($tableFilters[0]->streamName) !== $tableName) {
+                    continue;
+                }
+                $firstRow = $this->firstRowOf($tableFilters[0]->streamName);
+                if ($firstRow === null) {
+                    unset($filtersByTable[$streamTable]);
+                    continue;
+                }
+                if (! isset($tableStartingWith[$firstRow])) {
+                    $tableStartingWith[$firstRow] = $streamTable;
+                    continue;
+                }
+
+                $filtersByTable[$tableStartingWith[$firstRow]] = [...$filtersByTable[$tableStartingWith[$firstRow]], ...$tableFilters];
+                unset($filtersByTable[$streamTable]);
             }
         }
 
-        return null;
+        return $filtersByTable;
+    }
+
+    private function firstRowOf(string $streamName): ?string
+    {
+        $connection = $this->eventStore->getConnectionForStream($streamName);
+        $streamTable = $this->streamTableRegistry->tableFor($streamName);
+        $quotedTable = EventStreamSchemaFactory::for($connection)->quoteIdentifier($streamTable);
+
+        try {
+            $row = $connection->executeQuery("SELECT no, event_id FROM {$quotedTable} ORDER BY no LIMIT 1")->fetchAssociative();
+        } catch (TableNotFoundException) {
+            throw $this->eventStore->missingStreamTableException($streamTable, $streamName);
+        }
+
+        return $row === false ? null : "{$row['no']}:{$row['event_id']}";
+    }
+
+    /**
+     * @param StreamFilter[] $tableFilters
+     * @param array<string, string> $positions
+     */
+    private function furthestPositionOf(array $tableFilters, array $positions): GapAwarePosition
+    {
+        $furthest = GapAwarePosition::fromString(null);
+        foreach ($tableFilters as $streamFilter) {
+            $stored = GapAwarePosition::fromString($positions[$streamFilter->streamName] ?? null);
+            if ($stored->getPosition() > $furthest->getPosition()) {
+                $furthest = $stored;
+            }
+        }
+
+        return $furthest;
     }
 
     private function encodeMultiStreamPositions(array $positions): string
@@ -276,7 +317,7 @@ class EventStoreGlobalStreamSource implements StreamSource
         return $result;
     }
 
-    private function cutOffGapsKeptTooLong(GapAwarePosition $tracking, Connection $connection, string $quotedTable): void
+    private function cutOffGapsKeptTooLong(GapAwarePosition $tracking, string $streamName): void
     {
         if ($this->gapCutOffAfter === null) {
             return;
@@ -289,6 +330,8 @@ class EventStoreGlobalStreamSource implements StreamSource
         $minGap = $gaps[0];
         $maxGap = $gaps[count($gaps) - 1];
 
+        $connection = $this->eventStore->getConnectionForStream($streamName);
+        $quotedTable = EventStreamSchemaFactory::for($connection)->quoteIdentifier($this->streamTableRegistry->tableFor($streamName));
         $interleavedEvents = $connection->executeQuery(<<<SQL
             SELECT no, created_at
                 FROM {$quotedTable}

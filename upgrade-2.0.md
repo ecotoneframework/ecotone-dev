@@ -5206,6 +5206,93 @@ with `EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPosit
 **How to adapt:** nothing. An application that appends in long transactions on a stream receiving more than 5000
 events meanwhile raises `maxPositionsBehind`.
 
+### A projection reads its streams on their own connection
+
+**Before:** with the event store on another connection (`EventSourcingConfiguration::create('events_connection')`), or
+one stream declared there (`#[Stream('orders', connectionReferenceName: 'events_connection')]`), events were stored on
+that connection, but Ecotone looked for them on the default one. A `#[Partitioned]` or `#[FromTaggedStream]` projection
+listed its partitions there, so a trigger, `ecotone:projection:backfill` and `ecotone:projection:rebuild` found none
+and handled nothing, or failed with a missing-table error. A global projection read its events there.
+**Now:** partitions are listed, and events are read, on the connection the stream is stored on. A global projection
+over streams of several connections reads each on its own, also when they are different database platforms. The
+missing-table error names the connection that was read. With everything on the default connection nothing changes, and
+a multi-tenant connection still reads the database of the active tenant. The projection state stays on the default
+connection.
+**How to adapt:** nothing, when the event store and every stream are on the default connection. Otherwise:
+
+- Run `ecotone:projection:backfill` or `ecotone:projection:rebuild` for a `#[Partitioned]` or `#[FromTaggedStream]`
+  projection whose earlier backfill or rebuild found no partitions.
+- Rebuild a global projection that already ran over a stream on another connection
+  (`ecotone:projection:rebuild <name>`). Its stored position counts the events of the table on the default connection.
+  When that table exists, the position belongs to other events, and continuing from it can leave events out without an
+  error. Ecotone cannot detect this. Stop every consumer of the previous version first, and rebuild only then: the old
+  and the new version keep the position of such a projection in the same row but count different tables, so they must
+  not run it side by side, not even during a rolling deployment.
+- If you kept a copy of the stream or tag tables on the default connection to work around this, Ecotone no longer
+  reads the copy. Stop filling it, rebuild every global projection that read it, and drop it when nothing else in your
+  application uses it. A partitioned projection keeps its positions, which count the versions of one aggregate.
+- A global projection that reads one table under two reference names of the same database needs no change. Ecotone
+  compares the first event of tables with the same name. When it is the same event, the table is read once, as before. A
+  second table that is a full copy of the first one, starting with the same event, is also taken for the same table, so
+  events added only to the copy are not read, as before. One limit concerns a projection that is
+  not asynchronous and runs in the transaction of the command that stores the first event of that table (in some cases
+  only with transactions open on both connections): an event can be left out or handled twice, also one that is already
+  committed. Run `ecotone:projection:rebuild <name>` once that first event is committed to repair it. One reference name
+  for each database avoids it.
+
+### A global projection over a multi-tenant connection that is not the default one is refused
+
+**Before:** tenants registered under a reference name of their own
+(`MultiTenantConfiguration::create('tenant', [...], 'tenants')`) could store events per tenant, while the state of a
+projection was kept on the default connection, which all tenants share. The position of a global projection, one
+without `#[Partitioned]`, was therefore taken from one tenant to the next, and events of that tenant were left out
+without an error.
+**Now:** Ecotone refuses such a projection at bootstrap (error code 42517), with a message naming the projection, the
+stream and the connection of the tenants. One of several streams on that connection is enough. The same holds for an
+`EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run of
+a projection that no such class takes; a projection it takes is not refused. A `#[Partitioned]` projection, by
+aggregate id or by tag, is not refused. Neither is a projection over a connection that is not multi-tenant, nor
+anything when the tenants are registered as the default connection.
+**How to adapt:** register the tenants as the default connection, so that events and state are both kept per tenant.
+Leave the reference name out of `MultiTenantConfiguration`, and remove it from `EventSourcingConfiguration::create()`
+and from every `#[Stream]` that names it. Then run `ecotone:migration:database:setup --initialize` for every tenant and
+`ecotone:projection:rebuild` for each global projection in every tenant, because the positions stored so far are mixed.
+A `#[Partitioned]` projection has no state on the connection of its tenant yet, so rebuild it in every tenant too.
+
+If you keep tenants under a name of their own and run `#[Partitioned]` projections over their events, the state of all
+tenants stays in one table on the default connection, where nothing tells the tenants apart:
+
+- Aggregate ids, or the values of the tag, must be unique over all tenants. When two tenants have an equal one, they
+  share one state: the position one of them reached is taken for the other, and events are left out without an error.
+  A run by the event of an aggregate already worked like this. A trigger and `ecotone:projection:backfill` found no
+  partitions of such tenants before this version, or failed; now they find them, so the same loss applies there.
+  `ecotone:projection:rebuild` found none either; now it handles every event of the active tenant, but with an equal
+  id it moves the shared state to that tenant's position, so the next run in the other tenant handles events again or
+  leaves them out.
+- `ecotone:projection:delete` in one tenant removes the state of every tenant, while `#[ProjectionDelete]` runs in that
+  tenant only. A rebuild resets only the partitions of the tenant it runs in.
+
+If the ids are not unique, register the tenants as the default connection.
+
+### The tag tables are set up on the event store's connection
+
+**Before:** Ecotone read and wrote `ecotone_tagged_events` and `ecotone_tag_versions` on the connection of the event
+store, but `ecotone:migration:database:setup` and `$ecotone->setupDatabaseTables()` created them on the default
+connection. With `EventSourcingConfiguration::create('events_connection')` the first tagged event failed with a
+missing-table error, unless the application had created the two tables there itself.
+**Now:** the setup creates them on the connection of the event store, and the missing-table error names it. With the
+event store on the default connection nothing changes.
+**How to adapt:** with the event store on another connection, run `ecotone:migration:database:setup --initialize`
+after the upgrade; tables that already exist there are kept. Tag tables an earlier setup created on the default
+connection stay there. The event store does not use them for its own streams, and Ecotone does not drop them.
+
+Keep every stream with tagged events on the connection of the event store. A tagged event appended to a `#[Stream]` on
+another connection writes its tags beside that stream, where decision models and `#[FromTaggedStream]` do not read
+them. With the event store on `events_connection` and such a stream on the default connection, a new setup no longer
+creates tag tables on the default connection, so that append is refused with an error naming both connections (error
+code 40535); an existing installation keeps its tables and behaves as before. With `DynamicConsistencyBoundaryConfiguration`
+an event-sourced aggregate always writes tags, so its stream belongs on the connection of the event store too.
+
 ### A stream declared on a handler method gets its table from the database setup
 
 **Before:** `#[Stream('name')]` on a handler method routed its events to that stream, but only a `#[Stream]` on a

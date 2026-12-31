@@ -9,6 +9,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
@@ -19,8 +20,11 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Api\Projecting\EventStreamingChannelAdapter;
 use Ecotone\Api\Projecting\FromStream;
+use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
+use Ecotone\Api\Projecting\StateStorage;
 use Ecotone\Dbal\Configuration\FlowTestingDbalConnections;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
@@ -45,7 +49,9 @@ use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\EventStore\RecordedEventFormat;
 use Ecotone\EventSourcing\EventStore\Tag\InMemoryTagCollaborator;
 use Ecotone\EventSourcing\Mapping\EventMapper;
+use Ecotone\EventSourcing\Projecting\PartitionState\ProjectionStateSharedByTenants;
 use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
+use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenceNames;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTags;
 use Ecotone\EventSourcing\Tagging\Config\DynamicConsistencyBoundary;
@@ -81,7 +87,9 @@ use Ecotone\Messaging\Handler\Router\RouterProcessorBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Handler\Splitter\SplitterBuilder;
 use Ecotone\Modelling\Config\MessageBusChannel;
+use Ecotone\Projecting\Config\StreamFilterRegistryModule;
 use Ecotone\Projecting\ProjectingHeaders;
+use Ecotone\Projecting\StreamFilter;
 use Symfony\Component\Uid\Uuid;
 
 #[ModuleAnnotation]
@@ -97,6 +105,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<class-string, EmitToStream> $emitToStreamOutsideProjections
      * @param array<class-string, Stream> $emittedStreams
      * @param array<string, string[]> $projectionSourceStreams
+     * @param array<string, StreamFilter[]> $globalProjectionStreamFilters
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param string[] $aggregateTableNames
      */
@@ -109,6 +118,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $emitToStreamOutsideProjections,
         private array $emittedStreams,
         private array $projectionSourceStreams,
+        private array $globalProjectionStreamFilters,
+        private bool $declaresStateStorage,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
         private array $aggregateTableNames,
@@ -164,8 +175,12 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
 
         $projectionSourceStreams = [];
+        $partitionedProjections = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(Projection::class) as $projectionClassName) {
             $projectionAttribute = $annotationRegistrationService->getAttributeForClass($projectionClassName, Projection::class);
+            if ($annotationRegistrationService->findAttributeForClass($projectionClassName, Partitioned::class) !== null) {
+                $partitionedProjections[$projectionAttribute->name] = $projectionClassName;
+            }
             foreach ($annotationRegistrationService->getAnnotationsForClass($projectionClassName, FromStream::class) as $fromStream) {
                 if ($fromStream->eventStoreReferenceName === EventStore::class) {
                     $projectionSourceStreams[$projectionAttribute->name][] = $fromStream->stream;
@@ -177,17 +192,19 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $countedAggregateClasses = array_keys(AggregateCounterTags::declaredAggregateTypesOfCountedAggregatesIn($annotationRegistrationService));
 
         return new self(
-            AggregateStreamMapping::createWith($aggregateToStreamMapping),
-            AggregateTypeMapping::createWith($aggregateTypeMapping),
-            $streamAttributes,
-            $projectionStreamMapping,
-            $streamsDeclaredOnProjections,
-            $emitToStreamOutsideProjections,
-            $emittedStreams,
-            $projectionSourceStreams,
-            EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
-            array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
-            array_values(array_unique(array_map(
+            aggregateToStreamMapping: AggregateStreamMapping::createWith($aggregateToStreamMapping),
+            aggregateTypeMapping: AggregateTypeMapping::createWith($aggregateTypeMapping),
+            streamAttributes: $streamAttributes,
+            projectionStreamMapping: $projectionStreamMapping,
+            streamsDeclaredOnProjections: $streamsDeclaredOnProjections,
+            emitToStreamOutsideProjections: $emitToStreamOutsideProjections,
+            emittedStreams: $emittedStreams,
+            projectionSourceStreams: $projectionSourceStreams,
+            globalProjectionStreamFilters: array_diff_key(StreamFilterRegistryModule::collectStreamFilters($annotationRegistrationService), $partitionedProjections),
+            declaresStateStorage: $annotationRegistrationService->findAnnotatedClasses(StateStorage::class) !== [],
+            declaresEventTagsOrCountedAggregates: EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
+            stateStoredCountedAggregateClasses: array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
+            aggregateTableNames: array_values(array_unique(array_map(
                 static fn (Stream $stream): string => $stream->getTableName(),
                 array_intersect_key($streamAttributes, array_flip($eventSourcedAggregateClasses)),
             ))),
@@ -218,6 +235,11 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $streamTableRegistry = $this->buildStreamTableRegistry($eventSourcingConfiguration);
         if (! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $this->refuseProjectionsReadingUndeclaredStreams($streamTableRegistry, new MissingEventStreamTable($consoleInvocationPrefix));
+            $messagingConfiguration->registerServiceDefinition(
+                TablesReadUnderSeveralReferenceNames::class,
+                TablesReadUnderSeveralReferenceNames::resolvedFrom($this->globalProjectionStreamFilters, $streamTableRegistry)->getDefinition(),
+            );
+            $this->refuseProjectionStateSharedByTenants(messagingConfiguration: $messagingConfiguration, extensionObjects: $extensionObjects, streamTableRegistry: $streamTableRegistry);
         }
         $messagingConfiguration->registerServiceDefinition(StreamTableRegistry::class, $streamTableRegistry->getDefinition());
 
@@ -248,6 +270,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             TagTableManager::class,
             new Definition(TagTableManager::class, [
                 $this->declaresEventTagsOrCountedAggregates && $dynamicConsistencyBoundary->isEnabled() && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
+                $eventSourcingConfiguration->getConnectionReferenceName(),
                 $consoleInvocationPrefix,
             ])
         );
@@ -255,7 +278,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $moduleReferenceSearchService->store(AggregateStreamMapping::class, $this->aggregateToStreamMapping);
         $moduleReferenceSearchService->store(AggregateTypeMapping::class, $this->aggregateTypeMapping);
 
-        $this->registerEventStoreInstance($messagingConfiguration, $eventSourcingConfiguration, $streamTableRegistry, $consoleInvocationPrefix, $interfaceToCallRegistry, $dynamicConsistencyBoundary, EventStoreKeptInMemory::isDecidedBy($extensionObjects));
+        $this->registerEventStoreInstance(messagingConfiguration: $messagingConfiguration, eventSourcingConfiguration: $eventSourcingConfiguration, streamTableRegistry: $streamTableRegistry, interfaceToCallRegistry: $interfaceToCallRegistry, dynamicConsistencyBoundary: $dynamicConsistencyBoundary, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects));
         $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $this->registerEventStore($messagingConfiguration, $eventSourcingConfiguration);
         $this->registerEventStreamEmitter($messagingConfiguration, $eventSourcingConfiguration);
@@ -270,6 +293,24 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 }
             }
         }
+    }
+
+    /**
+     * @param object[] $extensionObjects
+     */
+    private function refuseProjectionStateSharedByTenants(Configuration $messagingConfiguration, array $extensionObjects, StreamTableRegistry $streamTableRegistry): void
+    {
+        $projectionStateSharedByTenants = ProjectionStateSharedByTenants::resolvedFrom(
+            globalProjectionStreamFilters: $this->globalProjectionStreamFilters,
+            eventStreamingChannelAdapters: ExtensionObjectResolver::resolve(EventStreamingChannelAdapter::class, $extensionObjects),
+            multiTenantConfigurations: ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects),
+            streamTableRegistry: $streamTableRegistry,
+        );
+        if (! $this->declaresStateStorage) {
+            $projectionStateSharedByTenants->refuseAny();
+        }
+
+        $messagingConfiguration->registerServiceDefinition(ProjectionStateSharedByTenants::class, $projectionStateSharedByTenants->getDefinition());
     }
 
     private function buildStreamTableRegistry(EventSourcingConfiguration $eventSourcingConfiguration): StreamTableRegistry
@@ -298,7 +339,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         Configuration $messagingConfiguration,
         EventSourcingConfiguration $eventSourcingConfiguration,
         StreamTableRegistry $streamTableRegistry,
-        ?string $consoleInvocationPrefix,
         InterfaceToCallRegistry $interfaceToCallRegistry,
         DynamicConsistencyBoundary $dynamicConsistencyBoundary,
         bool $eventStoreKeptInMemory,
@@ -351,7 +391,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 new Reference(AppendStrategy::class),
                 new Reference(MissingEventStreamTable::class),
                 new Reference(EcotoneClockInterface::class),
-                $consoleInvocationPrefix,
             ])
         );
         $messagingConfiguration->registerServiceDefinition(
@@ -407,7 +446,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
         $messagingConfiguration->registerServiceDefinition(
             EnterpriseDbalTagCollaborator::class,
-            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
+            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), Reference::to(TagTableManager::class), Reference::to(StreamTableRegistry::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             DbalTagCollaborator::class,
@@ -504,7 +543,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         return [
             ...$this->buildEventSourcingRepositoryBuilder($serviceExtensions),
             ...$tableManagerReferences,
-            new DbalTableManagerReference(TagTableManager::class),
+            new DbalTableManagerReference(TagTableManager::class, $eventSourcingConfiguration->getConnectionReferenceName()),
             ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration),
         ];
     }

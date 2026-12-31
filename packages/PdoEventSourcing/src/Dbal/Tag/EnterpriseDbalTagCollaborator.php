@@ -8,8 +8,10 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\LoadedEvents;
+use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\EventStreamSchema;
+use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
@@ -41,9 +43,9 @@ final class EnterpriseDbalTagCollaborator implements DbalTagCollaborator
 
     private DbalTagIndex $index;
 
-    public function __construct(TagResolver $tagResolver, LoggingGateway $logger, bool $taggedAppendRequiresTransaction)
+    public function __construct(TagResolver $tagResolver, LoggingGateway $logger, TagTableManager $tagTableManager, StreamTableRegistry $streamTableRegistry, bool $taggedAppendRequiresTransaction)
     {
-        $tables = new DbalTagTables();
+        $tables = new DbalTagTables($tagTableManager, $streamTableRegistry);
         $versions = new DbalTagVersionRegister($logger);
         $this->index = new DbalTagIndex();
 

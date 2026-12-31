@@ -33,9 +33,10 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Scheduling\Duration;
-use Ecotone\EventSourcing\Database\MissingEventStreamTable;
+use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreGlobalStreamSource;
 use Ecotone\EventSourcing\Projecting\StreamSource\GapAwarePosition;
+use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenceNames;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Scheduling\StubUTCClock;
 use Ecotone\Projecting\StreamFilter;
@@ -180,12 +181,12 @@ class GapAwarePositionIntegrationTest extends ProjectingTestCase
 
         // Create a stream source with small max gap offset
         $streamSource = new EventStoreGlobalStreamSource(
-            self::$connectionFactory,
-            self::$clock,
-            self::streamTableRegistry(),
-            $streamFilterRegistry,
-            new MissingEventStreamTable(),
-            [$projectionName],
+            eventStore: self::$ecotone->getServiceFromContainer(DbalEventStore::class),
+            clock: self::$clock,
+            streamTableRegistry: self::streamTableRegistry(),
+            streamFilterRegistry: $streamFilterRegistry,
+            tablesReadUnderSeveralReferenceNames: new TablesReadUnderSeveralReferenceNames([]),
+            handledProjectionNames: [$projectionName],
             maxPositionsBehind: 3, // Only keep gaps within 3 positions
             gapCutOffAfter: null
         );
@@ -227,12 +228,12 @@ class GapAwarePositionIntegrationTest extends ProjectingTestCase
 
         // Create a stream source with gap timeout
         $streamSource = new EventStoreGlobalStreamSource(
-            self::$connectionFactory,
-            self::$clock,
-            self::streamTableRegistry(),
-            $streamFilterRegistry,
-            new MissingEventStreamTable(),
-            [$projectionName],
+            eventStore: self::$ecotone->getServiceFromContainer(DbalEventStore::class),
+            clock: self::$clock,
+            streamTableRegistry: self::streamTableRegistry(),
+            streamFilterRegistry: $streamFilterRegistry,
+            tablesReadUnderSeveralReferenceNames: new TablesReadUnderSeveralReferenceNames([]),
+            handledProjectionNames: [$projectionName],
             gapCutOffAfter: Duration::seconds(5)
         );
 
@@ -268,12 +269,12 @@ class GapAwarePositionIntegrationTest extends ProjectingTestCase
         ]);
 
         $streamSource = new EventStoreGlobalStreamSource(
-            self::$connectionFactory,
-            self::$clock,
-            self::streamTableRegistry(),
-            $streamFilterRegistry,
-            new MissingEventStreamTable(),
-            [$projectionName],
+            eventStore: self::$ecotone->getServiceFromContainer(DbalEventStore::class),
+            clock: self::$clock,
+            streamTableRegistry: self::streamTableRegistry(),
+            streamFilterRegistry: $streamFilterRegistry,
+            tablesReadUnderSeveralReferenceNames: new TablesReadUnderSeveralReferenceNames([]),
+            handledProjectionNames: [$projectionName],
             maxPositionsBehind: 1000,
             gapCutOffAfter: Duration::seconds(5)
         );
@@ -297,12 +298,12 @@ class GapAwarePositionIntegrationTest extends ProjectingTestCase
         ]);
 
         $streamSource = new EventStoreGlobalStreamSource(
-            self::$connectionFactory,
-            self::$clock,
-            self::streamTableRegistry(),
-            $streamFilterRegistry,
-            new MissingEventStreamTable(),
-            [$projectionName],
+            eventStore: self::$ecotone->getServiceFromContainer(DbalEventStore::class),
+            clock: self::$clock,
+            streamTableRegistry: self::streamTableRegistry(),
+            streamFilterRegistry: $streamFilterRegistry,
+            tablesReadUnderSeveralReferenceNames: new TablesReadUnderSeveralReferenceNames([]),
+            handledProjectionNames: [$projectionName],
             maxPositionsBehind: 1000,
             gapCutOffAfter: null
         );

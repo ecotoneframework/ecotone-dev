@@ -13,9 +13,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Messaging\PollableChannel;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
 use Ecotone\Messaging\Channel\ChannelInterceptor;
-use Ecotone\Messaging\Channel\DelayableQueueChannel;
 use Ecotone\Messaging\Channel\InMemoryStreamingChannel;
-use Ecotone\Messaging\Channel\QueueChannel;
 use Ecotone\Messaging\Support\Assert;
 
 /**
@@ -49,20 +47,6 @@ final class InMemoryQueueAcknowledgeInterceptor extends AbstractChannelIntercept
             ->setHeader(MessageHeaders::CONSUMER_ACK_HEADER_LOCATION, self::ECOTONE_IN_MEMORY_QUEUE_ACK)
             ->setHeader(self::ECOTONE_IN_MEMORY_QUEUE_ACK, new InMemoryAcknowledgeCallback(queueChannel: $messageChannel, message: $message, failureStrategy: $this->finalFailureStrategy, isAutoAcked: $this->isAutoAcked))
             ->build();
-    }
-
-    public function postReceive(Message $message, MessageChannel $messageChannel): ?Message
-    {
-        if ($message->getHeaders()->containsKey(MessageHeaders::CONSUMER_ACK_HEADER_LOCATION) || ! ($messageChannel instanceof QueueChannel || $messageChannel instanceof DelayableQueueChannel)) {
-            return $message;
-        }
-
-        return InMemoryAcknowledgeCallback::attachedTo(
-            message: $message,
-            queueChannel: $messageChannel,
-            failureStrategy: $this->finalFailureStrategy,
-            isAutoAcked: $this->isAutoAcked,
-        );
     }
 
     public function postSend(Message $message, MessageChannel $messageChannel): void

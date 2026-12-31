@@ -128,6 +128,11 @@ class SimpleMessageChannelBuilder implements MessageChannelWithSerializationBuil
         return $this->isStreamingChannel;
     }
 
+    public function isQueue(): bool
+    {
+        return ! $this->isStreamingChannel && ($this->messageChannel instanceof QueueChannel || $this->messageChannel instanceof DelayableQueueChannel);
+    }
+
     public function getDefaultFinalFailureStrategy(): FinalFailureStrategy
     {
         return $this->isStreamingChannel ? FinalFailureStrategy::RELEASE : FinalFailureStrategy::RESEND;

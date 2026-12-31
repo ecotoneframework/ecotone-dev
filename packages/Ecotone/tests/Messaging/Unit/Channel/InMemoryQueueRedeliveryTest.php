@@ -76,14 +76,14 @@ final class InMemoryQueueRedeliveryTest extends TestCase
 
         foreach ([1, 2] as $attempt) {
             try {
-                $this->consume($ecotone, $routingKey, stopOnError: true);
+                $this->consume(ecotone: $ecotone, routingKey: $routingKey, stopOnError: true);
                 self::fail('The consumer did not stop');
             } catch (RuntimeException $exception) {
                 self::assertSame('Placing milk failed', $exception->getMessage());
             }
             self::assertSame(['milk' => $attempt], $orders->attempts);
         }
-        $this->consume($ecotone, $routingKey, stopOnError: true);
+        $this->consume(ecotone: $ecotone, routingKey: $routingKey, stopOnError: true);
 
         self::assertSame(['milk'], $orders->handled);
     }

@@ -9,10 +9,13 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
 use Ecotone\Messaging\Config\Configuration;
+use Ecotone\Messaging\Config\Container\Definition;
+use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 
@@ -38,11 +41,26 @@ final class InMemoryQueueAcknowledgeModule extends NoExternalConfigurationModule
 
             $messagingConfiguration->registerChannelInterceptor(
                 new InMemoryQueueAcknowledgeInterceptorBuilder(
-                    $pollableMessageChannel->getMessageChannelName(),
-                    $pollableMessageChannel->getFinalFailureStrategy(),
-                    $pollableMessageChannel->isAutoAcked
+                    relatedChannel: $pollableMessageChannel->getMessageChannelName(),
+                    interceptor: new Definition(InMemoryQueueAcknowledgeInterceptor::class, [
+                        $pollableMessageChannel->getFinalFailureStrategy(),
+                        $pollableMessageChannel->isAutoAcked,
+                        new Reference(MessageBuilder::class),
+                    ]),
                 )
             );
+
+            if ($pollableMessageChannel->isQueue()) {
+                $messagingConfiguration->registerChannelInterceptor(
+                    new InMemoryQueueAcknowledgeInterceptorBuilder(
+                        relatedChannel: $pollableMessageChannel->getMessageChannelName(),
+                        interceptor: new Definition(InMemoryQueueReceivedMessageInterceptor::class, [
+                            $pollableMessageChannel->getFinalFailureStrategy(),
+                            $pollableMessageChannel->isAutoAcked,
+                        ]),
+                    )
+                );
+            }
         }
     }
 

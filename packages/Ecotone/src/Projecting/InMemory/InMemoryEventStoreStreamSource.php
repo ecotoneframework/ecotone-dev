@@ -11,12 +11,10 @@ use function array_fill_keys;
 use function array_keys;
 use function count;
 
-use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\Mapping\EventMapper;
-use Ecotone\Messaging\Support\Assert;
 use Ecotone\Modelling\Config\Routing\BusRoutingMap;
 use Ecotone\Projecting\StreamFilter;
 use Ecotone\Projecting\StreamFilterRegistry;
@@ -51,24 +49,14 @@ final class InMemoryEventStoreStreamSource implements StreamSource
 
         $events = [];
         while (count($events) < $count) {
-            $nextEvent = null;
-            $nextStream = null;
-            foreach ($filtersByStream as $streamName => $streamFilters) {
-                $positions[$streamName] = $this->positionBeforeNextMatchingEvent($streamName, $streamFilters, $positions[$streamName]);
-                $candidate = $this->eventStore->eventAt($streamName, $positions[$streamName] + 1);
-
-                if ($candidate !== null && ($nextEvent === null || $this->timestampOf($candidate) < $this->timestampOf($nextEvent))) {
-                    $nextEvent = $candidate;
-                    $nextStream = $streamName;
-                }
-            }
-
-            if ($nextEvent === null) {
+            $positions = $this->positionsBeforeNextMatchingEvents($filtersByStream, $positions);
+            $streamName = $this->streamOfEarliestNextEvent($positions);
+            if ($streamName === null) {
                 break;
             }
 
-            $events[] = $nextEvent;
-            $positions[$nextStream]++;
+            $positions[$streamName]++;
+            $events[] = $this->eventStore->eventAt($streamName, $positions[$streamName]);
         }
 
         return new StreamPage($events, $this->encodePositions($positions));
@@ -83,13 +71,40 @@ final class InMemoryEventStoreStreamSource implements StreamSource
         foreach ($this->streamFilterRegistry->provide($projectionName) as $streamFilter) {
             $filtersByStream[$streamFilter->streamName][] = $streamFilter;
         }
-        Assert::isTrue(
-            $filtersByStream !== [],
-            "Projection '{$projectionName}' declares no stream, so there is nothing to read from the in-memory event store. Name the streams it reads with #[FromStream] or #[FromAggregateStream] on the projection class.",
-            code: ProjectingErrorCode::ProjectionWithoutStreamSource,
-        );
 
         return $filtersByStream;
+    }
+
+    /**
+     * @param array<string, StreamFilter[]> $filtersByStream
+     * @param array<string, int> $positions
+     * @return array<string, int>
+     */
+    private function positionsBeforeNextMatchingEvents(array $filtersByStream, array $positions): array
+    {
+        foreach ($filtersByStream as $streamName => $streamFilters) {
+            $positions[$streamName] = $this->positionBeforeNextMatchingEvent(streamName: $streamName, streamFilters: $streamFilters, position: $positions[$streamName]);
+        }
+
+        return $positions;
+    }
+
+    /**
+     * @param array<string, int> $positions
+     */
+    private function streamOfEarliestNextEvent(array $positions): ?string
+    {
+        $earliestStreamName = null;
+        $earliestTimestamp = null;
+        foreach ($positions as $streamName => $position) {
+            $event = $this->eventStore->eventAt($streamName, $position + 1);
+            if ($event !== null && ($earliestTimestamp === null || $this->timestampOf($event) < $earliestTimestamp)) {
+                $earliestStreamName = $streamName;
+                $earliestTimestamp = $this->timestampOf($event);
+            }
+        }
+
+        return $earliestStreamName;
     }
 
     /**

@@ -46,6 +46,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         private array $handlersHandlingOneMessageAtATime,
         private bool $waitsWhenIdle,
         private bool $pollsContinuously,
+        private ScheduledRun $scheduledRun,
     ) {
     }
 
@@ -108,10 +109,11 @@ class InterceptedConsumerRunner implements EndpointRunner
         );
         $interceptedConsumer = $pollsContinuously
             ? new ContinuousPollingConsumer(taskExecutor: $taskExecutor, pollingMetadata: $pollingMetadata, clock: $this->clock)
-            : new ScheduledTaskConsumer(
+            : $this->scheduledRun->consumer(
                 taskScheduler: SyncTaskScheduler::createWithEmptyTriggerContext($this->clock, $pollingMetadata),
                 trigger: $this->createTrigger($pollingMetadata),
                 taskExecutor: $taskExecutor,
+                pollingMetadata: $pollingMetadata,
             );
 
         if ($interceptors) {

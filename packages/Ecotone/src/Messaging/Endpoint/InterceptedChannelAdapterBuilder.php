@@ -21,6 +21,7 @@ use Ecotone\Messaging\Endpoint\PollingConsumer\ConsumerCoroutines;
 use Ecotone\Messaging\Endpoint\PollingConsumer\InterceptedConsumerRunner;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PolledMessageFailureAnswer;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollingConsumerErrorChannelInterceptor;
+use Ecotone\Messaging\Endpoint\PollingConsumer\ScheduledRunOfQueue;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -54,6 +55,11 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
     protected function drainsAQueue(): bool
     {
         return true;
+    }
+
+    protected function scheduledRun(): Definition
+    {
+        return new Definition(ScheduledRunOfQueue::class);
     }
 
     /**
@@ -108,6 +114,7 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
             $this->handlersHandlingOneMessageAtATime(),
             false,
             $this->withContinuesPolling(),
+            $this->scheduledRun(),
         ]);
         $builder->registerPollingEndpoint(
             endpointId: $this->endpointId,

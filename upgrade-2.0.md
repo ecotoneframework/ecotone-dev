@@ -3049,6 +3049,22 @@ projection's one execution projects every event in its stream, so `$ecotone->run
 ExecutionPollingMetadata::createWithFinishWhenNoMessages())` leaves it caught up. Before, these runs stopped only once
 10 ms of the clock had passed, which on a pinned test clock depended on how long the execution took.
 
+### A finish-when-no-messages run waits for its schedule once
+
+**Before:** an endpoint of a channel with a cron, a cron expression or a fixed-rate expression waited for its schedule
+before every receive, also in a run with `--finishWhenNoMessages`. With the cron `0 * * * *` and three waiting
+messages such a run handled one message an hour, and ended an hour after the last one.
+
+**Now:** the run waits for its schedule before the first receive only. Then it handles all waiting messages one after
+another and ends when no message is left. A receive that failed is retried after the back-off of the connection retry
+template, not at the next time of the schedule. The same holds for a `#[KafkaConsumer]` or `#[RabbitConsumer]` method.
+
+Unchanged: a run without finish-when-no-messages keeps its schedule between receives, a `#[Scheduled]` method is called
+once, and the limits of the run still end it.
+
+**How to adapt:** nothing, unless the schedule was there to slow down the handling in such a run. To handle one message
+per run, add `--handledMessageLimit=1`; to keep the pace, run the consumer without `--finishWhenNoMessages`.
+
 ### Finish-when-no-messages does not wait for the receive timeout
 
 **Before (2.0.0-beta.8):** the empty receive that ends a finish-when-no-messages run still waited the channel's

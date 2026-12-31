@@ -16,11 +16,13 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Lite\EcotoneLite;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 
 /**
@@ -69,7 +71,14 @@ final class FinishWhenNoMessagesAfterFailedPollTest extends DbalMessagingTestCas
         $this->assertSame(['milk'], $ecotone->sendQueryWithRouting('order.placed'));
     }
 
-    public function test_a_run_whose_connection_never_comes_back_throws_after_the_connection_retries(): void
+    public static function schedulesOfAnUnreachableChannel(): iterable
+    {
+        yield 'without a schedule' => [[], '00:00:02.000'];
+        yield 'with a cron' => [[PollingMetadata::create('orders')->withCron('5 * * * *')], '00:05:02.000'];
+    }
+
+    #[DataProvider('schedulesOfAnUnreachableChannel')]
+    public function test_a_run_whose_connection_never_comes_back_throws_after_the_connection_retries(array $schedule, string $stoppedAt): void
     {
         if ($this->isUsingSqlite()) {
             $this->markTestSkipped('SQLite has no server to lose the connection to');
@@ -102,6 +111,7 @@ final class FinishWhenNoMessagesAfterFailedPollTest extends DbalMessagingTestCas
             [
                 DbalBackedMessageChannelBuilder::create('orders')->withReceiveTimeout(100),
                 ServiceConfiguration::createWithDefaults()->withConnectionRetryTemplate(RetryTemplateBuilder::fixedBackOff(1000)->maxRetries(2)),
+                ...$schedule,
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
@@ -114,7 +124,7 @@ final class FinishWhenNoMessagesAfterFailedPollTest extends DbalMessagingTestCas
         } catch (ConnectionException) {
         }
 
-        $this->assertSame(['stopped at 00:00:02.000'], $ecotone->sendQueryWithRouting('consumer.log'));
+        $this->assertSame(['stopped at ' . $stoppedAt], $ecotone->sendQueryWithRouting('consumer.log'));
     }
 
     private function terminateServerSideOf(DbalConnectionFactory $connectionFactory): void

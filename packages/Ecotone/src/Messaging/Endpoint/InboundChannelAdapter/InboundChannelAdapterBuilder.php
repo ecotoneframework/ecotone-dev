@@ -14,6 +14,7 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Endpoint\InboundGatewayEntrypoint;
 use Ecotone\Messaging\Endpoint\InterceptedChannelAdapterBuilder;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\InvocationPollerAdapter;
+use Ecotone\Messaging\Endpoint\PollingConsumer\ScheduledRunOfMethod;
 use Ecotone\Messaging\Handler\Gateway\GatewayProxyBuilder;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
@@ -143,6 +144,11 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
     protected function drainsAQueue(): bool
     {
         return false;
+    }
+
+    protected function scheduledRun(): Definition
+    {
+        return new Definition(ScheduledRunOfMethod::class);
     }
 
     protected function withContinuesPolling(): bool

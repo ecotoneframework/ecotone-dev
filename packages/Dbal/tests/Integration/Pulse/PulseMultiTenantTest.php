@@ -15,6 +15,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\PartitionDeadLetter;
 use Ecotone\Api\Dbal\DbalConnection;
@@ -32,6 +33,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
+use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Projecting\FromStream;
@@ -546,6 +548,26 @@ final class PulseMultiTenantTest extends DbalMessagingTestCase
         return $this->ask('ecotone.pulse.snapshot', '{}', $tenant);
     }
 
+    public static function pulseRequests(): iterable
+    {
+        yield 'answered' => ['ecotone.pulse.snapshot', '{}'];
+        yield 'failed' => ['ecotone.pulse.dead_letter.replay', '{'];
+    }
+
+    #[DataProvider('pulseRequests')]
+    public function test_an_answer_leaves_with_the_target_tenant_of_the_request_and_without_the_tenant_of_the_service(string $routingKey, string $payload): void
+    {
+        $this->bootstrap();
+
+        $this->pulseService->getDistributedBus()->sendMessage('order_service', $routingKey, $payload, MediaType::APPLICATION_JSON, metadata: ['ecotone_pulse_query_id' => 'query-1'], replyRoutingKey: 'ecotone.pulse.reply_received', targetTenant: 'tenant_b');
+        $this->orderService->run('order_service', ExecutionPollingMetadata::createWithTestingSetup(stopOnError: false));
+        $this->pulseService->run('ecotone_pulse', ExecutionPollingMetadata::createWithTestingSetup());
+
+        self::assertSame('tenant_b', json_decode($this->pulse->replies['query-1'], true, flags: JSON_THROW_ON_ERROR)['tenant']);
+        self::assertSame('tenant_b', $this->pulse->headers['query-1'][DistributedBusHeader::DISTRIBUTED_TARGET_TENANT]);
+        self::assertArrayNotHasKey('tenant', $this->pulse->headers['query-1']);
+    }
+
     private function initializeProjectionIn(string $tenant, string $projection): void
     {
         $this->orderService->sendCommandWithRouting('projection.initialize', $projection, metadata: ['tenant' => $tenant]);
@@ -620,10 +642,12 @@ final class PulseMultiTenantTest extends DbalMessagingTestCase
         };
         $this->pulse = new class () {
             public array $replies = [];
+            public array $headers = [];
 
             #[InternalHandler('ecotone.pulse.reply_received')]
-            public function received(string $reply, #[Header('ecotone_pulse_query_id')] string $queryId): void
+            public function received(string $reply, #[Header('ecotone_pulse_query_id')] string $queryId, #[Headers] array $headers): void
             {
+                $this->headers[$queryId] = $headers;
                 $this->replies[$queryId] = $reply;
             }
         };

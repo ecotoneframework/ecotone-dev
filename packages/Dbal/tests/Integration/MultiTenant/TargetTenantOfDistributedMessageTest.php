@@ -32,6 +32,7 @@ use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Modelling\MessageHandling\Distribution\DistributionEntrypoint;
@@ -353,6 +354,33 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $this->assertArrayNotHasKey('customer', $replies->headers[0]);
     }
 
+    public static function batchesOfTheSender(): iterable
+    {
+        foreach (['outside a handler' => false, 'inside a handler' => true] as $place => $insideHandler) {
+            yield "{$place}, without an outbox, to a channel with tenants" => [$insideHandler, null, DbalBackedMessageChannelBuilder::create('tickets')->withHighThroughputPublishing(), true];
+            yield "{$place}, without an outbox, to a channel without tenants" => [$insideHandler, null, SimpleMessageChannelBuilder::createQueueChannel('tickets'), false];
+            yield "{$place}, outbox of the tenants, to a channel with tenants" => [$insideHandler, DbalBackedMessageChannelBuilder::create('outbox')->withHighThroughputPublishing(), DbalBackedMessageChannelBuilder::create('tickets'), true];
+            yield "{$place}, outbox in memory, to a channel with tenants" => [$insideHandler, SimpleMessageChannelBuilder::createQueueChannel('outbox'), DbalBackedMessageChannelBuilder::create('tickets'), true];
+        }
+    }
+
+    #[DataProvider('batchesOfTheSender')]
+    public function test_no_tenant_of_the_sender_leaves_with_the_entries_of_a_batch(bool $insideHandler, ?MessageChannelBuilder $outbox, MessageChannelBuilder $tickets, bool $targetWithTenants): void
+    {
+        $sender = $this->sender(channels: $outbox === null ? [$tickets] : [$tickets, $outbox], asynchronousChannel: $outbox === null ? null : 'outbox');
+
+        if ($insideHandler) {
+            $sender->sendCommandWithRouting(routingKey: 'relay.batch', command: 'printer', metadata: ['tenant' => 'tenant_b']);
+        } else {
+            $sender->getDistributedBus()->convertAndSendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: BatchMessage::constructEmpty()->append('printer', ['tenant' => 'tenant_a']), metadata: ['tenant' => 'tenant_b'], targetTenant: 'south');
+        }
+        if ($outbox !== null) {
+            $sender->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        }
+
+        $this->assertOnlyTheTargetTenantArrived($tickets, $targetWithTenants);
+    }
+
     private function registerTicketFor(FlowTestSupport $sender, string $tenant, bool $insideHandler): void
     {
         if ($insideHandler) {
@@ -409,6 +437,12 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
             public function relay(string $ticket, DistributedBus $bus): void
             {
                 $bus->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: 'south');
+            }
+
+            #[CommandHandler('relay.batch')]
+            public function relayBatch(string $ticket, DistributedBus $bus): void
+            {
+                $bus->convertAndSendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: BatchMessage::constructEmpty()->append($ticket, ['tenant' => 'tenant_a']), targetTenant: 'south');
             }
         };
         $serviceMap = DistributedServiceMap::initialize()

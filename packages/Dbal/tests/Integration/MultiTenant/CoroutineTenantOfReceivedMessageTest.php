@@ -6,13 +6,16 @@ namespace Test\Ecotone\Dbal\Integration\MultiTenant;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Test\CoroutineTesting;
 use Ecotone\Test\LicenceTesting;
@@ -104,5 +107,55 @@ final class CoroutineTenantOfReceivedMessageTest extends DbalMessagingTestCase
         CoroutineTesting::runAtOnce(static fn () => $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages()));
 
         $this->assertSame([['milk', null, 'tenant_a']], $orders->handled);
+    }
+
+    #[DataProvider('databases')]
+    public function test_messages_handled_on_coroutines_keep_their_own_target_tenant(string $databaseDsn): void
+    {
+        $tickets = new class () {
+            public array $handled = [];
+
+            #[Distributed]
+            #[CommandHandler('ticket.register')]
+            public function register(string $ticket, #[Headers] array $headers, MultiTenantConnectionFactory $tenants): void
+            {
+                Coroutine::sleep(0.01);
+                $this->handled[$ticket] = [$headers['customer'] ?? null, $tenants->currentActiveTenant()];
+            }
+        };
+        $connection = (new DbalConnectionFactory($databaseDsn))->createContext()->getDbalConnection();
+        self::cleanUpDbalTables($connection);
+        $connection->close();
+        $channel = DbalBackedMessageChannelBuilder::create('tickets', 'shared_connection');
+        $sender = $this->bootstrapFlowTesting(
+            containerOrAvailableServices: ['shared_connection' => new DbalConnectionFactory($databaseDsn)],
+            extensionObjects: [
+                $channel,
+                DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'tickets'),
+                ServiceConfiguration::createWithDefaults()->withServiceName('billing'),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $pool = new DbalConnectionFactory(['dsn' => $databaseDsn, 'connection_pool_size' => 10]);
+        $receiver = $this->bootstrapFlowTesting(
+            classesToResolve: [$tickets::class],
+            containerOrAvailableServices: [$tickets, 'connection' => $pool, 'shared_connection' => $pool],
+            extensionObjects: [
+                $channel,
+                MultiTenantConfiguration::create(tenantHeaderName: 'customer', tenantToConnectionMapping: ['north' => 'connection', 'south' => 'connection']),
+                ServiceConfiguration::createWithDefaults()->withServiceName('ticket_service'),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $receiver->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        foreach (['printer' => 'south', 'scanner' => 'north', 'plotter' => 'south'] as $ticket => $targetTenant) {
+            $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: $targetTenant);
+        }
+
+        CoroutineTesting::runAtOnce(...array_fill(0, 3, static fn () => $receiver->run('tickets', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000))));
+
+        $this->assertEqualsCanonicalizing(['printer' => ['south', 'south'], 'scanner' => ['north', 'north'], 'plotter' => ['south', 'south']], $tickets->handled);
     }
 }

@@ -35,7 +35,6 @@ trait DbalConsumerHelperTrait
         }
 
         $now = $this->now();
-        $deliveryId = Uuid::v7()->toRfc4122();
         $redeliveryDelayDuration = Duration::seconds($redeliveryDelay);
 
         $endAt = $now->add(Duration::milliseconds(200));
@@ -59,7 +58,6 @@ trait DbalConsumerHelperTrait
             ->set('redeliver_after', ':redeliverAfter')
             ->andWhere('id = :messageId')
             ->andWhere('delivery_id IS NULL')
-            ->setParameter('deliveryId', $deliveryId, DbalType::GUID)
             ->setParameter('redeliverAfter', $now->add($redeliveryDelayDuration)->unixTime()->inSeconds(), DbalType::BIGINT)
         ;
 
@@ -70,7 +68,9 @@ trait DbalConsumerHelperTrait
                     return null;
                 }
 
+                $deliveryId = Uuid::v7()->toRfc4122();
                 $update
+                    ->setParameter('deliveryId', $deliveryId, DbalType::GUID)
                     ->setParameter('messageId', $result['id'], DbalType::GUID);
 
                 $executeResult = $update->executeStatement();
@@ -92,6 +92,8 @@ trait DbalConsumerHelperTrait
                     if ($deliveredMessage['redelivered'] || empty($deliveredMessage['time_to_live']) || $deliveredMessage['time_to_live'] > $this->now()->unixTime()->inSeconds()) {
                         return $this->getContext()->convertMessage($deliveredMessage);
                     }
+
+                    $this->deleteMessage($deliveryId);
                 }
             } catch (RetryableException $e) {
                 // maybe next time we'll get more luck

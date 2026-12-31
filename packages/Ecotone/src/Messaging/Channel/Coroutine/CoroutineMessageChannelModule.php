@@ -23,6 +23,7 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Interceptor\Precedence;
+use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\AsynchronousModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -32,6 +33,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
+use Ecotone\Messaging\Handler\Gateway\ErrorChannelService;
 use Ecotone\Messaging\Handler\Gathering\HandlersRecordingIntoOneGroup;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -77,8 +79,8 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
             return;
         }
         $this->validateChannels(configuration: $messagingConfiguration, extensions: $extensionObjects, channels: $channels);
-        $this->registerRelease($messagingConfiguration, $interfaceToCallRegistry);
-        $channelNames = array_map(static fn (CoroutineMessageChannelBuilder $channel) => $channel->messageChannelName, $channels);
+        $channelNames = array_values(array_map(static fn (CoroutineMessageChannelBuilder $channel) => $channel->messageChannelName, $channels));
+        $this->registerRelease(configuration: $messagingConfiguration, registry: $interfaceToCallRegistry, errorChannelNames: CoroutineMessageChannelErrorChannels::configuredFor($channelNames, $extensionObjects));
         $handlers = $this->coroutineHandlers($channelNames, $extensionObjects);
         $this->refuseUnsupportedDeliveryAttributes($handlers, $interfaceToCallRegistry);
         $this->registerCoroutinesOfChannels(configuration: $messagingConfiguration, handlers: $handlers, registry: $interfaceToCallRegistry, channels: $channels);
@@ -237,9 +239,20 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
         $configuration->registerServiceDefinition(CoroutineMessageChannelCoroutines::class, new Definition(CoroutineMessageChannelCoroutines::class, [$coroutines]));
     }
 
-    private function registerRelease(Configuration $configuration, InterfaceToCallRegistry $registry): void
+    /**
+     * @param array<string, string> $errorChannelNames
+     */
+    private function registerRelease(Configuration $configuration, InterfaceToCallRegistry $registry, array $errorChannelNames): void
     {
-        $configuration->registerServiceDefinition(CoroutineMessageChannelRelease::class, new Definition(CoroutineMessageChannelRelease::class));
+        $errorChannelNamesApart = CoroutineMessageChannelErrorChannels::apartFromTheirChannel($errorChannelNames);
+        $configuration->registerServiceDefinition(CoroutineMessageChannelHeldMessageSender::class, new Definition(CoroutineMessageChannelHeldMessageSender::class, [
+            new Reference(ConfiguredMessagingSystem::class),
+            new Reference(ErrorChannelService::class),
+            new Reference(LoggingGateway::class),
+            $errorChannelNamesApart,
+            array_keys(array_diff_key($errorChannelNames, $errorChannelNamesApart)),
+        ]));
+        $configuration->registerServiceDefinition(CoroutineMessageChannelRelease::class, new Definition(CoroutineMessageChannelRelease::class, [new Reference(CoroutineMessageChannelHeldMessageSender::class)]));
         $configuration->registerAroundMethodInterceptor(AroundInterceptorBuilder::create(
             referenceName: CoroutineMessageChannelRelease::class,
             interfaceToCall: $registry->getFor(CoroutineMessageChannelRelease::class, 'release'),

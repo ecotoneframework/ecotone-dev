@@ -950,7 +950,7 @@ final class CoroutineMessageChannelTest extends TestCase
         $this->assertSame([['delay 500', '12:00:00.500000']], $handler->handled);
     }
 
-    public function test_an_unreadable_delay_a_channel_interceptor_sets_at_the_release_is_refused_with_the_same_exception(): void
+    public function test_an_unreadable_delay_a_channel_interceptor_sets_after_the_commit_is_logged_with_the_same_exception_and_the_sender_succeeds(): void
     {
         $handler = new class () {
             public array $handled = [];
@@ -968,19 +968,21 @@ final class CoroutineMessageChannelTest extends TestCase
                 $this->handled[] = $payload;
             }
         };
-        $ecotone = self::bootstrap_with_pinned_time($handler);
-        $failure = null;
+        $logger = new class () extends AbstractLogger {
+            public array $lost = [];
 
-        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
-            try {
-                $ecotone->sendCommandWithRouting('handle', 'payload');
-            } catch (Throwable $exception) {
-                $failure = $exception;
+            public function log($level, Stringable|string $message, array $context = []): void
+            {
+                if (str_contains((string) $message, 'lost a message')) {
+                    $this->lost[] = $context['exception_code'];
+                }
             }
-        });
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([], [$handler, 'logger' => $logger], extensionObjects: [CoroutineMessageChannelBuilder::create('async')], licenceKey: LicenceTesting::VALID_LICENCE);
 
-        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
-        $this->assertStringStartsWith('Coroutine message channel `async` cannot take a message whose `deliveryDelay` header is text that is not a number.', $failure->getMessage());
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('handle', 'payload'));
+
+        $this->assertSame([MessagingErrorCode::HeaderValueOfWrongType->value], $logger->lost);
         $this->assertSame([], $handler->handled);
     }
 

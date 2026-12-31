@@ -55,12 +55,29 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
      */
     public function send(Message $message): void
     {
+        $this->sendThrough(channelInterceptors: $this->sortedChannelInterceptors, message: $message, target: $this->messageChannel, sendingChannel: $this->sendingChannel);
+    }
+
+    /**
+     * @param class-string<ChannelInterceptor> $channelInterceptorClass
+     */
+    public function sendBehind(string $channelInterceptorClass, Message $message, MessageChannel $target): void
+    {
+        $position = array_search(needle: $channelInterceptorClass, haystack: array_map(static fn (ChannelInterceptor $channelInterceptor): string => $channelInterceptor::class, $this->sortedChannelInterceptors), strict: true);
+        $this->sendThrough(channelInterceptors: array_slice($this->sortedChannelInterceptors, $position === false ? 0 : $position + 1), message: $message, target: $target, sendingChannel: $target);
+    }
+
+    /**
+     * @param ChannelInterceptor[] $channelInterceptors
+     */
+    private function sendThrough(array $channelInterceptors, Message $message, MessageChannel $target, MessageChannel $sendingChannel): void
+    {
         $messageToSend = $message;
         $executedInterceptors = [];
         $isMessageDropped = false;
         try {
-            foreach ($this->sortedChannelInterceptors as $channelInterceptor) {
-                $transformedMessage = $channelInterceptor->preSend($messageToSend, $this->messageChannel);
+            foreach ($channelInterceptors as $channelInterceptor) {
+                $transformedMessage = $channelInterceptor->preSend($messageToSend, $target);
 
                 if ($transformedMessage === null) {
                     $isMessageDropped = true;
@@ -73,7 +90,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
             }
 
             if (! $isMessageDropped) {
-                $this->sendingChannel->send($messageToSend);
+                $sendingChannel->send($messageToSend);
             }
         } catch (Throwable $exception) {
             $shouldThrow = true;
@@ -82,13 +99,13 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
             foreach ($executedInterceptors as $channelInterceptor) {
                 try {
                     if ($reportedFailure !== null && $channelInterceptor instanceof SendRetryChannelInterceptor) {
-                        $recovery = $channelInterceptor->recover($messageToSend, $this->sendingChannel, $reportedFailure);
+                        $recovery = $channelInterceptor->recover($messageToSend, $sendingChannel, $reportedFailure);
                         $shouldThrow = $shouldThrow && $recovery === SendRecovery::Failed;
                         $reportedFailure = $recovery === SendRecovery::Delivered ? null : $reportedFailure;
 
                         continue;
                     }
-                    if ($channelInterceptor->afterSendCompletion($messageToSend, $this->messageChannel, $reportedFailure)) {
+                    if ($channelInterceptor->afterSendCompletion($messageToSend, $target, $reportedFailure)) {
                         $shouldThrow = false;
                     }
                 } catch (Throwable $cleanupFailure) {
@@ -100,7 +117,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
                 throw $exception;
             }
 
-            $this->executePostSend($messageToSend, $executedInterceptors, $firstCleanupFailure);
+            $this->executePostSend(messageToSend: $messageToSend, executedInterceptors: $executedInterceptors, firstCleanupFailure: $firstCleanupFailure, target: $target);
 
             return;
         }
@@ -108,23 +125,23 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
         $firstCleanupFailure = null;
         foreach ($executedInterceptors as $channelInterceptor) {
             try {
-                $channelInterceptor->afterSendCompletion($messageToSend, $this->messageChannel, null);
+                $channelInterceptor->afterSendCompletion($messageToSend, $target, null);
             } catch (Throwable $cleanupFailure) {
                 $firstCleanupFailure ??= $cleanupFailure;
             }
         }
 
-        $this->executePostSend($messageToSend, $executedInterceptors, $firstCleanupFailure);
+        $this->executePostSend(messageToSend: $messageToSend, executedInterceptors: $executedInterceptors, firstCleanupFailure: $firstCleanupFailure, target: $target);
     }
 
     /**
      * @param ChannelInterceptor[] $executedInterceptors
      */
-    private function executePostSend(Message $messageToSend, array $executedInterceptors, ?Throwable $firstCleanupFailure): void
+    private function executePostSend(Message $messageToSend, array $executedInterceptors, ?Throwable $firstCleanupFailure, MessageChannel $target): void
     {
         foreach ($executedInterceptors as $channelInterceptor) {
             try {
-                $channelInterceptor->postSend($messageToSend, $this->messageChannel);
+                $channelInterceptor->postSend($messageToSend, $target);
             } catch (Throwable $cleanupFailure) {
                 $firstCleanupFailure ??= $cleanupFailure;
             }

@@ -281,8 +281,13 @@ $bus->send(new SendNotification($command->orderId), metadata: $command->delayInM
 ```
 
 A `#[ChannelInterceptor]` or `#[Presend]` with a precedence below 2001, the default included, runs only after the commit.
-An unreadable delay it sets fails with the same exception, but the sender's work is stored by then. Set the delay in the
-metadata of the send instead.
+A failure there, an unreadable delay it sets included, is no failure of the sender: the caller gets its result, nothing
+is run again, and the sender's other messages are sent. The failed message goes to the error channel of the channel
+(`PollableChannelConfiguration::createWithDefaults('notifications')->withErrorChannel('failures')`), else to that of
+`GlobalPollableChannelConfiguration`, else to `ServiceConfiguration::withDefaultErrorChannel('failures')`, else it is
+logged and lost. The error channel of `PollingMetadata` or `#[ErrorChannel]` is for a failing handler only. A message whose
+interceptor failed after the channel took it is handled and only logged. An interceptor that has to stop the sender gets a precedence above 2001: it runs once, before the commit,
+and its failure rolls the sender back. Set a delay in the metadata of the send, not in an interceptor.
 
 The channel takes no `Ecotone\Api\Messaging\BatchMessage` (code `20096`, refused before the commit too). Send its
 entries one by one:
@@ -510,3 +515,9 @@ The headers are checked when the message is sent. A delay from a request is vali
 when there is no delay.
 - **Expected:** the answer says that a delay the channel cannot read, such as `'abc'` or an empty text, fails the sending command with an exception before its transaction commits, so nothing is stored and none of its messages is sent; it turns the request value into a number of milliseconds or a `Duration` before the send and leaves `deliveryDelay` out when the request has none.
 - **Verified by:** `eval:delay-from-request`
+
+### 16. A failure after the commit does not fail the sender, and needs an error channel to be kept
+A channel interceptor below precedence 2001 runs after the commit. Its failure leaves the sender successful, so the
+message is kept only by an error channel, and a check that has to stop the sender runs at a precedence above 2001.
+- **Expected:** the answer says that a `#[ChannelInterceptor]` with the default precedence that fails leaves the sending command stored, successful and not repeated, while its other messages are sent; it configures an error channel with `PollableChannelConfiguration`, `GlobalPollableChannelConfiguration` or `ServiceConfiguration::withDefaultErrorChannel()`, or states that the message is only logged and lost without one; for a check that must stop the command it uses a precedence above 2001.
+- **Verified by:** `eval:check-before-the-commit`

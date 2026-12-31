@@ -5190,11 +5190,10 @@ the header and the kind of value, never the value itself.
 `null`, `false`, a negative number and a date in the past still mean no delay, however large the number and however far
 back the date. A date is still compared with the clock when the message is sent on after the commit.
 
-One case is still refused only after the commit: a header set by a channel interceptor that runs when the message is sent
-on. Every `#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 does, the default precedence included. A
-delay or priority it sets that cannot be read fails with the same exception `20097` (a delay failed with a `TypeError`
-before), but the command is stored by then and the messages sent after the refused one are lost. The instant retry does not
-repeat the command.
+A header set by a channel interceptor that runs only when the message is sent on, after the commit, is read there. Every
+`#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 does, the default precedence included. A delay or
+priority it sets that cannot be read fails with the same exception `20097`, but the command is stored by then: only that
+message fails, as the next section describes.
 
 A `BatchMessage`, which this channel never took, is now refused before the commit too. It has a code of its own,
 `20096` (`MessagingErrorCode::CoroutineChannelTakesNoBatchMessage`), a `ConfigurationException` in place of the
@@ -5205,8 +5204,7 @@ request parameter, ends up in `deliveryDelay`, turn it into an integer or a `Dur
 when there is no delay: an empty text no longer counts as none.
 
 Where a channel interceptor sets the header, pass it in the metadata of the send instead, or give the interceptor a
-precedence above 2001. It then runs before the message is held, and once more when it is sent on, so it has to return
-the same value both times:
+precedence above 2001. It then runs once, before the message is held and the command commits:
 
 ```php
 #[ChannelInterceptor('async', changeHeaders: true, precedence: 2010)]
@@ -5223,6 +5221,43 @@ foreach ($batchMessage->entries as $entry) {
     $commandBus->sendWithRouting('<routing key>', $entry['payload'], metadata: $entry['headers']);
 }
 ```
+
+### A failure after the commit is no failure of the command that sent to a coroutine message channel (Enterprise)
+
+**Before:** messages to a coroutine message channel are sent on after the command that sent them has committed. When one
+of these sends failed, for example in a `#[ChannelInterceptor]` of the channel, the command failed with it although it was
+stored, and the instant retry ran it again: up to four times stored, the messages in front of the failed one handled up to
+four times, those behind it never.
+
+**Now:** the command, asynchronous handler, business interface or console command has succeeded by then. Its caller gets
+the result, it is not run again, and a consumed message is acknowledged. Each message is sent on its own, so the messages
+behind a failed one are sent. The failed one, as it was held, goes to the first of these that is configured:
+
+1. the error channel of the channel: `PollableChannelConfiguration::createWithDefaults('async')->withErrorChannel('failures')`
+2. the error channel of every channel: `GlobalPollableChannelConfiguration::createWithDefaults()->withErrorChannel('failures')`
+3. the default error channel: `ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures')`
+4. the log: one line at error level with the ids of the message, the channel, and class, code, file and line of the
+   failure. It holds no payload, no text of the exception and no header but those of `withHeadersInLogContext()`.
+
+A message that is only logged is lost. It is logged as well when its error channel fails or does not exist. The error
+channel of the consumer of the channel (`PollingMetadata`) and `#[ErrorChannel]` on a handler or a bus are for failures of
+the handler and are not used here.
+
+Where the interceptor fails after the channel has taken the message, the message is handled once and goes to no error
+channel. One line at error level says that it is handled and which failure came after it.
+
+Each interceptor of the channel now runs once for a message. One with a precedence above 2001 runs before the commit,
+where its failure still fails the command and sends nothing; it ran a second time after the commit before. It is not told
+how the send ended.
+
+**How to adapt:** where you relied on the error of the command, let the interceptor check before the commit:
+
+```php
+#[ChannelInterceptor('async', precedence: 2010)]
+public function check(PlaceOrder $order): void
+```
+
+Configure one of the error channels above, connected to a dead letter, to keep the messages that fail after the commit.
 
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 

@@ -5164,9 +5164,11 @@ connection.
 - A global projection that reads one table under two reference names of the same database needs no change. Ecotone
   compares the first event of tables with the same name. When it is the same event, the table is read once, as before. A
   second table that is a full copy of the first one, starting with the same event, is also taken for the same table, so
-  events added only to the copy are not read, as before. There is one limit until the first event of the table is
-  committed: when the projection runs inside the transaction that stores that event, an event can be left out or handled
-  twice, also one that is already committed. One reference name for each database avoids it.
+  events added only to the copy are not read, as before. One limit concerns a projection that is
+  not asynchronous and runs in the transaction of the command that stores the first event of that table (in some cases
+  only with transactions open on both connections): an event can be left out or handled twice, also one that is already
+  committed. Run `ecotone:projection:rebuild <name>` once that first event is committed to repair it. One reference name
+  for each database avoids it.
 
 ### A global projection over a multi-tenant connection that is not the default one is refused
 

@@ -33,6 +33,11 @@ final class PublishedBatch
         return new self(forwardedAmount: $amount, mayHaveLeftMessages: false);
     }
 
+    public static function takenByAnotherForwarder(): self
+    {
+        return new self(forwardedAmount: 0, mayHaveLeftMessages: true);
+    }
+
     public static function onlyExpired(): self
     {
         return new self(forwardedAmount: 0, mayHaveLeftMessages: true);

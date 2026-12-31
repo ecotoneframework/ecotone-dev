@@ -3232,6 +3232,20 @@ an expired one whose consumer stopped after taking it and before removing it.
 live, or none. A metric, an alert or a test that counted the late deliveries sees none any more, and messages behind an
 expired one arrive in the same run instead of about 20 minutes later.
 
+### A finishing run of an outbox forwards every waiting message
+
+**Before:** a run of an outbox (`OutboxForwardingMessageChannel`, Enterprise) with `finishWhenNoMessages` ended after its
+first batch, 100 messages by default, also when more messages waited.
+
+**Now:** `ecotone:run outbox --finishWhenNoMessages` goes on batch after batch until the outbox is empty. With several
+outboxes on one endpoint, or several tenants, it ends when none of them holds a message. With a cron or a fixed rate it
+waits for the first batch only, like the run of an asynchronous channel. A batch of which no message could be sent ends
+the run, as it would be met again at once.
+
+**How to adapt:** nothing to forward the whole outbox. A cron job or a test that relied on one batch a run adds
+`--handledMessageLimit=1`, as a batch counts as one handled message, or
+`ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withHandledMessageLimit(1)`.
+
 ### An idle consumer of an asynchronous channel waits between empty receives
 
 **Before:** a consumer of an asynchronous channel asked its channel again one millisecond after a receive that found

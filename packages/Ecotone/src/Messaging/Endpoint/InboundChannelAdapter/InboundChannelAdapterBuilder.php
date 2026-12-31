@@ -14,6 +14,8 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Endpoint\InboundGatewayEntrypoint;
 use Ecotone\Messaging\Endpoint\InterceptedChannelAdapterBuilder;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\InvocationPollerAdapter;
+use Ecotone\Messaging\Endpoint\PollingConsumer\PollsInCycle;
+use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ScheduledRunOfMethod;
 use Ecotone\Messaging\Handler\Gateway\GatewayProxyBuilder;
 use Ecotone\Messaging\Handler\InterfaceToCall;
@@ -35,6 +37,7 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
     private string $requestChannelName;
     private ?object $directObject = null;
     private bool $continuousPolling = false;
+    private bool $drainsAQueue = false;
     /** @var list<array{reason: string, wayToHandleMoreAtOnce: string}> */
     private array $handlersHandlingOneMessageAtATime = [];
 
@@ -129,6 +132,13 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
         return $this;
     }
 
+    public function withDrainedQueue(): self
+    {
+        $this->drainsAQueue = true;
+
+        return $this;
+    }
+
     public function withHandlerHandlingOneMessageAtATime(string $reason, string $wayToHandleMoreAtOnce): self
     {
         $this->handlersHandlingOneMessageAtATime[] = ['reason' => $reason, 'wayToHandleMoreAtOnce' => $wayToHandleMoreAtOnce];
@@ -143,12 +153,19 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
 
     protected function drainsAQueue(): bool
     {
-        return false;
+        return $this->drainsAQueue;
     }
 
     protected function scheduledRun(): Definition
     {
-        return new Definition(ScheduledRunOfMethod::class);
+        return $this->drainsAQueue ? parent::scheduledRun() : new Definition(ScheduledRunOfMethod::class);
+    }
+
+    protected function pollsInCycle(): Definition
+    {
+        return $this->drainsAQueue
+            ? new Definition(PollsInCycle::class, arguments: [new Reference(PollTurn::class)], factory: 'ofDrainedAdapter')
+            : parent::pollsInCycle();
     }
 
     protected function pollerReportingLeftMessages(Definition|Reference $compiledPoller): Definition|Reference

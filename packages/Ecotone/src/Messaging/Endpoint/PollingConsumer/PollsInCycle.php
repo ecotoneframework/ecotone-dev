@@ -18,6 +18,11 @@ final class PollsInCycle
         return new self($channelsInCycle->numberFor($channelName) * $pollTurn->numberOfTurns());
     }
 
+    public static function ofDrainedAdapter(PollTurn $pollTurn): self
+    {
+        return new self($pollTurn->numberOfTurns());
+    }
+
     public static function ofInboundAdapter(): self
     {
         return new self(1);

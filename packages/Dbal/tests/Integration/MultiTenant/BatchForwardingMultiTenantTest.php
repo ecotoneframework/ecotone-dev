@@ -6,6 +6,7 @@ namespace Test\Ecotone\Dbal\Integration\MultiTenant;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\OutboxForwardingMessageChannel;
@@ -73,6 +74,46 @@ final class BatchForwardingMultiTenantTest extends DbalMessagingTestCase
 
         $this->assertSame(['flat white'], $this->payloadsOf($this->receiveAllFrom(ChannelTestSupport::of($messaging)->getMessageChannel('orderProcessing'))));
         $this->assertSame(0, $this->amountOfOutboxRowsFor($this->connectionForTenantB()));
+    }
+
+    public function test_a_finishing_run_forwards_every_message_of_a_tenant_whose_turn_comes_after_an_empty_one(): void
+    {
+        $orders = new class () {
+            private array $placed = [];
+
+            #[Asynchronous('orders')]
+            #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]
+            public function place(string $order): void
+            {
+                $this->placed[] = $order;
+            }
+
+            #[QueryHandler('order.placed')]
+            public function placed(): array
+            {
+                return $this->placed;
+            }
+        };
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [$orders::class],
+            containerOrAvailableServices: [$orders, 'tenant_a_connection' => $this->connectionForTenantA(), 'tenant_b_connection' => $this->connectionForTenantB()],
+            extensionObjects: [
+                MultiTenantConfiguration::create('tenant', ['tenant_a' => 'tenant_a_connection', 'tenant_b' => 'tenant_b_connection']),
+                OutboxForwardingMessageChannel::create('orders', 'outbox', 'processing')->withMaxForwardingBatchSize(1),
+                DbalBackedMessageChannelBuilder::create('outbox'),
+                SimpleMessageChannelBuilder::createQueueChannel('processing'),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        foreach (['espresso', 'latte', 'flat white'] as $order) {
+            $ecotone->sendCommandWithRouting('order.place', $order, metadata: ['tenant' => 'tenant_b']);
+        }
+
+        $ecotone->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $ecotone->run('processing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame(['espresso', 'latte', 'flat white'], $ecotone->sendQueryWithRouting('order.placed'));
     }
 
     private function amountOfOutboxRowsFor(ConnectionFactory $connectionFactory): int

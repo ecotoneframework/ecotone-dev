@@ -64,6 +64,11 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
         return new Definition(ScheduledRunOfQueue::class);
     }
 
+    protected function pollsInCycle(): Definition
+    {
+        return new Definition(PollsInCycle::class, factory: 'ofInboundAdapter');
+    }
+
     protected function pollerReportingLeftMessages(Definition|Reference $compiledPoller): Definition|Reference
     {
         return new Definition(MessageReceivingPoller::class, [$compiledPoller]);
@@ -122,7 +127,7 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
             false,
             $this->withContinuesPolling(),
             $this->scheduledRun(),
-            new Definition(PollsInCycle::class, factory: 'ofInboundAdapter'),
+            $this->pollsInCycle(),
         ]);
         $builder->registerPollingEndpoint(
             endpointId: $this->endpointId,

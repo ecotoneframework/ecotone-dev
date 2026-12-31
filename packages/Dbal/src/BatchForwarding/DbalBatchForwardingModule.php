@@ -112,6 +112,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
                 )
                     ->withEndpointId((string) $endpointId)
                     ->withContinuousPolling()
+                    ->withDrainedQueue()
                     ->withHandlerHandlingOneMessageAtATime(
                         reason: 'it forwards the messages stored in the outbox to their target channel in batches: several coroutines would each forward a batch at once, so the messages would reach the target channel out of the order they were stored in.',
                         wayToHandleMoreAtOnce: 'forward more messages in every run with OutboxForwardingMessageChannel::withMaxForwardingBatchSize() and consume the target channel on coroutines.',
@@ -139,7 +140,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
             handlers: [],
             hint: $settings === []
                 ? 'No outbox is drained in batches: a message stored in a database channel is moved on by a consumer handling it like any other message.'
-                : 'Messages stored in the outbox in the same transaction as their data are claimed in batches straight from the database and published to the target channel, instead of a consumer handling them one by one. Each run of the forwarding process moves one batch.',
+                : 'Messages stored in the outbox in the same transaction as their data are claimed in batches straight from the database and published to the target channel, instead of a consumer handling them one by one. The forwarding process moves one batch at a time; a run that finishes when no messages are left goes on until the outbox is empty.',
             configuration: "OutboxForwardingMessageChannel::create('orders', DbalBackedMessageChannelBuilder::create('outbox'), 'orders_broker')",
         )];
     }

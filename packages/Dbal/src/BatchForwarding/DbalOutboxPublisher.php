@@ -83,6 +83,11 @@ final class DbalOutboxPublisher
                 $this->markExpiredClaimsForRedelivery($context, $connection);
                 $claimedRows = $this->claimPendingRows(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             }
+            if ($claimedRows === null) {
+                $connection->commit();
+
+                return PublishedBatch::takenByAnotherForwarder();
+            }
             if ($claimedRows === []) {
                 $connection->commit();
 
@@ -133,9 +138,9 @@ final class DbalOutboxPublisher
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array<int, array<string, mixed>>|null
      */
-    private function claimPendingRows(DbalContext $context, Connection $connection, int $nowInSeconds): array
+    private function claimPendingRows(DbalContext $context, Connection $connection, int $nowInSeconds): ?array
     {
         return $this->supportsLockedFetch($connection)
             ? $this->fetchPendingRowsWithLock($context, $connection, $nowInSeconds)
@@ -208,9 +213,9 @@ final class DbalOutboxPublisher
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array<int, array<string, mixed>>|null
      */
-    private function fetchPendingRowsWithClaimMarker(DbalContext $context, Connection $connection, int $nowInSeconds): array
+    private function fetchPendingRowsWithClaimMarker(DbalContext $context, Connection $connection, int $nowInSeconds): ?array
     {
         $selectedRows = $connection->createQueryBuilder()
             ->select('*')
@@ -241,7 +246,7 @@ final class DbalOutboxPublisher
             ->setParameter('rowIds', array_column($selectedRows, 'id'), $this->arrayOfStringsParameterType())
             ->executeStatement();
         if ($claimedAmount === 0) {
-            return [];
+            return null;
         }
         if ($claimedAmount === count($selectedRows)) {
             return $selectedRows;

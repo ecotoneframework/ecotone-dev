@@ -12,6 +12,7 @@ namespace Ecotone\Api\Gateway;
 interface DistributedBusHeader
 {
     public const DISTRIBUTED_TARGET_SERVICE_NAME = 'ecotone.distributed.targetServiceName';
+    public const DISTRIBUTED_TARGET_TENANT = 'ecotone.distributed.targetTenant';
     public const DISTRIBUTED_SOURCE_SERVICE_NAME = 'ecotone.distributed.sourceServiceName';
     public const DISTRIBUTED_ROUTING_KEY = 'ecotone.distributed.routingKey';
     public const DISTRIBUTED_PAYLOAD_TYPE = 'ecotone.distributed.payloadType';

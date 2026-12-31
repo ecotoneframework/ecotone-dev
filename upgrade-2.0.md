@@ -4259,9 +4259,10 @@ service that uses `MultiTenantConfiguration`, sends through an outbox (`withAsyn
 tenant header of that same name reaching the other service. Upgrade it after the receiving service, in this order:
 
 1. Stop the instances of the old version that send.
-2. Let the consumer of the old version empty the outbox, delayed messages included, and replay or delete what is in its
-   dead letter. Then stop it. A message it refuses with code 50048 has no tenant header to lose and can stay: the new
-   version sends it.
+2. Let the consumer of the old version empty the outbox, and replay or delete what is in its dead letter. Then stop it.
+   Delayed messages are part of this, so it lasts until the last of them is due. A message the old version refuses with
+   code 50048 has no tenant header to lose and can stay. The new version sends it, one in the dead letter once you
+   replay it, but it still reaches the other service without a tenant.
 3. Start the new version, which sends with `targetTenant`.
 
 A message that is still stored, or that an old instance stores later, has no `targetTenant`, and the new version takes

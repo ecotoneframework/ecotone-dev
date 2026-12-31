@@ -20,6 +20,7 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -97,6 +98,68 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
         $this->consume($ecotone);
 
         $this->assertSame(['valid-of-higher-priority', 'valid-of-default-priority'], $this->handledBy($ecotone));
+    }
+
+    public static function strategiesPuttingAFailedMessageBack(): iterable
+    {
+        yield 'resend' => [FinalFailureStrategy::RESEND];
+        yield 'release' => [FinalFailureStrategy::RELEASE];
+    }
+
+    #[DataProvider('strategiesPuttingAFailedMessageBack')]
+    public function test_rejecting_a_failed_message_removes_no_other_message(FinalFailureStrategy $finalFailureStrategy): void
+    {
+        $failures = 0;
+        $ecotone = $this->bootstrap(
+            whileHandling: function () use (&$failures): void {
+                if ($failures++ === 0) {
+                    throw new RuntimeException('the order was refused');
+                }
+            },
+            finalFailureStrategy: $finalFailureStrategy,
+        );
+        $ecotone->sendCommandWithRouting('order.place', 'valid-of-default-priority');
+        $ecotone->sendCommandWithRouting('order.place', 'expired', metadata: [...self::EXPIRING, MessageHeaders::PRIORITY => 5]);
+        $ecotone->sendCommandWithRouting('order.place', 'valid-of-higher-priority', metadata: [MessageHeaders::PRIORITY => 3]);
+
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+        $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        $ecotone->advanceTimeBy(Duration::minutes(21));
+        $this->consume($ecotone);
+
+        $handled = $this->handledBy($ecotone);
+        sort($handled);
+        $this->assertSame(['valid-of-default-priority', 'valid-of-higher-priority'], $handled);
+        $this->assertSame(3, $failures);
+    }
+
+    public function test_a_message_whose_time_to_live_has_not_ended_is_handled_behind_an_expired_one(): void
+    {
+        $ecotone = $this->bootstrap();
+        $this->send($ecotone, ['expired']);
+        $ecotone->sendCommandWithRouting('order.place', 'ends-in-the-next-second', metadata: [MessageHeaders::TIME_TO_LIVE => 2000]);
+        $ecotone->sendCommandWithRouting('order.place', 'ends-later', metadata: [MessageHeaders::TIME_TO_LIVE => 60000]);
+
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+        $this->consume($ecotone);
+
+        $this->assertSame(['ends-in-the-next-second', 'ends-later'], $this->handledBy($ecotone));
+    }
+
+    public function test_an_expired_message_removes_no_valid_message_of_another_channel(): void
+    {
+        $ecotone = $this->bootstrap();
+        $this->send($ecotone, ['expired', 'valid-1']);
+        $ecotone->sendCommandWithRouting('invoice.issue', 'expired', metadata: self::EXPIRING);
+        $ecotone->sendCommandWithRouting('invoice.issue', 'ends-in-the-next-second', metadata: [MessageHeaders::TIME_TO_LIVE => 2000]);
+        $ecotone->sendCommandWithRouting('invoice.issue', 'without-time-to-live');
+
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+        $this->consume($ecotone);
+        $ecotone->run('invoices', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame(['valid-1'], $this->handledBy($ecotone));
+        $this->assertSame(['ends-in-the-next-second', 'without-time-to-live'], $ecotone->sendQueryWithRouting('invoice.issued'));
     }
 
     public function test_a_late_acknowledgement_does_not_remove_the_message_delivered_again_to_another_consumer(): void
@@ -221,9 +284,6 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
         };
     }
 
-    /**
-     * @param list<string> $orders
-     */
     private function send(FlowTestSupport $ecotone, array $orders): void
     {
         foreach ($orders as $order) {
@@ -249,18 +309,16 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
         $this->fail('The consumer did not stop');
     }
 
-    /**
-     * @return list<string>
-     */
     private function handledBy(FlowTestSupport $ecotone): array
     {
         return $ecotone->sendQueryWithRouting('order.placed');
     }
 
-    private function bootstrap(string $time = '2026-03-01 12:00:00', ?Closure $beforeStatement = null, ?Closure $whileHandling = null): FlowTestSupport
+    private function bootstrap(string $time = '2026-03-01 12:00:00', ?Closure $beforeStatement = null, ?Closure $whileHandling = null, FinalFailureStrategy $finalFailureStrategy = FinalFailureStrategy::RESEND): FlowTestSupport
     {
         $orders = new class ($whileHandling) {
             private array $placed = [];
+            private array $issued = [];
 
             public function __construct(private ?Closure $whileHandling)
             {
@@ -270,10 +328,23 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
             #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]
             public function place(string $order): void
             {
-                $this->placed[] = $order;
                 if ($this->whileHandling !== null) {
-                    ($this->whileHandling)($order);
+                    ($this->whileHandling)();
                 }
+                $this->placed[] = $order;
+            }
+
+            #[Asynchronous('invoices')]
+            #[CommandHandler('invoice.issue', endpointId: 'invoice.issue.endpoint')]
+            public function issue(string $invoice): void
+            {
+                $this->issued[] = $invoice;
+            }
+
+            #[QueryHandler('invoice.issued')]
+            public function issued(): array
+            {
+                return $this->issued;
             }
 
             #[QueryHandler('order.placed')]
@@ -287,7 +358,8 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
             classesToResolve: [$orders::class],
             containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $this->connectionFactoryCalling($beforeStatement === null ? null : static fn (int $statement) => $beforeStatement($statement, $orders->placed()))],
             extensionObjects: [
-                DbalBackedMessageChannelBuilder::create('orders'),
+                DbalBackedMessageChannelBuilder::create('orders')->withFinalFailureStrategy($finalFailureStrategy),
+                DbalBackedMessageChannelBuilder::create('invoices'),
                 DbalConfiguration::createWithDefaults()->withDeduplication(false),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],

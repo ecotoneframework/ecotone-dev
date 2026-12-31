@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\Around;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
+use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\Collected;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\ConsoleCommand;
@@ -785,6 +786,53 @@ final class CoroutineMessageChannelTest extends TestCase
     }
 
     #[DataProvider('databases')]
+    public function test_a_refused_command_is_not_repeated_by_the_default_instant_retry_and_stores_nothing(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn, extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('order_batches')]);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting(routingKey: 'orders.place', command: [1, 2, 3], metadata: ['unreadable' => 3]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        $this->assertSame(1, $handler->attempts);
+        $this->assertSame([], $stored());
+        $this->assertSame([], $handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_unreadable_delay_a_channel_interceptor_sets_after_the_commit_does_not_repeat_the_stored_command(string $databaseDsn): void
+    {
+        $interceptor = new class () {
+            #[ChannelInterceptor('async', changeHeaders: true)]
+            public function delay(int $id): array
+            {
+                return $id === 2 ? [MessageHeaders::DELIVERY_DELAY => 'abc'] : [];
+            }
+        };
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn, extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('order_batches')], services: [$interceptor]);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting('orders.place', [1, 2, 3]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        $this->assertSame(1, $handler->attempts);
+        $this->assertSame([1, 2, 3], $stored());
+        $this->assertSame([1], $handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+    }
+
+    #[DataProvider('databases')]
     public function test_an_unreadable_delay_sent_through_a_business_interface_stores_nothing_and_sends_none_of_its_messages(string $databaseDsn): void
     {
         [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn);
@@ -833,7 +881,6 @@ final class CoroutineMessageChannelTest extends TestCase
         [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn, extensionObjects: [
             DbalBackedMessageChannelBuilder::create('order_batches')->withReceiveTimeout(1),
             PollingMetadata::create('order_batches')->withErrorChannelName(DbalDeadLetterBuilder::STORE_CHANNEL),
-            InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)->withAsynchronousEndpointsRetry(false),
         ]);
         $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
         $deadLetter->deleteAll();
@@ -863,7 +910,7 @@ final class CoroutineMessageChannelTest extends TestCase
         }
     }
 
-    private function bootstrap_order_batches(string $databaseDsn, ?array $extensionObjects = null): array
+    private function bootstrap_order_batches(string $databaseDsn, ?array $extensionObjects = null, array $services = []): array
     {
         $extensionObjects ??= [SimpleMessageChannelBuilder::createQueueChannel('order_batches'), InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)];
         $factory = new DbalConnectionFactory($databaseDsn);
@@ -922,7 +969,7 @@ final class CoroutineMessageChannelTest extends TestCase
         };
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [CoroutineOrderBatchGateway::class],
-            containerOrAvailableServices: [$handler, DbalConnectionFactory::class => $factory],
+            containerOrAvailableServices: [$handler, ...$services, DbalConnectionFactory::class => $factory],
             extensionObjects: [CoroutineMessageChannelBuilder::create('async'), DbalConfiguration::createWithDefaults(), ...$extensionObjects],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,

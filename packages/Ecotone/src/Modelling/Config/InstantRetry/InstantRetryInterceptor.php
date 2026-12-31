@@ -8,6 +8,7 @@ use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
+use Ecotone\Messaging\InvalidMessageHeaderException;
 use Ecotone\Modelling\Config\DatabaseTransaction\TransactionStatusTracker;
 use Exception;
 
@@ -86,7 +87,7 @@ class InstantRetryInterceptor
 
     private function canRetryThrownException(Exception $thrownException): bool
     {
-        if ($thrownException instanceof ConfigurationException) {
+        if ($thrownException instanceof ConfigurationException || $thrownException instanceof InvalidMessageHeaderException) {
             return false;
         }
         if ($this->exceptions === []) {

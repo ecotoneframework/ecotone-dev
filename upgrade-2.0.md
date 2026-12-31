@@ -1775,7 +1775,7 @@ test needs nothing: its bootstrap sets the table up.
 | `ExecutionPollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | `PollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; a `#[Polling]` projection, whose endpoint is an asynchronous endpoint, on the same condition as any other; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
-| Instant retries on the command bus | disabled | enabled (3 retries, every exception) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
+| Instant retries on the command bus | disabled | enabled (3 retries, every exception except the two never retried, see below) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
 | Kafka publisher: how long librdkafka tries to deliver a message (`message.timeout.ms`) | 8000 configured, 300000 applied (see §14) | 20000 | `KafkaPublisherConfiguration::createWithDefaults()->setConfiguration('message.timeout.ms', '...')` |
 | Kafka publisher: how long librdkafka waits for a request (`request.timeout.ms`) | 15000 configured, 30000 applied (see §14) | 10000 | `->setConfiguration('request.timeout.ms', '...')` |
 | Kafka publisher: how long a publish waits for delivery confirmation | 12000 fixed | `message.timeout.ms` + `request.timeout.ms` + 1000, 31000 by default | `->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: ...)` |
@@ -1799,7 +1799,9 @@ Test-suite impact of the new defaults:
   `--handledMessageLimit=1` on `ecotone:run`).
 - Instant retry never retries a `ConfigurationException`, whatever `InstantRetryConfiguration` or `#[InstantRetry]` lists:
   a missing table, a refused setup or an uninitialized projection fails the same way on every attempt, so it reaches the
-  caller or the error channel on the first one.
+  caller or the error channel on the first one. The same holds for an `InvalidMessageHeaderException`: a header without a
+  name or a value a channel cannot read does not change between two attempts. Delayed retries and the error channel take
+  both as before.
 - A flow test applies the instant-retry defaults of the two rows above too. A test that expected the first consumer run to fail
   and a second run to succeed now sees the failure retried instantly inside the first run, and a test that expects a command or
   a consumer to fail runs it up to 4 times before the failure reaches it. Switch the defaults off for such a test with
@@ -5077,7 +5079,7 @@ as no delay or as a wrong one.
 
 **Now:** the headers are read when the message is sent, before the commit. A value the channel cannot take fails the
 command as a whole with an `InvalidMessageHeaderException` (code `20700`, `MessagingErrorCode::HeaderValueOfWrongType`):
-nothing is stored and none of its messages is sent. The same holds for an asynchronous handler, a business interface and
+nothing is stored, none of its messages is sent, and the instant retry does not repeat it. The same holds for an asynchronous handler, a business interface and
 a console command that sends. A message sent outside of them gets the same exception. The exception names the channel,
 the header and the kind of value, never the value itself.
 
@@ -5092,7 +5094,8 @@ back the date. A date is still compared with the clock when the message is sent 
 One case is still refused only after the commit: a header set by a channel interceptor that runs when the message is sent
 on. Every `#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 does, the default precedence included. A
 delay or priority it sets that cannot be read fails with the same exception `20700` (a delay failed with a `TypeError`
-before), but the command is stored by then and the messages sent after the refused one are lost.
+before), but the command is stored by then and the messages sent after the refused one are lost. The instant retry does not
+repeat the command.
 
 A `BatchMessage`, which this channel never took, is now refused before the commit too. It has a code of its own,
 `20096` (`MessagingErrorCode::CoroutineChannelTakesNoBatchMessage`), a `ConfigurationException` in place of the

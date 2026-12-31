@@ -3210,6 +3210,28 @@ time limit at once and the `#[OnConsumerStop]` handler observes the clock moved 
 **How to adapt:** a test that asserted an exact timestamp read after a run of an idle DBAL channel on a pinned clock
 now sees it advanced by the execution time limit; read the clock before the run, or assert the value the run produces.
 
+### An expired message on a DBAL channel is removed and no longer holds back the messages behind it
+
+**Before:** when the time to live of a message (`#[TimeToLive]`, the `timeToLive` header or
+`withDefaultTimeToLive()`) ended just before a DBAL channel consumer reached it, the consumer took the messages behind
+it too and handled none of them. All of them, the expired one included, were handled only after the redelivery time,
+20 minutes by default. With messages of different priorities, acknowledging one message could delete another one that
+was never handled (seen on SQLite, MySQL and MariaDB). An outbox (`OutboxForwardingMessageChannel`, Enterprise) removed
+its expired messages, but a forwarding run that met two batches of only expired ones counted the outbox as empty.
+
+**Now:** the consumer removes an expired message when it meets it, together with every other expired message of the
+DBAL channels in that table that no consumer has taken, and handles the valid ones behind it in the same run. An
+acknowledgement removes only its own message. A forwarding run of the outbox goes on past batches of only expired
+messages until it reaches a valid one, the outbox is empty or a limit of the run ends it. Such a batch does not count
+as a handled message. The table is unchanged and needs no migration.
+
+As before, a message that is delivered again is handled even when its time to live has ended meanwhile. That includes
+an expired one whose consumer stopped after taking it and before removing it.
+
+**How to adapt:** nothing for most applications. A handler that has to run for late messages too needs a longer time to
+live, or none. A metric, an alert or a test that counted the late deliveries sees none any more, and messages behind an
+expired one arrive in the same run instead of about 20 minutes later.
+
 ### An idle consumer of an asynchronous channel waits between empty receives
 
 **Before:** a consumer of an asynchronous channel asked its channel again one millisecond after a receive that found

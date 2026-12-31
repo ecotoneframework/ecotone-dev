@@ -459,6 +459,7 @@ final class PulseSnapshot
                 DistributedBusHeader::DISTRIBUTED_ROUTING_KEY => $headers->containsKey(DistributedBusHeader::DISTRIBUTED_REPLY_ROUTING_KEY) ? $headers->get(DistributedBusHeader::DISTRIBUTED_REPLY_ROUTING_KEY) : self::REPLY_ROUTING_KEY,
                 DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME => $this->serviceName,
                 DistributedBusHeader::DISTRIBUTED_TARGET_SERVICE_NAME => $this->pulseServiceName,
+                DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => $headers->containsKey(DistributedBusHeader::DISTRIBUTED_TARGET_TENANT) ? $headers->get(DistributedBusHeader::DISTRIBUTED_TARGET_TENANT) : null,
             ],
         ];
     }

@@ -322,6 +322,37 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $this->assertSame([], $tickets->handled);
     }
 
+    public function test_reply_carries_the_target_tenant_of_its_request_and_no_tenant_of_the_answering_service(): void
+    {
+        $channels = [SimpleMessageChannelBuilder::createQueueChannel('tickets'), SimpleMessageChannelBuilder::createQueueChannel('replies')];
+        $replies = new class () {
+            public array $headers = [];
+
+            #[Distributed]
+            #[InternalHandler('ticket.checked')]
+            public function checked(string $answer, #[Headers] array $headers): void
+            {
+                $this->headers[] = $headers;
+            }
+        };
+        $requester = $this->service(
+            serviceName: 'billing',
+            handlers: [$replies],
+            extensionObjects: [...$channels, DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'tickets')],
+            services: [DbalConnectionFactory::class => $this->connectionForTenantA()],
+        );
+        [$receiver, $tickets] = $this->receiver([...$channels, DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'billing', channelName: 'replies')]);
+
+        $requester->getDistributedBus()->sendMessage(targetServiceName: 'ticket_service', routingKey: 'ticket.check', payload: 'printer', replyRoutingKey: 'ticket.checked', targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $requester->run('replies', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+        $this->assertCount(1, $replies->headers);
+        $this->assertSame('south', $replies->headers[0][DistributedBusHeader::DISTRIBUTED_TARGET_TENANT]);
+        $this->assertArrayNotHasKey('customer', $replies->headers[0]);
+    }
+
     private function registerTicketFor(FlowTestSupport $sender, string $tenant, bool $insideHandler): void
     {
         if ($insideHandler) {

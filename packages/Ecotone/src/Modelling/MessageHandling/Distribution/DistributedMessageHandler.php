@@ -95,6 +95,7 @@ class DistributedMessageHandler
             DistributedBusHeader::DISTRIBUTED_ROUTING_KEY => $replyRoutingKey,
             DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME => $this->thisServiceName,
             DistributedBusHeader::DISTRIBUTED_TARGET_SERVICE_NAME => $resultMetadata[DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME] ?? null,
+            DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => $resultMetadata[DistributedBusHeader::DISTRIBUTED_TARGET_TENANT] ?? null,
         ];
     }
 }

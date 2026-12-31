@@ -179,12 +179,15 @@ channel whose subscription keys match its routing key (`*` globs such as `'order
 
 ### 6. The tenant of the receiving service is named with `targetTenant`
 The tenant header of a service that uses `MultiTenantConfiguration` is local: it chooses that service's database and
-outbox and is taken out before a distributed message leaves. Name the tenant for the other service with the parameter
+outbox. Given in `metadata`, it is taken out before a distributed message leaves, without an error or a log, so the other
+service reads `null` under that name. Name the tenant for the other service with the parameter
 `targetTenant`, which every `DistributedBus` method has:
 `convertAndSendCommand(..., targetTenant: 'tenant_a')`. The receiving service reads it as the tenant header of its own
 `MultiTenantConfiguration`, whatever that header is called there, with nothing to configure. Outside a handler, a sender
 that sends over a multi-tenant database channel also gives its own tenant, `metadata: ['tenant' => 'tenant_a']`, because
 that chooses the database. In a handler that runs for a tenant, the running tenant chooses it.
+A receiving service without `MultiTenantConfiguration` that needs the tenant reads
+`#[Header(DistributedBusHeader::DISTRIBUTED_TARGET_TENANT)] ?string $tenant` (`Ecotone\Api\Gateway\DistributedBusHeader`).
 - **Expected:** every `DistributedBus` call for a tenant names it with `targetTenant`, no call relies on a tenant header in `metadata` to reach the other service, and a call outside a handler over a multi-tenant database channel also gives the sender's own tenant header in `metadata`.
 - **Verified by:** `eval:tenant-to-another-service`
 

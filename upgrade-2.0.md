@@ -4252,46 +4252,62 @@ any release without an upgrade note.
 `convertAndPublishEvent()` that a `#[Distributed]` `#[EventHandler]` of the sender subscribes to, instead of a
 `replyRoutingKey`.
 
-### A tenant over the Distributed Bus, and messages without a tenant in a tenant's database (Enterprise)
+### `targetTenant` names the tenant of the other service over the Distributed Bus, and messages without a tenant in a tenant's database (Enterprise)
 
-The tenant header of a service is local: it chooses the database and the outbox of that service. A distributed message
-names the tenant of the receiving service with a parameter of its own, `targetTenant`.
+**First, empty the outbox of a sender that gave the other service's tenant in its own tenant header.** This concerns a
+service that uses `MultiTenantConfiguration`, sends through an outbox (`withAsynchronousChannel()`), and relied on a
+tenant header of that same name reaching the other service. Upgrade it after the receiving service, in this order:
+
+1. Stop the instances of the old version that send.
+2. Let the consumer of the old version empty the outbox, delayed messages included, and replay or delete what is in its
+   dead letter. Then stop it. A message it refuses with code 50048 has no tenant header to lose and can stay: the new
+   version sends it.
+3. Start the new version, which sends with `targetTenant`.
+
+A message that is still stored, or that an old instance stores later, has no `targetTenant`, and the new version takes
+its tenant header out when it leaves. The other service then refuses it with "Lack of context about tenant" (code
+50048). With a default connection, and transactions and deduplication switched off, it handles the message on the
+default connection instead, without an error.
+
+The tenant header of a service is now local: it chooses the database and the outbox of that service only. A distributed
+message names the tenant of the receiving service with a parameter of its own, `targetTenant`.
 
 **Before:**
 
-- A tenant given in `metadata` of a `DistributedBus` call reached the other service as a header, so both services had to
-  agree on the name of the header, or the sender gave it under both names.
+- A tenant given in `metadata` of a `DistributedBus` call reached the other service as a header, so the sender had to
+  know the name of that service's tenant header.
 - `DistributedBus` called outside a handler ignored a tenant given in `metadata` when it chose the database, so a
-  send over a multi-tenant database channel was refused with "Lack of context about tenant" (code 50048).
-- A message without a tenant header received from a multi-tenant database channel was refused with the same code. A
-  distributed message sent from a handler through an outbox (`withAsynchronousChannel()`) therefore never left the
-  outbox. Only with a default connection (`MultiTenantConfiguration::createWithDefaultConnection()`), and with both
-  database transactions on asynchronous endpoints and deduplication switched off
+  send over a multi-tenant database channel was refused with code 50048.
+- A message without a tenant header received from a multi-tenant database channel was refused with the same code, so a
+  distributed message sent from a handler never left the outbox.
+- Only with a default connection (`MultiTenantConfiguration::createWithDefaultConnection()`), and with both database
+  transactions on asynchronous endpoints and deduplication switched off
   (`DbalConfiguration::withTransactionOnAsynchronousEndpoints(false)`, `withDeduplication(false)`), was such a message
-  handled, on the default connection.
+  handled, on the default connection. If you rely on that, send these messages with their tenant, or read them from a
+  channel on a connection of its own: `DbalBackedMessageChannelBuilder::create('orders', 'its_connection_reference')`.
 
 **Now:**
 
 - All five methods of `DistributedBus` take `targetTenant`, a text or a whole number. It travels as the header
   `ecotone.distributed.targetTenant`, and the receiving service reads it as the tenant header of its own
   `MultiTenantConfiguration`, before a transaction, deduplication or a connection is opened. Nothing is configured
-  there. A service without `MultiTenantConfiguration` ignores it. It is not passed on to the messages the handler sends.
-- The tenant header named in the sender's own `MultiTenantConfiguration` never leaves the sender, also when it is given
-  in `metadata` or in the headers of a batch entry. Outside a handler it still chooses the database the message is stored
-  in. In a handler that runs for a tenant, the running tenant chooses it, whatever `metadata` says.
-- A message from an older sender, with only a tenant header, is handled for that tenant as before. When both arrive,
-  `targetTenant` wins.
+  there. It is not passed on to the messages the handler sends.
+- The tenant header of the sender's own `MultiTenantConfiguration` is taken out before the message leaves, **without an
+  error or a log**, wherever it was given: in `metadata` or in the headers of a batch entry. Outside a handler it still
+  chooses the database the message is stored in. In a handler that runs for a tenant, the running tenant chooses it.
+- A receiving service without `MultiTenantConfiguration` that reads the sender's tenant header, for example with
+  `#[Header('tenant')] ?string $tenant`, now gets `null`. See below for its two ways out.
+- A message that had already left an older sender, with only a tenant header, is handled for that tenant as before. When
+  both arrive, `targetTenant` wins.
 - A reply carries the `targetTenant` of its request and never the tenant header of the answering service.
 - A message without a tenant header received from a multi-tenant database channel is handled for the tenant whose
   database it was received from, also when a default connection is configured. The handler does not get a tenant
   header by this, but the tenant is activated: `#[OnTenantActivation]` and `#[OnTenantDeactivation]` hooks run, and so
-  does the connection switch of Laravel and Tempest. A message with a tenant header keeps its own tenant. Messages
-  from any other channel and from scheduled methods are handled as before.
-- A tenant given as a whole number, `metadata: ['tenant' => 1]`, is the tenant `'1'` over every bus, and a tenant header
-  that is neither text nor a whole number is refused with code 50061; before, both ended in a `TypeError` or in code
-  50048.
-- Tenants mapped by whole numbers, `['1' => 'first_connection', '2' => 'second_connection']`, can be consumed from a
-  multi-tenant database channel, which ended in a `TypeError`.
+  does the connection switch of Laravel and Tempest. Messages from any other channel and from scheduled methods are
+  handled as before.
+- A tenant given as a whole number, `metadata: ['tenant' => 1]`, is the tenant `'1'` over every bus, and tenants mapped by
+  whole numbers can be consumed from a multi-tenant database channel. A tenant header of another type is refused with
+  code 50061. Before, these ended in a `TypeError` or in code 50048.
 
 **How to adapt:** name the tenant of the other service with `targetTenant`. Outside a handler, a sender that stores the
 message in a tenant's database gives its own tenant in `metadata` as well:
@@ -4306,26 +4322,24 @@ $distributedBus->convertAndSendCommand(
 );
 ```
 
-A class of your own that implements `DistributedBus` adds the parameter to all five methods. A channel that lists its
-headers by name (`withHeaderMapping()`) lists `ecotone.distributed.*`.
+- A receiving service without `MultiTenantConfiguration` that needs the tenant reads
+  `#[Header(DistributedBusHeader::DISTRIBUTED_TARGET_TENANT)] ?string $tenant`. Or the sender gives the value in `metadata`
+  under a name that is not its own tenant header, which passes as before.
+- A class of your own that implements `DistributedBus` adds the parameter to all five methods.
+- A channel that lists its headers by name (`withHeaderMapping()`) lists `ecotone.distributed.*`.
 
-Services are upgraded one after the other in one of two orders:
+Which service to upgrade first depends on the sender:
 
-- **The sender's own tenant header has the same name as the receiver's.** Upgrade the receiving service first: it still
-  understands the plain header. Then upgrade the sender, together with `targetTenant`. The other way round, the old
-  receiver gets no tenant and refuses the message with code 50048.
-- **The sender has no tenants of its own, or names its header differently.** Upgrade the sender first and send
-  `targetTenant` beside the plain header: an old receiver uses the plain one, a new one `targetTenant`. Then upgrade the
-  receiving service, and then leave out the plain header.
+- **Its own tenant header has the same name as the receiver's.** Upgrade the receiving service first: it still
+  understands the plain header. Then upgrade the sender as described at the top. The other way round, the old receiver
+  gets no tenant and refuses the message with code 50048.
+- **It has no tenants of its own, or names its header differently.** Upgrade the sender first and send `targetTenant`
+  beside the plain header: an old receiver uses the plain one, a new one `targetTenant`. Then upgrade the receiving
+  service, and then leave out the plain header.
 
-A requester that reads the tenant from a reply reads it from `ecotone.distributed.targetTenant`. A request with only a
-plain tenant header gets its reply without a tenant once the answering service is upgraded, so in the second order the
-requester names `targetTenant` before that. In the first order, a requester that needs the tenant in the reply is
-upgraded in the same step as the answering service.
-
-If you use a default connection, have both of these switched off, and rely on messages without a tenant from a tenant's
-database being handled on the default connection, send those messages with their tenant, or read them from a channel on
-a connection of its own: `DbalBackedMessageChannelBuilder::create('orders', 'its_connection_reference')`.
+A requester that reads the tenant from a reply reads it from `ecotone.distributed.targetTenant`. An upgraded answering
+service replies without a tenant to a request that has only the plain header. So the requester sends `targetTenant`
+before that upgrade, or, where the header names are the same, in the same step.
 
 ### A tracer provider that cannot flush no longer breaks the first bus call
 ### Getters that only returned a property are `public readonly` properties

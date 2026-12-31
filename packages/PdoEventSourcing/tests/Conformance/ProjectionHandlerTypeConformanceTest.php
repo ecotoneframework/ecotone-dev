@@ -6,6 +6,7 @@ namespace Test\Ecotone\EventSourcing\Conformance;
 
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\Apply;
+use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
@@ -16,6 +17,7 @@ use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Partitioned;
@@ -211,6 +213,43 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         self::assertEquals($global->handled, $partitioned->handled);
     }
 
+    #[DataProvider('storages')]
+    public function test_a_partitioned_projection_handling_every_event_does_not_run_for_a_published_event_of_no_partition_of_it(string $storage): void
+    {
+        $projection = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function when(object $event): void
+            {
+                $this->handled[] = $event;
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+
+        $ecotone->sendCommandWithRouting('parcel.weigh', ['parcelId' => 'parcel-1', 'kilograms' => 5]);
+        $ecotone->publishEvent(new ParcelInsured('parcel-1'));
+        $ecotone->sendCommandWithRouting('courier.hire', ['courierId' => 'courier-1']);
+
+        self::assertEquals([new ParcelWeighed('parcel-1', 5)], $projection->handled);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_published_event_naming_a_stream_without_its_aggregate_fails_for_a_partitioned_projection(string $storage): void
+    {
+        $projection = new #[Projection('parcels_by_id'), FromAggregateStream(Parcel::class), Partitioned] class () {
+            #[EventHandler]
+            public function when(ParcelWeighed $event): void
+            {
+            }
+        };
+        $ecotone = $this->bootstrap(storage: $storage, projections: [$projection], withJms: true);
+
+        $this->expectExceptionMessage(MessageHeaders::EVENT_AGGREGATE_ID);
+
+        $ecotone->publishEvent(new ParcelWeighed('parcel-1', 5), [MessageHeaders::EVENT_STREAM_NAME => 'parcels', MessageHeaders::EVENT_AGGREGATE_TYPE => 'parcel']);
+    }
+
     private function append(FlowTestSupport $ecotone, object ...$events): void
     {
         $ecotone->withEventStream('parcels', array_map(function (object $event): Event {
@@ -269,7 +308,7 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         };
 
         return $this->bootstrapFlowTesting(
-            classesToResolve: [Parcel::class],
+            classesToResolve: [Parcel::class, Courier::class],
             containerOrAvailableServices: [
                 ...$projections,
                 ...($withJms ? [] : [$converter]),
@@ -299,8 +338,16 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
 #[EventSourcingAggregate, Stream('parcels'), AggregateType('parcel')]
 final class Parcel
 {
+    use WithAggregateVersioning;
+
     #[Identifier]
     private string $parcelId;
+
+    #[CommandHandler('parcel.weigh')]
+    public static function weigh(array $payload): array
+    {
+        return [new ParcelWeighed($payload['parcelId'], $payload['kilograms'])];
+    }
 
     #[Apply]
     public function whenWeighed(ParcelWeighed $event): void
@@ -338,6 +385,42 @@ class ParcelMoved
 final class ParcelInsured
 {
     public function __construct(public readonly string $parcelId)
+    {
+    }
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+#[EventSourcingAggregate, Stream('couriers'), AggregateType('courier')]
+final class Courier
+{
+    use WithAggregateVersioning;
+
+    #[Identifier]
+    private string $courierId;
+
+    #[CommandHandler('courier.hire')]
+    public static function hire(array $payload): array
+    {
+        return [new CourierHired($payload['courierId'])];
+    }
+
+    #[Apply]
+    public function whenHired(CourierHired $event): void
+    {
+        $this->courierId = $event->courierId;
+    }
+}
+
+/**
+ * licence Apache-2.0
+ * @internal
+ */
+final class CourierHired
+{
+    public function __construct(public readonly string $courierId)
     {
     }
 }

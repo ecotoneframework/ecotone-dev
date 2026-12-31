@@ -26,15 +26,34 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Handler\ParameterConverter;
 use Ecotone\Projecting\AggregatePartitionKey;
+use Ecotone\Projecting\StreamFilterRegistry;
 
 class PartitionHeaderConverter implements ParameterConverter
 {
-    public function getArgumentFrom(Message $message): string
+    private const PARTITION_HEADERS = [MessageHeaders::EVENT_STREAM_NAME, MessageHeaders::EVENT_AGGREGATE_TYPE, MessageHeaders::EVENT_AGGREGATE_ID];
+
+    public function __construct(private StreamFilterRegistry $streamFilterRegistry, private string $projectionName)
     {
-        return AggregatePartitionKey::compose(
-            $message->getHeaders()->get(MessageHeaders::EVENT_STREAM_NAME),
-            $message->getHeaders()->get(MessageHeaders::EVENT_AGGREGATE_TYPE),
-            $message->getHeaders()->get(MessageHeaders::EVENT_AGGREGATE_ID),
-        );
+    }
+
+    /**
+     * @return string[]
+     */
+    public function getArgumentFrom(Message $message): array
+    {
+        $headers = $message->getHeaders();
+        if (array_filter(self::PARTITION_HEADERS, $headers->containsKey(...)) === []) {
+            return [];
+        }
+
+        $streamName = $headers->get(MessageHeaders::EVENT_STREAM_NAME);
+        $aggregateType = $headers->get(MessageHeaders::EVENT_AGGREGATE_TYPE);
+        foreach ($this->streamFilterRegistry->provide($this->projectionName) as $streamFilter) {
+            if ($streamFilter->streamName === $streamName && $streamFilter->aggregateType === $aggregateType) {
+                return [AggregatePartitionKey::compose($streamName, $aggregateType, $headers->get(MessageHeaders::EVENT_AGGREGATE_ID))];
+            }
+        }
+
+        return [];
     }
 }

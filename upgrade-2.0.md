@@ -5585,6 +5585,16 @@ projection. `OrderPlaced|array` receives `OrderPlaced` when a converter from the
 **How to adapt:** nothing, unless a handler typed on an event or an array, in a global projection on a database, reads
 the array. Type it `array` and name the event, `#[EventHandler('<event name>')]`, to keep the array.
 
+### An event that is in no partition of a partitioned projection no longer fails its publisher (Enterprise)
+
+**Before:** an event-driven `#[Partitioned]` projection ran for every published event its handlers accept, and took the
+partition from the headers an aggregate gives its events. An event published by a service has none of them, so
+publishing it failed with `Header with name _stream_name does not exists`. An event of an aggregate the projection does
+not read failed on a database too. A handler typed `object` accepts every event, so it failed for all of these.
+**Now:** the projection does not run for an event that names no stream and no aggregate, or that belongs to a stream or
+an aggregate type the projection does not declare. An event that has only some of these headers still fails.
+**How to adapt:** nothing.
+
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)
 

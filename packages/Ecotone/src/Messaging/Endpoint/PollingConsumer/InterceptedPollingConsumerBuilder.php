@@ -119,7 +119,7 @@ abstract class InterceptedPollingConsumerBuilder implements MessageHandlerConsum
             new Reference(AsyncEndpointAnnotationContext::class),
             new Reference(MessageBuilder::class),
             new Reference(MessageHeadersPropagatorInterceptor::class),
-            new Reference(HeadersOfPolledMessage::class),
+            new Reference(HeadersOfReceivedMessage::class),
             new Reference(ConsumerCoroutines::class),
             true,
             $streamsConsumed,

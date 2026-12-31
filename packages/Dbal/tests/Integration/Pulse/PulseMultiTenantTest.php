@@ -559,7 +559,7 @@ final class PulseMultiTenantTest extends DbalMessagingTestCase
     {
         $this->bootstrap();
 
-        $this->pulseService->getDistributedBus()->sendMessage('order_service', $routingKey, $payload, MediaType::APPLICATION_JSON, metadata: ['ecotone_pulse_query_id' => 'query-1'], replyRoutingKey: 'ecotone.pulse.reply_received', targetTenant: 'tenant_b');
+        $this->pulseService->getDistributedBus()->sendMessage(targetServiceName: 'order_service', routingKey: $routingKey, payload: $payload, sourceMediaType: MediaType::APPLICATION_JSON, metadata: ['ecotone_pulse_query_id' => 'query-1'], replyRoutingKey: 'ecotone.pulse.reply_received', targetTenant: 'tenant_b');
         $this->orderService->run('order_service', ExecutionPollingMetadata::createWithTestingSetup(stopOnError: false));
         $this->pulseService->run('ecotone_pulse', ExecutionPollingMetadata::createWithTestingSetup());
 

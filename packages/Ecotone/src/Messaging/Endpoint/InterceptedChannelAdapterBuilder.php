@@ -18,7 +18,7 @@ use Ecotone\Messaging\Endpoint\Interceptor\PcntlTerminationListener;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncEndpointAnnotationContext;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ConsumerCoroutines;
-use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfPolledMessage;
+use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\InterceptedConsumerRunner;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PolledMessageFailureAnswer;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollingConsumerErrorChannelInterceptor;
@@ -110,7 +110,7 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
             new Reference(AsyncEndpointAnnotationContext::class),
             new Reference(MessageBuilder::class),
             new Reference(MessageHeadersPropagatorInterceptor::class),
-            new Reference(HeadersOfPolledMessage::class),
+            new Reference(HeadersOfReceivedMessage::class),
             new Reference(ConsumerCoroutines::class),
             $this->drainsAQueue(),
             $this->streamsConsumed(),

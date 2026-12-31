@@ -126,6 +126,68 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $this->assertArrayNotHasKey('customer', $mails->headers[0]);
     }
 
+    public static function outboxesOfTheSender(): iterable
+    {
+        yield 'outbox of the tenants' => [DbalBackedMessageChannelBuilder::create('outbox')];
+        yield 'outbox in memory' => [SimpleMessageChannelBuilder::createQueueChannel('outbox')];
+        yield 'outbox with a connection of its own' => [DbalBackedMessageChannelBuilder::create('outbox', 'shared_connection')];
+    }
+
+    #[DataProvider('outboxesOfTheSender')]
+    public function test_tenant_that_only_the_receiving_service_knows_passes_an_outbox_of_the_sender(MessageChannelBuilder $outbox): void
+    {
+        $channel = DbalBackedMessageChannelBuilder::create('tickets', 'shared_connection');
+        $sender = $this->sender(channels: [$channel, $outbox], asynchronousChannel: 'outbox');
+        [$receiver, $tickets] = $this->receiver([$channel]);
+
+        $this->registerTicketFor(sender: $sender, tenant: 'tenant_b', insideHandler: true);
+        $sender->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_target_tenant_the_receiving_service_does_not_map_is_refused_and_the_message_stays_in_the_channel(MessageChannelBuilder $channel): void
+    {
+        [$receiver, $tickets] = $this->receiver([$channel]);
+        $this->sender([$channel])->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'west');
+        $refusals = [];
+
+        foreach ([1, 2] as $run) {
+            try {
+                $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+            } catch (Exception $exception) {
+                $refusals[$run] = $exception->getCode();
+                $this->assertStringContainsString('Lack of mapping for tenant `west`', $exception->getMessage());
+            }
+        }
+
+        $this->assertSame([1 => DatabaseErrorCode::MultiTenantMappingMissing->value, 2 => DatabaseErrorCode::MultiTenantMappingMissing->value], $refusals);
+        $this->assertSame([], $tickets->handled);
+    }
+
+    #[DataProvider('channelsBetweenTheServices')]
+    public function test_target_tenant_the_receiving_service_does_not_map_is_handled_on_its_default_connection(MessageChannelBuilder $channel): void
+    {
+        [$receiver, $tickets] = $this->receiver(channels: [$channel], defaultConnection: 'connection_a');
+        $usedConnections = [];
+        $tickets->duringHandling = static function (MultiTenantConnectionFactory $tenants) use (&$usedConnections): void {
+            $usedConnections[] = $tenants->getConnection()->getParams();
+        };
+        $sender = $this->sender([$channel]);
+
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'west');
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'scanner', targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['printer', 'west', 'west'], ['scanner', 'south', 'south']], $tickets->handled);
+        $this->assertEquals([
+            $this->connectionForTenantA()->createContext()->getDbalConnection()->getParams(),
+            $this->connectionForTenantB()->createContext()->getDbalConnection()->getParams(),
+        ], $usedConnections);
+    }
+
     public function test_service_without_tenants_handles_the_message_as_any_other(): void
     {
         $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
@@ -299,9 +361,9 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $entrypoint = $receiver->getGateway(DistributionEntrypoint::class);
         $target = [DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => 'south', 'customer' => 'north'];
 
-        $entrypoint->distribute('printer', $target, 'command', 'ticket.register', 'text/plain');
-        $entrypoint->distributeMessage('scanner', [...$target, DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE => 'command', DistributedBusHeader::DISTRIBUTED_ROUTING_KEY => 'ticket.register'], 'text/plain');
-        $entrypoint->distribute('plotter', ['customer' => 'north'], 'command', 'ticket.register', 'text/plain');
+        $entrypoint->distribute(payload: 'printer', metadata: $target, payloadType: 'command', routingKey: 'ticket.register', mediaType: 'text/plain');
+        $entrypoint->distributeMessage(payload: 'scanner', metadata: [...$target, DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE => 'command', DistributedBusHeader::DISTRIBUTED_ROUTING_KEY => 'ticket.register'], mediaType: 'text/plain');
+        $entrypoint->distribute(payload: 'plotter', metadata: ['customer' => 'north'], payloadType: 'command', routingKey: 'ticket.register', mediaType: 'text/plain');
 
         $this->assertSame([['printer', 'south', 'south'], ['scanner', 'south', 'south'], ['plotter', 'north', 'north']], $tickets->handled);
     }
@@ -313,7 +375,7 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
 
         try {
             $receiver->getGateway(DistributionEntrypoint::class)
-                ->distribute('printer', [DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => 1.5], 'command', 'ticket.register', 'text/plain');
+                ->distribute(payload: 'printer', metadata: [DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => 1.5], payloadType: 'command', routingKey: 'ticket.register', mediaType: 'text/plain');
         } catch (Exception $exception) {
             $refusal = $exception;
         }
@@ -465,17 +527,20 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         );
     }
 
-    private function receiver(array $channels, string $tenantHeaderName = 'customer', string $serviceName = 'ticket_service', ?string $errorChannel = null, bool $instantRetries = false): array
+    private function receiver(array $channels, string $tenantHeaderName = 'customer', string $serviceName = 'ticket_service', ?string $errorChannel = null, bool $instantRetries = false, ?string $defaultConnection = null): array
     {
         $tickets = $this->tickets();
         $tickets->tenantHeaderName = $tenantHeaderName;
+        $mapping = ['north' => 'connection_a', 'south' => 'connection_b', '7' => 'connection_b'];
 
         return [$this->service(
             serviceName: $serviceName,
             handlers: [$tickets],
             extensionObjects: [
                 ...$channels,
-                MultiTenantConfiguration::create(tenantHeaderName: $tenantHeaderName, tenantToConnectionMapping: ['north' => 'connection_a', 'south' => 'connection_b', '7' => 'connection_b']),
+                $defaultConnection === null
+                    ? MultiTenantConfiguration::create(tenantHeaderName: $tenantHeaderName, tenantToConnectionMapping: $mapping)
+                    : MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: $tenantHeaderName, tenantToConnectionMapping: $mapping, defaultConnectionName: $defaultConnection),
             ],
             services: $this->connections(),
             errorChannel: $errorChannel,
@@ -533,7 +598,7 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
                     throw new RuntimeException('Registering the ticket failed');
                 }
                 if ($this->duringHandling !== null) {
-                    ($this->duringHandling)();
+                    ($this->duringHandling)($tenants);
                 }
                 $this->handled[] = [$ticket, $headers[$this->tenantHeaderName] ?? null, $tenants?->currentActiveTenant()];
                 $this->headers[] = $headers;

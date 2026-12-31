@@ -44,7 +44,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
-use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfPolledMessage;
+use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
@@ -250,7 +250,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                 new Definition(TargetTenantOfReceivedMessage::class, [$multiTenantConfig->tenantHeaderName])
             );
             $messagingConfiguration->registerServiceDefinition(
-                HeadersOfPolledMessage::class,
+                HeadersOfReceivedMessage::class,
                 new Reference(TargetTenantOfReceivedMessage::class)
             );
             $messagingConfiguration->registerBeforeMethodInterceptor(

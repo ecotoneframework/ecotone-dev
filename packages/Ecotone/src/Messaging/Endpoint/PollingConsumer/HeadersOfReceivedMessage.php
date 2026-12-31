@@ -9,10 +9,10 @@ use Ecotone\Api\Messaging\Message;
 /**
  * licence Apache-2.0
  */
-final class NoHeadersOfPolledMessage implements HeadersOfPolledMessage
+interface HeadersOfReceivedMessage
 {
-    public function addedTo(Message $message): array
-    {
-        return [];
-    }
+    /**
+     * @return array<string, mixed>
+     */
+    public function addedTo(Message $message): array;
 }

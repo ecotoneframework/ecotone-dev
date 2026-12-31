@@ -14,6 +14,7 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Execution\ExecutionList;
 use Ecotone\Messaging\Execution\ExecutionScope;
+use Ecotone\Tracing\HeaderText;
 use Throwable;
 
 /**
@@ -166,8 +167,7 @@ final class ReplyRecording
      */
     private static function routingSlipOf(Message $message): array
     {
-        $headers = $message->getHeaders();
-        $slip = $headers->containsKey(MessageHeaders::ROUTING_SLIP) ? (string) $headers->get(MessageHeaders::ROUTING_SLIP) : '';
+        $slip = HeaderText::in($message, MessageHeaders::ROUTING_SLIP) ?? '';
 
         return $slip === '' ? [] : explode(',', $slip);
     }

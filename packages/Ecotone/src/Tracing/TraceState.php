@@ -61,9 +61,7 @@ final class TraceState
 
     private static function entryOfMessage(Message $message): ?string
     {
-        $headers = $message->getHeaders();
-
-        return $headers->containsKey(MessageHeaders::TRACESTATE) ? self::entryOf((string) $headers->get(MessageHeaders::TRACESTATE)) : null;
+        return self::entryOf(HeaderText::in($message, MessageHeaders::TRACESTATE) ?? '');
     }
 
     private static function entryOf(string $tracestate): ?string

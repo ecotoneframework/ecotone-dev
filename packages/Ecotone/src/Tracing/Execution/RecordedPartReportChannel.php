@@ -7,6 +7,7 @@ namespace Ecotone\Tracing\Execution;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Handler\Gathering\GatheringHeaders;
+use Ecotone\Tracing\HeaderText;
 use Throwable;
 
 /**
@@ -21,7 +22,7 @@ final class RecordedPartReportChannel implements MessageChannel
     public function send(Message $message): void
     {
         $headers = $message->getHeaders();
-        $header = fn (string $name): mixed => $headers->containsKey($name) ? $headers->get($name) : '?';
+        $header = fn (string $name): string => HeaderText::in($message, $name) ?? '?';
         $step = $this->tracer->startStep('part report to ' . $this->channelName, hints: [
             ExecutionHint::shownInLines(ExecutionHint::CHOSEN_BY, 'header ' . GatheringHeaders::GROUP_ID),
             ExecutionHint::shownInLines(ExecutionHint::OUTCOME, 'part ' . $header(GatheringHeaders::PART_NUMBER) . ' of ' . $header(GatheringHeaders::SIZE) . ', ' . ($headers->containsKey(GatheringHeaders::NO_RESULT) && $headers->get(GatheringHeaders::NO_RESULT) ? 'no reply' : 'reply ' . ExecutionRecorder::typeOf($message->getPayload()))),

@@ -7,6 +7,7 @@ namespace Ecotone\Tracing\Execution;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Handler\MessageProcessor;
+use Ecotone\Tracing\HeaderText;
 
 /**
  * licence Apache-2.0
@@ -19,9 +20,9 @@ final class RecordedGatewayRequest implements MessageProcessor
 
     public function process(Message $message): ?Message
     {
-        $headers = $message->getHeaders();
-        if (! $headers->containsKey(MessageHeaders::CONSUMER_POLLING_METADATA) && $headers->containsKey(MessageHeaders::ROUTING_SLIP) && (string) $headers->get(MessageHeaders::ROUTING_SLIP) !== '') {
-            $this->tracer->hintOpenStep(ExecutionHint::shownInLines(ExecutionHint::ROUTING_SLIP, 'adds ' . str_replace(',', ', ', (string) $headers->get(MessageHeaders::ROUTING_SLIP))));
+        $routingSlip = HeaderText::in($message, MessageHeaders::ROUTING_SLIP) ?? '';
+        if (! $message->getHeaders()->containsKey(MessageHeaders::CONSUMER_POLLING_METADATA) && $routingSlip !== '') {
+            $this->tracer->hintOpenStep(ExecutionHint::shownInLines(ExecutionHint::ROUTING_SLIP, 'adds ' . str_replace(',', ', ', $routingSlip)));
         }
 
         return $this->gatewayInternalProcessor->process($message);

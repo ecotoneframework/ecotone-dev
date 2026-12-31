@@ -7,15 +7,18 @@ namespace Ecotone\Tracing\Execution;
 use function array_pop;
 use function count;
 
+use DateTimeInterface;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Messaging\Channel\PollableChannel\SendRetries\SendRetryChannelInterceptor;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\MethodInterceptor\BeforeSendChannelInterceptor;
 use Ecotone\Messaging\Execution\ExecutionList;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Handler\Recoverability\DelayedRetryErrorHandler;
+use Ecotone\Tracing\HeaderText;
 use Ecotone\Tracing\TracingInterceptor;
 use Throwable;
 
@@ -157,11 +160,13 @@ final class ChannelSendRecording
 
     public function received(Message $message): Message
     {
-        $headers = $message->getHeaders();
+        $delay = self::delayOf($message);
+        $priority = HeaderText::in($message, MessageHeaders::PRIORITY);
+        $timeToLive = self::timeIn($message, MessageHeaders::TIME_TO_LIVE);
         $applied = array_filter([
-            $headers->containsKey(MessageHeaders::DELIVERY_DELAY) ? 'delay ' . $headers->get(MessageHeaders::DELIVERY_DELAY) . ' ms' : null,
-            $headers->containsKey(MessageHeaders::PRIORITY) ? 'priority ' . $headers->get(MessageHeaders::PRIORITY) : null,
-            $headers->containsKey(MessageHeaders::TIME_TO_LIVE) ? 'time to live ' . $headers->get(MessageHeaders::TIME_TO_LIVE) . ' ms' : null,
+            $delay === null ? null : 'delay ' . $delay,
+            $priority === null ? null : 'priority ' . $priority,
+            $timeToLive === null ? null : 'time to live ' . $timeToLive,
         ]);
         $notes = [];
         $depth = 0;
@@ -178,7 +183,7 @@ final class ChannelSendRecording
                 }
             }
         }
-        $this->tracer->awaitReceive(messageId: (string) $headers->get(MessageHeaders::MESSAGE_ID), name: 'receive ' . $this->channelName, notes: $notes, attributes: self::distributedSenderOf($message), remoteParent: TracingInterceptor::remoteParentOf($message));
+        $this->tracer->awaitReceive(messageId: (string) HeaderText::in($message, MessageHeaders::MESSAGE_ID), name: 'receive ' . $this->channelName, notes: $notes, attributes: self::distributedSenderOf($message), remoteParent: TracingInterceptor::remoteParentOf($message));
 
         return $message;
     }
@@ -188,13 +193,14 @@ final class ChannelSendRecording
      */
     private static function distributedSenderOf(Message $message): array
     {
-        $headers = $message->getHeaders();
-        if (! $headers->containsKey(DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE) || ! $headers->containsKey(DistributedBusHeader::DISTRIBUTED_ROUTING_KEY)) {
+        $payloadType = HeaderText::in($message, DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE);
+        $routingKey = HeaderText::in($message, DistributedBusHeader::DISTRIBUTED_ROUTING_KEY);
+        if ($payloadType === null || $routingKey === null) {
             return [];
         }
-        $routingKey = (string) $headers->get(DistributedBusHeader::DISTRIBUTED_ROUTING_KEY);
-        $application = $headers->containsKey(DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME) ? 'application ' . $headers->get(DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME) : 'another application';
-        $sent = match ((string) $headers->get(DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE)) {
+        $sourceServiceName = HeaderText::in($message, DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME);
+        $application = $sourceServiceName === null ? 'another application' : 'application ' . $sourceServiceName;
+        $sent = match ($payloadType) {
             'command' => 'the command ' . $routingKey,
             'event' => 'the event ' . $routingKey,
             default => 'the message sent to ' . $routingKey,
@@ -298,7 +304,8 @@ final class ChannelSendRecording
         $afterHeaders = $after->getHeaders()->headers();
         $contentTypeChanged = ($beforeHeaders[MessageHeaders::CONTENT_TYPE] ?? null) !== ($afterHeaders[MessageHeaders::CONTENT_TYPE] ?? null) && isset($afterHeaders[MessageHeaders::CONTENT_TYPE]);
         if ($before->getPayload() !== $after->getPayload() || $contentTypeChanged) {
-            $hints[] = ExecutionHint::detail(ExecutionHint::PAYLOAD, ExecutionRecorder::typeOf($after->getPayload()) . ($contentTypeChanged ? ', ' . $afterHeaders[MessageHeaders::CONTENT_TYPE] : ''));
+            $contentType = $contentTypeChanged ? HeaderText::of($afterHeaders[MessageHeaders::CONTENT_TYPE]) : null;
+            $hints[] = ExecutionHint::detail(ExecutionHint::PAYLOAD, ExecutionRecorder::typeOf($after->getPayload()) . ($contentType === null ? '' : ', ' . $contentType));
         }
         unset($beforeHeaders[MessageHeaders::CONTENT_TYPE], $afterHeaders[MessageHeaders::CONTENT_TYPE]);
         foreach ([
@@ -316,19 +323,37 @@ final class ChannelSendRecording
 
     private static function identityOf(Message $message): string
     {
-        $headers = $message->getHeaders();
+        $routingSlip = HeaderText::in($message, MessageHeaders::ROUTING_SLIP);
 
-        return $headers->getMessageId() . ($headers->containsKey(MessageHeaders::ROUTING_SLIP) ? ' to ' . $headers->get(MessageHeaders::ROUTING_SLIP) : '');
+        return $message->getHeaders()->getMessageId() . ($routingSlip === null ? '' : ' to ' . $routingSlip);
     }
 
     private static function retryOf(Message $message): ?ExecutionHint
     {
-        $headers = $message->getHeaders();
-        if (! $headers->containsKey(DelayedRetryErrorHandler::ECOTONE_RETRY_HEADER)) {
+        $retryNumber = HeaderText::in($message, DelayedRetryErrorHandler::ECOTONE_RETRY_HEADER);
+        if ($retryNumber === null) {
             return null;
         }
+        $delay = self::delayOf($message);
 
-        return ExecutionHint::shownInLines(ExecutionHint::RETRY, $headers->get(DelayedRetryErrorHandler::ECOTONE_RETRY_HEADER) . ($headers->containsKey(MessageHeaders::DELIVERY_DELAY) ? ', delayed ' . $headers->get(MessageHeaders::DELIVERY_DELAY) . ' ms' : ''));
+        return ExecutionHint::shownInLines(ExecutionHint::RETRY, $retryNumber . ($delay === null ? '' : ', delayed ' . $delay));
+    }
+
+    private static function delayOf(Message $message): ?string
+    {
+        $headers = $message->getHeaders();
+        $delay = self::timeIn($message, MessageHeaders::DELIVERY_DELAY);
+
+        return $delay !== null && $headers->get(MessageHeaders::DELIVERY_DELAY) instanceof DateTimeInterface ? 'until ' . $delay : $delay;
+    }
+
+    private static function timeIn(Message $message, string $headerName): ?string
+    {
+        $headers = $message->getHeaders();
+        $value = $headers->containsKey($headerName) ? $headers->get($headerName) : null;
+        $text = HeaderText::of($value instanceof Duration ? $value->inMilliseconds() : $value);
+
+        return $text === null || $value instanceof DateTimeInterface ? $text : $text . ' ms';
     }
 
     /**

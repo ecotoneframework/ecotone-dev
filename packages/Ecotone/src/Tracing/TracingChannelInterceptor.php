@@ -120,13 +120,9 @@ final class TracingChannelInterceptor extends AbstractChannelInterceptor
 
     public static function deliveryChannelOf(Message $message): ?string
     {
-        $headers = $message->getHeaders();
-        if (! $headers->containsKey(MessageHeaders::TRACING_DELIVERY)) {
-            return null;
-        }
-        [$channel, $messageId] = explode(':', (string) $headers->get(MessageHeaders::TRACING_DELIVERY), 2);
+        [$channel, $messageId] = explode(':', HeaderText::in($message, MessageHeaders::TRACING_DELIVERY) ?? '', 2) + [1 => null];
 
-        return $messageId === $headers->getMessageId() ? $channel : null;
+        return $messageId === $message->getHeaders()->getMessageId() ? $channel : null;
     }
 
     /**
@@ -154,9 +150,9 @@ final class TracingChannelInterceptor extends AbstractChannelInterceptor
      */
     private static function isDeliveredAlready(array $headers): bool
     {
-        $delivery = (string) ($headers[MessageHeaders::TRACING_DELIVERY] ?? '');
+        $delivery = HeaderText::of($headers[MessageHeaders::TRACING_DELIVERY] ?? null) ?? '';
 
-        return $delivery !== '' && str_ends_with($delivery, ':' . ($headers[MessageHeaders::MESSAGE_ID] ?? ''));
+        return $delivery !== '' && str_ends_with($delivery, ':' . (HeaderText::of($headers[MessageHeaders::MESSAGE_ID] ?? null) ?? ''));
     }
 
     /**
@@ -167,7 +163,7 @@ final class TracingChannelInterceptor extends AbstractChannelInterceptor
         $deliveries = [];
         foreach ($entries as $entry) {
             $headers = $entry['headers'] ?? [];
-            $deliveries[(string) ($headers[MessageHeaders::MESSAGE_ID] ?? '')] = self::targetEndpointIdOfRoutingSlip((string) ($headers[MessageHeaders::ROUTING_SLIP] ?? ''));
+            $deliveries[HeaderText::of($headers[MessageHeaders::MESSAGE_ID] ?? null) ?? ''] = self::targetEndpointIdOfRoutingSlip(HeaderText::of($headers[MessageHeaders::ROUTING_SLIP] ?? null) ?? '');
         }
 
         return json_encode($deliveries, JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT);
@@ -175,9 +171,7 @@ final class TracingChannelInterceptor extends AbstractChannelInterceptor
 
     private static function targetEndpointIdOf(Message $message): ?string
     {
-        $headers = $message->getHeaders();
-
-        return $headers->containsKey(MessageHeaders::ROUTING_SLIP) ? self::targetEndpointIdOfRoutingSlip((string) $headers->get(MessageHeaders::ROUTING_SLIP)) : null;
+        return self::targetEndpointIdOfRoutingSlip(HeaderText::in($message, MessageHeaders::ROUTING_SLIP) ?? '');
     }
 
     private static function targetEndpointIdOfRoutingSlip(string $routingSlipHeader): ?string

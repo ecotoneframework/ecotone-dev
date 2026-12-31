@@ -142,7 +142,7 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
             'withMaxMessagePerPoll' => [$metadata->maxMessagePerPoll !== PollingMetadata::DEFAULT_MAX_MESSAGES_PER_POLL, $noSchedule],
             'withTriggerReferenceName' => [$metadata->triggerReferenceName !== '', $noSchedule],
             'withTaskExecutorName' => [$metadata->taskExecutorName !== '', $noSchedule],
-            'withEnabledErrorChannel' => [! $metadata->isErrorChannelEnabled, 'a failed message goes to its error channel, or is logged and dropped: inside the sending process there is no consumer to stop with the failure.'],
+            'withEnabledErrorChannel' => [! $metadata->isErrorChannelEnabled, 'a failed message goes to its error channel, or is logged and lost: inside the sending process there is no consumer to stop with the failure.'],
             'withConnectionRetryTemplate' => [$metadata->connectionRetryTemplate !== null, 'it keeps its messages in the memory of the sending process, so there is no connection to retry.'],
             'withPolledChannelName' => [$metadata->polledChannelName !== null, 'it consumes only its own channel, in the process that sent the message.'],
             'withSignalInterceptors' => [$metadata->withSignalInterceptors && ! extension_loaded('pcntl'), 'it is consumed inside a worker process it does not own, so it never handles process signals.'],

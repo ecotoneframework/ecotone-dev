@@ -5300,6 +5300,24 @@ the interceptors.
 
 A `deliveryDelay` on the message is not waited for at a replay, as before.
 
+### The log line of a message a coroutine message channel lost holds no header values (Enterprise)
+
+**Before:** a message whose handler failed on a coroutine message channel without an error channel was logged with every
+header and its value, in the context key `headers`: tokens and personal data in the metadata ended up in the log. The text
+of the line read ``Coroutine message channel `async` dropped a message after endpoint `order.notify.endpoint` failed.``
+
+**Now:** the text reads "lost a message after endpoint" in place of "dropped a message after endpoint". The context key
+`header_names` holds the names of the headers in place of `headers`. `message_id`, `correlation_id` and `parent_id` have
+keys of their own. `channel`, `endpoint_id` and `exception` are as before.
+
+**How to adapt:** in an alert or a log query that matches the text, replace "dropped a message after endpoint" with "lost a
+message after endpoint". Where a log query reads a value from `headers`, name that header. It is then a
+context key of its own, here `tenant`:
+
+```php
+ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])
+```
+
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 
 **Before:** `#[Delayed]` and `#[TimeToLive]` took `shouldReplaceExistingHeader`, `true` by default, and `#[Priority]`

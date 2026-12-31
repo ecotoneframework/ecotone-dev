@@ -291,6 +291,34 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         $this->assertSame([[], []], [$orders->failures, $logger->lost]);
     }
 
+    public function test_a_coroutine_channel_that_is_its_own_error_channel_logs_a_message_refused_again_as_lost(): void
+    {
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders([CoroutineMessageChannelBuilder::create('failures_async'), ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures_async')]);
+        $orders->refuse = 2;
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('orders.place', [1, 2, 3]));
+
+        $this->assertSame([[1, 3], ['async' => 1, 'failures_async' => 1]], [$orders->notified, $orders->asked[2]]);
+        $this->assertCount(1, $logger->lost);
+        [$level, $message, $context] = $logger->lost[0];
+        $this->assertSame(['error', $orders->sent[2][0], $orders->sent[2][1], 'failures_async'], [$level, $context['message_id'], $context['correlation_id'], $context['channel']]);
+        $this->assertStringStartsWith('Coroutine message channel `failures_async` lost a message', $message);
+        $this->assertSame(MessagingErrorCode::CoroutineChannelIsItsOwnErrorChannel->value, $context['exception']->getCode());
+        $this->assertSame("The interceptors of coroutine message channel `async` refused a message. It failed again on coroutine message channel `failures_async` with RuntimeException (code 17) and is not handled. The error channel of `failures_async` is `failures_async` itself, so the message is not sent there again. Set another error channel with PollingMetadata::create('failures_async')->withErrorChannelName('failures') and connect it to a dead letter to keep such messages.", $context['exception']->getMessage());
+    }
+
+    public function test_a_message_two_coroutine_channels_refused_is_logged_with_the_names_of_both_when_its_error_channel_is_the_channel_itself(): void
+    {
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders([CoroutineMessageChannelBuilder::create('failures_async'), ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures_async')]);
+        $orders->refuse = 2;
+        $message = StaticMessageBuilder::withPayload(2)->setHeader('ecotone.coroutine_message_channel.not_sent', 'failures_async')->build();
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->getGateway(OrderNotifications::class)->notify($message));
+
+        $this->assertSame([[], ['async' => 1, 'failures_async' => 1], 1], [$orders->notified, $orders->asked[2], count($logger->lost)]);
+        $this->assertSame("The interceptors of coroutine message channels `failures_async`, `async` refused a message. It failed again on coroutine message channel `failures_async` with RuntimeException (code 17) and is not handled. The error channel of `failures_async` is `failures_async` itself, so the message is not sent there again. Set another error channel with PollingMetadata::create('failures_async')->withErrorChannelName('failures') and connect it to a dead letter to keep such messages.", $logger->lost[0][2]['exception']->getMessage());
+    }
+
     public function test_a_queue_that_is_its_own_error_channel_keeps_a_message_refused_again_until_it_passes(): void
     {
         [$ecotone, $orders, $logger] = $this->bootstrap_orders([SimpleMessageChannelBuilder::createQueueChannel('failures_async'), ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures_async')]);

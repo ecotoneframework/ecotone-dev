@@ -418,9 +418,10 @@ replay waits for the message's `deliveryDelay`. Code `20098` means that the coro
 still has to pass is no longer registered.
 
 Error channels, instant retries, delayed retries and dead letter use the ordinary asynchronous consumer pipeline.
-Without an error channel, the channel and endpoint are logged with the exception and message headers, then the
-message is dropped. A message a handler rejects with `RejectMessageException` is such a failure too: it is not
-handled again and is logged as dropped. Configure an error channel connected to durable storage to retain failures. `#[Delayed]` and
+Without an error channel, the channel and endpoint are logged with the exception, the ids of the message and the names
+of its headers, and the message is lost. Name the headers whose values belong in the log with
+`ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])`. A message a handler rejects with `RejectMessageException` is such a failure too: it is not
+handled again and is logged as lost. Configure an error channel connected to durable storage to retain failures. `#[Delayed]` and
 delayed retries wait on native coroutine timers, including when sleep hooks are disabled. Delays wait real time
 unless the flow test clock is pinned (`bootstrapFlowTesting(initialTime: ...)`); replacing the application's clock
 service alone does not shorten them.

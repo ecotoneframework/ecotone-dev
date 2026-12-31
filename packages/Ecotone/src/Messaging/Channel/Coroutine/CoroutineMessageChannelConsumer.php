@@ -74,7 +74,7 @@ final class CoroutineMessageChannelConsumer implements EndpointRunner
     public function consumeWaiting(): void
     {
         while (($message = $this->waitingMessages->receiveWithTimeout($this->pollingMetadata)) !== null) {
-            $this->failureLogger->loggingADroppedMessage(
+            $this->failureLogger->loggingALostMessage(
                 channelName: $this->channelName,
                 message: $message,
                 handle: fn () => $this->runner->handleReceived(message: $message, pollingMetadata: $this->pollingMetadata, handlerAnnotations: $this->handlerAnnotations),

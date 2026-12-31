@@ -8,6 +8,8 @@ use Ecotone\Api\Attribute\Around;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
@@ -53,6 +55,8 @@ final class WholeNumberTenantTest extends DbalMessagingTestCase
     {
         yield 'command bus' => [static fn (FlowTestSupport $shop, mixed $tenant) => $shop->sendCommandWithRouting(routingKey: 'order.place', command: 'milk', metadata: ['tenant' => $tenant])];
         yield 'command bus with an asynchronous handler' => [static fn (FlowTestSupport $shop, mixed $tenant) => $shop->sendCommandWithRouting(routingKey: 'order.placeLater', command: 'milk', metadata: ['tenant' => $tenant])];
+        yield 'event bus' => [static fn (FlowTestSupport $shop, mixed $tenant) => $shop->publishEventWithRouting(routingKey: 'order.wasPlaced', event: 'milk', metadata: ['tenant' => $tenant])];
+        yield 'query bus' => [static fn (FlowTestSupport $shop, mixed $tenant) => $shop->sendQueryWithRouting(routingKey: 'order.find', query: 'milk', metadata: ['tenant' => $tenant])];
         yield 'distributed bus' => [static fn (FlowTestSupport $shop, mixed $tenant) => $shop->getDistributedBus()->sendCommand(targetServiceName: 'shop', routingKey: 'order.place', command: 'milk', metadata: ['tenant' => $tenant])];
     }
 
@@ -152,6 +156,18 @@ final class WholeNumberTenantTest extends DbalMessagingTestCase
             #[Distributed]
             #[CommandHandler('order.place')]
             public function place(string $order, MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handled[] = [$order, $tenants->currentActiveTenant()];
+            }
+
+            #[EventHandler('order.wasPlaced')]
+            public function whenPlaced(string $order, MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handled[] = [$order, $tenants->currentActiveTenant()];
+            }
+
+            #[QueryHandler('order.find')]
+            public function find(string $order, MultiTenantConnectionFactory $tenants): void
             {
                 $this->handled[] = [$order, $tenants->currentActiveTenant()];
             }

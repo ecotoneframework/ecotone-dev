@@ -17,6 +17,7 @@ use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
+use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -25,12 +26,15 @@ use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Interceptor\Precedence;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Dbal\DbalInboundChannelAdapterBuilder;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Dbal\MultiTenant\MultiTenantHeaderResolver;
 use Ecotone\Dbal\MultiTenant\RoundRobinOfTenants;
+use Ecotone\Dbal\MultiTenant\TenantOfSendingService;
 use Ecotone\Messaging\Attribute\ChannelAdapter;
 use Ecotone\Messaging\Attribute\MessageConsumer;
+use Ecotone\Messaging\Channel\SimpleChannelInterceptorBuilder;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -46,6 +50,7 @@ use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInterceptorBuilder;
 use Ecotone\Messaging\Support\LicensingException;
+use Ecotone\Modelling\MessageHandling\Distribution\Module\DistributedBusWithServiceMapModule;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 use Psr\Container\ContainerInterface;
 
@@ -213,6 +218,29 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                     pointcut: DistributedBus::class,
                 )
             );
+
+            $messagingConfiguration->registerServiceDefinition(
+                TenantOfSendingService::class,
+                new Definition(TenantOfSendingService::class, [
+                    $multiTenantConfig->tenantHeaderName,
+                    Reference::to($multiTenantConfig->getReferenceName()),
+                    Reference::to(MessageBuilder::class),
+                ])
+            );
+            $messagingConfiguration->registerBeforeMethodInterceptor(
+                MethodInterceptorBuilder::create(
+                    interceptorReference: Reference::to(TenantOfSendingService::class),
+                    interceptorInterface: $interfaceToCallRegistry->getFor(TenantOfSendingService::class, 'nameOnDistributedMessage'),
+                    precedence: Precedence::SYSTEM_PRECEDENCE_AFTER,
+                    pointcut: DistributedBus::class,
+                )
+            );
+            foreach (ExtensionObjectResolver::resolve(DistributedServiceMap::class, $extensionObjects) as $distributedServiceMap) {
+                $messagingConfiguration->registerChannelInterceptor(SimpleChannelInterceptorBuilder::create(
+                    channelName: DistributedBusWithServiceMapModule::outboundDistributionChannelFor($distributedServiceMap),
+                    referenceName: TenantOfSendingService::class,
+                ));
+            }
 
             /** Register interceptor to propagate current active tenant */
             $messagingConfiguration->registerAroundMethodInterceptor(

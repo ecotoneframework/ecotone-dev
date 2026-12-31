@@ -317,11 +317,11 @@ final class TenantOfReceivedMessageTest extends DbalMessagingTestCase
     {
         foreach (['command', 'event'] as $kind) {
             yield "{$kind} without a tenant to a channel with tenants" => [$kind, [], true, ['tenant_a'], [null]];
-            yield "{$kind} with the running tenant to a channel with tenants" => [$kind, ['tenant' => 'tenant_a'], true, ['tenant_a'], ['tenant_a']];
-            yield "{$kind} with another tenant to a channel with tenants" => [$kind, ['tenant' => 'tenant_b'], true, ['tenant_b'], ['tenant_b']];
+            yield "{$kind} with the running tenant to a channel with tenants" => [$kind, ['tenant' => 'tenant_a'], true, ['tenant_a'], [null]];
+            yield "{$kind} with another tenant to a channel with tenants" => [$kind, ['tenant' => 'tenant_b'], true, ['tenant_a'], [null]];
             yield "{$kind} without a tenant to a channel without tenants" => [$kind, [], false, ['tenant_b'], [null]];
-            yield "{$kind} with the running tenant to a channel without tenants" => [$kind, ['tenant' => 'tenant_a'], false, ['tenant_b'], ['tenant_a']];
-            yield "{$kind} with another tenant to a channel without tenants" => [$kind, ['tenant' => 'tenant_b'], false, ['tenant_b'], ['tenant_b']];
+            yield "{$kind} with the running tenant to a channel without tenants" => [$kind, ['tenant' => 'tenant_a'], false, ['tenant_b'], [null]];
+            yield "{$kind} with another tenant to a channel without tenants" => [$kind, ['tenant' => 'tenant_b'], false, ['tenant_b'], [null]];
         }
     }
 
@@ -360,7 +360,7 @@ final class TenantOfReceivedMessageTest extends DbalMessagingTestCase
         $ecotone->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $this->assertSame([], $this->tenantsReceivedByTicketServiceFrom($this->connectionForTenantA()));
-        $this->assertSame(['tenant_b'], $this->tenantsReceivedByTicketServiceFrom($this->connectionForTenantB()));
+        $this->assertSame([null], $this->tenantsReceivedByTicketServiceFrom($this->connectionForTenantB()));
     }
 
     private function assertRunIsRefusedForLackOfTenant(FlowTestSupport $ecotone, string $endpoint): void

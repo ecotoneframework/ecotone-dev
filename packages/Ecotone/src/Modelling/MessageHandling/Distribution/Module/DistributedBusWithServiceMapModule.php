@@ -238,7 +238,7 @@ final class DistributedBusWithServiceMapModule extends NoExternalConfigurationMo
         );
     }
 
-    private static function outboundDistributionChannelFor(DistributedServiceMap $distributedServiceMap): string
+    public static function outboundDistributionChannelFor(DistributedServiceMap $distributedServiceMap): string
     {
         return $distributedServiceMap->getReferenceName() . '_outboundDistribution';
     }

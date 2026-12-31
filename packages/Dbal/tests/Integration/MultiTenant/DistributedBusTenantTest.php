@@ -14,7 +14,6 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
-use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MediaType;
@@ -65,14 +64,14 @@ final class DistributedBusTenantTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('distributedBusMethods')]
-    public function test_tenant_given_to_a_send_outside_a_handler_chooses_the_database_and_reaches_the_other_service(string $method): void
+    public function test_tenant_given_to_a_send_outside_a_handler_chooses_the_database_and_stays_in_the_sending_service(string $method): void
     {
         $sender = $this->senderWithTenants(DbalBackedMessageChannelBuilder::create('tickets'));
 
         self::send(bus: $sender->getDistributedBus(), method: $method, metadata: ['tenant' => 'tenant_b']);
 
         $this->assertSame([], $this->tenantsReceivedFrom($this->connectionForTenantA()));
-        $this->assertSame(['tenant_b'], $this->tenantsReceivedFrom($this->connectionForTenantB()));
+        $this->assertSame([null], $this->tenantsReceivedFrom($this->connectionForTenantB()));
     }
 
     #[DataProvider('distributedBusMethods')]
@@ -104,18 +103,18 @@ final class DistributedBusTenantTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('tenantsGivenInAHandler')]
-    public function test_tenant_given_in_a_handler_reaches_the_other_service_from_the_database_of_the_running_tenant(string $method, string $givenTenant): void
+    public function test_tenant_given_in_a_handler_neither_leaves_nor_replaces_the_running_tenant(string $method, string $givenTenant): void
     {
         $sender = $this->senderWithTenants(DbalBackedMessageChannelBuilder::create('tickets'));
 
         $sender->sendCommandWithRouting(routingKey: 'relay', command: ['method' => $method, 'metadata' => ['tenant' => $givenTenant]], metadata: ['tenant' => 'tenant_a']);
 
-        $this->assertSame([$givenTenant], $this->tenantsReceivedFrom($this->connectionForTenantA()));
+        $this->assertSame([null], $this->tenantsReceivedFrom($this->connectionForTenantA()));
         $this->assertSame([], $this->tenantsReceivedFrom($this->connectionForTenantB()));
     }
 
     #[DataProvider('distributedBusMethods')]
-    public function test_tenant_only_the_other_service_knows_is_passed_over_a_channel_without_tenants(string $method): void
+    public function test_no_tenant_of_the_sender_leaves_over_a_channel_without_tenants(string $method): void
     {
         $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
         $sender = $this->senderWithTenants($channel);
@@ -127,19 +126,19 @@ final class DistributedBusTenantTest extends DbalMessagingTestCase
         $sender->sendCommandWithRouting(routingKey: 'relay', command: ['method' => $method, 'metadata' => []], metadata: ['tenant' => 'tenant_a']);
         $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $this->assertSame(['tenant_of_other_service', null, 'tenant_of_other_service', null], self::tenantsOf($tickets));
+        $this->assertSame([null, null, null, null], self::tenantsOf($tickets));
     }
 
-    public function test_tenant_that_is_not_text_is_still_passed_over_a_channel_without_tenants(): void
+    public function test_tenant_that_is_not_text_is_not_asked_for_and_does_not_leave_over_a_channel_without_tenants(): void
     {
         $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
         $sender = $this->senderWithTenants($channel);
         [$receiver, $tickets] = $this->receiver($channel, $this->connectionForTenantA());
 
-        self::send(bus: $sender->getDistributedBus(), method: 'sendCommand', metadata: ['tenant' => 7]);
+        self::send(bus: $sender->getDistributedBus(), method: 'sendCommand', metadata: ['tenant' => 1.5]);
         $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $this->assertSame([7], self::tenantsOf($tickets));
+        $this->assertSame([null], self::tenantsOf($tickets));
     }
 
     public function test_tenant_the_sender_has_no_database_for_is_refused_by_a_channel_with_tenants(): void
@@ -171,7 +170,7 @@ final class DistributedBusTenantTest extends DbalMessagingTestCase
         self::send(bus: $sender->getDistributedBus(), method: 'sendCommand', metadata: ['tenant' => 'tenant_without_database']);
 
         $this->assertSame([], $this->tenantsReceivedFrom($this->connectionForTenantA()));
-        $this->assertSame(['tenant_without_database'], $this->tenantsReceivedFrom($this->connectionForTenantB()));
+        $this->assertSame([null], $this->tenantsReceivedFrom($this->connectionForTenantB()));
     }
 
     public function test_tenant_of_one_send_is_not_used_by_the_next_one(): void
@@ -182,8 +181,8 @@ final class DistributedBusTenantTest extends DbalMessagingTestCase
 
         $this->assertSendIsRefusedForLackOfTenant($sender, 'sendCommand');
         self::send(bus: $sender->getDistributedBus(), method: 'sendCommand', metadata: ['tenant' => 'tenant_b']);
-        $this->assertSame(['tenant_a'], $this->tenantsReceivedFrom($this->connectionForTenantA()));
-        $this->assertSame(['tenant_b'], $this->tenantsReceivedFrom($this->connectionForTenantB()));
+        $this->assertSame([null], $this->tenantsReceivedFrom($this->connectionForTenantA()));
+        $this->assertSame([null], $this->tenantsReceivedFrom($this->connectionForTenantB()));
     }
 
     public function test_sends_running_at_the_same_time_keep_their_own_tenant(): void
@@ -210,8 +209,8 @@ final class DistributedBusTenantTest extends DbalMessagingTestCase
         $second->resume();
 
         $this->assertTrue($first->isTerminated() && $second->isTerminated());
-        $this->assertSame(['tenant_a'], $this->tenantsReceivedFrom($this->connectionForTenantA()));
-        $this->assertSame(['tenant_b'], $this->tenantsReceivedFrom($this->connectionForTenantB()));
+        $this->assertSame([null], $this->tenantsReceivedFrom($this->connectionForTenantA()));
+        $this->assertSame([null], $this->tenantsReceivedFrom($this->connectionForTenantB()));
     }
 
     public static function metadataGivenInAFailingHandler(): iterable
@@ -248,28 +247,6 @@ final class DistributedBusTenantTest extends DbalMessagingTestCase
         $this->assertSame('yes', $tickets->received[0]['given']);
         $this->assertArrayNotHasKey('userId', $tickets->received[0]);
         $this->assertArrayNotHasKey('tenant', $tickets->received[0]);
-    }
-
-    public function test_service_with_tenants_handles_the_message_for_the_tenant_given_by_the_sender(): void
-    {
-        $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
-        $sender = $this->senderWithTenants($channel);
-        $tickets = new class () {
-            public array $activeTenants = [];
-
-            #[Distributed]
-            #[CommandHandler('ticket.register')]
-            public function register(string $ticket, MultiTenantConnectionFactory $tenants): void
-            {
-                $this->activeTenants[] = $tenants->currentActiveTenant();
-            }
-        };
-        $receiver = $this->service(serviceName: 'ticket_service', handlers: [$tickets], extensionObjects: [$channel, $this->tenants()], services: $this->tenantConnections());
-
-        self::send(bus: $sender->getDistributedBus(), method: 'sendCommand', metadata: ['tenant' => 'tenant_b']);
-        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
-
-        $this->assertSame(['tenant_b'], $tickets->activeTenants);
     }
 
     private static function send(DistributedBus $bus, string $method, array $metadata): void

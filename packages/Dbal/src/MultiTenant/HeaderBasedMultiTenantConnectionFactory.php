@@ -199,7 +199,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     {
         return "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message. "
             . 'The tenant decides which database connection is used. Take the way that fits: '
-            . "(1) You send the message: give it the tenant with `metadata: ['{$this->tenantHeaderName}' => '...']` over the Command, Query, Event or Distributed Bus. The Distributed Bus never takes the tenant of the running handler along. "
+            . "(1) You send the message: give it the tenant with `metadata: ['{$this->tenantHeaderName}' => '...']` over the Command, Query, Event or Distributed Bus. Over the Distributed Bus it chooses the database of the sending service only, so name the tenant of the receiving service with `targetTenant: '...'`. "
             . '(2) The message comes from another application or from a schedule: resolve its tenant with #[WithTenantResolver] on the #[KafkaConsumer], #[RabbitConsumer] or #[Scheduled] method. '
             . '(3) The message belongs to no tenant: handle it on a default connection with MultiTenantConfiguration::createWithDefaultConnection(), and switch database transactions and deduplication off in DbalConfiguration, because both need a tenant. '
             . "(4) The database channel belongs to no tenant: give it a connection of its own with DbalBackedMessageChannelBuilder::create('channel_name', 'its_connection_reference').";
@@ -234,7 +234,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         }
 
         throw new InvalidArgumentException(sprintf(
-            "The tenant in the `%s` header is of type %s, so no database connection can be chosen by it. Give it as text or as a whole number, the way it is a key of `tenantToConnectionMapping` in MultiTenantConfiguration, for example `metadata: ['%s' => 'tenant_a']`.",
+            "The tenant in the `%s` header is of type %s, so no database connection can be chosen by it. Give it as text or as a whole number, the way it is a key of `tenantToConnectionMapping` in MultiTenantConfiguration, for example `metadata: ['%s' => 'tenant_a']`, or `targetTenant: 'tenant_a'` when the message comes over the Distributed Bus.",
             $this->tenantHeaderName,
             get_debug_type($tenant),
             $this->tenantHeaderName,

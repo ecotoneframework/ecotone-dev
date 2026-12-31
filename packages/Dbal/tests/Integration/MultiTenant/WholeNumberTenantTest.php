@@ -94,7 +94,7 @@ final class WholeNumberTenantTest extends DbalMessagingTestCase
 
         $this->assertSame(DatabaseErrorCode::MultiTenantHeaderInvalid->value, $refusal?->getCode());
         $this->assertSame(
-            "The tenant in the `tenant` header is of type {$type}, so no database connection can be chosen by it. Give it as text or as a whole number, the way it is a key of `tenantToConnectionMapping` in MultiTenantConfiguration, for example `metadata: ['tenant' => 'tenant_a']`.",
+            "The tenant in the `tenant` header is of type {$type}, so no database connection can be chosen by it. Give it as text or as a whole number, the way it is a key of `tenantToConnectionMapping` in MultiTenantConfiguration, for example `metadata: ['tenant' => 'tenant_a']`, or `targetTenant: 'tenant_a'` when the message comes over the Distributed Bus.",
             $refusal->getMessage(),
         );
         $this->assertSame([], $orders->handled);

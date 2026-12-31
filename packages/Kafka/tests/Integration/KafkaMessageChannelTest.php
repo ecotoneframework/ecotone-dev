@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Kafka\Integration;
 
+use Ecotone\Api\Attribute\Aggregate;
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -16,6 +22,7 @@ use Ecotone\Api\Kafka\KafkaHeader;
 use Ecotone\Api\Kafka\KafkaMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Modelling\WithEvents;
 use Ecotone\Kafka\Configuration\KafkaAdmin;
 use Ecotone\Test\ChannelTestSupport;
 use Ecotone\Test\LicenceTesting;
@@ -130,6 +137,58 @@ final class KafkaMessageChannelTest extends TestCase
         $calendarHistory = $messaging->sendQueryWithRouting('meeting.getHistory');
         $this->assertCount(1, $calendarHistory);
         $this->assertEquals($calendarId, $calendarHistory[0]['metadata'][KafkaHeader::KAFKA_SOURCE_PARTITION_KEY_HEADER_NAME]);
+    }
+
+    public function test_the_record_key_of_an_event_of_an_aggregate_with_several_identifiers_names_them_all(): void
+    {
+        $shelf = new #[Aggregate] class () {
+            use WithEvents;
+
+            #[Identifier]
+            private string $warehouse;
+            #[Identifier]
+            private int $shelf;
+
+            #[CommandHandler('shelf.add')]
+            public static function add(array $command): self
+            {
+                $shelf = new self();
+                $shelf->warehouse = $command['warehouse'];
+                $shelf->shelf = $command['shelf'];
+                $shelf->recordThat(new ShelfAddedForRecordKeyTest());
+
+                return $shelf;
+            }
+        };
+        $listener = new class () {
+            private array $recordKeys = [];
+
+            #[Asynchronous('async')]
+            #[EventHandler(endpointId: 'shelf.listener')]
+            public function whenAdded(ShelfAddedForRecordKeyTest $event, #[Header(KafkaHeader::KAFKA_SOURCE_PARTITION_KEY_HEADER_NAME)] string $recordKey): void
+            {
+                $this->recordKeys[] = $recordKey;
+            }
+
+            #[QueryHandler('shelf.recordKeys')]
+            public function recordKeys(): array
+            {
+                return $this->recordKeys;
+            }
+        };
+        $topicName = Uuid::v7()->toRfc4122();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$shelf::class, $listener::class],
+            containerOrAvailableServices: [KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection(), $listener],
+            extensionObjects: [KafkaMessageChannelBuilder::create('async', topicName: $topicName, messageGroupId: $topicName)],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $ecotone->sendCommandWithRouting('shelf.add', ['shelf' => 7, 'warehouse' => 'hall/Łódź']);
+        $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
+
+        $this->assertSame(['{"warehouse":"hall/Łódź","shelf":"7"}'], $ecotone->sendQueryWithRouting('shelf.recordKeys'));
     }
 
     public function test_forcing_partition_key()
@@ -520,7 +579,7 @@ final class KafkaMessageChannelTest extends TestCase
 
         // Publisher service
         $publisher = new class () {
-            #[\Ecotone\Api\Attribute\CommandHandler('publish.event')]
+            #[CommandHandler('publish.event')]
             public function publish(string $payload, \Ecotone\Api\Gateway\EventBus $eventBus): void
             {
                 $eventBus->publish($payload);
@@ -532,7 +591,7 @@ final class KafkaMessageChannelTest extends TestCase
             private array $consumed = [];
 
             #[\Ecotone\Api\Attribute\Distributed]
-            #[\Ecotone\Api\Attribute\EventHandler('distributed.event', endpointId: 'consumer1')]
+            #[EventHandler('distributed.event', endpointId: 'consumer1')]
             public function handle(string $payload): void
             {
                 $this->consumed[] = $payload;
@@ -550,7 +609,7 @@ final class KafkaMessageChannelTest extends TestCase
             private array $consumed = [];
 
             #[\Ecotone\Api\Attribute\Distributed]
-            #[\Ecotone\Api\Attribute\EventHandler('distributed.event', endpointId: 'consumer2')]
+            #[EventHandler('distributed.event', endpointId: 'consumer2')]
             public function handle(string $payload): void
             {
                 $this->consumed[] = $payload;
@@ -627,4 +686,8 @@ final class KafkaMessageChannelTest extends TestCase
         $this->assertEquals(['event1', 'event2', 'event3'], $consumerService1->sendQueryWithRouting('getConsumed1'));
         $this->assertEquals(['event1', 'event2', 'event3'], $consumerService2->sendQueryWithRouting('getConsumed2'));
     }
+}
+
+final class ShelfAddedForRecordKeyTest
+{
 }

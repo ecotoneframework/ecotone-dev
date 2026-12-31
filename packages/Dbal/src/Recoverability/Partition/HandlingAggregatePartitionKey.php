@@ -6,6 +6,8 @@ namespace Ecotone\Dbal\Recoverability\Partition;
 
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
+use Ecotone\Modelling\AggregateIdString;
 use Ecotone\Modelling\AggregateMessage;
 
 /**
@@ -28,8 +30,10 @@ use Ecotone\Modelling\AggregateMessage;
  */
 final class HandlingAggregatePartitionKey implements PartitionKey
 {
-    public function __construct(private string $aggregateClassName)
-    {
+    public function __construct(
+        private string $aggregateClassName,
+        private AggregateDefinitionRegistry $aggregateDefinitionRegistry,
+    ) {
     }
 
     public function of(Message $message): ?string
@@ -37,8 +41,16 @@ final class HandlingAggregatePartitionKey implements PartitionKey
         if (! $message->getHeaders()->containsKey(AggregateMessage::AGGREGATE_ID)) {
             return null;
         }
-        $identifiers = array_values(AggregateIdMetadata::createFrom($message->getHeaders()->get(AggregateMessage::AGGREGATE_ID))->getIdentifiers());
+        $identifiers = AggregateIdMetadata::createFrom($message->getHeaders()->get(AggregateMessage::AGGREGATE_ID))->getIdentifiers();
+        if ($identifiers === []) {
+            return null;
+        }
 
-        return $identifiers === [] ? null : $this->aggregateClassName . ':' . implode(',', $identifiers);
+        $aggregateDefinition = $this->aggregateDefinitionRegistry->getFor($this->aggregateClassName);
+        if (! $aggregateDefinition->hasSeveralIdentifiers()) {
+            return $this->aggregateClassName . ':' . implode(',', array_values($identifiers));
+        }
+
+        return $this->aggregateClassName . ':' . AggregateIdString::from($aggregateDefinition->inDeclaredOrder($identifiers));
     }
 }

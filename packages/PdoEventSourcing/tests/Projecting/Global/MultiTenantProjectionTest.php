@@ -32,6 +32,7 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -228,6 +229,32 @@ final class MultiTenantProjectionTest extends ProjectingTestCase
 
         // Polling projection without tenant context should throw exception
         $ecotone->triggerProjection('polling_multi_tenant_projection');
+    }
+
+    public function test_a_finishing_run_of_a_polling_projection_has_no_tenant_to_project_for(): void
+    {
+        $this->initializeMultiTenantDefaultStream();
+        $projection = $this->createPollingMultiTenantProjection();
+        $ecotone = $this->bootstrapFlowTesting(
+            classesToResolve: [get_class($projection), Ticket::class, TicketEventConverter::class],
+            containerOrAvailableServices: [
+                $projection,
+                new TicketEventConverter(),
+                'tenant_a_connection' => $this->connectionForTenantA(),
+                'tenant_b_connection' => $this->connectionForTenantB(),
+            ],
+            extensionObjects: [
+                EventSourcingConfiguration::createWithDefaults(),
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'tenant_a_connection', 'tenant_b' => 'tenant_b_connection']),
+            ],
+            enabledModules: [ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $ecotone->sendCommand(new RegisterTicket(ticketId: '123', assignedPerson: 'Johnny', ticketType: 'alert'), metadata: ['tenant' => 'tenant_a']);
+
+        $this->expectExceptionMessage('Lack of context about tenant in Message Headers. Please add `tenant` header metadata to your message.');
+
+        $ecotone->run('polling_multi_tenant_projection_runner', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
     }
 
     public function test_multi_tenant_connection_with_projection_requires_licence(): void

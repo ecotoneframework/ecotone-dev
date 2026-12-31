@@ -88,7 +88,7 @@ final class ComposableSystemTest extends TestCase
         $shop->sendCommandWithRouting('storefront.checkout', 'order-1');
         self::assertSame([], $orders->sendQueryWithRouting('orders.placed'));
 
-        $orders->run('orders', ExecutionPollingMetadata::createWithTestingSetup());
+        $orders->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['order-1'], $orders->sendQueryWithRouting('orders.placed'));
     }
@@ -139,8 +139,8 @@ final class ComposableSystemTest extends TestCase
         $shop->sendCommandWithRouting('orders.open', 'order-7');
         self::assertSame([], $billing->sendQueryWithRouting('billing.charged'));
 
-        $billing->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
-        $notifications->run('notifications', ExecutionPollingMetadata::createWithTestingSetup());
+        $billing->run('billing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $notifications->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['order-7'], $billing->sendQueryWithRouting('billing.charged'));
         self::assertSame(['order-7'], $notifications->sendQueryWithRouting('notifications.notified'));
@@ -192,8 +192,8 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$orders], $channels, [$this->configurationOf($billing)]);
 
         $shop->sendCommandWithRouting('billing.charge', 'order-7');
-        $billing->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $billing->run('billing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['order-7'], $billing->sendQueryWithRouting('billing.receipts'));
         self::assertSame([], $shop->sendQueryWithRouting('orders.paid'));
@@ -242,13 +242,13 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$ticketing], $channels, [$this->configurationOf($printer)]);
 
         $shop->sendCommandWithRouting('ticket.request', 'ticket-1');
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame([], $shop->sendQueryWithRouting('ticketing.stored'));
 
-        $printer->run('printer', ExecutionPollingMetadata::createWithTestingSetup());
+        $printer->run('printer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame([], $shop->sendQueryWithRouting('ticketing.stored'));
 
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['printed:ticket-1'], $shop->sendQueryWithRouting('ticketing.stored'));
     }
@@ -302,10 +302,10 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$pricing], $channels, [$this->configurationOf($tax)]);
 
         $shop->sendCommandWithRouting('pricing.request', 100);
-        $tax->run('tax', ExecutionPollingMetadata::createWithTestingSetup());
+        $tax->run('tax', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame([], $shop->sendQueryWithRouting('pricing.quotes'));
 
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame([223], $shop->sendQueryWithRouting('pricing.quotes'));
     }
@@ -362,16 +362,16 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$checkout], $channels, [$this->configurationOf($pricing), $this->configurationOf($tax)]);
 
         $shop->sendCommandWithRouting('checkout.price', 'basket-1');
-        $tax->run('tax', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $tax->run('tax', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame([], $shop->sendQueryWithRouting('checkout.totals'));
 
-        $pricing->run('pricing', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $pricing->run('pricing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame([], $shop->sendQueryWithRouting('checkout.totals'));
 
-        $tax->run('tax', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $tax->run('tax', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['basket-1>priced>taxed'], $shop->sendQueryWithRouting('checkout.totals'));
     }
@@ -448,8 +448,8 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$fulfilment], $channels, [$this->configurationOf($warehouse)]);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen ink');
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['PEN+INK'], $shop->sendQueryWithRouting('fulfilment.allPicked'));
     }
@@ -462,8 +462,8 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$fulfilment], $channels, [$this->configurationOf($warehouse)]);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen ink');
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['PEN+INK'], array_values($shop->sendQueryWithRouting('fulfilment.allPicked')));
         self::assertSame([], array_values(array_filter(
@@ -509,8 +509,8 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$fulfilment], $channels, [$this->configurationOf($warehouse)]);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen ink cup');
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['PEN+nothing+CUP'], array_values($shop->sendQueryWithRouting('fulfilment.allPicked')));
     }
@@ -553,21 +553,21 @@ final class ComposableSystemTest extends TestCase
         $oneMessage = ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen ink', metadata: [MessageHeaders::MESSAGE_CORRELATION_ID => 'order-1']);
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $warehouse->run('warehouse_items', $oneMessage);
         $shop->sendCommandWithRouting('fulfilment.request', 'cup mug', metadata: [MessageHeaders::MESSAGE_CORRELATION_ID => 'order-2']);
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $warehouse->run('warehouse_packing', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $warehouse->run('warehouse_packing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $warehouse->run('warehouse_items', $oneMessage);
         $warehouse->run('warehouse_items', $oneMessage);
         $warehouse->run('warehouse_packing', $oneMessage);
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame(['order-1' => 'PEN+INK'], $shop->sendQueryWithRouting('fulfilment.allPicked'));
 
-        $warehouse->run('warehouse_packing', ExecutionPollingMetadata::createWithTestingSetup());
-        $warehouse->run('warehouse_items', ExecutionPollingMetadata::createWithTestingSetup());
-        $warehouse->run('warehouse_packing', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse_packing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $warehouse->run('warehouse_items', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $warehouse->run('warehouse_packing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['order-1' => 'PEN+INK', 'order-2' => 'CUP+MUG'], $shop->sendQueryWithRouting('fulfilment.allPicked'));
     }
@@ -616,8 +616,8 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$fulfilment], $channels, [$this->configurationOf($warehouse)]);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen ink');
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['parcel[PEN+INK]'], array_values($shop->sendQueryWithRouting('fulfilment.allPicked')));
     }
@@ -639,12 +639,12 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$fulfilment], $channels, [$this->configurationOf($warehouse), $this->configurationOf($courier)]);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen ink');
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame([], $shop->sendQueryWithRouting('fulfilment.allPicked'));
 
-        $courier->run('courier', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $courier->run('courier', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['PEN+INK>booked'], array_values($shop->sendQueryWithRouting('fulfilment.allPicked')));
     }
@@ -681,8 +681,8 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$fulfilment], $channels, [$this->configurationOf($warehouse)]);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen ink');
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['PEN+INK'], array_values($shop->sendQueryWithRouting('fulfilment.allPicked')));
     }
@@ -738,8 +738,8 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([$fulfilment], $channels, [$this->configurationOf($warehouse)]);
 
         $shop->sendCommandWithRouting('fulfilment.request', 'pen-ink cup-mug');
-        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithTestingSetup());
-        $shop->run('shop_app', ExecutionPollingMetadata::createWithTestingSetup());
+        $warehouse->run('warehouse', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $shop->run('shop_app', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['(PEN+INK)&(CUP+MUG)'], array_values($shop->sendQueryWithRouting('fulfilment.allPicked')));
     }
@@ -800,11 +800,11 @@ final class ComposableSystemTest extends TestCase
 
         $rejection = null;
         try {
-            $legacy->run('legacy', ExecutionPollingMetadata::createWithTestingSetup());
+            $legacy->run('legacy', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         } catch (Throwable $exception) {
             $rejection = $exception->getMessage();
         }
-        $billing->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
+        $billing->run('billing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertStringContainsString('Composable unit `legacy` rejected a message received on `legacy`: handler-not-exported. Its routing slip `invoice.issue` starts with `invoice.issue`, which is no handler reachable through `legacy`, so nothing was invoked.', (string) $rejection);
         self::assertSame(['sent-after-the-move'], $billing->sendQueryWithRouting('billing.issued'));
@@ -835,11 +835,11 @@ final class ComposableSystemTest extends TestCase
 
         $refusal = null;
         try {
-            $shop->run('printer', ExecutionPollingMetadata::createWithTestingSetup());
+            $shop->run('printer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         } catch (Throwable $exception) {
             $refusal = $exception->getMessage();
         }
-        $printer->run('printer', ExecutionPollingMetadata::createWithTestingSetup());
+        $printer->run('printer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame('Endpoint with id printer was not found', $refusal);
         self::assertSame(['ticket-1'], $printer->sendQueryWithRouting('printer.printed'));
@@ -928,7 +928,7 @@ final class ComposableSystemTest extends TestCase
 
         $shop = $this->application([$ticketing], $channels, [ComposableUnit::fromJson($configuration)]);
         $shop->sendCommandWithRouting('ticket.request', 'ticket-1');
-        $printer->run('printer', ExecutionPollingMetadata::createWithTestingSetup());
+        $printer->run('printer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertStringContainsString('"commands": {}', $configuration);
         self::assertStringContainsString('"subscriptions": []', $configuration);
@@ -1265,7 +1265,7 @@ final class ComposableSystemTest extends TestCase
         $shop = $this->application([], $channels, [$this->configurationOf($printer)]);
 
         $shop->sendCommandWithRouting('ticket.print', '7');
-        $printer->run('printer', ExecutionPollingMetadata::createWithTestingSetup());
+        $printer->run('printer', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['ticket:7'], $printer->sendQueryWithRouting('printer.printed'));
     }

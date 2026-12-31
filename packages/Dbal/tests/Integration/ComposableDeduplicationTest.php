@@ -99,7 +99,7 @@ final class ComposableDeduplicationTest extends DbalMessagingTestCase
         );
 
         $shop->publishEventWithRouting('order.was_placed', 'order-1', MediaType::TEXT_PLAIN);
-        $billing->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
+        $billing->run('billing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $handled = $billing->sendQueryWithRouting('billing.handled');
 
         self::assertSame(['order-1'], array_values($handled['charge']));
@@ -259,7 +259,7 @@ final class ComposableDeduplicationTest extends DbalMessagingTestCase
             MessageHeaders::ROUTING_SLIP => $handlerName,
             ...$headers,
         ]);
-        $billing->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
+        $billing->run('billing', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
     }
 
     private function chargingHandler(): object

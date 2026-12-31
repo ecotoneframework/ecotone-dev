@@ -5136,6 +5136,38 @@ with `EventSourcingConfiguration::createWithDefaults()->withGapTracking(maxPosit
 **How to adapt:** nothing. An application that appends in long transactions on a stream receiving more than 5000
 events meanwhile raises `maxPositionsBehind`.
 
+### A projection reads its streams on their own connection
+
+**Before:** with the event store on another connection (`EventSourcingConfiguration::create('events_connection')`), or
+one stream declared there (`#[Stream('orders', connectionReferenceName: 'events_connection')]`), events were stored on
+that connection, but Ecotone looked for them on the default one. A `#[Partitioned]` or `#[FromTaggedStream]` projection
+listed its partitions there, so a trigger, `ecotone:projection:backfill` and `ecotone:projection:rebuild` found none
+and handled nothing, or failed with a missing-table error. A global projection read its events there.
+**Now:** partitions are listed, and events are read, on the connection the stream is stored on. A global projection
+over streams of several connections reads each on its own, also when they are different database platforms. The
+missing-table error names the connection that was read. With everything on the default connection nothing changes, and
+a multi-tenant connection still reads the database of the active tenant. The projection state stays on the default
+connection.
+**How to adapt:** nothing, when the event store and every stream are on the default connection. Otherwise:
+
+- Run `ecotone:projection:backfill` or `ecotone:projection:rebuild` for a `#[Partitioned]` or `#[FromTaggedStream]`
+  projection whose earlier backfill or rebuild found no partitions.
+- Rebuild a global projection that already ran over a stream on another connection
+  (`ecotone:projection:rebuild <name>`). Its stored position counts the events of the table on the default connection.
+  When that table exists, the position belongs to other events, and continuing from it can leave events out without an
+  error. Ecotone cannot detect this. Stop every consumer of the previous version first, and rebuild only then: the old
+  and the new version keep the position of such a projection in the same row but count different tables, so they must
+  not run it side by side, not even during a rolling deployment.
+- If you kept a copy of the stream or tag tables on the default connection to work around this, Ecotone no longer
+  reads the copy. Stop filling it, rebuild every global projection that read it, and drop it when nothing else in your
+  application uses it. A partitioned projection keeps its positions, which count the versions of one aggregate.
+- A global projection that reads one table under two reference names of the same database needs no change. Ecotone
+  compares the first event of tables with the same name. When it is the same event, the table is read once, as before. A
+  second table that is a full copy of the first one, starting with the same event, is also taken for the same table, so
+  events added only to the copy are not read, as before. There is one limit until the first event of the table is
+  committed: when the projection runs inside the transaction that stores that event, an event can be left out or handled
+  twice, also one that is already committed. One reference name for each database avoids it.
+
 ### The tag tables are set up on the event store's connection
 
 **Before:** Ecotone read and wrote `ecotone_tagged_events` and `ecotone_tag_versions` on the connection of the event

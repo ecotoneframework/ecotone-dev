@@ -367,12 +367,6 @@ parameters:
 			path: packages/PdoEventSourcing/src/Projecting/PartitionState/DbalProjectionStateStorage.php
 
 		-
-			message: '#^Call to an undefined method Interop\\Queue\\Context\:\:getDbalConnection\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: packages/PdoEventSourcing/src/Projecting/StreamSource/EventStoreGlobalStreamSource.php
-
-		-
 			message: '#^Comparison operation "\>" between list\<int\> and 0 results in an error\.$#'
 			identifier: greater.invalid
 			count: 1

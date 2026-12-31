@@ -542,6 +542,7 @@ code,case
 30086,ModellingErrorCode::ApplyReturningNextStateWithVersionProperty
 30087,ModellingErrorCode::InitialStateMethodInvalidSignature
 30088,ModellingErrorCode::RepositoryNotAvailableForAggregate
+30089,ModellingErrorCode::EventSourcedAggregateWithSeveralIdentifiers
 31001,DistributionErrorCode::CommandHandlerNotDistributed
 31002,DistributionErrorCode::MessageDistributedToWrongService
 31003,DistributionErrorCode::UnknownPayloadType

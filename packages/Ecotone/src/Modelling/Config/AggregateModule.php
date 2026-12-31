@@ -153,6 +153,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
         foreach ($aggregateClasses as $aggregateClass) {
             $aggregateClassDefinitions[$aggregateClass] = AggregateDefinitionResolver::resolve($aggregateClass, $interfaceToCallRegistry);
         }
+        EventSourcedAggregateIdentifierGuard::assertEveryEventSourcedAggregateHasOneIdentifier($aggregateClassDefinitions, $interfaceToCallRegistry);
 
         $fromClassToNameMapping = [];
         $fromNameToClassMapping = [];

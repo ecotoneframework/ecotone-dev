@@ -35,15 +35,6 @@ final class AggregateDefinitionResolver
         [$calledAggregateIdentifierMapping, $calledAggregateIdentifierGetMethods] = self::resolveAggregateIdentifierMapping($aggregateClassDefinition, $interfaceToCallRegistry);
         [$calledAggregateVersionProperty, $isCalledAggregateVersionAutomaticallyIncreased]  = self::resolveAggregateVersionProperty($aggregateClassDefinition);
 
-
-        $aggregateIdentifierAnnotation = Type::attribute(Identifier::class);
-        $aggregateIdentifiers = [];
-        foreach ($aggregateClassDefinition->getProperties() as $property) {
-            if ($property->hasAnnotation($aggregateIdentifierAnnotation)) {
-                $aggregateIdentifiers[$property->getName()] = null;
-            }
-        }
-
         $eventRecorderMethodAnnotation = Type::attribute(AggregateEvents::class);
         $eventRecorderMethod = null;
         foreach ($aggregateClassDefinition->getPublicMethodNames() as $method) {
@@ -121,6 +112,13 @@ final class AggregateDefinitionResolver
         $aggregateIdentifiers = [];
         $aggregateIdentifierGetMethods = [];
 
+        $aggregateIdentifierAnnotation = Type::attribute(Identifier::class);
+        foreach ($aggregateClassDefinition->getProperties() as $property) {
+            if ($property->hasAnnotation($aggregateIdentifierAnnotation)) {
+                $aggregateIdentifiers[$property->getName()] = null;
+            }
+        }
+
         foreach ($aggregateClassDefinition->getPublicMethodNames() as $method) {
             $methodToCheck = $interfaceToCallRegistry->getFor($aggregateClassDefinition->getClassType()->toString(), $method);
             if ($methodToCheck->hasMethodAnnotation($aggregateIdentifierGetMethodAttribute)) {
@@ -132,13 +130,6 @@ final class AggregateDefinitionResolver
                 $attribute = $methodToCheck->getSingleMethodAnnotationOf($aggregateIdentifierGetMethodAttribute);
                 $aggregateIdentifiers[$attribute->identifierPropertyName] = null;
                 $aggregateIdentifierGetMethods[$attribute->identifierPropertyName] = $method;
-            }
-        }
-
-        $aggregateIdentifierAnnotation = Type::attribute(Identifier::class);
-        foreach ($aggregateClassDefinition->getProperties() as $property) {
-            if ($property->hasAnnotation($aggregateIdentifierAnnotation)) {
-                $aggregateIdentifiers[$property->getName()] = null;
             }
         }
 

@@ -1317,7 +1317,7 @@ final class GatewaysConversionAndCoexistenceTest extends TestCase
 
     private function consume(FlowTestSupport $ecotone, string $channel): void
     {
-        $ecotone->run($channel, ExecutionPollingMetadata::createWithTestingSetup());
+        $ecotone->run($channel, ExecutionPollingMetadata::createWithFinishWhenNoMessages());
     }
 
     /**

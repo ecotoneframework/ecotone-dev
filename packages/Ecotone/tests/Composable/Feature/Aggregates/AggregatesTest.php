@@ -643,7 +643,7 @@ final class AggregatesTest extends TestCase
 
     private function consume(FlowTestSupport $ecotone, string $channel): void
     {
-        $ecotone->run($channel, ExecutionPollingMetadata::createWithTestingSetup());
+        $ecotone->run($channel, ExecutionPollingMetadata::createWithFinishWhenNoMessages());
     }
 
     public function test_readonly_aggregate_of_a_unit_is_created_and_moved_to_its_next_state_by_commands_of_the_application(): void

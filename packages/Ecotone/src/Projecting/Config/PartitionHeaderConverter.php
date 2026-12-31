@@ -50,7 +50,7 @@ class PartitionHeaderConverter implements ParameterConverter
         $aggregateType = $headers->get(MessageHeaders::EVENT_AGGREGATE_TYPE);
         foreach ($this->streamFilterRegistry->provide($this->projectionName) as $streamFilter) {
             if ($streamFilter->streamName === $streamName && $streamFilter->aggregateType === $aggregateType) {
-                return [AggregatePartitionKey::compose($streamName, $aggregateType, $headers->get(MessageHeaders::EVENT_AGGREGATE_ID))];
+                return [AggregatePartitionKey::compose(streamName: $streamName, aggregateType: $aggregateType, aggregateId: $headers->get(MessageHeaders::EVENT_AGGREGATE_ID))];
             }
         }
 

@@ -16,7 +16,7 @@ final class EventDeserializedWhenHandled extends Event
         private Event $storedEvent,
         private EventSerializer $eventSerializer,
     ) {
-        parent::__construct($storedEvent->eventName, $storedEvent->getPayload(), $storedEvent->metadata);
+        parent::__construct(eventName: $storedEvent->eventName, payload: $storedEvent->getPayload(), metadata: $storedEvent->metadata);
     }
 
     public function getPayload(): array|object

@@ -66,10 +66,10 @@ final class ProjectionHandlersSelector implements RouteSelector
      */
     private function fromTheMostExactHandler(array $channels, string $eventName): array
     {
-        $eventClass = class_exists($eventName) ? $eventName : (array_search($eventName, $this->namedEvents, true) ?: null);
+        $eventClass = class_exists($eventName) ? $eventName : (array_search(needle: $eventName, haystack: $this->namedEvents, strict: true) ?: null);
         $fits = [];
         foreach ($channels as $channel) {
-            $fits[] = ['channel' => $channel, ...$this->closestFit($this->handlersByChannel[$channel]['routes'], $eventName, $eventClass)];
+            $fits[] = ['channel' => $channel, ...$this->closestFit(routes: $this->handlersByChannel[$channel]['routes'], eventName: $eventName, eventClass: $eventClass)];
         }
 
         $this->assertEachHandlerFitsInItsOwnWay($fits, $eventName);
@@ -100,8 +100,8 @@ final class ProjectionHandlersSelector implements RouteSelector
             $fits[] = match (true) {
                 $route === $eventClass, $route === $eventName, $eventClass !== null && $route === ($this->namedEvents[$eventClass] ?? null) => ['rank' => self::EVENT_ITSELF, 'distance' => 0, 'route' => $route],
                 $route === 'object', str_contains($route, '*') => ['rank' => self::EVERY_EVENT, 'distance' => 0, 'route' => $route],
-                $eventClass === null, ! is_a($eventClass, $route, true) => null,
-                in_array($route, $this->interfacesAndAbstractClasses, true) => ['rank' => self::INTERFACE_OR_ABSTRACT_CLASS, 'distance' => 0, 'route' => $route],
+                $eventClass === null, ! is_a(object_or_class: $eventClass, class: $route, allow_string: true) => null,
+                in_array(needle: $route, haystack: $this->interfacesAndAbstractClasses, strict: true) => ['rank' => self::INTERFACE_OR_ABSTRACT_CLASS, 'distance' => 0, 'route' => $route],
                 default => ['rank' => self::CONCRETE_PARENT, 'distance' => count(class_parents($eventClass)) - count(class_parents($route)), 'route' => $route],
             };
         }

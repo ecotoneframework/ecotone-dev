@@ -293,7 +293,7 @@ final class ProjectionFlowScenarios
             }
         };
 
-        return new FlowScenario('projection handling one event in two handlers', [$projection::class], [$projection], [], [
+        return new FlowScenario(name: 'projection handling one event in two handlers', classesToResolve: [$projection::class], services: [$projection], extensionObjects: [], stages: [
             FlowStage::when(function (FlowTestSupport $ecotone): void {
                 $ecotone->withEventStream('courses_stream', [Event::create(new FlowCourseDefined(courseId: '1', capacity: 10))]);
                 $ecotone->run('course_board_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());

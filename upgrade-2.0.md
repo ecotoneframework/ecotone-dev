@@ -4236,6 +4236,53 @@ any release without an upgrade note.
 `convertAndPublishEvent()` that a `#[Distributed]` `#[EventHandler]` of the sender subscribes to, instead of a
 `replyRoutingKey`.
 
+### A tenant over the Distributed Bus, and messages without a tenant in a tenant's database (Enterprise)
+
+A distributed message sent from a handler that runs for a tenant is stored in the database of that tenant and leaves
+without the tenant header. That does not change: Ecotone does not know how the other service sets up its tenants, so
+the tenant is passed on only when you give it.
+
+**Before:**
+
+- `DistributedBus` called outside a handler ignored a tenant given in `metadata` when it chose the database, so a
+  send over a multi-tenant database channel was refused with "Lack of context about tenant" (code 50048).
+- A message without a tenant header received from a multi-tenant database channel was refused with the same code. A
+  distributed message sent from a handler through an outbox (`withAsynchronousChannel()`) therefore never left the
+  outbox. Only with a default connection (`MultiTenantConfiguration::createWithDefaultConnection()`), and with both
+  database transactions on asynchronous endpoints and deduplication switched off
+  (`DbalConfiguration::withTransactionOnAsynchronousEndpoints(false)`, `withDeduplication(false)`), was such a message
+  handled, on the default connection.
+
+**Now:**
+
+- The tenant given in `metadata` chooses the database of a send made outside a handler, and reaches the other service
+  as a header. In a handler that runs for a tenant, that tenant still chooses the database and `metadata` only the
+  header.
+- A message without a tenant header received from a multi-tenant database channel is handled for the tenant whose
+  database it was received from, also when a default connection is configured. The handler does not get a tenant
+  header by this, but the tenant is activated: `#[OnTenantActivation]` and `#[OnTenantDeactivation]` hooks run, and so
+  does the connection switch of Laravel and Tempest. A message with a tenant header keeps its own tenant. Messages
+  from any other channel and from scheduled methods are handled as before.
+- A tenant given as a whole number, `metadata: ['tenant' => 1]`, is the tenant `'1'` over every bus, and any other type
+  than text or a whole number is refused with code 50061; before, both ended in a `TypeError` or in code 50048.
+- Tenants mapped by whole numbers, `['1' => 'first_connection', '2' => 'second_connection']`, can be consumed from a
+  multi-tenant database channel, which ended in a `TypeError`.
+
+**How to adapt:** give the tenant in the metadata when the other service needs it:
+
+```php
+$distributedBus->convertAndSendCommand(
+    targetServiceName: 'ticket_service',
+    routingKey: 'ticket.register',
+    command: new RegisterTicket('Printer is broken'),
+    metadata: ['tenant' => 'tenant_a'],
+);
+```
+
+If you use a default connection, have both of these switched off, and rely on messages without a tenant from a tenant's
+database being handled on the default connection, send those messages with their tenant, or read them from a channel on
+a connection of its own: `DbalBackedMessageChannelBuilder::create('orders', 'its_connection_reference')`.
+
 ### A tracer provider that cannot flush no longer breaks the first bus call
 ### Getters that only returned a property are `public readonly` properties
 

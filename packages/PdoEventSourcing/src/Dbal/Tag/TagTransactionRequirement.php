@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Dbal\Tag;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
+use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -28,34 +30,71 @@ use Ecotone\Messaging\Config\ConfigurationException;
  */
 final class TagTransactionRequirement
 {
-    public static function assertActiveForTaggedAppend(Connection $connection): void
+    /**
+     * @param string[] $connectionsInTransaction
+     */
+    public function __construct(
+        private readonly StreamTableRegistry $streamTableRegistry,
+        private readonly array $connectionsInTransaction,
+    ) {
+    }
+
+    public function assertActiveForTaggedAppend(Connection $connection, string $streamName): void
     {
         if ($connection->isTransactionActive()) {
             return;
         }
 
+        $connectionReferenceName = $this->streamTableRegistry->connectionReferenceFor($streamName);
+
         throw ConfigurationException::create(
             'Appending tagged events (or events with an AppendCondition), or saving an aggregate while Dynamic Consistency Boundary is enabled, '
-            . 'requires an active database transaction, so the tag versions and the events or the aggregate commit or roll back together. '
-            . 'Enable transactions with DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true) for command handlers, '
-            . 'DbalConfiguration::createWithDefaults()->withTransactionOnAsynchronousEndpoints(true) for asynchronous handlers, '
-            . 'remove #[WithoutDatabaseTransaction] from the handler if it carries one, '
-            . 'or begin a transaction yourself around EventStore::appendTo().',
+            . "requires an active database transaction on the connection `{$connectionReferenceName}`, so the tag versions and the events or the aggregate commit or roll back together. "
+            . ($this->transactionsOnItToo($connectionReferenceName)
+                ?? 'Enable transactions with DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(true) for command handlers, '
+                . 'DbalConfiguration::createWithDefaults()->withTransactionOnAsynchronousEndpoints(true) for asynchronous handlers, '
+                . 'remove #[WithoutDatabaseTransaction] from the handler if it carries one, '
+                . 'or begin a transaction yourself around EventStore::appendTo().'),
             DbalEventSourcingErrorCode::TaggedAppendWithoutTransaction
         );
     }
 
-    public static function assertActiveForTagBackfill(Connection $connection): void
+    public function assertActiveForTagBackfill(Connection $connection, string $streamName): void
     {
         if ($connection->isTransactionActive()) {
             return;
         }
 
+        $connectionReferenceName = $this->streamTableRegistry->connectionReferenceFor($streamName);
+
         throw ConfigurationException::create(
-            'Backfilling tag indexes (ecotone:event-store:backfill-tags) requires an active database transaction, '
+            "Backfilling tag indexes (ecotone:event-store:backfill-tags) requires an active database transaction on the connection `{$connectionReferenceName}`, "
             . 'so the tag versions and the index rows commit or roll back together. '
-            . 'Enable it with DbalConfiguration::createWithDefaults()->withTransactionOnConsoleCommands(true).',
+            . ($this->transactionsOnItToo($connectionReferenceName)
+                ?? 'Enable it with DbalConfiguration::createWithDefaults()->withTransactionOnConsoleCommands(true).'),
             DbalEventSourcingErrorCode::TagBackfillWithoutTransaction
+        );
+    }
+
+    private function transactionsOnItToo(string $connectionReferenceName): ?string
+    {
+        if (in_array($connectionReferenceName, $this->connectionsInTransaction, true)) {
+            return null;
+        }
+
+        $names = array_map(
+            static fn (string $name): string => $name === DbalConnectionReference::DEFAULT ? 'DbalConnectionFactory::class' : "'{$name}'",
+            [...$this->connectionsInTransaction, $connectionReferenceName],
+        );
+
+        return sprintf(
+            'Ecotone opens no transaction on that connection: DbalConfiguration opens the transaction of a message on `%s`. '
+            . 'Open transactions on it too: DbalConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames([%s]), '
+            . 'and name one of them for the dead letters and the deduplication, which cannot tell among several: withDeadLetter(true, %s) and withDeduplication(true, %s).',
+            implode('`, `', $this->connectionsInTransaction),
+            implode(', ', $names),
+            $names[0],
+            $names[0],
         );
     }
 }

@@ -44,6 +44,7 @@ final class DbalTagBackfiller
         private readonly DbalTagTables $tables,
         private readonly DbalTagVersionRegister $versions,
         private readonly DbalTagIndex $index,
+        private readonly TagTransactionRequirement $transactionRequirement,
     ) {
     }
 
@@ -65,7 +66,7 @@ final class DbalTagBackfiller
         }
 
         if (! $dryRun) {
-            TagTransactionRequirement::assertActiveForTagBackfill($connection);
+            $this->transactionRequirement->assertActiveForTagBackfill($connection, $streamName);
         }
 
         $position = $fromNo ?? 1;

@@ -40,6 +40,7 @@ use Ecotone\EventSourcing\Dbal\Tag\DbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\EnterpriseDbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\OpenCoreDbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\TagSchemaVerifier;
+use Ecotone\EventSourcing\Dbal\Tag\TagTransactionRequirement;
 use Ecotone\EventSourcing\EventSerializer;
 use Ecotone\EventSourcing\EventSourcingRepositoryBuilder;
 use Ecotone\EventSourcing\EventStore\AppendStrategy\AppendStrategy;
@@ -279,7 +280,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $moduleReferenceSearchService->store(AggregateTypeMapping::class, $this->aggregateTypeMapping);
 
         $this->registerEventStoreInstance(messagingConfiguration: $messagingConfiguration, eventSourcingConfiguration: $eventSourcingConfiguration, streamTableRegistry: $streamTableRegistry, interfaceToCallRegistry: $interfaceToCallRegistry, dynamicConsistencyBoundary: $dynamicConsistencyBoundary, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects));
-        $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
+        $this->registerDbalTagCollaborator($messagingConfiguration, $dynamicConsistencyBoundary, $dbalConfiguration, ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $this->registerEventStore($messagingConfiguration, $eventSourcingConfiguration);
         $this->registerEventStreamEmitter($messagingConfiguration, $eventSourcingConfiguration);
     }
@@ -438,15 +439,19 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         );
     }
 
-    private function registerDbalTagCollaborator(Configuration $messagingConfiguration, DynamicConsistencyBoundary $dynamicConsistencyBoundary, BootstrapConfiguration $bootstrapConfiguration): void
+    private function registerDbalTagCollaborator(Configuration $messagingConfiguration, DynamicConsistencyBoundary $dynamicConsistencyBoundary, DbalConfiguration $dbalConfiguration, BootstrapConfiguration $bootstrapConfiguration): void
     {
+        $messagingConfiguration->registerServiceDefinition(
+            TagTransactionRequirement::class,
+            new Definition(TagTransactionRequirement::class, [Reference::to(StreamTableRegistry::class), $dbalConfiguration->defaultConnectionReferenceNames ?: [DbalConnectionReference::DEFAULT]]),
+        );
         $messagingConfiguration->registerServiceDefinition(
             OpenCoreDbalTagCollaborator::class,
             new Definition(OpenCoreDbalTagCollaborator::class),
         );
         $messagingConfiguration->registerServiceDefinition(
             EnterpriseDbalTagCollaborator::class,
-            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), Reference::to(TagTableManager::class), Reference::to(StreamTableRegistry::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
+            new Definition(EnterpriseDbalTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), Reference::to(TagTableManager::class), Reference::to(StreamTableRegistry::class), Reference::to(TagTransactionRequirement::class), ! $bootstrapConfiguration->isModulePackageEnabled(ModulePackageList::TEST_PACKAGE)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             DbalTagCollaborator::class,

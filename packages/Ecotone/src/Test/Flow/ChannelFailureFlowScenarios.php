@@ -18,12 +18,14 @@ use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
 use Ecotone\Api\Tracing\SpanStatus;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
 use Ecotone\Messaging\Channel\ExceptionalQueueChannel;
 use Ecotone\Messaging\Channel\SimpleChannelInterceptorBuilder;
+use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\StaticMessageBuilder;
 use RuntimeException;
 use Throwable;
@@ -78,6 +80,7 @@ final class ChannelFailureFlowScenarios
             self::distributedSendFailing(),
             self::sendSucceedingOnRetry(),
             self::sendFailingIntoTheChannelErrorChannel(),
+            self::sendFailingIntoTheErrorChannelOfAMappedChannel(),
         ];
     }
 
@@ -215,6 +218,31 @@ final class ChannelFailureFlowScenarios
                 ->expect(
                     ExpectedSpan::named('receive users')->withStatus(SpanStatus::Ok)->containing(
                         ExpectedSpan::named('send notifications')->ofKind(SpanKind::Producer)->withStatus(SpanStatus::Error, 'Exception on send'),
+                    ),
+                )
+                ->expectNoSpanNamed('process class@anonymous::notify')
+                ->leavingWorkPending(),
+        ]);
+    }
+
+    private static function sendFailingIntoTheErrorChannelOfAMappedChannel(): FlowScenario
+    {
+        [$users, $notifier] = self::registrationForwardedToNotifications();
+
+        return new FlowScenario('event forwarded to a channel with a header mapping whose send fails reaches the channel error channel with its correlation id', [$users::class, $notifier::class], [$users, $notifier], [
+            SimpleMessageChannelBuilder::createQueueChannel('users'),
+            SimpleMessageChannelBuilder::createQueueChannel('notifications_failed_sends'),
+            SimpleMessageChannelBuilder::create('notifications', ChannelRefusingSends::always('notifications'))->withHeaderMapping('tenant'),
+            PollableChannelConfiguration::neverRetry('notifications')->withErrorChannel('notifications_failed_sends'),
+        ], [
+            FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('user.register', '1', metadata: [...$metadata, MessageHeaders::MESSAGE_CORRELATION_ID => 'registration-correlation-id']))
+                ->expect(ExpectedSpan::named('send command')->containing(ExpectedSpan::named('send users')->ofKind(SpanKind::Producer)))
+                ->leavingWorkPending(),
+            FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->run('users', ExecutionPollingMetadata::createWithFinishWhenNoMessages()))
+                ->expect(
+                    ExpectedSpan::named('receive users')->withStatus(SpanStatus::Ok)->containing(
+                        ExpectedSpan::named('send notifications')->ofKind(SpanKind::Producer)->withStatus(SpanStatus::Error, 'Broker refused the message'),
+                        ExpectedSpan::named('send notifications_failed_sends')->ofKind(SpanKind::Producer)->withStatus(SpanStatus::Ok)->withAttributes([MessageHeaders::MESSAGE_CORRELATION_ID => 'registration-correlation-id']),
                     ),
                 )
                 ->expectNoSpanNamed('process class@anonymous::notify')

@@ -9,6 +9,7 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -60,7 +61,8 @@ final class ErrorChannelService
     ): void {
         $outboundMessage = $this->outboundMessageConverter->prepare($requestMessage, $this->conversionService);
         $messageBuilder = $this->messageBuilder->withPayload($outboundMessage->getPayload())
-            ->setMultipleHeaders($outboundMessage->getHeaders());
+            ->setMultipleHeaders($outboundMessage->getHeaders())
+            ->setMultipleHeaders($this->convertLeftOutHeadersOf($requestMessage, $relatedPolledChannelName));
 
         if ($relatedPolledChannelName) {
             $messageBuilder = $messageBuilder->setHeader(MessageHeaders::POLLED_CHANNEL_NAME, $relatedPolledChannelName);
@@ -70,14 +72,45 @@ final class ErrorChannelService
             $messageBuilder = $messageBuilder->prependRoutingSlip([$routingSlip]);
         }
 
+        $failedMessage = $messageBuilder->build();
         $this->messageHeadersPropagator->storeHeaders(
-            fn () => $errorChannel->send(
-                ErrorMessage::create(
-                    $messageBuilder->build(),
-                    $cause
-                )
-            ),
-            $requestMessage,
+            fn () => $errorChannel->send(ErrorMessage::create($failedMessage, $cause)),
+            MessageWithLeftOutHeaders::withLeftOutHeadersLaidBack($requestMessage, $this->messageBuilder),
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function convertLeftOutHeadersOf(Message $message, ?string $channelName): array
+    {
+        $convertedHeaders = [];
+        foreach (MessageWithLeftOutHeaders::leftOutHeadersOf($message) as $name => $value) {
+            $converted = $this->convertToStorableHeader((string) $name, $value);
+            if ($converted === []) {
+                $this->loggingGateway->error(
+                    "Header `{$name}`, which the header mapping of the channel `{$channelName}` left out, could not be converted to a value that can be stored. The failed Message is sent to the Error Channel without this header.",
+                    $message,
+                );
+            }
+            $convertedHeaders = array_replace($convertedHeaders, $converted);
+        }
+
+        return $convertedHeaders;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function convertToStorableHeader(string $name, mixed $value): array
+    {
+        try {
+            $converted = $this->outboundMessageConverter->convertHeader(name: $name, value: $value, conversionService: $this->conversionService);
+            json_encode($converted, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_IGNORE);
+
+            return $converted;
+        } catch (Throwable) {
+            return [];
+        }
     }
 }

@@ -9,6 +9,7 @@ use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessage;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -79,9 +80,7 @@ abstract class EnqueueOutboundChannelAdapter implements MessageHandler
 
     protected function convertBatchEntryToMessage(array $entry): Message
     {
-        return $this->messageBuilder->withPayload($entry['payload'])
-            ->setMultipleHeaders($entry['headers'])
-            ->build();
+        return MessageWithLeftOutHeaders::fromBatchEntry($entry, $this->messageBuilder);
     }
 
     protected function prepareOutboundMessage(Message $message): OutboundMessage

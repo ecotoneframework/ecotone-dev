@@ -9,6 +9,8 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\PollableChannel\SendRetries\SendRecovery;
 use Ecotone\Messaging\Channel\PollableChannel\SendRetries\SendRetryChannelInterceptor;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\ChannelReleasingLeftOutHeaders;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Support\Assert;
 use Throwable;
 
@@ -31,6 +33,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
      * @var ChannelInterceptor[]
      */
     protected array $sortedChannelInterceptors;
+    private readonly MessageChannel $sendingChannel;
 
     /**
      * ChannelInterceptorAdapter constructor.
@@ -44,6 +47,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
         $this->sortedChannelInterceptors = $sortedChannelInterceptors;
 
         $this->initialize($messageChannel);
+        $this->sendingChannel = ChannelReleasingLeftOutHeaders::unlessDeliveriesAreHandedBackBy($messageChannel);
     }
 
     /**
@@ -64,12 +68,12 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
                     break;
                 }
 
-                $messageToSend = $transformedMessage;
+                $messageToSend = MessageWithLeftOutHeaders::keepingBesideHeadersTheInterceptorDidNotChange(beforeInterceptor: $messageToSend, afterInterceptor: $transformedMessage);
                 $executedInterceptors[] = $channelInterceptor;
             }
 
             if (! $isMessageDropped) {
-                $this->messageChannel->send($messageToSend);
+                $this->sendingChannel->send($messageToSend);
             }
         } catch (Throwable $exception) {
             $shouldThrow = true;
@@ -78,7 +82,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
             foreach ($executedInterceptors as $channelInterceptor) {
                 try {
                     if ($reportedFailure !== null && $channelInterceptor instanceof SendRetryChannelInterceptor) {
-                        $recovery = $channelInterceptor->recover($messageToSend, $this->messageChannel, $reportedFailure);
+                        $recovery = $channelInterceptor->recover($messageToSend, $this->sendingChannel, $reportedFailure);
                         $shouldThrow = $shouldThrow && $recovery === SendRecovery::Failed;
                         $reportedFailure = $recovery === SendRecovery::Delivered ? null : $reportedFailure;
 

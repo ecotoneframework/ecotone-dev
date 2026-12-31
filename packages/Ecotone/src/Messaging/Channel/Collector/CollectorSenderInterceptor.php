@@ -14,6 +14,7 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\BatchSupportingMessageChannel;
 use Ecotone\Messaging\Channel\MessageChannelInterceptorAdapter;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
 /**
@@ -95,7 +96,7 @@ final class CollectorSenderInterceptor
                 continue;
             }
 
-            $entries[] = ['payload' => $payload, 'headers' => $collectedMessage->getHeaders()->headers()];
+            $entries[] = MessageWithLeftOutHeaders::toBatchEntry($collectedMessage);
         }
 
         return BatchMessage::fromEntries($entries);

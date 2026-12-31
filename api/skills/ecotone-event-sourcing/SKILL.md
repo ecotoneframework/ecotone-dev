@@ -142,7 +142,9 @@ class TicketListProjection
   1. the handler of the event's own class or name
   2. of a concrete parent class, the nearest first
   3. of an interface or an abstract class
-  4. of `object`, or of a name with a wildcard (`order.*`)
+  4. of `object`, or of `*`
+- A name with a wildcard (`#[EventHandler('order.*')]`) is refused in a projection at bootstrap. Use a union of the events,
+  an interface or a parent class they share, or `object`. `*` alone receives every event.
 - A handler of a union stands where its member closest to the event stands. `#[Priority]`, then the order of
   declaration, decides only within group 3 and within group 4. Unlike on the event bus, it never moves a handler before
   a more exact one.

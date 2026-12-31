@@ -21,6 +21,7 @@ use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\Attribute\CurrentConnection;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\ErrorCode\HandlerErrorCode;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
@@ -431,6 +432,54 @@ final class ProjectionHandlerTypeConformanceTest extends EventSourcingMessagingT
         $this->expectExceptionMessage(MessageHeaders::EVENT_AGGREGATE_ID);
 
         $ecotone->publishEvent(new ParcelInsured('parcel-1'), [MessageHeaders::EVENT_STREAM_NAME => 'couriers', MessageHeaders::EVENT_AGGREGATE_TYPE => 'courier']);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_name_with_a_wildcard_is_refused_before_a_handler_typed_object(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            #[EventHandler('parcel.*')]
+            public function named(array $event): void
+            {
+            }
+
+            #[EventHandler]
+            public function every(object $event): void
+            {
+            }
+        };
+
+        $this->expectExceptionCode(ProjectingErrorCode::GlobPatternInEventHandlerRoute->value);
+        $this->expectExceptionMessage(
+            "Projection parcels uses glob pattern 'parcel.*' which is not allowed. "
+            . 'Type the handler on a union of the events (OrderPlaced|OrderShipped), on an interface or a parent class the events share, or on object to receive every event of the streams the projection declares.'
+        );
+
+        $this->bootstrap(storage: $storage, projections: [$projection]);
+    }
+
+    #[DataProvider('storages')]
+    public function test_a_name_with_a_wildcard_is_refused_after_a_handler_typed_object(string $storage): void
+    {
+        $projection = new #[Projection('parcels'), FromStream('parcels')] class () {
+            #[EventHandler]
+            public function every(object $event): void
+            {
+            }
+
+            #[EventHandler('parcel.*')]
+            public function named(array $event): void
+            {
+            }
+        };
+
+        $this->expectExceptionCode(ProjectingErrorCode::GlobPatternInEventHandlerRoute->value);
+        $this->expectExceptionMessage(
+            "Projection parcels uses glob pattern 'parcel.*' which is not allowed. "
+            . 'Type the handler on a union of the events (OrderPlaced|OrderShipped), on an interface or a parent class the events share, or on object to receive every event of the streams the projection declares.'
+        );
+
+        $this->bootstrap(storage: $storage, projections: [$projection]);
     }
 
     #[DataProvider('storages')]

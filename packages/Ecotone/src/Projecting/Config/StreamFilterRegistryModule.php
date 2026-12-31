@@ -135,24 +135,18 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 $projectionEventNames[$projectionName] = [];
             }
 
+            $routes = $routingMapBuilder->getRoutesFromAnnotatedFinding($projectionEventHandler, $interfaceToCallRegistry);
+            self::assertNamesNoWildcard($routes, $projectionName);
+
             if (isset($disabledFiltering[$projectionName])) {
                 continue;
             }
 
-            $routes = $routingMapBuilder->getRoutesFromAnnotatedFinding($projectionEventHandler, $interfaceToCallRegistry);
             foreach ($routes as $route) {
                 if ($route === '*' || $route === 'object' || self::isInterfaceOrAbstractClass($route, $interfaceToCallRegistry)) {
                     $projectionEventNames[$projectionName] = [];
                     $disabledFiltering[$projectionName] = true;
                     break;
-                }
-
-                if (str_contains($route, '*')) {
-                    throw ConfigurationException::create(
-                        "Projection {$projectionName} uses glob pattern '{$route}' which is not allowed. " .
-                        'For query optimization, event handlers must use explicit event names. Use union type parameters instead.',
-                        ProjectingErrorCode::GlobPatternInEventHandlerRoute
-                    );
                 }
 
                 $subclasses = array_filter($knownClasses, static fn (string $className): bool => is_subclass_of($className, $route));
@@ -169,6 +163,22 @@ final class StreamFilterRegistryModule implements AnnotationModule
         }
 
         return $projectionEventNames;
+    }
+
+    /**
+     * @param string[] $routes
+     */
+    private static function assertNamesNoWildcard(array $routes, string $projectionName): void
+    {
+        foreach ($routes as $route) {
+            if ($route !== '*' && str_contains($route, '*')) {
+                throw ConfigurationException::create(
+                    "Projection {$projectionName} uses glob pattern '{$route}' which is not allowed. "
+                    . 'Type the handler on a union of the events (OrderPlaced|OrderShipped), on an interface or a parent class the events share, or on object to receive every event of the streams the projection declares.',
+                    ProjectingErrorCode::GlobPatternInEventHandlerRoute
+                );
+            }
+        }
     }
 
     /**

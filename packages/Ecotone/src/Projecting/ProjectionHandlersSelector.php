@@ -23,7 +23,6 @@ use Ecotone\Modelling\Config\Routing\BusRoutingMap;
 
 use function in_array;
 use function is_a;
-use function str_contains;
 use function usort;
 
 final class ProjectionHandlersSelector implements RouteSelector
@@ -99,7 +98,7 @@ final class ProjectionHandlersSelector implements RouteSelector
         foreach ($routes as $route) {
             $fits[] = match (true) {
                 $route === $eventClass, $route === $eventName, $eventClass !== null && $route === ($this->namedEvents[$eventClass] ?? null) => ['rank' => self::EVENT_ITSELF, 'distance' => 0, 'route' => $route],
-                $route === 'object', str_contains($route, '*') => ['rank' => self::EVERY_EVENT, 'distance' => 0, 'route' => $route],
+                $route === 'object', $route === '*' => ['rank' => self::EVERY_EVENT, 'distance' => 0, 'route' => $route],
                 $eventClass === null, ! is_a(object_or_class: $eventClass, class: $route, allow_string: true) => null,
                 in_array(needle: $route, haystack: $this->interfacesAndAbstractClasses, strict: true) => ['rank' => self::INTERFACE_OR_ABSTRACT_CLASS, 'distance' => 0, 'route' => $route],
                 default => ['rank' => self::CONCRETE_PARENT, 'distance' => count(class_parents($eventClass)) - count(class_parents($route)), 'route' => $route],

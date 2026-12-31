@@ -221,10 +221,12 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
   `#[Partitioned]` and per-partition state instead. `fromAll` has **no replacement** — every projection must
   declare an explicit `#[FromStream]`/`#[FromAggregateStream]`, so a forgotten filter cannot silently scan the
   whole log.
-- v1 capabilities with **no 2.0 replacement**: glob-pattern event routing inside a projection (e.g.
-  `#[EventHandler('order.*')]`) and several handlers in one projection reacting to the same event — a projection now
-  routes each event to exactly one handler, so split such logic into separate handlers keyed by event class or into
-  separate projections; and Prooph's `MetadataMatcher` filtering and configurable `GapDetection` retry schedule on
+- A name with a wildcard inside a projection (`#[EventHandler('order.*')]`) is refused at bootstrap, whatever its other
+  handlers are. Type the handler on a union of the events, on an interface or a parent class they share, or on `object`;
+  `#[EventHandler('*')]` alone still receives every event. Several handlers of one projection may take the same event
+  when they fit it in different ways, such as `OrderPlaced` and `object`; two handlers for the event itself, or of the
+  same type, are refused (§14).
+- v1 capabilities with **no 2.0 replacement**: Prooph's `MetadataMatcher` filtering and configurable `GapDetection` retry schedule on
   projections — gap handling is built in; its two limits are set with `EventSourcingConfiguration::withGapTracking()`.
 - Code that injected the v1 `ProjectionManager` gateway (`Ecotone\EventSourcing\ProjectionManager`) has no injectable
   replacement. The 2.0 projection manager and its registry are internal: they carry the projection's positions and
@@ -5608,7 +5610,7 @@ typed `OrderPlaced` and one typed `object`, an interface or a parent class, the 
 1. the handler of the event's own class or name;
 2. of a concrete parent class, the nearest first;
 3. of an interface or an abstract class;
-4. of `object`, or of a name with a wildcard (`order.*`).
+4. of `object`, or of `*`.
 
 A handler of a union stands where the member closest to the event stands. `#[Priority]`, then the order of declaration,
 decides only between handlers of the third group, and between those of the fourth. Unlike on the event bus, it never

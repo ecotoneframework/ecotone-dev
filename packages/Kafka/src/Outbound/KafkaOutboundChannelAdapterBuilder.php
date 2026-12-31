@@ -13,6 +13,7 @@ use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Conversion\ConversionService;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Handler\MessageHandlerBuilder;
 use Ecotone\Messaging\MessageConverter\DefaultHeaderMapper;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
@@ -45,6 +46,7 @@ class KafkaOutboundChannelAdapterBuilder implements MessageHandlerBuilder
 
     private function __construct(
         private string $endpointId,
+        private bool $sendsErrorMessages,
         private string $inputChannelName = ''
     ) {
         $this->headerMapper = DefaultHeaderMapper::createAllHeadersMapping();
@@ -52,7 +54,12 @@ class KafkaOutboundChannelAdapterBuilder implements MessageHandlerBuilder
 
     public static function create(string $endpointId): self
     {
-        return new self(endpointId:  $endpointId);
+        return new self(endpointId: $endpointId, sendsErrorMessages: false);
+    }
+
+    public static function createForMessageChannel(string $channelName): self
+    {
+        return new self(endpointId: $channelName, sendsErrorMessages: true);
     }
 
     public function withInputChannelName(string $inputChannelName)
@@ -128,6 +135,9 @@ class KafkaOutboundChannelAdapterBuilder implements MessageHandlerBuilder
             $outboundMessageConverter,
             new Reference(PendingDeliveryRegistry::class),
             new Reference(MessageBuilder::class),
+            $this->sendsErrorMessages
+                ? new Definition(PartitionKeyOfChannelMessage::class, [new Definition(PartitionKeyOfMessage::class), new Reference(LoggingGateway::class), $this->endpointId])
+                : new Definition(PartitionKeyOfMessage::class),
             $this->requireExistingDestination,
         ]);
     }

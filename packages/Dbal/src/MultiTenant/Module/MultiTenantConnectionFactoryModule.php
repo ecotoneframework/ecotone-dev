@@ -170,7 +170,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                         new Definition(
                             RoundRobinOfTenants::class,
                             [
-                                array_keys($multiTenantConfig->tenantToConnectionMapping),
+                                array_map('strval', array_keys($multiTenantConfig->tenantToConnectionMapping)),
                             ]
                         ),
                         Reference::to(PollTurn::class),

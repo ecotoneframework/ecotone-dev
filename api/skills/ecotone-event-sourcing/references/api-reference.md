@@ -85,8 +85,8 @@ writes to `ecotone_event_stream`.
 - `connectionReferenceName:` stores the emitted stream on another DBAL connection
 - refused at bootstrap too: a stream another `#[Stream]` or `#[EmitToStream]` declares in a different table or on a
   different connection
-- a projection may emit to a stream it reads; one that handles the event type it emits into a stream it reads without
-  an aggregate type loops, and Ecotone does not guard against it
+- a projection may emit to a stream it reads, but must not handle an event it emits or links itself, whichever stream
+  the event goes to: it runs inside itself until the process dies at its memory limit
 
 ## FromAggregateStream Attribute
 

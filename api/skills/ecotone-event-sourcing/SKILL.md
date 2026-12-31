@@ -124,6 +124,22 @@ class TicketListProjection
 }
 ```
 
+### What a handler of a projection receives
+
+| Parameter of the handler | Events it receives | What the projection reads |
+|---|---|---|
+| `OrderPlaced`, `?OrderPlaced`, `OrderPlaced\|OrderShipped` | those events | those events only |
+| a parent class that is not abstract | its events and those of the classes extending it that the application knows | those events only |
+| an interface, an abstract class, `object` | every event of that type | every event of its streams |
+| `array` with a name, `#[EventHandler('order.placed')]` | the event of that name | that event only |
+
+- Prefer concrete events or a union of them. One handler typed on an interface, an abstract class or `object` makes the
+  whole projection read every event of its streams. The events no handler fits are skipped without building their class.
+- When several handlers fit one event, each is called once: the handler of the event itself first, then of a parent
+  class, then of interfaces and abstract classes, then of `object`; within a kind by `#[Priority]`, then as declared.
+  Each receives the `#[ProjectionState]` the one before it returned. Two handlers for the event itself are refused.
+- A handler that starts to receive more events handles those stored before only after a rebuild.
+
 ### Emitting events from a projection
 
 A projection handler (or its `#[ProjectionFlush]` method) takes `EventStreamEmitter` and calls `emit()` to store and
@@ -160,8 +176,13 @@ final class OrderListNotifier { /* ... */ }
   the same way in both places: the same name or `legacyStreamName` and the same `connectionReferenceName`.
 - A projection may emit to a stream it reads. `#[EmitToStream('ecotone_event_stream')]` means the default stream as
   `EventSourcingConfiguration` stores it (its table and connection), so it behaves as leaving the attribute out;
-  with a `legacyStreamName` or another `connectionReferenceName` it is refused at bootstrap. A projection that handles the event type it emits into a stream it reads without an aggregate type
-  handles its own events in a loop: Ecotone does not guard against it.
+  with a `legacyStreamName` or another `connectionReferenceName` it is refused at bootstrap.
+- **A projection must not handle an event it emits or links itself**, whichever stream the event goes to. The event is
+  published at once and starts the projection inside its own run, again and again, until the process dies at its memory
+  limit with a fatal error no `catch` sees. A handler typed `object`, an interface or a parent class takes the written
+  event too when it is of that type. Type the handlers on the concrete events the projection reads, or write the event
+  from a handler outside the projection. An `#[Asynchronous]` or `#[Polling]` projection does not run inside itself, but
+  one that reads the stream it writes to and writes an event for each one it handles never comes to an end.
 - `emit()` works only inside a projection. From any other handler write with
   `EventStreamEmitter::linkTo('stream_name', $events)` to a stream declared with `#[Stream('stream_name')]` on a class
   that is not a projection (or with a projection's `#[EmitToStream]`).

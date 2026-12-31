@@ -2956,9 +2956,9 @@ declare the same stream the same way. A projection may emit to a stream it reads
 table of `withDefaultEventStreamTableName()` on the configured connection, so it behaves as leaving the attribute out;
 naming the default stream with a `legacyStreamName`, or with a `connectionReferenceName` other than the configured
 one, is refused at bootstrap. A `#[Stream('ecotone_event_stream')]` on a class means the configured default stream in
-the same way, where it used to move the default stream to a table named `ecotone_event_stream`. A projection that handles the event
-type it emits into a stream it reads without an aggregate type is a loop of the application's own making, and Ecotone
-does not guard against it. The name of the emitting projection reaches `emit()` in the message header
+the same way, where it used to move the default stream to a table named `ecotone_event_stream`. A projection must not handle an
+event it emits or links itself, whichever stream the event goes to (see "A projection must not handle an event it
+writes itself"). The name of the emitting projection reaches `emit()` in the message header
 `ecotone_projection_emitting_projection`. It is not stored on the emitted event, and reading it is Enterprise, as
 `#[ProjectionName]` is (see the next entry).
 
@@ -5638,6 +5638,23 @@ one an `#[Apply]` method or an `#[EventHandler]` takes. The projection still ask
 receive it, name that event in a union (`OrderChanged|OrderCancelled`), or type the handler on an interface the events
 implement. Events passed over before are handled after a rebuild, as in the entry above. A projection that must handle the parent
 alone has to leave the others out in the handler.
+
+### A projection must not handle an event it writes itself
+
+An event a projection emits or links is published at once. When one of its own handlers takes that event, the
+projection starts inside its own run, before its position is stored: it handles the same event again, writes again and
+starts again, without end, until the process dies at its memory limit. That is a fatal error, so no `catch` sees it. It
+makes no difference which stream the event goes to, or whether the projection is `#[Partitioned]`.
+
+**Before:** a handler typed on an interface or a parent class did not receive the events of that type from a database,
+and a global projection with a handler typed `object` failed there.
+**Now:** both receive them, so two projections can run into this that did not before: a global one with a handler typed
+`object` that writes any event, and one with a handler typed on an interface or a parent class that writes an event of
+that type.
+**How to adapt:** type the handlers on the concrete events the projection reads, or write the event from a handler
+outside the projection with `EventStreamEmitter::linkTo()`. Marking the projection `#[Asynchronous]` or `#[Polling]`
+also keeps it from running inside itself. When such a projection reads the stream it writes to and writes a new event
+for each one it handles, it still goes on without end, one event after the other.
 
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)

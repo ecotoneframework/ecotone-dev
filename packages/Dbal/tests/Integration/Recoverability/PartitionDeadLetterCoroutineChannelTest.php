@@ -60,8 +60,8 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         self::assertSame([[1, 2], []], [$this->orders->handled, $this->held($ecotone)]);
     }
 
-    #[DataProvider('databases')]
-    public function test_when_sending_the_next_message_fails_the_handled_message_stays_removed_and_replay_can_resume(?string $databaseDsn): void
+    #[DataProvider('channels')]
+    public function test_when_sending_the_next_message_fails_the_handled_message_stays_removed_and_replay_can_resume(?string $databaseDsn, bool $isQueue): void
     {
         $logger = new class () extends AbstractLogger {
             public array $errors = [];
@@ -73,11 +73,12 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
                 }
             }
         };
-        $ecotone = $this->bootstrap(databaseDsn: $databaseDsn, isQueue: true, services: ['logger' => $logger]);
+        $ecotone = $this->bootstrap(databaseDsn: $databaseDsn, isQueue: $isQueue, services: ['logger' => $logger]);
         $this->orders->failing = [1];
         $this->send($ecotone, [1, 2, 3]);
         $this->orders->failing = [];
         $this->orders->refused = [2];
+        $this->orders->refusedReplays = [2];
         $logger->errors = [];
         $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
         $deadLetter->replayAll();
@@ -87,6 +88,7 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         self::assertStringContainsString('ecotone:deadletter:replay', implode(' ', $logger->errors));
 
         $this->orders->refused = [];
+        $this->orders->refusedReplays = [];
         $deadLetter->replayAll();
         $this->consumeQueue($ecotone);
         self::assertSame([[1, 2, 3], []], [$this->orders->handled, $this->held($ecotone)]);
@@ -478,6 +480,7 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
             public array $failingMails = [];
             public array $beforeHandling = [];
             public array $refused = [];
+            public array $refusedReplays = [];
             public array $handled = [];
             public int $placed = 0;
 
@@ -527,6 +530,14 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
             public function mail(int $order): void
             {
                 $this->handled[] = $order;
+            }
+
+            #[ChannelInterceptor('*orders')]
+            public function checkReplay(int $order): void
+            {
+                if (in_array(needle: $order, haystack: $this->refusedReplays, strict: true)) {
+                    throw new RuntimeException("replay of order {$order} is refused");
+                }
             }
 
             #[ChannelInterceptor('orders')]

@@ -440,6 +440,32 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
+    public function test_a_replay_arriving_behind_an_older_failure_keeps_one_copy_at_its_position(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->place(ecotone: $ecotone, item: 'coffee', orderId: '1', messageId: 'm-2');
+        $this->consume($ecotone);
+
+        $ecotone->sendCommandWithRouting(routingKey: 'partitionDeadLetter.place', command: 'coffee', metadata: [
+            'orderId' => '1',
+            'id' => 'm-2',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASE => '2',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID => 'm-2',
+        ]);
+        $this->consume($ecotone);
+
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        self::assertSame(2, $deadLetter->count());
+        self::assertSame(['1' => ['m-1', 'm-2']], $this->heldMessageIdsByPartitionKey($ecotone));
+        $this->orders->broken = [];
+        $deadLetter->replayAll();
+        $this->consume($ecotone);
+        self::assertSame(['1:broken', '1:coffee'], $this->orders->placed);
+        self::assertSame(0, $deadLetter->count());
+    }
+
+    #[DataProvider('implementations')]
     public function test_a_replayed_message_delivered_again_after_it_was_handled_is_not_handled_a_second_time(string $implementation): void
     {
         $ecotone = $this->bootstrap($implementation);

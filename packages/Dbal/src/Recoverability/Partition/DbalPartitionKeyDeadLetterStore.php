@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Recoverability\Partition;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Types\Types;
 use Ecotone\Api\Dbal\ErrorCode\DeadLetterErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
@@ -55,10 +56,11 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
             return;
         }
 
-        $updated = $this->connection()->update(
-            table: $this->tableManager->getTableName(),
-            data: $failure,
-            criteria: $expected,
+        $table = $this->tableManager->getTableName();
+        $connection = $this->connection();
+        $updated = $connection->executeStatement(
+            sql: "UPDATE {$table} SET failed_at = :failed_at, payload = :new_payload, headers = :new_headers WHERE " . $this->matchesExpectedRow($connection),
+            params: ['failed_at' => $failure['failed_at'], 'new_payload' => $failure['payload'], 'new_headers' => $failure['headers']] + $expected,
             types: ['failed_at' => Types::DATETIME_MUTABLE] + self::PARTITION_TYPES,
         );
         if ((int) $updated === 1) {
@@ -80,7 +82,13 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
             return false;
         }
 
-        $deleted = $this->connection()->delete(table: $this->tableManager->getTableName(), criteria: $expected, types: self::PARTITION_TYPES);
+        $table = $this->tableManager->getTableName();
+        $connection = $this->connection();
+        $deleted = $connection->executeStatement(
+            sql: "DELETE FROM {$table} WHERE " . $this->matchesExpectedRow($connection),
+            params: $expected,
+            types: self::PARTITION_TYPES,
+        );
         if ((int) $deleted === 1) {
             return true;
         }
@@ -91,6 +99,15 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
         }
 
         return false;
+    }
+
+    private function matchesExpectedRow(Connection $connection): string
+    {
+        $contents = $connection->getDatabasePlatform() instanceof AbstractMySQLPlatform
+            ? 'CAST(payload AS BINARY) = :payload AND CAST(headers AS BINARY) = :headers'
+            : 'payload = :payload AND headers = :headers';
+
+        return 'message_id = :message_id AND partition_tracking_name = :partition_tracking_name AND partition_key = :partition_key AND partition_position = :partition_position AND ' . $contents;
     }
 
     private function replayConflict(ReleasedPartitionEntry $entry): ConcurrencyException

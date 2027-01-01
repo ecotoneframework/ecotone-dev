@@ -7,10 +7,10 @@ namespace Test\Ecotone\EventSourcing\Integration;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\EmitToStream;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -37,7 +37,7 @@ final class EmittingToTheDefaultStreamTest extends EventSourcingMessagingTestCas
     #[DataProvider('licences')]
     public function test_emitting_explicitly_to_the_default_stream_keeps_it_in_the_table_the_application_configured(?string $licenceKey): void
     {
-        $configuration = EventSourcingConfiguration::createWithDefaults()->withDefaultEventStreamTableName('ticket_events');
+        $configuration = StreamConfiguration::forDefault(name: 'ticket_events');
         $connections = [DbalConnectionFactory::class => $this->getConnectionFactory()];
         $withoutTheProjection = $this->application($configuration, $connections, $licenceKey);
         $withoutTheProjection->sendCommand(new RegisterTicket('100', 'Johnny', 'alert'));
@@ -54,7 +54,7 @@ final class EmittingToTheDefaultStreamTest extends EventSourcingMessagingTestCas
 
     public function test_a_stream_attribute_naming_the_default_stream_keeps_it_on_the_connection_the_application_configured(): void
     {
-        $configuration = EventSourcingConfiguration::create('reporting_connection');
+        $configuration = StreamConfiguration::forDefault('reporting_connection');
         $connections = [DbalConnectionFactory::class => $this->connectionForTenantA(), 'reporting_connection' => $this->connectionForTenantB()];
         $this->application($configuration, $connections, null)->sendCommand(new RegisterTicket('100', 'Johnny', 'alert'));
         $declaringTheDefaultStream = new #[Stream('ecotone_event_stream')] class () {
@@ -70,7 +70,7 @@ final class EmittingToTheDefaultStreamTest extends EventSourcingMessagingTestCas
 
     public function test_a_stream_attribute_naming_the_default_stream_keeps_it_in_the_table_the_application_configured(): void
     {
-        $configuration = EventSourcingConfiguration::createWithDefaults()->withDefaultEventStreamTableName('ticket_events');
+        $configuration = StreamConfiguration::forDefault(name: 'ticket_events');
         $connections = [DbalConnectionFactory::class => $this->getConnectionFactory()];
         $this->application($configuration, $connections, null)->sendCommand(new RegisterTicket('100', 'Johnny', 'alert'));
         $declaringTheDefaultStream = new #[Stream('ecotone_event_stream')] class () {
@@ -106,7 +106,7 @@ final class EmittingToTheDefaultStreamTest extends EventSourcingMessagingTestCas
         return array_map(fn ($event) => $event->eventName, $ecotone->getGateway(EventStore::class)->load('ecotone_event_stream'));
     }
 
-    private function application(EventSourcingConfiguration $configuration, array $connections, ?string $licenceKey, object ...$services): FlowTestSupport
+    private function application(StreamConfiguration $configuration, array $connections, ?string $licenceKey, object ...$services): FlowTestSupport
     {
         return $this->bootstrapFlowTesting(
             classesToResolve: [Ticket::class, TicketEventConverter::class, TicketListUpdatedConverter::class, TicketListUpdated::class, ...array_map(fn (object $service) => $service::class, $services)],

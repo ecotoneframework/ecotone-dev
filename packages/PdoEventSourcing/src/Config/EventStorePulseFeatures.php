@@ -6,6 +6,7 @@ namespace Ecotone\EventSourcing\Config;
 
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseFeature;
 
@@ -35,13 +36,15 @@ final class EventStorePulseFeatures
      * @param object[] $serviceExtensions
      * @return PulseFeature[]
      */
-    public static function reportedFor(array $serviceExtensions, EventSourcingConfiguration $configuration): array
+    public static function reportedFor(array $serviceExtensions, EventSourcingConfiguration $configuration, StreamTableRegistry $streamTableRegistry): array
     {
         if (! PulseFeature::isReportedFor($serviceExtensions)) {
             return [];
         }
 
-        $storage = EventStoreKeptInMemory::isDecidedBy($serviceExtensions) ? 'in memory' : 'database, connection ' . $configuration->getConnectionReferenceName();
+        $defaultConnection = $streamTableRegistry->connectionReferenceFor(StreamTableRegistry::DEFAULT_STREAM);
+        $storage = EventStoreKeptInMemory::isDecidedBy($serviceExtensions) ? 'in memory' : 'database, connection ' . $defaultConnection;
+        $defaultTable = $streamTableRegistry->tableFor(StreamTableRegistry::DEFAULT_STREAM);
         $snapshots = [];
         $snapshotHints = [];
         foreach ($configuration->getSnapshotsConfig() as $aggregateClass => $snapshot) {
@@ -55,13 +58,13 @@ final class EventStorePulseFeatures
             enabled: true,
             settings: [
                 'Storage' => $storage,
-                'Default stream table' => $configuration->getDefaultEventStreamTableName(),
+                'Default stream table' => $defaultTable,
                 'Load batch size' => (string) $configuration->getLoadBatchSize(),
                 'Snapshots' => implode('; ', $snapshots) ?: 'none',
             ],
             handlers: [],
-            hint: sprintf('The events of event-sourced aggregates are appended to their event streams (%s, in table %s unless a stream names its own) and read back %d events at a time, when an aggregate is loaded and when a projection catches up.', $storage, $configuration->getDefaultEventStreamTableName(), $configuration->getLoadBatchSize()) . ' ' . ($snapshotHints === [] ? 'No aggregate is snapshotted, so each one is rebuilt from all of its events.' : implode(' ', $snapshotHints)),
-            configuration: sprintf("EventSourcingConfiguration::createWithDefaults()->withLoadBatchSize(%d)->withDefaultEventStreamTableName('%s')", $configuration->getLoadBatchSize(), $configuration->getDefaultEventStreamTableName()),
+            hint: sprintf('The events of event-sourced aggregates are appended to their event streams (%s, in table %s unless a stream names its own) and read back %d events at a time, when an aggregate is loaded and when a projection catches up.', $storage, $defaultTable, $configuration->getLoadBatchSize()) . ' ' . ($snapshotHints === [] ? 'No aggregate is snapshotted, so each one is rebuilt from all of its events.' : implode(' ', $snapshotHints)),
+            configuration: sprintf("EventSourcingConfiguration::createWithDefaults()->withLoadBatchSize(%d) and StreamConfiguration::forDefault(%s, '%s')", $configuration->getLoadBatchSize(), StreamConfigurationGuard::connectionInPhp($defaultConnection), $defaultTable),
         )];
     }
 }

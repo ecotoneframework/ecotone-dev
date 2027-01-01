@@ -234,13 +234,13 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         EmitToStreamPlacementGuard::assertEmitToStreamIsDeclaredOnProjections($this->emitToStreamOutsideProjections);
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
+        $streamTableRegistry = $this->buildStreamTableRegistry($extensionObjects);
         if ($dynamicConsistencyBoundary->isEnabled()) {
-            CrossConnectionAggregateBoundaryGuard::assertEveryStateStoredAggregateSavesOnTheEventStoreConnection(stateStoredAggregateClasses: $this->stateStoredCountedAggregateClasses, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects), eventSourcingConfiguration: $eventSourcingConfiguration, dbalConfiguration: $dbalConfiguration, storageKeptInMemory: StorageKeptInMemory::resolvedFrom($extensionObjects));
+            CrossConnectionAggregateBoundaryGuard::assertEveryStateStoredAggregateSavesOnTheEventStoreConnection(stateStoredAggregateClasses: $this->stateStoredCountedAggregateClasses, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects), eventStoreConnection: $streamTableRegistry->connectionReferenceFor(StreamTableRegistry::DEFAULT_STREAM), dbalConfiguration: $dbalConfiguration, storageKeptInMemory: StorageKeptInMemory::resolvedFrom($extensionObjects));
         }
 
         $messagingConfiguration->registerServiceDefinition(EventSourcingConfiguration::class, DefinitionHelper::buildDefinitionFromInstance($eventSourcingConfiguration));
 
-        $streamTableRegistry = $this->buildStreamTableRegistry($eventSourcingConfiguration, $extensionObjects);
         if (! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $this->refuseProjectionsReadingUndeclaredStreams($streamTableRegistry, new MissingEventStreamTable($consoleInvocationPrefix));
             $messagingConfiguration->registerServiceDefinition(
@@ -278,7 +278,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             TagTableManager::class,
             new Definition(TagTableManager::class, [
                 $this->declaresEventTagsOrCountedAggregates && $dynamicConsistencyBoundary->isEnabled() && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
-                $eventSourcingConfiguration->getConnectionReferenceName(),
+                $streamTableRegistry->connectionReferenceFor(StreamTableRegistry::DEFAULT_STREAM),
                 $consoleInvocationPrefix,
             ])
         );
@@ -326,12 +326,12 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
     /**
      * @param object[] $extensionObjects
      */
-    private function buildStreamTableRegistry(EventSourcingConfiguration $eventSourcingConfiguration, array $extensionObjects): StreamTableRegistry
+    private function buildStreamTableRegistry(array $extensionObjects): StreamTableRegistry
     {
         $streamConfigurations = ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects);
         StreamConfigurationGuard::assertEveryStreamIsConfiguredOnce($streamConfigurations);
 
-        $defaultConnection = $eventSourcingConfiguration->getConnectionReferenceName();
+        $defaultConnection = DbalConnectionReference::DEFAULT;
         foreach ($streamConfigurations as $streamConfiguration) {
             if ($streamConfiguration->isForDefault) {
                 $defaultConnection = $streamConfiguration->connection ?? $defaultConnection;
@@ -340,7 +340,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
         $streams = [
             StreamTableRegistry::DEFAULT_STREAM => [
-                'table' => $eventSourcingConfiguration->getDefaultEventStreamTableName(),
+                'table' => StreamTableRegistry::DEFAULT_STREAM,
                 'connection' => $defaultConnection,
             ],
         ];
@@ -445,7 +445,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $messagingConfiguration->registerServiceDefinition(
             TagVerifySchemaConsoleCommand::class,
             new Definition(TagVerifySchemaConsoleCommand::class, [
-                new Reference($eventSourcingConfiguration->getConnectionReferenceName()),
+                new Reference($streamTableRegistry->connectionReferenceFor(StreamTableRegistry::DEFAULT_STREAM)),
                 new Reference(TagSchemaVerifier::class),
                 $dynamicConsistencyBoundary->isEnabled(),
                 new Reference(EcotoneClockInterface::class),
@@ -523,30 +523,44 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
     public function resolveForFlowTesting(array $extensionObjects, ProvidedReferences $providedReferences): array
     {
         $connections = new FlowTestingDbalConnections($providedReferences, $extensionObjects);
-        $eventSourcingConfiguration = ExtensionObjectResolver::resolve(EventSourcingConfiguration::class, $extensionObjects)[0] ?? null;
+        $isConfigured = ExtensionObjectResolver::contains(EventSourcingConfiguration::class, $extensionObjects);
+        $defaultStream = self::defaultStreamOnNamedConnectionIn($extensionObjects);
+        $connection = $defaultStream->connection ?? DbalConnectionReference::DEFAULT;
 
-        if ($eventSourcingConfiguration === null) {
-            return $connections->has(DbalConnectionReference::DEFAULT)
-                ? [...$extensionObjects, EventSourcingConfiguration::createWithDefaults()]
-                : [...$extensionObjects, EventSourcingConfiguration::createWithDefaults(), new EventStoreKeptInMemory()];
+        if ($connections->has($connection)) {
+            return $isConfigured ? $extensionObjects : [...$extensionObjects, EventSourcingConfiguration::createWithDefaults()];
+        }
+        if (! $isConfigured && $defaultStream === null) {
+            return [...$extensionObjects, EventSourcingConfiguration::createWithDefaults(), new EventStoreKeptInMemory()];
         }
 
-        if (! $connections->has($eventSourcingConfiguration->getConnectionReferenceName())) {
-            throw ConfigurationException::create(
-                "The event store is configured on connection `{$eventSourcingConfiguration->getConnectionReferenceName()}` through EventSourcingConfiguration, but this flow test was given no such connection, so the events would have nowhere to be stored. "
-                . "Either pass the connection: EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: ['{$eventSourcingConfiguration->getConnectionReferenceName()}' => new DbalConnectionFactory(\$dsn)]), "
-                . 'or leave the EventSourcingConfiguration out of this flow test, which then keeps its events in memory.',
-                DbalEventSourcingErrorCode::FlowTestWithoutEventStoreConnection
-            );
+        $configuredThrough = $defaultStream === null ? 'EventSourcingConfiguration' : StreamConfigurationGuard::inPhp($defaultStream);
+        throw ConfigurationException::create(
+            "The event store is configured on connection `{$connection}` through {$configuredThrough}, but this flow test was given no such connection, so the events would have nowhere to be stored. "
+            . "Either pass the connection: EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: ['{$connection}' => new DbalConnectionFactory(\$dsn)]), "
+            . "or leave {$configuredThrough} out of this flow test, which then keeps its events in memory.",
+            DbalEventSourcingErrorCode::FlowTestWithoutEventStoreConnection
+        );
+    }
+
+    /**
+     * @param object[] $extensionObjects
+     */
+    private static function defaultStreamOnNamedConnectionIn(array $extensionObjects): ?StreamConfiguration
+    {
+        foreach (ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects) as $streamConfiguration) {
+            if ($streamConfiguration->isForDefault && $streamConfiguration->connection !== null) {
+                return $streamConfiguration;
+            }
         }
 
-        return $extensionObjects;
+        return null;
     }
 
     public function getModuleExtensions(ServiceConfiguration $serviceConfiguration, array $serviceExtensions): array
     {
         $eventSourcingConfiguration = ExtensionObjectResolver::resolveUnique(EventSourcingConfiguration::class, $serviceExtensions, EventSourcingConfiguration::createWithDefaults());
-        $streamTableRegistry = $this->buildStreamTableRegistry($eventSourcingConfiguration, $serviceExtensions);
+        $streamTableRegistry = $this->buildStreamTableRegistry($serviceExtensions);
 
         $tableManagerReferences = [];
         foreach ($streamTableRegistry->connectionReferenceNames() as $connectionReferenceName) {
@@ -563,9 +577,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         return [
             ...$this->buildEventSourcingRepositoryBuilder($serviceExtensions),
             ...$tableManagerReferences,
-            new DbalTableManagerReference(TagTableManager::class, $eventSourcingConfiguration->getConnectionReferenceName()),
+            new DbalTableManagerReference(TagTableManager::class, $streamTableRegistry->connectionReferenceFor(StreamTableRegistry::DEFAULT_STREAM)),
             $this->tagConnections($streamTableRegistry),
-            ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration),
+            ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration, $streamTableRegistry),
         ];
     }
 

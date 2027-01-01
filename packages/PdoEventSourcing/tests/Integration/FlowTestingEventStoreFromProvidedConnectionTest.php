@@ -9,6 +9,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -72,12 +73,23 @@ final class FlowTestingEventStoreFromProvidedConnectionTest extends EventSourcin
     public function test_an_event_store_configured_on_a_connection_a_flow_test_was_not_given_is_refused_naming_both_ways_out(): void
     {
         try {
-            $this->bootstrapFlowTesting(extensionObjects: [EventSourcingConfiguration::create('reporting_connection')], enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE]);
+            $this->bootstrapFlowTesting(extensionObjects: [StreamConfiguration::forDefault('reporting_connection')], enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE]);
             self::fail('An event store without its connection was accepted');
         } catch (ConfigurationException $exception) {
-            self::assertStringContainsString('The event store is configured on connection `reporting_connection`', $exception->getMessage());
+            self::assertStringContainsString("The event store is configured on connection `reporting_connection` through StreamConfiguration::forDefault('reporting_connection')", $exception->getMessage());
             self::assertStringContainsString("EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: ['reporting_connection' => new DbalConnectionFactory(\$dsn)])", $exception->getMessage());
-            self::assertStringContainsString('leave the EventSourcingConfiguration out of this flow test', $exception->getMessage());
+            self::assertStringContainsString("leave StreamConfiguration::forDefault('reporting_connection') out of this flow test", $exception->getMessage());
+        }
+    }
+
+    public function test_an_event_sourcing_configuration_in_a_flow_test_without_a_connection_is_refused_naming_both_ways_out(): void
+    {
+        try {
+            $this->bootstrapFlowTesting(extensionObjects: [EventSourcingConfiguration::createWithDefaults()], enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE]);
+            self::fail('An event store without its connection was accepted');
+        } catch (ConfigurationException $exception) {
+            self::assertStringContainsString('The event store is configured on connection `' . DbalConnectionFactory::class . '` through EventSourcingConfiguration', $exception->getMessage());
+            self::assertStringContainsString('leave EventSourcingConfiguration out of this flow test', $exception->getMessage());
         }
     }
 
@@ -88,7 +100,7 @@ final class FlowTestingEventStoreFromProvidedConnectionTest extends EventSourcin
         $flowTest = fn () => $this->bootstrapFlowTesting(
             classesToResolve: [$stream::class],
             containerOrAvailableServices: ['reporting_connection' => self::getConnectionFactory()],
-            extensionObjects: [EventSourcingConfiguration::create('reporting_connection')],
+            extensionObjects: [StreamConfiguration::forDefault('reporting_connection')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
         );
 

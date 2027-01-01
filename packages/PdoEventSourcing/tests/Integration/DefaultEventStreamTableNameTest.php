@@ -16,6 +16,7 @@ use Ecotone\Api\Attribute\ServiceContext;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -148,9 +149,9 @@ final class DefaultEventStreamTableNameTest extends EventSourcingMessagingTestCa
     {
         return new class () {
             #[ServiceContext]
-            public function eventSourcing(): EventSourcingConfiguration
+            public function defaultStream(): StreamConfiguration
             {
-                return EventSourcingConfiguration::createWithDefaults()->withDefaultEventStreamTableName('ledger_events');
+                return StreamConfiguration::forDefault(name: 'ledger_events');
             }
         };
     }

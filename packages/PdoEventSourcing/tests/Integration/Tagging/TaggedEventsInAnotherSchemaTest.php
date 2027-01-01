@@ -18,8 +18,8 @@ use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -223,7 +223,7 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
             classesToResolve: [$converters::class, SeatReservedInAnotherSchema::class, ...($withTags ? [ReservedSeatsInAnotherSchema::class] : []), ...array_map(static fn (object $handler): string => $handler::class, $handlers)],
             containerOrAvailableServices: [$converters, DbalConnectionFactory::class => self::getConnectionFactory(), ...$handlers],
             extensionObjects: [
-                EventSourcingConfiguration::createWithDefaults()->withDefaultEventStreamTableName('ticket_office.ecotone_orders'),
+                StreamConfiguration::forDefault(name: 'ticket_office.ecotone_orders'),
                 ...($withTags ? [DynamicConsistencyBoundaryConfiguration::createWithDefaults()] : []),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],

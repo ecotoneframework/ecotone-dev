@@ -102,7 +102,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
     public function test_a_polling_projection_over_tenants_as_the_default_connection_runs_only_when_triggered_with_a_tenant(): void
     {
         $projection = $this->pollingParcelsProjection();
-        $ecotone = $this->bootstrap([$projection], EventSourcingConfiguration::create(), multiTenantConfigurations: [self::tenantsRegisteredAs(DbalConnectionFactory::class)], plainConnectionName: 'shared_connection');
+        $ecotone = $this->bootstrap([$projection], StreamConfiguration::forDefault(), multiTenantConfigurations: [self::tenantsRegisteredAs(DbalConnectionFactory::class)], plainConnectionName: 'shared_connection');
         $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_a']);
         $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_b']);
 
@@ -124,7 +124,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
     public function test_a_projection_over_events_all_tenants_share_handles_them_once_for_each_tenant_when_the_tenants_are_the_default_connection(): void
     {
         $projection = $this->parcelsProjection();
-        $ecotone = $this->bootstrap([$projection], EventSourcingConfiguration::create('shared_connection'), multiTenantConfigurations: [self::tenantsRegisteredAs(DbalConnectionFactory::class)], plainConnectionName: 'shared_connection');
+        $ecotone = $this->bootstrap([$projection], StreamConfiguration::forDefault('shared_connection'), multiTenantConfigurations: [self::tenantsRegisteredAs(DbalConnectionFactory::class)], plainConnectionName: 'shared_connection');
         $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_a']);
         $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-2', metadata: ['tenant' => 'tenant_b']);
 
@@ -144,7 +144,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
             }
         };
 
-        $exception = $this->refusalOf(fn () => $this->bootstrap([$projection, $stream], EventSourcingConfiguration::createWithDefaults(), [StreamConfiguration::create('parcel_stream')->withConnection('tenants')]));
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$projection, $stream], StreamConfiguration::forDefault(), [StreamConfiguration::create('parcel_stream')->withConnection('tenants')]));
 
         self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
         self::assertStringContainsString("Projection 'parcels' reads the stream 'parcel_stream' on the multi-tenant connection 'tenants'", $exception->getMessage());
@@ -178,7 +178,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
     public function test_a_projection_partitioned_by_a_header_handles_what_the_application_reads_when_the_stream_it_names_is_outside_the_connection_of_the_tenants(): void
     {
         $projection = $this->parcelsProjectionPartitionedByHeader();
-        $ecotone = $this->bootstrap([$projection, $this->streamSourceOfTheApplication()], EventSourcingConfiguration::createWithDefaults());
+        $ecotone = $this->bootstrap([$projection, $this->streamSourceOfTheApplication()], StreamConfiguration::forDefault());
 
         $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenantId' => 'tenant_a']);
 
@@ -230,7 +230,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
 
         $ecotone = $this->bootstrap(
             [$projection, $this->parcelConverter()],
-            EventSourcingConfiguration::create(),
+            StreamConfiguration::forDefault(),
             extensionObjects: [
                 DbalConfiguration::createWithDefaults()->withDocumentStore(connectionReference: 'shared_connection'),
                 DbalBackedMessageChannelBuilder::create('parcels_channel', 'shared_connection'),
@@ -276,7 +276,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
     public function test_a_partitioned_projection_over_a_stream_outside_the_connection_of_the_tenants_handles_its_events(): void
     {
         $projection = $this->parcelsProjectionPartitionedByAggregateId();
-        $ecotone = $this->bootstrap([$projection], EventSourcingConfiguration::createWithDefaults());
+        $ecotone = $this->bootstrap([$projection], StreamConfiguration::forDefault());
         $ecotone->sendCommandWithRouting('parcel.send', 'parcel-1');
 
         $ecotone->triggerProjection('parcels');
@@ -287,7 +287,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
     public function test_a_global_projection_over_a_stream_outside_the_connection_of_the_tenants_handles_its_events(): void
     {
         $projection = $this->parcelsProjection();
-        $ecotone = $this->bootstrap([$projection], EventSourcingConfiguration::createWithDefaults());
+        $ecotone = $this->bootstrap([$projection], StreamConfiguration::forDefault());
         $ecotone->sendCommandWithRouting('parcel.send', 'parcel-1');
 
         $ecotone->triggerProjection('parcels');
@@ -445,7 +445,8 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
                 'tenant_b_connection' => $this->connectionForTenantB(),
             ],
             extensionObjects: [
-                EventSourcingConfiguration::create($eventStoreConnection, 'parcel_event_store'),
+                EventSourcingConfiguration::create(eventStoreReferenceName: 'parcel_event_store'),
+                StreamConfiguration::forDefault($eventStoreConnection),
                 self::tenantsRegisteredAs('tenants'),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
@@ -587,7 +588,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         };
     }
 
-    private function bootstrap(array $services, ?EventSourcingConfiguration $configuration = null, array $extensionObjects = [], array $classes = [], bool $setUpTables = true, ?array $multiTenantConfigurations = null, string $plainConnectionName = DbalConnectionFactory::class): FlowTestSupport
+    private function bootstrap(array $services, ?StreamConfiguration $configuration = null, array $extensionObjects = [], array $classes = [], bool $setUpTables = true, ?array $multiTenantConfigurations = null, string $plainConnectionName = DbalConnectionFactory::class): FlowTestSupport
     {
         $services[] = new class () {
             #[CommandHandler('parcel.send')]
@@ -622,7 +623,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
                 'tenant_b_connection' => $this->connectionForTenantB(),
             ],
             extensionObjects: [
-                $configuration ?? EventSourcingConfiguration::create('tenants'),
+                $configuration ?? StreamConfiguration::forDefault('tenants'),
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
                 ...$multiTenantConfigurations ?? [self::tenantsRegisteredAs('tenants')],
                 ...$extensionObjects,

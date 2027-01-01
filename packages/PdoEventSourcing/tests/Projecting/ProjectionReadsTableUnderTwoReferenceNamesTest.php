@@ -276,7 +276,7 @@ final class ProjectionReadsTableUnderTwoReferenceNamesTest extends ProjectingTes
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$projection::class, $stream::class],
             containerOrAvailableServices: [$projection, $stream, DbalConnectionFactory::class => $this->connectionForTenantA(), 'second_connection' => $secondConnection],
-            extensionObjects: [EventSourcingConfiguration::createWithDefaults()->withDefaultEventStreamTableName('parcel_stream'), StreamConfiguration::create('parcel_stream')->withConnection('second_connection')],
+            extensionObjects: [StreamConfiguration::forDefault(name: 'parcel_stream'), StreamConfiguration::create('parcel_stream')->withConnection('second_connection')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             initialTime: new DateTimeImmutable('@' . (self::STARTED_AT + 60)),
             licenceKey: LicenceTesting::VALID_LICENCE,

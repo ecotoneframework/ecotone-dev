@@ -20,7 +20,6 @@ use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\EventSourcing\StreamConfiguration;
@@ -57,7 +56,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 {
     public function test_the_flow_test_setup_creates_the_tag_tables_on_the_event_store_connection(): void
     {
-        $ecotone = $this->bootstrap(EventSourcingConfiguration::create('second_connection'), setUpTables: false);
+        $ecotone = $this->bootstrap(StreamConfiguration::forDefault('second_connection'), setUpTables: false);
 
         $ecotone->setupDatabaseTables();
 
@@ -66,7 +65,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_the_setup_command_creates_the_tag_tables_on_the_event_store_connection(): void
     {
-        $ecotone = $this->bootstrap(EventSourcingConfiguration::create('second_connection'), setUpTables: false);
+        $ecotone = $this->bootstrap(StreamConfiguration::forDefault('second_connection'), setUpTables: false);
 
         $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
 
@@ -75,7 +74,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_the_setup_lists_the_tag_tables_on_the_event_store_connection_only(): void
     {
-        $setup = $this->bootstrap(EventSourcingConfiguration::create('second_connection'), setUpTables: false)->getServiceFromContainer(DatabaseSetupManagerRegistry::class);
+        $setup = $this->bootstrap(StreamConfiguration::forDefault('second_connection'), setUpTables: false)->getServiceFromContainer(DatabaseSetupManagerRegistry::class);
 
         self::assertContains('event_tags', $setup->getManagerFor('second_connection')->getFeatureNames());
         self::assertNotContains('event_tags', $setup->getManagerFor(DbalConnectionFactory::class)->getFeatureNames());
@@ -83,7 +82,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_the_tag_tables_stay_on_the_default_connection_when_the_event_store_is_there(): void
     {
-        $ecotone = $this->bootstrap(EventSourcingConfiguration::createWithDefaults(), setUpTables: false);
+        $ecotone = $this->bootstrap(StreamConfiguration::forDefault(), setUpTables: false);
         $setup = $ecotone->getServiceFromContainer(DatabaseSetupManagerRegistry::class);
 
         $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
@@ -95,7 +94,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_missing_tag_tables_name_the_event_store_connection_and_the_setup_that_creates_them(): void
     {
-        $ecotone = $this->bootstrap(EventSourcingConfiguration::create('second_connection'), setUpTables: false);
+        $ecotone = $this->bootstrap(StreamConfiguration::forDefault('second_connection'), setUpTables: false);
 
         $exception = $this->refusalOf(fn () => $ecotone->getGateway(EventStore::class)->loadByCriteria(EventCriteria::tag('voucher', 'voucher-1')));
 
@@ -106,7 +105,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_a_tagged_event_on_a_stream_of_another_connection_names_both_connections_and_the_way_out(): void
     {
-        $ecotone = $this->bootstrap(EventSourcingConfiguration::createWithDefaults(), setUpTables: true);
+        $ecotone = $this->bootstrap(StreamConfiguration::forDefault(), setUpTables: true);
 
         $exception = $this->refusalOf(fn () => $ecotone->getGateway(EventStore::class)->appendTo('voucher_stream', [new VoucherWasIssuedForTagTablesTest('voucher-1')]));
 
@@ -122,7 +121,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_a_tagged_event_on_a_stream_of_the_default_connection_is_told_to_move_to_the_connection_of_the_event_store(): void
     {
-        $ecotone = $this->bootstrap(EventSourcingConfiguration::create('second_connection'), setUpTables: true);
+        $ecotone = $this->bootstrap(StreamConfiguration::forDefault('second_connection'), setUpTables: true);
 
         $exception = $this->refusalOf(fn () => $ecotone->getGateway(EventStore::class)->appendTo('letter_stream', [new VoucherWasIssuedForTagTablesTest('voucher-1')]));
 
@@ -152,7 +151,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
                 $this->voucherId = $event->voucherId;
             }
         };
-        $ecotone = $this->bootstrap(configuration: EventSourcingConfiguration::createWithDefaults(), setUpTables: true, classes: [$aggregate::class]);
+        $ecotone = $this->bootstrap(configuration: StreamConfiguration::forDefault(), setUpTables: true, classes: [$aggregate::class]);
 
         $exception = $this->refusalOf(fn () => $ecotone->sendCommandWithRouting('voucher.issue', 'voucher-1'));
 
@@ -162,7 +161,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_the_tag_backfill_indexes_events_of_an_event_store_on_a_second_connection(): void
     {
-        $ecotone = $this->bootstrap(configuration: EventSourcingConfiguration::create('second_connection'), setUpTables: true, transactionsOn: [DbalConnectionReference::DEFAULT, 'second_connection']);
+        $ecotone = $this->bootstrap(configuration: StreamConfiguration::forDefault('second_connection'), setUpTables: true, transactionsOn: [DbalConnectionReference::DEFAULT, 'second_connection']);
         $ecotone->getGateway(EventStore::class)->appendTo('ecotone_event_stream', [Event::createWithType('voucher.was_issued', ['voucherId' => 'voucher-1'])]);
         self::assertSame([], $this->vouchersFoundByTag($ecotone));
 
@@ -173,7 +172,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     public function test_the_tag_backfill_of_a_stream_on_another_connection_names_both_connections_and_the_way_out(): void
     {
-        $ecotone = $this->bootstrap(configuration: EventSourcingConfiguration::createWithDefaults(), setUpTables: true, transactionsOn: [DbalConnectionReference::DEFAULT, 'second_connection']);
+        $ecotone = $this->bootstrap(configuration: StreamConfiguration::forDefault(), setUpTables: true, transactionsOn: [DbalConnectionReference::DEFAULT, 'second_connection']);
         $ecotone->getGateway(EventStore::class)->appendTo('voucher_stream', [Event::createWithType('voucher.was_issued', ['voucherId' => 'voucher-1'])]);
 
         $exception = $this->refusalOf(fn () => $ecotone->runConsoleCommand('ecotone:event-store:backfill-tags', ['stream' => 'voucher_stream']));
@@ -209,7 +208,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
         );
     }
 
-    private function bootstrap(EventSourcingConfiguration $configuration, bool $setUpTables, array $transactionsOn = [DbalConnectionReference::DEFAULT], array $classes = []): FlowTestSupport
+    private function bootstrap(StreamConfiguration $configuration, bool $setUpTables, array $transactionsOn = [DbalConnectionReference::DEFAULT], array $classes = []): FlowTestSupport
     {
         $stream = new #[Stream('voucher_stream')] class () {
         };

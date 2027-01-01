@@ -1105,7 +1105,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             handlers: [],
             classes: [],
             connections: $this->bothConnections(),
-            extensionObjects: [EventSourcingConfiguration::create('second_connection'), $this->dbalConfiguration()],
+            extensionObjects: [StreamConfiguration::forDefault('second_connection'), $this->dbalConfiguration()],
             setUpTables: true,
         );
     }

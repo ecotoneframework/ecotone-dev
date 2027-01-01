@@ -5292,6 +5292,13 @@ coroutine channel that is its own error channel logs the message as lost, or fai
 
 If the handler fails, the message returns to the dead letter as before, and its next replay does not run the interceptors.
 
+In a flow test without `PollingMetadata` for the channel, `replay()` threw the exception of a handler that failed. Now the
+message goes to the default error channel there too, as in production, and `replay()` returns: assert the message on the
+error channel or in the dead letter in place of the exception. Without a default error channel the exception is thrown as before.
+
+The trace of such a replay holds a span `send <channel>`, because the interceptors run as at a send. Nothing is sent to the
+channel there.
+
 The message is recognised by the header `ecotone.coroutine_message_channel.not_sent`, which holds the names of the channels
 it did not pass. Ecotone sets and removes it and passes it through a queue whatever its header mapping; a value in the
 metadata of a caller is ignored. When a named channel is no longer registered as a coroutine channel, the message fails with
@@ -6570,3 +6577,4 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 17. Move framework YAML/PHP config options into `#[ServiceContext]` (§12).
 18. With `ecotone/data-protection`: keep every 1.x key configured, check that every key name in use is configured, set `withBackwardCompatibilityKeyFor1x()` if the 1.x default key was not the one passed to `create()`, and upgrade every reader of a protected channel or stream before 2.0 writes to it (§14).
 19. Where a channel leaves a header out with `withHeaderMapping()` because it must not leave the process: that header now stands in the error message of a failed send and in the dead letter table; remove it in front of the error channel if it must not (§14, *An error message of a failed send keeps the headers the channel's mapping leaves out*).
+20. Where commands send to a coroutine message channel: before you deploy, check the dead letter and the waiting delayed retries for commands that failed with the exception of an interceptor of that channel, as they can be stored already (§14, *A failure after the commit is no failure of the command that sent to a coroutine message channel*).

@@ -287,12 +287,24 @@ Set the default error channel to the dead letter first. It keeps a message refus
 its replay, and one whose handler fails:
 
 ```php
-ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL)
+use Ecotone\Api\Attribute\ServiceContext;
+use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+
+final class FailedMessagesConfiguration
+{
+    #[ServiceContext]
+    public function errorChannel(): ServiceConfiguration
+    {
+        return ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL);
+    }
+}
 ```
 
-(`Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder`.) For a message refused after the commit,
+For a message refused after the commit,
 `PollableChannelConfiguration::createWithDefaults('notifications')->withErrorChannel('failures')` for one channel, then
-`GlobalPollableChannelConfiguration` for every channel, come before the default. They keep only that case. The error channel
+`GlobalPollableChannelConfiguration` for every channel, come before the default (both in
+`Ecotone\Api\ExtensionObject`). They keep only that case. The error channel
 of `PollingMetadata` or `#[ErrorChannel]` is for a failing handler only. A message whose interceptor failed after the channel
 took it is handled and only logged.
 

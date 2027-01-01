@@ -119,7 +119,7 @@ final class CoroutineTenantOfReceivedMessageTest extends DbalMessagingTestCase
             #[CommandHandler('ticket.register')]
             public function register(string $ticket, #[Headers] array $headers, MultiTenantConnectionFactory $tenants): void
             {
-                Coroutine::sleep(0.01);
+                usleep(50_000);
                 $this->handled[$ticket] = [$headers['customer'] ?? null, $tenants->currentActiveTenant()];
             }
         };

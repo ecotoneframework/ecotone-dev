@@ -529,9 +529,10 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
 
         throw ConfigurationException::create(
             "Cannot append event {$eventName} without an aggregate to stream '{$streamName}': "
-            . "projection '{$projectionName}' is registered with #[Partitioned] or #[FromAggregateStream], "
-            . 'and reads this stream filtered by aggregate type, so it would never see this event. '
-            . 'Use #[FromStream] on a global projection instead if it also needs to handle aggregate-less events on this stream.',
+            . "projection '{$projectionName}' handles this event and reads the stream by aggregate type "
+            . '(#[Partitioned], #[FromAggregateStream], or #[FromStream] with an aggregateType), so it would never see it. '
+            . 'Record the event with an aggregate, append it to a stream of its own, type the handlers of the projection on concrete events that do not include it, '
+            . 'or make the projection a global one with #[FromStream] without an aggregateType, if it has to handle events without an aggregate.',
             DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream
         );
     }

@@ -47,7 +47,7 @@ final class ProjectionNameHeaderTest extends TestCase
             enabledModules: [],
         );
 
-        $drive($ecotone->withEvents([Event::createWithType('ticket.registered', ['ticketId' => '1'])]));
+        $drive($ecotone->withEventStream('name_header_stream', [Event::createWithType('ticket.registered', ['ticketId' => '1'])]));
 
         self::assertSame([null], $projection->receivedNames[$path]);
     }
@@ -63,7 +63,7 @@ final class ProjectionNameHeaderTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $drive($ecotone->withEvents([Event::createWithType('ticket.registered', ['ticketId' => '1'])]));
+        $drive($ecotone->withEventStream('name_header_stream', [Event::createWithType('ticket.registered', ['ticketId' => '1'])]));
 
         self::assertSame(['name_header_projection'], $projection->receivedNames[$path]);
     }

@@ -14,7 +14,6 @@ use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\ParameterConverter;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\InvalidArgumentException;
-use Ecotone\Projecting\ProjectingHeaders;
 use ReflectionClass;
 
 /**
@@ -100,8 +99,7 @@ class PayloadConverter implements ParameterConverter
 
     private function concreteTypeFromHeaderFor(Message $message, Type $parameterType): ?Type
     {
-        $typeHeaderName = $message->getHeaders()->containsKey(MessageHeaders::TYPE_ID) ? MessageHeaders::TYPE_ID : ProjectingHeaders::PROJECTION_EVENT_NAME;
-        if (! $message->getHeaders()->containsKey($typeHeaderName)) {
+        if (! $message->getHeaders()->containsKey(MessageHeaders::TYPE_ID)) {
             return null;
         }
 
@@ -110,7 +108,7 @@ class PayloadConverter implements ParameterConverter
         }
         $parameterClass = $parameterType->toString();
 
-        $typeHeader = $message->getHeaders()->get($typeHeaderName);
+        $typeHeader = $message->getHeaders()->get(MessageHeaders::TYPE_ID);
         $concreteClass = $this->mapper?->mapNameToEventType($typeHeader) ?? $typeHeader;
         if (! class_exists($concreteClass) || ! is_a($concreteClass, $parameterClass, true)) {
             return null;

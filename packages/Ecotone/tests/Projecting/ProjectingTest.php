@@ -86,7 +86,7 @@ class ProjectingTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $ecotone->withEvents([Event::createWithType('test-event', ['name' => 'Test'])]);
+        $ecotone->withEventStream('test_stream', [Event::createWithType('test-event', ['name' => 'Test'])]);
 
         // When event is published, triggering the projection
         $ecotone->publishEventWithRouting('trigger', []);
@@ -253,7 +253,7 @@ class ProjectingTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-4']),
         ]);
@@ -283,7 +283,7 @@ class ProjectingTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1']),
         ]);
 
@@ -295,7 +295,7 @@ class ProjectingTest extends TestCase
         self::assertCount(1, $projection->projectedEvents, 'Projection should have processed previous events after manual initialization');
 
         // Now events should be processed since projection is initialized
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-2']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-3']),
         ]);
@@ -331,7 +331,7 @@ class ProjectingTest extends TestCase
         );
 
         // Add all events to the stream first
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-2']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-3']),
@@ -374,7 +374,7 @@ class ProjectingTest extends TestCase
         );
 
         // Add events to stream
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-2']),
         ]);
@@ -414,7 +414,7 @@ class ProjectingTest extends TestCase
         );
 
         // Add events to stream
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-2']),
         ]);
@@ -454,7 +454,7 @@ class ProjectingTest extends TestCase
         );
 
         // Add multiple events to stream
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-2']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-3']),
@@ -497,7 +497,7 @@ class ProjectingTest extends TestCase
         );
 
         // Add multiple events to stream
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-2']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-3']),
@@ -539,7 +539,7 @@ class ProjectingTest extends TestCase
         );
 
         // Add events for different partitions
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-1', 'tenantId' => 'tenant-1']),
             Event::createWithType($projection::TICKET_CREATED, [], [MessageHeaders::EVENT_AGGREGATE_ID => 'ticket-2', 'tenantId' => 'tenant-2']),
         ]);
@@ -643,7 +643,7 @@ class ProjectingTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType('no-priority', []),
         ]);
 
@@ -651,7 +651,7 @@ class ProjectingTest extends TestCase
         self::assertEquals(['projectionA-no-priority', 'projectionB-no-priority'], $db);
 
         $db = [];
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType('with-priority', []),
         ]);
         $ecotone->publishEventWithRouting('with-priority');
@@ -683,7 +683,7 @@ class ProjectingTest extends TestCase
             enabledModules: [],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType('event1', []),
             Event::createWithType('event2', []),
             Event::createWithType('event3', []),
@@ -715,7 +715,7 @@ class ProjectingTest extends TestCase
             enabledModules: [],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType('event1', []),
         ]);
 
@@ -741,7 +741,7 @@ class ProjectingTest extends TestCase
             enabledModules: [],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType('event1', []),
         ]);
         $ecotone->triggerProjection('reset_replay_projection');
@@ -801,7 +801,7 @@ class ProjectingTest extends TestCase
             enabledModules: [],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType('event1', []),
             Event::createWithType('event2', []),
             Event::createWithType('event3', []),
@@ -987,7 +987,7 @@ class ProjectingTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $ecotone->withEvents([
+        $ecotone->withEventStream('test_stream', [
             Event::createWithType('event1', []),
             Event::createWithType('event2', []),
             Event::createWithType('event3', []),

@@ -42,6 +42,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Tracing\Span;
 use Ecotone\Api\Tracing\SpanRecorder;
 use Ecotone\Api\Tracing\TracingConfiguration;
+use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\CoroutineTesting;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -283,7 +284,7 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
     {
         [$ecotone, $orders] = $this->bootstrap_orders((string) getenv('DATABASE_MYSQL'), [
             ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('retried'),
-            ErrorHandlerConfiguration::createWithDeadLetterChannel('retried', RetryTemplateBuilder::fixedBackOff(1)->maxRetries(2), DbalDeadLetterBuilder::STORE_CHANNEL),
+            ErrorHandlerConfiguration::createWithDeadLetterChannel(errorChannelName: 'retried', delayedRetryTemplate: RetryTemplateBuilder::fixedBackOff(1)->maxRetries(2), deadLetterChannel: DbalDeadLetterBuilder::STORE_CHANNEL),
         ]);
         $orders->refusals = [2 => PHP_INT_MAX];
 
@@ -402,8 +403,10 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         $consumer->run('failures_async', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
 
         $this->assertSame([[], []], [$consumed->notified, $consumed->steps]);
-        $this->assertCount(1, $deadLetter->list(10, 0));
-        $this->assertStringStartsWith('A message names `async` in its header `ecotone.coroutine_message_channel.not_sent` as the coroutine message channel whose interceptors it still has to pass, but no coroutine message channel of that name is registered, so the message is not handled.', self::failures_of($deadLetter)[0]);
+        $this->assertSame(
+            ["A message names `async` in its header `ecotone.coroutine_message_channel.not_sent` as the coroutine message channel whose interceptors it still has to pass, but no coroutine message channel of that name is registered, so the message is not handled. Register CoroutineMessageChannelBuilder::create('async') again, or send the message on without that check by naming a target channel at its replay from the dead letter: DeadLetterGateway::replay(\$messageId, targetChannel: '<channel>')."],
+            self::failures_of($deadLetter),
+        );
         $deadLetter->replay($deadLetter->list(10, 0)[0]->getMessageId(), 'elsewhere');
         $consumer->run('elsewhere', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $this->assertSame([[2], 0], [$consumed->notified, $deadLetter->count()]);
@@ -655,6 +658,24 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         $this->assertSame([[], 2, ['order 2 is refused']], [$orders->notified, $orders->checked, self::failures_of($ecotone->getGateway(DeadLetterGateway::class))]);
     }
 
+    #[DataProvider('databases')]
+    public function test_a_refused_message_its_queue_refuses_too_keeps_the_headers_the_mapping_of_the_queue_leaves_out(string $databaseDsn): void
+    {
+        [$ecotone, $orders] = $this->bootstrap_orders($databaseDsn, [
+            SimpleMessageChannelBuilder::create('failures_async', ChannelRefusingSends::always('failures_async'))->withHeaderMapping('tenant'),
+            PollableChannelConfiguration::neverRetry('failures_async')->withErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL),
+            PollableChannelConfiguration::createWithDefaults('async')->withErrorChannel('failures_async'),
+        ]);
+        $orders->refusals = [2 => PHP_INT_MAX];
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting(routingKey: 'order.notify', command: 2, metadata: ['tenant' => 'acme', 'note' => 'urgent']));
+
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->assertSame([[], ['Broker refused the message']], [$orders->notified, self::failures_of($deadLetter)]);
+        $headers = $deadLetter->show($deadLetter->list(10, 0)[0]->getMessageId())->getHeaders();
+        $this->assertSame(['acme', 'urgent', 'async'], [$headers->get('tenant'), $headers->get('note'), $headers->get('ecotone.coroutine_message_channel.not_sent')]);
+    }
+
     public function test_a_message_a_coroutine_error_channel_refuses_at_once_is_logged_as_lost(): void
     {
         [$ecotone, $orders, , $logger] = $this->bootstrap_orders((string) getenv('DATABASE_MYSQL'), [
@@ -878,7 +899,7 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
             public function check_behind_the_send_retries(int $order): void
             {
                 $this->steps[] = "-1 of {$order}";
-                if (in_array($order, $this->refusalsBehindTheSendRetries, true)) {
+                if (in_array(needle: $order, haystack: $this->refusalsBehindTheSendRetries, strict: true)) {
                     throw new RuntimeException("order {$order} is refused");
                 }
             }

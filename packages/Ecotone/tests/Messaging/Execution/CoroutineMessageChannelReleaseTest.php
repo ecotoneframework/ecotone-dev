@@ -447,7 +447,7 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
     {
         [$ecotone, $orders, $logger] = $this->bootstrap_orders([
             ...$extensionObjects,
-            ErrorHandlerConfiguration::createWithDeadLetterChannel('retried', RetryTemplateBuilder::fixedBackOff(1)->maxRetries(2), 'failures'),
+            ErrorHandlerConfiguration::createWithDeadLetterChannel(errorChannelName: 'retried', delayedRetryTemplate: RetryTemplateBuilder::fixedBackOff(1)->maxRetries(2), deadLetterChannel: 'failures'),
             PollingMetadata::create('failures_async')->withErrorChannelName('retried'),
         ], initialTime: new DateTimeImmutable('2026-01-01 12:00:00 UTC'));
         $orders->refuse = 2;

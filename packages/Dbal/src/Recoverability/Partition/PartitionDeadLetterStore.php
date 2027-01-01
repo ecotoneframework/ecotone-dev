@@ -48,7 +48,7 @@ final class PartitionDeadLetterStore implements DeadLetterStore
         foreach ([MessageHeaders::DEAD_LETTER_PARTITION_RELEASE, MessageHeaders::DEAD_LETTER_PARTITION_ORDER_IGNORED] as $positionHeader) {
             if ($message->getHeaders()->containsKey($positionHeader)) {
                 return $this->deadLetterStore->storeUnderPartitionKey(
-                    message: $this->messageBuilder->fromMessage($message)->removeHeader($positionHeader)->build(),
+                    message: $this->messageBuilder->fromMessage($message)->removeHeaders([$positionHeader, MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID])->build(),
                     partition: $partition,
                     position: (int) $message->getHeaders()->get($positionHeader),
                 );

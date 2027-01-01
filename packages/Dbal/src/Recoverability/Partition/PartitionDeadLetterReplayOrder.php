@@ -64,15 +64,18 @@ final class PartitionDeadLetterReplayOrder implements DeadLetterReplayOrder
 
     public function releasing(string $deadLetterId, Message $message): Message
     {
-        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_RELEASE);
+        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_RELEASE, otherHeaders: [MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID => $deadLetterId]);
     }
 
     public function ignoringPartitionOrder(string $deadLetterId, Message $message): Message
     {
-        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_ORDER_IGNORED);
+        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_ORDER_IGNORED, otherHeaders: []);
     }
 
-    private function returningToItsPosition(string $deadLetterId, Message $message, string $positionHeader): Message
+    /**
+     * @param array<string, string> $otherHeaders
+     */
+    private function returningToItsPosition(string $deadLetterId, Message $message, string $positionHeader, array $otherHeaders): Message
     {
         $position = $this->heldPartitions->positionOf($deadLetterId);
         if ($position === null) {
@@ -81,7 +84,7 @@ final class PartitionDeadLetterReplayOrder implements DeadLetterReplayOrder
 
         return $this->messageBuilder->fromMessage($message)
             ->removeHeaders([MessageHeaders::DEAD_LETTER_PARTITION_TRACKING_NAME, MessageHeaders::DEAD_LETTER_PARTITION_KEY, MessageHeaders::DEAD_LETTER_PARTITION_POSITION])
-            ->setHeader($positionHeader, (string) $position)
+            ->setMultipleHeaders([$positionHeader => (string) $position, ...$otherHeaders])
             ->build();
     }
 }

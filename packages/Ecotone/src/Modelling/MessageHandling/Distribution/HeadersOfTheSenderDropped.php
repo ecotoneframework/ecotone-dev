@@ -15,7 +15,7 @@ use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
  */
 final class HeadersOfTheSenderDropped implements HeadersOfReceivedMessage
 {
-    public function __construct(private MessageBuilder $messageBuilder)
+    public function __construct(private string $thisServiceName, private MessageBuilder $messageBuilder)
     {
     }
 
@@ -25,7 +25,7 @@ final class HeadersOfTheSenderDropped implements HeadersOfReceivedMessage
         if (ErrorMessage::isErrorMessage($message)) {
             return $message;
         }
-        if (HeadersKeptInThisService::hasArrived($headers)) {
+        if ($this->hasArrived($message)) {
             return $this->droppedFrom($message);
         }
 
@@ -34,9 +34,27 @@ final class HeadersOfTheSenderDropped implements HeadersOfReceivedMessage
             : $this->without(array_intersect_key($headers, [DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE => true]), $message);
     }
 
+    public function hasArrived(Message $message): bool
+    {
+        $headers = $message->getHeaders()->headers();
+
+        return ! ErrorMessage::isErrorMessage($message)
+            && HeadersKeptInThisService::isNextToDistribute($headers)
+            && ! $this->isStillInTheServiceThatSendsIt($headers);
+    }
+
     public function droppedFrom(Message $message): Message
     {
         return $this->without(HeadersKeptInThisService::namedWithTheirMarkIn($message->getHeaders()->headers()), $message);
+    }
+
+    /**
+     * @param array<string, mixed> $headers
+     */
+    private function isStillInTheServiceThatSendsIt(array $headers): bool
+    {
+        return isset($headers[DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE])
+            && ($headers[DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME] ?? null) === $this->thisServiceName;
     }
 
     /**

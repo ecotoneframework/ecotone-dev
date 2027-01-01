@@ -79,7 +79,7 @@ class RegisterSingletonMessagingServices implements CompilerPass
         $this->registerDefault($builder, EventMapper::class, new Definition(EventMapper::class, factory: 'createEmpty'));
         $this->registerDefault($builder, LicenceDecider::class, new Definition(LicenceDecider::class, [$this->bootstrapConfiguration->isRunningForEnterprise()]));
         $this->registerDefault($builder, PolledMessageFailureAnswer::class, new Definition(NoPolledMessageFailureAnswer::class));
-        $this->registerDefault($builder, id: HeadersOfReceivedMessage::class, definition: new Definition(HeadersOfTheSenderDropped::class, [new Reference(MessageBuilder::class)]));
+        $this->registerDefault($builder, id: HeadersOfReceivedMessage::class, definition: new Reference(HeadersOfTheSenderDropped::class));
         $this->registerDefault($builder, id: ProtectedValues::class, definition: new Definition(NoProtectedValues::class));
         $this->registerDefault($builder, id: ChannelsInCycle::class, definition: new Definition(OneChannelInCycle::class));
         $this->registerDefault($builder, id: PollTurn::class, definition: new Definition(PollTurn::class, [1]));

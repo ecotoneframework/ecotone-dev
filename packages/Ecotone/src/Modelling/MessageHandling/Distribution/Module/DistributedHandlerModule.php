@@ -110,7 +110,7 @@ final class DistributedHandlerModule implements AnnotationModule
         );
         $messagingConfiguration->registerServiceDefinition(
             HeadersOfTheSenderDropped::class,
-            new Definition(HeadersOfTheSenderDropped::class, [Reference::to(MessageBuilder::class)])
+            new Definition(HeadersOfTheSenderDropped::class, [$serviceConfiguration->serviceName, Reference::to(MessageBuilder::class)])
         );
         $messagingConfiguration->registerBeforeMethodInterceptor(
             MethodInterceptorBuilder::create(

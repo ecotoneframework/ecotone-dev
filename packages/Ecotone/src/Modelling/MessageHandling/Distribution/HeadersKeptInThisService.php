@@ -68,7 +68,7 @@ final class HeadersKeptInThisService
     /**
      * @param array<string, mixed> $headers
      */
-    public static function hasArrived(array $headers): bool
+    public static function isNextToDistribute(array $headers): bool
     {
         return self::routingSlipOf($headers)[0] === DistributedBusHeader::DISTRIBUTED_ROUTING_SLIP_VALUE;
     }

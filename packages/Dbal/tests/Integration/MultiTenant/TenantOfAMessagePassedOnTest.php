@@ -23,12 +23,15 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
+use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\CommandBus;
@@ -37,6 +40,7 @@ use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\ErrorContext;
+use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\LicenceTesting;
 use Exception;
@@ -178,6 +182,92 @@ final class TenantOfAMessagePassedOnTest extends DbalMessagingTestCase
         $this->assertSame('Broker refused the message', $refusal?->getMessage());
         $this->assertSame([], $this->arrivedIn($later));
         $this->assertSame(1, $storing->getGateway(DeadLetterGateway::class)->count());
+    }
+
+    public static function waysBackToTheErrorQueue(): iterable
+    {
+        $deadLetter = PollingMetadata::create('pass_on')->withErrorChannelName('dbal_dead_letter');
+        $ways = [
+            'replay' => [[$deadLetter], static fn (FlowTestSupport $sender) => $sender->getGateway(DeadLetterGateway::class)->replay($sender->getGateway(DeadLetterGateway::class)->list(10, 0)[0]->getMessageId()), 'errors'],
+            'replay of all' => [[$deadLetter], static fn (FlowTestSupport $sender) => $sender->getGateway(DeadLetterGateway::class)->replayAll(), 'errors'],
+            'delayed retry' => [[PollingMetadata::create('pass_on')->withErrorChannelName('retries'), ErrorHandlerConfiguration::create('retries', RetryTemplateBuilder::fixedBackOff(1000)->maxRetries(2))], static fn (FlowTestSupport $sender) => $sender->advanceTimeBy(Duration::seconds(10)), 'errors'],
+            'another error queue' => [[PollingMetadata::create('pass_on')->withErrorChannelName('failures'), SimpleMessageChannelBuilder::createQueueChannel('failures')], static fn (FlowTestSupport $sender) => null, 'failures'],
+        ];
+        foreach ($ways as $way => $case) {
+            yield "{$way}, target tenant only the receiving service knows" => [...$case, 'south'];
+            yield "{$way}, target tenant of the same name in both services" => [...$case, 'tenant_a'];
+        }
+    }
+
+    #[DataProvider('waysBackToTheErrorQueue')]
+    public function test_message_a_failed_consumer_of_an_error_queue_gets_again_belongs_to_the_tenant_of_the_sender(array $extensionObjects, Closure $bringBack, string $channelOfTheSecondTry, string $targetTenant): void
+    {
+        $handler = new class () {
+            public bool $fails = true;
+            public array $activeTenants = [];
+
+            #[InternalHandler(inputChannelName: 'errors', endpointId: 'pass_on', outputChannelName: 'tickets')]
+            #[InternalHandler(inputChannelName: 'failures', endpointId: 'pass_on_failures', outputChannelName: 'tickets')]
+            public function passOn(string $ticket, #[Reference] MultiTenantConnectionFactory $tenants): string
+            {
+                $this->activeTenants[] = $tenants->currentActiveTenant();
+                if ($this->fails) {
+                    throw new RuntimeException('The consumer failed');
+                }
+
+                return $ticket;
+            }
+        };
+        $tickets = DbalBackedMessageChannelBuilder::create('tickets');
+        $sender = $this->sender(
+            extensionObjects: [
+                $tickets,
+                DbalBackedMessageChannelBuilder::create('errors', 'shared_connection'),
+                ...($channelOfTheSecondTry === 'failures' ? [] : [SimpleMessageChannelBuilder::createQueueChannel('failures')]),
+                $this->sharedDeadLetter(),
+                PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('errors'),
+                ...$extensionObjects,
+            ],
+            handlers: [$this->refusalOfTheFirstSend(), $handler],
+        );
+        $this->registerTicket(sender: $sender, insideHandler: false, targetTenant: $targetTenant);
+        $sender->run('pass_on', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withStopOnError(false));
+        $handler->fails = false;
+
+        $bringBack($sender);
+        $sender->run($channelOfTheSecondTry === 'errors' ? 'pass_on' : 'pass_on_failures', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame(['tenant_b'], array_values(array_unique($handler->activeTenants)));
+        $this->assertSame([['tenant_b', 'printer', null, null]], $this->arrivedIn($tickets));
+    }
+
+    public function test_message_a_service_sends_to_itself_arrives_for_the_target_tenant(): void
+    {
+        $handler = new class () {
+            public array $handled = [];
+
+            #[Distributed]
+            #[CommandHandler('ticket.register')]
+            public function register(string $ticket, #[Header('tenant')] string $tenant, #[Headers] array $headers): void
+            {
+                $this->handled[] = [$ticket, $tenant, $headers[DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE] ?? null];
+            }
+        };
+        $service = $this->service(
+            serviceName: 'billing',
+            handlers: [$handler],
+            extensionObjects: [
+                SimpleMessageChannelBuilder::createQueueChannel('billing'),
+                DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'billing', channelName: 'billing'),
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'connection_a', 'tenant_b' => 'connection_b']),
+            ],
+            services: ['connection_a' => $this->connectionForTenantA(), 'connection_b' => $this->connectionForTenantB()],
+        );
+
+        $service->getDistributedBus()->sendCommand(targetServiceName: 'billing', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => 'tenant_b'], targetTenant: 'tenant_a');
+        $service->run('billing', ExecutionPollingMetadata::createWithTestingSetup());
+
+        $this->assertSame([['printer', 'tenant_a', null]], $handler->handled);
     }
 
     public static function busesOfTheErrorHandler(): iterable
@@ -376,7 +466,7 @@ final class TenantOfAMessagePassedOnTest extends DbalMessagingTestCase
         return null;
     }
 
-    private function registerTicket(FlowTestSupport $sender, bool $insideHandler): void
+    private function registerTicket(FlowTestSupport $sender, bool $insideHandler, string $targetTenant = 'south'): void
     {
         if ($insideHandler) {
             $sender->sendCommandWithRouting(routingKey: 'relay', command: 'printer', metadata: ['tenant' => 'tenant_b']);
@@ -384,7 +474,7 @@ final class TenantOfAMessagePassedOnTest extends DbalMessagingTestCase
             return;
         }
 
-        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => 'tenant_b'], targetTenant: 'south');
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => 'tenant_b'], targetTenant: $targetTenant);
     }
 
     private function arrivedIn(DbalBackedMessageChannelBuilder $channel): array

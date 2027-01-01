@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\MultiTenant;
 
 use Ecotone\Api\Gateway\DistributedBusHeader;
-use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
-use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisService;
 use Ecotone\Modelling\MessageHandling\Distribution\HeadersOfTheSenderDropped;
 
 /**
@@ -43,7 +41,7 @@ final class TargetTenantOfReceivedMessage implements HeadersOfReceivedMessage
     {
         $receivedMessage = $this->headersOfTheSenderDropped->appliedTo($message);
 
-        return HeadersKeptInThisService::hasArrived($message->getHeaders()->headers()) && ! ErrorMessage::isErrorMessage($message)
+        return $this->headersOfTheSenderDropped->hasArrived($message)
             ? $this->messageBuilder->fromMessage($receivedMessage)->setMultipleHeaders($this->asTenantOfThisService($message))->build()
             : $receivedMessage;
     }

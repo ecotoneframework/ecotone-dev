@@ -222,6 +222,7 @@ final class DataSubjectKeyStorageTest extends TestCase
                 'The key of data subject ' . $member . ' was created by another process at the same moment, so this one cannot record its own. '
                 . 'The command bus and an asynchronous endpoint running in the DbalConfiguration database transaction retry by default, each attempt in a new transaction that reads the key the other process created; '
                 . 'raise those attempts with InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 5) and ->withAsynchronousEndpointsRetry(true, 5). '
+                . 'A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction. '
                 . 'Where the message is sent without a database transaction it is not retried by default: send it again, or configure delayed retries with ErrorHandlerConfiguration.',
                 $lost->getMessage(),
             );

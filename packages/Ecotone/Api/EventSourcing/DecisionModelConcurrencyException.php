@@ -28,7 +28,8 @@ final class DecisionModelConcurrencyException extends ConcurrencyException
 
     private const RETRY_INSTRUCTION = 'Otherwise retry the command. The command bus retries by default when DbalConfiguration runs it in a database transaction; '
         . 'without one, retry the command: InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3, [DecisionModelConcurrencyException::class]) '
-        . 'in a #[ServiceContext], or #[InstantRetry(retryTimes: 3, exceptions: [DecisionModelConcurrencyException::class])] on a command bus interface.';
+        . 'in a #[ServiceContext], or #[InstantRetry(retryTimes: 3, exceptions: [DecisionModelConcurrencyException::class])] on a command bus interface. '
+        . 'A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction.';
 
     private string $conflictingTagName = '';
 

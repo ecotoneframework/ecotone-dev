@@ -132,7 +132,7 @@ final class InstantRetryPulseFeatures
         $exceptions = PulseFeature::exceptionsOf($this->configuration->commandBuExceptions);
         $isEnabled = $this->configuration->isEnabledForCommandBus ?? $defaults->forCommandBus();
         $override = ' A CommandBus interface with #[InstantRetry] uses its own count instead.';
-        $insideOpenTransaction = ' A command sent inside a database transaction that is already open (your own, an outer command\'s or a projection\'s) is attempted once: its exception reaches the code that opened the transaction, which can roll it back and retry it whole.';
+        $insideOpenTransaction = ' A command sent inside a database transaction that is already open (your own, or the one of an outer command, a console command, an asynchronous message handler or a projection) is attempted once: its exception reaches the code that opened the transaction, which can roll it back and retry it whole.';
 
         return new PulseFeature(
             package: ModulePackageList::CORE_PACKAGE,

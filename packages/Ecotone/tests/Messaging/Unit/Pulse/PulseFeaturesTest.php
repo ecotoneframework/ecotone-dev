@@ -143,7 +143,7 @@ final class PulseFeaturesTest extends TestCase
         self::assertSame(['Retry times' => '2', 'Retried on' => 'RuntimeException'], $commandBus['settings']);
         self::assertSame(['PulseInstantRetryCommandBus: 5 retry times on InvalidArgumentException'], $commandBus['handlers']);
         self::assertStringContainsString('up to 2 more times (3 attempts in total) on RuntimeException', $commandBus['hint']);
-        self::assertStringContainsString('A command sent inside a database transaction that is already open (your own, an outer command\'s or a projection\'s) is attempted once', $commandBus['hint']);
+        self::assertStringContainsString('A command sent inside a database transaction that is already open (your own, or the one of an outer command, a console command, an asynchronous message handler or a projection) is attempted once', $commandBus['hint']);
         self::assertFalse($features['Instant retries on asynchronous endpoints']['enabled']);
         self::assertStringContainsString('with no immediate second attempt', $features['Instant retries on asynchronous endpoints']['hint']);
     }

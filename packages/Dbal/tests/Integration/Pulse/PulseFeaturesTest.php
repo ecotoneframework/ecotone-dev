@@ -78,7 +78,7 @@ final class PulseFeaturesTest extends DbalMessagingTestCase
         $commandBus = $features['Instant retries on the command bus'];
         self::assertTrue($commandBus['enabled']);
         self::assertSame('by default, to commands handled in a database transaction of their own', $commandBus['settings']['Applied']);
-        self::assertStringContainsString('A command whose handler has #[WithoutDatabaseTransaction] is not retried. A command sent inside a database transaction that is already open (your own, an outer command\'s or a projection\'s) is attempted once: its exception reaches the code that opened the transaction, which can roll it back and retry it whole.', $commandBus['hint']);
+        self::assertStringContainsString('A command whose handler has #[WithoutDatabaseTransaction] is not retried. A command sent inside a database transaction that is already open (your own, or the one of an outer command, a console command, an asynchronous message handler or a projection) is attempted once: its exception reaches the code that opened the transaction, which can roll it back and retry it whole.', $commandBus['hint']);
     }
 
     public function test_an_asynchronous_endpoint_without_a_transaction_is_named_where_the_default_instant_retries_do_not_apply(): void

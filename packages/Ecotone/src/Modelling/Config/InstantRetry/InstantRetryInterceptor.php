@@ -17,7 +17,7 @@ use Exception;
  */
 class InstantRetryInterceptor
 {
-    private const FAILED_INSIDE_OPEN_TRANSACTION = 'Message failed inside a database transaction that was already open (one of the application, an outer command, a console command or a projection), so it was attempted once and not retried instantly. Let its exception leave the code that opened the transaction, so that the transaction is rolled back, and retry the whole transaction.';
+    private const FAILED_INSIDE_OPEN_TRANSACTION = 'Message failed inside a database transaction that was already open (one of the application, an outer command, a console command, an asynchronous message handler or a projection), so it was attempted once and not retried instantly. Let its exception leave the code that opened the transaction, so that the transaction is rolled back, and retry the whole transaction. The message of an asynchronous message handler is then left to the error handling of its consumer.';
 
     public function __construct(
         private int                      $maxRetryAttempts,
@@ -41,7 +41,7 @@ class InstantRetryInterceptor
         }
 
         if ($this->transactionStatusTracker->isInsideTransaction()) {
-            return $this->attemptOnce($methodInvocation, $message, $logger);
+            return $this->attemptOnce(methodInvocation: $methodInvocation, message: $message, logger: $logger);
         }
 
         try {
@@ -113,7 +113,7 @@ class InstantRetryInterceptor
             return $methodInvocation->proceed();
         } catch (Exception $exception) {
             if ($this->maxRetryAttempts > 0 && $this->canRetryThrownException($exception)) {
-                $logger->info(self::FAILED_INSIDE_OPEN_TRANSACTION, $message);
+                $logger->info(self::FAILED_INSIDE_OPEN_TRANSACTION, $message, ['exception' => $exception]);
             }
 
             throw $exception;

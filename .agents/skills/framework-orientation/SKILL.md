@@ -31,6 +31,7 @@ canonical code shapes.
 | Writing or changing a test | `framework-testing` |
 | An exception, a bootstrap guard, a configuration mistake | `framework-error-handling` |
 | A service, its dependencies, a module's `prepare()`, an interface | `framework-service-design` |
+| A repair or an extension of one provider's channel or consumer (database, Kafka, RabbitMQ, SQS, Redis) | `framework-service-design` |
 | Anything under `Api/`, a docblock, a name, a console option, a header | `framework-public-api` |
 | A `licence Enterprise` file or feature | `framework-enterprise-licensing` |
 | Storage, a table, a transaction, locking, an in-memory twin | `framework-storage-and-transactions` |

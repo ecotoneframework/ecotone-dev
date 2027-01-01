@@ -218,6 +218,7 @@ final class DynamicMessageChannelBuilder implements MessageChannelBuilder
                 $this->channelSendingStrategy,
                 $this->channelReceivingStrategy,
                 Reference::to(LoggingGateway::class),
+                Reference::to(MessageBuilder::class),
             ]
         );
     }

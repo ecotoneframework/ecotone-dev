@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Dbal\Integration\MultiTenant;
 
+use Closure;
 use DateTimeImmutable;
 use Ecotone\Api\Attribute\Around;
 use Ecotone\Api\Attribute\Asynchronous;
@@ -24,6 +25,7 @@ use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -1029,6 +1031,72 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         }
 
         $this->assertSame($handled, $tickets->handled);
+    }
+
+    public static function dynamicChannelsToAnotherService(): iterable
+    {
+        $inner = [
+            'channels with tenants' => [static fn (string $name): MessageChannelBuilder => DbalBackedMessageChannelBuilder::create($name), true],
+            'channels without tenants' => [static fn (string $name): MessageChannelBuilder => DbalBackedMessageChannelBuilder::create($name, 'shared_connection'), false],
+        ];
+        $dynamic = [
+            'round robin' => [DynamicMessageChannelBuilder::createRoundRobin('tickets', ['tickets_a'])],
+            'nested' => [DynamicMessageChannelBuilder::createRoundRobin('tickets', ['tickets_inside']), DynamicMessageChannelBuilder::createRoundRobin('tickets_inside', ['tickets_a'])],
+            'strategy of the application' => [DynamicMessageChannelBuilder::createRoundRobin('tickets', ['tickets_a'])->withCustomSendingStrategy('channel_of_ticket')],
+            'chosen by the tenant of the sender' => [DynamicMessageChannelBuilder::createWithHeaderBasedStrategy('tickets', 'tenant', ['tenant_b' => 'tickets_a'])],
+        ];
+        foreach ($inner as $innerName => [$channel, $withTenants]) {
+            foreach ($dynamic as $dynamicName => $channels) {
+                foreach (['outside a handler' => false, 'inside a handler' => true] as $place => $insideHandler) {
+                    yield "{$dynamicName}, {$innerName}, {$place}" => [$channels, $channel, $withTenants ? 'tenant_b' : 'tenant_a', $insideHandler];
+                }
+            }
+        }
+    }
+
+    #[DataProvider('dynamicChannelsToAnotherService')]
+    public function test_only_the_target_tenant_leaves_through_a_dynamic_channel(array $dynamicChannels, Closure $channel, string $databaseOf, bool $insideHandler): void
+    {
+        $broker = new class () {
+            public array $headers = [];
+
+            #[ChannelInterceptor('tickets_a', precedence: -2000000)]
+            public function take(#[Headers] array $headers): void
+            {
+                $this->headers[] = [$headers[DistributedBusHeader::DISTRIBUTED_TARGET_TENANT] ?? null, $headers['tenant'] ?? null, $headers[DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE] ?? null];
+            }
+        };
+        $this->registerTicketFor(sender: $this->sender(channels: [...$dynamicChannels, $channel('tickets_a')], handlers: [$this->channelOfTicket(), $broker]), tenant: 'tenant_b', insideHandler: $insideHandler);
+        [$receiver, $tickets] = $this->receiverWithoutTenants(DbalBackedMessageChannelBuilder::create('tickets_a'), $databaseOf);
+        $receiver->run('tickets_a', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([['south', null, null]], $broker->headers);
+        $this->assertSame([['printer', null]], $tickets->handled);
+    }
+
+    #[DataProvider('dynamicChannelsToAnotherService')]
+    public function test_message_refused_behind_a_dynamic_channel_has_the_tenant_of_the_sender_again(array $dynamicChannels, Closure $channel, string $databaseOf, bool $insideHandler): void
+    {
+        $refused = $this->refusedMessages();
+        $sender = $this->sender(
+            channels: [...$dynamicChannels, SimpleMessageChannelBuilder::create('tickets_a', ChannelRefusingSends::always('tickets_a')), PollableChannelConfiguration::neverRetry('tickets_a')->withErrorChannel('refused')],
+            handlers: [$refused, $this->channelOfTicket()],
+        );
+
+        $this->registerTicketFor(sender: $sender, tenant: 'tenant_b', insideHandler: $insideHandler);
+
+        $this->assertSame([['printer', 'tenant_b', '["tenant"]']], array_map(static fn (array $message): array => array_slice($message, 0, 3), $refused->messages));
+    }
+
+    private function channelOfTicket(): object
+    {
+        return new class () {
+            #[InternalHandler('channel_of_ticket')]
+            public function decide(): string
+            {
+                return 'tickets_a';
+            }
+        };
     }
 
     private function sendTicketWithHeadersOfTheSender(MessageChannelBuilder $channel): void

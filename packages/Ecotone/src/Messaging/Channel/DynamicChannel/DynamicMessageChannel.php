@@ -7,8 +7,13 @@ namespace Ecotone\Messaging\Channel\DynamicChannel;
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Api\Messaging\PollableChannel;
+use Ecotone\Messaging\Channel\MessageChannelInterceptorAdapter;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\ChannelPassingLeftOutHeaders;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\ChannelReleasingLeftOutHeaders;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Support\Assert;
 
@@ -30,7 +35,7 @@ use Ecotone\Messaging\Support\Assert;
  *
  * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
  */
-final class DynamicMessageChannel implements PollableChannel
+final class DynamicMessageChannel implements PollableChannel, ChannelPassingLeftOutHeaders
 {
     public function __construct(
         private string                  $channelName,
@@ -38,18 +43,19 @@ final class DynamicMessageChannel implements PollableChannel
         private ChannelSendingStrategy  $sendingStrategy,
         private ChannelReceivingStrategy $receivingStrategy,
         private LoggingGateway          $loggingGateway,
+        private MessageBuilder          $messageBuilder,
     ) {
     }
 
     public function send(Message $message): void
     {
-        $channelName = $this->sendingStrategy->decideFor($message);
+        $channelName = $this->sendingStrategy->decideFor(MessageWithLeftOutHeaders::withLeftOutHeadersLaidBack($message, $this->messageBuilder));
         Assert::notNullAndEmpty($channelName, "Channel name to send message to cannot be null. If you want to skip message sending, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToSendTo);
 
         $channel = $this->channelResolver->resolve($channelName);
         $this->loggingGateway->info("Decided to send message to `{$channelName}` for `{$this->channelName}`", $message, ['channel_name' => $this->channelName, 'chosen_channel_name' => $channelName]);
 
-        $channel->send($message);
+        ($channel instanceof MessageChannelInterceptorAdapter ? $channel : ChannelReleasingLeftOutHeaders::unlessDeliveriesAreHandedBackBy($channel))->send($message);
     }
 
     public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message

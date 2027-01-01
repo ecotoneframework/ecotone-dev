@@ -384,10 +384,6 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
         );
 
         foreach (ExtensionObjectResolver::resolve(MessageChannelBuilder::class, $extensionObjects) as $channel) {
-            if ($channel instanceof DynamicMessageChannelBuilder && $channel->internalMessageChannels === []) {
-                continue;
-            }
-
             $messagingConfiguration->registerChannelInterceptor(
                 SimpleChannelInterceptorBuilder::create(
                     channelName: $channel->getMessageChannelName(),

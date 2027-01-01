@@ -19,7 +19,7 @@ final class ChannelReleasingLeftOutHeaders implements MessageChannel
 
     public static function unlessDeliveriesAreHandedBackBy(MessageChannel $messageChannel): MessageChannel
     {
-        return $messageChannel instanceof BatchSupportingMessageChannel && $messageChannel->supportsBatchMessages()
+        return $messageChannel instanceof ChannelPassingLeftOutHeaders || ($messageChannel instanceof BatchSupportingMessageChannel && $messageChannel->supportsBatchMessages())
             ? $messageChannel
             : new self($messageChannel);
     }

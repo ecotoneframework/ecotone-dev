@@ -2,8 +2,16 @@
 
 namespace Test\Ecotone\Dbal;
 
+use Closure;
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
+use Doctrine\DBAL\Driver\PDO\MySQL\Driver as MySQLDriver;
+use Doctrine\DBAL\Driver\PDO\PgSQL\Driver as PgSQLDriver;
+use Doctrine\DBAL\Driver\PDO\SQLite\Driver as SQLiteDriver;
+use Doctrine\DBAL\Driver\Statement;
 use Ecotone\Api\Dbal\DbalConnection;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ManagerRegistryProvider;
@@ -70,6 +78,42 @@ abstract class DbalMessagingTestCase extends TestCase
     protected function getConnection(): Connection
     {
         return $this->getConnectionFactory()->createContext()->getDbalConnection();
+    }
+
+    protected function connectionFactoryCalling(Closure $beforeStatement): DbalConnectionFactory
+    {
+        $driver = new class () extends AbstractDriverMiddleware {
+            public function __construct()
+            {
+                $dsn = (string) getenv('DATABASE_DSN');
+                parent::__construct(match (true) {
+                    str_starts_with($dsn, 'mysql') => new MySQLDriver(),
+                    str_starts_with($dsn, 'sqlite') => new SQLiteDriver(),
+                    default => new PgSQLDriver(),
+                });
+            }
+
+            public function connect(array $params): DriverConnection
+            {
+                return new class (parent::connect($params), $params['beforeStatement']) extends AbstractConnectionMiddleware {
+                    private int $statement = 0;
+
+                    public function __construct(DriverConnection $connection, private Closure $beforeStatement)
+                    {
+                        parent::__construct($connection);
+                    }
+
+                    public function prepare(string $sql): Statement
+                    {
+                        ($this->beforeStatement)(++$this->statement);
+
+                        return parent::prepare($sql);
+                    }
+                };
+            }
+        };
+
+        return new DbalConnectionFactory(['dsn' => self::databaseDsn(), 'connection' => ['driverClass' => $driver::class, 'beforeStatement' => $beforeStatement]]);
     }
 
     protected function skipWhenTwoConnectionsCannotWriteAtOnce(): void

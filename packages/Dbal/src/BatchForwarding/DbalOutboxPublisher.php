@@ -6,6 +6,8 @@ namespace Ecotone\Dbal\BatchForwarding;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
@@ -50,6 +52,7 @@ use Throwable;
 final class DbalOutboxPublisher
 {
     private const CLAIM_REDELIVERY_SAFETY_WINDOW_IN_SECONDS = 1200;
+    private const MAX_EXPIRED_ROWS_REMOVED_AT_ONCE = 1000;
 
     public function __construct(
         private CachedConnectionFactory $connectionFactory,
@@ -75,12 +78,16 @@ final class DbalOutboxPublisher
         $context = $this->connectionFactory->createContext();
         $connection = $context->getDbalConnection();
 
+        $nowInSeconds = $this->clock->now()->unixTime()->inSeconds();
+
+        $this->removeExpiredRows(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
+
         $connection->beginTransaction();
         try {
-            $drainedRecords = $this->claimPendingRecords($context, $connection);
+            $drainedRecords = $this->claimPendingRecords(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             if ($drainedRecords === []) {
-                $this->markExpiredClaimsForRedelivery($context, $connection);
-                $drainedRecords = $this->claimPendingRecords($context, $connection);
+                $this->markExpiredClaimsForRedelivery(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
+                $drainedRecords = $this->claimPendingRecords(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             }
             if ($drainedRecords === []) {
                 $connection->commit();
@@ -108,7 +115,62 @@ final class DbalOutboxPublisher
         }
     }
 
-    private function markExpiredClaimsForRedelivery(DbalContext $context, Connection $connection): void
+    private function removeExpiredRows(DbalContext $context, Connection $connection, int $nowInSeconds): void
+    {
+        try {
+            if ($this->supportsLockedFetch($connection)) {
+                $this->removeExpiredRowsWithLock(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
+            } else {
+                $this->removeExpiredRowsById(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
+            }
+        } catch (RetryableException) {
+        }
+    }
+
+    private function removeExpiredRowsWithLock(DbalContext $context, Connection $connection, int $nowInSeconds): void
+    {
+        $connection->executeStatement(
+            sprintf('DELETE FROM %s WHERE id IN (%s FOR UPDATE SKIP LOCKED)', $context->getTableName(), $this->expiredRowIdsSql($context)),
+            ['queue' => $this->queueName, 'now' => $nowInSeconds, 'redelivered' => false],
+            ['now' => DbalType::BIGINT, 'redelivered' => DbalType::BOOLEAN],
+        );
+    }
+
+    private function removeExpiredRowsById(DbalContext $context, Connection $connection, int $nowInSeconds): void
+    {
+        $expiredRowIds = $connection->executeQuery(
+            $this->expiredRowIdsSql($context),
+            ['queue' => $this->queueName, 'now' => $nowInSeconds, 'redelivered' => false],
+            ['now' => DbalType::BIGINT, 'redelivered' => DbalType::BOOLEAN],
+        )->fetchFirstColumn();
+        if ($expiredRowIds === []) {
+            return;
+        }
+
+        $connection->executeStatement(
+            sprintf('%s WHERE id IN (:rowIds) AND (redelivered = :redelivered OR redelivered IS NULL)', $this->deleteThroughPrimaryKeySql($context, $connection)),
+            ['rowIds' => $expiredRowIds, 'redelivered' => false],
+            ['rowIds' => $this->arrayOfStringsParameterType(), 'redelivered' => DbalType::BOOLEAN],
+        );
+    }
+
+    private function deleteThroughPrimaryKeySql(DbalContext $context, Connection $connection): string
+    {
+        return $connection->getDatabasePlatform() instanceof AbstractMySQLPlatform
+            ? sprintf('DELETE expired FROM %s AS expired FORCE INDEX (PRIMARY)', $context->getTableName())
+            : sprintf('DELETE FROM %s', $context->getTableName());
+    }
+
+    private function expiredRowIdsSql(DbalContext $context): string
+    {
+        return sprintf(
+            'SELECT id FROM %s WHERE queue = :queue AND delivery_id IS NULL AND time_to_live <= :now AND (redelivered = :redelivered OR redelivered IS NULL) ORDER BY time_to_live ASC LIMIT %d',
+            $context->getTableName(),
+            self::MAX_EXPIRED_ROWS_REMOVED_AT_ONCE,
+        );
+    }
+
+    private function markExpiredClaimsForRedelivery(DbalContext $context, Connection $connection, int $nowInSeconds): void
     {
         $connection->createQueryBuilder()
             ->update($context->getTableName())
@@ -118,7 +180,7 @@ final class DbalOutboxPublisher
             ->andWhere('redeliver_after < :now')
             ->andWhere('delivery_id IS NOT NULL')
             ->setParameter('queue', $this->queueName)
-            ->setParameter('now', $this->clock->now()->unixTime()->inSeconds(), DbalType::BIGINT)
+            ->setParameter('now', $nowInSeconds, DbalType::BIGINT)
             ->setParameter('deliveryId', null, DbalType::GUID)
             ->setParameter('redelivered', true, DbalType::BOOLEAN)
             ->executeStatement();
@@ -127,31 +189,13 @@ final class DbalOutboxPublisher
     /**
      * @return array<int, array{rowId: string, targetChannelName: string|null, payload: string, headers: array<string, mixed>}>
      */
-    private function claimPendingRecords(DbalContext $context, Connection $connection): array
+    private function claimPendingRecords(DbalContext $context, Connection $connection, int $nowInSeconds): array
     {
-        $nowInSeconds = $this->clock->now()->unixTime()->inSeconds();
-
         $claimedRows = $this->supportsLockedFetch($connection)
             ? $this->fetchPendingRowsWithLock($context, $connection, $nowInSeconds)
             : $this->fetchPendingRowsWithClaimMarker($context, $connection, $nowInSeconds);
-        if ($claimedRows === []) {
-            return [];
-        }
 
-        $expiredRowIds = [];
-        $records = [];
-        foreach ($claimedRows as $claimedRow) {
-            if (! ($claimedRow['redelivered'] || empty($claimedRow['time_to_live']) || $claimedRow['time_to_live'] > $nowInSeconds)) {
-                $expiredRowIds[] = $claimedRow['id'];
-
-                continue;
-            }
-
-            $records[] = $this->convertRowToForwardableRecord($claimedRow);
-        }
-        $this->deleteRows($context, $connection, $expiredRowIds);
-
-        return $records;
+        return array_map($this->convertRowToForwardableRecord(...), $claimedRows);
     }
 
     /**
@@ -185,15 +229,15 @@ final class DbalOutboxPublisher
     private function fetchPendingRowsWithLock(DbalContext $context, Connection $connection, int $nowInSeconds): array
     {
         $lockedFetchSql = sprintf(
-            'SELECT * FROM %s WHERE queue = :queue AND (delayed_until IS NULL OR delayed_until <= :now) AND delivery_id IS NULL ORDER BY priority ASC, published_at ASC LIMIT %d FOR UPDATE SKIP LOCKED',
+            'SELECT * FROM %s WHERE queue = :queue AND (delayed_until IS NULL OR delayed_until <= :now) AND delivery_id IS NULL AND (time_to_live IS NULL OR time_to_live > :now OR redelivered = :redelivered) ORDER BY priority ASC, published_at ASC LIMIT %d FOR UPDATE SKIP LOCKED',
             $context->getTableName(),
             $this->maxBatchSize,
         );
 
         return $connection->executeQuery(
             $lockedFetchSql,
-            ['queue' => $this->queueName, 'now' => $nowInSeconds],
-            ['now' => DbalType::INTEGER],
+            ['queue' => $this->queueName, 'now' => $nowInSeconds, 'redelivered' => true],
+            ['now' => DbalType::INTEGER, 'redelivered' => DbalType::BOOLEAN],
         )->fetchAllAssociative();
     }
 
@@ -208,11 +252,13 @@ final class DbalOutboxPublisher
             ->andWhere('queue = :queue')
             ->andWhere('delayed_until IS NULL OR delayed_until <= :now')
             ->andWhere('delivery_id IS NULL')
+            ->andWhere('time_to_live IS NULL OR time_to_live > :now OR redelivered = :redelivered')
             ->addOrderBy('priority', 'asc')
             ->addOrderBy('published_at', 'asc')
             ->setMaxResults($this->maxBatchSize)
             ->setParameter('queue', $this->queueName)
             ->setParameter('now', $nowInSeconds, DbalType::INTEGER)
+            ->setParameter('redelivered', true, DbalType::BOOLEAN)
             ->executeQuery()
             ->fetchAllAssociative();
         if ($selectedRows === []) {

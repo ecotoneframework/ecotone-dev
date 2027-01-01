@@ -7,23 +7,26 @@ namespace Monorepo\CrossModuleTests\Fixture\Flow;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Deduplicated;
+use Ecotone\Api\Attribute\PartitionDeadLetter;
 use Ecotone\Api\Attribute\WithoutMessageCollector;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\OutboxForwardingMessageChannel;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
-use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
 use Ecotone\Api\Tracing\SpanStatus;
+use Ecotone\Test\CoroutineTesting;
 use Ecotone\Test\Flow\ExpectedSpan;
 use Ecotone\Test\Flow\FlowScenario;
 use Ecotone\Test\Flow\FlowStage;
@@ -43,6 +46,8 @@ final class DbalFlowScenarios
         return [
             self::commandConsumedFromADatabaseChannel(),
             self::failedMessageStoredInTheDeadLetterAndReplayed(),
+            self::orderedReplay(coroutines: false),
+            self::orderedReplay(coroutines: true),
             self::duplicatedCommandHandledOnce(),
             self::commandForwardedFromTheOutbox(),
             self::commandsOfTwoFlowsForwardedFromTheOutboxInOneHighThroughputBatch(),
@@ -131,6 +136,77 @@ final class DbalFlowScenarios
                     ),
                 ),
         ]);
+    }
+
+    private static function orderedReplay(bool $coroutines): FlowScenario
+    {
+        $orders = new class () {
+            public bool $failing = true;
+            public array $handled = [];
+
+            #[CommandHandler('orders.place')]
+            public function place(array $items, CommandBus $commandBus): void
+            {
+                foreach ($items as $item) {
+                    $commandBus->sendWithRouting('order.dispatch', $item);
+                }
+            }
+
+            #[PartitionDeadLetter(partitionHeaderName: 'key', trackingName: 'dispatching')]
+            #[Asynchronous('orders')]
+            #[CommandHandler('order.dispatch', endpointId: 'order.dispatching')]
+            public function dispatch(string $item): void
+            {
+                if ($this->failing) {
+                    throw new RuntimeException('Dispatch failed');
+                }
+                $this->handled[] = $item;
+            }
+        };
+        $next = ExpectedSpan::named('receive orders')->withStatus(SpanStatus::Ok)->containing(
+            ExpectedSpan::named('process class@anonymous::dispatch')->withStatus(SpanStatus::Ok),
+        );
+        $scenario = new FlowScenario(
+            name: $coroutines ? 'ordered replay on a coroutine channel' : 'ordered replay on a database channel',
+            classesToResolve: [$orders::class],
+            services: [$orders],
+            extensionObjects: [
+                $coroutines ? CoroutineMessageChannelBuilder::create('orders')->withCoroutines(1) : DbalBackedMessageChannelBuilder::create('orders'),
+                InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false),
+                ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL),
+            ],
+            stages: [
+                FlowStage::when(static function (FlowTestSupport $ecotone, array $metadata) use ($coroutines): void {
+                    $send = static fn () => $ecotone->sendCommandWithRouting(routingKey: 'orders.place', command: ['A', 'B'], metadata: ['key' => 'order'] + $metadata);
+                    if ($coroutines) {
+                        CoroutineTesting::runAtOnce($send);
+                    } else {
+                        $send();
+                        $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+                    }
+                })->expect($coroutines
+                    ? ExpectedSpan::named('send orders')->endingAfterTheTransaction()
+                    : ExpectedSpan::named('receive orders')->withStatus(SpanStatus::Error)->containing(
+                        ExpectedSpan::named('process class@anonymous::dispatch')->withStatus(SpanStatus::Error),
+                    )),
+                FlowStage::when(static function (FlowTestSupport $ecotone) use ($orders, $coroutines): void {
+                    $orders->failing = false;
+                    $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+                    $deadLetter->replayAll();
+                    if (! $coroutines) {
+                        $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+                    }
+                    if ($orders->handled !== ['A', 'B'] || $deadLetter->count() !== 0) {
+                        throw new RuntimeException('Expected A and B in order and an empty dead letter.');
+                    }
+                })->expect(ExpectedSpan::named('receive orders')->withStatus(SpanStatus::Ok)->containing(
+                    ExpectedSpan::named('process class@anonymous::dispatch')->withStatus(SpanStatus::Ok),
+                    $coroutines ? $next : ExpectedSpan::named('send orders')->containing($next),
+                )),
+            ],
+        );
+
+        return $coroutines ? $scenario->needingACoroutineRuntime() : $scenario;
     }
 
     private static function commandForwardedFromTheOutbox(): FlowScenario

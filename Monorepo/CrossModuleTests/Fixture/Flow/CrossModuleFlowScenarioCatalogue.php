@@ -17,7 +17,9 @@ final class CrossModuleFlowScenarioCatalogue
     public static function dataProvider(): iterable
     {
         foreach (self::all() as $scenario) {
-            yield $scenario->name => [$scenario];
+            if ($scenario->runsOnThisPhp()) {
+                yield $scenario->name => [$scenario];
+            }
         }
     }
 

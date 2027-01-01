@@ -13,7 +13,7 @@ use Ecotone\Messaging\Handler\MessageProcessor;
 final class ResolveNextStepIdentifier implements MessageProcessor
 {
     public function __construct(
-        private AggregateIdentifierRetrevingService $identifiers,
+        private AggregateIdentifierResolver $identifiers,
         private NextStepIdentifierMapping $mapping,
     ) {
     }

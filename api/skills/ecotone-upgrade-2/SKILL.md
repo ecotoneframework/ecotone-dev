@@ -192,6 +192,12 @@ the endpoint id into an output channel. Name every argument after the first:
   `new Duration(...)`, `fromDateInterval()` and statement-form `with*()` calls are reviewed.
 - **Verified by:** `eval:event-sourced-shop`
 
+### 6a. Check the names of enabled module packages before deploying 2.0
+Bootstrap rejects unknown entries in `enabledModulePackageNames`. Compare each name with `ModulePackageList`.
+The old `asynchronous` package name is gone. Keep the module that supplies the channel, such as `dbal`.
+- **Expected:** remove `asynchronous` from the enabled list and keep the asynchronous handlers and their channel.
+- **Verified by:** `eval:obsolete-module-name`
+
 ### 7. Say which defaults changed, and keep the old one only where the application depends on it
 Review the [changed defaults](references/code-changes.md#defaults-that-changed) against the handlers. The one to look for:
 commands and asynchronous handlers now retry 3 times by default, so a handler that calls a payment provider or sends mail
@@ -242,12 +248,6 @@ changes in behaviour, the 1.x tables that can be dropped later, and what was not
 - **Expected:** each release has its own hand-over; the one of release 3 stops every 1.x process before
   it starts 2.0 workers and traffic; the report ends by naming the next release and the condition for it.
 - **Verified by:** `eval:event-sourced-shop`
-
-### 11. Check the names of enabled module packages before deploying 2.0
-Bootstrap rejects unknown entries in `enabledModulePackageNames`. Compare each name with `ModulePackageList`.
-The old `asynchronous` package name is gone. Keep the module that supplies the channel, such as `dbal`.
-- **Expected:** remove `asynchronous` from the enabled list and keep the asynchronous handlers and their channel.
-- **Verified by:** `eval:obsolete-module-name`
 
 ## References
 

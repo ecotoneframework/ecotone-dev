@@ -154,7 +154,7 @@
             {"depth":28,"label":"handler class@anonymous::whenPlaced","hints":[{"key":"returns","value":"nothing","shownInLines":false}]},
             {"depth":25,"label":"no hand-over","hints":[{"key":"outcome","value":"nothing returned by class@anonymous::whenPlaced","shownInLines":true}]},
             {"depth":23,"label":"flush the projection"},
-            {"depth":23,"label":"save partition (the whole stream) at position 1 of orders"},
+            {"depth":23,"label":"save partition (the whole stream) at position orders_stream=1: of orders"},
             {"depth":23,"label":"commit the projection transaction"},
             {"depth":22,"label":"reply to the reply channel of the request","hints":[{"key":"payload","value":"int","shownInLines":false}]},
             {"depth":16,"label":"no hand-over","hints":[{"key":"outcome","value":"nothing returned by PartitionBatchExecutorHandler::executeBatch","shownInLines":true}]},

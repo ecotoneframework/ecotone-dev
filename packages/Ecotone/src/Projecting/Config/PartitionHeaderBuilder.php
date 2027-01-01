@@ -23,13 +23,16 @@ declare(strict_types=1);
 namespace Ecotone\Projecting\Config;
 
 use Ecotone\Messaging\Config\Container\Definition;
+use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Handler\InterfaceParameter;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\ParameterConverterBuilder;
+use Ecotone\Projecting\StreamFilterRegistry;
+use Ecotone\Projecting\StreamSourceRegistry;
 
 class PartitionHeaderBuilder implements ParameterConverterBuilder
 {
-    public function __construct(private string $parameterName)
+    public function __construct(private string $parameterName, private string $projectionName)
     {
     }
 
@@ -40,6 +43,6 @@ class PartitionHeaderBuilder implements ParameterConverterBuilder
 
     public function compile(InterfaceToCall $interfaceToCall): Definition
     {
-        return new Definition(PartitionHeaderConverter::class, []);
+        return new Definition(PartitionHeaderConverter::class, [new Reference(StreamFilterRegistry::class), new Reference(StreamSourceRegistry::class), $this->projectionName]);
     }
 }

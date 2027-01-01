@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Ecotone\Projecting\Config;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
+use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\ModuleAnnotation;
@@ -29,6 +30,7 @@ use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Projecting\StreamFilter;
@@ -122,6 +124,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
         $projectionEventNames = [];
         $disabledFiltering = [];
         $routingMapBuilder = new BusRoutingMapBuilder();
+        $knownClasses = self::classesKnownToApplication($annotationFinder, $interfaceToCallRegistry);
 
         foreach ($annotationFinder->findCombined(Projection::class, EventHandler::class) as $projectionEventHandler) {
             /** @var Projection $projectionAttribute */
@@ -132,30 +135,23 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 $projectionEventNames[$projectionName] = [];
             }
 
+            $routes = $routingMapBuilder->getRoutesFromAnnotatedFinding($projectionEventHandler, $interfaceToCallRegistry);
+            self::assertNamesNoWildcard($routes, $projectionName);
+
             if (isset($disabledFiltering[$projectionName])) {
                 continue;
             }
 
-            $routes = $routingMapBuilder->getRoutesFromAnnotatedFinding($projectionEventHandler, $interfaceToCallRegistry);
             foreach ($routes as $route) {
-                if ($route === '*' || $route === 'object') {
+                if ($route === '*' || $route === 'object' || self::isInterfaceOrAbstractClass($route, $interfaceToCallRegistry)) {
                     $projectionEventNames[$projectionName] = [];
                     $disabledFiltering[$projectionName] = true;
                     break;
                 }
 
-                if (str_contains($route, '*')) {
-                    throw ConfigurationException::create(
-                        "Projection {$projectionName} uses glob pattern '{$route}' which is not allowed. " .
-                        'For query optimization, event handlers must use explicit event names. Use union type parameters instead.',
-                        ProjectingErrorCode::GlobPatternInEventHandlerRoute
-                    );
-                }
-
-                if (class_exists($route) && isset($namedEvents[$route])) {
-                    $projectionEventNames[$projectionName][] = $namedEvents[$route];
-                } else {
-                    $projectionEventNames[$projectionName][] = $route;
+                $subclasses = array_filter($knownClasses, static fn (string $className): bool => is_subclass_of($className, $route));
+                foreach ([$route, ...$subclasses] as $eventType) {
+                    $projectionEventNames[$projectionName][] = $namedEvents[$eventType] ?? $eventType;
                 }
             }
         }
@@ -167,6 +163,46 @@ final class StreamFilterRegistryModule implements AnnotationModule
         }
 
         return $projectionEventNames;
+    }
+
+    /**
+     * @param string[] $routes
+     */
+    private static function assertNamesNoWildcard(array $routes, string $projectionName): void
+    {
+        foreach ($routes as $route) {
+            if ($route !== '*' && str_contains($route, '*')) {
+                throw ConfigurationException::create(
+                    "Projection {$projectionName} uses glob pattern '{$route}' which is not allowed. "
+                    . 'Type the handler on a union of the events (OrderPlaced|OrderShipped), on an interface or a parent class the events share, or on object to receive every event of the streams the projection declares.',
+                    ProjectingErrorCode::GlobPatternInEventHandlerRoute
+                );
+            }
+        }
+    }
+
+    /**
+     * @return class-string[]
+     */
+    private static function classesKnownToApplication(AnnotationFinder $annotationFinder, InterfaceToCallRegistry $interfaceToCallRegistry): array
+    {
+        $handledTypes = [];
+        foreach ([...$annotationFinder->findAnnotatedMethods(Apply::class), ...$annotationFinder->findAnnotatedMethods(EventHandler::class)] as $method) {
+            $interfaceToCall = $interfaceToCallRegistry->getFor($method->getClassName(), $method->getMethodName());
+            if ($interfaceToCall->hasNoParameters()) {
+                continue;
+            }
+            foreach ($interfaceToCall->getFirstParameter()->getTypeDescriptor()->getUnionTypes() as $type) {
+                $handledTypes[] = $type->toString();
+            }
+        }
+
+        return array_filter(array_unique([...$annotationFinder->findAnnotatedClasses('*'), ...$handledTypes]), class_exists(...));
+    }
+
+    public static function isInterfaceOrAbstractClass(string $route, InterfaceToCallRegistry $interfaceToCallRegistry): bool
+    {
+        return interface_exists($route) || (class_exists($route) && $interfaceToCallRegistry->getClassDefinitionFor(Type::object($route))->isAbstract());
     }
 
     private static function assertIsNotAggregateClass(AnnotationFinder $annotationFinder, string $streamName, string $projectionName, string $projectionClassName): void

@@ -118,7 +118,7 @@ final class ProjectionInitializationTest extends TestCase
     private function recordTicket(FlowTestSupport $ecotone, string $ticketId, ?string $tenantId = null): void
     {
         $metadata = [MessageHeaders::EVENT_AGGREGATE_ID => $ticketId, ...($tenantId === null ? [] : ['tenantId' => $tenantId])];
-        $ecotone->withEvents([Event::createWithType('ticket.created', ['ticketId' => $ticketId], $metadata)]);
+        $ecotone->withEventStream('tickets', [Event::createWithType('ticket.created', ['ticketId' => $ticketId], $metadata)]);
         $ecotone->publishEventWithRouting('ticket.created', ['ticketId' => $ticketId], metadata: $metadata);
     }
 

@@ -155,14 +155,19 @@ final class ProjectingModule implements AnnotationModule
                 'backfillBatchCompletionChannel' => $projectionBuilder->backfillBatchCompletionChannelName(),
             ];
 
+            $partitionKeysBuilder = match (true) {
+                $projectionBuilder->partitionTag() !== null => new TagPartitionKeysBuilder('partitionKeyValues', $projectionBuilder->partitionTag()),
+                $projectionBuilder->isPartitioned() && $projectionBuilder->partitionHeader() === null => new PartitionHeaderBuilder('partitionKeyValues', $projectionName),
+                default => null,
+            };
             $handlerBuilder = MessageProcessorActivatorBuilder::create()
                 ->chainInterceptedProcessor(
-                    $projectionBuilder->partitionTag() !== null
+                    $partitionKeysBuilder !== null
                         ? MethodInvokerBuilder::create(
                             $projectingManagerReference,
                             InterfaceToCallReference::create(ProjectingManager::class, 'executeForPartitions'),
                             [
-                                new TagPartitionKeysBuilder('partitionKeyValues', $projectionBuilder->partitionTag()),
+                                $partitionKeysBuilder,
                                 HeaderBuilder::createOptional('manualInitialization', ProjectingHeaders::MANUAL_INITIALIZATION),
                             ],
                         )
@@ -172,9 +177,7 @@ final class ProjectingModule implements AnnotationModule
                             [
                                 $projectionBuilder->partitionHeader()
                                     ? HeaderBuilder::create('partitionKeyValue', $projectionBuilder->partitionHeader())
-                                    : ($projectionBuilder->isPartitioned()
-                                        ? new PartitionHeaderBuilder('partitionKeyValue')
-                                        : ValueBuilder::create('partitionKeyValue', null)),
+                                    : ValueBuilder::create('partitionKeyValue', null),
                                 HeaderBuilder::createOptional('manualInitialization', ProjectingHeaders::MANUAL_INITIALIZATION),
                             ],
                         )

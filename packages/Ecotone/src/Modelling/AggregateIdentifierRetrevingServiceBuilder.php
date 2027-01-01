@@ -38,6 +38,8 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
     /** @var array<string, array<string, string|null>> Per-class identifier mappings */
     private array $perClassIdentifierMappings = [];
 
+    private string $handlerReadingItsMappingBeforeTheCarriedIdentifier = '';
+
     /**
      * @param ClassDefinition[] $handledMessageClassDefinitions
      */
@@ -59,6 +61,14 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
         return new self($aggregateClassName, $metadataIdentifierMapping, $identifierMapping, $handledMessageClassDefinitions, $interfaceToCallRegistry);
     }
 
+    public function readingMappingBeforeTheCarriedIdentifierFor(string $handlerName): self
+    {
+        $self = clone $this;
+        $self->handlerReadingItsMappingBeforeTheCarriedIdentifier = $handlerName;
+
+        return $self;
+    }
+
     /**
      * @inheritDoc
      */
@@ -76,6 +86,7 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
                 $this->perClassIdentifierMappings,
                 Reference::to(MessageBuilder::class),
                 Reference::to(AggregateDefinitionRegistry::class),
+                $this->handlerReadingItsMappingBeforeTheCarriedIdentifier,
             ]
         );
     }

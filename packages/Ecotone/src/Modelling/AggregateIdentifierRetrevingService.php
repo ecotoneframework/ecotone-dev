@@ -2,9 +2,14 @@
 
 namespace Ecotone\Modelling;
 
+use function array_fill_keys;
+use function array_filter;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
+use function array_map;
+use function array_values;
+use function count;
 
 use Ecotone\Api\ErrorCode\ModellingErrorCode;
 use Ecotone\Api\ExtensionObject\MediaType;
@@ -21,9 +26,13 @@ use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 
+use function implode;
+use function is_a;
 use function is_array;
 use function is_object;
 use function is_string;
+use function preg_match_all;
+use function sprintf;
 
 /**
  * Class AggregateMessageConversionService
@@ -48,12 +57,17 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
         private array $perClassIdentifierMappings,
         private MessageBuilder $messageBuilder,
         private AggregateDefinitionRegistry $aggregateDefinitionRegistry,
+        private string $handlerReadingItsMappingBeforeTheCarriedIdentifier,
     ) {
 
     }
 
     public function process(Message $message): Message
     {
+        if ($this->isDeclaredMappingReadBeforeTheCarriedIdentifier($message)) {
+            return $this->messageWithIdentifierForNextStep($message);
+        }
+
         if ($this->messageContainsCorrectAggregateId($message)) {
             return $message;
         }
@@ -73,35 +87,13 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
                 ->build();
         }
 
-        $aggregateIdentifiers = [];
-        foreach ($messageIdentifierMapping as $aggregateIdentifierName => $aggregateIdentifierMappingName) {
-            if ($aggregateIdentifierMappingName === null) {
-                $aggregateIdentifiers[$aggregateIdentifierName] = null;
-                continue;
-            }
-
-            $sourcePayload = $payload;
-            if (! is_object($payload) && $message->getHeaders()->containsKey(AggregateMessage::CALLED_AGGREGATE_INSTANCE)) {
-                $sourcePayload = $message->getHeaders()->get(AggregateMessage::CALLED_AGGREGATE_INSTANCE);
-            }
-
-            $aggregateIdentifiers[$aggregateIdentifierName] =
-                $this->propertyReaderAccessor->hasPropertyValue(PropertyPath::createWith($aggregateIdentifierMappingName), $sourcePayload)
-                    ? $this->propertyReaderAccessor->getPropertyValue(PropertyPath::createWith($aggregateIdentifierMappingName), $sourcePayload)
-                    : null;
-        }
-        $metadata = $message->getHeaders()->headers();
-        foreach ($this->metadataIdentifierMapping as $identifierName => $headerName) {
-            if (array_key_exists($headerName, $metadata)) {
-                $aggregateIdentifiers[$identifierName] = $metadata[$headerName];
-            }
-        }
-        foreach ($this->identifierMapping as $identifierName => $expression) {
-            $aggregateIdentifiers[$identifierName] = $this->expressionEvaluationService->evaluate($expression, [
-                'headers' => $metadata,
-                'payload' => $payload,
-            ]);
-        }
+        $sourcePayload = ! is_object($payload) && $message->getHeaders()->containsKey(AggregateMessage::CALLED_AGGREGATE_INSTANCE)
+            ? $message->getHeaders()->get(AggregateMessage::CALLED_AGGREGATE_INSTANCE)
+            : $payload;
+        $aggregateIdentifiers = [
+            ...$this->identifiersFromFieldsOf($sourcePayload, $messageIdentifierMapping),
+            ...$this->identifiersFromDeclaredMapping(metadata: $message->getHeaders()->headers(), payload: $payload, identifierMapping: $this->identifierMapping),
+        ];
 
         if (! AggregateIdResolver::canResolveAggregateId($this->aggregateClassName, $aggregateIdentifiers)) {
             return $message;
@@ -110,6 +102,143 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
         return $this->messageBuilder->fromMessage($message)
             ->setHeader(AggregateMessage::AGGREGATE_ID, AggregateIdResolver::resolveArrayOfIdentifiers($this->aggregateClassName, $aggregateIdentifiers))
             ->build();
+    }
+
+    private function isDeclaredMappingReadBeforeTheCarriedIdentifier(Message $message): bool
+    {
+        return $this->handlerReadingItsMappingBeforeTheCarriedIdentifier !== ''
+            && ($this->identifierMapping !== [] || $this->metadataIdentifierMapping !== [])
+            && ! $message->getHeaders()->containsKey(AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER)
+            && $this->aggregateCalledBefore($message) !== null
+            && $this->messageContainsCorrectAggregateId($message);
+    }
+
+    private function messageWithIdentifierForNextStep(Message $message): Message
+    {
+        $aggregateCalledBefore = $this->aggregateCalledBefore($message);
+        $isSameAggregate = is_a($aggregateCalledBefore, $this->aggregateClassName, true);
+
+        $payloadClass = $this->resolvePayloadClassType($message);
+        $payload = $this->deserializePayload($message, $payloadClass);
+
+        $mappedIdentifiers = array_filter(
+            $this->identifiersFromDeclaredMapping(
+                metadata: $this->headersWithNullForMissingOnesTheMappingReads($message),
+                payload: $payload,
+                identifierMapping: array_filter($this->identifierMapping, fn (string $expression): bool => ! $this->readsAPropertyMissingIn($payload, $expression)),
+            ),
+            static fn (mixed $identifier): bool => $identifier !== null,
+        );
+
+        $identifiers = $mappedIdentifiers === []
+            ? []
+            : [...$this->identifiersFromFieldsOf($payload, $this->resolveMessageIdentifierMapping($payloadClass)), ...$mappedIdentifiers];
+        $missingIdentifiers = $this->identifiersWithoutValueIn($identifiers);
+
+        if ($missingIdentifiers === []) {
+            return $this->messageBuilder->fromMessage($message)
+                ->setHeader(AggregateMessage::AGGREGATE_ID, AggregateIdResolver::resolveArrayOfIdentifiers($this->aggregateClassName, $identifiers))
+                ->build();
+        }
+
+        if ($isSameAggregate) {
+            return $message;
+        }
+
+        throw $this->mappingGivesNoIdentifierForNextStep($aggregateCalledBefore, $missingIdentifiers);
+    }
+
+    private function aggregateCalledBefore(Message $message): ?string
+    {
+        $headers = $message->getHeaders();
+
+        return match (true) {
+            $headers->containsKey(AggregateMessage::CALLED_AGGREGATE_INSTANCE) => $headers->get(AggregateMessage::CALLED_AGGREGATE_INSTANCE)::class,
+            $headers->containsKey(AggregateMessage::CALLED_AGGREGATE_CLASS) => $headers->get(AggregateMessage::CALLED_AGGREGATE_CLASS),
+            default => null,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $identifiers
+     * @return string[]
+     */
+    private function identifiersWithoutValueIn(array $identifiers): array
+    {
+        return array_values(array_filter(
+            $this->aggregateDefinitionRegistry->getFor($this->aggregateClassName)->getIdentifierNames(),
+            static fn (string $identifierName): bool => ! isset($identifiers[$identifierName]),
+        ));
+    }
+
+    /**
+     * @param string[] $missingIdentifiers
+     */
+    private function mappingGivesNoIdentifierForNextStep(string $aggregateCalledBefore, array $missingIdentifiers): NoCorrectIdentifierDefinedException
+    {
+        return NoCorrectIdentifierDefinedException::create(sprintf(
+            'Handler %s declares %s, and for this message `%s` %s no value. The step before called aggregate %s, and its identifier is not taken for %s. '
+            . 'Let %2$s give a value, for example from a header, or remove it from the handler to take the identifier of %5$s on purpose.',
+            $this->handlerReadingItsMappingBeforeTheCarriedIdentifier,
+            $this->identifierMapping !== [] ? 'identifierMapping' : 'identifierMetadataMapping',
+            implode('`, `', $missingIdentifiers),
+            count($missingIdentifiers) === 1 ? 'has' : 'have',
+            $aggregateCalledBefore,
+            $this->aggregateClassName,
+        ), ModellingErrorCode::NextStepMappingGivesNoIdentifier);
+    }
+
+    /**
+     * @param array<string, string|null> $messageIdentifierMapping
+     * @return array<string, mixed>
+     */
+    private function identifiersFromFieldsOf(mixed $source, array $messageIdentifierMapping): array
+    {
+        return array_map(
+            fn (?string $fieldName): mixed => $fieldName !== null && $this->propertyReaderAccessor->hasPropertyValue(PropertyPath::createWith($fieldName), $source)
+                ? $this->propertyReaderAccessor->getPropertyValue(PropertyPath::createWith($fieldName), $source)
+                : null,
+            $messageIdentifierMapping,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function headersWithNullForMissingOnesTheMappingReads(Message $message): array
+    {
+        preg_match_all('/\bheaders\[\s*([\'"])(?<name>.+?)\1\s*\]/', implode("\n", $this->identifierMapping), $headersRead);
+
+        return $message->getHeaders()->headers() + array_fill_keys($headersRead['name'], null);
+    }
+
+    private function readsAPropertyMissingIn(mixed $payload, string $expression): bool
+    {
+        return preg_match('/^\s*payload(?:\.(?<property>\w+)|\[\s*([\'"])(?<item>.+?)\2\s*\])\s*$/', $expression, $read) === 1
+            && ! $this->propertyReaderAccessor->hasPropertyValue(PropertyPath::createWith($read['property'] !== '' ? $read['property'] : $read['item']), $payload);
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     * @param array<string, string> $identifierMapping
+     * @return array<string, mixed>
+     */
+    private function identifiersFromDeclaredMapping(array $metadata, mixed $payload, array $identifierMapping): array
+    {
+        $identifiers = [];
+        foreach ($this->metadataIdentifierMapping as $identifierName => $headerName) {
+            if (array_key_exists($headerName, $metadata)) {
+                $identifiers[$identifierName] = $metadata[$headerName];
+            }
+        }
+        foreach ($identifierMapping as $identifierName => $expression) {
+            $identifiers[$identifierName] = $this->expressionEvaluationService->evaluate($expression, [
+                'headers' => $metadata,
+                'payload' => $payload,
+            ]);
+        }
+
+        return $identifiers;
     }
 
     private function severalIdentifiersSentAsText(mixed $aggregateId): mixed
@@ -161,6 +290,10 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
         }
 
         $aggregateIdentifiers = AggregateIdMetadata::createFrom($message->getHeaders()->get(AggregateMessage::AGGREGATE_ID))->getIdentifiers();
+
+        if ($this->aggregateCalledBefore($message) !== null && $this->identifiersWithoutValueIn($aggregateIdentifiers) === []) {
+            return true;
+        }
 
         if ($this->metadataIdentifierMapping !== []) {
             return array_keys($this->metadataIdentifierMapping) === array_keys($aggregateIdentifiers);

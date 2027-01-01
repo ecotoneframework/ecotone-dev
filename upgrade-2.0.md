@@ -5497,6 +5497,38 @@ different partitions, and can then be handled in another order than they were se
 consumers handle the messages that wait in the topic before the first process of this version sends. If something outside
 Ecotone reads the key, adapt it to the new order.
 
+### The `identifierMapping` of a handler that is the next step of another one is used
+
+**Before:** when a handler sent its result on with `outputChannelName` to a handler of an aggregate whose identifiers have
+the same names as those of the aggregate called before, the `identifierMapping` or `identifierMetadataMapping` of the next
+handler was ignored: it was called with the identifier of the aggregate before. Ticket 7 passing its result to an order
+handler whose mapping names order 42 changed order 7, or failed when there was none.
+
+**Now:** the mapping decides, where the message tells which aggregate was called before:
+
+```php
+#[CommandHandler('order.note', identifierMapping: ['id' => "headers['orderId']"])]
+public function note(string $note): void
+```
+
+If the mapping gives no value, or only some of several identifiers, the command is refused with code 30091 after a step of
+another aggregate. After a step of the same aggregate, that aggregate is called again, as before. An empty text is a value:
+after a step of the same aggregate the command now fails as not found, where that aggregate was called before. A mapping that
+fails, for example because a service it asks throws, returns its error in both cases, where it was not evaluated before. An
+`aggregate.id` a sender gives still wins over the mapping, and a handler without a mapping still takes the identifier of the
+step before.
+
+A header the mapping reads has to be in the message when the step before is done: put there by the sender, or by an
+`#[After(changeHeaders: true)]` interceptor of the step before. One given by a `#[Before]` or `#[Presend]` interceptor of the
+next handler itself comes too late.
+
+**How to adapt:** if such a mapping of your application was ignored until now, and you relied on the identifier of the
+aggregate called before, remove the mapping from that handler. Otherwise it calls another aggregate instance than before.
+Changes made to a wrong aggregate before the upgrade are not undone.
+
+Nothing changes with an asynchronous service step between the two aggregates: behind a queue the message no longer tells
+which aggregate was called before, and the mapping is not used. Give their identifiers different names there.
+
 ### `#[WithoutDatabaseTransaction]` no longer switches deduplication off; `#[WithoutDeduplication]` does
 
 **Before:** a handler marked `#[WithoutDatabaseTransaction]` was never deduplicated, `#[Deduplicated]` included, so

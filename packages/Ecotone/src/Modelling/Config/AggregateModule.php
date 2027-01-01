@@ -650,11 +650,13 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
             : null;
         $handledPayloadTypeDefinitions = $this->getClassDefinitionsForTypes($handledPayloadTypes);
 
+        $aggregateIdentifierBuilder = AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $annotation->getIdentifierMetadataMapping(), $annotation->getAggregateIdentifierMapping(), $handledPayloadTypeDefinitions, $this->interfaceToCallRegistry);
+
         // This is executed before sending to async channel
         $aggregateIdentifierHandlerPreCheck = MessageProcessorActivatorBuilder::create()
             ->withInputChannelName($destinationChannel)
             ->withOutputMessageChannel($connectionChannel = $destinationChannel . '-connection')
-            ->chain(AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $annotation->getIdentifierMetadataMapping(), $annotation->getAggregateIdentifierMapping(), $handledPayloadTypeDefinitions, $this->interfaceToCallRegistry))
+            ->chain($isFactoryMethod ? $aggregateIdentifierBuilder : $aggregateIdentifierBuilder->readingMappingBeforeTheCarriedIdentifierFor($relatedClassInterface->toString()))
         ;
         $messagingConfiguration->registerMessageHandler($aggregateIdentifierHandlerPreCheck);
 
@@ -672,7 +674,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
 
         if (! $isFactoryMethod) {
             $serviceActivatorHandler
-                ->chain(AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $annotation->getIdentifierMetadataMapping(), $annotation->getAggregateIdentifierMapping(), $handledPayloadTypeDefinitions, $this->interfaceToCallRegistry))
+                ->chain($aggregateIdentifierBuilder)
                 ->chain(
                     LoadAggregateServiceBuilder::create($aggregateClassDefinition, $registration->getMethodName(), $handledPayloadType, $dropMessageOnNotFound ? LoadAggregateMode::createDropMessageOnNotFound() : LoadAggregateMode::createThrowOnNotFound())
                 );
@@ -739,11 +741,13 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
             ->withRequiredInterceptorNames($actionAnnotation->getRequiredInterceptorNames())
             ->withEndpointAnnotations([new AttributeDefinition(EndpointId::class, [$actionAnnotation->getEndpointId()])]);
 
+        $aggregateIdentifierBuilder = AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $factoryIdentifierMetadataMapping, $factoryIdentifierMapping, $factoryHandledPayloadTypeDefinitions, $this->interfaceToCallRegistry);
+
         // This is executed before sending to async channel
         $aggregateIdentifierHandlerPreCheck = MessageProcessorActivatorBuilder::create()
             ->withInputChannelName($destinationChannel)
             ->withOutputMessageChannel($connectionChannel = $destinationChannel . '-connection')
-            ->chain(AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $factoryIdentifierMetadataMapping, $factoryIdentifierMapping, $factoryHandledPayloadTypeDefinitions, $this->interfaceToCallRegistry))
+            ->chain($aggregateIdentifierBuilder->readingMappingBeforeTheCarriedIdentifierFor($factoryInterface->toString()))
         ;
         $messagingConfiguration->registerMessageHandler($aggregateIdentifierHandlerPreCheck);
 
@@ -759,7 +763,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
                         AggregateMessage::CALLED_AGGREGATE_CLASS => $factoryRegistration->getClassName(),
                     ])
                 ))
-                ->chain(AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $factoryIdentifierMetadataMapping, $factoryIdentifierMapping, $factoryHandledPayloadTypeDefinitions, $this->interfaceToCallRegistry))
+                ->chain($aggregateIdentifierBuilder)
                 ->chainInterceptedProcessor(
                     // Registering this processor as intercepted causes before and after interceptors to be executed twice, once for loading aggregate and once for calling action or factory method.
                     // This is required to avoid B/C breaks where before interceptor could add identifier metadata to the message.

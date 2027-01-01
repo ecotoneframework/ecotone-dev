@@ -50,7 +50,64 @@ final class ModellingFlowScenarios
             self::sagaContinuedByASecondEventMappedToIt(),
             self::eventForAnUnknownSagaIsDropped(),
             self::eventSourcedAggregateFeedingAProjection(),
+            self::nextStepOnTheAggregateItsMappingNames(),
         ];
+    }
+
+    private static function nextStepOnTheAggregateItsMappingNames(): FlowScenario
+    {
+        $ticket = new #[Aggregate] class () {
+            #[Identifier]
+            public string $id = '';
+
+            #[CommandHandler('ticket.open', endpointId: 'ticket.opening')]
+            public static function open(array $command): self
+            {
+                $ticket = new self();
+                $ticket->id = $command['id'];
+
+                return $ticket;
+            }
+
+            #[CommandHandler('ticket.close', outputChannelName: 'order.note', endpointId: 'ticket.closing')]
+            public function close(string $note): string
+            {
+                return $note;
+            }
+        };
+        $order = new #[Aggregate] class () {
+            #[Identifier]
+            public string $id = '';
+
+            #[CommandHandler('order.place', endpointId: 'order.placing')]
+            public static function place(array $command): self
+            {
+                $order = new self();
+                $order->id = $command['id'];
+
+                return $order;
+            }
+
+            #[CommandHandler('order.note', endpointId: 'order.noting', identifierMapping: ['id' => "headers['orderId']"])]
+            public function note(string $note): void
+            {
+            }
+        };
+
+        return new FlowScenario('next step on the aggregate its mapping names', [$ticket::class, $order::class], [], [], [
+            FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('ticket.open', ['id' => '7'], metadata: $metadata))
+                ->expect(ExpectedSpan::named('send command')->containing(ExpectedSpan::named('process class@anonymous::open')))
+                ->withNoOtherSpans(),
+            FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('order.place', ['id' => '42'], metadata: $metadata))
+                ->expect(ExpectedSpan::named('send command')->containing(ExpectedSpan::named('process class@anonymous::place')))
+                ->withNoOtherSpans(),
+            FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('ticket.close', 'closed', metadata: [...$metadata, 'aggregate.id' => '7', 'orderId' => '42']))
+                ->expect(ExpectedSpan::named('send command')->containing(
+                    ExpectedSpan::named('process class@anonymous::close'),
+                    ExpectedSpan::named('process class@anonymous::note'),
+                ))
+                ->withNoOtherSpans(),
+        ]);
     }
 
     private static function routedFactoryAndActionWithGeneratedEndpointIds(): FlowScenario

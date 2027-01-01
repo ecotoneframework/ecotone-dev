@@ -334,7 +334,7 @@ final class CoroutineMessageChannelTest extends TestCase
             $ecotone->sendCommandWithRouting('handle', 'accepted');
         });
 
-        $this->assertContains("Coroutine message channel `async` lost a message after endpoint `handle.endpoint` failed. Configure #[Asynchronous('async', asynchronousExecution: [new ErrorChannel('failures')])] or PollingMetadata::create('async')->withErrorChannelName('failures') to route failed messages to an error channel; connect that error channel to a durable queue or dead letter to keep them.", $logger->messages);
+        $this->assertContains("Coroutine message channel `async` lost a message after endpoint `handle.endpoint` failed. Configure #[Asynchronous('async', asynchronousExecution: [new ErrorChannel('failures')])] or PollingMetadata::create('async')->withErrorChannelName('failures') for this channel, or ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures') for the application, to route failed messages to an error channel; connect that error channel to a durable queue or dead letter to keep them.", $logger->messages);
         $this->assertSame(['accepted'], $handler->handled);
         $this->assertCount(1, $logger->errors);
         $context = $logger->errors[0];
@@ -378,7 +378,7 @@ final class CoroutineMessageChannelTest extends TestCase
         $this->assertSame(
             [['error', 'Coroutine message channel `async` lost a message after endpoint `handle.endpoint` failed.']],
             array_values(array_map(
-                static fn (array $logged): array => [$logged[0], substr($logged[1], 0, 89)],
+                static fn (array $logged): array => [$logged[0], substr(string: $logged[1], offset: 0, length: 89)],
                 array_filter($logger->logged, static fn (array $logged): bool => str_contains($logged[1], 'lost a message')),
             )),
         );

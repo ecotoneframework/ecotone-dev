@@ -55,7 +55,7 @@ final class CoroutineMessageChannelFailureLogger
         } catch (Throwable $exception) {
             $endpointId = $failure->endpointId !== '' ? $failure->endpointId : $channelName;
             $this->logger->error(
-                message: "Coroutine message channel `{$channelName}` lost a message after endpoint `{$endpointId}` failed. Configure #[Asynchronous('{$channelName}', asynchronousExecution: [new ErrorChannel('failures')])] or PollingMetadata::create('{$channelName}')->withErrorChannelName('failures') to route failed messages to an error channel; connect that error channel to a durable queue or dead letter to keep them.",
+                message: "Coroutine message channel `{$channelName}` lost a message after endpoint `{$endpointId}` failed. Configure #[Asynchronous('{$channelName}', asynchronousExecution: [new ErrorChannel('failures')])] or PollingMetadata::create('{$channelName}')->withErrorChannelName('failures') for this channel, or ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures') for the application, to route failed messages to an error channel; connect that error channel to a durable queue or dead letter to keep them.",
                 context: $message,
                 additionalContext: ['header_names' => array_keys($message->getHeaders()->headers()), 'exception' => $exception, 'channel' => $channelName, 'endpoint_id' => $endpointId],
             );

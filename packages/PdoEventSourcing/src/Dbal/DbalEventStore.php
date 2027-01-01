@@ -39,6 +39,7 @@ use Ecotone\EventSourcing\Dbal\Tag\TagBackfillReport;
 use Ecotone\EventSourcing\EventSerializer;
 use Ecotone\EventSourcing\EventStore\AppendStrategy\AppendableStore;
 use Ecotone\EventSourcing\EventStore\AppendStrategy\AppendStrategy;
+use Ecotone\EventSourcing\EventStore\DecisionLoad;
 use Ecotone\EventSourcing\EventStore\GuardedTagBump;
 use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
 use Ecotone\EventSourcing\StreamTableRegistry;
@@ -60,7 +61,7 @@ use Throwable;
 /**
  * licence Apache-2.0
  */
-final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBump
+final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBump, DecisionLoad
 {
     private const COLUMNS = ['event_id', 'event_name', 'payload', 'metadata', 'created_at'];
 
@@ -214,9 +215,19 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
 
     public function loadByCriteria(EventCriteria $criteria): LoadedEvents
     {
-        $connection = $this->connectionFor(StreamTableRegistry::DEFAULT_STREAM);
+        return $this->loadBeside($this->tagCollaborator->streamToReadBeside($criteria), $criteria);
+    }
 
-        return $this->tagCollaborator->loadByCriteria($this, $connection, $criteria);
+    public function loadForDecisionOn(string $streamName, EventCriteria $criteria, string $handlerName): LoadedEvents
+    {
+        $this->tagCollaborator->assertReadableBeside(streamName: $streamName, criteria: $criteria, handlerName: $handlerName);
+
+        return $this->loadBeside($streamName, $criteria);
+    }
+
+    private function loadBeside(string $streamName, EventCriteria $criteria): LoadedEvents
+    {
+        return $this->tagCollaborator->loadByCriteria(eventStore: $this, connection: $this->connectionFor($streamName), streamName: $streamName, criteria: $criteria);
     }
 
     public function bumpTagsGuarded(AppendCondition $appendCondition): void
@@ -323,9 +334,9 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
 
         $fix = $platform instanceof PostgreSQLPlatform
             ? sprintf(
-                'SET lock_timeout = \'2s\'; ALTER TABLE "%s" DROP CONSTRAINT IF EXISTS aggregate_version_not_null, '
+                'SET lock_timeout = \'2s\'; ALTER TABLE %s DROP CONSTRAINT IF EXISTS aggregate_version_not_null, '
                 . 'DROP CONSTRAINT IF EXISTS aggregate_type_not_null, DROP CONSTRAINT IF EXISTS aggregate_id_not_null;',
-                $tableName,
+                EventStreamSchemaFactory::for($connection)->quoteIdentifier($tableName),
             )
             : sprintf(
                 'MODIFY each generated aggregate column (aggregate_version, aggregate_type, aggregate_id) on `%s` '
@@ -529,9 +540,10 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
 
         throw ConfigurationException::create(
             "Cannot append event {$eventName} without an aggregate to stream '{$streamName}': "
-            . "projection '{$projectionName}' is registered with #[Partitioned] or #[FromAggregateStream], "
-            . 'and reads this stream filtered by aggregate type, so it would never see this event. '
-            . 'Use #[FromStream] on a global projection instead if it also needs to handle aggregate-less events on this stream.',
+            . "projection '{$projectionName}' handles this event and reads the stream by aggregate type "
+            . '(#[Partitioned], #[FromAggregateStream], or #[FromStream] with an aggregateType), so it would never see it. '
+            . 'Record the event with an aggregate, append it to a stream of its own, type the handlers of the projection on concrete events that do not include it, '
+            . 'or make the projection a global one with #[FromStream] without an aggregateType, if it has to handle events without an aggregate.',
             DbalEventSourcingErrorCode::AggregatelessEventInPartitionedStream
         );
     }

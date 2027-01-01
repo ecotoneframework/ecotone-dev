@@ -47,6 +47,6 @@ final class CoroutineMessageChannelHoldingInterceptorBuilder implements ChannelI
 
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        return new Definition(CoroutineMessageChannelHoldingInterceptor::class, [new Reference(CoroutineMessageChannelRelease::class), $this->channelName, new Definition(CoroutineMessageChannelDelivery::class, [$this->channelName, new Reference(EcotoneClockInterface::class)])]);
+        return new Definition(CoroutineMessageChannelHoldingInterceptor::class, [new Reference(CoroutineMessageChannelRelease::class), $this->channelName, new Definition(CoroutineMessageChannelDelivery::class, [$this->channelName, new Reference(EcotoneClockInterface::class)]), new Reference(CoroutineMessageChannelUnsentMessages::class)]);
     }
 }

@@ -25,10 +25,12 @@ use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Lite\Test\MessagingTestSupport;
 use Ecotone\EventSourcing\EventStore\AppendStrategy\AppendStrategy;
 use Ecotone\EventSourcing\EventStore\AsGivenRecordedEventFormat;
+use Ecotone\EventSourcing\EventStore\DecisionLoad;
 use Ecotone\EventSourcing\EventStore\GuardedTagBump;
 use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
 use Ecotone\EventSourcing\EventStore\RecordedEventFormat;
 use Ecotone\EventSourcing\EventStore\Tag\InMemoryTagCollaborator;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\EventSourcing\Tagging\Config\DynamicConsistencyBoundary;
 use Ecotone\Lite\Test\DatabaseTablesSetUp;
 use Ecotone\Lite\Test\DatabaseTablesSetUpReference;
@@ -65,6 +67,7 @@ use Ecotone\Projecting\InMemory\InMemoryTagPartitionProvider;
 use Ecotone\Projecting\PartitionProviderReference;
 use Ecotone\Projecting\ProjectionOperations;
 use Ecotone\Projecting\ProjectionStateStorageReference;
+use Ecotone\Projecting\StreamFilterRegistry;
 use Ecotone\Projecting\StreamSourceReference;
 use Ecotone\Test\StaticPsrClock;
 use Psr\Clock\ClockInterface;
@@ -468,6 +471,10 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
                 GuardedTagBump::class,
                 new Reference(InMemoryEventStore::class),
             );
+            $messagingConfiguration->registerServiceDefinition(
+                DecisionLoad::class,
+                new Reference(InMemoryEventStore::class),
+            );
             $registerInMemoryEventStoreStreamSource = true;
         } elseif (EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
             $messagingConfiguration->registerServiceDefinition(
@@ -478,6 +485,10 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
                 GuardedTagBump::class,
                 new Reference(InMemoryEventStore::class),
             );
+            $messagingConfiguration->registerServiceDefinition(
+                DecisionLoad::class,
+                new Reference(InMemoryEventStore::class),
+            );
         }
 
         if ($registerInMemoryEventStoreStreamSource) {
@@ -485,10 +496,8 @@ final class EcotoneTestSupportModule extends NoExternalConfigurationModule imple
                 InMemoryEventStoreStreamSource::class,
                 new Definition(InMemoryEventStoreStreamSource::class, [
                     new Reference(InMemoryEventStore::class),
-                    null,
-                    null,
-                    null,
-                    [],
+                    new Reference(StreamFilterRegistry::class),
+                    new Reference(EventMapper::class),
                     $this->tagPartitionedProjectionNames,
                 ])
             );

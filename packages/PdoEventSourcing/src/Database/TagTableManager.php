@@ -128,9 +128,11 @@ final class TagTableManager implements DbalTableManager
         return sprintf(
             "The '%s, %s' table required by the '%s' feature does not exist on %s, where event stream '%s' is stored. "
             . 'Ecotone sets the tag tables up on %s only, where the event store is, so ecotone:migration:database:setup does not create them on %s, '
-            . 'and tags written there would not be read by decision models or #[FromTaggedStream] projections. '
+            . 'and although a decision appending there reads its tags there, #[FromTaggedStream] projections do not, nor does EventStore::loadByCriteria() with a plain tag. '
             . 'Keep a stream with tagged events on the connection of the event store: declare it with %s, '
-            . 'or append the tagged events to a stream that is already stored there. If its events do not need tags, remove #[EventTag] from their classes. '
+            . 'or append the tagged events to a stream that is already stored there. '
+            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
+            . 'If its events do not need tags, remove #[EventTag] from their classes. '
             . 'An event-sourced aggregate always writes tags while Dynamic Consistency Boundary is enabled: keep its stream there too, or remove DynamicConsistencyBoundaryConfiguration.',
             self::TAGGED_EVENTS_TABLE,
             self::TAG_VERSIONS_TABLE,

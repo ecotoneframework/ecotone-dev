@@ -124,6 +124,37 @@ class TicketListProjection
 }
 ```
 
+### What a handler of a projection receives
+
+| Parameter of the handler | Events it receives | What the projection reads |
+|---|---|---|
+| `OrderPlaced`, `?OrderPlaced`, `OrderPlaced\|OrderShipped` | those events | those events only |
+| a parent class that is not abstract | its events and those of the classes extending it that the application knows | those events only |
+| an interface, an abstract class, `object` | every event of that type | every event of its streams |
+| `array` with a name, `#[EventHandler('order.placed')]` | the event of that name | that event only |
+
+- Prefer concrete events or a union of them. One handler typed on an interface, an abstract class or `object` makes the
+  whole projection read every event of its streams. The events no handler fits are skipped without building their class.
+- The interceptors of a handler typed on more than its exact event (`object`, a nullable event, a union, an interface, a
+  parent class), and the expressions of its other parameters, see the event as an object: `payload.orderId`.
+- The application knows a class that Ecotone scans, or that an `#[Apply]` method or an `#[EventHandler]` takes. An event
+  of an unknown extending class is left out; name it in a union, or type the handler on an interface. A flow test scans
+  only `classesToResolve`, so list there each extending class the test stores.
+- When several handlers fit one event, each is called once, in this order:
+  1. the handler of the event's own class or name
+  2. of a concrete parent class, the nearest first
+  3. of an interface or an abstract class
+  4. of `object`, or of `*`
+- A name with a wildcard (`#[EventHandler('order.*')]`) is refused in a projection at bootstrap. Use a union of the events,
+  an interface or a parent class they share, or `object`. `*` alone receives every event.
+- A handler of a union stands where its member closest to the event stands. `#[Priority]`, then the order of
+  declaration, decides only within group 3 and within group 4. Unlike on the event bus, it never moves a handler before
+  a more exact one.
+- Each handler receives the `#[ProjectionState]` the one before it returned. One that returns nothing leaves the state.
+- Two handlers for the event itself, or of the same type, are refused. The refusal comes when the first such event is
+  handled, not at deploy; only an event-driven projection with the same parameter type twice is refused at bootstrap.
+- A handler that starts to receive more events handles those stored before only after a rebuild.
+
 ### Emitting events from a projection
 
 A projection handler (or its `#[ProjectionFlush]` method) takes `EventStreamEmitter` and calls `emit()` to store and
@@ -160,8 +191,13 @@ final class OrderListNotifier { /* ... */ }
   the same way in both places: the same name or `legacyStreamName` and the same `connectionReferenceName`.
 - A projection may emit to a stream it reads. `#[EmitToStream('ecotone_event_stream')]` means the default stream as
   `EventSourcingConfiguration` stores it (its table and connection), so it behaves as leaving the attribute out;
-  with a `legacyStreamName` or another `connectionReferenceName` it is refused at bootstrap. A projection that handles the event type it emits into a stream it reads without an aggregate type
-  handles its own events in a loop: Ecotone does not guard against it.
+  with a `legacyStreamName` or another `connectionReferenceName` it is refused at bootstrap.
+- **A projection must not handle an event it emits or links itself**, whichever stream the event goes to. The event is
+  published at once and starts the projection inside its own run, again and again, until the process dies at its memory
+  limit with a fatal error no `catch` sees. A handler typed `object`, an interface or a parent class takes the written
+  event too when it is of that type. Type the handlers on the concrete events the projection reads, or write the event
+  from a handler outside the projection. An `#[Asynchronous]` or `#[Polling]` projection does not run inside itself, but
+  one that reads the stream it writes to and writes an event for each one it handles never comes to an end.
 - `emit()` works only inside a projection. From any other handler write with
   `EventStreamEmitter::linkTo('stream_name', $events)` to a stream declared with `#[Stream('stream_name')]` on a class
   that is not a projection (or with a projection's `#[EmitToStream]`).
@@ -315,6 +351,11 @@ final class OrderService {
   that it moved, never the current version. The counter of a saved aggregate or a `#[DecisionModel(aggregate:)]` instance is bumped guarded.
   Exception: an append without a tag condition (an `#[EventSourcingAggregate]` save with no model, `appendTo()` with
   no condition) keeps guarding the tags its events carry.
+- **One connection per decision:** models, boundaries and `#[Fetch]`ed aggregates are read on the connection of the
+  `#[Stream]` the handler appends to; a query handler reads beside the `#[Stream]` of its method or class, else on the
+  event store's connection. A decision over two connections is refused -- use one stream connection for both, or two
+  separate handlers. The setup creates the tag tables on the event store's connection only, so keep streams with tagged
+  events there: `loadByCriteria()` by a tag and `#[FromTaggedStream]` miss events on another connection without an error.
 - **Nothing retries automatically.** Configure `InstantRetryConfiguration::createWithDefaults()
   ->withCommandBusRetry(true, 3, [DecisionModelConcurrencyException::class])` (or Enterprise `#[InstantRetry]`) --
   without it, a real conflict surfaces to the caller as a technical exception instead of the business answer the
@@ -387,6 +428,14 @@ class: never mix static returning `#[Apply]` methods with `void` ones.
   `#[Apply]` methods of the shape `(Event $event, self $state): self` building a new instance; no `#[Apply]`
   assigns a property.
 - **Verified by:** `eval:readonly-decision-model`
+
+### 7. A decision reads and appends on one connection
+Decision models, a `#[DecisionBoundary]` and `#[Fetch]`ed aggregates are guarded on the connection of the `#[Stream]` the
+handler appends to. A decision reaching over two connections is refused, because no append is guarded on both. Keep
+streams with tagged events on the event store's connection, or decide in two separate handlers.
+- **Expected:** a handler whose decision needs an aggregate or events of another connection appends to a stream on that
+  same connection, or the decision is split into two handlers; no handler fetches or bounds over two connections.
+- **Verified by:** `eval:decision-over-two-connections`
 
 ## Enterprise Upgrade Paths
 

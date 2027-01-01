@@ -38,6 +38,7 @@ final class ProjectionFlowScenarios
             self::eventDrivenProjection(),
             self::asynchronousProjection(),
             self::pollingProjectionReadingItsStream(),
+            self::projectionHandlingOneEventInTwoHandlers(),
             self::partitionedProjectionTriggeredForOnePartition(),
             self::projectionOperation('projection triggered', ProjectionOperationEndpoint::TRIGGER, fn (FlowTestSupport $ecotone) => $ecotone->triggerProjection('orders')),
             self::projectionOperation('projection reset replays its stream', ProjectionOperationEndpoint::RESET, fn (FlowTestSupport $ecotone) => $ecotone->resetProjection('orders')),
@@ -209,7 +210,7 @@ final class ProjectionFlowScenarios
 
         return new FlowScenario('event-driven projection', [$projection::class], [$projection], [], [
             FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
-                $ecotone->withEvents([Event::createWithType('order.placed', ['orderId' => '1'])]);
+                $ecotone->withEventStream('orders_stream', [Event::createWithType('order.placed', ['orderId' => '1'])]);
                 $ecotone->publishEventWithRouting('order.placed', [], metadata: $metadata);
             })
                 ->expect(
@@ -233,7 +234,7 @@ final class ProjectionFlowScenarios
 
         return new FlowScenario('asynchronous projection', [$projection::class], [$projection], [SimpleMessageChannelBuilder::createQueueChannel('projections')], [
             FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
-                $ecotone->withEvents([Event::createWithType('order.placed', ['orderId' => '1'])]);
+                $ecotone->withEventStream('orders_stream', [Event::createWithType('order.placed', ['orderId' => '1'])]);
                 $ecotone->publishEventWithRouting('order.placed', [], metadata: $metadata);
             })->leavingWorkPending()
                 ->expect(
@@ -278,6 +279,37 @@ final class ProjectionFlowScenarios
         ]);
     }
 
+    private static function projectionHandlingOneEventInTwoHandlers(): FlowScenario
+    {
+        $projection = new #[Projection('course_board'), Polling('course_board_poller'), FromStream('courses_stream')] class () {
+            #[EventHandler(endpointId: 'course_board.any')]
+            public function whenAnything(object $event): void
+            {
+            }
+
+            #[EventHandler(endpointId: 'course_board.defined')]
+            public function whenDefined(FlowCourseDefined $event): void
+            {
+            }
+        };
+
+        return new FlowScenario(name: 'projection handling one event in two handlers', classesToResolve: [$projection::class], services: [$projection], extensionObjects: [], stages: [
+            FlowStage::when(function (FlowTestSupport $ecotone): void {
+                $ecotone->withEventStream('courses_stream', [Event::create(new FlowCourseDefined(courseId: '1', capacity: 10))]);
+                $ecotone->run('course_board_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+            })
+                ->expect(
+                    ExpectedSpan::named('poll course_board_poller')->asRoot()->ofKind(SpanKind::Consumer)->containing(
+                        ExpectedSpan::named('process course_board')->ofKind(SpanKind::Consumer)->withAttributes([SpanAttribute::PROJECTION_NAME => 'course_board'])->containing(
+                            ExpectedSpan::named('process class@anonymous::whenDefined')->withAttributes([SpanAttribute::ENDPOINT_ID => 'course_board.defined']),
+                            ExpectedSpan::named('process class@anonymous::whenAnything')->withAttributes([SpanAttribute::ENDPOINT_ID => 'course_board.any']),
+                        ),
+                    ),
+                )
+                ->withNoOtherSpans(),
+        ]);
+    }
+
     private static function partitionedProjectionTriggeredForOnePartition(): FlowScenario
     {
         $projection = new #[Projection('tenant_orders'), FromStream('tenant_stream'), Partitioned('tenantId')] class () {
@@ -289,7 +321,7 @@ final class ProjectionFlowScenarios
 
         return new FlowScenario('partitioned projection triggered for one partition', [$projection::class], [$projection], [], [
             FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
-                $ecotone->withEvents([
+                $ecotone->withEventStream('tenant_stream', [
                     Event::createWithType('order.placed', [], [MessageHeaders::EVENT_AGGREGATE_ID => 'order-1', 'tenantId' => 'tenant-1']),
                 ]);
                 $ecotone->publishEventWithRouting('order.placed', [], metadata: [...$metadata, MessageHeaders::EVENT_AGGREGATE_ID => 'order-1', 'tenantId' => 'tenant-1']);

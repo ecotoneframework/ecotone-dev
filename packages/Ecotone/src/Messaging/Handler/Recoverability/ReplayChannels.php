@@ -9,6 +9,8 @@ namespace Ecotone\Messaging\Handler\Recoverability;
  */
 final class ReplayChannels
 {
+    public const NOT_SENT = 'ecotone.coroutine_message_channel.not_sent';
+
     /**
      * @param array<string, string> $replayChannelNames
      */

@@ -59,6 +59,12 @@ final class ChannelSendRecording
 
     public function started(Message $message): void
     {
+        $this->startedBehindAnInterceptor($message);
+        $this->enter(0);
+    }
+
+    public function startedBehindAnInterceptor(Message $message): void
+    {
         $messageId = self::identityOf($message);
         $released = $this->tracer->releaseCollected($this->channelName, $messageId);
         $this->openSends()->items[] = [
@@ -83,7 +89,6 @@ final class ChannelSendRecording
             'after' => [],
             'left' => false,
         ];
-        $this->enter(0);
     }
 
     public function interceptorRan(int $position, Message $passedOn): void

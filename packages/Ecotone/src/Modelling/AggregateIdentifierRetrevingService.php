@@ -2,6 +2,7 @@
 
 namespace Ecotone\Modelling;
 
+use function array_diff_key;
 use function array_fill_keys;
 use function array_filter;
 use function array_intersect_key;
@@ -132,7 +133,10 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
 
         $identifiers = $mappedIdentifiers === []
             ? []
-            : [...$this->identifiersFromFieldsOf($payload, $this->resolveMessageIdentifierMapping($payloadClass)), ...$mappedIdentifiers];
+            : [...$this->identifiersFromFieldsOf($payload, array_diff_key(
+                $this->resolveMessageIdentifierMapping($payloadClass),
+                $this->identifierMapping + $this->metadataIdentifierMapping,
+            )), ...$mappedIdentifiers];
         $missingIdentifiers = $this->identifiersWithoutValueIn($identifiers);
 
         if ($missingIdentifiers === []) {

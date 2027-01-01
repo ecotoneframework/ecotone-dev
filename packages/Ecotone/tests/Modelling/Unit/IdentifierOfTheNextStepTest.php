@@ -511,6 +511,33 @@ final class IdentifierOfTheNextStepTest extends TestCase
         self::assertSame([], $this->notesOfSeat($ecotone, 'a', '1'));
     }
 
+    #[DataProvider('mappingsOfSeveralIdentifiers')]
+    public function test_a_payload_field_cannot_replace_a_missing_mapped_identifier_after_another_aggregate(string $mapping): void
+    {
+        $ecotone = $this->bootstrapSeats();
+
+        try {
+            $ecotone->sendCommandWithRouting("stand.close.mapped.{$mapping}", '2', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], 'toVenue' => 'b']);
+            self::fail();
+        } catch (\Exception $exception) {
+            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier->value, $exception->getCode());
+            self::assertStringContainsString('`number` has no value', $exception->getMessage());
+        }
+
+        self::assertSame([], $this->notesOfSeat(ecotone: $ecotone, venue: 'b', number: '2'));
+    }
+
+    #[DataProvider('mappingsOfSeveralIdentifiers')]
+    public function test_a_missing_mapped_identifier_keeps_the_same_seat_even_if_the_payload_has_that_field(string $mapping): void
+    {
+        $ecotone = $this->bootstrapSeats();
+
+        $ecotone->sendCommandWithRouting("seat.pass.mapped.{$mapping}", '2', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], 'toVenue' => 'b']);
+
+        self::assertSame(['by command'], $this->notesOfSeat(ecotone: $ecotone, venue: 'a', number: '1'));
+        self::assertSame([], $this->notesOfSeat(ecotone: $ecotone, venue: 'b', number: '2'));
+    }
+
     public static function mappingsGivingNotEveryIdentifier(): iterable
     {
         foreach (['expression' => 'identifierMapping', 'header' => 'identifierMetadataMapping'] as $mapping => $mappingName) {
@@ -872,6 +899,13 @@ final class IdentifierOfTheNextStepTest extends TestCase
                 $this->notes[] = $note;
             }
 
+            #[CommandHandler('seat.note.mapped.expression', identifierMapping: ['venue' => "headers['toVenue']", 'number' => "headers['toNumber']"])]
+            #[CommandHandler('seat.note.mapped.header', identifierMetadataMapping: ['venue' => 'toVenue', 'number' => 'toNumber'])]
+            public function noteWithBothMapped(NoteSeatForNextStep $command): void
+            {
+                $this->notes[] = 'by command';
+            }
+
             #[CommandHandler('seat.note.command', identifierMapping: ['venue' => "headers['toVenue']"])]
             public function noteByCommand(NoteSeatForNextStep $command): void
             {
@@ -882,6 +916,18 @@ final class IdentifierOfTheNextStepTest extends TestCase
             public function noteByOneHeader(string $note): void
             {
                 $this->notes[] = $note;
+            }
+
+            #[CommandHandler('seat.pass.mapped.header', outputChannelName: 'seat.note.mapped.header')]
+            public function forwardHeader(string $number): NoteSeatForNextStep
+            {
+                return new NoteSeatForNextStep($number);
+            }
+
+            #[CommandHandler('seat.pass.mapped.expression', outputChannelName: 'seat.note.mapped.expression')]
+            public function forwardExpression(string $number): NoteSeatForNextStep
+            {
+                return new NoteSeatForNextStep($number);
             }
 
             #[CommandHandler('seat.pass.expression', outputChannelName: 'seat.note.expression')]
@@ -922,6 +968,18 @@ final class IdentifierOfTheNextStepTest extends TestCase
                 $stand->number = $command['number'];
 
                 return $stand;
+            }
+
+            #[CommandHandler('stand.close.mapped.header', outputChannelName: 'seat.note.mapped.header')]
+            public function forwardHeader(string $number): NoteSeatForNextStep
+            {
+                return new NoteSeatForNextStep($number);
+            }
+
+            #[CommandHandler('stand.close.mapped.expression', outputChannelName: 'seat.note.mapped.expression')]
+            public function forwardExpression(string $number): NoteSeatForNextStep
+            {
+                return new NoteSeatForNextStep($number);
             }
 
             #[CommandHandler('stand.close.expression', outputChannelName: 'seat.note.expression')]

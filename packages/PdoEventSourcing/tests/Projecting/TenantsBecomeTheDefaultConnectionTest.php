@@ -24,6 +24,8 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\FetchMode;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
@@ -34,21 +36,30 @@ use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Projecting\EventStreamingChannelAdapter;
 use Ecotone\Api\Projecting\FromStream;
+use Ecotone\Api\Projecting\PartitionAggregateId;
 use Ecotone\Api\Projecting\Partitioned;
+use Ecotone\Api\Projecting\PartitionProvider as PartitionProviderAttribute;
 use Ecotone\Api\Projecting\Projection;
+use Ecotone\Api\Projecting\ProjectionReset;
 use Ecotone\Api\Projecting\StateStorage;
+use Ecotone\Api\Projecting\StreamSource as StreamSourceAttribute;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Projecting\NoOpTransaction;
+use Ecotone\Projecting\PartitionProvider;
 use Ecotone\Projecting\ProjectionInitializationStatus;
 use Ecotone\Projecting\ProjectionPartitionState;
 use Ecotone\Projecting\ProjectionStateStorage;
+use Ecotone\Projecting\StreamFilter;
+use Ecotone\Projecting\StreamPage;
+use Ecotone\Projecting\StreamSource;
 use Ecotone\Projecting\Transaction;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -135,41 +146,72 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     #[TestWith(['depots_feeder'])]
     public function test_a_poller_over_a_shared_stream_needs_its_transaction_turned_off_when_the_tenants_fall_back_to_the_shared_connection(string $poller): void
     {
-        $ecotone = $this->afterTheMove([$this->pollingDepots()]);
+        $this->assertFailsWithoutTenant($poller, DbalConfiguration::createWithDefaults()->withDeduplication(connectionReference: 'shared_connection'));
+    }
 
-        try {
-            $ecotone->run($poller, ExecutionPollingMetadata::createWithTestingSetup());
-            self::fail();
-        } catch (InvalidArgumentException $exception) {
-            self::assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $exception->getCode());
-        }
+    public function test_an_adapter_over_a_shared_stream_needs_the_deduplication_on_the_shared_connection_too(): void
+    {
+        $this->assertFailsWithoutTenant('depots_feeder', DbalConfiguration::createWithDefaults()->withoutTransactionOnAsynchronousEndpoints(['depots_feeder']));
     }
 
     public function test_a_polling_projection_over_a_shared_stream_is_rebuilt_without_a_tenant_when_console_commands_run_without_a_transaction(): void
     {
         $depots = $this->pollingDepots();
-        $ecotone = $this->afterTheMove([$depots], $this->withoutTransactionsOfPollersOverSharedStreams()->withTransactionOnConsoleCommands(false));
-        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
-        $ecotone->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_b']);
-        $ecotone->run('depots_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $before = $this->beforeTheMove([$depots]);
+        $before->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_b']);
+        $before->run('depots_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'depots']);
-        $ecotone->run('depots_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $after = $this->afterTheMove([$depots], $this->withoutTransactionsOfPollersOverSharedStreams()->withTransactionOnConsoleCommands(false));
+        $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        $after->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'depots']);
+        $after->run('depots_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         self::assertSame(['depot-1', 'depot-1'], $depots->handled);
     }
 
-    public function test_an_event_driven_projection_over_a_shared_stream_handles_every_event_once_for_each_tenant_also_when_the_tenants_fall_back_to_the_shared_connection(): void
+    public function test_an_event_driven_projection_over_a_shared_stream_fails_until_it_is_initialized_and_then_handles_every_event_once_for_each_tenant(): void
     {
-        $this->beforeTheMove([$this->eventDrivenDepots()])->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
-
         $depots = $this->eventDrivenDepots();
-        $ecotone = $this->afterTheMove([$depots]);
-        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
-        $ecotone->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_a']);
-        $ecotone->sendCommandWithRouting('depot.open', 'depot-3', metadata: ['tenant' => 'tenant_b']);
+        $this->beforeTheMove([$depots])->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        self::assertSame(['depot-1'], $depots->handled);
 
-        self::assertSame(['depot-1', 'depot-2', 'depot-1', 'depot-2', 'depot-3'], $depots->handled);
+        $after = $this->afterTheMove([$depots]);
+        $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        try {
+            $after->triggerProjection('depots', ['tenant' => 'tenant_a']);
+            self::fail();
+        } catch (ConfigurationException $exception) {
+            self::assertSame(ProjectingErrorCode::ProjectionNotInitialized->value, $exception->getCode());
+        }
+        self::assertSame(['depot-1'], $depots->handled);
+
+        foreach (['tenant_a', 'tenant_b'] as $tenant) {
+            $after->runConsoleCommand('ecotone:projection:init', ['name' => 'depots', 'header' => ["tenant:{$tenant}"]]);
+            $after->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'depots', 'header' => ["tenant:{$tenant}"]]);
+            self::assertSame(['depot-1'], $depots->handled);
+        }
+
+        $after->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_a']);
+        self::assertSame(['depot-1', 'depot-2'], $depots->handled);
+
+        $after->sendCommandWithRouting('depot.open', 'depot-3', metadata: ['tenant' => 'tenant_b']);
+        self::assertSame(['depot-1', 'depot-2', 'depot-2', 'depot-3'], $depots->handled);
+    }
+
+    public function test_a_command_fails_and_its_event_stays_when_it_runs_an_event_driven_projection_over_a_shared_stream_that_is_not_initialized_for_its_tenant(): void
+    {
+        $depots = $this->eventDrivenDepots();
+        $after = $this->afterTheMove([$depots]);
+        $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+
+        try {
+            $after->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+            self::fail();
+        } catch (ConfigurationException $exception) {
+            self::assertSame(ProjectingErrorCode::ProjectionNotInitialized->value, $exception->getCode());
+        }
+
+        self::assertSame(['depot-1'], $after->sendQueryWithRouting('depot.opened', metadata: ['tenant' => 'tenant_a']));
     }
 
     public function test_a_shared_stream_that_does_not_name_the_shared_connection_moves_to_the_tenants_and_a_rebuild_finds_none_of_the_events_stored_before(): void
@@ -178,10 +220,11 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
 
         $depots = $this->eventDrivenDepots();
         $ecotone = $this->boot(
-            [$depots, new #[Stream('depot_stream')] class () {
+            services: [$depots, new #[Stream('depot_stream')] class () {
             }, $this->sender('parcel_stream', 'depot_stream')],
-            ['shared_connection' => $this->sharedConnection],
-            [MultiTenantConfiguration::create('tenant', self::TENANTS)],
+            connections: ['shared_connection' => $this->sharedConnection],
+            extensionObjects: [MultiTenantConfiguration::create('tenant', self::TENANTS)],
+            setUpTables: false,
         );
         $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
@@ -195,16 +238,168 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         self::assertSame([], $ecotone->sendQueryWithRouting('depot.opened', metadata: ['tenant' => 'tenant_b']));
     }
 
-    public function test_an_event_driven_projection_over_a_shared_stream_handles_every_event_once_when_a_state_storage_of_the_application_keeps_its_position_for_all_tenants(): void
+    #[TestWith(['global'])]
+    #[TestWith(['partitioned'])]
+    public function test_an_event_driven_projection_over_a_shared_stream_handles_every_event_once_when_a_state_storage_of_the_application_is_filled_by_one_rebuild_for_all_tenants(string $kind): void
+    {
+        $depots = $kind === 'global' ? $this->eventDrivenDepots() : $this->partitionedDepots();
+        $before = $this->beforeTheMove([$depots]);
+        $before->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        $before->triggerProjection('depots');
+        self::assertSame(['depot-1'], $depots->handled);
+
+        $after = $this->afterTheMove([$depots, $this->stateStorageSharedByTenants()]);
+        $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        $after->runConsoleCommand('ecotone:projection:init', ['name' => 'depots', 'header' => ['tenant:tenant_a']]);
+        $after->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'depots', 'header' => ['tenant:tenant_a']]);
+        self::assertSame(['depot-1'], $depots->handled);
+
+        foreach (['tenant_a' => 'depot-2', 'tenant_b' => 'depot-3'] as $tenant => $depot) {
+            $after->sendCommandWithRouting('depot.open', $depot, metadata: ['tenant' => $tenant]);
+            $after->triggerProjection('depots', ['tenant' => $tenant]);
+        }
+        self::assertSame(['depot-1', 'depot-2', 'depot-3'], $depots->handled);
+    }
+
+    public function test_an_event_driven_projection_over_a_shared_stream_counts_its_history_twice_when_the_state_storage_of_the_application_is_initialized_only(): void
     {
         $depots = $this->eventDrivenDepots();
-        $ecotone = $this->afterTheMove([$depots, $this->stateStorageSharedByTenants()]);
-        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
-        $ecotone->initializeProjection('depots');
-        $ecotone->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
-        $ecotone->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_b']);
+        $this->beforeTheMove([$depots])->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
 
-        self::assertSame(['depot-1', 'depot-2'], $depots->handled);
+        $after = $this->afterTheMove([$depots, $this->stateStorageSharedByTenants()]);
+        $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        $after->runConsoleCommand('ecotone:projection:init', ['name' => 'depots', 'header' => ['tenant:tenant_a']]);
+        $after->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_a']);
+
+        self::assertSame(['depot-1', 'depot-1', 'depot-2'], $depots->handled);
+    }
+
+    public function test_a_projection_partitioned_by_the_tenant_is_rebuilt_by_a_partition_provider_that_returns_the_active_tenant(): void
+    {
+        $parcels = $this->parcelsPartitionedByTenant();
+        $source = $this->streamSourceOfEveryTenant(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']]);
+        $before = $this->beforeTheMove([$parcels, $source]);
+        foreach (['tenant_a', 'tenant_b'] as $tenant) {
+            $before->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => $tenant]);
+        }
+        self::assertSame(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']], $parcels->handled);
+
+        $activeTenant = $this->partitionProviderOfTheActiveTenant();
+        $after = $this->afterTheMove([$parcels, $source, $activeTenant]);
+        $activeTenant->tenants = $after->getServiceFromContainer(MultiTenantConnectionFactory::class);
+        $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        foreach (['tenant_a', 'tenant_b'] as $tenant) {
+            $after->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
+            $after->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
+        }
+        self::assertSame(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']], $parcels->handled);
+
+        $source->parcels['tenant_b'][] = 'parcel-2';
+        $after->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-2'], metadata: ['tenant' => 'tenant_b']);
+        self::assertSame(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1', 'parcel-2']], $parcels->handled);
+    }
+
+    public function test_a_projection_partitioned_by_the_tenant_handles_its_history_again_with_the_next_event_when_no_partition_provider_returns_the_tenant(): void
+    {
+        $parcels = $this->parcelsPartitionedByTenant();
+        $source = $this->streamSourceOfEveryTenant(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']]);
+        $this->beforeTheMove([$parcels, $source])->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a']);
+
+        $after = $this->afterTheMove([$parcels, $source]);
+        $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        $after->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ['tenant:tenant_a']]);
+        $after->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels', 'header' => ['tenant:tenant_a']]);
+        self::assertSame(['tenant_a' => ['parcel-1']], $parcels->handled);
+
+        $source->parcels['tenant_a'][] = 'parcel-2';
+        $after->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-2'], metadata: ['tenant' => 'tenant_a']);
+        self::assertSame(['tenant_a' => ['parcel-1', 'parcel-1', 'parcel-2']], $parcels->handled);
+    }
+
+    public function test_a_projection_that_becomes_partitioned_by_the_tenant_starts_with_the_first_event_of_every_tenant(): void
+    {
+        $source = $this->streamSourceOfEveryTenant(['north' => ['parcel-1'], 'tenant_a' => ['parcel-1']]);
+        $byRegion = new #[Projection('parcels'), Partitioned('region'), FromStream('depot_stream', 'parcel')] class () {
+            public array $handled = [];
+
+            #[EventHandler('parcel.sent')]
+            public function whenSent(array $event): void
+            {
+                $this->handled[] = $event['parcelId'];
+            }
+        };
+        $this->beforeTheMove([$byRegion, $source])->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a', 'region' => 'north']);
+        self::assertSame(['parcel-1'], $byRegion->handled);
+
+        $byTenant = $this->parcelsPartitionedByTenant();
+        $this->beforeTheMove([$byTenant, $source], setUpTables: false)->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a', 'region' => 'north']);
+
+        self::assertSame(['tenant_a' => ['parcel-1']], $byTenant->handled);
+    }
+
+    public function test_naming_another_stream_leaves_out_events_when_the_partitions_a_stream_source_reads_are_not_unique_over_all_tenants(): void
+    {
+        $source = new #[StreamSourceAttribute] class () implements StreamSource {
+            public array $parcelsOfTheActiveTenant = [];
+
+            public function canHandle(string $projectionName): bool
+            {
+                return $projectionName === 'parcels';
+            }
+
+            public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
+            {
+                $parcels = array_slice($this->parcelsOfTheActiveTenant, (int) $lastPosition, $count);
+
+                return new StreamPage(
+                    array_map(static fn (string $parcelId): Event => Event::createWithType(eventType: 'parcel.sent', event: ['parcelId' => $parcelId]), $parcels),
+                    (string) ((int) $lastPosition + count($parcels)),
+                );
+            }
+        };
+        $parcels = new #[Projection('parcels'), Partitioned('region'), FromStream('depot_stream', 'parcel')] class () {
+            public array $handled = [];
+
+            #[EventHandler('parcel.sent')]
+            public function whenSent(array $event): void
+            {
+                $this->handled[] = $event['parcelId'];
+            }
+        };
+        $ecotone = $this->beforeTheMove([$parcels, $source]);
+
+        foreach (['tenant_a' => 'parcel-1', 'tenant_b' => 'parcel-2'] as $tenant => $parcelId) {
+            $source->parcelsOfTheActiveTenant = [$parcelId];
+            $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => $parcelId], metadata: ['tenant' => $tenant, 'region' => 'north']);
+        }
+
+        self::assertSame(['parcel-1'], $parcels->handled);
+    }
+
+    public function test_a_tenant_that_is_not_configured_writes_to_the_shared_database_when_the_tenants_fall_back_to_it(): void
+    {
+        $withoutFallback = $this->boot(
+            services: [new #[Stream('parcel_stream')] class () {
+            }, $this->sender('parcel_stream', null)],
+            connections: ['shared_connection' => $this->sharedConnection],
+            extensionObjects: [MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: self::TENANTS)],
+            setUpTables: false,
+        );
+        $withoutFallback->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        try {
+            $withoutFallback->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_c']);
+            self::fail();
+        } catch (InvalidArgumentException $exception) {
+            self::assertSame(DatabaseErrorCode::MultiTenantMappingMissing->value, $exception->getCode());
+        }
+
+        $withFallback = $this->afterTheMove([]);
+        $withFallback->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        $withFallback->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_c']);
+
+        self::assertSame(['parcel-1'], $withFallback->sendQueryWithRouting('parcel.sent'));
+        self::assertSame([], $withFallback->sendQueryWithRouting('parcel.sent', metadata: ['tenant' => 'tenant_a']));
+        self::assertSame([], $withFallback->sendQueryWithRouting('parcel.sent', metadata: ['tenant' => 'tenant_b']));
     }
 
     public function test_a_poller_over_the_events_of_tenants_reads_the_shared_database_when_the_tenants_fall_back_to_the_shared_connection(): void
@@ -218,8 +413,10 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
                 $this->handled[] = $event['parcelId'];
             }
         };
-        $ecotone = $this->afterTheMove([$parcels], DbalConfiguration::createWithDefaults()->withoutTransactionOnAsynchronousEndpoints(['parcels_poller']));
+        $ecotone = $this->afterTheMove([$parcels], DbalConfiguration::createWithDefaults()->withoutTransactionOnAsynchronousEndpoints(['parcels_poller'])->withTransactionOnConsoleCommands(false));
         $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels']);
+        $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ['tenant:tenant_a']]);
         $ecotone->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_a']);
 
         $ecotone->run('parcels_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
@@ -232,19 +429,20 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     public function test_the_event_store_stays_shared_beside_streams_of_the_tenants_when_it_names_the_shared_connection(): void
     {
         $before = $this->boot(
-            [new #[Stream('parcel_stream', connectionReferenceName: 'tenants')] class () {
+            services: [new #[Stream('parcel_stream', connectionReferenceName: 'tenants')] class () {
             }, $this->sender('parcel_stream', EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME)],
-            [DbalConnectionFactory::class => $this->sharedConnection],
-            [MultiTenantConfiguration::create('tenant', self::TENANTS, 'tenants')],
+            connections: [DbalConnectionFactory::class => $this->sharedConnection],
+            extensionObjects: [MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: self::TENANTS, referenceName: 'tenants')],
         );
         $before->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
         $before->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_b']);
 
         $after = $this->boot(
-            [new #[Stream('parcel_stream')] class () {
+            services: [new #[Stream('parcel_stream')] class () {
             }, $this->sender('parcel_stream', EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME)],
-            ['shared_connection' => $this->sharedConnection],
-            [MultiTenantConfiguration::create('tenant', self::TENANTS), EventSourcingConfiguration::create('shared_connection')],
+            connections: ['shared_connection' => $this->sharedConnection],
+            extensionObjects: [MultiTenantConfiguration::create('tenant', self::TENANTS), EventSourcingConfiguration::create('shared_connection')],
+            setUpTables: false,
         );
         $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
         $after->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_b']);
@@ -279,10 +477,10 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             }
         };
         $named = fn (array $projections): FlowTestSupport => $this->boot(
-            [$couriers, $this->sender(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, null), ...$projections],
-            [DbalConnectionFactory::class => $this->sharedConnection],
-            [
-                MultiTenantConfiguration::create('tenant', self::TENANTS, 'tenants'),
+            services: [$couriers, $this->sender(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, null), ...$projections],
+            connections: [DbalConnectionFactory::class => $this->sharedConnection],
+            extensionObjects: [
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: self::TENANTS, referenceName: 'tenants'),
                 EventSourcingConfiguration::create('tenants'),
                 DbalConfiguration::createWithDefaults()
                     ->withDefaultConnectionReferenceNames([DbalConnectionReference::DEFAULT, 'tenants'])
@@ -290,7 +488,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
                     ->withDeduplication(connectionReference: DbalConnectionReference::DEFAULT),
                 DbalBackedMessageChannelBuilder::create('couriers_channel', 'tenants'),
             ],
-            [CouriersOfTheNamedTenants::class],
+            classes: [CouriersOfTheNamedTenants::class],
         );
         $before = $named([]);
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
@@ -338,15 +536,16 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             }
         };
         $after = $this->boot(
-            [$couriers, $emitting, $this->sender(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, null)],
-            ['shared_connection' => $this->sharedConnection],
-            [
+            services: [$couriers, $emitting, $this->sender(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, null)],
+            connections: ['shared_connection' => $this->sharedConnection],
+            extensionObjects: [
                 MultiTenantConfiguration::create('tenant', self::TENANTS),
                 EventSourcingConfiguration::create(),
                 $this->transactionsOnBothConnections(),
                 DbalBackedMessageChannelBuilder::create('couriers_channel', 'shared_connection'),
             ],
-            [CouriersOfTheDefaultConnection::class],
+            classes: [CouriersOfTheDefaultConnection::class],
+            setUpTables: false,
         );
         $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
@@ -384,10 +583,12 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             }
         };
         $ecotone = $this->boot(
-            [$handler],
-            ['shared_connection' => $this->sharedConnection],
-            [MultiTenantConfiguration::create('tenant', self::TENANTS), $this->transactionsOnBothConnections()],
+            services: [$handler],
+            connections: ['shared_connection' => $this->sharedConnection],
+            extensionObjects: [MultiTenantConfiguration::create('tenant', self::TENANTS), $this->transactionsOnBothConnections()],
+            setUpTables: false,
         );
+        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
 
         try {
             $ecotone->sendCommandWithRouting('depot.close', 'warsaw', metadata: ['tenant' => 'tenant_b']);
@@ -403,13 +604,16 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     {
         $parcels = $this->parcelsOfTenants();
         $ecotone = $this->boot(
-            [$parcels, new #[Stream('parcel_stream')] class () {
+            services: [$parcels, new #[Stream('parcel_stream')] class () {
             }, $this->sender('parcel_stream', null)],
-            [DbalConnectionFactory::class => $this->sharedConnection, 'shared_connection' => $this->sharedConnection],
-            [MultiTenantConfiguration::create('tenant', self::TENANTS)],
+            connections: [DbalConnectionFactory::class => $this->sharedConnection, 'shared_connection' => $this->sharedConnection],
+            extensionObjects: [MultiTenantConfiguration::create('tenant', self::TENANTS)],
+            setUpTables: false,
         );
+        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
 
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
+            $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
             $ecotone->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => $tenant]);
             $ecotone->triggerProjection('parcels', ['tenant' => $tenant]);
         }
@@ -433,29 +637,44 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             ->withDeduplication(connectionReference: 'shared_connection');
     }
 
-    private function beforeTheMove(array $services): FlowTestSupport
+    private function assertFailsWithoutTenant(string $poller, DbalConfiguration $configuration): void
+    {
+        $ecotone = $this->afterTheMove([$this->pollingDepots()], $configuration);
+        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+
+        try {
+            $ecotone->run($poller, ExecutionPollingMetadata::createWithTestingSetup());
+            self::fail();
+        } catch (InvalidArgumentException $exception) {
+            self::assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $exception->getCode());
+        }
+    }
+
+    private function beforeTheMove(array $services, bool $setUpTables = true): FlowTestSupport
     {
         return $this->boot(
-            [...$services, new #[Stream('parcel_stream', connectionReferenceName: 'tenants')] class () {
+            services: [...$services, new #[Stream('parcel_stream', connectionReferenceName: 'tenants')] class () {
             }, new #[Stream('depot_stream')] class () {
             }, $this->sender('parcel_stream', 'depot_stream')],
-            [DbalConnectionFactory::class => $this->sharedConnection],
-            [MultiTenantConfiguration::create('tenant', self::TENANTS, 'tenants'), ...$this->feederOfDepots()],
+            connections: [DbalConnectionFactory::class => $this->sharedConnection],
+            extensionObjects: [MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: self::TENANTS, referenceName: 'tenants'), ...$this->feederOfDepots()],
+            setUpTables: $setUpTables,
         );
     }
 
     private function afterTheMove(array $services, ?DbalConfiguration $configuration = null): FlowTestSupport
     {
         return $this->boot(
-            [...$services, new #[Stream('parcel_stream')] class () {
+            services: [...$services, new #[Stream('parcel_stream')] class () {
             }, new #[Stream('depot_stream', connectionReferenceName: 'shared_connection')] class () {
             }, $this->sender('parcel_stream', 'depot_stream')],
-            ['shared_connection' => $this->sharedConnection],
-            [
-                MultiTenantConfiguration::createWithDefaultConnection('tenant', self::TENANTS, 'shared_connection'),
+            connections: ['shared_connection' => $this->sharedConnection],
+            extensionObjects: [
+                MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: 'tenant', tenantToConnectionMapping: self::TENANTS, defaultConnectionName: 'shared_connection'),
                 $configuration ?? DbalConfiguration::createWithDefaults(),
                 ...$this->feederOfDepots(),
             ],
+            setUpTables: false,
         );
     }
 
@@ -503,6 +722,12 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             {
                 $this->handled[] = $event['depot'];
             }
+
+            #[ProjectionReset]
+            public function reset(): void
+            {
+                $this->handled = [];
+            }
         };
     }
 
@@ -519,10 +744,94 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         };
     }
 
+    private function partitionedDepots(): object
+    {
+        return new #[Projection('depots'), Partitioned, FromStream('depot_stream', 'depot')] class () {
+            public array $handled = [];
+
+            #[EventHandler('depot.opened')]
+            public function whenOpened(array $event): void
+            {
+                $this->handled[] = $event['depot'];
+            }
+
+            #[ProjectionReset]
+            public function reset(#[PartitionAggregateId] string $depot): void
+            {
+                $this->handled = array_values(array_diff($this->handled, [$depot]));
+            }
+        };
+    }
+
+    private function parcelsPartitionedByTenant(): object
+    {
+        return new #[Projection('parcels'), Partitioned('tenant'), FromStream('parcel_stream', 'parcel')] class () {
+            public array $handled = [];
+
+            #[EventHandler('parcel.sent')]
+            public function whenSent(array $event): void
+            {
+                $this->handled[$event['tenant']][] = $event['parcelId'];
+            }
+
+            #[ProjectionReset]
+            public function reset(#[Reference] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handled[$tenants->currentActiveTenant()] = [];
+            }
+        };
+    }
+
+    private function streamSourceOfEveryTenant(array $parcels): object
+    {
+        return new #[StreamSourceAttribute] class ($parcels) implements StreamSource {
+            public function __construct(public array $parcels)
+            {
+            }
+
+            public function canHandle(string $projectionName): bool
+            {
+                return $projectionName === 'parcels';
+            }
+
+            public function load(string $projectionName, ?string $lastPosition, int $count, ?string $partitionKey = null): StreamPage
+            {
+                $parcels = array_slice($this->parcels[$partitionKey], (int) $lastPosition, $count);
+
+                return new StreamPage(
+                    array_map(static fn (string $parcelId): Event => Event::createWithType(eventType: 'parcel.sent', event: ['tenant' => $partitionKey, 'parcelId' => $parcelId]), $parcels),
+                    (string) ((int) $lastPosition + count($parcels)),
+                );
+            }
+        };
+    }
+
+    private function partitionProviderOfTheActiveTenant(): object
+    {
+        return new #[PartitionProviderAttribute] class () implements PartitionProvider {
+            public MultiTenantConnectionFactory $tenants;
+
+            public function canHandle(string $projectionName): bool
+            {
+                return $projectionName === 'parcels';
+            }
+
+            public function count(StreamFilter $filter): int
+            {
+                return 1;
+            }
+
+            public function partitions(StreamFilter $filter, ?int $limit = null, int $offset = 0): iterable
+            {
+                yield $this->tenants->currentActiveTenant();
+            }
+        };
+    }
+
     private function stateStorageSharedByTenants(): object
     {
         return new #[StateStorage] class () implements ProjectionStateStorage {
-            private ?ProjectionPartitionState $state = null;
+            private array $states = [];
 
             public function canHandle(string $projectionName): bool
             {
@@ -531,22 +840,22 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
 
             public function loadPartition(string $projectionName, ?string $partitionKey = null): ?ProjectionPartitionState
             {
-                return $this->state;
+                return $this->states[$partitionKey ?? ''] ?? null;
             }
 
             public function initPartition(string $projectionName, ?string $partitionKey = null): ?ProjectionPartitionState
             {
-                return $this->state ??= new ProjectionPartitionState(projectionName: $projectionName, partitionKey: $partitionKey, lastPosition: null, userState: null, status: ProjectionInitializationStatus::UNINITIALIZED, version: 0);
+                return $this->states[$partitionKey ?? ''] ??= new ProjectionPartitionState(projectionName: $projectionName, partitionKey: $partitionKey, lastPosition: null, userState: null, status: ProjectionInitializationStatus::UNINITIALIZED, version: 0);
             }
 
             public function savePartition(ProjectionPartitionState $projectionState): void
             {
-                $this->state = $projectionState;
+                $this->states[$projectionState->partitionKey ?? ''] = $projectionState;
             }
 
             public function delete(string $projectionName): void
             {
-                $this->state = null;
+                $this->states = [];
             }
 
             public function init(string $projectionName): void
@@ -576,7 +885,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             #[CommandHandler('depot.open')]
             public function open(string $depot, #[Reference] EventStore $eventStore, EventBus $eventBus): void
             {
-                $eventStore->appendTo($this->depotStream, [Event::createWithType(eventType: 'depot.opened', event: ['depot' => $depot])]);
+                $eventStore->appendTo($this->depotStream, [Event::createWithType(eventType: 'depot.opened', event: ['depot' => $depot], metadata: ['_aggregate_type' => 'depot', '_aggregate_id' => $depot, '_aggregate_version' => 1])]);
                 $eventBus->publishWithRouting('depot.opened', ['depot' => $depot]);
             }
 
@@ -594,7 +903,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         };
     }
 
-    private function boot(array $services, array $connections, array $extensionObjects, array $classes = []): FlowTestSupport
+    private function boot(array $services, array $connections, array $extensionObjects, array $classes = [], bool $setUpTables = true): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [...array_map(get_class(...), $services), ...$classes],
@@ -607,6 +916,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
+            testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap($setUpTables),
         );
     }
 }

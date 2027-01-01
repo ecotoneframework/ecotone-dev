@@ -629,6 +629,23 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         self::assertSame(['parcel-1', 'parcel-1'], $projection->handled);
     }
 
+    public function test_the_poller_of_a_projection_whose_state_a_custom_storage_keeps_per_tenant_has_no_tenant_so_a_backfill_runs_it(): void
+    {
+        $projection = $this->pollingParcelsProjection();
+        $ecotone = $this->bootstrap([$projection, $this->stateStorageKeptPerTenantFor('parcels')]);
+        $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_b']);
+
+        try {
+            $ecotone->run('parcels_poller', ExecutionPollingMetadata::createWithTestingSetup());
+            self::fail();
+        } catch (InvalidArgumentException $exception) {
+            self::assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $exception->getCode());
+        }
+        $ecotone->runConsoleCommand('ecotone:projection:backfill', ['name' => 'parcels', 'header' => ['tenant:tenant_b']]);
+
+        self::assertSame(['parcel-1'], $projection->handled);
+    }
+
     public static function pairsOfMultiTenantConfigurations(): iterable
     {
         $tenantsOfEvents = self::tenantsRegisteredAs('tenants');

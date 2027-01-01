@@ -96,7 +96,8 @@ final class ProjectionStateSharedByTenants implements DefinedObject
     private static function refusalsOf(array $projectionStreamFilters, string $consequence, array $pollingProjectionNames, MultiTenantConfiguration $tenants, StreamTableRegistry $streamTableRegistry): array
     {
         $refusals = [];
-        foreach ($projectionStreamFilters as $projectionName => $filters) {
+        foreach ($projectionStreamFilters as $projectionKey => $filters) {
+            $projectionName = (string) $projectionKey;
             foreach ($filters as $filter) {
                 $streamName = $filter->tag === null ? $filter->streamName : StreamTableRegistry::DEFAULT_STREAM;
                 if ($streamTableRegistry->connectionReferenceFor($streamName) !== $tenants->getReferenceName()) {

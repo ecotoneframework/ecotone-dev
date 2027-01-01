@@ -98,6 +98,31 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         self::assertStringContainsString("from every #[Stream] that names it. Projection 'parcels' is #[Polling], and its poller has no tenant: with the tenants as the default connection it runs only when it is triggered with a tenant, such as by ecotone:projection:backfill parcels --header=tenant:<tenant>. Without #[Polling] it is run by the events of each tenant.", $exception->getMessage());
     }
 
+    #[TestWith(['global'])]
+    #[TestWith(['partitioned'])]
+    public function test_a_projection_named_with_digits_only_is_refused_by_its_name(string $kind): void
+    {
+        $projection = match ($kind) {
+            'global' => new #[Projection('2024'), FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME)] class () {
+                #[EventHandler('parcel.sent')]
+                public function whenSent(array $event): void
+                {
+                }
+            },
+            'partitioned' => new #[Projection('2024'), Partitioned, FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, 'parcel')] class () {
+                #[EventHandler('parcel.sent')]
+                public function whenSent(array $event): void
+                {
+                }
+            },
+        };
+
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$projection]));
+
+        self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
+        self::assertStringContainsString("Projection '2024' reads the stream 'ecotone_event_stream'", $exception->getMessage());
+    }
+
     public function test_a_polling_projection_over_tenants_as_the_default_connection_runs_only_when_triggered_with_a_tenant(): void
     {
         $projection = $this->pollingParcelsProjection();

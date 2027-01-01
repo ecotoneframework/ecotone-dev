@@ -105,23 +105,15 @@ final class ReadersOfTenantStreams implements DefinedObject
     }
 
     /**
-     * @param callable(string): bool $isReadByStreamSourceOfTheApplication
-     * @param callable(string): bool $isStateKeptByTheApplication
+     * @param callable(): bool $isReadByStreamSourceOfTheApplication
      */
-    public function refuseAllWhenAmongThem(string $projectionName, callable $isReadByStreamSourceOfTheApplication, callable $isStateKeptByTheApplication): void
+    public function refuseWhenAmongThem(string $projectionName, callable $isReadByStreamSourceOfTheApplication): void
     {
-        if (! in_array($projectionName, array_column($this->readers, 'projectionName'), true)) {
-            return;
-        }
-
-        $refused = array_filter(
+        $this->refuse(array_filter(
             $this->readers,
-            static fn (array $reader): bool => ! ($reader['kind'] === self::PROJECTION_PARTITIONED_BY_TENANT && $isReadByStreamSourceOfTheApplication($reader['projectionName']))
-                && ! $isStateKeptByTheApplication($reader['projectionName']),
-        );
-        if (in_array($projectionName, array_column($refused, 'projectionName'), true)) {
-            $this->refuse($refused);
-        }
+            static fn (array $reader): bool => $reader['projectionName'] === $projectionName
+                && ! ($reader['kind'] === self::PROJECTION_PARTITIONED_BY_TENANT && $isReadByStreamSourceOfTheApplication()),
+        ));
     }
 
     public function getDefinition(): Definition

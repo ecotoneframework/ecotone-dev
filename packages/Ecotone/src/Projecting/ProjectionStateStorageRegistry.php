@@ -12,10 +12,6 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
 
 final class ProjectionStateStorageRegistry
 {
-    /**
-     * @param ProjectionStateStorage[] $userlandStorages
-     * @param ProjectionStateStorage[] $builtinStorages
-     */
     public function __construct(
         private array $userlandStorages,
         private array $builtinStorages,
@@ -24,27 +20,18 @@ final class ProjectionStateStorageRegistry
 
     public function getFor(string $projectionName): ProjectionStateStorage
     {
-        return $this->firstHandling($this->userlandStorages, $projectionName)
-            ?? $this->firstHandling($this->builtinStorages, $projectionName)
-            ?? throw InvalidArgumentException::create("No projection state storage found for projection: {$projectionName}", ProjectingErrorCode::StateStorageNotFound);
-    }
-
-    public function isKeptByUserlandStorage(string $projectionName): bool
-    {
-        return $this->firstHandling($this->userlandStorages, $projectionName) !== null;
-    }
-
-    /**
-     * @param ProjectionStateStorage[] $storages
-     */
-    private function firstHandling(array $storages, string $projectionName): ?ProjectionStateStorage
-    {
-        foreach ($storages as $storage) {
+        foreach ($this->userlandStorages as $storage) {
             if ($storage->canHandle($projectionName)) {
                 return $storage;
             }
         }
 
-        return null;
+        foreach ($this->builtinStorages as $storage) {
+            if ($storage->canHandle($projectionName)) {
+                return $storage;
+            }
+        }
+
+        throw InvalidArgumentException::create("No projection state storage found for projection: {$projectionName}", ProjectingErrorCode::StateStorageNotFound);
     }
 }

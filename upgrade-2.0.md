@@ -5600,13 +5600,13 @@ for the next one, and events of that tenant were left out without an error: alwa
 tag value. A partitioned projection whose ids are unique over all tenants handled every event.
 **Now:** Ecotone refuses every such projection at bootstrap (error code 42517), also a `#[Partitioned]` one whose ids
 are unique over all tenants, because Ecotone cannot check that they are, and every `EventStreamingChannelAdapter` over
-such events. The message names them all, each with its stream. One of several streams on the connection of the tenants is
-enough, and it is the stream named in the attribute that counts, also when the event store has another reference name.
+such events. The message at bootstrap names them all, each with its stream. One of several streams on the connection of
+the tenants is enough, and it is the stream named in the attribute that counts, also when the event store has another reference name.
 
 Not refused are:
 
-- a projection whose state a `#[StateStorage]` class of the application takes. With such a class the others are refused at
-  their first run;
+- a projection whose state a `#[StateStorage]` class of the application takes. With such a class each of the
+  others is refused at its first run, and the message names that one only;
 - a projection over a connection that is not multi-tenant, and every projection when the tenants are the default connection;
 - a projection partitioned by the header of the tenant, `#[Partitioned('tenant')]`, whose events a `#[StreamSource]` of
   the application reads: it has one position for each tenant. Without such a class it is refused at bootstrap, and when

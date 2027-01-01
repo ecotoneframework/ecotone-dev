@@ -208,51 +208,13 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         self::assertSame([], $projection->handled);
     }
 
-    #[TestWith([true])]
-    #[TestWith([false])]
-    public function test_a_state_storage_of_the_application_can_wrap_the_one_of_ecotone(bool $withTenants): void
+    #[TestWith([true, 'parcels'])]
+    #[TestWith([false, 'parcels'])]
+    #[TestWith([false, null])]
+    public function test_a_state_storage_of_the_application_can_wrap_the_one_of_ecotone(bool $withTenants, ?string $takenProjectionName): void
     {
         $projection = $this->parcelsProjection();
-        $sender = new class () {
-            #[CommandHandler('parcel.store')]
-            public function store(string $parcelId, #[Reference] EventStore $eventStore): void
-            {
-                $eventStore->appendTo(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, [Event::createWithType(eventType: 'parcel.sent', event: ['parcelId' => $parcelId])]);
-            }
-        };
-        $application = new class ([
-            $projection::class => $projection,
-            $sender::class => $sender,
-            DbalConnectionFactory::class => $this->connectionForTenantA(),
-            'tenant_a_connection' => $this->connectionForTenantA(),
-            'tenant_b_connection' => $this->connectionForTenantB(),
-        ]) implements ContainerInterface {
-            public ?ContainerInterface $ecotone = null;
-
-            public function __construct(private array $services)
-            {
-            }
-
-            public function has(string $id): bool
-            {
-                return isset($this->services[$id]) || $id === StateStorageWrappingTheOneOfEcotoneForStateSharedByTenantsTest::class;
-            }
-
-            public function get(string $id): mixed
-            {
-                return $this->services[$id] ?? new StateStorageWrappingTheOneOfEcotoneForStateSharedByTenantsTest($this->ecotone->get(DbalProjectionStateStorage::class));
-            }
-        };
-        $ecotone = EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [$projection::class, $sender::class, StateStorageWrappingTheOneOfEcotoneForStateSharedByTenantsTest::class],
-            containerOrAvailableServices: $application,
-            extensionObjects: $withTenants ? [EventSourcingConfiguration::create('tenants'), self::tenantsRegisteredAs('tenants')] : [],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-            testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false),
-        );
-        $application->ecotone = $ecotone->getServiceFromContainer(ContainerInterface::class);
-        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        $ecotone = $this->bootstrapWithStateStorageWrappingTheOneOfEcotone(projection: $projection, withTenants: $withTenants, takenProjectionName: $takenProjectionName);
 
         $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ['tenant:tenant_a']]);
         $ecotone->sendCommandWithRouting('parcel.store', 'parcel-1', metadata: ['tenant' => 'tenant_a']);
@@ -261,29 +223,46 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         self::assertSame(['parcel-1'], $projection->handled);
     }
 
-    public function test_a_projection_whose_state_a_storage_of_the_application_keeps_is_not_named_beside_a_refused_one(): void
+    #[TestWith(['trigger'])]
+    #[TestWith(['init'])]
+    #[TestWith(['backfill'])]
+    #[TestWith(['rebuild'])]
+    #[TestWith(['delete'])]
+    public function test_a_projection_over_tenants_is_refused_when_a_state_storage_of_the_application_leaves_the_choice_of_projections_to_the_one_of_ecotone(string $run): void
     {
-        $letters = new #[Projection('letters'), Polling('letters_poller'), FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME)] class () {
+        $projection = $this->parcelsProjection();
+        $ecotone = $this->bootstrapWithStateStorageWrappingTheOneOfEcotone(projection: $projection, withTenants: true, takenProjectionName: null);
+        $ecotone->sendCommandWithRouting('parcel.store', 'parcel-1', metadata: ['tenant' => 'tenant_a']);
+
+        $exception = $this->refusalOf(fn () => $run === 'trigger'
+            ? $ecotone->triggerProjection('parcels', ['tenant' => 'tenant_a'])
+            : $ecotone->runConsoleCommand("ecotone:projection:{$run}", ['name' => 'parcels', 'header' => ['tenant:tenant_a']]));
+
+        self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
+        self::assertSame([], $projection->handled);
+    }
+
+    public function test_only_the_projection_that_runs_is_named_when_a_state_storage_of_the_application_is_declared(): void
+    {
+        $letters = new #[Projection('letters'), FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME)] class () {
             #[EventHandler('letter.sent')]
             public function whenSent(array $event): void
             {
             }
         };
-        $ecotone = $this->bootstrap([$this->parcelsProjection(), $letters, $this->stateStorageKeptPerTenantFor('letters')], setUpTables: false);
+        $ecotone = $this->bootstrap([$this->parcelsProjection(), $letters, $this->stateStorageKeptPerTenantFor('invoices')], extensionObjects: $this->feederOfParcels(), setUpTables: false);
+        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
 
-        $exception = $this->refusalOf(fn () => $ecotone->triggerProjection('parcels', ['tenant' => 'tenant_a']));
+        $ofTheProjection = $this->refusalOf(fn () => $ecotone->triggerProjection('parcels', ['tenant' => 'tenant_a']));
+        $ofTheAdapter = $this->refusalOf(fn () => $ecotone->run('parcels_feeder', ExecutionPollingMetadata::createWithTestingSetup()));
 
-        self::assertStringContainsString("share: projection 'parcels' (stream 'ecotone_event_stream'). ", $exception->getMessage());
+        self::assertStringContainsString("share: projection 'parcels' (stream 'ecotone_event_stream'). ", $ofTheProjection->getMessage());
+        self::assertStringContainsString("share: EventStreamingChannelAdapter 'parcels_feeder' (stream 'ecotone_event_stream'). ", $ofTheAdapter->getMessage());
     }
 
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function test_an_adapter_over_the_events_of_the_tenants_is_named_beside_a_refused_projection(bool $withStateStorageOfAnotherProjection): void
+    public function test_an_adapter_over_the_events_of_the_tenants_is_named_beside_a_refused_projection(): void
     {
-        $exception = $this->refusalOf(
-            fn () => $this->bootstrap([$this->parcelsProjection(), ...($withStateStorageOfAnotherProjection ? [$this->stateStorageKeptPerTenantFor('letters')] : [])], extensionObjects: $this->feederOfParcels(), setUpTables: false)
-                ->triggerProjection('parcels', ['tenant' => 'tenant_a']),
-        );
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$this->parcelsProjection()], extensionObjects: $this->feederOfParcels()));
 
         self::assertStringContainsString("share: projection 'parcels' (stream 'ecotone_event_stream'), EventStreamingChannelAdapter 'parcels_feeder' (stream 'ecotone_event_stream'). ", $exception->getMessage());
         self::assertStringContainsString(' The ways out: (1) ', $exception->getMessage());
@@ -757,6 +736,52 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         );
     }
 
+    private function bootstrapWithStateStorageWrappingTheOneOfEcotone(object $projection, bool $withTenants, ?string $takenProjectionName): FlowTestSupport
+    {
+        $sender = new class () {
+            #[CommandHandler('parcel.store')]
+            public function store(string $parcelId, #[Reference] EventStore $eventStore): void
+            {
+                $eventStore->appendTo(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, [Event::createWithType(eventType: 'parcel.sent', event: ['parcelId' => $parcelId])]);
+            }
+        };
+        $application = new class (services: [
+            $projection::class => $projection,
+            $sender::class => $sender,
+            DbalConnectionFactory::class => $this->connectionForTenantA(),
+            'tenant_a_connection' => $this->connectionForTenantA(),
+            'tenant_b_connection' => $this->connectionForTenantB(),
+        ], takenProjectionName: $takenProjectionName) implements ContainerInterface {
+            public ?ContainerInterface $ecotone = null;
+
+            public function __construct(private array $services, private ?string $takenProjectionName)
+            {
+            }
+
+            public function has(string $id): bool
+            {
+                return isset($this->services[$id]) || $id === StateStorageWrappingTheOneOfEcotoneForStateSharedByTenantsTest::class;
+            }
+
+            public function get(string $id): mixed
+            {
+                return $this->services[$id] ?? new StateStorageWrappingTheOneOfEcotoneForStateSharedByTenantsTest($this->ecotone->get(DbalProjectionStateStorage::class), $this->takenProjectionName);
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$projection::class, $sender::class, StateStorageWrappingTheOneOfEcotoneForStateSharedByTenantsTest::class],
+            containerOrAvailableServices: $application,
+            extensionObjects: $withTenants ? [EventSourcingConfiguration::create('tenants'), self::tenantsRegisteredAs('tenants')] : [],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+            testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false),
+        );
+        $application->ecotone = $ecotone->getServiceFromContainer(ContainerInterface::class);
+        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+
+        return $ecotone;
+    }
+
     private function parcelsProjectionOverTheParcelStream(): object
     {
         return new #[Projection('parcels'), FromStream('parcel_stream')] class () {
@@ -1086,13 +1111,13 @@ final class PalletForStateSharedByTenantsTest
 #[StateStorage]
 final class StateStorageWrappingTheOneOfEcotoneForStateSharedByTenantsTest implements ProjectionStateStorage
 {
-    public function __construct(private ProjectionStateStorage $storageOfEcotone)
+    public function __construct(private ProjectionStateStorage $storageOfEcotone, private ?string $takenProjectionName)
     {
     }
 
     public function canHandle(string $projectionName): bool
     {
-        return $projectionName === 'parcels';
+        return $this->takenProjectionName === null ? $this->storageOfEcotone->canHandle($projectionName) : $projectionName === $this->takenProjectionName;
     }
 
     public function loadPartition(string $projectionName, ?string $partitionKey = null): ?ProjectionPartitionState

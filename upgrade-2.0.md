@@ -5618,15 +5618,15 @@ Not refused are:
 | The refused projection or adapter | Way out |
 |---|---|
 | reads events split by tenant from the event store | *Make the tenants the default connection*, or *Keep the state in a `#[StateStorage]` class* |
-| reads events that belong to no tenant | store them on a connection that is not multi-tenant, and name it on the stream |
-| gets its events from a `#[StreamSource]` of the application | *A projection whose events a `#[StreamSource]` of the application reads* |
-| is an `EventStreamingChannelAdapter` | it runs for no tenant, so it cannot read events split by tenant: store the events it sends on a connection that is not multi-tenant |
+| reads events that belong to no tenant | *Store the events on a connection that is not multi-tenant* |
+| gets its events from a `#[StreamSource]` of the application | *A projection whose events a `#[StreamSource]` of the application reads*, or *Keep the state in a `#[StateStorage]` class* |
+| is an `EventStreamingChannelAdapter` | it runs for no tenant, so it cannot read events split by tenant: *Store the events on a connection that is not multi-tenant* |
 
 #### Make the tenants the default connection
 
 Events and state are then both kept per tenant. This changes every feature that uses the default connection, so go
 through the whole list. An application that also has projections or adapters over events all tenants share, `#[Polling]`
-projections, or projections partitioned by the tenant finds what those need in the lists that follow; read them first.
+projections, or projections partitioned by a header finds what those need in the lists that follow; read them first.
 
 1. Stop the processes of the previous version, its consumers and its traffic, until the last step is done for every
    tenant. A process of the previous version goes on with the old state, and an event that arrives before `init` fails, or
@@ -5695,7 +5695,7 @@ projections, or projections partitioned by the tenant finds what those need in t
    then `ecotone:projection:rebuild <name> --header=tenant:<tenant>`, once for each tenant. Partitioned projections need
    both too: their positions do not move. With `#[ProjectionRebuild(asyncChannelName: ...)]` start the consumer of that
    channel, and wait until it has handled the rebuild. Leave out projections whose state a `#[StateStorage]` class keeps.
-   Those partitioned by the tenant have a list of their own.
+   Those partitioned by a header, such as the tenant or a region, have a list of their own.
 9. Clean up, when nothing reads it any more. Ecotone does not remove the rows of these projections in
    `ecotone_projection_state` of the shared database, nor the tables they created there. Keep the rows of projections and
    adapters that use the fallback described below.
@@ -5710,25 +5710,28 @@ every tenant too, so it must not fail when the table exists (`CREATE TABLE IF NO
 - Run the projection with `ecotone:projection:backfill <name> --header=tenant:<tenant>` for each tenant, or remove
   `#[Polling]`, so that the events of each tenant run it.
 
-**Projections partitioned by the tenant**, `#[Partitioned('tenant')]`, once the tenants are the default connection. They were
-not refused, but their state moves to the tenants as well, where it starts empty. `rebuild` and `backfill` take the
-partitions from the aggregates in the stream, not from the tenants: without the class of the second point they find nothing
-and report no error, or ask your `#[StreamSource]` for an aggregate.
+**Projections partitioned by a header**, such as `#[Partitioned('tenant')]` or `#[Partitioned('region')]`, with a
+`#[StreamSource]` of the application, once the tenants are the default connection. Their state moves to the tenants too, also
+when they were not refused, and starts empty there. `rebuild` and `backfill` take the partitions from the aggregates in the
+stream, not from the header: without the class of the second point they find nothing and report no error, or ask your
+`#[StreamSource]` for an aggregate.
 
 - Run `ecotone:projection:init <name> --header=tenant:<tenant>` once for each tenant.
-- To use `rebuild`, add a `#[PartitionProvider]` class for the projection that returns the active tenant only
-  (`MultiTenantConnectionFactory::currentActiveTenant()`), then run `ecotone:projection:rebuild <name>
-  --header=tenant:<tenant>` once for each tenant.
-- Without it, empty the read model yourself before the first event arrives. The next event of a tenant handles all its events
-  from the first one.
+- To use `rebuild`, add a `#[PartitionProvider]` class for the projection that returns the partitions of the active tenant
+  only (`MultiTenantConnectionFactory::currentActiveTenant()`); for `#[Partitioned('tenant')]` that is the tenant itself. Then
+  run `ecotone:projection:rebuild <name> --header=tenant:<tenant>` once for each tenant.
+- Without it, empty the read model yourself before the first event arrives. The next event of a partition handles all its
+  events from the first one.
 
 **Event-driven projections over events all tenants share**, synchronous or `#[Asynchronous]`, once the tenants are the default
 connection. Their state moves to the tenants although their stream stays in the shared database. The next event fails
 with "has not been initialized", and with it the command that stored it, while the event stays stored unless transactions
-name both connections. Do not run `init` before you have picked one of these:
+name both connections. Do not run `init`, nor `init --all` in a deployment script, before you have picked one of these:
 
-- *The read model is kept in the database of each tenant.* Run `init` and `rebuild` once for each tenant, as in step 8. The
-  projection then handles every event once for each tenant; a tenant catches up with its next event.
+- *The read model is kept in the database of each tenant.* Run `init` and `rebuild` once for each tenant, as in step 8. A
+  global projection then handles every event once for each tenant; a tenant catches up with its next event. A
+  `#[Partitioned]` one handles an event in the tenant of its message, and in another tenant only with the next event of the
+  same aggregate there.
 - *One read model for all tenants, or a projection that sends mails:* every event would count once for each tenant.
   Make the projection `#[Polling]` and use the fallback below. It keeps its name and its position, so do not run `init` or
   `rebuild`. `#[Polling]` cannot be combined with `#[Partitioned]`.
@@ -5776,20 +5779,42 @@ projection and keeps its state for each tenant (Ecotone Enterprise).
 
 1. Stop the processes of the previous version.
 2. Add the class.
-3. Its storage starts empty, so run `ecotone:projection:init <name> --header=tenant:<tenant>` and
-   `ecotone:projection:rebuild <name> --header=tenant:<tenant>` once for each tenant.
-4. A `#[Polling]` projection: its poller has no tenant and fails, so stop it, and run the projection with
+3. When all tenants share the table of the read model, let `#[ProjectionReset]` remove only the rows of the active tenant, or
+   the rebuild for one tenant removes the rows of the others. `#[ProjectionInitialization]` must not fail when the table
+   exists.
+4. The storage starts empty, so run `ecotone:projection:init <name> --header=tenant:<tenant>` and
+   `ecotone:projection:rebuild <name> --header=tenant:<tenant>` once for each tenant. A projection partitioned by a header
+   needs the `#[PartitionProvider]` described above for it.
+5. A `#[Polling]` projection: its poller has no tenant and fails, so stop it, and run the projection with
    `ecotone:projection:backfill <name> --header=tenant:<tenant>` for each tenant, or remove `#[Polling]`.
+
+#### Store the events on a connection that is not multi-tenant
+
+1. Stop the processes of the previous version.
+2. Declare a stream under a new name on the other connection, and use that name in `#[FromStream]`, in the
+   `EventStreamingChannelAdapter` and where the events are appended.
+3. Run `ecotone:migration:database:setup --initialize`. The new stream is read from its first event, and the read model stays.
+4. The events stored before stay in the databases of the tenants, where nothing reads them any more. When aggregates or a
+   later rebuild need them, copy them into the new stream before its first event, and then run
+   `ecotone:projection:rebuild <name>`, because they would be handled a second time. An adapter sends the copied events again.
+
+Under the same name the position reached in the old table is kept, while the new table starts at number 1: as many new events
+as were read before are left out without an error. When the name has to stay, run `ecotone:projection:delete <name>` and
+`ecotone:projection:init <name>` before the first event; the name for an adapter is
+`event_streaming_channel_adapter_<endpointId>`. A `rebuild` keeps the positions of a `#[Partitioned]` projection whose
+aggregates have no event in the new table yet.
 
 #### A projection whose events a `#[StreamSource]` of the application reads
 
-It is refused by the stream it names, although it does not read it.
+It is refused by the stream it names, although it does not read it. Stop the processes of the previous version first. In the
+first two cases `rebuild` and `backfill` of a `#[Partitioned]` projection need a `#[PartitionProvider]` that returns its
+partitions: without one they look for aggregates in the stream it names.
 
 - *The source reads the events of one tenant for each partition, or can do so:* partition the projection by the header of the
   tenant, `#[Partitioned('tenant')]`. Its partitions are new, so it starts with the first event of every tenant: empty its
   read model before the first event arrives.
 - *The events are not split by tenant, or no two tenants can have the same partition:* name a stream in `#[FromStream]`
-  that is declared on a connection that is not multi-tenant. Its positions stay. Never do this in another case. It only
+  that is declared on a connection that is not multi-tenant. Its positions stay. In any other case this only
   switches the refusal off, and events are left out without an error where two tenants share a position.
 - *Otherwise* make the tenants the default connection, as above.
 

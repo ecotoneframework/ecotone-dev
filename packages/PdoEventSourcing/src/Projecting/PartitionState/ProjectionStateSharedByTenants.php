@@ -10,7 +10,6 @@ use function count;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
-use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\Projecting\EventStreamingChannelAdapter;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -100,7 +99,7 @@ final class ProjectionStateSharedByTenants implements DefinedObject
         foreach ($projectionStreamFilters as $projectionName => $filters) {
             foreach ($filters as $filter) {
                 $streamName = $filter->tag === null ? $filter->streamName : StreamTableRegistry::DEFAULT_STREAM;
-                if ($filter->eventStoreReferenceName !== EventStore::class || $streamTableRegistry->connectionReferenceFor($streamName) !== $tenants->getReferenceName()) {
+                if ($streamTableRegistry->connectionReferenceFor($streamName) !== $tenants->getReferenceName()) {
                     continue;
                 }
 

@@ -3222,8 +3222,9 @@ Enterprise) that met two batches of only expired messages counted the outbox as 
 **Now:** the consumer removes an expired message when it meets it, together with every other expired message of the
 DBAL channels in that table that no consumer has taken, and handles the valid ones behind it in the same run. An
 acknowledgement removes only its own message. The outbox fills its batch with valid messages only, however many
-expired ones are in front of them, and removes up to 1000 expired messages of its channel before each batch. The table
-is unchanged and needs no migration.
+expired ones are in front of them. Before claiming a batch, the outbox removes up to 1000 unclaimed expired messages
+from its own channel. If more remain or a lock conflict interrupts cleanup, the next call tries again. Those rows
+cannot fill a batch while they wait for cleanup. The table is unchanged and needs no migration.
 
 As before, a message that is delivered again is handled even when its time to live has ended meanwhile. That includes
 an expired one whose consumer stopped after taking it and before removing it.

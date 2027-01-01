@@ -13,6 +13,7 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Gateway\EventBus;
+use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -31,6 +32,7 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\AllHeadersBuilde
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\HeaderBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\PayloadBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\ReferenceBuilder;
+use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInterceptorBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Modelling\MessageHandling\Distribution\DistributedMessageHandler;
@@ -109,6 +111,14 @@ final class DistributedHandlerModule implements AnnotationModule
         $messagingConfiguration->registerServiceDefinition(
             HeadersOfTheSenderDropped::class,
             new Definition(HeadersOfTheSenderDropped::class, [Reference::to(MessageBuilder::class)])
+        );
+        $messagingConfiguration->registerBeforeMethodInterceptor(
+            MethodInterceptorBuilder::create(
+                interceptorReference: Reference::to(HeadersOfTheSenderDropped::class),
+                interceptorInterface: $interfaceToCallRegistry->getFor(HeadersOfTheSenderDropped::class, 'droppedFrom'),
+                precedence: Precedence::SYSTEM_PRECEDENCE_BEFORE - 1,
+                pointcut: DistributionEntrypoint::class,
+            )
         );
         $messagingConfiguration->registerServiceDefinition(
             DistributedMessageHandler::class,

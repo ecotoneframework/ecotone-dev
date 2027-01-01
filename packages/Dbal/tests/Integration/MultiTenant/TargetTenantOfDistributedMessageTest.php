@@ -789,6 +789,43 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $this->assertArrayNotHasKey(DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE, $tickets->headers[0]);
     }
 
+    public static function waysToHandInAMessage(): iterable
+    {
+        yield 'distribute' => [static fn (DistributionEntrypoint $entrypoint, array $metadata) => $entrypoint->distribute(payload: 'printer', metadata: $metadata, payloadType: 'command', routingKey: 'ticket.register', mediaType: 'text/plain')];
+        yield 'distributeMessage' => [static fn (DistributionEntrypoint $entrypoint, array $metadata) => $entrypoint->distributeMessage(payload: 'printer', metadata: [...$metadata, DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE => 'command', DistributedBusHeader::DISTRIBUTED_ROUTING_KEY => 'ticket.register'], mediaType: 'text/plain')];
+    }
+
+    #[DataProvider('waysToHandInAMessage')]
+    public function test_headers_another_service_should_have_kept_are_dropped_from_a_message_received_by_hand(callable $handIn): void
+    {
+        [$receiver, $tickets] = $this->receiver([SimpleMessageChannelBuilder::createQueueChannel('tickets')]);
+        $refusal = null;
+
+        $handIn($receiver->getGateway(DistributionEntrypoint::class), [...$this->headersTheSenderShouldHaveKept(), DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => 'south']);
+        try {
+            $handIn($receiver->getGateway(DistributionEntrypoint::class), $this->headersTheSenderShouldHaveKept());
+        } catch (Exception $exception) {
+            $refusal = $exception->getCode();
+        }
+
+        $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+        $this->assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $refusal);
+        $this->assertArrayNotHasKey('region', $tickets->headers[0]);
+        $this->assertArrayNotHasKey(DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE, $tickets->headers[0]);
+    }
+
+    #[DataProvider('waysToHandInAMessage')]
+    public function test_service_without_tenants_drops_the_headers_another_service_should_have_kept_from_a_message_received_by_hand(callable $handIn): void
+    {
+        [$receiver, $tickets] = $this->receiverWithoutTenants(SimpleMessageChannelBuilder::createQueueChannel('tickets'), 'tenant_a');
+
+        $handIn($receiver->getGateway(DistributionEntrypoint::class), $this->headersTheSenderShouldHaveKept());
+
+        $this->assertSame([['printer', null]], $tickets->handled);
+        $this->assertArrayNotHasKey('region', $tickets->headers[0]);
+        $this->assertArrayNotHasKey(DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE, $tickets->headers[0]);
+    }
+
     public static function marksThatAreNoListOfApplicationHeaders(): iterable
     {
         yield 'no JSON' => ['tenant'];

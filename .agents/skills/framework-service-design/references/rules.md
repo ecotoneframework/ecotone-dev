@@ -243,6 +243,11 @@ the wrong direction?** If not, it is not this category.
   it needs the pcntl implementation rather than something that can answer `shouldTerminate()`. Collapsed in
   `85ca52eda`, reverted in `2866f6794` once that reached review.
 
+`OutboxForwardingChannel` does not break rule 22, although only Dbal implements it. It is the seam of a feature of the
+framework, which core defines and an application uses by name, like a storage with its in-memory twin. An interface in
+core that lets one provider take part in the polling, sending or handling flow in its own way is the need of that
+provider, and rule 22 refuses it.
+
 Removing one must not leave the collaborator calling back into its caller another way: handing it the concrete
 class as a method argument is the same dependency with the interface taken away (rule 5a).
 
@@ -475,11 +480,65 @@ In order of preference, and in all three the other path already exists:
    it on the channels or endpoints it is for.
 3. **Choose at container build.** Two collaborators, one selected while compiling, by the module of the feature
    that needs the other one: `LicenceDecider::prepareDefinition()` for Enterprise (rule 2's table,
-   `framework-enterprise-licensing` rule 7).
+   `framework-enterprise-licensing` rule 7). This says when the choice is made. It does not allow core to offer a
+   choice that one provider needs: see the next section.
 
 A second implementation of something the framework already does (invoking a handler, acknowledging, opening a
 transaction, running an endpoint's interceptors) breaks the rule even when no `if` selects it: the test is whether
 the message can now be handled in two ways, not whether a keyword was added.
+
+### What one provider needs is done in its package
+
+A provider is a package that connects core (`packages/Ecotone`) to a database, Kafka, RabbitMQ, SQS or Redis. Core asks
+the same of each of them, and each answers in its own way inside its package. So the tests of all providers go through
+one flow and prove it in different settings. A hook in core for one of them makes a second flow, which only that
+provider's tests go through.
+
+| The change is for | Where it is made |
+|---|---|
+| a need of one provider | In its package, by keeping the contract core already has. Core gets no flag, option, parameter, hook, interface, outcome type or override for it. Being chosen at container build, or off by default, is no excuse |
+| a fault of the generic flow, which every provider meets | In core, for every provider, in a change of its own |
+| a need of one provider that its package cannot meet | Nowhere yet: stop, and ask the maintainer before changing core |
+
+The seam of a feature of the framework, which core defines and an application uses by name, is not the need of one
+provider: `OutboxForwardingChannel`, or a storage with its in-memory twin (rule 5).
+
+The test: name for every type, flag, option, parameter, hook or overridable method the change adds to
+`packages/Ecotone` who uses it besides the one provider. Core's own default for everyone else, a test, and a provider
+that could use it one day do not count. What the maintainer approved is quoted in the draft of the pull request.
+
+**Evidence: expired messages of the database channel** (pull request 849 at `27f92a231`). A consumer run that ends when
+no messages are left ended at expired messages, because the forwarder of the database outbox answered "nothing" after
+it had removed only expired ones. The change taught the polling flow of core a third answer:
+
+```php
+// wrong: packages/Ecotone gets an outcome type and an interface for pollers, both for the database
+final class PollOutcome
+{
+    /* ... */
+    public static function nothingReceivedButMessagesMayBeLeft(): self { /* ... */ }
+}
+interface PollerReportingLeftMessages
+{
+    public function poll(PollingMetadata $pollingMetadata): PollOutcome;
+
+    public function onConsumerStop(): void;
+}
+
+// right (shortened, not code of the tree): in packages/Dbal the claim leaves expired rows out, so nothing claimed
+// means nothing to deliver, and a statement of its own removes the expired rows
+$this->removeExpiredRows($connection, $now);
+$rows = $connection->executeQuery(
+    'SELECT * FROM ... WHERE queue = :queue AND delivery_id IS NULL
+        AND (time_to_live IS NULL OR time_to_live > :now OR redelivered = :redelivered)
+        ORDER BY priority ASC, published_at ASC LIMIT ... FOR UPDATE SKIP LOCKED',
+    ['queue' => $this->queueName, 'now' => $now, 'redelivered' => true],
+)->fetchAllAssociative();
+```
+
+A provider never delivers an expired message and never reports a channel as empty because of one. How it does that is
+its own matter, and core needs no word for it. Four reviews passed the change: it was "chosen at container build",
+which this rule allowed without saying for whom.
 
 ### Evidence: the coroutine message channel (pull request 779 at `ffee52a2e`)
 
@@ -557,6 +616,13 @@ branching line. Nearly all are contracts: `MessageHeaders` (35 reads) and `Aggre
 vocabularies defined once and read by the components they are inputs of, so where a constant is defined says
 nothing about who owns it. An allow-list would start at 139 entries and every legitimate contract read would add
 one. Two of the three places above read no header at all. The rule is decided by a reviewer (requirement GL51).
+
+The part about one provider is no better for a program. Counted on `d88351cda`, rounded: a type is a file under `src`
+or `Api` of `packages/Ecotone`, an option is the name of a public `with*()` method there, and a package uses it when
+the name occurs as a word under its own `src` or `Api`. Of about 1330 types, 200 are used by exactly one other package
+and 930 by none; of about 150 options, 10 and 120. Core uses such a type itself and an application calls such an
+option, so the count says nothing about either. In pull request 849 the new outcome type is named by one package and
+the new interface by none, so the change looks like the code around it.
 
 Code that predates the rule has not been audited against it; `RecordExecutionCompilerPass` on `main` is built on
 comparing definition classes. A review decides the rule on what a change adds (`framework-review-guidelines` rule

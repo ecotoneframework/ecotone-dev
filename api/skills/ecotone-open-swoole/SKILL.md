@@ -83,7 +83,7 @@ final class ConsumerConfiguration
   itself (DBAL from a DSN, RabbitMQ, Redis, SQS)
 - Outbox (`OutboxForwardingMessageChannel`): the consumer forwarding the outbox is refused on coroutines, which would
   forward batches out of order; run it without `--coroutines`, raise `withMaxForwardingBatchSize()` to move more in a
-  run, and run the consumer of the target channel on coroutines
+  batch, and run the consumer of the target channel on coroutines
 - Multi-tenancy: tenants on `DbalConnectionFactory` DSNs are handled at once, each message on its tenant's
   connection. Tenants on `LaravelConnectionReference` or `TempestConnectionReference` are refused when two messages
   are handled at once, because the framework's default connection is one for the process: run those consumers

@@ -115,7 +115,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
                     ->withDrainedQueue()
                     ->withHandlerHandlingOneMessageAtATime(
                         reason: 'it forwards the messages stored in the outbox to their target channel in batches: several coroutines would each forward a batch at once, so the messages would reach the target channel out of the order they were stored in.',
-                        wayToHandleMoreAtOnce: 'forward more messages in every run with OutboxForwardingMessageChannel::withMaxForwardingBatchSize() and consume the target channel on coroutines.',
+                        wayToHandleMoreAtOnce: 'forward more messages in every batch with OutboxForwardingMessageChannel::withMaxForwardingBatchSize() and consume the target channel on coroutines.',
                     )
                     ->withEndpointAnnotations([new AttributeDefinition(WithoutMessageCollector::class), new AttributeDefinition(WithoutDatabaseTransaction::class), new AttributeDefinition(WithoutDeduplication::class)]),
             );
@@ -129,7 +129,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
         }
         $settings = [];
         foreach (ExtensionObjectResolver::resolve(OutboxForwardingMessageChannel::class, $serviceExtensions) as $forwarding) {
-            $settings['Channel ' . $forwarding->getReferenceName()] = sprintf('from %s to %s, up to %d messages per run, run with ecotone:run %s', $forwarding->getSourceChannelName(), $forwarding->getTargetChannelName(), $forwarding->getMaxForwardingBatchSize(), $forwarding->getEndpointId());
+            $settings['Channel ' . $forwarding->getReferenceName()] = sprintf('from %s to %s, up to %d messages per batch, run with ecotone:run %s', $forwarding->getSourceChannelName(), $forwarding->getTargetChannelName(), $forwarding->getMaxForwardingBatchSize(), $forwarding->getEndpointId());
         }
 
         return [new PulseFeature(

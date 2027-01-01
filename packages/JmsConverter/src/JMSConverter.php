@@ -2,6 +2,7 @@
 
 namespace Ecotone\JMSConverter;
 
+use Doctrine\Instantiator\Exception\ExceptionInterface as InstantiationException;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\JMSConverter\ErrorCode\JMSConverterErrorCode;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
@@ -75,13 +76,13 @@ class JMSConverter implements Converter
                     throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JMSConverterErrorCode::UnsupportedConversion);
                 }
             }
-        } catch (SerializerException $exception) {
+        } catch (SerializerException|InstantiationException $exception) {
             $reason = $this->failureDescription($exception, $context);
             throw ConversionException::create("Can't convert from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType}. {$reason}", JMSConverterErrorCode::ConversionFailed);
         }
     }
 
-    private function failureDescription(SerializerException $exception, Context $context): string
+    private function failureDescription(SerializerException|InstantiationException $exception, Context $context): string
     {
         if ($exception instanceof XmlErrorException) {
             $error = $exception->getXmlError();

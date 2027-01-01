@@ -46,7 +46,7 @@ final class DecisionModelStreamResolver
             return $interfaceToCall->findSingleClassAnnotation(Stream::class)?->getName() ?? AggregateDefinitionResolver::DEFAULT_STREAM;
         }
 
-        return $interfaceToCall->findSingleMethodAnnotation(Stream::class)?->getName() ?? self::declaredOnTheClassItself($interfaceToCall->getInterfaceName());
+        return $interfaceToCall->findSingleMethodAnnotation(Stream::class)?->getName() ?? self::resolveFor($interfaceToCall->getInterfaceName(), $interfaceToCall->getMethodName());
     }
 
     public static function resolveFor(string|object $objectToInvokeOn, string $methodName): string
@@ -62,14 +62,6 @@ final class DecisionModelStreamResolver
             return $attribute->newInstance()->getName();
         }
 
-        return self::declaredOnTheClassItself($className);
-    }
-
-    /**
-     * @param class-string $className
-     */
-    private static function declaredOnTheClassItself(string $className): string
-    {
         $classReflection = new ReflectionClass($className);
         foreach ($classReflection->getAttributes(Stream::class) as $attribute) {
             return $attribute->newInstance()->getName();

@@ -12,8 +12,10 @@ use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
+use Ecotone\Dbal\Database\MissingTableFailure;
 use Ecotone\Dbal\Recoverability\DbalDeadLetterStore;
 use Ecotone\Enqueue\CachedConnectionFactory;
+use Throwable;
 
 /**
  * licence Enterprise
@@ -58,11 +60,11 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
 
         $table = $this->tableManager->getTableName();
         $connection = $this->connection();
-        $updated = $connection->executeStatement(
+        $updated = $this->onTable(fn () => $connection->executeStatement(
             sql: "UPDATE {$table} SET failed_at = :failed_at, payload = :new_payload, headers = :new_headers WHERE " . $this->matchesExpectedRow($connection),
             params: ['failed_at' => $failure['failed_at'], 'new_payload' => $failure['payload'], 'new_headers' => $failure['headers']] + $expected,
             types: ['failed_at' => Types::DATETIME_MUTABLE] + self::PARTITION_TYPES,
-        );
+        ));
         if ((int) $updated === 1) {
             return;
         }
@@ -84,11 +86,11 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
 
         $table = $this->tableManager->getTableName();
         $connection = $this->connection();
-        $deleted = $connection->executeStatement(
+        $deleted = $this->onTable(fn () => $connection->executeStatement(
             sql: "DELETE FROM {$table} WHERE " . $this->matchesExpectedRow($connection),
             params: $expected,
             types: self::PARTITION_TYPES,
-        );
+        ));
         if ((int) $deleted === 1) {
             return true;
         }
@@ -99,6 +101,15 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
         }
 
         return false;
+    }
+
+    private function onTable(callable $statement): mixed
+    {
+        try {
+            return $statement();
+        } catch (Throwable $failure) {
+            throw MissingTableFailure::explained($failure, $this->tableManager);
+        }
     }
 
     private function matchesExpectedRow(Connection $connection): string
@@ -127,11 +138,11 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
             'partition_key' => $entry->partition->partitionKey,
             'partition_position' => $entry->position,
         ];
-        $row = $this->connection()->fetchAssociative(
+        $row = $this->onTable(fn () => $this->connection()->fetchAssociative(
             query: "SELECT payload, headers FROM {$table} WHERE message_id = :message_id AND partition_tracking_name = :partition_tracking_name AND partition_key = :partition_key AND partition_position = :partition_position",
             params: $criteria,
             types: self::PARTITION_TYPES,
-        );
+        ));
 
         return $row !== false && $entry->matches($this->deadLetterStore->toMessage($row)) ? $criteria + $row : null;
     }

@@ -26,6 +26,7 @@ use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -38,6 +39,7 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
     public function tearDown(): void
     {
         ReplayWriteConnection::$beforeWrite = null;
+        ReplayWriteConnection::$missingDuring = null;
         parent::tearDown();
     }
 
@@ -70,6 +72,36 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         self::assertSame($change === 'payload' ? 'Coffee' : 'coffee', $deadLetter->show('a')->getPayload());
         self::assertSame($change === 'header' ? 'Gold' : 'gold', $deadLetter->show('a')->getHeaders()->get('tier'));
         self::assertNotContains('tea', $this->orders->attempts);
+    }
+
+    public static function guardedStatements(): iterable
+    {
+        yield 'reading the held entry' => ['SELECT'];
+        yield 'updating its failure' => ['UPDATE'];
+        yield 'completing it' => ['DELETE'];
+    }
+
+    #[DataProvider('guardedStatements')]
+    public function test_a_missing_dead_letter_table_explains_how_to_prepare_storage(string $operation): void
+    {
+        $ecotone = $this->bootstrap();
+        $this->orders->succeeds = true;
+        $ecotone->getGateway(DeadLetterGateway::class)->replay('a');
+        if ($operation === 'UPDATE') {
+            $this->replaceBeforeWrite($ecotone, 'header');
+        }
+        ReplayWriteConnection::$missingDuring = $operation;
+
+        try {
+            $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        } catch (Throwable $failure) {
+            self::assertSame(50021, $failure->getCode());
+            self::assertStringContainsString("initialize('dead_letter')", $failure->getMessage());
+            self::assertStringContainsString('$ecotone->setupDatabaseTables()', $failure->getMessage());
+
+            return;
+        }
+        self::fail('Expected missing dead letter storage to stop the replay.');
     }
 
     private function replaceBeforeWrite(FlowTestSupport $ecotone, string $change): void
@@ -148,6 +180,21 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
 final class ReplayWriteConnection extends Connection
 {
     public static ?Closure $beforeWrite = null;
+    public static ?string $missingDuring = null;
+
+    public function fetchAssociative(string $query, array $params = [], array $types = []): array|false
+    {
+        return parent::fetchAssociative($this->withoutTable($query), $params, $types);
+    }
+
+    private function withoutTable(string $sql): string
+    {
+        if (self::$missingDuring !== null && str_starts_with($sql, self::$missingDuring) && str_contains($sql, 'partition_position')) {
+            return str_replace('ecotone_error_messages', 'missing_replay_table', $sql);
+        }
+
+        return $sql;
+    }
 
     public function executeStatement(string $sql, array $params = [], array $types = []): int|string
     {
@@ -157,6 +204,6 @@ final class ReplayWriteConnection extends Connection
             $beforeWrite();
         }
 
-        return parent::executeStatement($sql, $params, $types);
+        return parent::executeStatement($this->withoutTable($sql), $params, $types);
     }
 }

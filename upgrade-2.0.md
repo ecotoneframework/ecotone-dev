@@ -2766,8 +2766,7 @@ use Ecotone\Api\Scheduling\Duration;
   queue for the next run. When the run stops on errors, each run ends with the exception of the handler until that
   limit is reached. The same holds for a message whose delayed retries are used up without a dead letter channel: a flow
   test that expects its `MessageHandlingException` creates the queue with `finalFailureStrategy: FinalFailureStrategy::STOP`.
-  **How to adapt:** where a handler always fails, let an
-  error channel take the failed message, with
+  **How to adapt:** where a handler always fails, let an error channel take the failed message, with
   `ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('errors')` or
   `PollingMetadata::create('orders')->withErrorChannelName('errors')`, or drop it with
   `SimpleMessageChannelBuilder::createQueueChannel('orders', finalFailureStrategy: FinalFailureStrategy::IGNORE)`.
@@ -2779,6 +2778,13 @@ use Ecotone\Api\Scheduling\Duration;
   is unchanged. **How to adapt:** a header that `#[Deduplicated('orderId')]` reads must be given for each entry with
   `append($order, ['orderId' => $order->id])`: given once for the whole batch, it is the same for every entry, and only
   the first one is handled.
+- **A batch with an entry of another tenant is refused on a multi-tenant database channel.** This concerns the Command
+  Bus and the Event Bus as well as the Distributed Bus. **Before:** every entry was stored in the database of the
+  tenant the batch was sent for, without an error, also an entry whose own tenant header named another one. **Now:**
+  such a batch is refused with code 50052 and nothing of it is stored. The tenant of the batch is the one in its
+  metadata or, without one, the running tenant. Over the Distributed Bus in a handler that runs for a tenant, the
+  running tenant wins over the header of an entry, and nothing is refused. **How to adapt:** send one batch for each
+  tenant, or leave the tenant header out of the entries.
 - **`EventStore::load()` and `loadAggregateEvents()` refuse a `count` of `0` on DBAL too.** Before, DBAL returned no
   events while in-memory refused; both now throw `InvalidArgumentException` saying a count caps how many events are
   loaded and to pass `null` for all of them. **How to adapt:** pass `null`, or skip the call, where you passed `0`.
@@ -4309,8 +4315,11 @@ message names the tenant of the receiving service with a parameter of its own, `
   `MultiTenantConfiguration`, before a transaction, deduplication or a connection is opened. Nothing is configured
   there. It is not passed on to the messages the handler sends.
 - The tenant header of the sender's own `MultiTenantConfiguration` is taken out before the message leaves, **without an
-  error or a log**, wherever it was given: in `metadata` or in the headers of a batch entry. Outside a handler it still
-  chooses the database the message is stored in. In a handler that runs for a tenant, the running tenant chooses it.
+  error or a log**, also when it was given in `metadata`. Outside a handler it still chooses the database the message
+  is stored in. In a handler that runs for a tenant, the running tenant chooses it, and a tenant header given in
+  `metadata` or in the headers of a batch entry has no effect.
+- A `#[ChannelInterceptor]` on a channel to another service sees the tenant header only with a precedence of 1998 or
+  higher, so not with the default of 0.
 - When the channel to the other service refuses the message, the failed message in the error channel, the dead letter
   and the delayed retry has the sender's tenant header again, together with the header
   `ecotone.distributed.keptInThisService`, which holds the name of that header and no value; a retry and a replay store
@@ -4318,10 +4327,18 @@ message names the tenant of the receiving service with a parameter of its own, `
   the tenant header only. A handler that gives every header of it to another bus call passes the tenant on, not the mark.
 - A tenant header protected with `withSensitiveHeader()` is encrypted in all these places. Ecotone decrypts it only to
   choose the database.
-- When your code sends such a message on without its tenant header, a multi-tenant database channel refuses it with code
-  50048 and stores it for no tenant, also beside a default connection. The caller gets the exception. A consumer that
-  was handling the message keeps it: it goes back to the queue it came from, or to the dead letter of that consumer.
-- A batch is sent for one tenant; entries that name another one are refused.
+  In a handler of the error channel `#[Header('tenant')]` is the encrypted text, and
+  `MultiTenantConnectionFactory::currentActiveTenant()` is the readable tenant. With a default connection, the failed
+  message of a sensitive tenant was stored before in the dead letter of the default connection, also without the
+  Distributed Bus; now it is stored in the dead letter of its tenant.
+- When your code sends such a message on without its tenant header, a multi-tenant database channel refuses it with
+  code 50048 and stores it for no tenant, also beside a default connection. The caller gets the exception; when a
+  handler of the error channel sends the message on while the first send still runs, the caller gets the exception of
+  that first send. A consumer that was handling the message keeps it: it goes back to the queue it came from, or to the
+  dead letter of that consumer.
+- When an error handler sends a refused message to another service, the headers of its exception stay in this service.
+  Before, the other service took the message for a failed one of its own and did not read its tenant.
+- A batch is sent for one tenant outside a handler, see "Smaller behaviour changes" for the refusal with code 50052.
 - A receiving service without `MultiTenantConfiguration` that reads the sender's tenant header, for example with
   `#[Header('tenant')] ?string $tenant`, now gets `null`. See below for its two ways out.
 - A message that had already left an older sender, with only a tenant header, is handled for that tenant as before. When
@@ -4354,9 +4371,9 @@ $distributedBus->convertAndSendCommand(
   under a name that is not its own tenant header, which passes as before.
 - A class of your own that implements `DistributedBus` adds the parameter to all five methods.
 - A channel that lists its headers by name takes those of a distributed message as well:
-  `withHeaderMapping('routingSlip,contentType,__TypeId__,ecotone_retry_number,ecotone.distributed.*')`. Without the first two the
-  receiving service does not handle it, and without `ecotone_retry_number` its delayed retries of a message that always
-  fails do not end.
+  `withHeaderMapping('routingSlip,contentType,__TypeId__,ecotone_retry_number,ecotone.distributed.*')`. Without the first
+  two the receiving service does not handle it, and without `ecotone_retry_number` its delayed retries of a message that
+  always fails do not end.
 
 Which service to upgrade first depends on the sender:
 

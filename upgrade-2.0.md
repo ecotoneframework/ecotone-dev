@@ -4354,8 +4354,9 @@ $distributedBus->convertAndSendCommand(
   under a name that is not its own tenant header, which passes as before.
 - A class of your own that implements `DistributedBus` adds the parameter to all five methods.
 - A channel that lists its headers by name takes those of a distributed message as well:
-  `withHeaderMapping('routingSlip,contentType,ecotone.distributed.*')`. Without the first two the receiving service does
-  not handle it.
+  `withHeaderMapping('routingSlip,contentType,__TypeId__,ecotone_retry_number,ecotone.distributed.*')`. Without the first two the
+  receiving service does not handle it, and without `ecotone_retry_number` its delayed retries of a message that always
+  fails do not end.
 
 Which service to upgrade first depends on the sender:
 

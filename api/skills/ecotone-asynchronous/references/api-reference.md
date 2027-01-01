@@ -183,7 +183,8 @@ AmqpBackedMessageChannelBuilder::create('orders')->withHeaderMapping('tenant,ord
 
 The consumer of a channel with asynchronous handlers needs `routingSlip`, `contentType`, `__TypeId__` and
 `ecotone_retry_number`, so keep these four headers in every mapping of such a channel. A channel to another service
-over the Distributed Bus needs `withHeaderMapping('routingSlip,contentType,ecotone.distributed.*')`.
+over the Distributed Bus needs the headers of that bus as well:
+`withHeaderMapping('routingSlip,contentType,__TypeId__,ecotone_retry_number,ecotone.distributed.*')`.
 
 The mapping applies to what is sent, not to a failure: when the send fails, the message goes to the channel's error
 channel (`withErrorChannel()` on `PollableChannelConfiguration` or `GlobalPollableChannelConfiguration`) with the left-out headers as well, `correlationId` and `parentId` included, so they are stored in the dead letter. See

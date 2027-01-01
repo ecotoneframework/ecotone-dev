@@ -94,7 +94,7 @@ final class TargetTenantOverBrokersTest extends TestCase
     #[DataProvider('brokers')]
     public function test_target_tenant_passes_a_header_mapping_that_names_it(string $broker): void
     {
-        $channel = $this->channel($broker)->withHeaderMapping('routingSlip,contentType,ecotone.distributed.*');
+        $channel = $this->channel($broker)->withHeaderMapping('routingSlip,contentType,__TypeId__,ecotone_retry_number,ecotone.distributed.*');
 
         $this->sender($channel)->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'south');
 

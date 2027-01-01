@@ -1013,7 +1013,7 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
 
     public static function headersOfAChannel(): iterable
     {
-        yield 'the headers a distributed message needs' => ['routingSlip,contentType,ecotone.distributed.*', [['printer', 'south', 'south']]];
+        yield 'the headers a distributed message needs' => ['routingSlip,contentType,__TypeId__,ecotone_retry_number,ecotone.distributed.*', [['printer', 'south', 'south']]];
         yield 'without the content type' => ['routingSlip,ecotone.distributed.*', []];
         yield 'without the routing slip' => ['contentType,ecotone.distributed.*', []];
     }
@@ -1097,6 +1097,28 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
                 return 'tickets_a';
             }
         };
+    }
+
+    public static function mappingsOfAServiceThatRetries(): iterable
+    {
+        yield 'with the number of the retry' => ['routingSlip,contentType,__TypeId__,ecotone_retry_number,ecotone.distributed.*', 3];
+        yield 'without the number of the retry' => ['routingSlip,contentType,ecotone.distributed.*', 6];
+    }
+
+    #[DataProvider('mappingsOfAServiceThatRetries')]
+    public function test_message_that_always_fails_ends_its_retries_when_the_channel_lists_their_number(string $headerMapping, int $deliveries): void
+    {
+        $channel = DbalBackedMessageChannelBuilder::create('tickets')->withHeaderMapping($headerMapping);
+        $this->registerTicketFor(sender: $this->sender(channels: [$channel]), tenant: 'tenant_b', insideHandler: false);
+        [$receiver, $tickets] = $this->receiver(channels: [$channel, ErrorHandlerConfiguration::createWithDeadLetterChannel('errors', RetryTemplateBuilder::fixedBackOff(1000)->maxRetries(2), 'dbal_dead_letter')], errorChannel: 'errors');
+        $tickets->failures = 100;
+
+        for ($run = 1; $run <= 6; $run++) {
+            $receiver->run('tickets', ExecutionPollingMetadata::createWithTestingSetup(stopOnError: false));
+            $receiver->advanceTimeBy(Duration::seconds(10));
+        }
+
+        $this->assertSame($deliveries, 100 - $tickets->failures);
     }
 
     private function sendTicketWithHeadersOfTheSender(MessageChannelBuilder $channel): void

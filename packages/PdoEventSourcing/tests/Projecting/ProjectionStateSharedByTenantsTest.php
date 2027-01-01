@@ -206,7 +206,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         $ecotone = $this->bootstrap([$projection, $sourceOfLetters], setUpTables: false);
 
         $exception = $this->refusalOf(fn () => $run === 'trigger'
-            ? $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a'])
+            ? $ecotone->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a'])
             : $ecotone->runConsoleCommand("ecotone:projection:{$run}", ['name' => 'parcels', 'header' => ['tenant:tenant_a']]));
 
         self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
@@ -399,10 +399,10 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
 
         foreach (['tenant_a' => ['parcel-1', 'parcel-2'], 'tenant_b' => ['parcel-1']] as $tenant => $parcels) {
             $source->events[$tenant] = $parcels;
-            $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => $tenant]);
+            $ecotone->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => $tenant]);
         }
         $source->events['tenant_b'][] = 'parcel-3';
-        $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-3'], metadata: ['tenant' => 'tenant_b']);
+        $ecotone->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-3'], metadata: ['tenant' => 'tenant_b']);
 
         self::assertSame(['tenant_a parcel-1', 'tenant_a parcel-2', 'tenant_b parcel-1', 'tenant_b parcel-3'], $projection->handled);
         self::assertSame(1, $projection->initialized);
@@ -414,11 +414,11 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         $source = $this->streamSourceOfEveryTenant();
         $source->events = ['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']];
         $ecotone = $this->bootstrap([$projection, $source]);
-        $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_b']);
+        $ecotone->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_b']);
 
         $ecotone->runConsoleCommand('ecotone:projection:delete', ['name' => 'parcels', 'header' => ['tenant:tenant_a']]);
         $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels']);
-        $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_b']);
+        $ecotone->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_b']);
 
         self::assertSame(['tenant_b parcel-1', 'tenant_b parcel-1'], $projection->handled);
     }

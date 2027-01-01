@@ -231,7 +231,7 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
             #[CommandHandler('depot.open')]
             public function openDepot(string $name, #[Reference] DocumentStore $documentStore): void
             {
-                $documentStore->addDocument('depots', $name, '{"open":true}');
+                $documentStore->addDocument(collectionName: 'depots', documentId: $name, document: '{"open":true}');
             }
 
             #[QueryHandler('depot.get')]
@@ -261,9 +261,9 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
 
         $this->registerConfigurationOfTempest('main', $this->primaryDsn);
         $ecotone = $boot();
-        $ecotone->sendCommandWithRouting('depot.open', 'warsaw', metadata: ['tenant' => 'tenant_a']);
+        $ecotone->sendCommandWithRouting(routingKey: 'depot.open', command: 'warsaw', metadata: ['tenant' => 'tenant_a']);
 
-        self::assertJsonStringEqualsJsonString('{"open":true}', $ecotone->sendQueryWithRouting('depot.get', 'warsaw', metadata: ['tenant' => 'tenant_b']));
+        self::assertJsonStringEqualsJsonString('{"open":true}', $ecotone->sendQueryWithRouting(routingKey: 'depot.get', query: 'warsaw', metadata: ['tenant' => 'tenant_b']));
     }
 
     private function servicesOfEcotoneLite(): array

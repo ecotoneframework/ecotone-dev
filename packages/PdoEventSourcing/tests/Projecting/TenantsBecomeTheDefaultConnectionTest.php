@@ -111,9 +111,9 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     public function test_every_event_is_handled_once_when_projections_over_a_shared_stream_are_polling_and_the_tenants_fall_back_to_the_shared_connection(string $kindBefore): void
     {
         $before = $this->beforeTheMove([$kindBefore === 'polling' ? $this->pollingDepots() : $this->eventDrivenDepots()]);
-        $before->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
-        $before->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_a']);
-        $before->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_b']);
+        $before->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        $before->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_a']);
+        $before->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_b']);
         if ($kindBefore === 'polling') {
             $before->run('depots_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         }
@@ -129,8 +129,8 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             $after->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
         }
         foreach (['tenant_a' => 'depot-2', 'tenant_b' => 'depot-3'] as $tenant => $depot) {
-            $after->sendCommandWithRouting('depot.open', $depot, metadata: ['tenant' => $tenant]);
-            $after->sendCommandWithRouting('parcel.send', 'parcel-2', metadata: ['tenant' => $tenant]);
+            $after->sendCommandWithRouting(routingKey: 'depot.open', command: $depot, metadata: ['tenant' => $tenant]);
+            $after->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-2', metadata: ['tenant' => $tenant]);
             $after->triggerProjection('parcels', ['tenant' => $tenant]);
         }
         foreach (['depots_poller', 'depots_poller', 'depots_feeder', 'depots_feeder', 'feed_consumer'] as $poller) {
@@ -158,7 +158,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     {
         $depots = $this->pollingDepots();
         $before = $this->beforeTheMove([$depots]);
-        $before->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_b']);
+        $before->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_b']);
         $before->run('depots_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $after = $this->afterTheMove([$depots], $this->withoutTransactionsOfPollersOverSharedStreams()->withTransactionOnConsoleCommands(false));
@@ -172,7 +172,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     public function test_an_event_driven_projection_over_a_shared_stream_fails_until_it_is_initialized_and_then_handles_every_event_once_for_each_tenant(): void
     {
         $depots = $this->eventDrivenDepots();
-        $this->beforeTheMove([$depots])->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        $this->beforeTheMove([$depots])->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_a']);
         self::assertSame(['depot-1'], $depots->handled);
 
         $after = $this->afterTheMove([$depots]);
@@ -191,10 +191,10 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             self::assertSame(['depot-1'], $depots->handled);
         }
 
-        $after->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_a']);
+        $after->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-2', metadata: ['tenant' => 'tenant_a']);
         self::assertSame(['depot-1', 'depot-2'], $depots->handled);
 
-        $after->sendCommandWithRouting('depot.open', 'depot-3', metadata: ['tenant' => 'tenant_b']);
+        $after->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-3', metadata: ['tenant' => 'tenant_b']);
         self::assertSame(['depot-1', 'depot-2', 'depot-2', 'depot-3'], $depots->handled);
     }
 
@@ -205,7 +205,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
 
         try {
-            $after->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+            $after->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_a']);
             self::fail();
         } catch (ConfigurationException $exception) {
             self::assertSame(ProjectingErrorCode::ProjectionNotInitialized->value, $exception->getCode());
@@ -216,7 +216,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
 
     public function test_a_shared_stream_that_does_not_name_the_shared_connection_moves_to_the_tenants_and_a_rebuild_finds_none_of_the_events_stored_before(): void
     {
-        $this->beforeTheMove([$this->eventDrivenDepots()])->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        $this->beforeTheMove([$this->eventDrivenDepots()])->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_a']);
 
         $depots = $this->eventDrivenDepots();
         $ecotone = $this->boot(
@@ -231,7 +231,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'depots', 'header' => ["tenant:{$tenant}"]]);
             $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'depots', 'header' => ["tenant:{$tenant}"]]);
         }
-        $ecotone->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_a']);
+        $ecotone->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-2', metadata: ['tenant' => 'tenant_a']);
 
         self::assertSame(['depot-2'], $depots->handled);
         self::assertSame(['depot-2'], $ecotone->sendQueryWithRouting('depot.opened', metadata: ['tenant' => 'tenant_a']));
@@ -244,7 +244,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     {
         $depots = $kind === 'global' ? $this->eventDrivenDepots() : $this->partitionedDepots();
         $before = $this->beforeTheMove([$depots]);
-        $before->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        $before->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_a']);
         $before->triggerProjection('depots');
         self::assertSame(['depot-1'], $depots->handled);
 
@@ -255,7 +255,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         self::assertSame(['depot-1'], $depots->handled);
 
         foreach (['tenant_a' => 'depot-2', 'tenant_b' => 'depot-3'] as $tenant => $depot) {
-            $after->sendCommandWithRouting('depot.open', $depot, metadata: ['tenant' => $tenant]);
+            $after->sendCommandWithRouting(routingKey: 'depot.open', command: $depot, metadata: ['tenant' => $tenant]);
             $after->triggerProjection('depots', ['tenant' => $tenant]);
         }
         self::assertSame(['depot-1', 'depot-2', 'depot-3'], $depots->handled);
@@ -264,12 +264,12 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     public function test_an_event_driven_projection_over_a_shared_stream_counts_its_history_twice_when_the_state_storage_of_the_application_is_initialized_only(): void
     {
         $depots = $this->eventDrivenDepots();
-        $this->beforeTheMove([$depots])->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        $this->beforeTheMove([$depots])->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_a']);
 
         $after = $this->afterTheMove([$depots, $this->stateStorageSharedByTenants()]);
         $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
         $after->runConsoleCommand('ecotone:projection:init', ['name' => 'depots', 'header' => ['tenant:tenant_a']]);
-        $after->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_a']);
+        $after->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-2', metadata: ['tenant' => 'tenant_a']);
 
         self::assertSame(['depot-1', 'depot-1', 'depot-2'], $depots->handled);
     }
@@ -280,7 +280,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         $source = $this->streamSourceOfEveryTenant(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']]);
         $before = $this->beforeTheMove([$parcels, $source]);
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
-            $before->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => $tenant]);
+            $before->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => $tenant]);
         }
         self::assertSame(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']], $parcels->handled);
 
@@ -295,7 +295,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         self::assertSame(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']], $parcels->handled);
 
         $source->parcels['tenant_b'][] = 'parcel-2';
-        $after->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-2'], metadata: ['tenant' => 'tenant_b']);
+        $after->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-2'], metadata: ['tenant' => 'tenant_b']);
         self::assertSame(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1', 'parcel-2']], $parcels->handled);
     }
 
@@ -331,7 +331,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
     {
         $parcels = $this->parcelsPartitionedByTenant();
         $source = $this->streamSourceOfEveryTenant(['tenant_a' => ['parcel-1'], 'tenant_b' => ['parcel-1']]);
-        $this->beforeTheMove([$parcels, $source])->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a']);
+        $this->beforeTheMove([$parcels, $source])->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a']);
 
         $after = $this->afterTheMove([$parcels, $source]);
         $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
@@ -340,7 +340,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         self::assertSame(['tenant_a' => ['parcel-1']], $parcels->handled);
 
         $source->parcels['tenant_a'][] = 'parcel-2';
-        $after->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-2'], metadata: ['tenant' => 'tenant_a']);
+        $after->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-2'], metadata: ['tenant' => 'tenant_a']);
         self::assertSame(['tenant_a' => ['parcel-1', 'parcel-1', 'parcel-2']], $parcels->handled);
     }
 
@@ -356,11 +356,11 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
                 $this->handled[] = $event['parcelId'];
             }
         };
-        $this->beforeTheMove([$byRegion, $source])->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a', 'region' => 'north']);
+        $this->beforeTheMove([$byRegion, $source])->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a', 'region' => 'north']);
         self::assertSame(['parcel-1'], $byRegion->handled);
 
         $byTenant = $this->parcelsPartitionedByTenant();
-        $this->beforeTheMove([$byTenant, $source], setUpTables: false)->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a', 'region' => 'north']);
+        $this->beforeTheMove([$byTenant, $source], setUpTables: false)->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-1'], metadata: ['tenant' => 'tenant_a', 'region' => 'north']);
 
         self::assertSame(['tenant_a' => ['parcel-1']], $byTenant->handled);
     }
@@ -398,7 +398,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
 
         foreach (['tenant_a' => 'parcel-1', 'tenant_b' => 'parcel-2'] as $tenant => $parcelId) {
             $source->parcelsOfTheActiveTenant = [$parcelId];
-            $ecotone->publishEventWithRouting('parcel.sent', ['parcelId' => $parcelId], metadata: ['tenant' => $tenant, 'region' => 'north']);
+            $ecotone->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => $parcelId], metadata: ['tenant' => $tenant, 'region' => 'north']);
         }
 
         self::assertSame(['parcel-1'], $parcels->handled);
@@ -415,7 +415,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         );
         $withoutFallback->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
         try {
-            $withoutFallback->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_c']);
+            $withoutFallback->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_c']);
             self::fail();
         } catch (InvalidArgumentException $exception) {
             self::assertSame(DatabaseErrorCode::MultiTenantMappingMissing->value, $exception->getCode());
@@ -423,7 +423,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
 
         $withFallback = $this->afterTheMove([]);
         $withFallback->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
-        $withFallback->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_c']);
+        $withFallback->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_c']);
 
         self::assertSame(['parcel-1'], $withFallback->sendQueryWithRouting('parcel.sent'));
         self::assertSame([], $withFallback->sendQueryWithRouting('parcel.sent', metadata: ['tenant' => 'tenant_a']));
@@ -445,7 +445,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
         $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels']);
         $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ['tenant:tenant_a']]);
-        $ecotone->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_a']);
+        $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_a']);
 
         $ecotone->run('parcels_poller', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         self::assertSame([], $parcels->handled);
@@ -487,8 +487,8 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             connections: [DbalConnectionFactory::class => $this->sharedConnection],
             extensionObjects: [MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: self::TENANTS, referenceName: 'tenants')],
         );
-        $before->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
-        $before->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => 'tenant_b']);
+        $before->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-1', metadata: ['tenant' => 'tenant_a']);
+        $before->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => 'tenant_b']);
 
         $after = $this->boot(
             services: [new #[Stream('parcel_stream')] class () {
@@ -498,7 +498,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             setUpTables: false,
         );
         $after->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
-        $after->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_b']);
+        $after->sendCommandWithRouting(routingKey: 'depot.open', command: 'depot-2', metadata: ['tenant' => 'tenant_b']);
 
         self::assertSame(['depot-1', 'depot-2'], $after->sendQueryWithRouting('depot.opened', metadata: ['tenant' => 'tenant_a']));
         self::assertSame([], $after->sendQueryWithRouting('parcel.sent', metadata: ['tenant' => 'tenant_a']));
@@ -546,7 +546,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         $before = $named([]);
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
             $before->sendCommandWithRouting('couriers.set_up', metadata: ['tenant' => $tenant]);
-            $before->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => $tenant]);
+            $before->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => $tenant]);
         }
         try {
             $named([$emitting]);
@@ -604,10 +604,10 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
             $after->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
             $after->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
-            $after->sendCommandWithRouting('parcel.send', 'parcel-2', metadata: ['tenant' => $tenant]);
+            $after->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-2', metadata: ['tenant' => $tenant]);
             $after->triggerProjection('parcels', ['tenant' => $tenant]);
         }
-        $after->sendCommandWithRouting('courier.hire', 'Ann', metadata: ['tenant' => 'tenant_b']);
+        $after->sendCommandWithRouting(routingKey: 'courier.hire', command: 'Ann', metadata: ['tenant' => 'tenant_b']);
         $after->run('couriers_channel', ExecutionPollingMetadata::createWithTestingSetup());
 
         self::assertSame(['Ann'], $after->sendQueryWithRouting('courier.names', metadata: ['tenant' => 'tenant_b']));
@@ -623,7 +623,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
             #[CommandHandler('depot.close')]
             public function close(string $depot, #[Reference] DocumentStore $documentStore, #[Reference] EventStore $eventStore): void
             {
-                $documentStore->addDocument('depots', $depot, '{"open":false}');
+                $documentStore->addDocument(collectionName: 'depots', documentId: $depot, document: '{"open":false}');
                 $eventStore->appendTo(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, [Event::createWithType('depot.closed', ['depot' => $depot])]);
 
                 throw new RuntimeException('closing failed');
@@ -644,13 +644,13 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
 
         try {
-            $ecotone->sendCommandWithRouting('depot.close', 'warsaw', metadata: ['tenant' => 'tenant_b']);
+            $ecotone->sendCommandWithRouting(routingKey: 'depot.close', command: 'warsaw', metadata: ['tenant' => 'tenant_b']);
             self::fail();
         } catch (RuntimeException $exception) {
             self::assertSame('closing failed', $exception->getMessage());
         }
 
-        self::assertSame([null, []], $ecotone->sendQueryWithRouting('depot.stored', 'warsaw', metadata: ['tenant' => 'tenant_b']));
+        self::assertSame([null, []], $ecotone->sendQueryWithRouting(routingKey: 'depot.stored', query: 'warsaw', metadata: ['tenant' => 'tenant_b']));
     }
 
     public function test_the_former_default_connection_left_registered_as_it_was_changes_nothing_for_the_tenants(): void
@@ -667,7 +667,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
 
         foreach (['tenant_a', 'tenant_b'] as $tenant) {
             $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
-            $ecotone->sendCommandWithRouting('parcel.send', 'parcel-1', metadata: ['tenant' => $tenant]);
+            $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => $tenant]);
             $ecotone->triggerProjection('parcels', ['tenant' => $tenant]);
         }
 

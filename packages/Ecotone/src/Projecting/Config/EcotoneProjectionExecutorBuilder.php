@@ -11,16 +11,20 @@ use Ecotone\AnnotationFinder\AnnotatedDefinition;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\LicenceDecider;
+use Ecotone\Messaging\Config\PriorityBasedOnType;
+use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
-use Ecotone\Messaging\Handler\Router\RouterProcessor;
+use Ecotone\Messaging\Handler\InterfaceToCall;
+use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Router\RouteToChannelResolver;
-use Ecotone\Modelling\Config\Routing\BusRouteSelector;
+use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\Config\Routing\BusRoutingKeyResolver;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
@@ -28,6 +32,8 @@ use Ecotone\Projecting\EcotoneProjectorExecutor;
 use Ecotone\Projecting\EnterpriseProjectionNameHeader;
 use Ecotone\Projecting\OpenCoreProjectionNameHeader;
 use Ecotone\Projecting\ProjectingHeaders;
+use Ecotone\Projecting\ProjectionHandlersRouter;
+use Ecotone\Projecting\ProjectionHandlersSelector;
 use Ecotone\Projecting\ProjectionNameHeader;
 use Ecotone\Projecting\ProjectionOperationEndpoint;
 
@@ -193,12 +199,16 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
 
     public function compile(MessagingContainerBuilder $builder): Definition|Reference
     {
-        $routerProcessor = $this->buildExecutionRouter($builder);
+        $routerMap = new BusRoutingMapBuilder();
+        $handlersByChannel = $this->routeEventHandlers($routerMap, $builder->getInterfaceToCallRegistry());
+        $eventHandlersRouting = $routerMap->compile();
+
         return new Definition(EcotoneProjectorExecutor::class, [
             new Reference(MessagingEntrypointService::class),
             new Reference(MessageHeadersPropagatorInterceptor::class),
             $this->projectionName,
-            $routerProcessor,
+            $this->buildExecutionRouter(eventHandlersRouting: $eventHandlersRouting, handlersByChannel: $handlersByChannel, interfaceToCallRegistry: $builder->getInterfaceToCallRegistry()),
+            $eventHandlersRouting,
             LicenceDecider::prepareDefinition(ProjectionNameHeader::class, OpenCoreProjectionNameHeader::class, EnterpriseProjectionNameHeader::class),
             new Reference(MessageBuilder::class),
             $this->initChannel,
@@ -210,23 +220,65 @@ class EcotoneProjectionExecutorBuilder implements ProjectionExecutorBuilder
         ]);
     }
 
-    private function buildExecutionRouter(MessagingContainerBuilder $builder): Definition
+    /**
+     * @return array<string, array{handler: string, routes: string[], priority: int, position: int}>
+     */
+    private function routeEventHandlers(BusRoutingMapBuilder $routerMap, InterfaceToCallRegistry $interfaceToCallRegistry): array
     {
-        $routerMap = new BusRoutingMapBuilder();
-        foreach ($this->projectionEventHandlers as $eventHandler) {
-            $routerMap->addRoutesFromAnnotatedFinding($eventHandler, $builder->getInterfaceToCallRegistry());
+        $handlersByChannel = [];
+        foreach (array_values($this->projectionEventHandlers) as $position => $eventHandler) {
+            $handlersByChannel[$routerMap->addRoutesFromAnnotatedFinding($eventHandler, $interfaceToCallRegistry)] = [
+                'handler' => $eventHandler->getClassName() . '::' . $eventHandler->getMethodName(),
+                'routes' => $routerMap->getRoutesFromAnnotatedFinding($eventHandler, $interfaceToCallRegistry),
+                'priority' => PriorityBasedOnType::fromAnnotatedFinding($eventHandler)->getNumber(),
+                'position' => $position,
+            ];
         }
         foreach ($this->namedEvents as $className => $eventName) {
             $routerMap->addObjectAlias($className, $eventName);
         }
 
-        return new Definition(RouterProcessor::class, [
-            new Definition(BusRouteSelector::class, [
-                $routerMap->compile(),
+        return $handlersByChannel;
+    }
+
+    /**
+     * @param array<string, array{handler: string, routes: string[], priority: int, position: int}> $handlersByChannel
+     */
+    private function buildExecutionRouter(Definition $eventHandlersRouting, array $handlersByChannel, InterfaceToCallRegistry $interfaceToCallRegistry): Definition
+    {
+        $routes = array_merge(...array_values(array_column($handlersByChannel, 'routes')));
+
+        return new Definition(ProjectionHandlersRouter::class, [
+            new Definition(ProjectionHandlersSelector::class, [
+                $eventHandlersRouting,
                 new Definition(BusRoutingKeyResolver::class, [ProjectingHeaders::PROJECTION_EVENT_NAME]),
+                $handlersByChannel,
+                array_values(array_filter($routes, static fn (string $route): bool => StreamFilterRegistryModule::isInterfaceOrAbstractClass($route, $interfaceToCallRegistry))),
+                $this->namedEvents,
             ]),
             new Definition(RouteToChannelResolver::class, [new Reference(ChannelResolver::class)]),
-            true,
+            new Reference(MessageBuilder::class),
+            new Reference(ConversionService::REFERENCE_NAME),
+            new Reference(EventMapper::class),
+            array_map(static fn (array $handler): array => self::builtTypesOf($interfaceToCallRegistry->getFor(...explode('::', $handler['handler']))), $handlersByChannel),
         ]);
+    }
+
+    /**
+     * @return array{builtTypes: string[], classLeftAsStored: ?string}
+     */
+    private static function builtTypesOf(InterfaceToCall $handler): array
+    {
+        if ($handler->hasNoParameters()) {
+            return ['builtTypes' => [], 'classLeftAsStored' => null];
+        }
+
+        $parameterType = $handler->getFirstParameter()->getTypeDescriptor();
+        $builtTypes = array_filter($parameterType->getUnionTypes(), static fn (Type $type): bool => $type->isClassOrInterface() || ($type->isCompoundObjectType() && ! $parameterType->accepts([])));
+
+        return [
+            'builtTypes' => array_values(array_map(static fn (Type $type): string => $type->toString(), $builtTypes)),
+            'classLeftAsStored' => $parameterType->isUnionType() || ! $parameterType->isClassOrInterface() ? null : $parameterType->toString(),
+        ];
     }
 }

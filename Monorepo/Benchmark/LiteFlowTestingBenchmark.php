@@ -119,7 +119,7 @@ final class LiteFlowTestingBenchmark
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
         Assert::assertSame([], $projection->events);
-        $ecotone->withEvents([
+        $ecotone->withEventStream('benchmark_stream', [
             Event::createWithType('benchmark-event', ['id' => 1]),
             Event::createWithType('benchmark-event', ['id' => 2]),
         ]);

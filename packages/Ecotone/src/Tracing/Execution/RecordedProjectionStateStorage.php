@@ -39,7 +39,7 @@ final class RecordedProjectionStateStorage implements ProjectionStateStorage
 
     public function savePartition(ProjectionPartitionState $projectionState): void
     {
-        StepAround::of(tracer: $this->tracer, name: 'save partition ' . self::partitionOf($projectionState->partitionKey) . ' at position ' . ($projectionState->lastPosition ?? 'start') . ' of ' . $projectionState->projectionName, call: fn () => $this->storage->savePartition($projectionState));
+        StepAround::of(tracer: $this->tracer, name: 'save partition ' . self::partitionOf($projectionState->partitionKey) . ' at position ' . rtrim($projectionState->lastPosition ?? 'start', ';') . ' of ' . $projectionState->projectionName, call: fn () => $this->storage->savePartition($projectionState));
     }
 
     public function delete(string $projectionName): void

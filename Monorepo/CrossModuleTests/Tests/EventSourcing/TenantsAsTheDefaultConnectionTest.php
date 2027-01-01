@@ -23,6 +23,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\DocumentStore;
 use Ecotone\Api\Laravel\LaravelConnectionReference;
 use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
@@ -36,6 +37,7 @@ use Illuminate\Support\Facades\Facade;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container as SymfonyContainer;
+use Tempest\Container\Exceptions\TaggedDependencyCouldNotBeResolved;
 use Tempest\Container\GenericContainer;
 use Tempest\Database\Config\DatabaseConfig;
 use Tempest\Database\Config\SQLiteConfig;
@@ -89,12 +91,17 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
         GenericContainer::setInstance(null);
     }
 
-    #[TestWith(['EcotoneLite'])]
-    #[TestWith(['Symfony'])]
-    #[TestWith(['Symfony with Doctrine ORM'])]
-    #[TestWith(['Laravel'])]
-    #[TestWith(['Tempest'])]
-    public function test_events_and_projection_state_are_kept_per_tenant_while_what_names_the_former_default_connection_stays_shared(string $application): void
+    #[TestWith(['EcotoneLite', false])]
+    #[TestWith(['EcotoneLite', true])]
+    #[TestWith(['Symfony', false])]
+    #[TestWith(['Symfony', true])]
+    #[TestWith(['Symfony with Doctrine ORM', false])]
+    #[TestWith(['Symfony with Doctrine ORM', true])]
+    #[TestWith(['Laravel', false])]
+    #[TestWith(['Laravel', true])]
+    #[TestWith(['Tempest', false])]
+    #[TestWith(['Tempest', true])]
+    public function test_events_and_projection_state_are_kept_per_tenant_while_what_names_the_former_default_connection_stays_shared(string $application, bool $formerDefaultConnectionLeft): void
     {
         $services = match ($application) {
             'EcotoneLite' => $this->servicesOfEcotoneLite(),
@@ -102,6 +109,19 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
             'Laravel' => $this->servicesOfLaravel(),
             'Tempest' => $this->servicesOfTempest(),
         };
+        if ($application === 'Tempest') {
+            $this->registerConfigurationOfTempest('main', $this->primaryDsn);
+        }
+        $formerDefaultConnection = ! $formerDefaultConnectionLeft ? [] : match ($application) {
+            'EcotoneLite' => [],
+            'Symfony' => [SymfonyConnectionReference::defaultConnection('main')],
+            'Symfony with Doctrine ORM' => [SymfonyConnectionReference::defaultManagerRegistry('main')],
+            'Laravel' => [LaravelConnectionReference::defaultConnection('main')],
+            'Tempest' => [TempestConnectionReference::defaultConnection()],
+        };
+        if ($application === 'EcotoneLite' && $formerDefaultConnectionLeft) {
+            $services[DbalConnectionFactory::class] = new DbalConnectionFactory($this->primaryDsn);
+        }
         [$tenantA, $tenantB, $sharedConnection] = match ($application) {
             'EcotoneLite' => ['tenant_a_connection', 'tenant_b_connection', null],
             'Symfony' => [
@@ -180,6 +200,7 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
                 DbalConfiguration::createWithDefaults()->withDocumentStore(connectionReference: 'shared_connection'),
                 DbalBackedMessageChannelBuilder::create('announcements', 'shared_connection'),
                 ...($sharedConnection === null ? [] : [$sharedConnection]),
+                ...$formerDefaultConnection,
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ...match ($application) {
                 'EcotoneLite' => [],
@@ -203,6 +224,48 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
         self::assertSame(['parcel-1'], $ecotone->sendQueryWithRouting('parcel.announced', metadata: ['tenant' => 'tenant_b']));
     }
 
+    public function test_the_default_database_of_tempest_needs_a_second_configuration_with_a_tag_to_be_registered_as_the_shared_connection(): void
+    {
+        $this->servicesOfTempest();
+        $depots = new class () {
+            #[CommandHandler('depot.open')]
+            public function openDepot(string $name, #[Reference] DocumentStore $documentStore): void
+            {
+                $documentStore->addDocument('depots', $name, '{"open":true}');
+            }
+
+            #[QueryHandler('depot.get')]
+            public function depot(string $name, #[Reference] DocumentStore $documentStore): string
+            {
+                return $documentStore->getDocument('depots', $name);
+            }
+        };
+        $boot = static fn (): FlowTestSupport => EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$depots::class],
+            containerOrAvailableServices: [$depots],
+            extensionObjects: [
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => TempestConnectionReference::create('tenant_a'), 'tenant_b' => TempestConnectionReference::create('tenant_b')]),
+                TempestConnectionReference::create('main', 'shared_connection'),
+                DbalConfiguration::createWithDefaults()->withDocumentStore(connectionReference: 'shared_connection'),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::TEMPEST_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        try {
+            $boot();
+            self::fail();
+        } catch (TaggedDependencyCouldNotBeResolved $exception) {
+            self::assertStringContainsString('main', $exception->getMessage());
+        }
+
+        $this->registerConfigurationOfTempest('main', $this->primaryDsn);
+        $ecotone = $boot();
+        $ecotone->sendCommandWithRouting('depot.open', 'warsaw', metadata: ['tenant' => 'tenant_a']);
+
+        self::assertJsonStringEqualsJsonString('{"open":true}', $ecotone->sendQueryWithRouting('depot.get', 'warsaw', metadata: ['tenant' => 'tenant_b']));
+    }
+
     private function servicesOfEcotoneLite(): array
     {
         return [
@@ -221,7 +284,7 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
             $connections[$name] = "doctrine.dbal.{$name}_connection";
         }
 
-        return ['doctrine' => new Registry($container, $connections, [], 'main', 'main')];
+        return ['doctrine' => new Registry(container: $container, connections: $connections, entityManagers: [], defaultConnection: 'main', defaultEntityManager: 'main')];
     }
 
     private function servicesOfLaravel(): array
@@ -247,11 +310,15 @@ final class TenantsAsTheDefaultConnectionTest extends TestCase
         GenericContainer::setInstance($container);
         $container->singleton(EventBus::class, new GenericEventBus($container, new EventBusConfig()));
         $container->singleton(DatabaseConfig::class, $this->tempestConfigurationOf($this->primaryDsn));
-        foreach (['tenant_a' => $this->primaryDsn, 'tenant_b' => $this->secondaryDsn, 'main' => $this->primaryDsn] as $tag => $dsn) {
-            $container->singleton(DatabaseConfig::class, $this->tempestConfigurationOf($dsn, $tag), tag: $tag);
-        }
+        $this->registerConfigurationOfTempest('tenant_a', $this->primaryDsn);
+        $this->registerConfigurationOfTempest('tenant_b', $this->secondaryDsn);
 
         return [];
+    }
+
+    private function registerConfigurationOfTempest(string $tag, string $dsn): void
+    {
+        GenericContainer::instance()->singleton(DatabaseConfig::class, $this->tempestConfigurationOf($dsn, $tag), tag: $tag);
     }
 
     private function tempestConfigurationOf(string $dsn, ?string $tag = null): DatabaseConfig

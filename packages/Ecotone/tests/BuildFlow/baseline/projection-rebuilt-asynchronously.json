@@ -254,7 +254,7 @@
             {"depth":26,"label":"handler class@anonymous::whenPlaced","hints":[{"key":"returns","value":"nothing","shownInLines":false}]},
             {"depth":23,"label":"no hand-over","hints":[{"key":"outcome","value":"nothing returned by class@anonymous::whenPlaced","shownInLines":true}]},
             {"depth":21,"label":"flush the projection"},
-            {"depth":21,"label":"save partition (the whole stream) at position 1 of orders"},
+            {"depth":21,"label":"save partition (the whole stream) at position orders_stream=1: of orders"},
             {"depth":21,"label":"commit the projection transaction"},
             {"depth":20,"label":"reply to the reply channel of the request","hints":[{"key":"payload","value":"int","shownInLines":false}]},
             {"depth":14,"label":"part report to ecotone.projection.rebuild.completion:orders","hints":[{"key":"chosen by","value":"header ecotone_gathering_group_id","shownInLines":true},{"key":"outcome","value":"part 1 of 1, no reply","shownInLines":true}]},

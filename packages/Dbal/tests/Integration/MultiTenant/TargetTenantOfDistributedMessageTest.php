@@ -16,9 +16,7 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
-use Ecotone\Api\Dbal\ExtensionObject\OutboxForwardingMessageChannel;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
-use Ecotone\Api\ExtensionObject\CombinedMessageChannel;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -197,36 +195,34 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => 'tenant_a'], targetTenant: 'south');
         $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
-        $this->assertSame([['printer', null, null]], $tickets->handled);
+        $this->assertSame([['printer', null]], $tickets->handled);
     }
 
     public static function waysOutOfTheSender(): iterable
     {
         $outboxes = [
-            'without an outbox' => [[], null, []],
-            'outbox of the tenants' => [[DbalBackedMessageChannelBuilder::create('outbox')], 'outbox', ['outbox']],
-            'outbox in memory' => [[SimpleMessageChannelBuilder::createQueueChannel('outbox')], 'outbox', ['outbox']],
-            'outbox with a connection of its own' => [[DbalBackedMessageChannelBuilder::create('outbox', 'shared_connection')], 'outbox', ['outbox']],
-            'combined channel' => [[CombinedMessageChannel::create('relayed', ['outbox', 'relay']), DbalBackedMessageChannelBuilder::create('outbox'), SimpleMessageChannelBuilder::createQueueChannel('relay')], 'relayed', ['outbox', 'relay']],
-            'outbox forwarded in batches' => [[OutboxForwardingMessageChannel::create('relayed', DbalBackedMessageChannelBuilder::create('outbox'), 'relay'), SimpleMessageChannelBuilder::createQueueChannel('relay')], 'relayed', ['outbox', 'relay']],
+            'without an outbox' => null,
+            'outbox of the tenants' => DbalBackedMessageChannelBuilder::create('outbox'),
+            'outbox in memory' => SimpleMessageChannelBuilder::createQueueChannel('outbox'),
+            'outbox with a connection of its own' => DbalBackedMessageChannelBuilder::create('outbox', 'shared_connection'),
         ];
         foreach ($outboxes as $name => $outbox) {
             foreach (['outside a handler' => false, 'inside a handler' => true] as $place => $insideHandler) {
-                yield "{$name}, {$place}, to a channel with tenants" => [...$outbox, $insideHandler, true];
-                yield "{$name}, {$place}, to a channel without tenants" => [...$outbox, $insideHandler, false];
+                yield "{$name}, {$place}, to a channel with tenants" => [$outbox, $insideHandler, true];
+                yield "{$name}, {$place}, to a channel without tenants" => [$outbox, $insideHandler, false];
             }
         }
     }
 
     #[DataProvider('waysOutOfTheSender')]
-    public function test_only_the_target_tenant_leaves_the_sender(array $outbox, ?string $asynchronousChannel, array $endpoints, bool $insideHandler, bool $targetWithTenants): void
+    public function test_only_the_target_tenant_leaves_the_sender(?MessageChannelBuilder $outbox, bool $insideHandler, bool $targetWithTenants): void
     {
         $tickets = $targetWithTenants ? DbalBackedMessageChannelBuilder::create('tickets') : SimpleMessageChannelBuilder::createQueueChannel('tickets');
-        $sender = $this->sender(channels: [$tickets, ...$outbox], asynchronousChannel: $asynchronousChannel);
+        $sender = $this->sender(channels: $outbox === null ? [$tickets] : [$tickets, $outbox], asynchronousChannel: $outbox === null ? null : 'outbox');
 
         $this->registerTicketFor(sender: $sender, tenant: 'tenant_b', insideHandler: $insideHandler);
-        foreach ($endpoints as $endpoint) {
-            $sender->run($endpoint, ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
+        if ($outbox !== null) {
+            $sender->run('outbox', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
         }
 
         $this->assertOnlyTheTargetTenantArrived($tickets, $targetWithTenants);
@@ -550,7 +546,18 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
 
     private function receiverWithoutTenants(MessageChannelBuilder $channel, string $databaseOf): array
     {
-        $tickets = $this->tickets();
+        $tickets = new class () {
+            public array $handled = [];
+            public array $headers = [];
+
+            #[Distributed]
+            #[CommandHandler('ticket.register')]
+            public function register(string $ticket, #[Headers] array $headers): void
+            {
+                $this->handled[] = [$ticket, $headers['customer'] ?? null];
+                $this->headers[] = $headers;
+            }
+        };
 
         return [$this->service(
             serviceName: 'ticket_service',

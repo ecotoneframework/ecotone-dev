@@ -11,7 +11,6 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Dbal\Attribute\WithTenantResolver;
-use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
@@ -30,6 +29,7 @@ use Ecotone\Api\Sqs\SqsBackedMessageChannelBuilder;
 use Ecotone\Api\Sqs\SqsConnectionFactory;
 use Ecotone\Kafka\Configuration\TopicConfiguration;
 use Ecotone\Test\LicenceTesting;
+use Interop\Amqp\AmqpContext;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
@@ -67,8 +67,7 @@ final class TargetTenantOverBrokersTest extends TestCase
     protected function setUp(): void
     {
         DbalMessagingTestCase::cleanUpDbalTables(DbalMessagingTestCase::prepareConnection()->createContext()->getDbalConnection());
-        $rabbit = AmqpMessagingTestCase::getRabbitConnectionFactory()->createContext();
-        $rabbit->deleteQueue($rabbit->createQueue(self::QUEUE_OF_RABBIT_CONSUMER));
+        $this->deleteQueueLeftByAnotherRun(AmqpMessagingTestCase::getRabbitConnectionFactory()->createContext());
     }
 
     public static function brokers(): iterable
@@ -91,7 +90,7 @@ final class TargetTenantOverBrokersTest extends TestCase
     #[DataProvider('brokers')]
     public function test_target_tenant_passes_a_header_mapping_that_names_it(string $broker): void
     {
-        $channel = $this->channel($broker)->withHeaderMapping('ecotone.distributed.*');
+        $channel = $this->channel($broker)->withHeaderMapping('routingSlip,contentType,ecotone.distributed.*');
 
         $this->sender($channel)->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'south');
 
@@ -156,6 +155,12 @@ final class TargetTenantOverBrokersTest extends TestCase
             ->run('tickets_consumer', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 30000));
 
         $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
+    }
+
+    private function deleteQueueLeftByAnotherRun(AmqpContext $context): void
+    {
+        $context->deleteQueue($context->createQueue(self::QUEUE_OF_RABBIT_CONSUMER));
+        $context->close();
     }
 
     private function channel(string $broker): AmqpBackedMessageChannelBuilder|KafkaMessageChannelBuilder|SqsBackedMessageChannelBuilder

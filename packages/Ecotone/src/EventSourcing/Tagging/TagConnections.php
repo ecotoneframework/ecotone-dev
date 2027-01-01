@@ -29,6 +29,9 @@ use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDef
  */
 final class TagConnections implements DefinedObject
 {
+    public const STORED_EVENTS_STAY = 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.';
+    public const TWO_NAMES_OF_ONE_DATABASE = 'Two reference names count as two connections, also when they lead to one database.';
+
     private const ONLY_CONNECTION = 'event store';
 
     /**

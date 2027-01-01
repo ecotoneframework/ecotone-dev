@@ -66,6 +66,7 @@ final class TagVerifySchemaConsoleCommand
 
         return ConsoleCommandResultSet::create(['Problem and fix'], array_map(static fn (string $problem) => [$problem], $problems));
     }
+
     /**
      * @param string[] $tableNames
      * @return string[]

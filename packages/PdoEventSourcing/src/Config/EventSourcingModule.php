@@ -262,7 +262,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                     consoleInvocationPrefix: $consoleInvocationPrefix,
                     connectionReferenceName: $connectionReferenceName,
                     aggregateTableNames: array_values(array_intersect(array_map($streamTableRegistry->tableFor(...), $this->aggregateStreamNames), $tableNames)),
-                    streamsWithoutConnection: array_intersect_key($streamsWithoutConnection, $streamTableRegistry->isDefaultConnection($connectionReferenceName) ? $streamsWithoutConnection : []),
+                    streamsWithoutConnection: $streamTableRegistry->isDefaultConnection($connectionReferenceName) ? $streamsWithoutConnection : [],
                 ))->getDefinition(),
             );
         }
@@ -331,13 +331,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $streamConfigurations = ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects);
         StreamConfigurationGuard::assertEveryStreamIsConfiguredOnce($streamConfigurations);
 
-        $defaultConnection = DbalConnectionReference::DEFAULT;
-        foreach ($streamConfigurations as $streamConfiguration) {
-            if ($streamConfiguration->isForDefault) {
-                $defaultConnection = $streamConfiguration->connection ?? $defaultConnection;
-            }
-        }
-
+        $defaultConnection = self::defaultStreamOnNamedConnectionIn($extensionObjects)->connection ?? DbalConnectionReference::DEFAULT;
         $streams = [
             StreamTableRegistry::DEFAULT_STREAM => [
                 'table' => StreamTableRegistry::DEFAULT_STREAM,

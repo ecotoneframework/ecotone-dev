@@ -50,8 +50,7 @@ final class FetchedAggregateConnectionGuard
             . 'so a change saved while the handler decides would not be noticed. '
             . "Let %2\$s append on the connection of the aggregate, with #[Stream('<stream>')] on it and StreamConfiguration::create('<stream>')->withConnection('%6\$s')%7\$s, "
             . 'or fetch the aggregate in a separate handler. '
-            . 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
-            . 'Two reference names count as two connections, also when they lead to one database.',
+            . TagConnections::STORED_EVENTS_STAY . ' ' . TagConnections::TWO_NAMES_OF_ONE_DATABASE,
             $aggregateClass,
             $handler->key(),
             $handler->streamName(),

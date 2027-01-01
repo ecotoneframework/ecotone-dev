@@ -58,7 +58,7 @@ final class DbalTagPartitionProvider implements PartitionProvider
         try {
             return $this->tagIndex->countValuesOfTag($this->eventStore->getConnectionForStream($this->streamReadBy($filter)), $filter->tag);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructionsOn($this->streamTableRegistry->connectionReferenceFor($this->streamReadBy($filter))), DbalProjectingErrorCode::TagTableMissing);
+            throw $this->missingTagTables($filter);
         }
     }
 
@@ -67,16 +67,17 @@ final class DbalTagPartitionProvider implements PartitionProvider
         try {
             return $this->tagIndex->valuesOfTag(connection: $this->eventStore->getConnectionForStream($this->streamReadBy($filter)), tagName: $filter->tag, limit: $limit, offset: $offset);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructionsOn($this->streamTableRegistry->connectionReferenceFor($this->streamReadBy($filter))), DbalProjectingErrorCode::TagTableMissing);
+            throw $this->missingTagTables($filter);
         }
+    }
+
+    private function missingTagTables(StreamFilter $filter): ConfigurationException
+    {
+        return ConfigurationException::create($this->tagTableManager->getMissingTableInstructionsOn($this->streamTableRegistry->connectionReferenceFor($this->streamReadBy($filter))), DbalProjectingErrorCode::TagTableMissing);
     }
 
     private function streamReadBy(StreamFilter $filter): string
     {
-        if ($filter->connection === null || $this->streamTableRegistry->isDefaultConnection($filter->connection)) {
-            return StreamTableRegistry::DEFAULT_STREAM;
-        }
-
-        return $this->streamTableRegistry->streamNamesOn($filter->connection)[0];
+        return $filter->connection === null ? StreamTableRegistry::DEFAULT_STREAM : $this->streamTableRegistry->streamNamesOn($filter->connection)[0];
     }
 }

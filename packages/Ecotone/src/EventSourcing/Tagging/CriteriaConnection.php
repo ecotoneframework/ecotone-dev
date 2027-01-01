@@ -30,8 +30,6 @@ use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDef
 final class CriteriaConnection
 {
     private const WHY_ONE_CONNECTION = 'Each connection counts its tags on its own and commits on its own, so no append could be guarded by all of them.';
-    private const STORED_EVENTS_STAY = 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.';
-    private const TWO_NAMES_OF_ONE_DATABASE = 'Two reference names count as two connections, also when they lead to one database.';
 
     public function __construct(
         private readonly TagConnections $tagConnections,
@@ -53,8 +51,8 @@ final class CriteriaConnection
                 $this->readsAPlainTagOrNamesAConnection($criteria) ? ', or name one and the same connection with EventCriteria::onConnection()' : '',
                 $this->orOneConnectionFor($this->eventSourcedAggregatesIn($criteria)),
                 $this->streamsToAdd($criteria, array_values($places)),
-                self::STORED_EVENTS_STAY,
-                self::TWO_NAMES_OF_ONE_DATABASE,
+                TagConnections::STORED_EVENTS_STAY,
+                TagConnections::TWO_NAMES_OF_ONE_DATABASE,
             ), EventSourcingErrorCode::EventCriteriaOverSeveralConnections);
         }
 
@@ -78,8 +76,8 @@ final class CriteriaConnection
                 $this->connectionsNamedBy($criteria) === [] ? '' : ', or leave EventCriteria::onConnection() out to read where the handler appends',
                 $this->orOneConnectionFor([$handlerName, ...$this->eventSourcedAggregatesIn($criteria)]),
                 $this->streamsToAdd($criteria, [$streamName, ...array_values($places)]),
-                self::STORED_EVENTS_STAY,
-                self::TWO_NAMES_OF_ONE_DATABASE,
+                TagConnections::STORED_EVENTS_STAY,
+                TagConnections::TWO_NAMES_OF_ONE_DATABASE,
             ), EventSourcingErrorCode::EventCriteriaOverSeveralConnections);
         }
     }

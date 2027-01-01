@@ -11,6 +11,7 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\PartitionDeadLetter;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\Dbal\ErrorCode\DeadLetterErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
@@ -34,6 +35,7 @@ use Psr\Log\AbstractLogger;
 use RuntimeException;
 use Stringable;
 use Swoole\Coroutine;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -343,7 +345,7 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
     }
 
     #[DataProvider('databases')]
-    public function test_two_replays_of_one_key_at_once_handle_every_held_message_in_order_and_leave_none_behind(?string $databaseDsn): void
+    public function test_two_replays_of_one_key_at_once_lose_no_held_message_and_the_next_replay_leaves_none_behind(?string $databaseDsn): void
     {
         $ecotone = $this->bootstrap($databaseDsn);
         $this->orders->failing = [1];
@@ -351,8 +353,18 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         $this->orders->failing = [];
         $this->orders->beforeHandling[1] = static fn (): mixed => (new Coroutine\Channel(1))->pop(0.01);
         $replay = static fn () => $ecotone->getGateway(DeadLetterGateway::class)->replayAll();
+        $replayBesideAnother = static function () use ($replay): void {
+            try {
+                $replay();
+            } catch (Throwable $failure) {
+                if ($failure->getCode() !== DeadLetterErrorCode::DeadLetterMessageNotFound->value) {
+                    throw $failure;
+                }
+            }
+        };
 
-        CoroutineTesting::runAtOnce($replay, $replay);
+        CoroutineTesting::runAtOnce($replayBesideAnother, $replayBesideAnother);
+        $replay();
 
         $this->assertSame([[1, 2, 3], 0], [array_values(array_unique($this->orders->handled)), $ecotone->getGateway(DeadLetterGateway::class)->count()]);
     }

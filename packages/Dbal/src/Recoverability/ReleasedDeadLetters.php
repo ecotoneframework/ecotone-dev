@@ -15,12 +15,18 @@ final class ReleasedDeadLetters
 {
     public function replayThenDelete(string $deadLetterId, DeadLetterStore $deadLetterStore, Closure $replay): void
     {
-        $this->released()->items[$deadLetterId] = $deadLetterStore;
+        $released = $this->released();
+        $releasedBefore = $released->items[$deadLetterId] ?? null;
+        $released->items[$deadLetterId] = $deadLetterStore;
         try {
             $replay();
             $this->deleteOnce($deadLetterId);
         } finally {
-            unset($this->released()->items[$deadLetterId]);
+            if ($releasedBefore === null) {
+                unset($released->items[$deadLetterId]);
+            } else {
+                $released->items[$deadLetterId] = $releasedBefore;
+            }
         }
     }
 

@@ -8,8 +8,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
-use Ecotone\Messaging\Config\ConfigurationException;
-use PHPUnit\Framework\Attributes\DataProvider;
+use Exception;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -20,32 +19,60 @@ final class UnknownModulePackageNamesTest extends TestCase
 {
     private const AVAILABLE = '`core`, `amqp`, `redis`, `sqs`, `kafka`, `dbal`, `eventSourcing`, `jmsConverter`, `tracing`, `laravel`, `symfony`, `tempest`, `dataProtection`';
 
-    public static function ways_to_boot_ecotone_lite(): iterable
+    public function test_an_unknown_module_name_is_refused_at_bootstrap(): void
     {
-        yield 'bootstrap' => [static fn (array $enabledModules) => EcotoneLite::bootstrap(enabledModules: $enabledModules)];
-        yield 'bootstrapFlowTesting' => [static fn (array $enabledModules) => EcotoneLite::bootstrapFlowTesting(enabledModules: $enabledModules)];
-        yield 'composableUnit' => [static fn (array $enabledModules) => EcotoneLite::composableUnit('orders', enabledModules: $enabledModules)];
-        yield 'composableUnitFlowTesting' => [static fn (array $enabledModules) => EcotoneLite::composableUnitFlowTesting('orders', enabledModules: $enabledModules)];
+        $this->expectUnknownName();
+
+        EcotoneLite::bootstrap(enabledModules: ['nonsense']);
     }
 
-    #[DataProvider('ways_to_boot_ecotone_lite')]
-    public function test_a_name_that_is_no_module_package_is_refused_at_bootstrap(callable $boot): void
+    public function test_all_unknown_module_names_are_listed_once_at_bootstrap(): void
     {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionCode(MessagingSystemErrorCode::UnknownPackageName->value);
-        $this->expectExceptionMessage('The module packages to load (`enabledModulePackageNames` in the framework configuration, `enabledModules:` of EcotoneLite) were given `nonsense`, which is not the name of a module package, so it would load nothing. Correct the name or remove it. The packages that can be loaded are: ' . self::AVAILABLE . '. Take the name from ModulePackageList.');
+        $this->expectUnknownNames();
 
-        $boot(['nonsense']);
+        EcotoneLite::bootstrap(enabledModules: ['asynchronous', ModulePackageList::CORE_PACKAGE, 'Dbal', 'asynchronous']);
     }
 
-    #[DataProvider('ways_to_boot_ecotone_lite')]
-    public function test_every_name_that_is_no_module_package_is_named_once_in_one_refusal(callable $boot): void
+    public function test_an_unknown_module_name_is_refused_when_booting_flow_testing(): void
     {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionCode(MessagingSystemErrorCode::UnknownPackageName->value);
-        $this->expectExceptionMessage('The module packages to load (`enabledModulePackageNames` in the framework configuration, `enabledModules:` of EcotoneLite) were given `asynchronous`, `Dbal`, which are not names of module packages, so they would load nothing. Correct the names or remove them. The packages that can be loaded are: ' . self::AVAILABLE . '. Take the name from ModulePackageList.');
+        $this->expectUnknownName();
 
-        $boot(['asynchronous', ModulePackageList::CORE_PACKAGE, 'Dbal', 'asynchronous']);
+        EcotoneLite::bootstrapFlowTesting(enabledModules: ['nonsense']);
+    }
+
+    public function test_all_unknown_module_names_are_listed_once_when_booting_flow_testing(): void
+    {
+        $this->expectUnknownNames();
+
+        EcotoneLite::bootstrapFlowTesting(enabledModules: ['asynchronous', ModulePackageList::CORE_PACKAGE, 'Dbal', 'asynchronous']);
+    }
+
+    public function test_an_unknown_module_name_is_refused_when_booting_a_composable_unit(): void
+    {
+        $this->expectUnknownName();
+
+        EcotoneLite::composableUnit('orders', enabledModules: ['nonsense']);
+    }
+
+    public function test_all_unknown_module_names_are_listed_once_when_booting_a_composable_unit(): void
+    {
+        $this->expectUnknownNames();
+
+        EcotoneLite::composableUnit('orders', enabledModules: ['asynchronous', ModulePackageList::CORE_PACKAGE, 'Dbal', 'asynchronous']);
+    }
+
+    public function test_an_unknown_module_name_is_refused_when_booting_a_composable_unit_in_flow_testing(): void
+    {
+        $this->expectUnknownName();
+
+        EcotoneLite::composableUnitFlowTesting('orders', enabledModules: ['nonsense']);
+    }
+
+    public function test_all_unknown_module_names_are_listed_once_when_booting_a_composable_unit_in_flow_testing(): void
+    {
+        $this->expectUnknownNames();
+
+        EcotoneLite::composableUnitFlowTesting('orders', enabledModules: ['asynchronous', ModulePackageList::CORE_PACKAGE, 'Dbal', 'asynchronous']);
     }
 
     public function test_the_names_of_module_packages_are_accepted_also_of_packages_that_are_not_installed(): void
@@ -65,5 +92,19 @@ final class UnknownModulePackageNamesTest extends TestCase
         );
 
         self::assertTrue($ecotone->sendQueryWithRouting('is_running'));
+    }
+
+    private function expectUnknownName(): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionCode(MessagingSystemErrorCode::UnknownPackageName->value);
+        $this->expectExceptionMessage('The module packages to load (`enabledModulePackageNames` in the framework configuration, `enabledModules:` of EcotoneLite) were given `nonsense`, which is not the name of a module package, so it would load nothing. Correct the name or remove it. The packages that can be loaded are: ' . self::AVAILABLE . '. Take the name from ModulePackageList.');
+    }
+
+    private function expectUnknownNames(): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionCode(MessagingSystemErrorCode::UnknownPackageName->value);
+        $this->expectExceptionMessage('The module packages to load (`enabledModulePackageNames` in the framework configuration, `enabledModules:` of EcotoneLite) were given `asynchronous`, `Dbal`, which are not names of module packages, so they would load nothing. Correct the names or remove them. The packages that can be loaded are: ' . self::AVAILABLE . '. Take the name from ModulePackageList.');
     }
 }

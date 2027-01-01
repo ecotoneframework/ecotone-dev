@@ -17,6 +17,7 @@ use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Enqueue\DefaultTimeToLiveOnChannels;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Configuration;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -116,6 +117,8 @@ final class AmqpModule implements AnnotationModule
         if ($hasAmqpStreamChannelBuilder && ! $messagingConfiguration->isRunningForEnterpriseLicence()) {
             throw LicensingException::create('AmqpStreamChannelBuilder is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::AmqpStreamChannel);
         }
+
+        DefaultTimeToLiveOnChannels::refuseUnsupported(AmqpStreamChannelBuilder::class, $extensionObjects);
 
         foreach ($this->amqpQueuesFromMessageConsumers as $amqpQueue) {
             foreach ($amqpQueues as $queue) {

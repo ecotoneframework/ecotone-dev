@@ -57,6 +57,11 @@ abstract class EnqueueOutboundChannelAdapterBuilder implements MessageHandlerBui
         return $this;
     }
 
+    public function getDefaultTimeToLive(): ?int
+    {
+        return $this->defaultTimeToLive;
+    }
+
     public function withDefaultDeliveryDelay(?int $deliveryDelayInMilliseconds): self
     {
         $this->defaultDeliveryDelay = $deliveryDelayInMilliseconds;

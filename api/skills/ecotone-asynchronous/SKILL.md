@@ -130,7 +130,7 @@ class ChannelConfig
 
 - `#[Priority(10)]` on an asynchronous handler sets the `priority` header (default 1; a higher number means higher priority). DBAL, in-memory queue and coroutine channels hand over the waiting message with the highest priority first, and equal priorities in the order they were sent; the other channels carry the header without ordering by it
 - On combined channels (`#[Asynchronous(['outbox', 'orders'])]`) the first channel orders by priority, so a DBAL outbox in front of Kafka forwards the highest priority first
-- `#[TimeToLive(60000)]` (milliseconds, or a `Duration`) expires a message that was not consumed in time
+- `#[TimeToLive(60000)]` (milliseconds, or a `Duration`) expires a message that was not consumed in time; `->withDefaultTimeToLive(60000)` on a DBAL, RabbitMQ queue or Redis channel does it for every message of the channel. SQS, Kafka, RabbitMQ stream, Laravel Queue and Symfony Messenger channels do not expire messages, so bootstrap refuses `#[TimeToLive]` on them, and `withDefaultTimeToLive()` on SQS and RabbitMQ stream channels
 - `#[Scheduled]` + `#[Poller]` (section 4) run periodic tasks
 
 ## Rules

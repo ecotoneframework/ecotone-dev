@@ -5386,6 +5386,20 @@ honour the attribute is refused, whatever the later ones can do, and a later cha
 **How to adapt:** remove the attribute, lower a fixed SQS delay to 15 minutes or less, or move the handler to a
 channel that delays or expires messages (DBAL, AMQP, Redis).
 
+### `withDefaultTimeToLive()` is refused on an SQS and a RabbitMQ stream channel
+
+**Before:** `SqsBackedMessageChannelBuilder` and `AmqpStreamChannelBuilder` accepted `withDefaultTimeToLive()` and
+ignored it: a message older than the time to live was still handled.
+
+**Now:** a default time to live other than `0` is a `ConfigurationException` at bootstrap with the code `11044`, the one
+of `#[TimeToLive]` on such a channel, also when the channel is an internal channel of a dynamic channel. The message names
+the channel. `0` is still accepted and has no effect, and the DBAL, RabbitMQ queue and Redis channels expire messages as before.
+
+**How to adapt:** remove `withDefaultTimeToLive()`: the application behaves as it did. To have old messages dropped,
+use a channel that expires them, or limit at the broker how long it keeps them: the message retention period of the SQS
+queue (60 seconds to 14 days), or the `max-age` of the RabbitMQ stream. Both apply to the whole queue, and RabbitMQ
+removes whole segments of a stream, so a message can stay longer than its `max-age`.
+
 ### `#[Priority]` on an asynchronous handler orders the messages waiting in a DBAL, in-memory or coroutine channel
 
 **Before:** `#[Priority]` ordered only the handlers of one message that run synchronously. On an asynchronous handler

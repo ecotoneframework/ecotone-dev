@@ -14,6 +14,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
@@ -74,9 +75,9 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
                 return $this->sequences;
             }
         };
-        $streamA = new #[Stream(legacyStreamName: 'legacy_stream_a')] class () {
+        $streamA = new #[Stream('legacy_stream_a')] class () {
         };
-        $streamB = new #[Stream(legacyStreamName: 'legacy_stream_b')] class () {
+        $streamB = new #[Stream('legacy_stream_b')] class () {
         };
         $writer = $this->bootstrap([$streamA::class, $streamB::class], []);
         $this->record($writer, 'legacy_stream_a', [1, 2]);
@@ -108,7 +109,7 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
                 return $this->sequences;
             }
         };
-        $streamA = new #[Stream(legacyStreamName: 'legacy_stream_a')] class () {
+        $streamA = new #[Stream('legacy_stream_a')] class () {
         };
         $streamATable = new #[Stream('_6f916c07dfaec35a9384ac2635a56e898de30595')] class () {
         };
@@ -151,6 +152,7 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
         return $this->bootstrapFlowTesting(
             classesToResolve: $classes,
             containerOrAvailableServices: [...$services, $this->legacyOrderConverter(), self::getConnectionFactory()],
+            extensionObjects: array_map(StreamConfiguration::createdByEcotone1(...), [LegacyOrderForPositionTest::LEGACY_STREAM_NAME, 'legacy_stream_a', 'legacy_stream_b']),
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
         );
     }
@@ -178,7 +180,7 @@ final class ContinuingFromEcotone1xPositionTest extends ProjectingTestCase
  * @internal
  */
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: self::LEGACY_STREAM_NAME)]
+#[Stream(self::LEGACY_STREAM_NAME)]
 final class LegacyOrderForPositionTest
 {
     use WithAggregateVersioning;

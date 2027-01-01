@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
@@ -93,6 +94,7 @@ final class ContinuingFromEcotone1xPartitionTest extends ProjectingTestCase
         return $this->bootstrapFlowTesting(
             classesToResolve: $classes,
             containerOrAvailableServices: [...$services, $this->legacyOrderConverter(), self::getConnectionFactory()],
+            extensionObjects: [StreamConfiguration::createdByEcotone1(LegacyOrderForPartitionTest::LEGACY_STREAM_NAME)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
@@ -133,7 +135,7 @@ final class ContinuingFromEcotone1xPartitionTest extends ProjectingTestCase
  * @internal
  */
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: self::LEGACY_STREAM_NAME)]
+#[Stream(self::LEGACY_STREAM_NAME)]
 final class LegacyOrderForPartitionTest
 {
     use WithAggregateVersioning;

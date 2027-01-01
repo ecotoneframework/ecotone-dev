@@ -83,7 +83,7 @@ final class FlowTestingEventStoreFromProvidedConnectionTest extends EventSourcin
 
     public function test_an_event_store_on_a_connection_the_flow_test_was_given_stores_its_events_there(): void
     {
-        $stream = new #[Stream(FlowTestingEventStoreFromProvidedConnectionTest::STREAM, connectionReferenceName: 'reporting_connection')] class () {
+        $stream = new #[Stream(FlowTestingEventStoreFromProvidedConnectionTest::STREAM)] class () {
         };
         $flowTest = fn () => $this->bootstrapFlowTesting(
             classesToResolve: [$stream::class],

@@ -691,6 +691,7 @@ code,case
 40535,DbalEventSourcingErrorCode::TaggedEventOnOtherConnectionThanEventStore
 40537,DbalEventSourcingErrorCode::StreamConfiguredTwice
 40538,DbalEventSourcingErrorCode::DefaultStreamConfiguredByName
+40541,DbalEventSourcingErrorCode::StreamSettingOnAttribute
 41001,DecisionModelErrorCode::ConcurrentAppendConflictOnTag
 41002,DecisionModelErrorCode::AggregateChangedSinceLoaded
 41003,DecisionModelErrorCode::AggregateIdentifierNotResolvedFromMessage

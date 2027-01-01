@@ -23,6 +23,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -134,7 +135,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
 
     public function test_one_of_several_streams_on_the_connection_of_the_tenants_is_enough_to_refuse_the_projection(): void
     {
-        $stream = new #[Stream('parcel_stream', connectionReferenceName: 'tenants')] class () {
+        $stream = new #[Stream('parcel_stream')] class () {
         };
         $projection = new #[Projection('parcels'), FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME), FromStream('parcel_stream')] class () {
             #[EventHandler('parcel.sent')]
@@ -143,7 +144,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
             }
         };
 
-        $exception = $this->refusalOf(fn () => $this->bootstrap([$projection, $stream], EventSourcingConfiguration::createWithDefaults()));
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$projection, $stream], EventSourcingConfiguration::createWithDefaults(), [StreamConfiguration::create('parcel_stream')->withConnection('tenants')]));
 
         self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
         self::assertStringContainsString("Projection 'parcels' reads the stream 'parcel_stream' on the multi-tenant connection 'tenants'", $exception->getMessage());
@@ -186,7 +187,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
 
     public function test_a_projection_is_not_refused_when_the_event_store_is_kept_in_memory(): void
     {
-        $stream = new #[Stream('parcel_stream', connectionReferenceName: 'tenants')] class () {
+        $stream = new #[Stream('parcel_stream')] class () {
         };
         $projection = new #[Projection('parcels'), FromStream('parcel_stream')] class () {
             public array $handled = [];
@@ -200,7 +201,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$projection::class, $stream::class],
             containerOrAvailableServices: [$projection, $stream, 'tenant_a_connection' => $this->connectionForTenantA(), 'tenant_b_connection' => $this->connectionForTenantB()],
-            extensionObjects: [self::tenantsRegisteredAs('tenants')],
+            extensionObjects: [self::tenantsRegisteredAs('tenants'), StreamConfiguration::create('parcel_stream')->withConnection('tenants')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );

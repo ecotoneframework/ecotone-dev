@@ -109,7 +109,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<string, string> $projectionStreamMapping
      * @param array<class-string, Stream> $streamsDeclaredOnProjections
      * @param array<class-string, EmitToStream> $emitToStreamOutsideProjections
-     * @param array<class-string, Stream> $emittedStreams
      * @param array<string, string[]> $projectionSourceStreams
      * @param array<string, StreamFilter[]> $globalProjectionStreamFilters
      * @param array<string, StreamFilter[]> $partitionedProjectionStreamFilters
@@ -125,7 +124,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $projectionStreamMapping,
         private array $streamsDeclaredOnProjections,
         private array $emitToStreamOutsideProjections,
-        private array $emittedStreams,
         private array $projectionSourceStreams,
         private array $globalProjectionStreamFilters,
         private array $partitionedProjectionStreamFilters,
@@ -171,7 +169,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             }
         }
         $emitToStreamOutsideProjections = [];
-        $emittedStreams = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(EmitToStream::class) as $emittingClassName) {
             $emitToStream = $annotationRegistrationService->getAttributeForClass($emittingClassName, EmitToStream::class);
             $projectionAttribute = $annotationRegistrationService->findAttributeForClass($emittingClassName, Projection::class);
@@ -179,11 +176,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 $emitToStreamOutsideProjections[$emittingClassName] = $emitToStream;
                 continue;
             }
-            $emittedStream = new Stream(name: $emitToStream->stream, legacyStreamName: $emitToStream->legacyStreamName, connectionReferenceName: $emitToStream->connectionReferenceName);
-
-            $streamAttributes[$emittingClassName] = $emittedStream;
-            $emittedStreams[$emittingClassName] = $emittedStream;
-            $projectionStreamMapping[$projectionAttribute->name] = $emittedStream->getName();
+            $streamAttributes[$emittingClassName] = new Stream($emitToStream->stream);
+            $projectionStreamMapping[$projectionAttribute->name] = $emitToStream->stream;
         }
 
         $projectionSourceStreams = [];
@@ -216,7 +210,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             projectionStreamMapping: $projectionStreamMapping,
             streamsDeclaredOnProjections: $streamsDeclaredOnProjections,
             emitToStreamOutsideProjections: $emitToStreamOutsideProjections,
-            emittedStreams: $emittedStreams,
             projectionSourceStreams: $projectionSourceStreams,
             globalProjectionStreamFilters: array_diff_key($projectionStreamFilters, $partitionedProjections),
             partitionedProjectionStreamFilters: array_intersect_key($projectionStreamFilters, $partitionedProjections),
@@ -239,9 +232,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
         EmitToStreamPlacementGuard::assertNoProjectionDeclaresAStream($this->streamsDeclaredOnProjections);
         EmitToStreamPlacementGuard::assertEmitToStreamIsDeclaredOnProjections($this->emitToStreamOutsideProjections);
-        EmittedStreamDeclarationGuard::assertEveryEmittedStreamIsStoredInOnePlace(emittedStreams: $this->emittedStreams, streamAttributes: $this->streamAttributes);
-        EmittedStreamDeclarationGuard::assertNoEmittedStreamContradictsTheDefaultStream(emittedStreams: $this->emittedStreams, eventSourcingConfiguration: $eventSourcingConfiguration);
-        RenamedLegacyStreamGuard::assertLegacyStreamsKeepTheirName($this->streamAttributes);
         DatabaseEventStoreDbalModuleGuard::assertDbalModuleIsEnabled(EventStoreKeptInMemory::isDecidedBy($extensionObjects), ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
 
         if ($dynamicConsistencyBoundary->isEnabled()) {
@@ -356,13 +346,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         ];
 
         foreach ($this->streamAttributes as $attribute) {
-            if (DefaultStreamDeclaration::meansTheConfiguredDefaultStream($attribute, $eventSourcingConfiguration)) {
-                continue;
-            }
-            $streams[$attribute->getName()] = [
-                'table' => $attribute->getTableName(),
-                'connection' => $attribute->getConnectionReferenceName(),
-            ];
+            $streams[$attribute->getName()] ??= ['table' => $attribute->getName(), 'connection' => $defaultConnection];
         }
 
         foreach ($streamConfigurations as $streamConfiguration) {

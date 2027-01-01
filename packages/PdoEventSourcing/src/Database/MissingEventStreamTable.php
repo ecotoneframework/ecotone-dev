@@ -56,8 +56,8 @@ final class MissingEventStreamTable
     {
         $setupCommand = ($this->consoleInvocationPrefix === null ? '' : $this->consoleInvocationPrefix . ' ') . 'ecotone:migration:database:setup --initialize';
 
-        return 'but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream] or #[EmitToStream] attribute declares. '
-            . "Declare it with #[Stream('{$streamName}')] on the class that owns its events - an event-sourced aggregate or any class Ecotone scans - or with #[EmitToStream('{$streamName}')] on the projection that emits to it, "
+        return 'but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream], a #[EmitToStream] or a StreamConfiguration declares. '
+            . "Declare it with #[Stream('{$streamName}')] on the class that owns its events - an event-sourced aggregate or any class Ecotone scans - or with #[EmitToStream('{$streamName}')] on the projection that emits to it, or with StreamConfiguration::create('{$streamName}') in a #[ServiceContext] method, "
             . "and create its table with {$setupCommand} (in an EcotoneLite flow test, \$ecotone->setupDatabaseTables()). "
             . 'Or use a declared stream: ' . implode(', ', $declaredStreamNames) . '.';
     }

@@ -9,6 +9,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Dbal\Database\DbalTableManager;
 use Ecotone\Dbal\Database\MissingTableInstructions;
+use Ecotone\EventSourcing\Config\StreamConfigurationGuard;
 use Ecotone\EventSourcing\Dbal\Tag\TaggedEventSchemaFactory;
 use Ecotone\Messaging\Config\Container\Definition;
 
@@ -129,9 +130,9 @@ final class TagTableManager implements DbalTableManager
             "The '%s, %s' table required by the '%s' feature does not exist on %s, where event stream '%s' is stored. "
             . 'Ecotone sets the tag tables up on %s only, where the event store is, so ecotone:migration:database:setup does not create them on %s, '
             . 'and although a decision appending there reads its tags there, #[FromTaggedStream] projections do not, nor does EventStore::loadByCriteria() with a plain tag. '
-            . 'Keep a stream with tagged events on the connection of the event store: declare it with %s, '
+            . 'Keep a stream with tagged events on the connection of the event store: %s, '
             . 'or append the tagged events to a stream that is already stored there. '
-            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
+            . 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
             . 'If its events do not need tags, remove #[EventTag] from their classes. '
             . 'An event-sourced aggregate always writes tags while Dynamic Consistency Boundary is enabled: keep its stream there too, or remove DynamicConsistencyBoundaryConfiguration.',
             self::TAGGED_EVENTS_TABLE,
@@ -141,9 +142,7 @@ final class TagTableManager implements DbalTableManager
             $streamName,
             $eventStoreConnection,
             $streamConnection,
-            $this->connectionReferenceName === DbalConnectionReference::DEFAULT
-                ? "#[Stream('{$streamName}')]"
-                : "#[Stream('{$streamName}', connectionReferenceName: '{$this->connectionReferenceName}')]",
+            "configure it with StreamConfiguration::create('{$streamName}')->withConnection(" . StreamConfigurationGuard::connectionInPhp($this->connectionReferenceName) . ')',
         );
     }
 

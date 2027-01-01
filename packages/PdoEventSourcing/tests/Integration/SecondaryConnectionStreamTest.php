@@ -6,6 +6,7 @@ namespace Test\Ecotone\EventSourcing\Integration;
 
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
@@ -37,6 +38,7 @@ final class SecondaryConnectionStreamTest extends EventSourcingMessagingTestCase
                 DbalConnectionFactory::class => $this->connectionForTenantA(),
                 SecondaryOrder::CONNECTION_REFERENCE => $this->connectionForTenantB(),
             ],
+            extensionObjects: [StreamConfiguration::create(SecondaryOrder::STREAM)->withConnection(SecondaryOrder::CONNECTION_REFERENCE)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
             environment: 'prod',

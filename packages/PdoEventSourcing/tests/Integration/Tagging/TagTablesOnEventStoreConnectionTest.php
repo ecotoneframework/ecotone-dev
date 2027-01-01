@@ -23,6 +23,7 @@ use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -114,9 +115,9 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
         self::assertStringContainsString('Ecotone sets the tag tables up on the default connection only', $exception->getMessage());
         self::assertStringContainsString("does not create them on connection 'second_connection', and although a decision appending there reads its tags there, #[FromTaggedStream] projections do not, nor does EventStore::loadByCriteria() with a plain tag", $exception->getMessage());
         self::assertStringNotContainsString('would not be read by decision models', $exception->getMessage());
-        self::assertStringContainsString("declare it with #[Stream('voucher_stream')], or append", $exception->getMessage());
-        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
-        self::assertStringNotContainsString(DbalConnectionFactory::class, $exception->getMessage());
+        self::assertStringContainsString("configure it with StreamConfiguration::create('voucher_stream')->withConnection(DbalConnectionFactory::class), or append", $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
+        self::assertStringNotContainsString("'" . DbalConnectionFactory::class . "'", $exception->getMessage());
     }
 
     public function test_a_tagged_event_on_a_stream_of_the_default_connection_is_told_to_move_to_the_connection_of_the_event_store(): void
@@ -127,13 +128,13 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
         self::assertSame(DbalEventSourcingErrorCode::TaggedEventOnOtherConnectionThanEventStore->value, $exception->getCode());
         self::assertStringContainsString("does not exist on the default connection, where event stream 'letter_stream' is stored", $exception->getMessage());
-        self::assertStringContainsString("declare it with #[Stream('letter_stream', connectionReferenceName: 'second_connection')]", $exception->getMessage());
-        self::assertStringNotContainsString(DbalConnectionFactory::class, $exception->getMessage());
+        self::assertStringContainsString("configure it with StreamConfiguration::create('letter_stream')->withConnection('second_connection')", $exception->getMessage());
+        self::assertStringNotContainsString("'" . DbalConnectionFactory::class . "'", $exception->getMessage());
     }
 
     public function test_an_aggregate_stored_on_another_connection_than_the_event_store_is_told_why_it_writes_tags(): void
     {
-        $aggregate = new #[EventSourcingAggregate(), AggregateType('voucher'), Stream('voucher_stream', connectionReferenceName: 'second_connection')] class () {
+        $aggregate = new #[EventSourcingAggregate(), AggregateType('voucher'), Stream('voucher_stream')] class () {
             use WithAggregateVersioning;
 
             #[Identifier]
@@ -179,7 +180,7 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
         self::assertSame(DbalEventSourcingErrorCode::TaggedEventOnOtherConnectionThanEventStore->value, $exception->getCode());
         self::assertStringContainsString("does not exist on connection 'second_connection', where event stream 'voucher_stream' is stored", $exception->getMessage());
-        self::assertStringContainsString("declare it with #[Stream('voucher_stream')], or append", $exception->getMessage());
+        self::assertStringContainsString("configure it with StreamConfiguration::create('voucher_stream')->withConnection(DbalConnectionFactory::class), or append", $exception->getMessage());
     }
 
     private function refusalOf(callable $operation): ConfigurationException
@@ -210,9 +211,9 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
 
     private function bootstrap(EventSourcingConfiguration $configuration, bool $setUpTables, array $transactionsOn = [DbalConnectionReference::DEFAULT], array $classes = []): FlowTestSupport
     {
-        $stream = new #[Stream('voucher_stream', connectionReferenceName: 'second_connection')] class () {
+        $stream = new #[Stream('voucher_stream')] class () {
         };
-        $streamOnTheDefaultConnection = new #[Stream('letter_stream', connectionReferenceName: DbalConnectionReference::DEFAULT)] class () {
+        $streamOnTheDefaultConnection = new #[Stream('letter_stream')] class () {
         };
         $converter = new class () {
             #[Converter]
@@ -245,6 +246,8 @@ final class TagTablesOnEventStoreConnectionTest extends EventSourcingMessagingTe
             ],
             extensionObjects: [
                 $configuration,
+                StreamConfiguration::create('voucher_stream')->withConnection('second_connection'),
+                StreamConfiguration::create('letter_stream')->withConnection(DbalConnectionReference::DEFAULT),
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
                 DbalConfiguration::createWithDefaults()->withDefaultConnectionReferenceNames($transactionsOn)->withDeduplication(false)->withDeadLetter(false),
             ],

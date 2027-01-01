@@ -12,6 +12,7 @@ use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -110,6 +111,7 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
                 new LegacyOrderConverter(),
                 DbalConnectionFactory::class => $this->getConnectionFactory(),
             ],
+            extensionObjects: [StreamConfiguration::createdByEcotone1(LegacyOrder::LEGACY_STREAM_NAME)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
             testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false),

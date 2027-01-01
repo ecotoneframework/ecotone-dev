@@ -57,7 +57,7 @@ final class StreamConfigurationGuard
         );
     }
 
-    private static function inPhp(StreamConfiguration $streamConfiguration): string
+    public static function inPhp(StreamConfiguration $streamConfiguration): string
     {
         $connection = $streamConfiguration->connection === null ? null : self::connectionInPhp($streamConfiguration->connection);
         if ($streamConfiguration->isForDefault) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\EventSourcing;
 
 use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
+use Ecotone\EventSourcing\Tagging\StreamConnectionInPhp;
 use Ecotone\EventSourcing\Tagging\TagKey;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
@@ -13,7 +14,7 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
  */
 final class AppendCondition
 {
-    private const STORED_EVENTS_STAY = 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.';
+    private const STORED_EVENTS_STAY = 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.';
     private const TWO_NAMES_OF_ONE_DATABASE = 'Two reference names count as two connections, also when they lead to one database.';
 
     /**
@@ -108,11 +109,12 @@ final class AppendCondition
         throw new InvalidArgumentException(sprintf(
             "An append condition read on connection '%1\$s' cannot guard an append to stream '%2\$s' on connection '%3\$s': each connection counts its tags on its own, "
             . 'so a change made after the condition was read would not be noticed. '
-            . "Append to a stream on connection '%1\$s': declare it with #[Stream('%2\$s', connectionReferenceName: '%1\$s')] if its events belong there, or take another stream. "
+            . "Append to a stream on connection '%1\$s': configure this one with %4\$s if its events belong there, or take another stream. "
             . 'Otherwise split the decision into two separate handlers, one for each connection. ' . self::STORED_EVENTS_STAY . ' ' . self::TWO_NAMES_OF_ONE_DATABASE,
             $this->connectionReferenceName,
             $streamName,
             $connectionReferenceName,
+            StreamConnectionInPhp::of($streamName, $this->connectionReferenceName),
         ), EventSourcingErrorCode::AppendConditionOfOtherConnection);
     }
 
@@ -123,7 +125,7 @@ final class AppendCondition
                 "Append conditions read on connection '%s' and on connection '%s' cannot be joined: one append is stored on one connection, "
                 . 'and each connection counts its tags on its own, so it could not be guarded by both. '
                 . 'Guard an append of its own with each condition, or store what they decide on together: '
-                . 'declare the #[Stream] of the aggregates and events you load with one and the same connectionReferenceName. ' . self::STORED_EVENTS_STAY . ' ' . self::TWO_NAMES_OF_ONE_DATABASE,
+                . "give the streams of the aggregates and events you load one and the same connection, with StreamConfiguration::create('<stream>')->withConnection('<connection>'). " . self::STORED_EVENTS_STAY . ' ' . self::TWO_NAMES_OF_ONE_DATABASE,
                 $this->connectionReferenceName,
                 $other->connectionReferenceName,
             ), EventSourcingErrorCode::AppendConditionOfOtherConnection);

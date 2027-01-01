@@ -30,7 +30,7 @@ use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDef
 final class CriteriaConnection
 {
     private const WHY_ONE_CONNECTION = 'Each connection counts its tags on its own and commits on its own, so no append could be guarded by all of them.';
-    private const STORED_EVENTS_STAY = 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.';
+    private const STORED_EVENTS_STAY = 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.';
     private const TWO_NAMES_OF_ONE_DATABASE = 'Two reference names count as two connections, also when they lead to one database.';
 
     public function __construct(
@@ -140,11 +140,11 @@ final class CriteriaConnection
     }
 
     /**
-     * @param string[] $placesOfTheAttribute
+     * @param string[] $ownersOfStreams
      */
-    private function orOneConnectionFor(array $placesOfTheAttribute): string
+    private function orOneConnectionFor(array $ownersOfStreams): string
     {
-        return ', or bring them to one connection with the connectionReferenceName of a #[Stream] on ' . implode(' and on ', $placesOfTheAttribute);
+        return ", or bring them to one connection with StreamConfiguration::create('<stream>')->withConnection('<connection>') for the stream of " . implode(' and of ', $ownersOfStreams);
     }
 
     /**
@@ -157,7 +157,7 @@ final class CriteriaConnection
         $sentences = '';
         foreach (array_filter($this->eventSourcedAggregatesIn($criteria), $this->tagConnections->declaresNoStream(...)) as $aggregateClass) {
             $otherConnection = array_values(array_diff($connections, [$this->tagConnections->connectionOfStream($this->tagConnections->streamCountingSavesOf($aggregateClass))]))[0];
-            $sentences .= "{$aggregateClass} has no #[Stream]: to bring it to connection '{$otherConnection}', add #[Stream('<stream>', connectionReferenceName: '{$otherConnection}')] to the class. ";
+            $sentences .= "{$aggregateClass} has no #[Stream], so it is in the default stream: to bring it to connection '{$otherConnection}', give it a stream of its own with #[Stream('<stream>')] and configure it with StreamConfiguration::create('<stream>')->withConnection('{$otherConnection}'). ";
         }
 
         return $sentences;

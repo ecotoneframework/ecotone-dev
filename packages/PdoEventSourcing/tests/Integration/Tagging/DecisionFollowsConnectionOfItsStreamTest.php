@@ -36,6 +36,7 @@ use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\MediaType;
@@ -119,7 +120,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             public array $seen = [];
 
             #[EventHandler(endpointId: 'voucher.on_requested')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function on(VoucherRequestedOnAnotherConnection $event, VoucherUsesOnAnotherConnection $uses): array
             {
                 $this->seen[] = $uses->notes;
@@ -139,13 +140,13 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
     {
         $byMethod = new class () {
             #[QueryHandler('uses.by_method')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function uses(UseVoucherOnAnotherConnection $query, VoucherUsesOnAnotherConnection $uses): array
             {
                 return $uses->notes;
             }
         };
-        $byClass = new #[Stream('second_stream', connectionReferenceName: 'second_connection')] class () {
+        $byClass = new #[Stream('second_stream')] class () {
             #[QueryHandler('uses.by_class')]
             public function uses(UseVoucherOnAnotherConnection $query, VoucherUsesOnAnotherConnection $uses): array
             {
@@ -215,7 +216,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         };
         $besideTheAggregate = new class () {
             #[QueryHandler('book.notes_beside_it')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function notes(UseVoucherOnAnotherConnection $query, NotesOfBookOnAnotherConnection $notes): array
             {
                 return $notes->notes;
@@ -255,7 +256,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             }
 
             #[CommandHandler('use')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function use(UseVoucherOnAnotherConnection $command): array
             {
                 $this->whileDeciding?->__invoke();
@@ -280,7 +281,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             public ?Closure $whileDeciding = null;
 
             #[CommandHandler('use')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function use(UseVoucherOnAnotherConnection $command, #[Fetch('payload.voucherId')] VoucherBookOnAnotherConnection $book, VoucherUsesOnAnotherConnection $uses): array
             {
                 $this->whileDeciding?->__invoke();
@@ -314,8 +315,8 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
         self::assertSame(DecisionModelErrorCode::FetchedAggregateOnOtherConnection->value, $exception->getCode());
         self::assertStringContainsString(PlainVoucherBookOnAnotherConnection::class . ' is fetched into ' . $handler::class . '::use, which appends to stream \'ecotone_event_stream\' on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection), but changes of ' . PlainVoucherBookOnAnotherConnection::class . ' are tracked with its stream \'second_books\' on connection \'second_connection\'', $exception->getMessage());
-        self::assertStringContainsString('Let ' . $handler::class . '::use append on the connection of the aggregate, with #[Stream(\'<stream>\', connectionReferenceName: \'second_connection\')], or store the aggregate on the connection of the handler, with connectionReferenceName: \'' . DbalConnectionFactory::class . '\' in a #[Stream] on ' . PlainVoucherBookOnAnotherConnection::class . ', or fetch the aggregate in a separate handler', $exception->getMessage());
-        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
+        self::assertStringContainsString('Let ' . $handler::class . '::use append on the connection of the aggregate, with #[Stream(\'<stream>\')] on it and StreamConfiguration::create(\'<stream>\')->withConnection(\'second_connection\'), or store the aggregate on the connection of the handler, with #[Stream(\'<stream>\')] on ' . PlainVoucherBookOnAnotherConnection::class . ' and StreamConfiguration::create(\'<stream>\')->withConnection(\'' . DbalConnectionFactory::class . '\'), or fetch the aggregate in a separate handler', $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
         self::assertStringContainsString('Two reference names count as two connections, also when they lead to one database', $exception->getMessage());
     }
 
@@ -344,7 +345,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
     {
         $handler = new class () {
             #[CommandHandler('use')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function use(UseVoucherOnAnotherConnection $command, #[Fetch('payload.voucherId')] VoucherCardOnDefaultConnection $card, VoucherUsesOnAnotherConnection $uses): array
             {
                 return [];
@@ -355,7 +356,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
         self::assertSame(DecisionModelErrorCode::FetchedAggregateOnOtherConnection->value, $exception->getCode());
         self::assertStringContainsString('which appends to stream \'second_stream\' on connection \'second_connection\', but changes of ' . VoucherCardOnDefaultConnection::class . ' are tracked as every state-based aggregate on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection)', $exception->getMessage());
-        self::assertStringContainsString('with #[Stream(\'<stream>\', connectionReferenceName: \'' . DbalConnectionFactory::class . '\')], or fetch the aggregate in a separate handler', $exception->getMessage());
+        self::assertStringContainsString('with #[Stream(\'<stream>\')] on it and StreamConfiguration::create(\'<stream>\')->withConnection(\'' . DbalConnectionFactory::class . '\'), or fetch the aggregate in a separate handler', $exception->getMessage());
         self::assertStringNotContainsString('store the aggregate on the connection of the handler', $exception->getMessage());
     }
 
@@ -364,7 +365,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
     {
         $handler = new class () {
             #[CommandHandler('use')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function use(UseVoucherOnAnotherConnection $command, #[Fetch('payload.voucherId')] PlainVoucherBookOnDefaultConnection $book, VoucherUsesOnAnotherConnection $uses): array
             {
                 return [];
@@ -377,9 +378,9 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         self::assertSame(
             PlainVoucherBookOnDefaultConnection::class . ' is fetched into ' . $handler::class . '::use, which appends to stream \'second_stream\' on connection \'second_connection\', '
             . 'but changes of ' . PlainVoucherBookOnDefaultConnection::class . ' are tracked with its stream \'ecotone_event_stream\' on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection), so a change saved while the handler decides would not be noticed. '
-            . 'Let ' . $handler::class . '::use append on the connection of the aggregate, with #[Stream(\'<stream>\', connectionReferenceName: \'' . DbalConnectionFactory::class . '\')], '
-            . 'or store the aggregate on the connection of the handler, with connectionReferenceName: \'second_connection\' in a #[Stream] on ' . PlainVoucherBookOnDefaultConnection::class . ', or fetch the aggregate in a separate handler. '
-            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
+            . 'Let ' . $handler::class . '::use append on the connection of the aggregate, with #[Stream(\'<stream>\')] on it and StreamConfiguration::create(\'<stream>\')->withConnection(\'' . DbalConnectionFactory::class . '\'), '
+            . 'or store the aggregate on the connection of the handler, with #[Stream(\'<stream>\')] on ' . PlainVoucherBookOnDefaultConnection::class . ' and StreamConfiguration::create(\'<stream>\')->withConnection(\'second_connection\'), or fetch the aggregate in a separate handler. '
+            . 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
             . 'Two reference names count as two connections, also when they lead to one database.',
             $exception->getMessage(),
         );
@@ -407,8 +408,8 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
         self::assertSame(EventSourcingErrorCode::EventCriteriaOverSeveralConnections->value, $exception->getCode());
         self::assertStringContainsString($handler::class . '::use appends to stream \'ecotone_event_stream\' on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection), but the criteria it decides on reach over another connection: tag \'voucher\' is read on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection), changes of ' . VoucherBookOnAnotherConnection::class . ' are tracked with its stream \'second_books\' on connection \'second_connection\'', $exception->getMessage());
-        self::assertStringContainsString('Split the decision into two separate handlers, one for each connection, or bring them to one connection with the connectionReferenceName of a #[Stream] on ' . $handler::class . '::use and on ' . VoucherBookOnAnotherConnection::class, $exception->getMessage());
-        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
+        self::assertStringContainsString('Split the decision into two separate handlers, one for each connection, or bring them to one connection with StreamConfiguration::create(\'<stream>\')->withConnection(\'<connection>\') for the stream of ' . $handler::class . '::use and of ' . VoucherBookOnAnotherConnection::class, $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
         self::assertStringContainsString('Two reference names count as two connections, also when they lead to one database', $exception->getMessage());
         self::assertSame([], $this->notesIn($ecotone, 'ecotone_event_stream'));
     }
@@ -465,8 +466,8 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
         self::assertSame(EventSourcingErrorCode::EventCriteriaOverSeveralConnections->value, $exception->getCode());
         self::assertStringContainsString('The criteria given to EventStore::loadByCriteria() reach over more than one connection: changes of ' . VoucherBookOnAnotherConnection::class . ' are tracked with its stream \'second_books\' on connection \'second_connection\', changes of ' . VoucherCardOnDefaultConnection::class . ' are tracked as every state-based aggregate on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection)', $exception->getMessage());
-        self::assertStringContainsString('Load the criteria of each connection with a loadByCriteria() of its own and guard an append of its own with each condition, or bring them to one connection with the connectionReferenceName of a #[Stream] on ' . VoucherBookOnAnotherConnection::class . '.', $exception->getMessage());
-        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
+        self::assertStringContainsString('Load the criteria of each connection with a loadByCriteria() of its own and guard an append of its own with each condition, or bring them to one connection with StreamConfiguration::create(\'<stream>\')->withConnection(\'<connection>\') for the stream of ' . VoucherBookOnAnotherConnection::class . '.', $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
         self::assertStringContainsString('Two reference names count as two connections, also when they lead to one database', $exception->getMessage());
     }
 
@@ -484,9 +485,9 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             . 'changes of ' . PlainVoucherBookOnDefaultConnection::class . ' are tracked with its stream \'ecotone_event_stream\' on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection). '
             . 'Each connection counts its tags on its own and commits on its own, so no append could be guarded by all of them. '
             . 'Load the criteria of each connection with a loadByCriteria() of its own and guard an append of its own with each condition, '
-            . 'or bring them to one connection with the connectionReferenceName of a #[Stream] on ' . PlainVoucherBookOnAnotherConnection::class . ' and on ' . PlainVoucherBookOnDefaultConnection::class . '. '
-            . '' . PlainVoucherBookOnDefaultConnection::class . ' has no #[Stream]: to bring it to connection \'second_connection\', add #[Stream(\'<stream>\', connectionReferenceName: \'second_connection\')] to the class. '
-            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
+            . 'or bring them to one connection with StreamConfiguration::create(\'<stream>\')->withConnection(\'<connection>\') for the stream of ' . PlainVoucherBookOnAnotherConnection::class . ' and of ' . PlainVoucherBookOnDefaultConnection::class . '. '
+            . '' . PlainVoucherBookOnDefaultConnection::class . ' has no #[Stream], so it is in the default stream: to bring it to connection \'second_connection\', give it a stream of its own with #[Stream(\'<stream>\')] and configure it with StreamConfiguration::create(\'<stream>\')->withConnection(\'second_connection\'). '
+            . 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
             . 'Two reference names count as two connections, also when they lead to one database.',
             $exception->getMessage(),
         );
@@ -503,7 +504,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             }
 
             #[CommandHandler('use')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function use(UseVoucherOnAnotherConnection $command): array
             {
                 return [new VoucherUsedOnAnotherConnection($command->voucherId, $command->note)];
@@ -519,9 +520,9 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             . 'changes of ' . PlainVoucherBookOnDefaultConnection::class . ' are tracked with its stream \'ecotone_event_stream\' on connection \'' . DbalConnectionFactory::class . '\' (the event store\'s connection). '
             . 'Each connection counts its tags on its own and commits on its own, so no append could be guarded by all of them. '
             . 'Split the decision into two separate handlers, one for each connection, '
-            . 'or bring them to one connection with the connectionReferenceName of a #[Stream] on ' . $handler::class . '::use and on ' . PlainVoucherBookOnDefaultConnection::class . '. '
-            . '' . PlainVoucherBookOnDefaultConnection::class . ' has no #[Stream]: to bring it to connection \'second_connection\', add #[Stream(\'<stream>\', connectionReferenceName: \'second_connection\')] to the class. '
-            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
+            . 'or bring them to one connection with StreamConfiguration::create(\'<stream>\')->withConnection(\'<connection>\') for the stream of ' . $handler::class . '::use and of ' . PlainVoucherBookOnDefaultConnection::class . '. '
+            . '' . PlainVoucherBookOnDefaultConnection::class . ' has no #[Stream], so it is in the default stream: to bring it to connection \'second_connection\', give it a stream of its own with #[Stream(\'<stream>\')] and configure it with StreamConfiguration::create(\'<stream>\')->withConnection(\'second_connection\'). '
+            . 'Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
             . 'Two reference names count as two connections, also when they lead to one database.',
             $exception->getMessage(),
         );
@@ -614,8 +615,8 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
         self::assertSame(EventSourcingErrorCode::AppendConditionOfOtherConnection->value, $exception->getCode());
         self::assertStringContainsString('An append condition read on connection \'' . DbalConnectionFactory::class . '\' cannot guard an append to stream \'second_stream\' on connection \'second_connection\'', $exception->getMessage());
-        self::assertStringContainsString('declare it with #[Stream(\'second_stream\', connectionReferenceName: \'' . DbalConnectionFactory::class . '\')]', $exception->getMessage());
-        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
+        self::assertStringContainsString('configure this one with StreamConfiguration::create(\'second_stream\')->withConnection(\'' . DbalConnectionFactory::class . '\')', $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
         self::assertStringContainsString('Two reference names count as two connections, also when they lead to one database', $exception->getMessage());
         self::assertSame([], $this->notesIn($ecotone, 'second_stream'));
     }
@@ -645,9 +646,9 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
         self::assertSame(EventSourcingErrorCode::AppendConditionOfOtherConnection->value, $exception->getCode());
         self::assertStringContainsString('Append conditions read on connection \'' . DbalConnectionFactory::class . '\' and on connection \'second_connection\' cannot be joined', $exception->getMessage());
-        self::assertStringContainsString('declare the #[Stream] of the aggregates and events you load with one and the same connectionReferenceName', $exception->getMessage());
+        self::assertStringContainsString('give the streams of the aggregates and events you load one and the same connection, with StreamConfiguration::create(\'<stream>\')->withConnection(\'<connection>\')', $exception->getMessage());
         self::assertStringNotContainsString('cannot guard an append to stream', $exception->getMessage());
-        self::assertStringContainsString('Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
+        self::assertStringContainsString('Changing the connection of a stream leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history.', $exception->getMessage());
         self::assertStringContainsString('Two reference names count as two connections, also when they lead to one database', $exception->getMessage());
     }
 
@@ -690,7 +691,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             public array $seen = [];
 
             #[CommandHandler('use')]
-            #[Stream('tenant_stream', connectionReferenceName: 'tenants')]
+            #[Stream('tenant_stream')]
             public function use(UseVoucherOnAnotherConnection $command, VoucherUsesOnAnotherConnection $uses): array
             {
                 $this->seen[] = $uses->notes;
@@ -710,6 +711,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
                 EventSourcingConfiguration::createWithDefaults(),
                 $this->dbalConfiguration(),
                 MultiTenantConfiguration::create('tenant', ['tenant_a' => 'tenant_a_connection', 'tenant_b' => 'tenant_b_connection'], 'tenants'),
+                StreamConfiguration::create('tenant_stream')->withConnection('tenants'),
             ],
             setUpTables: false,
         );
@@ -721,13 +723,13 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         self::assertSame([[], [], ['a-1'], ['b-1']], $handler->seen);
     }
 
-    public function test_a_handler_declaring_only_the_legacy_name_of_a_stream_on_another_connection_appends_there(): void
+    public function test_a_handler_appends_to_a_stream_of_ecotone_1x_on_another_connection(): void
     {
         $handler = new class () {
             public array $seen = [];
 
             #[CommandHandler('use')]
-            #[Stream(legacyStreamName: 'App\Vouchers', connectionReferenceName: 'second_connection')]
+            #[Stream('App\Vouchers')]
             public function use(UseVoucherOnAnotherConnection $command, VoucherUsesOnAnotherConnection $uses): array
             {
                 $this->seen[] = $uses->notes;
@@ -735,7 +737,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
                 return [new VoucherUsedOnAnotherConnection($command->voucherId, $command->note)];
             }
         };
-        $ecotone = $this->bootstrap([$handler]);
+        $ecotone = $this->bootstrap([$handler], extensionObjects: [StreamConfiguration::createdByEcotone1('App\Vouchers')->withConnection('second_connection')]);
 
         $ecotone->sendCommandWithRouting('use', new UseVoucherOnAnotherConnection('voucher-1', 'first'));
         $ecotone->sendCommandWithRouting('use', new UseVoucherOnAnotherConnection('voucher-1', 'second'));
@@ -744,11 +746,11 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         self::assertSame(['first', 'second'], $this->notesIn($ecotone, 'App\Vouchers'));
     }
 
-    public function test_a_handler_declaring_only_the_legacy_name_of_a_stream_is_refused_an_event_a_partitioned_projection_would_skip(): void
+    public function test_a_handler_appending_to_a_stream_of_ecotone_1x_is_refused_an_event_a_partitioned_projection_would_skip(): void
     {
         $handler = new class () {
             #[CommandHandler('use')]
-            #[Stream(legacyStreamName: 'App\Vouchers')]
+            #[Stream('App\Vouchers')]
             public function use(UseVoucherOnAnotherConnection $command, VoucherUsesOnAnotherConnection $uses): array
             {
                 return [new VoucherUsedOnAnotherConnection($command->voucherId, $command->note)];
@@ -760,7 +762,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             {
             }
         };
-        $ecotone = $this->bootstrap([$handler, $projection]);
+        $ecotone = $this->bootstrap([$handler, $projection], extensionObjects: [StreamConfiguration::createdByEcotone1('App\Vouchers')]);
 
         $exception = $this->refusalOf(fn () => $ecotone->sendCommandWithRouting('use', new UseVoucherOnAnotherConnection('voucher-1', 'first')));
 
@@ -817,7 +819,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         $saga = new
         #[EventSourcingSaga]
         #[AggregateType('voucher_saga')]
-        #[Stream('second_sagas', connectionReferenceName: 'second_connection')]
+        #[Stream('second_sagas')]
         class () {
             use WithAggregateVersioning;
 
@@ -940,7 +942,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         $book = new
         #[EventSourcingAggregate]
         #[AggregateType('unlicensed_voucher_book')]
-        #[Stream('second_books', connectionReferenceName: 'second_connection')]
+        #[Stream('second_books')]
         class () {
             use WithAggregateVersioning;
 
@@ -958,7 +960,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$stream::class, $converters::class, $book::class, VoucherCardOnDefaultConnection::class],
             containerOrAvailableServices: [$stream, $converters, ...($inMemory ? [] : $this->bothConnections())],
-            extensionObjects: $inMemory ? [] : [EventSourcingConfiguration::createWithDefaults(), $this->dbalConfiguration()],
+            extensionObjects: [...$this->streamsOnTheSecondConnection(), ...($inMemory ? [] : [$this->dbalConfiguration()])],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(! $inMemory),
         );
@@ -991,7 +993,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             public ?Closure $whileDeciding = null;
 
             #[CommandHandler('use')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function use(UseVoucherOnAnotherConnection $command, VoucherUsesOnAnotherConnection $uses): array
             {
                 $this->seen[] = $uses->notes;
@@ -1010,7 +1012,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
             #[Asynchronous('async')]
             #[CommandHandler('use', endpointId: 'voucher.use')]
-            #[Stream('second_stream', connectionReferenceName: 'second_connection')]
+            #[Stream('second_stream')]
             public function use(UseVoucherOnAnotherConnection $command, VoucherUsesOnAnotherConnection $uses): array
             {
                 $this->seen[] = $uses->notes;
@@ -1091,7 +1093,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
         return EcotoneLite::bootstrap(
             classesToResolve: [$stream::class, $handler::class, $converters::class, VoucherUsedOnAnotherConnection::class, VoucherUsesOnAnotherConnection::class],
             containerOrAvailableServices: [$stream, $handler, $converters, ...$this->bothConnections()],
-            extensionObjects: [EventSourcingConfiguration::createWithDefaults(), DynamicConsistencyBoundaryConfiguration::createWithDefaults(), $dbalConfiguration],
+            extensionObjects: [EventSourcingConfiguration::createWithDefaults(), DynamicConsistencyBoundaryConfiguration::createWithDefaults(), $dbalConfiguration, ...$this->streamsOnTheSecondConnection()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
@@ -1110,7 +1112,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
     private function setUpStreamAndTagTablesOn(object $connection): void
     {
-        $stream = new #[Stream('tenant_stream', connectionReferenceName: DbalConnectionReference::DEFAULT)] class () {
+        $stream = new #[Stream('tenant_stream')] class () {
         };
 
         $this->flowTestOf(
@@ -1124,8 +1126,13 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
 
     private function secondStream(): object
     {
-        return new #[Stream('second_stream', connectionReferenceName: 'second_connection')] class () {
+        return new #[Stream('second_stream')] class () {
         };
+    }
+
+    private function streamsOnTheSecondConnection(): array
+    {
+        return array_map(static fn (string $stream): StreamConfiguration => StreamConfiguration::create($stream)->withConnection('second_connection'), ['second_stream', 'second_books', 'second_sagas']);
     }
 
     private function bothConnections(): array
@@ -1156,6 +1163,7 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             containerOrAvailableServices: [...$services, ...$connections, ...($snapshots === null ? [] : ['snapshot_documents' => $snapshots])],
             extensionObjects: [
                 $snapshots === null ? $boundary : $boundary->withSnapshotsFor(VoucherUsesOnAnotherConnection::class, 1, 'snapshot_documents'),
+                ...(isset($connections['tenant_a_connection']) ? [] : $this->streamsOnTheSecondConnection()),
                 ...$extensionObjects,
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
@@ -1270,7 +1278,7 @@ final class NotesOfBookOnAnotherConnection
 
 #[EventSourcingAggregate]
 #[AggregateType('voucher_book')]
-#[Stream('second_books', connectionReferenceName: 'second_connection')]
+#[Stream('second_books')]
 final class VoucherBookOnAnotherConnection
 {
     use WithAggregateVersioning;
@@ -1305,7 +1313,7 @@ final class VoucherBookOnAnotherConnection
 
 #[EventSourcingAggregate]
 #[AggregateType('plain_voucher_book')]
-#[Stream('second_books', connectionReferenceName: 'second_connection')]
+#[Stream('second_books')]
 final class PlainVoucherBookOnAnotherConnection
 {
     use WithAggregateVersioning;
@@ -1353,12 +1361,12 @@ final class VoucherCardOnDefaultConnection
     }
 }
 
-#[Stream('second_books', connectionReferenceName: 'second_connection')]
+#[Stream('second_books')]
 abstract class VoucherBookDeclaringAStreamOnAnotherConnection
 {
 }
 
-#[Stream('second_stream', connectionReferenceName: 'second_connection')]
+#[Stream('second_stream')]
 abstract class VoucherHandlerDeclaringAStreamOnAnotherConnection
 {
 }

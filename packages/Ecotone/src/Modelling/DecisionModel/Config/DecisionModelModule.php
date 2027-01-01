@@ -148,7 +148,7 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
             CrossConnectionDecisionModelGuard::assertNoCrossConnectionInjection(
                 $this->annotationFinder,
                 $interfaceToCallRegistry,
-                $extensionObjects,
+                TagConnections::resolveFrom($extensionObjects),
                 $this->rawDefinitions,
             );
             self::assertNoAmbiguousDuplicateModelInjection($this->handlers);

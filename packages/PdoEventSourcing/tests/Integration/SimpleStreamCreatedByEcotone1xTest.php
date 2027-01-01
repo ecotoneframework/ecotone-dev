@@ -14,6 +14,7 @@ use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -51,7 +52,7 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
         $this->createSimpleStreamAsEcotone1xDid(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME);
         $this->storeEventAsEcotone1xDid(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME, 'b6f0b1c2-7a62-4a4f-9a3b-0d7b6f6f0001', ['_aggregate_type' => LegacyOrderForSimpleStreamTest::class, '_aggregate_id' => 'order-1', '_aggregate_version' => 1]);
         $this->storeEventAsEcotone1xDid(LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME, 'b6f0b1c2-7a62-4a4f-9a3b-0d7b6f6f0002', []);
-        $ecotone = $this->bootstrapWithoutSettingTablesUp([LegacyOrderForSimpleStreamTest::class]);
+        $ecotone = $this->bootstrapWithoutSettingTablesUp([LegacyOrderForSimpleStreamTest::class], LegacyOrderForSimpleStreamTest::LEGACY_STREAM_NAME);
 
         self::assertContains('event_stream', $this->missingFeatures($ecotone));
         $this->runMissingStatements($ecotone);
@@ -66,9 +67,9 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
     public function test_a_simple_stream_no_aggregate_is_stored_in_needs_no_statement(): void
     {
         $this->createSimpleStreamAsEcotone1xDid('legacy_notifications');
-        $legacyNotifications = new #[Stream(legacyStreamName: 'legacy_notifications')] class () {
+        $legacyNotifications = new #[Stream('legacy_notifications')] class () {
         };
-        $ecotone = $this->bootstrapWithoutSettingTablesUp([$legacyNotifications::class]);
+        $ecotone = $this->bootstrapWithoutSettingTablesUp([$legacyNotifications::class], 'legacy_notifications');
 
         $ecotone->setupDatabaseTables();
 
@@ -92,11 +93,12 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
         return $ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', $parameters)->rows;
     }
 
-    private function bootstrapWithoutSettingTablesUp(array $classes): FlowTestSupport
+    private function bootstrapWithoutSettingTablesUp(array $classes, string $streamName): FlowTestSupport
     {
         return $this->bootstrapFlowTesting(
             classesToResolve: $classes,
             containerOrAvailableServices: [$this->legacyOrderConverter(), self::getConnectionFactory()],
+            extensionObjects: [StreamConfiguration::createdByEcotone1($streamName)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false),
         );
@@ -177,7 +179,7 @@ final class SimpleStreamCreatedByEcotone1xTest extends EventSourcingMessagingTes
  * @internal
  */
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: self::LEGACY_STREAM_NAME)]
+#[Stream(self::LEGACY_STREAM_NAME)]
 final class LegacyOrderForSimpleStreamTest
 {
     use WithAggregateVersioning;

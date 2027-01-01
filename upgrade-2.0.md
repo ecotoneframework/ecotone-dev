@@ -1175,7 +1175,7 @@ connection; if it differs from the connection the injecting handler's own write 
 can never see events committed on the other connection (cross-database consistency is a saga's job, not a
 consistency boundary's). Events recorded only by a service handler — not an aggregate — cannot be traced this way
 and are not checked; keep such a handler's stream and its injected models' aggregates on the same connection by
-convention.
+convention. An aggregate a decision reads with `#[Fetch]` is checked the same way (error code 41052).
 
 **A missing stream table stops a decision instead of answering it.** An aggregate-backed `#[DecisionModel]` reads
 its events through the same `EventStore::loadAggregateEvents()` an aggregate `#[CommandHandler]` uses, and that read
@@ -1239,6 +1239,14 @@ constraints from the table above are relaxed. On any failure it prints the exact
 statement to run — the same text as the table above, generated instead of hand-typed. Like the backfill command, it
 is tenant-selected via the `tenant` header on a multi-tenant setup, and refuses to run against a default connection
 when the header is missing.
+
+**Before:** in earlier 2.0 betas a `--legacyStream=` table that does not exist was reported as consistent. On PostgreSQL a table
+given as `schema.table` was never found, so it was reported as consistent too, and a name without a schema was answered by
+a table of that name in any schema.
+**Now:** a table that does not exist is one of the reported problems. On PostgreSQL the name leads to the table an append
+would use: `schema.table`, or the first table of that name in the search path.
+**How to adapt:** correct the names a deploy gate passes with `--legacyStream=`, and write `schema.table` for a table outside
+the search path. Run the command again for tables of another schema that it reported as consistent.
 
 #### Decision-model snapshots
 
@@ -5668,11 +5676,59 @@ after the upgrade; tables that already exist there are kept. Tag tables an earli
 connection stay there. The event store does not use them for its own streams, and Ecotone does not drop them.
 
 Keep every stream with tagged events on the connection of the event store. A tagged event appended to a `#[Stream]` on
-another connection writes its tags beside that stream, where decision models and `#[FromTaggedStream]` do not read
-them. With the event store on `events_connection` and such a stream on the default connection, a new setup no longer
+another connection writes its tags beside that stream, where `EventStore::loadByCriteria()` with a tag and
+`#[FromTaggedStream]` do not find it and raise no error. With the event store on `events_connection` and such a stream on the default connection, a new setup no longer
 creates tag tables on the default connection, so that append is refused with an error naming both connections (error
 code 40535); an existing installation keeps its tables and behaves as before. With `DynamicConsistencyBoundaryConfiguration`
 an event-sourced aggregate always writes tags, so its stream belongs on the connection of the event store too.
+
+### A decision reads its tags on the connection of the stream it appends to
+
+This concerns only applications with `DynamicConsistencyBoundaryConfiguration` and a `#[Stream]` on another connection
+than the event store, or a decision handler whose `#[Stream]` has a `legacyStreamName`. Otherwise nothing changes.
+
+**Before:** decision models, `#[DecisionBoundary]` criteria and `#[Fetch]`ed aggregates were always read on the
+connection of the event store, while the append checked them on the connection of the handler's stream. A handler
+appending to another connection decided on no events: its first decision passed and every later one failed with
+`DecisionModelConcurrencyException`. A decision that fetched an aggregate stored on another connection was committed
+although that aggregate had changed meanwhile. An `AppendCondition` read on one connection was accepted by an append on
+another, where it guarded nothing.
+**Now:** everything a handler decides on is read on the connection of the stream it appends to: the `#[Stream]` of its
+method, else of its class or aggregate, else the default stream. A query handler reads its decision models on the
+connection of the `#[Stream]` its method or class declares, else on the connection of the event store.
+`EventStore::loadByCriteria(EventCriteria::aggregate(...))` reads on the connection where the saves of that aggregate are
+counted: the connection of its stream, or the connection of the event store for a state-based aggregate. What reaches
+over two connections is refused:
+
+| Refused | When | Error code |
+|---|---|---|
+| a handler fetching an aggregate whose saves are counted on another connection than it appends on | at bootstrap | 41052 |
+| criteria of a `#[DecisionBoundary]` or of `loadByCriteria()` that reach over two connections | at the load | 40039 |
+| an append guarded by an `AppendCondition` read on another connection, or joining two conditions of two connections | at the append, at `mergeWith()` | 40041 |
+
+The in-memory event store of a flow test refuses the same.
+**How to adapt:** use one stream connection for everything a decision reads and writes, or split the decision into two
+separate handlers, one for each connection. Two reference names of one database count as two connections: use one of
+them for all streams of a decision. Changing the `connectionReferenceName` of a `#[Stream]` leaves the events it already
+holds on the old connection: move them first, otherwise the next decision reads an empty history. A handler that declares a `#[Stream]` on another connection, but until now only read
+tags of the event store's connection, reads beside its own stream now: drop the `#[Stream]` if it appends nothing there. A query handler in a class or
+aggregate whose `#[Stream]` serves its command handlers cannot drop it: move the query handler to a class without
+`#[Stream]`, and it reads on the connection of the event store as before.
+An installation without tag tables on that connection gets error code 40535, as the setup creates them on the connection
+of the event store only.
+
+**A decision handler whose `#[Stream]` has a `legacyStreamName`** is affected on one connection too.
+**Before:** a service handler with a decision model or a `#[DecisionBoundary]` appended to the table name of that stream.
+On another connection than the event store's this was refused (error code 40513), and on the event store's connection an
+event without an aggregate was stored although a projection with `#[Partitioned]` or `#[FromAggregateStream]` reads the
+stream and never sees it.
+**Now:** it appends to the declared name. The table is the same, and the append meets every check of that stream: an event
+without an aggregate is refused when such a projection reads the stream.
+**How to adapt:** read such a stream with a global projection (`#[FromStream]` without `#[Partitioned]`), or append those
+events to a stream no such projection reads.
+
+Snapshots of a decision model stay valid. On another connection than the event store's the document id starts with
+`connection=<reference name>&`, so two connections never share a snapshot.
 
 ### A stream declared on a handler method gets its table from the database setup
 

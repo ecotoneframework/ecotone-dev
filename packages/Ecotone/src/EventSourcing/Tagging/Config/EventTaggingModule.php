@@ -21,9 +21,11 @@ use Ecotone\EventSourcing\EventStore\GuardedTagBump;
 use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTagGuard;
 use Ecotone\EventSourcing\Tagging\AggregateCounterTags;
+use Ecotone\EventSourcing\Tagging\CriteriaConnection;
 use Ecotone\EventSourcing\Tagging\EventStoreAggregateCounter;
 use Ecotone\EventSourcing\Tagging\EventTagRegistry;
 use Ecotone\EventSourcing\Tagging\EventTagRegistryBuilder;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -117,6 +119,11 @@ final class EventTaggingModule extends NoExternalConfigurationModule implements 
         $messagingConfiguration->registerServiceDefinition(
             TagResolver::class,
             new Definition(TagResolver::class, [Reference::to(EventTagRegistry::class), Reference::to(AggregateCounterTags::class), Reference::to(EventMapper::class), Reference::to(AggregateDefinitionRegistry::class)]),
+        );
+        $messagingConfiguration->registerServiceDefinition(TagConnections::class, TagConnections::resolveFrom($extensionObjects)->getDefinition());
+        $messagingConfiguration->registerServiceDefinition(
+            CriteriaConnection::class,
+            new Definition(CriteriaConnection::class, [Reference::to(TagConnections::class), Reference::to(AggregateCounterTags::class)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             OpenCoreAggregateCounter::class,

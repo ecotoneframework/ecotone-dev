@@ -37,7 +37,7 @@ use function preg_match;
  * In-memory implementation of EventStore for testing purposes
  * licence Apache-2.0
  */
-final class InMemoryEventStore implements EventStore, AppendableStore, GuardedTagBump
+final class InMemoryEventStore implements EventStore, AppendableStore, GuardedTagBump, DecisionLoad
 {
     private array $streams = [];
 
@@ -70,6 +70,11 @@ final class InMemoryEventStore implements EventStore, AppendableStore, GuardedTa
     public function loadByCriteria(EventCriteria $criteria): LoadedEvents
     {
         return $this->tagCollaborator->loadByCriteria($this, $criteria);
+    }
+
+    public function loadForDecisionOn(string $streamName, EventCriteria $criteria, string $handlerName): LoadedEvents
+    {
+        return $this->tagCollaborator->loadForDecisionOn(eventStore: $this, streamName: $streamName, criteria: $criteria, handlerName: $handlerName);
     }
 
     /**

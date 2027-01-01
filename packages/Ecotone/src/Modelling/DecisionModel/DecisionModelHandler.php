@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\DecisionModel;
 
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\Messaging\Config\Container\Definition;
 
 use function sprintf;
@@ -31,6 +32,7 @@ final class DecisionModelHandler
     /**
      * @param Definition[] $modelLoaderDefinitions
      * @param Definition[] $aggregateBackedModelLoaderDefinitions
+     * @param array<string, class-string> $backingAggregatesByParameterName
      * @param class-string[] $ambiguouslyDuplicatedModelClasses
      * @param Definition[] $fetchedAggregateCaptureDefinitions
      * @param class-string[] $fetchedAggregateClasses
@@ -42,6 +44,9 @@ final class DecisionModelHandler
         private readonly array $modelLoaderDefinitions,
         private readonly array $aggregateBackedModelLoaderDefinitions,
         private readonly bool $appendsItsResult,
+        private readonly string $streamName,
+        private readonly array $backingAggregatesByParameterName,
+        private readonly bool $isQueryHandler,
         private readonly array $ambiguouslyDuplicatedModelClasses = [],
         private readonly array $fetchedAggregateCaptureDefinitions = [],
         private readonly array $fetchedAggregateClasses = [],
@@ -67,6 +72,28 @@ final class DecisionModelHandler
     public function methodName(): string
     {
         return $this->methodName;
+    }
+
+    public function streamName(): string
+    {
+        return $this->streamName;
+    }
+
+    /**
+     * @return string[]
+     */
+    public function aggregateBackedParametersReadWithTheirCounter(TagConnections $tagConnections): array
+    {
+        if (! $this->isQueryHandler) {
+            return array_keys($this->backingAggregatesByParameterName);
+        }
+
+        $connection = $tagConnections->connectionOfStream($this->streamName);
+
+        return array_keys(array_filter(
+            $this->backingAggregatesByParameterName,
+            static fn (string $aggregateClass): bool => $tagConnections->connectionOfStream($tagConnections->streamCountingSavesOf($aggregateClass)) === $connection,
+        ));
     }
 
     /**

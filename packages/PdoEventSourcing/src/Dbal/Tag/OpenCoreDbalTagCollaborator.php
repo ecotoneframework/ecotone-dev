@@ -17,7 +17,17 @@ use Ecotone\EventSourcing\Tagging\DynamicConsistencyBoundaryDisabled;
  */
 final class OpenCoreDbalTagCollaborator implements DbalTagCollaborator
 {
-    public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, EventCriteria $criteria): LoadedEvents
+    public function streamToReadBeside(EventCriteria $criteria): string
+    {
+        throw DynamicConsistencyBoundaryDisabled::exception();
+    }
+
+    public function assertReadableBeside(string $streamName, EventCriteria $criteria, string $handlerName): void
+    {
+        throw DynamicConsistencyBoundaryDisabled::exception();
+    }
+
+    public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, string $streamName, EventCriteria $criteria): LoadedEvents
     {
         throw DynamicConsistencyBoundaryDisabled::exception();
     }

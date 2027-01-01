@@ -80,14 +80,14 @@ final class DbalOutboxPublisher
 
         $nowInSeconds = $this->clock->now()->unixTime()->inSeconds();
 
-        $this->removeExpiredRows($context, $connection, $nowInSeconds);
+        $this->removeExpiredRows(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
 
         $connection->beginTransaction();
         try {
-            $drainedRecords = $this->claimPendingRecords($context, $connection, $nowInSeconds);
+            $drainedRecords = $this->claimPendingRecords(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             if ($drainedRecords === []) {
-                $this->markExpiredClaimsForRedelivery($context, $connection, $nowInSeconds);
-                $drainedRecords = $this->claimPendingRecords($context, $connection, $nowInSeconds);
+                $this->markExpiredClaimsForRedelivery(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
+                $drainedRecords = $this->claimPendingRecords(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             }
             if ($drainedRecords === []) {
                 $connection->commit();
@@ -119,9 +119,9 @@ final class DbalOutboxPublisher
     {
         try {
             if ($this->supportsLockedFetch($connection)) {
-                $this->removeExpiredRowsWithLock($context, $connection, $nowInSeconds);
+                $this->removeExpiredRowsWithLock(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             } else {
-                $this->removeExpiredRowsById($context, $connection, $nowInSeconds);
+                $this->removeExpiredRowsById(context: $context, connection: $connection, nowInSeconds: $nowInSeconds);
             }
         } catch (RetryableException) {
         }

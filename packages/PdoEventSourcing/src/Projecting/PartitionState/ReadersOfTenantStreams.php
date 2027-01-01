@@ -218,6 +218,6 @@ final class ReadersOfTenantStreams implements DefinedObject
 
         return $calls === []
             ? ''
-            : " These events are on the default connection now and would move to the tenants without an error, so register that connection as 'shared_connection' and name it: " . implode(', ', $calls) . '.';
+            : " Other events are on the default connection now and would move to the tenants too, without an error, so register that connection as 'shared_connection' and name it: " . implode(', ', $calls) . '.';
     }
 }

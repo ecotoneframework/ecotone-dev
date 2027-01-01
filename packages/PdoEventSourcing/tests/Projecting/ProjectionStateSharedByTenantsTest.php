@@ -102,7 +102,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
 
     public static function connectionsOfTheEventStore(): iterable
     {
-        $onTheDefaultConnection = " These events are on the default connection now and would move to the tenants without an error, so register that connection as 'shared_connection' and name it: EventSourcingConfiguration::create('shared_connection').";
+        $onTheDefaultConnection = " Other events are on the default connection now and would move to the tenants too, without an error, so register that connection as 'shared_connection' and name it: EventSourcingConfiguration::create('shared_connection').";
 
         yield 'the default connection' => [DbalConnectionFactory::class, $onTheDefaultConnection];
         yield 'the connection of the tenants' => ['tenants', ''];

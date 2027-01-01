@@ -11,7 +11,9 @@ use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -34,16 +36,29 @@ final class HeadersOfBatchTest extends TestCase
 {
     public static function sends(): iterable
     {
-        yield 'sent outside a handler' => ['order.place', true];
-        yield 'sent outside a handler without collecting' => ['order.place', false];
-        yield 'sent inside a handler' => ['order.placeFromHandler', true];
-        yield 'sent inside a handler without collecting' => ['order.placeFromHandler', false];
+        foreach (self::channels() as $kind => $channel) {
+            yield "sent outside a handler over {$kind}" => ['order.place', true, $channel];
+            yield "sent outside a handler without collecting over {$kind}" => ['order.place', false, $channel];
+            yield "sent inside a handler over {$kind}" => ['order.placeFromHandler', true, $channel];
+            yield "sent inside a handler without collecting over {$kind}" => ['order.placeFromHandler', false, $channel];
+        }
+    }
+
+    /**
+     * @return array<string, MessageChannelBuilder>
+     */
+    private static function channels(): array
+    {
+        return [
+            'a queue' => SimpleMessageChannelBuilder::createQueueChannel('orders'),
+            'a queue inside a dynamic channel' => DynamicMessageChannelBuilder::createRoundRobin('orders', ['stored_orders'])->withInternalChannels([SimpleMessageChannelBuilder::createQueueChannel('stored_orders')]),
+        ];
     }
 
     #[DataProvider('sends')]
-    public function test_every_entry_reaches_the_handler_with_the_headers_of_the_batch_under_its_own(string $routingKey, bool $collecting): void
+    public function test_every_entry_reaches_the_handler_with_the_headers_of_the_batch_under_its_own(string $routingKey, bool $collecting, MessageChannelBuilder $channel): void
     {
-        [$ecotone, $orders] = $this->shop($collecting);
+        [$ecotone, $orders] = $this->shop($channel, $collecting);
 
         $ecotone->sendCommandWithRouting(
             routingKey: $routingKey,
@@ -70,7 +85,7 @@ final class HeadersOfBatchTest extends TestCase
     #[DataProvider('delays')]
     public function test_delay_of_the_batch_delays_every_entry_that_gives_none(int|Duration|DateTimeImmutable $delay): void
     {
-        [$ecotone, $orders] = $this->shop();
+        [$ecotone, $orders] = $this->shop(SimpleMessageChannelBuilder::createQueueChannel('orders'));
 
         $ecotone->sendCommandWithRouting(
             routingKey: 'order.place',
@@ -159,7 +174,7 @@ final class HeadersOfBatchTest extends TestCase
         self::assertSame([['milk', null, null], ['bread', null, 'yes']], $orders->handled);
     }
 
-    private function shop(bool $collecting = true): array
+    private function shop(MessageChannelBuilder $channel, bool $collecting = true): array
     {
         $orders = new class () {
             public array $handled = [];
@@ -179,7 +194,7 @@ final class HeadersOfBatchTest extends TestCase
         };
 
         return [$this->service(serviceName: 'shop', handlers: [$orders], extensionObjects: [
-            SimpleMessageChannelBuilder::createQueueChannel('orders'),
+            $channel,
             ...($collecting ? [] : [PollableChannelConfiguration::neverRetry('orders')->withCollector(false)]),
         ]), $orders];
     }

@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Channel\PollableChannel\Serialization;
 
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -42,6 +43,10 @@ final class PollableChannelSerializationModule extends NoExternalConfigurationMo
                     $pollableMessageChannel->getConversionMediaType()
                 )
             );
+        }
+
+        foreach (ExtensionObjectResolver::resolve(DynamicMessageChannelBuilder::class, $extensionObjects) as $dynamicMessageChannel) {
+            $messagingConfiguration->registerChannelInterceptor(new BatchEntriesChannelInterceptorBuilder($dynamicMessageChannel->getMessageChannelName()));
         }
     }
 

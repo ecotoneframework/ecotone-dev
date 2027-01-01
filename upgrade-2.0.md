@@ -2774,8 +2774,9 @@ use Ecotone\Api\Scheduling\Duration;
   `BatchMessage` over the Command Bus, the Event Bus or the Distributed Bus did not reach its entries, nor did the
   handler they were sent to. **Now:** each entry has the metadata, the delay, the priority, the time to live and the
   correlation of the batch, and its own headers win. The message id stays its own, and so does the content type: an
-  entry has that of its own payload, and the one given with the batch does not reach it. A batch of a `MessagePublisher`
-  is unchanged. **How to adapt:** a header that `#[Deduplicated('orderId')]` reads must be given for each entry with
+  entry has that of its own payload, and the one given with the batch does not reach it. This holds for a channel given to
+  `withInternalChannels()` of a dynamic channel too. A batch of a `MessagePublisher` is unchanged.
+  **How to adapt:** a header that `#[Deduplicated('orderId')]` reads must be given for each entry with
   `append($order, ['orderId' => $order->id])`: given once for the whole batch, it is the same for every entry, and only
   the first one is handled.
 - **A batch with an entry of another tenant is refused on a multi-tenant database channel.** This concerns the Command

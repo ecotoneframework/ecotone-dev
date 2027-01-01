@@ -88,14 +88,24 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
     #[DataProvider('refusedSends')]
     public function test_batch_with_an_entry_of_another_tenant_is_refused_by_a_dynamic_channel_over_tenants(Closure $send, bool $insideHandler): void
     {
-        [$service, $orders] = $this->service($send, DynamicMessageChannelBuilder::createRoundRobin('orders', ['stored_orders'])->withInternalChannels([
-            DbalBackedMessageChannelBuilder::create('stored_orders')->withHighThroughputPublishing(),
-        ]), DbalBackedMessageChannelBuilder::create('channel_that_sets_up_the_table'));
+        [$service, $orders] = $this->service($send, ...$this->dynamicChannelWithAnInternalOne());
 
         $refusal = $this->refusalOf(service: $service, send: $send, batch: BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first']), tenant: 'second', insideHandler: $insideHandler);
 
         $this->assertSame([DatabaseErrorCode::MultiTenantAnotherTenantActive->value, self::REFUSAL], [$refusal?->getCode(), $refusal?->getMessage()]);
         $this->assertSame([], $this->handledBy($service, $orders));
+    }
+
+    #[DataProvider('acceptedSends')]
+    public function test_batch_over_a_dynamic_channel_is_stored_for_its_tenant_and_each_entry_is_handled_for_it(Closure $send, bool $insideHandler): void
+    {
+        [$service, $orders] = $this->service($send, ...$this->dynamicChannelWithAnInternalOne());
+
+        foreach (['first', 'second'] as $tenant) {
+            $this->assertNull($this->refusalOf(service: $service, send: $send, batch: BatchMessage::constructEmpty()->append("bread of {$tenant}", ['tenant' => $tenant])->append("eggs of {$tenant}"), tenant: $tenant, insideHandler: $insideHandler));
+        }
+
+        $this->assertSame([['bread of first', 'first'], ['bread of second', 'second'], ['eggs of first', 'first'], ['eggs of second', 'second']], $this->handledBy($service, $orders));
     }
 
     public static function channelsForTheOutputOfAHandler(): iterable
@@ -205,6 +215,19 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
         sort($orders->handled);
 
         return $orders->handled;
+    }
+
+    /**
+     * @return list<MessageChannelBuilder>
+     */
+    private function dynamicChannelWithAnInternalOne(): array
+    {
+        return [
+            DynamicMessageChannelBuilder::createRoundRobin('orders', ['stored_orders'])->withInternalChannels([
+                DbalBackedMessageChannelBuilder::create('stored_orders')->withHighThroughputPublishing(),
+            ]),
+            DbalBackedMessageChannelBuilder::create('channel_that_sets_up_the_table'),
+        ];
     }
 
     private function service(Closure $send, MessageChannelBuilder ...$channels): array

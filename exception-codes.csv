@@ -327,6 +327,8 @@ code,case
 20095,MessagingErrorCode::MessageGroupIdAlreadyUsed
 20096,MessagingErrorCode::CoroutineChannelTakesNoBatchMessage
 20097,MessagingErrorCode::HeaderValueOfWrongType
+20098,MessagingErrorCode::CoroutineChannelOfUnsentMessageUnknown
+20099,MessagingErrorCode::CoroutineChannelIsItsOwnErrorChannel
 21001,HandlerErrorCode::ClassDefinitionFromNonClass
 21002,HandlerErrorCode::ClassPropertyNotFound
 21005,HandlerErrorCode::ClassPropertyAttributeNotFound

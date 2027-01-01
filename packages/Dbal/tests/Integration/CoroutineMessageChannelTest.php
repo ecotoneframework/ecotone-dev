@@ -806,7 +806,7 @@ final class CoroutineMessageChannelTest extends TestCase
     }
 
     #[DataProvider('databases')]
-    public function test_an_unreadable_delay_a_channel_interceptor_sets_after_the_commit_does_not_repeat_the_stored_command(string $databaseDsn): void
+    public function test_an_unreadable_delay_a_channel_interceptor_sets_after_the_commit_fails_neither_the_stored_command_nor_its_other_messages(string $databaseDsn): void
     {
         $interceptor = new class () {
             #[ChannelInterceptor('async', changeHeaders: true)]
@@ -828,8 +828,9 @@ final class CoroutineMessageChannelTest extends TestCase
 
         $this->assertSame(1, $handler->attempts);
         $this->assertSame([1, 2, 3], $stored());
-        $this->assertSame([1], $handler->notified);
-        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        sort($handler->notified);
+        $this->assertSame([1, 3], $handler->notified);
+        $this->assertNull($failure);
     }
 
     #[DataProvider('databases')]

@@ -7,6 +7,7 @@ namespace Ecotone\Messaging\MessageConverter;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Conversion\ConversionService;
+use Ecotone\Messaging\Handler\Recoverability\ReplayChannels;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Handler\Type\UnionType;
 
@@ -72,7 +73,7 @@ class DefaultHeaderMapper implements HeaderMapper
      */
     public function mapToMessageHeaders(array $headersToBeMapped, ConversionService $conversionService): array
     {
-        return $this->mapHeaders($this->toMessageHeadersMapping, $headersToBeMapped, $conversionService);
+        return $this->mapHeaders($this->toMessageHeadersMapping, $headersToBeMapped, $conversionService) + self::alwaysMapped($headersToBeMapped);
     }
 
     /**
@@ -80,7 +81,7 @@ class DefaultHeaderMapper implements HeaderMapper
      */
     public function mapFromMessageHeaders(array $headersToBeMapped, ConversionService $conversionService): array
     {
-        return $this->mapHeaders($this->fromMessageHeadersMapping, $headersToBeMapped, $conversionService);
+        return $this->mapHeaders($this->fromMessageHeadersMapping, $headersToBeMapped, $conversionService) + self::alwaysMapped($headersToBeMapped);
     }
 
     public function getDefinition(): Definition
@@ -90,6 +91,11 @@ class DefaultHeaderMapper implements HeaderMapper
             $this->fromMessageHeadersMapping,
             $this->headerNamesToLower,
         ]);
+    }
+
+    private static function alwaysMapped(array $headersToBeMapped): array
+    {
+        return array_intersect_key($headersToBeMapped, [ReplayChannels::NOT_SENT => true]);
     }
 
     /**

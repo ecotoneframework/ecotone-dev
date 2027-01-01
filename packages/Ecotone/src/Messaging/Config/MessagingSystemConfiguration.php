@@ -485,6 +485,7 @@ final class MessagingSystemConfiguration implements Configuration
     {
         /** @var array<string, AttributeDefinition[]> $asyncHandlerAnnotations */
         $asyncHandlerAnnotations = [];
+        $asyncHandlerChannels = [];
 
         if ($this->batchForwardingSourceChannels !== [] && ! $this->isRunningForEnterpriseLicence) {
             throw LicensingException::create(sprintf('Batch forwarding for Message Channel `%s` is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', array_key_first($this->batchForwardingSourceChannels)), LicenceErrorCode::BatchForwarding);
@@ -573,6 +574,8 @@ final class MessagingSystemConfiguration implements Configuration
                         $contextAnnotations
                     );
 
+                    $asyncHandlerChannels[$handlerExecutionChannel] = [$asynchronousMessageChannel, ...$asynchronousMessageChannels];
+
                     $consequentialChannels = $asynchronousMessageChannels;
                     $consequentialChannels[] = $handlerExecutionChannel;
                     /**
@@ -617,7 +620,7 @@ final class MessagingSystemConfiguration implements Configuration
         $this->registerOnBehalfOf(self::REGISTERED_OUTSIDE_A_MODULE);
         $this->registerServiceDefinition(
             AsyncHandlerAnnotationRegistry::class,
-            new Definition(AsyncHandlerAnnotationRegistry::class, [$asyncHandlerAnnotations])
+            new Definition(AsyncHandlerAnnotationRegistry::class, [$asyncHandlerAnnotations, $asyncHandlerChannels])
         );
 
         $asynchronousChannels = array_map(

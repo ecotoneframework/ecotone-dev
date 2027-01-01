@@ -157,6 +157,7 @@ final class DeadLetterHandler
 
         if ($targetChannel !== null) {
             $entrypoint = $targetChannel;
+            $message = $this->messageBuilder->fromMessage($message)->removeHeader(ReplayChannels::NOT_SENT)->build();
         } elseif ($hasPolledChannel) {
             $entrypoint = $message->getHeaders()->get(MessageHeaders::POLLED_CHANNEL_NAME);
         } elseif ($hasInboundRequestChannel) {

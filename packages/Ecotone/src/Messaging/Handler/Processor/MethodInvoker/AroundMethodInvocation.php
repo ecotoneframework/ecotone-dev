@@ -79,6 +79,16 @@ class AroundMethodInvocation implements MethodInvocation
         return $returnValue;
     }
 
+    public function proceedWith(Message $message): mixed
+    {
+        return (new self(
+            requestMessage: $message,
+            aroundMethodInterceptors: $this->aroundMethodInterceptors,
+            interceptedMethodInvocation: $this->interceptedMethodInvocation,
+            currentExecutionIndex: $this->currentExecutionIndex,
+        ))->proceed();
+    }
+
     /**
      * @return mixed[]
      */

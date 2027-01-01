@@ -37,6 +37,18 @@ final class RecordedPollableChannelInterceptorAdapter extends PollableChannelInt
         $this->recording->completed(null);
     }
 
+    public function sendBehind(string $channelInterceptorClass, Message $message, MessageChannel $target): void
+    {
+        $this->recording->startedBehindAnInterceptor($message);
+        try {
+            parent::sendBehind(channelInterceptorClass: $channelInterceptorClass, message: $message, target: $target);
+        } catch (Throwable $failure) {
+            $this->recording->completed($failure);
+            throw $failure;
+        }
+        $this->recording->completed(null);
+    }
+
     public function receive(): ?Message
     {
         $message = parent::receive();

@@ -342,7 +342,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
             new Definition(BatchOfOneTenant::class, [$multiTenantConfiguration->tenantHeaderName, Reference::to($multiTenantConfiguration->getReferenceName()), Reference::to(BatchesOfCollectedMessages::class)])
         );
 
-        foreach (ExtensionObjectResolver::resolve(DbalBackedMessageChannelBuilder::class, $extensionObjects) as $channel) {
+        foreach (ExtensionObjectResolver::resolve(MessageChannelBuilder::class, $extensionObjects) as $channel) {
             if (! $this->storesInDatabasesOfTenants($channel, $multiTenantConfiguration)) {
                 continue;
             }

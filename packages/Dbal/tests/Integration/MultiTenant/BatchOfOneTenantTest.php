@@ -16,7 +16,9 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
@@ -76,6 +78,19 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
         [$service, $orders] = $this->service($send);
 
         $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first'])->append('eggs'), 'second', $insideHandler);
+
+        $this->assertSame([DatabaseErrorCode::MultiTenantAnotherTenantActive->value, self::REFUSAL], [$refusal?->getCode(), $refusal?->getMessage()]);
+        $this->assertSame([], $this->handledBy($service, $orders));
+    }
+
+    #[DataProvider('refusedSends')]
+    public function test_batch_with_an_entry_of_another_tenant_is_refused_by_a_dynamic_channel_over_tenants(Closure $send, bool $insideHandler): void
+    {
+        [$service, $orders] = $this->service($send, DynamicMessageChannelBuilder::createRoundRobin('orders', ['stored_orders'])->withInternalChannels([
+            DbalBackedMessageChannelBuilder::create('stored_orders')->withHighThroughputPublishing(),
+        ]), DbalBackedMessageChannelBuilder::create('channel_that_sets_up_the_table'));
+
+        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first']), 'second', $insideHandler);
 
         $this->assertSame([DatabaseErrorCode::MultiTenantAnotherTenantActive->value, self::REFUSAL], [$refusal?->getCode(), $refusal?->getMessage()]);
         $this->assertSame([], $this->handledBy($service, $orders));
@@ -174,7 +189,7 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
         return $orders->handled;
     }
 
-    private function service(Closure $send): array
+    private function service(Closure $send, MessageChannelBuilder ...$channels): array
     {
         $orders = new class ($send) {
             public array $handled = [];
@@ -214,7 +229,7 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
             classesToResolve: [$orders::class],
             containerOrAvailableServices: [$orders, 'connection_a' => $this->connectionForTenantA(), 'connection_b' => $this->connectionForTenantB()],
             extensionObjects: [
-                DbalBackedMessageChannelBuilder::create('orders')->withHighThroughputPublishing(),
+                ...($channels === [] ? [DbalBackedMessageChannelBuilder::create('orders')->withHighThroughputPublishing()] : $channels),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'billing', channelName: 'orders'),
                 MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['first' => 'connection_a', 'second' => 'connection_b']),
                 ServiceConfiguration::createWithDefaults()->withServiceName('billing'),

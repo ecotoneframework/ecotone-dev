@@ -94,7 +94,7 @@ final class DecisionBoundaryEvaluator
 
         $this->assertTheCriteriaAreScopedBySomethingCounted($criteria);
 
-        return $this->tagResolver->withIdentifiersInDeclaredOrder($criteria);
+        return $this->tagResolver->withIdentifiersInAlphabeticalOrder($criteria);
     }
 
     private function assertTheCriteriaAreScopedBySomethingCounted(EventCriteria $criteria): void

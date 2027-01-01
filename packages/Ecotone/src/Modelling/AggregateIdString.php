@@ -57,7 +57,7 @@ final class AggregateIdString
         }
 
         return json_encode(
-            array_map(static fn (mixed $identifier): ?string => $identifier === null ? null : (string) $identifier, $identifiers),
+            array_map(static fn (mixed $identifier): ?string => $identifier === null ? null : (string) $identifier, self::inAlphabeticalOrderOfNames($identifiers)),
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS,
         );
     }

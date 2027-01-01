@@ -674,7 +674,7 @@ Outside the third rule above, a counter is never bumped blindly, except by `back
 state-based `#[Aggregate]` alike; `#[Saga]` and `#[EventSourcingSaga]` are process managers and are exempt — keeps
 one counter per instance in `ecotone_tag_versions`: tag name `aggregate_<AggregateType>`, tag value the aggregate's
 identifier. For an event-sourced aggregate that is the string the stream's `aggregate_id` column stores. For a
-state-based aggregate with several identifiers it is a JSON object of all of them in the order the class declares them;
+state-based aggregate with several identifiers it is a JSON object of all of them in alphabetical order of their names;
 an event-sourced aggregate has exactly one (§14, *An aggregate with several identifiers is stored under all of them*). Every save of the aggregate bumps it with the same guarded `UPDATE` a tag uses. The counter is never indexed:
 `loadByCriteria()` on it returns no events, only its captured version, and the aggregate is still loaded from its
 own stream or repository, snapshots included.
@@ -4075,6 +4075,19 @@ hand-built `AppendCondition::forAggregate()` may now see the refusal it was alwa
 
 ### An aggregate with several identifiers is stored under all of them, and an event-sourced one is refused
 
+**Stop the old processes first.** With the Dynamic Consistency Boundary enabled, stop every process of the previous version
+before the first one of this version starts, if a state-stored aggregate has several identifiers that its class does not
+declare in alphabetical order. The two versions count such an aggregate in different rows, so neither notices what the other
+saves: a save can be lost and a decision can be appended on an old state. An `AppendCondition` kept from before the upgrade
+does not guard either; read it again. The counter starts again once, and the old row in `ecotone_tag_versions` is no longer
+read.
+
+**An installation of the main branch between 1 January 2027 and this change** stored such an aggregate under all its
+identifiers already, but in the order the class declares them. Where that is not the alphabetical order, its document id, the
+`_aggregate_id` header of its events and its `#[PartitionDeadLetter]` key change once more: documents stored meanwhile are not
+found until you write them again under the new id, and messages held under the old key are replayed as in step 7 below. No
+release wrote them like this.
+
 This concerns only classes with more than one identifier (`#[Identifier]` or `#[IdentifierMethod]`, inherited ones and those
 from a trait included). A class with one identifier keeps its document id, headers and keys as they were.
 
@@ -4089,9 +4102,9 @@ identifiers was accepted at bootstrap although its events are stored under one a
 - **An `#[EventSourcingAggregate]` or `#[EventSourcingSaga]` with several identifiers is refused at bootstrap**, whichever
   repository stores it, your own included, with a `ConfigurationException` (code 30089) naming the class and its identifiers.
 - **A state-stored aggregate or saga is stored under all its identifiers.** The document id is a JSON object of every
-  identifier in the order the class declares them, its own and its traits' properties first, then those of its parents, then
-  `#[IdentifierMethod]` names: `{"warehouseId":"w1","productId":"p1"}`. Every value is written as a string. The order in
-  which a message, `aggregate.id` or `#[Fetch]` gives them does not matter. `aggregate.id` given as an array also reaches an
+  identifier in alphabetical order of their names: `{"productId":"p1","warehouseId":"w1"}`. Underscores and upper case do not
+  count: `order_id` and `orderId` have the same place. Every value is written as a string. The order in which the class
+  declares them, or a message, `aggregate.id` or `#[Fetch]` gives them, does not matter. `aggregate.id` given as an array also reaches an
   aggregate of another service or of a composable unit now, where it arrived as text and was taken for the first identifier.
 - **A document id longer than 255 characters is refused** before anything is written (code 50059). With DCB enabled the
   aggregate's counter tag has the same limit and refuses first (code 40033).
@@ -4110,9 +4123,10 @@ identifiers was accepted at bootstrap although its events are stored under one a
   no state-stored `#[Repository]` of its own, otherwise when a command, query or save reaches the repository of Eloquent or Tempest. A
   model your own `#[Repository]` stores works as before. Doctrine ORM entities with a composite key work as before.
 - **The `_aggregate_id` header of an event recorded by such an aggregate is that JSON text**, with slashes and letters outside
-  ASCII written as they are: `{"venue":"hall/Łódź","number":"7"}`. A handler in the same process received an array before. After
+  ASCII written as they are: `{"number":"7","venue":"hall/Łódź"}`. A handler in the same process received an array before. After
   a channel it received `{"venue":"hall\/\u0141\u00f3d\u017a","number":7}`, or no header when no JSON converter was registered.
-  The Kafka record key of these events becomes that JSON text too.
+  The Kafka record key of these events becomes that JSON text too, so events recorded before and after the upgrade may lie in
+  different partitions.
 - **`#[PartitionDeadLetter]` keys of such an aggregate are its class name, a colon and that JSON text**, for the commands it
   handles and for the events it records. The key of a command joined the values with a comma in the order they were
   given, so `('a,b', 'c')` and `('a', 'b,c')` held each other back, and one aggregate addressed in another order was not held
@@ -4141,8 +4155,8 @@ identifiers was accepted at bootstrap although its events are stored under one a
    shared their last identifier, only one of them was kept.
 3. **During the deployment** processes of the old version do not find the documents of the new one, nor the other way round.
    Stop the consumers and requests that change these aggregates while you deploy.
-4. **Later changes:** renaming or reordering `#[Identifier]` properties of such a class changes its document id. Treat it as a
-   data migration.
+4. **Later changes:** renaming an `#[Identifier]` property of such a class changes its document id and its counter tag, and can
+   change the order of the identifiers. Treat it as a data migration. Moving the properties in the class changes neither.
 5. **Eloquent and Tempest:** make the primary key of the model its only identifier and leave the other values as plain
    attributes, or store the aggregate elsewhere or with your own `#[Repository]`.
 6. **A handler reading `_aggregate_id`** of such an aggregate receives a string: decode it with `json_decode($aggregateId, true)`. An

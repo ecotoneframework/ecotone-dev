@@ -36,7 +36,7 @@ use Test\Ecotone\Dbal\DbalMessagingTestCase;
  */
 final class PartitionOfAggregateWithSeveralIdentifiersTest extends DbalMessagingTestCase
 {
-    private const BOTH_IDENTIFIERS = '{"venue":"hall/Łódź","number":"7"}';
+    private const BOTH_IDENTIFIERS = '{"number":"7","venue":"hall/Łódź"}';
     private const BOTH_IDENTIFIERS_AS_WRITTEN_BEFORE = '{"venue":"hall\/\u0141\u00f3d\u017a","number":7}';
 
     public static function channels(): iterable
@@ -104,7 +104,7 @@ final class PartitionOfAggregateWithSeveralIdentifiersTest extends DbalMessaging
         $ecotone->sendCommandWithRouting('seat.reserve', 'Anna', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => 'b,c']]);
         $this->consume($ecotone);
 
-        self::assertSame([PartitionedSeat::class . ':{"venue":"a,b","number":"c"}'], $this->heldPartitionKeys($ecotone));
+        self::assertSame([PartitionedSeat::class . ':{"number":"c","venue":"a,b"}'], $this->heldPartitionKeys($ecotone));
         self::assertSame('Anna', $ecotone->getAggregate(PartitionedSeat::class, ['venue' => 'a', 'number' => 'b,c'])->reservedFor);
     }
 
@@ -131,7 +131,7 @@ final class PartitionOfAggregateWithSeveralIdentifiersTest extends DbalMessaging
         $ecotone->sendCommandWithRouting('seat.reserve', 'Anna', metadata: ['id' => 'm-1', 'aggregate.id' => ['venue' => 'hall']]);
         $this->consume($ecotone);
 
-        self::assertSame([PartitionedSeat::class . ':{"venue":"hall","number":null}'], $this->heldPartitionKeys($ecotone));
+        self::assertSame([PartitionedSeat::class . ':{"number":null,"venue":"hall"}'], $this->heldPartitionKeys($ecotone));
         self::assertStringContainsString(
             'has several identifiers (venue, number), and number has no value',
             $ecotone->getGateway(DeadLetterGateway::class)->show('m-1')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE),

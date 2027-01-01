@@ -245,7 +245,7 @@ final class KafkaMessageChannelTest extends TestCase
         $ecotone->sendCommandWithRouting('shelf.add', ['shelf' => 7, 'warehouse' => 'hall/Łódź']);
         $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
 
-        $this->assertSame(['{"warehouse":"hall/Łódź","shelf":"7"}'], $ecotone->sendQueryWithRouting('shelf.recordKeys'));
+        $this->assertSame(['{"shelf":"7","warehouse":"hall/Łódź"}'], $ecotone->sendQueryWithRouting('shelf.recordKeys'));
     }
 
     public function test_forcing_partition_key()

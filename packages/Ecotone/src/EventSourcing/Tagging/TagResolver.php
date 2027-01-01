@@ -90,11 +90,11 @@ final class TagResolver
         return $this->resolve([], $appendCondition, bumpsEveryConditionTag: true, incrementsUncapturedTags: false);
     }
 
-    public function withIdentifiersInDeclaredOrder(EventCriteria $criteria): EventCriteria
+    public function withIdentifiersInAlphabeticalOrder(EventCriteria $criteria): EventCriteria
     {
         $ordered = null;
         foreach ($criteria->branches() as $branch) {
-            $orderedBranch = $this->branchWithIdentifiersInDeclaredOrder($branch);
+            $orderedBranch = $this->branchWithIdentifiersInAlphabeticalOrder($branch);
             $ordered = $ordered === null ? $orderedBranch : $ordered->or($orderedBranch);
         }
 
@@ -228,13 +228,13 @@ final class TagResolver
         return $matching;
     }
 
-    private function branchWithIdentifiersInDeclaredOrder(EventCriteria $branch): EventCriteria
+    private function branchWithIdentifiersInAlphabeticalOrder(EventCriteria $branch): EventCriteria
     {
         $ordered = EventCriteria::any();
         foreach ($branch->tags as $position => $tag) {
             $ordered = $ordered->andTag($tag['name'], $position === 0
                 ? $this->aggregateIdOfCriterion($branch, $tag['name'], $tag['value'])
-                : $this->aggregateIdInDeclaredOrder($tag['name'], $tag['value']));
+                : $this->aggregateIdInAlphabeticalOrder($tag['name'], $tag['value']));
         }
         $ordered = $ordered->ofTypes(...$branch->eventTypes)->afterTagSequence($branch->tagSequenceLowerBound);
 
@@ -245,7 +245,7 @@ final class TagResolver
     {
         $identifiers = $criterion->givenAggregate?->identifiers;
         if ($identifiers === null) {
-            return $this->aggregateIdInDeclaredOrder($tagName, $aggregateId);
+            return $this->aggregateIdInAlphabeticalOrder($tagName, $aggregateId);
         }
 
         if (count($identifiers) !== 1) {
@@ -322,7 +322,7 @@ final class TagResolver
         ), ModellingErrorCode::AggregateIdentifierIsArray);
     }
 
-    private function aggregateIdInDeclaredOrder(string $tagName, string $aggregateId): string
+    private function aggregateIdInAlphabeticalOrder(string $tagName, string $aggregateId): string
     {
         $aggregateClass = $this->aggregateCounterTags->aggregateClassCountedBy($tagName);
         if ($aggregateClass === null) {

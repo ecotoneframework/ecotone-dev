@@ -36,7 +36,7 @@ class Identifier extends Header
 
 Takes no arguments. Can be applied to properties or (promoted) constructor parameters. Several `#[Identifier]`
 properties are for state-stored `#[Aggregate]` and `#[Saga]` classes only: the aggregate is stored under all of them, in
-the order the class declares them. `#[EventSourcingAggregate]` and `#[EventSourcingSaga]` have exactly one, made of all the values
+alphabetical order of their names. `#[EventSourcingAggregate]` and `#[EventSourcingSaga]` have exactly one, made of all the values
 when needed (`"w1:p1"`), and so do Eloquent and Tempest models unless your own `#[Repository]` stores them; anything else is refused. To resolve the identifier from a command/event property with a
 different name, use `#[TargetIdentifier]` on that property, or `identifierMapping`/`identifierMetadataMapping` on
 the handler attribute -- not a parameter on `#[Identifier]` itself.

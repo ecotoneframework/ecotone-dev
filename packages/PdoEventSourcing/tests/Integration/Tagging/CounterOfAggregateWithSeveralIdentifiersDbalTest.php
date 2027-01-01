@@ -7,10 +7,13 @@ namespace Test\Ecotone\EventSourcing\Integration\Tagging;
 use Closure;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\AggregateType;
+use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Converter as ConverterMethod;
 use Ecotone\Api\Attribute\DecisionBoundary;
+use Ecotone\Api\Attribute\DecisionModel;
 use Ecotone\Api\Attribute\EventTag;
+use Ecotone\Api\Attribute\Fetch;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\MediaTypeConverter;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
@@ -23,6 +26,7 @@ use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Messaging\Conversion\Converter;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\MessagingException;
@@ -66,8 +70,61 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
 
         $ecotone->sendCommandWithRouting('countedSeat.reserve', metadata: ['aggregate.id' => $identifiers]);
 
-        self::assertSame(2, $this->counterOf($ecotone, EventCriteria::tag('aggregate_CountedSeat', '{"venue":"hall/Łódź","number":"b,c"}')));
+        self::assertSame(2, $this->counterOf($ecotone, EventCriteria::tag('aggregate_CountedSeat', '{"number":"b,c","venue":"hall/Łódź"}')));
         self::assertSame(2, $this->counterOf($ecotone, EventCriteria::aggregate(CountedSeatForSeveralIdentifiersDbalTest::class, $identifiers)));
+    }
+
+    public function test_a_save_is_refused_when_the_aggregate_is_saved_by_another_application_after_it_was_loaded(): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+        $otherApplication = $this->bootstrapWithDcb();
+        $ecotone->sendCommandWithRouting('countedSeat.add', ['venue' => 'hall/Łódź', 'number' => 'b,c']);
+
+        $this->expectException(ConcurrencyException::class);
+        $this->expectExceptionMessage('{"number":"b,c","venue":"hall/Łódź"}');
+
+        $ecotone->sendCommandWithRouting(
+            'countedSeat.reserveAfter',
+            fn () => $otherApplication->sendCommandWithRouting('countedSeat.reserve', metadata: ['aggregate.id' => ['number' => 'b,c', 'venue' => 'hall/Łódź']]),
+            metadata: ['aggregate.id' => ['venue' => 'hall/Łódź', 'number' => 'b,c']],
+        );
+    }
+
+    #[DataProvider('ordersOfTheIdentifiers')]
+    public function test_a_decision_on_the_fetched_aggregate_is_refused_when_another_application_saves_it_meanwhile(array $identifiers): void
+    {
+        $ticketOffice = new class () {
+            #[CommandHandler]
+            public function sell(SellCountedSeatForSeveralIdentifiersDbalTest $command, #[Fetch('payload.seat')] CountedSeatForSeveralIdentifiersDbalTest $seat, SoldCountedSeatsForSeveralIdentifiersDbalTest $soldSeats): array
+            {
+                ($command->duringTheDecision)();
+
+                return [new CountedSeatSoldForSeveralIdentifiersDbalTest('t-1')];
+            }
+
+            #[ConverterMethod]
+            public function toArray(CountedSeatSoldForSeveralIdentifiersDbalTest $event): array
+            {
+                return ['ticketId' => $event->ticketId];
+            }
+
+            #[ConverterMethod]
+            public function fromArray(array $event): CountedSeatSoldForSeveralIdentifiersDbalTest
+            {
+                return new CountedSeatSoldForSeveralIdentifiersDbalTest($event['ticketId']);
+            }
+        };
+        $ecotone = $this->bootstrapWithDcb([SoldCountedSeatsForSeveralIdentifiersDbalTest::class, CountedSeatSoldForSeveralIdentifiersDbalTest::class, $ticketOffice::class], [$ticketOffice]);
+        $otherApplication = $this->bootstrapWithDcb();
+        $ecotone->sendCommandWithRouting('countedSeat.add', ['venue' => 'hall/Łódź', 'number' => 'b,c']);
+
+        $this->expectException(DecisionModelConcurrencyException::class);
+        $this->expectExceptionMessage('CountedSeat {"number":"b,c","venue":"hall/Łódź"} changed since it was loaded');
+
+        $ecotone->sendCommand(new SellCountedSeatForSeveralIdentifiersDbalTest(
+            seat: $identifiers,
+            duringTheDecision: fn () => $otherApplication->sendCommandWithRouting('countedSeat.reserve', metadata: ['aggregate.id' => $identifiers]),
+        ));
     }
 
     public function test_identifiers_too_long_for_the_counter_tag_are_refused_before_anything_is_stored(): void
@@ -97,7 +154,7 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
             self::assertSame(ModellingErrorCode::OneOfSeveralAggregateIdentifiersMissing, $exception->errorCode());
         }
 
-        self::assertSame(0, $this->counterOf($ecotone, EventCriteria::tag('aggregate_CountedSeat', '{"venue":"hall","number":""}')));
+        self::assertSame(0, $this->counterOf($ecotone, EventCriteria::tag('aggregate_CountedSeat', '{"number":"","venue":"hall"}')));
     }
 
     #[DataProvider('ordersOfTheIdentifiers')]
@@ -174,7 +231,7 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
         return $ecotone->getGateway(EventStore::class)->loadByCriteria($criteria)->appendCondition->expectedTagVersions()[0]['expectedVersion'];
     }
 
-    private function bootstrapWithDcb(): FlowTestSupport
+    private function bootstrapWithDcb(array $classes = [], array $services = []): FlowTestSupport
     {
         $converter = new #[MediaTypeConverter] class () implements Converter {
             public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool
@@ -191,8 +248,8 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
         };
 
         return $this->bootstrapFlowTesting(
-            classesToResolve: [CountedSeatForSeveralIdentifiersDbalTest::class, $converter::class],
-            containerOrAvailableServices: [self::getConnectionFactory(), $converter],
+            classesToResolve: [CountedSeatForSeveralIdentifiersDbalTest::class, $converter::class, ...$classes],
+            containerOrAvailableServices: [self::getConnectionFactory(), $converter, ...$services],
             extensionObjects: [
                 DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true),
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
@@ -205,7 +262,7 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
 
 final readonly class SellCountedSeatForSeveralIdentifiersDbalTest
 {
-    public function __construct(public array $seat, public Closure $duringTheDecision)
+    public function __construct(public array $seat, public Closure $duringTheDecision, #[EventTag('ticketId')] public string $ticketId = 't-1')
     {
     }
 }
@@ -214,6 +271,18 @@ final readonly class CountedSeatSoldForSeveralIdentifiersDbalTest
 {
     public function __construct(#[EventTag('ticketId')] public string $ticketId)
     {
+    }
+}
+
+#[DecisionModel(tags: ['ticketId'])]
+final class SoldCountedSeatsForSeveralIdentifiersDbalTest
+{
+    private int $sold = 0;
+
+    #[Apply]
+    public function whenSold(CountedSeatSoldForSeveralIdentifiersDbalTest $event): void
+    {
+        $this->sold++;
     }
 }
 
@@ -237,6 +306,13 @@ final class CountedSeatForSeveralIdentifiersDbalTest
     #[CommandHandler('countedSeat.reserve')]
     public function reserve(): void
     {
+        $this->reserved = true;
+    }
+
+    #[CommandHandler('countedSeat.reserveAfter')]
+    public function reserveAfter(Closure $anotherSave): void
+    {
+        $anotherSave();
         $this->reserved = true;
     }
 }

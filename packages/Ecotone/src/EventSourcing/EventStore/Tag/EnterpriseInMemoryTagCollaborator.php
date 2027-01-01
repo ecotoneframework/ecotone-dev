@@ -63,7 +63,7 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
 
     private function loadBeside(InMemoryEventStore $eventStore, string $streamName, EventCriteria $criteria): LoadedEvents
     {
-        $criteria = $this->tagResolver->withIdentifiersInDeclaredOrder($criteria);
+        $criteria = $this->tagResolver->withIdentifiersInAlphabeticalOrder($criteria);
         $captured = $this->versions->capture($this->tagResolver->countedTagsOfCriteria($criteria));
         $events = $this->index->eventsMatching($eventStore, $criteria, $this->tagResolver);
 

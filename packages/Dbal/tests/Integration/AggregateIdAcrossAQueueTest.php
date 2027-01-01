@@ -162,7 +162,7 @@ final class AggregateIdAcrossAQueueTest extends DbalMessagingTestCase
         $shelves->run('partitionedShelves', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
 
         self::assertSame(
-            [PartitionedQueueShelf::class . ':{"warehouseId":"hall/Łódź","shelfId":"7"}'],
+            [PartitionedQueueShelf::class . ':{"shelfId":"7","warehouseId":"hall/Łódź"}'],
             array_map(static fn (ErrorContext $errorContext): ?string => $errorContext->partitionKey, $shelves->getGateway(DeadLetterGateway::class)->list(10, 0)),
         );
     }

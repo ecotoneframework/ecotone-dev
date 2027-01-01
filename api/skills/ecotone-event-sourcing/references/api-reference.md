@@ -25,7 +25,6 @@ readonly class FromStream
     public function __construct(
         public string $stream,
         public ?string $aggregateType = null,
-        public string $eventStoreReferenceName = EventStore::class,
     )
 }
 ```
@@ -116,7 +115,6 @@ readonly class FromAggregateStream
 {
     public function __construct(
         public string $aggregateClass,
-        public string $eventStoreReferenceName = EventStore::class,
     )
 }
 ```
@@ -133,7 +131,6 @@ final readonly class FromTaggedStream
 {
     public function __construct(
         public string $tag,
-        public string $eventStoreReferenceName = EventStore::class,
         public ?string $connection = null,
     )
 }

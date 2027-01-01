@@ -10,15 +10,16 @@ declare(strict_types=1);
 namespace Ecotone\Api\Projecting;
 
 use Attribute;
-use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Projecting\EventStoreNameGuard;
 
 #[Attribute(Attribute::TARGET_CLASS | Attribute::IS_REPEATABLE)]
 final readonly class FromTaggedStream
 {
     public function __construct(
         public string $tag,
-        public string $eventStoreReferenceName = EventStore::class,
+        ?string $eventStoreReferenceName = null,
         public ?string $connection = null,
     ) {
+        EventStoreNameGuard::assertNamesNoEventStore(attribute: 'FromTaggedStream', source: $tag, arguments: ['connection' => $connection], eventStoreReferenceName: $eventStoreReferenceName);
     }
 }

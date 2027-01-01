@@ -7,6 +7,7 @@ namespace Test\Ecotone\EventSourcing\Integration;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
@@ -36,7 +37,7 @@ final class StreamAttributeCarriesTheNameOnlyTest extends EventSourcingMessaging
     {
         $exception = $this->refusalOf($declaring);
 
-        self::assertSame(DbalEventSourcingErrorCode::StreamSettingOnAttribute->value, $exception->getCode());
+        self::assertSame(EventSourcingErrorCode::StreamSettingOnAttribute->value, $exception->getCode());
         self::assertSame($message, $exception->getMessage());
     }
 

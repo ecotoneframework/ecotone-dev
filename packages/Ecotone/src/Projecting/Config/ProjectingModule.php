@@ -292,7 +292,6 @@ final class ProjectingModule implements AnnotationModule
                             HeaderBuilder::createOptional('offset', 'partitionBatch.offset'),
                             HeaderBuilder::createOptional('streamName', 'partitionBatch.streamName'),
                             HeaderBuilder::createOptional('aggregateType', 'partitionBatch.aggregateType'),
-                            HeaderBuilder::createOptional('eventStoreReferenceName', 'partitionBatch.eventStoreReferenceName'),
                             HeaderBuilder::createOptional('shouldReset', 'partitionBatch.shouldReset'),
                             HeaderBuilder::createOptional('tag', 'partitionBatch.tag'),
                         ],

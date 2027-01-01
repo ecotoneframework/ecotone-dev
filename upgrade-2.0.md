@@ -2026,15 +2026,13 @@ under its interface's `::class`, so its container id is the class's FQCN and mov
 | `DeadLetterGateway` | `Ecotone\Dbal\Recoverability\DeadLetterGateway` | `Ecotone\Api\Dbal\Gateway\DeadLetterGateway` | |
 | `SerializerGateway` (1.x `Serializer`, renamed; §7) | `Ecotone\Messaging\Gateway\Converter\Serializer` | `Ecotone\Api\Gateway\SerializerGateway` | |
 | `EcotoneClockInterface` | `Ecotone\Messaging\Scheduling\EcotoneClockInterface` | `Ecotone\Api\Gateway\EcotoneClockInterface` | |
-| `EventStore` (§13b) | `Ecotone\EventSourcing\EventStore` | `Ecotone\Api\EventSourcing\EventStore` | `EventSourcingConfiguration::create(eventStoreReferenceName:)`, `#[FromStream]` and `#[FromAggregateStream]`'s `eventStoreReferenceName` |
+| `EventStore` (§13b) | `Ecotone\EventSourcing\EventStore` | `Ecotone\Api\EventSourcing\EventStore` | |
 
 **Code that names these by `::class` is unaffected** once its import is updated: a constructor or handler parameter
 typed `CommandBus`, `$container->get(CommandBus::class)`, `$app->make(EventStore::class)`,
 `$ecotone->getGateway(DeadLetterGateway::class)`, and every default in the last column follow the class. **What breaks
 is the 1.x id spelled as a string**: a Symfony `services.yaml` argument or alias such as `'@Ecotone\Modelling\CommandBus'`,
-a Laravel `app('Ecotone\EventSourcing\EventStore')` or a binding keyed on the old name, an
-`EventSourcingConfiguration::create(eventStoreReferenceName: 'Ecotone\EventSourcing\EventStore')`, a
-`#[FromStream('orders', eventStoreReferenceName: 'Ecotone\EventSourcing\EventStore')]`, or a publisher, distributed bus or
+a Laravel `app('Ecotone\EventSourcing\EventStore')` or a binding keyed on the old name, or a publisher, distributed bus or
 document store reference passed as the old string. Nothing is registered under the old id any more, so a lookup
 fails, and a reference name that was meant to match the default now names a separate service. A clock you registered
 yourself under the old `EcotoneClockInterface` id is not the one Ecotone uses: it looks the clock up under the new id
@@ -2136,8 +2134,7 @@ use Ecotone\Api\EventSourcing\EventStore;
 
 **How to adapt:** replace the import; the row is in `upgrade/namespace-map-2.0.csv`. Same interface name, same
 methods. **The gateway's container id moves with the class**, from `Ecotone\EventSourcing\EventStore` to
-`Ecotone\Api\EventSourcing\EventStore`, and so does the default `eventStoreReferenceName` of
-`EventSourcingConfiguration::create()`, `#[FromStream]` and `#[FromAggregateStream]` — the table in §13 lists what
+`Ecotone\Api\EventSourcing\EventStore` — the table in §13 lists what
 breaks: a lookup or reference spelling the 1.x id as a string. Only `EventStore::RAW_REFERENCE`, a string constant,
 is unchanged: still `'ecotone.eventSourcing.eventStore.instance'`.
 
@@ -4305,7 +4302,7 @@ which were already public and writable. A call to a removed method fails with PH
 | `Ecotone\Api\Kafka\KafkaConsumer` | `getGroupId()`, `getCommitIntervalInMessages()` | `$groupId`, `$commitIntervalInMessages` |
 | `Ecotone\Api\Kafka\KafkaPublisherConfiguration` | `getBrokerConfigurationReference()`, `getDefaultTopicName()` | `$brokerConfigurationReference`, `$defaultTopicName` |
 | `Ecotone\Api\Laravel\LaravelConnectionReference` | `getLaravelConnectionName()` | `$laravelConnectionName` |
-| `Ecotone\Api\EventSourcing\EventSourcingConfiguration` | `getEventStoreReferenceName()` | `$eventStoreReferenceName` |
+| `Ecotone\Api\EventSourcing\EventSourcingConfiguration` | `getEventStoreReferenceName()` | gone: the event store is always `Ecotone\Api\EventSourcing\EventStore` |
 | `Ecotone\Api\Tempest\TempestConnectionReference` | `getConfigTag()` | `$configTag` |
 | `Ecotone\Api\ExtensionObject\ChannelInitializationConfiguration` | `isAutomaticChannelInitializationEnabled()` | `$automaticChannelInitialization` |
 | `Ecotone\Api\EventSourcing\MetadataMatcher` | `data()` | `$data` |
@@ -5709,6 +5706,18 @@ only `EventStore::appendTo()` names needs no `#[Stream]` beside it.
 **How to adapt:** replace what the table names. Everything `EventSourcingConfiguration` decided with its connection follows
 `StreamConfiguration::forDefault()`: every stream without a connection of its own, and the counters of state-based
 aggregates. An application with every stream on the default connection, in its own table, changes nothing.
+
+### The event store has one name
+
+**Before:** `EventSourcingConfiguration::create(eventStoreReferenceName: 'orders_store')` registered the event store under a
+name of its own, and `#[FromStream]`, `#[FromAggregateStream]` and `#[FromTaggedStream]` took an `eventStoreReferenceName`.
+The attributes did not follow it: a projection naming another event store read the events of the default one, or none,
+without an error.
+**Now:** there is one event store, always injected as `Ecotone\Api\EventSourcing\EventStore`, and every projection reads it.
+Naming one is refused at bootstrap, also by position: with error code 40541 on an attribute, 40539 on the configuration.
+**How to adapt:** remove the argument. An application that injects its event store under its own name injects `EventStore`,
+or gives it an alias in its own container. A stream that is to be stored elsewhere gets a `StreamConfiguration` (above).
+Batches of a backfill or a rebuild queued before the upgrade run as before.
 
 ### The tag tables are set up on the connection of every stream
 

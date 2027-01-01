@@ -76,7 +76,6 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 $streamFilters[$projectionName][] = new StreamFilter(
                     $streamAttribute->stream,
                     $streamAttribute->aggregateType,
-                    $streamAttribute->eventStoreReferenceName,
                     $eventNames,
                 );
             }
@@ -86,7 +85,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
             }
 
             foreach ($annotationFinder->getAnnotationsForClass($classname, FromTaggedStream::class) as $taggedStreamAttribute) {
-                $streamFilters[$projectionName][] = new StreamFilter('', null, $taggedStreamAttribute->eventStoreReferenceName, array_map(static fn (string $eventName): string => $eventClassesByName[$eventName] ?? $eventName, $eventNames), $taggedStreamAttribute->tag, $taggedStreamAttribute->connection);
+                $streamFilters[$projectionName][] = new StreamFilter('', null, array_map(static fn (string $eventName): string => $eventClassesByName[$eventName] ?? $eventName, $eventNames), $taggedStreamAttribute->tag, $taggedStreamAttribute->connection);
             }
 
             $isStreamingProjection = $annotationFinder->findAttributeForClass($classname, Streaming::class) !== null;
@@ -240,7 +239,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
         $streamName = AggregateDefinitionResolver::resolveStreamNameFromFinder($annotationFinder, $aggregateClass);
         $aggregateType = AggregateDefinitionResolver::resolveAggregateTypeFromFinder($annotationFinder, $aggregateClass);
 
-        return new StreamFilter($streamName, $aggregateType, $attribute->eventStoreReferenceName, $eventNames);
+        return new StreamFilter($streamName, $aggregateType, $eventNames);
     }
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
@@ -254,7 +253,6 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 $filtersDefinition[$projectionName][] = new Definition(StreamFilter::class, [
                     $filter->streamName,
                     $filter->aggregateType,
-                    $filter->eventStoreReferenceName,
                     $filter->eventNames,
                     $filter->tag,
                     $filter->connection,
@@ -269,7 +267,6 @@ final class StreamFilterRegistryModule implements AnnotationModule
                     new Definition(StreamFilter::class, [
                         $extensionObject->fromStream,
                         $extensionObject->aggregateType,
-                        EventStore::class,
                         $extensionObject->eventNames,
                     ]),
                 ];

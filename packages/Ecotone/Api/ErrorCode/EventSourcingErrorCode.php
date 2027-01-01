@@ -51,4 +51,5 @@ enum EventSourcingErrorCode: int implements ErrorCode
     case EventCriteriaOverSeveralConnections = 40039;
     case AppendConditionOfOtherConnection = 40041;
     case TaggedReadOfUnknownConnection = 40540;
+    case StreamSettingOnAttribute = 40541;
 }

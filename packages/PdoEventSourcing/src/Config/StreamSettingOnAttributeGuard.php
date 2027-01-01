@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Config;
 
-use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -25,7 +25,7 @@ final class StreamSettingOnAttributeGuard
             "#[{$attribute}(" . self::argumentsFound($streamName, $legacyStreamName, $connectionReferenceName) . ")]: #[{$attribute}] carries the name of the stream only: a stream is in one database, so it is configured once. "
             . "Write #[{$attribute}('{$storedUnder}')] and give Ecotone " . StreamConfigurationGuard::inPhp(self::configurationOf($storedUnder, (bool) $legacyStreamName, $connectionReferenceName)) . ', returned from a #[ServiceContext] method.'
             . ($streamName !== null && $streamName !== $storedUnder ? " Keep the name '{$storedUnder}' wherever the stream is named, in #[FromStream] for example: projections keep their position under it." : ''),
-            DbalEventSourcingErrorCode::StreamSettingOnAttribute
+            EventSourcingErrorCode::StreamSettingOnAttribute
         );
     }
 

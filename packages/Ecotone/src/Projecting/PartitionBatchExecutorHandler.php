@@ -23,12 +23,11 @@ class PartitionBatchExecutorHandler
         int $offset = 0,
         string $streamName = '',
         ?string $aggregateType = null,
-        string $eventStoreReferenceName = '',
         bool $shouldReset = false,
         ?string $tag = null,
     ): void {
         $projectingManager = $this->projectionRegistry->get($projectionName);
-        $streamFilter = new StreamFilter($streamName, $aggregateType, $eventStoreReferenceName, tag: $tag, connection: $this->connectionDeclaredFor($projectionName, $tag));
+        $streamFilter = new StreamFilter($streamName, $aggregateType, tag: $tag, connection: $this->connectionDeclaredFor($projectionName, $tag));
 
         foreach ($projectingManager->getPartitionProvider()->partitions($streamFilter, $limit, $offset) as $partition) {
             if ($shouldReset) {

@@ -250,29 +250,6 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         self::assertJsonStringEqualsJsonString('{"open":true}', $ecotone->sendQueryWithRouting('depot.get', 'warsaw', metadata: ['tenant' => 'tenant_b']));
     }
 
-    #[TestWith(['global'])]
-    #[TestWith(['partitioned'])]
-    public function test_a_projection_that_reads_an_event_store_under_another_reference_name_is_refused_by_the_connection_of_its_stream(string $kind): void
-    {
-        $exception = $this->refusalOf(fn () => $this->bootstrapWithEventStoreUnderAnotherName($this->parcelsProjectionReadingParcelEventStore($kind), eventStoreConnection: 'tenants'));
-
-        self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
-        self::assertStringContainsString("Projection 'parcels' reads the stream 'ecotone_event_stream' on the multi-tenant connection 'tenants'", $exception->getMessage());
-    }
-
-    #[TestWith(['global'])]
-    #[TestWith(['partitioned'])]
-    public function test_a_projection_that_reads_an_event_store_under_another_reference_name_outside_the_connection_of_the_tenants_handles_its_events(string $kind): void
-    {
-        $projection = $this->parcelsProjectionReadingParcelEventStore($kind);
-        $ecotone = $this->bootstrapWithEventStoreUnderAnotherName($projection, eventStoreConnection: DbalConnectionFactory::class);
-        $ecotone->sendCommandWithRouting('parcel.store', 'parcel-1');
-
-        $ecotone->triggerProjection('parcels');
-
-        self::assertSame(['parcel-1'], $projection->handled);
-    }
-
     public function test_a_partitioned_projection_over_a_stream_outside_the_connection_of_the_tenants_handles_its_events(): void
     {
         $projection = $this->parcelsProjectionPartitionedByAggregateId();
@@ -396,62 +373,6 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
                 $this->handled[] = $event['parcelId'];
             }
         };
-    }
-
-    private function parcelsProjectionReadingParcelEventStore(string $kind): object
-    {
-        return $kind === 'global'
-            ? new #[Projection('parcels'), FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, eventStoreReferenceName: 'parcel_event_store')] class () {
-                public array $handled = [];
-
-                #[EventHandler('parcel.sent')]
-                public function whenSent(array $event): void
-                {
-                    $this->handled[] = $event['parcelId'];
-                }
-            }
-        : new #[Projection('parcels'), Partitioned, FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, 'parcel', 'parcel_event_store')] class () {
-            public array $handled = [];
-
-            #[EventHandler('parcel.sent')]
-            public function whenSent(array $event): void
-            {
-                $this->handled[] = $event['parcelId'];
-            }
-        };
-    }
-
-    private function bootstrapWithEventStoreUnderAnotherName(object $projection, string $eventStoreConnection): FlowTestSupport
-    {
-        $sender = new class () {
-            #[CommandHandler('parcel.store')]
-            public function store(string $parcelId, #[Reference('parcel_event_store')] EventStore $eventStore): void
-            {
-                $eventStore->appendTo(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, [Event::createWithType(eventType: 'parcel.sent', event: ['parcelId' => $parcelId], metadata: [
-                    '_aggregate_type' => 'parcel',
-                    '_aggregate_id' => $parcelId,
-                    '_aggregate_version' => 1,
-                ])]);
-            }
-        };
-
-        return EcotoneLite::bootstrapFlowTesting(
-            classesToResolve: [$projection::class, $sender::class],
-            containerOrAvailableServices: [
-                $projection,
-                $sender,
-                DbalConnectionFactory::class => $this->connectionForTenantA(),
-                'tenant_a_connection' => $this->connectionForTenantA(),
-                'tenant_b_connection' => $this->connectionForTenantB(),
-            ],
-            extensionObjects: [
-                EventSourcingConfiguration::create(eventStoreReferenceName: 'parcel_event_store'),
-                StreamConfiguration::forDefault($eventStoreConnection),
-                self::tenantsRegisteredAs('tenants'),
-            ],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        );
     }
 
     private function pollingParcelsProjection(): object

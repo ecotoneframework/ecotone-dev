@@ -192,9 +192,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 $pollingProjectionNames[] = $projectionAttribute->name;
             }
             foreach ($annotationRegistrationService->getAnnotationsForClass($projectionClassName, FromStream::class) as $fromStream) {
-                if ($fromStream->eventStoreReferenceName === EventStore::class) {
-                    $projectionSourceStreams[$projectionAttribute->name][] = $fromStream->stream;
-                }
+                $projectionSourceStreams[$projectionAttribute->name][] = $fromStream->stream;
             }
         }
 
@@ -288,8 +286,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
         $this->registerEventStoreInstance(messagingConfiguration: $messagingConfiguration, eventSourcingConfiguration: $eventSourcingConfiguration, streamTableRegistry: $streamTableRegistry, interfaceToCallRegistry: $interfaceToCallRegistry, dynamicConsistencyBoundary: $dynamicConsistencyBoundary, eventStoreKeptInMemory: EventStoreKeptInMemory::isDecidedBy($extensionObjects));
         $this->registerDbalTagCollaborator(messagingConfiguration: $messagingConfiguration, dynamicConsistencyBoundary: $dynamicConsistencyBoundary, dbalConfiguration: $dbalConfiguration, bootstrapConfiguration: ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
-        $this->registerEventStore($messagingConfiguration, $eventSourcingConfiguration);
-        $this->registerEventStreamEmitter($messagingConfiguration, $eventSourcingConfiguration);
+        $this->registerEventStore($messagingConfiguration);
+        $this->registerEventStreamEmitter($messagingConfiguration);
     }
 
     private function refuseProjectionsReadingUndeclaredStreams(StreamTableRegistry $streamTableRegistry, MissingEventStreamTable $missingEventStreamTable): void
@@ -629,13 +627,12 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         return $eventSourcingRepositories ?: [EventSourcingRepositoryBuilder::create()];
     }
 
-    private function registerEventStore(Configuration $configuration, EventSourcingConfiguration $eventSourcingConfiguration): void
+    private function registerEventStore(Configuration $configuration): void
     {
         $this->registerEventStoreAction(
             'appendTo',
             [HeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName'), PayloadBuilder::create('streamEvents'), HeaderBuilder::createOptional('appendCondition', 'ecotone.eventSourcing.eventStore.appendCondition')],
             [GatewayHeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName'), GatewayPayloadBuilder::create('streamEvents'), GatewayHeaderBuilder::create('appendCondition', 'ecotone.eventSourcing.eventStore.appendCondition')],
-            $eventSourcingConfiguration,
             $configuration
         );
 
@@ -643,7 +640,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             'delete',
             [HeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName')],
             [GatewayHeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName')],
-            $eventSourcingConfiguration,
             $configuration
         );
 
@@ -651,7 +647,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             'hasStream',
             [HeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName')],
             [GatewayHeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName')],
-            $eventSourcingConfiguration,
             $configuration
         );
 
@@ -659,7 +654,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             'load',
             [HeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName'), HeaderBuilder::create('fromNumber', 'ecotone.eventSourcing.eventStore.fromNumber'), HeaderBuilder::createOptional('count', 'ecotone.eventSourcing.eventStore.count'), HeaderBuilder::createOptional('metadataMatcher', 'ecotone.eventSourcing.eventStore.metadataMatcher'), HeaderBuilder::create('deserialize', 'ecotone.eventSourcing.eventStore.deserialize')],
             [GatewayHeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName'), GatewayHeaderBuilder::create('fromNumber', 'ecotone.eventSourcing.eventStore.fromNumber'), GatewayHeaderBuilder::create('count', 'ecotone.eventSourcing.eventStore.count'), GatewayHeaderBuilder::create('metadataMatcher', 'ecotone.eventSourcing.eventStore.metadataMatcher'), GatewayHeaderBuilder::create('deserialize', 'ecotone.eventSourcing.eventStore.deserialize')],
-            $eventSourcingConfiguration,
             $configuration
         );
 
@@ -683,7 +677,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 GatewayHeaderBuilder::create('eventNames', 'ecotone.eventSourcing.eventStore.eventNames'),
                 GatewayHeaderBuilder::create('deserialize', 'ecotone.eventSourcing.eventStore.deserialize'),
             ],
-            $eventSourcingConfiguration,
             $configuration
         );
 
@@ -691,25 +684,24 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             'loadByCriteria',
             [PayloadBuilder::create('criteria')],
             [GatewayPayloadBuilder::create('criteria')],
-            $eventSourcingConfiguration,
             $configuration
         );
     }
 
-    private function registerEventStoreAction(string $methodName, array $endpointConverters, array $gatewayConverters, EventSourcingConfiguration $eventSourcingConfiguration, Configuration $configuration): void
+    private function registerEventStoreAction(string $methodName, array $endpointConverters, array $gatewayConverters, Configuration $configuration): void
     {
-        $messageHandlerBuilder = EventStoreBuilder::create($methodName, $endpointConverters, $eventSourcingConfiguration, new Reference(EventStoreReference::EVENT_STORE_INSTANCE));
+        $messageHandlerBuilder = EventStoreBuilder::create($methodName, $endpointConverters, new Reference(EventStoreReference::EVENT_STORE_INSTANCE));
         $configuration->registerMessageHandler($messageHandlerBuilder);
 
         $configuration->registerGatewayBuilder(
-            GatewayProxyBuilder::create($eventSourcingConfiguration->eventStoreReferenceName, EventStore::class, $methodName, $messageHandlerBuilder->getInputMessageChannelName())
+            GatewayProxyBuilder::create(EventStore::class, EventStore::class, $methodName, $messageHandlerBuilder->getInputMessageChannelName())
                 ->withParameterConverters($gatewayConverters)
         );
     }
 
-    private function registerEventStreamEmitter(Configuration $configuration, EventSourcingConfiguration $eventSourcingConfiguration): void
+    private function registerEventStreamEmitter(Configuration $configuration): void
     {
-        $eventStoreHandler = EventStoreBuilder::create('appendTo', [HeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName'), PayloadBuilder::create('streamEvents'), HeaderBuilder::createOptional('appendCondition', 'ecotone.eventSourcing.eventStore.appendCondition')], $eventSourcingConfiguration, new Reference(EventStoreReference::EVENT_STORE_INSTANCE))
+        $eventStoreHandler = EventStoreBuilder::create('appendTo', [HeaderBuilder::create('streamName', 'ecotone.eventSourcing.eventStore.streamName'), PayloadBuilder::create('streamEvents'), HeaderBuilder::createOptional('appendCondition', 'ecotone.eventSourcing.eventStore.appendCondition')], new Reference(EventStoreReference::EVENT_STORE_INSTANCE))
             ->withInputChannelName(Uuid::v7()->toRfc4122())
         ;
         $configuration->registerMessageHandler($eventStoreHandler);

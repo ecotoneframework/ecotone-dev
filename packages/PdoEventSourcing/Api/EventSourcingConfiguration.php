@@ -21,23 +21,22 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
     public const GAP_TRACKING_CUT_OFF_AFTER_IN_HOURS = 8;
 
     private int $loadBatchSize = self::LOAD_BATCH_SIZE;
-    public readonly string $eventStoreReferenceName;
     private int $gapTrackingMaxPositionsBehind = self::GAP_TRACKING_MAX_POSITIONS_BEHIND;
     private Duration $gapTrackingCutOffAfter;
 
-    private function __construct(string $eventStoreReferenceName = EventStore::class)
+    private function __construct()
     {
-        $this->eventStoreReferenceName = $eventStoreReferenceName;
         $this->gapTrackingCutOffAfter = Duration::hours(self::GAP_TRACKING_CUT_OFF_AFTER_IN_HOURS);
 
         parent::__construct();
     }
 
-    public static function create(?string $connectionReferenceName = null, string $eventStoreReferenceName = EventStore::class): static
+    public static function create(?string $connectionReferenceName = null, ?string $eventStoreReferenceName = null): static
     {
         StreamSettingOnEventSourcingConfigurationGuard::assertNoConnectionIsNamed($connectionReferenceName);
+        StreamSettingOnEventSourcingConfigurationGuard::assertNoEventStoreIsNamed($eventStoreReferenceName);
 
-        return new self($eventStoreReferenceName);
+        return new self();
     }
 
     public static function createWithDefaults(): static

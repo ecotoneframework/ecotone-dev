@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\MultiTenant;
 
 use Ecotone\Api\Gateway\DistributedBusHeader;
+use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
@@ -35,7 +36,7 @@ final class TargetTenantOfReceivedMessage implements HeadersOfReceivedMessage
 
     public function addedTo(Message $message): array
     {
-        return $this->hasArrivedAtTheReceivingService($message) ? $this->asTenantOfThisService($message) : [];
+        return $this->hasArrivedAtTheReceivingService($message) && ! ErrorMessage::isErrorMessage($message) ? $this->asTenantOfThisService($message) : [];
     }
 
     /**

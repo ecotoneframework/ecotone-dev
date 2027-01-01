@@ -10,11 +10,14 @@ use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
+use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
@@ -22,6 +25,7 @@ use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -33,6 +37,7 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Messaging\Channel\ExceptionalQueueChannel;
 use Ecotone\Modelling\MessageHandling\Distribution\DistributionEntrypoint;
 use Ecotone\Test\LicenceTesting;
 use Exception;
@@ -315,6 +320,57 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $this->assertSame([['printer', 'south', 'south']], $tickets->handled);
     }
 
+    public static function errorQueues(): iterable
+    {
+        yield 'in memory' => [SimpleMessageChannelBuilder::createQueueChannel('errors')];
+        yield 'database channel with a connection of its own' => [DbalBackedMessageChannelBuilder::create('errors', 'shared_connection')];
+    }
+
+    public static function errorQueuesOfTheSender(): iterable
+    {
+        foreach (self::errorQueues() as $name => [$errors]) {
+            yield "{$name}, sent outside a handler" => [$errors, false];
+            yield "{$name}, sent inside a handler" => [$errors, true];
+        }
+    }
+
+    #[DataProvider('errorQueuesOfTheSender')]
+    public function test_message_that_could_not_be_sent_is_not_taken_from_the_error_queue_of_the_sender_for_its_target_tenant(MessageChannelBuilder $errors, bool $insideHandler): void
+    {
+        $failedMessages = $this->failedMessages('tenant');
+        $sender = $this->sender(
+            channels: [
+                ExceptionalQueueChannel::createWithExceptionOnSend('tickets'),
+                $errors,
+                PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('errors'),
+                DbalConfiguration::createWithDefaults()->withTransactionOnAsynchronousEndpoints(false)->withDeduplication(false)->withClearAndFlushObjectManagerOnAsynchronousEndpoints(false),
+            ],
+            handlers: [$failedMessages],
+        );
+
+        $this->registerTicketFor(sender: $sender, tenant: 'tenant_a', insideHandler: $insideHandler, targetTenant: 'tenant_b');
+        $sender->run('failed_messages', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertCount(1, $failedMessages->tenants);
+        $this->assertNotContains('tenant_b', $failedMessages->tenants[0]);
+    }
+
+    #[DataProvider('errorQueues')]
+    public function test_message_that_failed_in_the_receiving_service_keeps_its_tenant_in_an_error_queue(MessageChannelBuilder $errors): void
+    {
+        $channel = SimpleMessageChannelBuilder::createQueueChannel('tickets');
+        $failedMessages = $this->failedMessages('customer');
+        [$receiver, $tickets] = $this->receiver(channels: [$channel, $errors], errorChannel: 'errors', handlers: [$failedMessages]);
+        $tickets->failures = 1;
+
+        $this->sender([$channel])->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', targetTenant: 'south');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+        $receiver->run('failed_messages', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([], $tickets->handled);
+        $this->assertSame([['south', 'south']], $failedMessages->tenants);
+    }
+
     #[DataProvider('channelsBetweenTheServices')]
     public function test_delayed_message_is_handled_for_its_target_tenant(MessageChannelBuilder $channel): void
     {
@@ -439,15 +495,15 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $this->assertOnlyTheTargetTenantArrived($tickets, $targetWithTenants);
     }
 
-    private function registerTicketFor(FlowTestSupport $sender, string $tenant, bool $insideHandler): void
+    private function registerTicketFor(FlowTestSupport $sender, string $tenant, bool $insideHandler, string $targetTenant = 'south'): void
     {
         if ($insideHandler) {
-            $sender->sendCommandWithRouting(routingKey: 'relay', command: 'printer', metadata: ['tenant' => $tenant]);
+            $sender->sendCommandWithRouting(routingKey: 'relay', command: 'printer', metadata: ['tenant' => $tenant, 'relayFor' => $targetTenant]);
 
             return;
         }
 
-        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => $tenant], targetTenant: 'south');
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => $tenant], targetTenant: $targetTenant);
     }
 
     private function assertOnlyTheTargetTenantArrived(MessageChannelBuilder $channel, bool $targetWithTenants): void
@@ -462,6 +518,23 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         }
 
         $this->assertSame([['tenant_b', null, 'south']], $received);
+    }
+
+    private function failedMessages(string $tenantHeaderName): object
+    {
+        return new class ($tenantHeaderName) {
+            public array $tenants = [];
+
+            public function __construct(private string $tenantHeaderName)
+            {
+            }
+
+            #[InternalHandler(inputChannelName: 'errors', endpointId: 'failed_messages')]
+            public function take(#[Headers] array $headers, #[Reference] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->tenants[] = [$headers[$this->tenantHeaderName] ?? null, $tenants->hasActiveTenant() ? $tenants->currentActiveTenant() : null];
+            }
+        };
     }
 
     private function failureOfAnEndpoint(): object
@@ -492,9 +565,9 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
     {
         $relay = new class () {
             #[CommandHandler('relay')]
-            public function relay(string $ticket, DistributedBus $bus): void
+            public function relay(string $ticket, DistributedBus $bus, #[Header('relayFor')] string $targetTenant): void
             {
-                $bus->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: 'south');
+                $bus->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: $targetTenant);
             }
 
             #[CommandHandler('relay.batch')]
@@ -523,7 +596,7 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         );
     }
 
-    private function receiver(array $channels, string $tenantHeaderName = 'customer', string $serviceName = 'ticket_service', ?string $errorChannel = null, bool $instantRetries = false, ?string $defaultConnection = null): array
+    private function receiver(array $channels, string $tenantHeaderName = 'customer', string $serviceName = 'ticket_service', ?string $errorChannel = null, bool $instantRetries = false, ?string $defaultConnection = null, array $handlers = []): array
     {
         $tickets = $this->tickets();
         $tickets->tenantHeaderName = $tenantHeaderName;
@@ -531,7 +604,7 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
 
         return [$this->service(
             serviceName: $serviceName,
-            handlers: [$tickets],
+            handlers: [$tickets, ...$handlers],
             extensionObjects: [
                 ...$channels,
                 $defaultConnection === null

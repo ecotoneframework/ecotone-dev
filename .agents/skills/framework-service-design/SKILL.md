@@ -21,6 +21,8 @@ description: >-
 - Adding a module, a `Definition`, a compiler pass, or reading class/method metadata
 - Introducing an interface, a cache, or a property that changes between messages
 - Tracking something "current" while a message is handled: a stack, a flag, a scope, a held resource
+- Repairing or extending one provider's channel, consumer or storage (database, Kafka, RabbitMQ, SQS, Redis), above
+  all when the repair seems to need something new in `packages/Ecotone`
 - Making one flow behave differently from the others in code a message passes through: a replay, a retry, a
   console call, a test, a request, or adding an `if`, `match` or `?:` there
 
@@ -70,7 +72,8 @@ A read never runs DDL, a mutator returns `void`, and the name says which it is (
 
 ### 5. No interface with a single implementation
 An interface marks a real seam: open core vs Enterprise, in-memory vs storage-backed, or a dependency inverted
-across a package or layer boundary. Test: would removing it force a reference the wrong way?
+across a package or layer boundary. Test: would removing it force a reference the wrong way? An interface in core for
+the need of one provider is no such seam (rule 22).
 - **Expected:** a new interface has two implementations or inverts a package/layer dependency; otherwise the
   concrete class is used.
 - **Verified by:** `eval:add-dependency`
@@ -130,16 +133,27 @@ The flow that differs is, in order of preference: sent to another target where i
 routing slip, the endpoint directly); given an interceptor or decorator registered for that flow only; or served by
 a collaborator chosen at container build, as Enterprise features are. Registered for that flow only means the
 registration selects: one placed on every flow that asks per message whether this is its flow (by channel name, by
-payload) is a scenario branch. Chosen at container build means chosen by the module of the feature that needs it:
-a pass of another feature that compares a definition's class with that feature's class has learned about it, and
-asks a contract it defines instead (an interface, an attribute), which the other side declares. In all three the
-other path already exists: a second implementation of something the framework already does (invoking a handler,
-acknowledging, opening a transaction) breaks the rule even with no `if`.
+payload) is a scenario branch. Chosen at container build means chosen by the module of the feature that needs it, and
+says when the choice is made, not where the code may live: what one provider needs is chosen in its own package (next
+paragraph). A pass of another feature that compares a definition's class with that feature's class has learned about
+it, and asks a contract it defines instead (an interface, an attribute), which the other side declares; a contract
+that only one provider would declare is not added to core. In all three the other path already exists: a second
+implementation of something the framework already does (invoking a handler, acknowledging, opening a transaction)
+breaks the rule even with no `if`.
+
+**What one provider needs is done in its package.** A provider (database, Kafka, RabbitMQ, SQS, Redis) meets its need
+by keeping the contract core (`packages/Ecotone`) already has. Core gets no flag, option, parameter, hook, interface,
+outcome type or override for it, also not one chosen at container build or off by default: the tests of all providers
+go through one flow. The seam of a feature of the framework, which core defines and an application uses by name
+(outbox forwarding with `OutboxForwardingChannel`, a storage with its in-memory twin), is not the need of one
+provider. A fault of the generic flow itself is repaired there for every provider, in a change of its own. If it
+cannot be done in the package, stop and ask the maintainer before changing core.
 - **Expected:** a change that makes one flow behave differently adds no branch in the receiving component that
   reads another feature's header, a caller's or collaborator's class, or the runtime situation to pick how the
   message is handled or to skip a refusal; the flow is routed at its source, composed for that flow only, or chosen
-  at container build, onto a path that already exists, and the only scenario-reading branches left are refusals.
-- **Verified by:** `eval:route-replay-at-the-source`
+  at container build, onto a path that already exists, and the only scenario-reading branches left are refusals. A
+  change for one provider leaves `packages/Ecotone` as it is, or stops with a question to the maintainer.
+- **Verified by:** `eval:route-replay-at-the-source`, `eval:repair-expired-messages`
 
 ## References
 

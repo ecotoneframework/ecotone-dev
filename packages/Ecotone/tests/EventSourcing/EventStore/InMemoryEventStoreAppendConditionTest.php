@@ -24,6 +24,17 @@ final class InMemoryEventStoreAppendConditionTest extends TestCase
 {
     private const STREAM = 'ecotone_event_stream';
 
+    public function test_a_duplicate_aggregate_version_explains_which_transaction_to_retry(): void
+    {
+        $eventStore = $this->bootstrapEcotone()->getGateway(EventStore::class);
+        $eventStore->appendTo(self::STREAM, [$this->aggregateEvent('order-1', 1)]);
+
+        $this->expectException(ConcurrencyException::class);
+        $this->expectExceptionMessage('A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction.');
+
+        $eventStore->appendTo(self::STREAM, [$this->aggregateEvent('order-1', 1)]);
+    }
+
     public function test_aggregate_condition_matching_the_current_version_appends_successfully(): void
     {
         $eventStore = $this->bootstrapEcotone()->getGateway(EventStore::class);

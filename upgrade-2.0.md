@@ -4890,7 +4890,15 @@ succeeds. The consumer removes that entry before releasing the next message. If 
 replaces the previous one at the same position. If releasing the next message fails, the consumer logs the failure
 and stops advancing that key. The message it already handled stays removed.
 
+Previously a late replay could overwrite a newer failure or remove a replacement at the same position.
+The consumer now ignores stale outcomes. If another replay changes the failure during the write, the newer
+failure and later messages stay held. With `stopOnError` enabled, the consumer reports `ConcurrencyException`
+(code `51025`). With the default dead letter error channel and `stopOnError` disabled, the consumer can
+finish without reporting the conflict to the caller.
+
 **How to adapt** let the consumer finish before replaying the key again. A visible entry may already be queued.
+After a conflict, inspect `ecotone:deadletter:list` and check whether the handler already committed.
+Manual replay can repeat its effects if deduplication is disabled or its record has expired.
 After a release error, check the channel and use `ecotone:deadletter:replay <messageId>` on the oldest remaining entry.
 Drain queued replays, upgrade the console and restart all consumers on the new version before replaying again.
 An old console removes the entry as soon as it sends the message. An old consumer expects the sender to remove it,

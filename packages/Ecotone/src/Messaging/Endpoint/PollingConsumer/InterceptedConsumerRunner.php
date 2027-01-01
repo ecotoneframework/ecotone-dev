@@ -44,7 +44,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         private bool $drainsAQueue,
         private array $streamsConsumed,
         private array $handlersHandlingOneMessageAtATime,
-        private bool $waitsWhenIdle,
+        private array $waitsAfterEmptyReceivesInMilliseconds,
         private bool $pollsContinuously,
         private ScheduledRun $scheduledRun,
         private PollsInCycle $pollsInCycle,
@@ -152,9 +152,7 @@ class InterceptedConsumerRunner implements EndpointRunner
             return $this->messagePoller;
         }
 
-        return $this->waitsWhenIdle
-            ? WaitingAfterEmptyReceives::growing(messagePoller: $this->messagePoller, clock: $this->clock)
-            : WaitingAfterEmptyReceives::shortest(messagePoller: $this->messagePoller, clock: $this->clock);
+        return new WaitingAfterEmptyReceives(messagePoller: $this->messagePoller, clock: $this->clock, waitsInMilliseconds: $this->waitsAfterEmptyReceivesInMilliseconds);
     }
 
     private function createTrigger(PollingMetadata $pollingMetadata)

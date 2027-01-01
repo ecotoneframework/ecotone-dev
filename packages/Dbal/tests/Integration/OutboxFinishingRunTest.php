@@ -85,6 +85,21 @@ final class OutboxFinishingRunTest extends DbalMessagingTestCase
         $this->assertSame(['valid-1', 'valid-2'], $this->handledAfterForwarding($ecotone));
     }
 
+    public function test_a_message_that_always_fails_is_tried_again_with_every_batch_that_forwards_another_one_and_the_run_ends(): void
+    {
+        $failedSends = 0;
+        $ecotone = $this->bootstrap(2, whileSending: function (string $order) use (&$failedSends): void {
+            if ($order === 'refused') {
+                $failedSends++;
+                throw new RuntimeException('the target channel refused the message');
+            }
+        });
+        $this->send($ecotone, ['refused', 'valid-1', 'valid-2', 'valid-3']);
+
+        $this->assertSame(['valid-1', 'valid-2', 'valid-3'], $this->handledAfterForwarding($ecotone));
+        $this->assertSame(4, $failedSends);
+    }
+
     public function test_a_batch_of_messages_without_a_target_ends_a_finishing_run(): void
     {
         $ecotone = $this->bootstrap(1, storedWithoutTarget: ['unreadable']);
@@ -139,6 +154,30 @@ final class OutboxFinishingRunTest extends DbalMessagingTestCase
         $this->assertSame(['valid-1', 'valid-2', 'valid-3', 'valid-4', 'valid-5'], $handled);
     }
 
+    public function test_a_finishing_run_pauses_before_it_asks_again_for_messages_another_forwarder_took(): void
+    {
+        if (! str_starts_with(self::databaseDsn(), 'mysql')) {
+            $this->markTestSkipped('Only on MySQL and MariaDB two connections can write at once and a forwarder finds messages another one is taking');
+        }
+        $waitedUntil = [];
+        foreach (range(1, 14) as $statementAnotherForwarderRunsBefore) {
+            $another = $this->bootstrap(1, waitForLocksInSeconds: 1);
+            $this->send($another, ['valid-1']);
+            $ecotone = $this->bootstrap(1, beforeStatement: function (int $statement) use ($another, $statementAnotherForwarderRunsBefore): void {
+                if ($statement === $statementAnotherForwarderRunsBefore) {
+                    $this->forwardOneBatchUnlessItHasToWaitForLocks($another);
+                }
+            });
+            $ecotone->whenWaiting(function (DateTimeImmutable $now) use (&$waitedUntil): void {
+                $waitedUntil[] = $now->format('H:i:s.v');
+            });
+
+            $ecotone->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        }
+
+        $this->assertSame(['12:00:00.100'], $waitedUntil);
+    }
+
     private function forwardOneBatchUnlessItHasToWaitForLocks(FlowTestSupport $ecotone): void
     {
         try {
@@ -181,10 +220,10 @@ final class OutboxFinishingRunTest extends DbalMessagingTestCase
             }
 
             #[ChannelInterceptor('processing')]
-            public function sending(): void
+            public function sending(#[Payload] string $order): void
             {
                 if ($this->whileSending !== null) {
-                    ($this->whileSending)();
+                    ($this->whileSending)($order);
                 }
             }
 

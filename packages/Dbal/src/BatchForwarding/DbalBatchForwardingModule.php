@@ -102,7 +102,7 @@ final class DbalBatchForwardingModule extends NoExternalConfigurationModule impl
             $batchPublisherReference = 'dbal.batch_forwarding.' . $endpointId;
             $messagingConfiguration->registerServiceDefinition(
                 $batchPublisherReference,
-                new Definition(DbalBatchPublisher::class, [$outboxPublishers]),
+                new Definition(DbalBatchPublisher::class, [$outboxPublishers, new Reference(EcotoneClockInterface::class)]),
             );
             $messagingConfiguration->registerConsumer(
                 InboundChannelAdapterBuilder::create(

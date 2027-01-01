@@ -14,6 +14,7 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Endpoint\InboundGatewayEntrypoint;
 use Ecotone\Messaging\Endpoint\InterceptedChannelAdapterBuilder;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\InvocationPollerAdapter;
+use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\WaitingAfterEmptyReceives;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollsInCycle;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ScheduledRunOfMethod;
@@ -166,6 +167,11 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
         return $this->drainsAQueue
             ? new Definition(PollsInCycle::class, arguments: [new Reference(PollTurn::class)], factory: 'ofDrainedAdapter')
             : parent::pollsInCycle();
+    }
+
+    protected function waitsAfterEmptyReceivesInMilliseconds(): array
+    {
+        return $this->drainsAQueue ? WaitingAfterEmptyReceives::WAITS_OF_A_DRAINED_ADAPTER_IN_MILLISECONDS : parent::waitsAfterEmptyReceivesInMilliseconds();
     }
 
     protected function pollerReportingLeftMessages(Definition|Reference $compiledPoller): Definition|Reference

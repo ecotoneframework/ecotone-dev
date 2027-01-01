@@ -14,8 +14,9 @@ use Ecotone\Api\Scheduling\Duration;
  */
 final class WaitingAfterEmptyReceives implements PollerReportingLeftMessages
 {
-    private const GROWING_WAITS_IN_MILLISECONDS = [300, 900, 2700];
-    private const SHORTEST_WAIT_IN_MILLISECONDS = [1];
+    public const GROWING_WAITS_IN_MILLISECONDS = [300, 900, 2700];
+    public const WAITS_OF_A_DRAINED_ADAPTER_IN_MILLISECONDS = [1, 100];
+    public const SHORTEST_WAIT_IN_MILLISECONDS = [1];
 
     private int $emptyReceivesInARow = 0;
     private DatePoint $startedAt;
@@ -23,19 +24,9 @@ final class WaitingAfterEmptyReceives implements PollerReportingLeftMessages
     /**
      * @param non-empty-list<int> $waitsInMilliseconds
      */
-    private function __construct(private PollerReportingLeftMessages $messagePoller, private EcotoneClockInterface $clock, private array $waitsInMilliseconds)
+    public function __construct(private PollerReportingLeftMessages $messagePoller, private EcotoneClockInterface $clock, private array $waitsInMilliseconds)
     {
         $this->startedAt = $clock->now();
-    }
-
-    public static function growing(PollerReportingLeftMessages $messagePoller, EcotoneClockInterface $clock): self
-    {
-        return new self(messagePoller: $messagePoller, clock: $clock, waitsInMilliseconds: self::GROWING_WAITS_IN_MILLISECONDS);
-    }
-
-    public static function shortest(PollerReportingLeftMessages $messagePoller, EcotoneClockInterface $clock): self
-    {
-        return new self(messagePoller: $messagePoller, clock: $clock, waitsInMilliseconds: self::SHORTEST_WAIT_IN_MILLISECONDS);
     }
 
     public function poll(PollingMetadata $pollingMetadata): PollOutcome

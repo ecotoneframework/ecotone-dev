@@ -24,22 +24,22 @@ namespace Ecotone\Dbal\BatchForwarding;
  */
 final class PublishedBatch
 {
-    private function __construct(public readonly int $forwardedAmount, public readonly bool $mayHaveLeftMessages)
+    private function __construct(public readonly int $forwardedAmount, public readonly bool $removedOnlyExpired, public readonly bool $takenByAnotherForwarder)
     {
     }
 
     public static function forwarded(int $amount): self
     {
-        return new self(forwardedAmount: $amount, mayHaveLeftMessages: false);
+        return new self(forwardedAmount: $amount, removedOnlyExpired: false, takenByAnotherForwarder: false);
     }
 
     public static function takenByAnotherForwarder(): self
     {
-        return new self(forwardedAmount: 0, mayHaveLeftMessages: true);
+        return new self(forwardedAmount: 0, removedOnlyExpired: false, takenByAnotherForwarder: true);
     }
 
     public static function onlyExpired(): self
     {
-        return new self(forwardedAmount: 0, mayHaveLeftMessages: true);
+        return new self(forwardedAmount: 0, removedOnlyExpired: true, takenByAnotherForwarder: false);
     }
 }

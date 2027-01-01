@@ -3240,7 +3240,8 @@ first batch, 100 messages by default, also when more messages waited.
 **Now:** `ecotone:run outbox --finishWhenNoMessages` goes on batch after batch until the outbox is empty. With several
 outboxes on one endpoint, or several tenants, it ends when none of them holds a message. With a cron or a fixed rate it
 waits for the first batch only, like the run of an asynchronous channel. A batch of which no message could be sent ends
-the run, as it would be met again at once.
+the run, as it would be met again at once. A message that fails every time is tried again with every batch that
+forwards another one (about 100 times while 100 batches are forwarded), and the run still ends.
 
 **How to adapt:** nothing to forward the whole outbox. A cron job or a test that relied on one batch a run adds
 `--handledMessageLimit=1`, as a batch counts as one handled message, or

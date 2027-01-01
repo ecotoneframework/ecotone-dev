@@ -20,6 +20,7 @@ use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ConsumerCoroutines;
 use Ecotone\Messaging\Endpoint\PollingConsumer\InterceptedConsumerRunner;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\MessageReceivingPoller;
+use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\WaitingAfterEmptyReceives;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PolledMessageFailureAnswer;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollingConsumerErrorChannelInterceptor;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollsInCycle;
@@ -67,6 +68,14 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
     protected function pollsInCycle(): Definition
     {
         return new Definition(PollsInCycle::class, factory: 'ofInboundAdapter');
+    }
+
+    /**
+     * @return non-empty-list<int>
+     */
+    protected function waitsAfterEmptyReceivesInMilliseconds(): array
+    {
+        return WaitingAfterEmptyReceives::SHORTEST_WAIT_IN_MILLISECONDS;
     }
 
     protected function pollerReportingLeftMessages(Definition|Reference $compiledPoller): Definition|Reference
@@ -124,7 +133,7 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
             $this->drainsAQueue(),
             $this->streamsConsumed(),
             $this->handlersHandlingOneMessageAtATime(),
-            false,
+            $this->waitsAfterEmptyReceivesInMilliseconds(),
             $this->withContinuesPolling(),
             $this->scheduledRun(),
             $this->pollsInCycle(),

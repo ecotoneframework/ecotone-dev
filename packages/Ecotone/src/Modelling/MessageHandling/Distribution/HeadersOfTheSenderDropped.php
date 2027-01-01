@@ -25,9 +25,12 @@ final class HeadersOfTheSenderDropped implements HeadersOfReceivedMessage
         if (ErrorMessage::isErrorMessage($message)) {
             return $message;
         }
+        if (HeadersKeptInThisService::hasArrived($headers)) {
+            return $this->droppedFrom($message);
+        }
 
-        return HeadersKeptInThisService::hasArrived($headers)
-            ? $this->droppedFrom($message)
+        return HeadersKeptInThisService::isDistributed($headers)
+            ? $message
             : $this->without(array_intersect_key($headers, [DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE => true]), $message);
     }
 

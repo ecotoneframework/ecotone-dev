@@ -11,8 +11,10 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Payload;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\RemoveHeader;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
@@ -33,6 +35,8 @@ use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\BatchMessage;
+use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\LicenceTesting;
 use Exception;
@@ -231,6 +235,104 @@ final class TenantOfAMessagePassedOnTest extends DbalMessagingTestCase
         $this->registerTicket($sender, insideHandler: false);
 
         $this->assertSame([['tenant_a', 'printer', null, null]], $this->arrivedIn($later));
+    }
+
+    #[DataProvider('connectionsOfTheSender')]
+    public function test_message_passed_on_without_its_tenant_through_a_queue_of_this_service_is_refused_too(bool $withDefaultConnection): void
+    {
+        $handler = new class () {
+            #[InternalHandler('refused', outputChannelName: 'send_again', changingHeaders: true)]
+            public function passOn(): array
+            {
+                return ['tenant' => null, ...array_fill_keys(ErrorContext::WHOLE_ERROR_CONTEXT, null)];
+            }
+
+            #[Asynchronous('outbox')]
+            #[InternalHandler('send_again', endpointId: 'send_again_later', outputChannelName: 'tickets')]
+            public function sendAgain(string $ticket): string
+            {
+                return $ticket;
+            }
+        };
+        $tickets = DbalBackedMessageChannelBuilder::create('tickets');
+        $sender = $this->sender(
+            extensionObjects: [
+                $tickets,
+                SimpleMessageChannelBuilder::createQueueChannel('outbox'),
+                $this->withoutNeedOfATenant(),
+                PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('refused'),
+            ],
+            handlers: [$this->refusalOfTheFirstSend(), $handler],
+            withDefaultConnection: $withDefaultConnection,
+        );
+        $this->registerTicket($sender, insideHandler: false);
+
+        $refusal = $this->refusalOf(static fn () => $sender->run('outbox', ExecutionPollingMetadata::createWithTestingSetup()));
+
+        $this->assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $refusal?->getCode());
+        $this->assertSame([], $this->arrivedIn($tickets));
+    }
+
+    public static function messagesOfAnErrorHandlerToAnotherService(): iterable
+    {
+        yield 'a command' => [static fn (string $ticket, array $headers, DistributedBus $bus) => $bus->sendCommand(targetServiceName: 'mail_service', routingKey: 'ticket.register', command: $ticket, metadata: $headers, targetTenant: 'tenant_b')];
+        yield 'a batch' => [static fn (string $ticket, array $headers, DistributedBus $bus) => $bus->convertAndSendCommand(targetServiceName: 'mail_service', routingKey: 'ticket.register', command: BatchMessage::constructEmpty()->append($ticket, $headers), targetTenant: 'tenant_b')];
+    }
+
+    #[DataProvider('messagesOfAnErrorHandlerToAnotherService')]
+    public function test_exception_of_a_refused_message_stays_in_the_service_whose_error_handler_sends_it_to_another_one(Closure $send): void
+    {
+        $handler = new class ($send) {
+            public array $headersSentToAnotherService = [];
+
+            public function __construct(private Closure $send)
+            {
+            }
+
+            #[InternalHandler('refused')]
+            public function report(string $ticket, #[Headers] array $headers, #[Reference] DistributedBus $distributedBus): void
+            {
+                ($this->send)($ticket, $headers, $distributedBus);
+            }
+
+            #[ChannelInterceptor('later', precedence: -2000000)]
+            public function take(#[Payload] mixed $payload, #[Headers] array $headers): void
+            {
+                $this->headersSentToAnotherService = array_keys(array_merge($headers, ...($payload instanceof BatchMessage ? array_column($payload->entries, 'headers') : [])));
+            }
+        };
+        $mails = new class () {
+            public array $handled = [];
+
+            #[Distributed]
+            #[CommandHandler('ticket.register')]
+            public function register(string $ticket, #[Header('tenant')] ?string $tenant): void
+            {
+                $this->handled[] = [$ticket, $tenant];
+            }
+        };
+        $later = DbalBackedMessageChannelBuilder::create('later')->withHighThroughputPublishing();
+        $sender = $this->sender(
+            extensionObjects: [SimpleMessageChannelBuilder::create('tickets', ChannelRefusingSends::always('tickets')), $later, PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('refused')],
+            handlers: [$handler],
+        );
+        $receiver = $this->service(
+            serviceName: 'mail_service',
+            handlers: [$mails],
+            extensionObjects: [$later, MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_b' => 'connection_b'])],
+            services: ['connection_b' => $this->connectionForTenantB()],
+        );
+
+        $this->registerTicket($sender, insideHandler: false);
+        $receiver->run('later', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame([], array_intersect(ErrorContext::WHOLE_ERROR_CONTEXT, $handler->headersSentToAnotherService));
+        $this->assertSame([['printer', 'tenant_b']], $mails->handled);
+    }
+
+    private function withoutNeedOfATenant(): DbalConfiguration
+    {
+        return DbalConfiguration::createWithDefaults()->withDeduplication(false)->withTransactionOnAsynchronousEndpoints(false);
     }
 
     private function consumerPassingOnWithoutTenant(): object

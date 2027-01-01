@@ -6,6 +6,7 @@ namespace Ecotone\Modelling\MessageHandling\Distribution;
 
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\BatchMessage;
+use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
@@ -57,7 +58,9 @@ final class HeadersKeptInThisServiceChannelInterceptor extends AbstractChannelIn
             return array_intersect_key($headers, [DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE => true]);
         }
 
-        return $this->sendsToAnotherService ? HeadersKeptInThisService::namedWithTheirMarkIn($headers) : [];
+        return $this->sendsToAnotherService
+            ? [...HeadersKeptInThisService::namedWithTheirMarkIn($headers), ...array_intersect_key($headers, array_flip(ErrorContext::WHOLE_ERROR_CONTEXT))]
+            : [];
     }
 
     private function withEntriesKeepingTheirHeaders(Message $message, BatchMessage $batch, bool $isBatchDistributed): Message

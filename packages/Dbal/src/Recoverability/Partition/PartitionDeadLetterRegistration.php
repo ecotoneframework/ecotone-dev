@@ -34,6 +34,7 @@ use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Dbal\Recoverability\AnyDeadLetterReplayOrder;
 use Ecotone\Dbal\Recoverability\DeadLetterHandler;
 use Ecotone\Dbal\Recoverability\DeadLetterReplayOrder;
+use Ecotone\Dbal\Recoverability\ReleasedDeadLetters;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Attribute\EndpointAnnotation;
@@ -153,6 +154,7 @@ final class PartitionDeadLetterRegistration
                 Reference::to(DbalDeadLetterBuilder::storeReferenceFor(DeadLetterGateway::class)),
                 Reference::to(DeadLetterHandler::class . '.' . DeadLetterGateway::class),
                 Reference::to(MessagingEntrypointService::class),
+                Reference::to(ReleasedDeadLetters::class),
             ])
         );
         $configuration->registerServiceDefinition(

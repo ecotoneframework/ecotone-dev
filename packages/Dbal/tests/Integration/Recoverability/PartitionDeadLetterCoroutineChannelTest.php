@@ -7,6 +7,7 @@ namespace Test\Ecotone\Dbal\Integration\Recoverability;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\PartitionDeadLetter;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
@@ -182,6 +183,86 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         $this->assertSame([['placing', 'sender']], array_values(array_map(static fn (ErrorContext $failed): array => [$failed->partitionTrackingName, $failed->partitionKey], $held)));
     }
 
+    #[DataProvider('databases')]
+    public function test_a_dead_letter_of_another_handler_of_the_event_stays_when_it_fails_while_the_replayed_message_waits_on_a_queue(?string $databaseDsn): void
+    {
+        $ecotone = $this->bootstrap($databaseDsn, isQueue: true);
+        $this->orders->failing = [1];
+        $this->orders->failingMails = [1];
+        $ecotone->publishEventWithRouting(routingKey: 'order.placed', event: 1, metadata: ['key' => 'first']);
+        $this->consumeQueue($ecotone);
+        $this->orders->failing = [];
+
+        $ecotone->getGateway(DeadLetterGateway::class)->replayAll();
+        $this->consumeMails($ecotone);
+        $this->consumeQueue($ecotone);
+
+        $this->assertSame([[1], ['mail of order 1 failed']], [$this->orders->handled, $this->failures($ecotone)]);
+    }
+
+    #[DataProvider('databases')]
+    public function test_a_dead_letter_of_another_handler_of_the_event_stays_when_both_are_replayed_and_it_fails_again_first(?string $databaseDsn): void
+    {
+        $ecotone = $this->bootstrap($databaseDsn, isQueue: true);
+        $this->orders->failing = [1];
+        $this->orders->failingMails = [1];
+        $ecotone->publishEventWithRouting(routingKey: 'order.placed', event: 1, metadata: ['key' => 'first']);
+        $this->consumeQueue($ecotone);
+        $this->consumeMails($ecotone);
+        $this->orders->failing = [];
+
+        $ecotone->getGateway(DeadLetterGateway::class)->replayAll();
+        $this->consumeMails($ecotone);
+        $this->consumeQueue($ecotone);
+
+        $this->assertSame([[1], ['mail of order 1 failed']], [$this->orders->handled, $this->failures($ecotone)]);
+    }
+
+    #[DataProvider('databases')]
+    public function test_a_dead_letter_of_another_handler_of_the_event_stays_when_it_fails_during_the_replay_of_a_key_on_a_coroutine_channel(?string $databaseDsn): void
+    {
+        $ecotone = $this->bootstrap($databaseDsn);
+        $this->orders->failing = [1];
+        $this->orders->failingMails = [1];
+        CoroutineTesting::runAtOnce(static function () use ($ecotone): void {
+            $ecotone->publishEventWithRouting(routingKey: 'order.placed', event: 1, metadata: ['key' => 'first']);
+            $ecotone->publishEventWithRouting(routingKey: 'order.placed', event: 2, metadata: ['key' => 'first']);
+        });
+        $this->orders->failing = [];
+        $firstWasHandled = new Coroutine\Channel(1);
+        $mailsWereConsumed = new Coroutine\Channel(1);
+        $this->orders->beforeHandling[2] = static function () use ($firstWasHandled, $mailsWereConsumed): void {
+            $firstWasHandled->push(true);
+            $mailsWereConsumed->pop(5);
+        };
+
+        CoroutineTesting::runAtOnce(
+            static fn () => $ecotone->getGateway(DeadLetterGateway::class)->replayAll(),
+            function () use ($ecotone, $firstWasHandled, $mailsWereConsumed): void {
+                $firstWasHandled->pop(5);
+                $this->consumeMails($ecotone);
+                $mailsWereConsumed->push(true);
+            },
+        );
+
+        $this->assertSame([[1, 2], ['mail of order 1 failed']], [$this->orders->handled, $this->failures($ecotone)]);
+    }
+
+    #[DataProvider('databases')]
+    public function test_two_replays_of_one_key_at_once_handle_every_held_message_in_order_and_leave_none_behind(?string $databaseDsn): void
+    {
+        $ecotone = $this->bootstrap($databaseDsn);
+        $this->orders->failing = [1];
+        $this->send($ecotone, [1, 2, 3]);
+        $this->orders->failing = [];
+        $this->orders->beforeHandling[1] = static fn (): mixed => (new Coroutine\Channel(1))->pop(0.01);
+        $replay = static fn () => $ecotone->getGateway(DeadLetterGateway::class)->replayAll();
+
+        CoroutineTesting::runAtOnce($replay, $replay);
+
+        $this->assertSame([[1, 2, 3], 0], [array_values(array_unique($this->orders->handled)), $ecotone->getGateway(DeadLetterGateway::class)->count()]);
+    }
+
     public static function channels(): iterable
     {
         foreach (self::databases() as $database => [$databaseDsn]) {
@@ -216,6 +297,11 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         }
     }
 
+    private function consumeMails(FlowTestSupport $ecotone): void
+    {
+        $ecotone->run('mailing', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
+    }
+
     /**
      * @return list<string>
      */
@@ -245,6 +331,8 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
     {
         $this->orders = new class ($isQueue) {
             public array $failing = [];
+            public array $failingMails = [];
+            public array $beforeHandling = [];
             public array $refused = [];
             public array $handled = [];
             public int $placed = 0;
@@ -310,10 +398,30 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
             #[CommandHandler('order.notify', endpointId: 'order.notify.endpoint')]
             public function notify(int $order): void
             {
+                if (isset($this->beforeHandling[$order])) {
+                    ($this->beforeHandling[$order])();
+                }
                 if (in_array($order, $this->failing, true)) {
                     throw new RuntimeException("order {$order} failed");
                 }
                 $this->handled[] = $order;
+            }
+
+            #[PartitionDeadLetter(partitionHeaderName: 'key', trackingName: 'confirming')]
+            #[Asynchronous('orders')]
+            #[EventHandler('order.placed', endpointId: 'order.placed.confirm.endpoint')]
+            public function confirm(int $order): void
+            {
+                $this->notify($order);
+            }
+
+            #[Asynchronous('mailing')]
+            #[EventHandler('order.placed', endpointId: 'order.placed.mail.endpoint')]
+            public function mail_the_customer(int $order): void
+            {
+                if (in_array(needle: $order, haystack: $this->failingMails, strict: true)) {
+                    throw new RuntimeException("mail of order {$order} failed");
+                }
             }
         };
         $ecotone = EcotoneLite::bootstrapFlowTesting(
@@ -322,6 +430,7 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
             extensionObjects: [
                 $isQueue ? SimpleMessageChannelBuilder::createQueueChannel('orders') : CoroutineMessageChannelBuilder::create('orders')->withCoroutines(1),
                 SimpleMessageChannelBuilder::createQueueChannel('placing'),
+                SimpleMessageChannelBuilder::createQueueChannel('mailing'),
                 DbalConfiguration::createWithDefaults(),
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL),
             ],

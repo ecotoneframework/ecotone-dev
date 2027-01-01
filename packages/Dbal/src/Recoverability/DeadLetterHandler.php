@@ -32,6 +32,7 @@ final class DeadLetterHandler
         private ChannelResolver $channelResolver,
         private ReplayChannels $replayChannels,
         private DeadLetterReplayOrder $replayOrder,
+        private ReleasedDeadLetters $releasedDeadLetters,
     ) {
     }
 
@@ -180,9 +181,10 @@ final class DeadLetterHandler
             )
             ->build();
 
-        $this->flowTracking->publishingStepsAfterCommit(fn () => $this->flowTracking->storingSpansOf(function () use ($messagingEntrypoint, $message, $messageId): void {
-            $messagingEntrypoint->sendMessage($message);
-            $this->deadLetterStore->delete($messageId);
-        }));
+        $this->flowTracking->publishingStepsAfterCommit(fn () => $this->flowTracking->storingSpansOf(fn () => $this->releasedDeadLetters->replayThenDelete(
+            deadLetterId: $messageId,
+            deadLetterStore: $this->deadLetterStore,
+            replay: static fn () => $messagingEntrypoint->sendMessage($message),
+        )));
     }
 }

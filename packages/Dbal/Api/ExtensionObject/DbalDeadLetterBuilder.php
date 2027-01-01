@@ -7,6 +7,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterHandler;
 use Ecotone\Dbal\Recoverability\DeadLetterReplayOrder;
 use Ecotone\Dbal\Recoverability\DeadLetterStore;
+use Ecotone\Dbal\Recoverability\ReleasedDeadLetters;
 use Ecotone\Dbal\Tracing\FlowTrackingScope;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
@@ -174,6 +175,7 @@ class DbalDeadLetterBuilder extends InputOutputMessageHandlerBuilder
                 Reference::to(ChannelResolver::class),
                 Reference::to(ReplayChannels::class),
                 Reference::to(DeadLetterReplayOrder::class),
+                Reference::to(ReleasedDeadLetters::class),
             ]));
         }
 

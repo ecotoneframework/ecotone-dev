@@ -124,6 +124,7 @@ final class DbalDeadLetterModule implements AnnotationModule
             return;
         }
 
+        $messagingConfiguration->registerServiceDefinition(ReleasedDeadLetters::class, new Definition(ReleasedDeadLetters::class));
         $messagingConfiguration->registerServiceDefinition(DbalDeadLetterConsoleCommand::class, new Definition(DbalDeadLetterConsoleCommand::class));
         $this->registerOneTimeCommand('list', self::LIST_COMMAND_NAME, $messagingConfiguration, $interfaceToCallRegistry, 'Lists dead letter messages');
         $this->registerOneTimeCommand('show', self::SHOW_COMMAND_NAME, $messagingConfiguration, $interfaceToCallRegistry, 'Shows details of given dead letter message');

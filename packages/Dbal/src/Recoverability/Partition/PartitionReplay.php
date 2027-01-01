@@ -8,6 +8,7 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterHandler;
 use Ecotone\Dbal\Recoverability\DeadLetterStore;
+use Ecotone\Dbal\Recoverability\ReleasedDeadLetters;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 
 /**
@@ -35,13 +36,14 @@ final class PartitionReplay
         private DeadLetterStore $deadLetterStore,
         private DeadLetterHandler $deadLetterHandler,
         private MessagingEntrypointService $messagingEntrypoint,
+        private ReleasedDeadLetters $releasedDeadLetters,
     ) {
     }
 
     public function continueBehind(Message $handledMessage, DeadLetterPartition $partition): bool
     {
         if ($handledMessage->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
-            $this->deadLetterStore->delete((string) $handledMessage->getHeaders()->get(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID));
+            $this->releasedDeadLetters->deleteOnce((string) $handledMessage->getHeaders()->get(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID));
         }
 
         $nextDeadLetterId = $this->heldPartitions->oldestOf($partition);

@@ -15,9 +15,9 @@ interface PrecedenceChannelInterceptor
 
     public const MESSAGE_SERIALIZATION = 2000;
 
-    public const KEPT_IN_THIS_SERVICE_PRECEDENCE = self::MESSAGE_SERIALIZATION - 1;
+    public const COLLECTOR_PRECEDENCE = self::MESSAGE_SERIALIZATION - 1;
 
-    public const COLLECTOR_PRECEDENCE = self::MESSAGE_SERIALIZATION - 2;
+    public const KEPT_IN_THIS_SERVICE_PRECEDENCE = self::MESSAGE_SERIALIZATION - 2;
 
     public const DATABASE_OF_SEND_PRECEDENCE = self::TRACING_PRECEDENCE + 1;
 

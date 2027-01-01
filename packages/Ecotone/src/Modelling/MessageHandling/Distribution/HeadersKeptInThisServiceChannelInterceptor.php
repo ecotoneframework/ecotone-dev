@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\MessageHandling\Distribution;
 
+use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\BatchMessage;
-use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
@@ -32,29 +32,44 @@ use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHe
  */
 final class HeadersKeptInThisServiceChannelInterceptor extends AbstractChannelInterceptor
 {
-    public function __construct(private MessageBuilder $messageBuilder)
+    public function __construct(private bool $sendsToAnotherService, private MessageBuilder $messageBuilder)
     {
     }
 
     public function preSend(Message $message, MessageChannel $messageChannel): ?Message
     {
-        if (ErrorMessage::isErrorMessage($message)) {
-            return $message;
-        }
-
-        $keptHeaders = HeadersKeptInThisService::withTheirMarkIn(MessageWithLeftOutHeaders::everyHeaderOf($message));
-        $messageToSend = $keptHeaders === [] ? $message : MessageWithLeftOutHeaders::movingBeside($message, $keptHeaders, $this->messageBuilder);
+        $headers = MessageWithLeftOutHeaders::everyHeaderOf($message);
+        $isDistributed = HeadersKeptInThisService::isDistributed($headers);
+        $keptHeaders = $this->keptHeadersIn($headers, $isDistributed);
+        $messageToSend = $keptHeaders === [] ? $message : MessageWithLeftOutHeaders::movingBeside(message: $message, headers: $keptHeaders, messageBuilder: $this->messageBuilder);
         $payload = $messageToSend->getPayload();
 
-        return $payload instanceof BatchMessage ? $this->withEntriesKeepingTheirHeaders($messageToSend, $payload) : $messageToSend;
+        return $payload instanceof BatchMessage ? $this->withEntriesKeepingTheirHeaders(message: $messageToSend, batch: $payload, isBatchDistributed: $isDistributed) : $messageToSend;
     }
 
-    private function withEntriesKeepingTheirHeaders(Message $message, BatchMessage $batch): Message
+    /**
+     * @param array<string, mixed> $headers
+     * @return array<string, mixed>
+     */
+    private function keptHeadersIn(array $headers, bool $isDistributed): array
+    {
+        if (! $isDistributed) {
+            return array_intersect_key($headers, [DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE => true]);
+        }
+
+        return $this->sendsToAnotherService ? HeadersKeptInThisService::namedWithTheirMarkIn($headers) : [];
+    }
+
+    private function withEntriesKeepingTheirHeaders(Message $message, BatchMessage $batch, bool $isBatchDistributed): Message
     {
         return MessageWithLeftOutHeaders::keepingBeside(
             $this->messageBuilder->fromMessage(MessageWithLeftOutHeaders::withoutLeftOutHeaders($message))
                 ->setPayload(BatchMessage::fromEntries(array_map(
-                    static fn (array $entry): array => MessageWithLeftOutHeaders::movingBesideOfBatchEntry($entry, HeadersKeptInThisService::withTheirMarkIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry))),
+                    function (array $entry) use ($isBatchDistributed): array {
+                        $headers = MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry);
+
+                        return MessageWithLeftOutHeaders::movingBesideOfBatchEntry($entry, $this->keptHeadersIn($headers, $isBatchDistributed || HeadersKeptInThisService::isDistributed($headers)));
+                    },
                     $batch->entries,
                 )))
                 ->build(),

@@ -56,6 +56,8 @@ use Ecotone\DataProtection\Conversion\XPhpDecryptionConverter;
 use Ecotone\DataProtection\Conversion\XPhpEncryptionConverter;
 use Ecotone\DataProtection\Protection\ConfiguredEncryptionKeys;
 use Ecotone\DataProtection\Protection\DataProtector;
+use Ecotone\DataProtection\Protection\EncryptedValues;
+use Ecotone\DataProtection\Protection\EncryptedValuesWithoutKeys;
 use Ecotone\DataProtection\Protection\FieldProtection;
 use Ecotone\DataProtection\Subject\InMemorySubjectKeyStore;
 use Ecotone\DataProtection\Subject\SubjectKeys;
@@ -71,6 +73,7 @@ use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
+use Ecotone\Messaging\DataProtection\ProtectedValues;
 use Ecotone\Messaging\DataProtection\SubjectKeyStore;
 use Ecotone\Messaging\DataProtection\SubjectKeyStoreRegistration;
 use Ecotone\Messaging\Handler\ClassPropertyDefinition;
@@ -134,6 +137,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
     {
         if (! ExtensionObjectResolver::contains(DataProtectionConfiguration::class, $extensionObjects)) {
             $this->refuseDataSubjectsWithoutDataProtection();
+            $messagingConfiguration->registerServiceDefinition(ProtectedValues::class, new Definition(EncryptedValuesWithoutKeys::class));
 
             return;
         }
@@ -184,6 +188,7 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $messagingConfiguration->registerServiceDefinition(SubjectKeys::class, new Definition(SubjectKeys::class, [Reference::to(SubjectKeyStore::class), $encryptionKeys]));
         $messagingConfiguration->registerServiceDefinition(DataSubjects::class, Reference::to(SubjectKeys::class));
         $messagingConfiguration->registerServiceDefinition(DataProtector::class, new Definition(DataProtector::class, [$encryptionKeys, Reference::to(SubjectKeys::class)]));
+        $messagingConfiguration->registerServiceDefinition(ProtectedValues::class, new Definition(EncryptedValues::class, [Reference::to(DataProtector::class), $dataProtectionConfiguration->backwardCompatibilityKeyFor1x]));
     }
 
     private function registerForgetSubjectCommand(Configuration $messagingConfiguration, InterfaceToCallRegistry $interfaceToCallRegistry): void

@@ -13,11 +13,13 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Gateway\EventBus;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Configuration;
 use Ecotone\Messaging\Config\Container\Definition;
+use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Gateway\GatewayProxyBuilder;
@@ -33,6 +35,7 @@ use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Modelling\MessageHandling\Distribution\DistributedMessageHandler;
 use Ecotone\Modelling\MessageHandling\Distribution\DistributionEntrypoint;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersOfTheSenderDropped;
 
 #[ModuleAnnotation]
 /**
@@ -102,6 +105,10 @@ final class DistributedHandlerModule implements AnnotationModule
                     GatewayHeadersBuilder::create('metadata'),
                     GatewayHeaderBuilder::create('mediaType', MessageHeaders::CONTENT_TYPE),
                 ])
+        );
+        $messagingConfiguration->registerServiceDefinition(
+            HeadersOfTheSenderDropped::class,
+            new Definition(HeadersOfTheSenderDropped::class, [Reference::to(MessageBuilder::class)])
         );
         $messagingConfiguration->registerServiceDefinition(
             DistributedMessageHandler::class,

@@ -47,7 +47,7 @@ readonly class OutboundEncryptionChannelBuilder implements ChannelInterceptorBui
 
     public function getPrecedence(): int
     {
-        return PrecedenceChannelInterceptor::MESSAGE_SERIALIZATION - 2;
+        return PrecedenceChannelInterceptor::MESSAGE_SERIALIZATION - 1;
     }
 
     public function compile(MessagingContainerBuilder $builder): Definition

@@ -32,10 +32,8 @@ use Throwable;
  */
 final class DatabaseOfSendingTenant extends AbstractChannelInterceptor
 {
-    public function __construct(
-        private string $tenantHeaderName,
-        private HeaderBasedMultiTenantConnectionFactory $tenants,
-    ) {
+    public function __construct(private HeaderBasedMultiTenantConnectionFactory $tenants)
+    {
     }
 
     public function preSend(Message $message, MessageChannel $messageChannel): ?Message
@@ -52,16 +50,16 @@ final class DatabaseOfSendingTenant extends AbstractChannelInterceptor
         return false;
     }
 
-    private function tenantKeptWith(Message $message): string|int|null
+    private function tenantKeptWith(Message $message): ?string
     {
-        $tenant = $this->tenantNamedIn(MessageWithLeftOutHeaders::everyHeaderOf($message));
+        $tenant = $this->tenantKeptIn(MessageWithLeftOutHeaders::everyHeaderOf($message));
         $payload = $message->getPayload();
         if ($tenant !== null || ! $payload instanceof BatchMessage) {
             return $tenant;
         }
 
         $tenantsOfEntries = array_unique(array_map(
-            fn (array $entry): string|int|null => $this->tenantNamedIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)),
+            fn (array $entry): ?string => $this->tenantKeptIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)),
             $payload->entries,
         ));
 
@@ -71,10 +69,8 @@ final class DatabaseOfSendingTenant extends AbstractChannelInterceptor
     /**
      * @param array<string, mixed> $headers
      */
-    private function tenantNamedIn(array $headers): string|int|null
+    private function tenantKeptIn(array $headers): ?string
     {
-        $tenant = HeadersKeptInThisService::namedIn($headers)[$this->tenantHeaderName] ?? null;
-
-        return is_string($tenant) || is_int($tenant) ? $tenant : null;
+        return $this->tenants->tenantNamedIn(HeadersKeptInThisService::namedWithTheirMarkIn($headers));
     }
 }

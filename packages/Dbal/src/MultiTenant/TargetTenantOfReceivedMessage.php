@@ -7,8 +7,10 @@ namespace Ecotone\Dbal\MultiTenant;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\ErrorMessage;
 use Ecotone\Api\Messaging\Message;
-use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisService;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersOfTheSenderDropped;
 
 /**
  * licence Enterprise
@@ -30,13 +32,20 @@ use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
  */
 final class TargetTenantOfReceivedMessage implements HeadersOfReceivedMessage
 {
-    public function __construct(private string $tenantHeaderName)
-    {
+    public function __construct(
+        private string $tenantHeaderName,
+        private HeadersOfTheSenderDropped $headersOfTheSenderDropped,
+        private MessageBuilder $messageBuilder,
+    ) {
     }
 
-    public function addedTo(Message $message): array
+    public function appliedTo(Message $message): Message
     {
-        return $this->hasArrivedAtTheReceivingService($message) && ! ErrorMessage::isErrorMessage($message) ? $this->asTenantOfThisService($message) : [];
+        $receivedMessage = $this->headersOfTheSenderDropped->appliedTo($message);
+
+        return HeadersKeptInThisService::hasArrived($message->getHeaders()->headers()) && ! ErrorMessage::isErrorMessage($message)
+            ? $this->messageBuilder->fromMessage($receivedMessage)->setMultipleHeaders($this->asTenantOfThisService($message))->build()
+            : $receivedMessage;
     }
 
     /**
@@ -50,13 +59,5 @@ final class TargetTenantOfReceivedMessage implements HeadersOfReceivedMessage
         $targetTenant = $message->getHeaders()->get(DistributedBusHeader::DISTRIBUTED_TARGET_TENANT);
 
         return [$this->tenantHeaderName => is_int($targetTenant) ? (string) $targetTenant : $targetTenant];
-    }
-
-    private function hasArrivedAtTheReceivingService(Message $message): bool
-    {
-        $headers = $message->getHeaders();
-        $routingSlip = $headers->containsKey(MessageHeaders::ROUTING_SLIP) ? (string) $headers->get(MessageHeaders::ROUTING_SLIP) : '';
-
-        return explode(',', $routingSlip)[0] === DistributedBusHeader::DISTRIBUTED_ROUTING_SLIP_VALUE;
     }
 }

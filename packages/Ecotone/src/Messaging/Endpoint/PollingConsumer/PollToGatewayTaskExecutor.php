@@ -9,7 +9,6 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Messaging\MessagePoller;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\NonProxyGateway;
-use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisService;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 
 /**
@@ -53,9 +52,7 @@ class PollToGatewayTaskExecutor
             }
             try {
                 $this->headersPropagator->handleConsumedMessage(fn () => $this->gateway->execute([
-                    $this->messageBuilder->fromMessage($message)
-                        ->removeHeaders(HeadersKeptInThisService::namesToDropOnReceipt($message))
-                        ->setMultipleHeaders($this->headersOfReceivedMessage->addedTo($message))
+                    $this->messageBuilder->fromMessage($this->headersOfReceivedMessage->appliedTo($message))
                         ->setHeader(MessageHeaders::CONSUMER_POLLING_METADATA, $pollingMetadata)
                         ->build(),
                 ]));

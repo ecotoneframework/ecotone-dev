@@ -50,25 +50,23 @@ final class TenantOfSendingService extends AbstractChannelInterceptor
         }
 
         return $this->withEntries(
-            $message,
-            $this->messageBuilder->fromMessage($message)->setHeader($this->tenantHeaderName, $tenant),
-            fn (array $entry): array => $isTenantRunning ? $this->withoutTenant($entry) : $this->withTenantBeside($entry),
+            message: $message,
+            changedMessage: $this->messageBuilder->fromMessage($message)->setHeader($this->tenantHeaderName, $tenant),
+            changeEntry: fn (array $entry): array => $isTenantRunning ? $this->withoutTenant($entry) : $this->withTenantBeside($entry),
         );
     }
 
     public function preSend(Message $message, MessageChannel $messageChannel): ?Message
     {
-        $markOfMessage = $this->markFor($this->tenantIn($message->getHeaders()->headers()));
+        $tenantOfMessage = $this->tenantIn($message->getHeaders()->headers());
 
         return $this->withEntries(
-            $message,
-            $this->messageBuilder->fromMessage($message)->removeHeader($this->tenantHeaderName)->setMultipleHeaders($markOfMessage),
-            function (array $entry) use ($markOfMessage): array {
-                $markOfEntry = $this->markFor($this->tenantIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)));
-                $sentEntry = $this->withoutTenant($entry);
-
-                return [...$sentEntry, 'headers' => array_replace($sentEntry['headers'], $markOfEntry === [] ? $markOfMessage : $markOfEntry)];
-            },
+            message: $message,
+            changedMessage: $this->messageBuilder->fromMessage($message)->setMultipleHeaders($this->keptInThisService($tenantOfMessage)),
+            changeEntry: fn (array $entry): array => [...$entry, 'headers' => array_replace(
+                $entry['headers'],
+                $this->keptInThisService($this->tenantIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)) ?? $tenantOfMessage),
+            )],
         );
     }
 
@@ -109,10 +107,14 @@ final class TenantOfSendingService extends AbstractChannelInterceptor
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
-    private function markFor(mixed $tenant): array
+    private function keptInThisService(mixed $tenant): array
     {
-        return is_string($tenant) || is_int($tenant) ? HeadersKeptInThisService::markFor([$this->tenantHeaderName => $tenant]) : [];
+        return match (true) {
+            $tenant === null => [],
+            is_scalar($tenant) => [$this->tenantHeaderName => $tenant, ...HeadersKeptInThisService::markFor($this->tenantHeaderName)],
+            default => [$this->tenantHeaderName => null],
+        };
     }
 }

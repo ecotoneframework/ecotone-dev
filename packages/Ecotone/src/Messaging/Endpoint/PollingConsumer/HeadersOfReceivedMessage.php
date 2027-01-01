@@ -11,8 +11,5 @@ use Ecotone\Api\Messaging\Message;
  */
 interface HeadersOfReceivedMessage
 {
-    /**
-     * @return array<string, mixed>
-     */
-    public function addedTo(Message $message): array;
+    public function appliedTo(Message $message): Message;
 }

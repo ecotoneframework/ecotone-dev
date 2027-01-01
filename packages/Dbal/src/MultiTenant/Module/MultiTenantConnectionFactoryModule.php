@@ -47,6 +47,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
+use Ecotone\Messaging\DataProtection\ProtectedValues;
 use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
@@ -58,6 +59,7 @@ use Ecotone\Messaging\PrecedenceChannelInterceptor;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\MessageHandling\Distribution\DistributionEntrypoint;
 use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisServiceChannelInterceptor;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersOfTheSenderDropped;
 use Ecotone\Modelling\MessageHandling\Distribution\Module\DistributedBusWithServiceMapModule;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 use Psr\Container\ContainerInterface;
@@ -68,6 +70,9 @@ use Psr\Container\ContainerInterface;
  */
 final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationModule implements AnnotationModule
 {
+    private const KEPT_ON_CHANNELS_TO_OTHER_SERVICES = HeadersKeptInThisServiceChannelInterceptor::class . '.channels_to_other_services';
+    private const KEPT_ON_CHANNELS_OF_THIS_SERVICE = HeadersKeptInThisServiceChannelInterceptor::class . '.channels_of_this_service';
+
     /**
      * @param array<int, string> $tenantResolverPlacements
      * @param array<int, string> $invalidTenantResolverPlacements
@@ -187,6 +192,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                             ]
                         ),
                         Reference::to(PollTurn::class),
+                        Reference::to(ProtectedValues::class),
                         $multiTenantConfig->defaultConnectionName,
                     ]
                 )
@@ -249,11 +255,19 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                     referenceName: TenantOfSendingService::class,
                 ));
             }
-            $this->registerHeadersKeptInThisService($messagingConfiguration, $extensionObjects, $multiTenantConfig);
+            $this->registerHeadersKeptInThisService(
+                messagingConfiguration: $messagingConfiguration,
+                extensionObjects: $extensionObjects,
+                multiTenantConfiguration: $multiTenantConfig,
+            );
 
             $messagingConfiguration->registerServiceDefinition(
                 TargetTenantOfReceivedMessage::class,
-                new Definition(TargetTenantOfReceivedMessage::class, [$multiTenantConfig->tenantHeaderName])
+                new Definition(TargetTenantOfReceivedMessage::class, [
+                    $multiTenantConfig->tenantHeaderName,
+                    Reference::to(HeadersOfTheSenderDropped::class),
+                    Reference::to(MessageBuilder::class),
+                ])
             );
             $messagingConfiguration->registerServiceDefinition(
                 HeadersOfReceivedMessage::class,
@@ -311,30 +325,49 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
         }
     }
 
+    /**
+     * @param array<object> $extensionObjects
+     */
     private function registerHeadersKeptInThisService(Configuration $messagingConfiguration, array $extensionObjects, MultiTenantConfiguration $multiTenantConfiguration): void
     {
-        $messagingConfiguration->registerServiceDefinition(
-            HeadersKeptInThisServiceChannelInterceptor::class,
-            new Definition(HeadersKeptInThisServiceChannelInterceptor::class, [Reference::to(MessageBuilder::class)])
-        );
+        $distributedServiceMaps = ExtensionObjectResolver::resolve(DistributedServiceMap::class, $extensionObjects);
+        if ($distributedServiceMaps === []) {
+            return;
+        }
+        $channelsToOtherServices = array_merge(...array_map(
+            static fn (DistributedServiceMap $serviceMap): array => [...array_values($serviceMap->commandMapping), ...array_map(strval(...), array_keys($serviceMap->eventSubscriptions))],
+            $distributedServiceMaps,
+        ));
+
+        foreach ([self::KEPT_ON_CHANNELS_TO_OTHER_SERVICES => true, self::KEPT_ON_CHANNELS_OF_THIS_SERVICE => false] as $referenceName => $sendsToAnotherService) {
+            $messagingConfiguration->registerServiceDefinition(
+                $referenceName,
+                new Definition(HeadersKeptInThisServiceChannelInterceptor::class, [$sendsToAnotherService, Reference::to(MessageBuilder::class)])
+            );
+        }
         $messagingConfiguration->registerServiceDefinition(
             DatabaseOfSendingTenant::class,
-            new Definition(DatabaseOfSendingTenant::class, [$multiTenantConfiguration->tenantHeaderName, Reference::to($multiTenantConfiguration->getReferenceName())])
+            new Definition(DatabaseOfSendingTenant::class, [Reference::to($multiTenantConfiguration->getReferenceName())])
         );
 
         foreach (ExtensionObjectResolver::resolve(MessageChannelBuilder::class, $extensionObjects) as $channel) {
-            if (! $channel->isPollable() || ($channel instanceof DynamicMessageChannelBuilder && $channel->internalMessageChannels === [])) {
+            if ($channel instanceof DynamicMessageChannelBuilder && $channel->internalMessageChannels === []) {
                 continue;
             }
 
             $messagingConfiguration->registerChannelInterceptor(
-                SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: HeadersKeptInThisServiceChannelInterceptor::class)
+                SimpleChannelInterceptorBuilder::create(
+                    channelName: $channel->getMessageChannelName(),
+                    referenceName: in_array($channel->getMessageChannelName(), $channelsToOtherServices, true) ? self::KEPT_ON_CHANNELS_TO_OTHER_SERVICES : self::KEPT_ON_CHANNELS_OF_THIS_SERVICE,
+                )
                     ->withPrecedence(PrecedenceChannelInterceptor::KEPT_IN_THIS_SERVICE_PRECEDENCE)
             );
-            $messagingConfiguration->registerChannelInterceptor(
-                SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: DatabaseOfSendingTenant::class)
-                    ->withPrecedence(PrecedenceChannelInterceptor::DATABASE_OF_SEND_PRECEDENCE)
-            );
+            if ($channel->isPollable()) {
+                $messagingConfiguration->registerChannelInterceptor(
+                    SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: DatabaseOfSendingTenant::class)
+                        ->withPrecedence(PrecedenceChannelInterceptor::DATABASE_OF_SEND_PRECEDENCE)
+                );
+            }
         }
     }
 

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Test\Ecotone\DataProtection\Integration;
 
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\Key;
@@ -19,9 +21,11 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\EventBus;
 use Ecotone\Api\JMSConverter\JMSConverterConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\Message;
 use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\LicenceTesting;
 use Ecotone\Test\StubLogger;
@@ -208,6 +212,38 @@ final class ProtectedChannelTest extends TestCase
             enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
+    }
+
+    public function test_an_interceptor_of_the_application_right_after_the_protection_sees_a_collected_message_once_and_unreadable(): void
+    {
+        $application = new class () {
+            public array $seen = [];
+
+            #[CommandHandler('parcel.hand_over')]
+            public function handOver(#[Reference] EventBus $eventBus): void
+            {
+                $eventBus->publish(new ParcelShipped('parcel-1', 'Baker Street 221b'), metadata: ['recipient' => 'Sherlock']);
+            }
+
+            #[ChannelInterceptor('shipments', precedence: 1998)]
+            public function see(Message $message): void
+            {
+                $this->seen[] = [$message->getPayload(), $message->getHeaders()->get('recipient')];
+            }
+        };
+        $shipments = $this->shipments();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [ParcelShipped::class, $shipments::class, $application::class],
+            [$shipments, $application],
+            [$this->keys(), ChannelProtectionConfiguration::create('shipments')->withSensitiveHeader('recipient'), $this->channel(MediaType::APPLICATION_JSON), JMSConverterConfiguration::createWithDefaults()],
+            enabledModules: [ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $ecotone->sendCommandWithRouting('parcel.hand_over');
+
+        self::assertCount(1, $application->seen);
+        self::assertSame([], preg_grep('/Baker Street|Sherlock/', $application->seen[0]));
     }
 
     private function keys(): DataProtectionConfiguration

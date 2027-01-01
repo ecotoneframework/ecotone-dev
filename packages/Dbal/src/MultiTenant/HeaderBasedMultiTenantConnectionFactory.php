@@ -15,6 +15,7 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
 use Ecotone\Dbal\ReceivedMessageListener;
+use Ecotone\Messaging\DataProtection\ProtectedValues;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
@@ -49,6 +50,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         private LoggingGateway $loggingGateway,
         private RoundRobinOfTenants $roundRobinOfTenants,
         private PollTurn $pollTurn,
+        private ProtectedValues $protectedValues,
         private string|ConnectionReference|null $defaultConnectionName = null,
         private readonly ?string $pollingConsumerTenant = null,
     ) {
@@ -117,7 +119,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             $tenant = $this->getCurrentTenantOrNull();
 
             if ($tenant === null) {
-                throw new InvalidArgumentException($this->lackOfTenant(), DatabaseErrorCode::MultiTenantHeaderMissing);
+                throw $this->tenantIsMissing();
             } else {
                 throw new InvalidArgumentException("Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", DatabaseErrorCode::MultiTenantMappingMissing);
             }
@@ -138,7 +140,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         $tenant = $this->getCurrentTenantOrNull();
 
         if ($tenant === null) {
-            throw new InvalidArgumentException($this->lackOfTenant(), DatabaseErrorCode::MultiTenantHeaderMissing);
+            throw $this->tenantIsMissing();
         }
 
         return $tenant;
@@ -195,10 +197,18 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         }
     }
 
-    public function beginSendOfTenant(string|int|null $tenant): void
+    /**
+     * @param array<string, mixed> $headers
+     */
+    public function tenantNamedIn(array $headers): ?string
+    {
+        return $this->tenantAsText($this->readableTenantIn($headers));
+    }
+
+    public function beginSendOfTenant(?string $tenant): void
     {
         $this->activeTenants()->tenantsOfSends[] = new TenantOfSend(
-            $tenant === null ? $this->tenantOfRunningSend() : (string) $tenant,
+            $tenant ?? $this->tenantOfRunningSend(),
             $this->headersPropagator->numberOfMessagesInHandling(),
         );
     }
@@ -206,6 +216,11 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     public function endSendOfTenant(): void
     {
         array_pop($this->activeTenants()->tenantsOfSends);
+    }
+
+    public function tenantIsMissing(): InvalidArgumentException
+    {
+        return new InvalidArgumentException($this->lackOfTenant(), DatabaseErrorCode::MultiTenantHeaderMissing);
     }
 
     private function lackOfTenant(): string
@@ -237,9 +252,17 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
         $headers = $this->messagingEntrypoint->send([], MessageHeadersPropagatorInterceptor::GET_CURRENTLY_PROPAGATED_HEADERS_CHANNEL);
 
-        return $headers[$this->tenantHeaderName]
+        return $this->readableTenantIn($headers)
             ?? $this->headersPropagator->noteOfReceivedMessage(self::TENANT_OF_RECEIVED_MESSAGE)
             ?? $this->activeTenants()->tenantOfDistributedSend;
+    }
+
+    /**
+     * @param array<string, mixed> $headers
+     */
+    private function readableTenantIn(array $headers): mixed
+    {
+        return $this->protectedValues->readable($headers[$this->tenantHeaderName] ?? null);
     }
 
     private function tenantOfRunningSend(): ?string

@@ -31,6 +31,7 @@ use Ecotone\Test\StubLogger;
 
 use function getenv;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -137,6 +138,62 @@ final class KafkaMessageChannelTest extends TestCase
         $calendarHistory = $messaging->sendQueryWithRouting('meeting.getHistory');
         $this->assertCount(1, $calendarHistory);
         $this->assertEquals($calendarId, $calendarHistory[0]['metadata'][KafkaHeader::KAFKA_SOURCE_PARTITION_KEY_HEADER_NAME]);
+    }
+
+    public static function metadataNamingBothIdentifiers(): iterable
+    {
+        yield 'identifiers of the command' => [[]];
+        yield 'aggregate.id in the order the class declares' => [['aggregate.id' => ['orderId' => '1', 'lineId' => '2']]];
+        yield 'aggregate.id in another order' => [['aggregate.id' => ['lineId' => '2', 'orderId' => '1']]];
+    }
+
+    #[DataProvider('metadataNamingBothIdentifiers')]
+    public function test_the_record_key_of_a_command_joins_the_identifiers_in_the_alphabetical_order_of_their_names(array $metadata): void
+    {
+        $orderLine = new #[Aggregate] class () {
+            #[Identifier]
+            private string $orderId;
+            #[Identifier]
+            private string $lineId;
+            private array $recordKeys = [];
+
+            #[CommandHandler('orderLine.add')]
+            public static function add(array $command): self
+            {
+                $orderLine = new self();
+                $orderLine->orderId = $command['orderId'];
+                $orderLine->lineId = $command['lineId'];
+
+                return $orderLine;
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler(endpointId: 'orderLine.ship')]
+            public function ship(ShipOrderLineForRecordKeyTest $command, #[Header(KafkaHeader::KAFKA_SOURCE_PARTITION_KEY_HEADER_NAME)] string $recordKey): void
+            {
+                $this->recordKeys[] = $recordKey;
+            }
+
+            #[QueryHandler('orderLine.recordKeys')]
+            public function recordKeys(): array
+            {
+                return $this->recordKeys;
+            }
+        };
+        $topicName = Uuid::v7()->toRfc4122();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$orderLine::class],
+            containerOrAvailableServices: [KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection()],
+            extensionObjects: [KafkaMessageChannelBuilder::create('async', topicName: $topicName, messageGroupId: $topicName)],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $ecotone->sendCommandWithRouting('orderLine.add', ['orderId' => '1', 'lineId' => '2']);
+
+        $ecotone->sendCommand(new ShipOrderLineForRecordKeyTest(orderId: '1', lineId: '2'), metadata: $metadata);
+        $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
+
+        $this->assertSame(['2,1'], $ecotone->sendQueryWithRouting('orderLine.recordKeys', metadata: ['aggregate.id' => ['orderId' => '1', 'lineId' => '2']]));
     }
 
     public function test_the_record_key_of_an_event_of_an_aggregate_with_several_identifiers_names_them_all(): void
@@ -690,4 +747,11 @@ final class KafkaMessageChannelTest extends TestCase
 
 final class ShelfAddedForRecordKeyTest
 {
+}
+
+final readonly class ShipOrderLineForRecordKeyTest
+{
+    public function __construct(public string $orderId, public string $lineId)
+    {
+    }
 }

@@ -25,6 +25,11 @@ use function sprintf;
 
 use stdClass;
 
+use function str_replace;
+use function strcmp;
+use function strtolower;
+use function uksort;
+
 /**
  * licence Apache-2.0
  */
@@ -58,6 +63,22 @@ final class AggregateIdString
     }
 
     /**
+     * @param array<string|int, mixed> $identifiers
+     * @return array<string|int, mixed>
+     */
+    public static function inAlphabeticalOrderOfNames(array $identifiers): array
+    {
+        uksort($identifiers, static function (string|int $name, string|int $otherName): int {
+            $name = (string) $name;
+            $otherName = (string) $otherName;
+
+            return strcmp(self::withoutUnderscoresAndCase($name), self::withoutUnderscoresAndCase($otherName)) ?: strcmp($name, $otherName);
+        });
+
+        return $identifiers;
+    }
+
+    /**
      * @return array<string|int, mixed>|null
      */
     public static function identifiersIn(string $aggregateId): ?array
@@ -65,6 +86,11 @@ final class AggregateIdString
         $identifiers = json_decode($aggregateId, flags: JSON_BIGINT_AS_STRING);
 
         return $identifiers instanceof stdClass ? (array) $identifiers : null;
+    }
+
+    private static function withoutUnderscoresAndCase(string $name): string
+    {
+        return strtolower(str_replace('_', '', $name));
     }
 
     /**

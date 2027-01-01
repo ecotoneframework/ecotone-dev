@@ -5481,6 +5481,22 @@ KafkaMessageChannelBuilder::create('failed_orders')
     ->withHeaderMapping('tenant,_aggregate_id,routingSlip,contentType,__TypeId__,ecotone_retry_number');
 ```
 
+### The Kafka key of an aggregate with several identifiers joins them in alphabetical order of their names
+
+**Before:** a message for an aggregate with several identifiers, sent to a Kafka channel, got a record key that joins the
+identifier values with a comma in the order the class declares them, or the one in which the sender gave them in
+`aggregate.id`: `1,2` for `orderId` 1 and `lineId` 2. One aggregate could so have two keys.
+
+**Now:** the values are joined in alphabetical order of the identifier names, whatever order the class declares: `2,1`,
+as `lineId` comes before `orderId`. Underscores and upper case do not count: `order_id` and `orderId` have the same place.
+An aggregate with one identifier, or one whose identifiers were in that order already, keeps its key. Renaming an identifier
+can change the order, and the key with it.
+
+**How to adapt:** the key of such an aggregate changes, so its messages sent before and after the upgrade may lie in
+different partitions, and can then be handled in another order than they were sent. If that order matters, let the
+consumers handle the messages that wait in the topic before the first process of this version sends. If something outside
+Ecotone reads the key, adapt it to the new order.
+
 ### `#[WithoutDatabaseTransaction]` no longer switches deduplication off; `#[WithoutDeduplication]` does
 
 **Before:** a handler marked `#[WithoutDatabaseTransaction]` was never deduplicated, `#[Deduplicated]` included, so

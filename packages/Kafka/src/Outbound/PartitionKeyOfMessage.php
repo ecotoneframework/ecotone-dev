@@ -9,6 +9,7 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessage;
 use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
+use Ecotone\Modelling\AggregateIdString;
 use Ecotone\Modelling\AggregateMessage;
 
 /**
@@ -45,7 +46,9 @@ final class PartitionKeyOfMessage implements PartitionKey
             return $headers[KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME];
         }
         if (array_key_exists(AggregateMessage::AGGREGATE_ID, $headers)) {
-            return implode(',', array_values(AggregateIdMetadata::createFrom($headers[AggregateMessage::AGGREGATE_ID])->getIdentifiers()));
+            $identifiers = AggregateIdMetadata::createFrom($headers[AggregateMessage::AGGREGATE_ID])->getIdentifiers();
+
+            return implode(',', AggregateIdString::inAlphabeticalOrderOfNames($identifiers));
         }
         if (array_key_exists(MessageHeaders::EVENT_AGGREGATE_ID, $headers)) {
             return $headers[MessageHeaders::EVENT_AGGREGATE_ID];

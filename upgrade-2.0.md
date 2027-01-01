@@ -5548,8 +5548,8 @@ handles every event once for each tenant, without an error.
 4. Name `'shared_connection'` in everything that is to stay there (the table below).
 5. Run `ecotone:migration:database:setup --initialize` once; it covers every tenant, without `--header`. Then run
    `ecotone:projection:init <name>` and `ecotone:projection:rebuild <name>` once for each tenant, with
-   `--header=tenant:<tenant>`, for each projection over the events of the tenants. Partitioned projections need the
-   rebuild too: their positions do not move to the new connection.
+   `--header=tenant:<tenant>`, for each projection over the events of the tenants whose state no `#[StateStorage]` class
+   keeps. Partitioned projections need the rebuild too: their positions do not move to the new connection.
 
 What Ecotone keeps on the default connection moves to the database of each tenant with it, where it starts empty,
 unless it names the other connection. Add the argument to the call you have: a second call of the same `with...()`

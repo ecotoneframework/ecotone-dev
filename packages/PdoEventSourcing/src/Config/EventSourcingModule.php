@@ -63,6 +63,7 @@ use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
 use Ecotone\Lite\Test\Configuration\ResolvesExtensionObjectsForFlowTesting;
+use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -112,6 +113,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<string, StreamFilter[]> $partitionedProjectionStreamFilters
      * @param array<string, string> $partitionHeaderNames
      * @param string[] $pollingProjectionNames
+     * @param string[] $stateStorageReferenceNames
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param string[] $aggregateTableNames
      */
@@ -129,7 +131,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $partitionHeaderNames,
         private array $pollingProjectionNames,
         private bool $declaresStreamSource,
-        private bool $declaresStateStorage,
+        private array $stateStorageReferenceNames,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
         private array $aggregateTableNames,
@@ -226,7 +228,10 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             partitionHeaderNames: $partitionHeaderNames,
             pollingProjectionNames: $pollingProjectionNames,
             declaresStreamSource: $annotationRegistrationService->findAnnotatedClasses(StreamSource::class) !== [],
-            declaresStateStorage: $annotationRegistrationService->findAnnotatedClasses(StateStorage::class) !== [],
+            stateStorageReferenceNames: array_map(
+                static fn (string $stateStorageClass): string => AnnotatedDefinitionReference::getReferenceForClassName($annotationRegistrationService, $stateStorageClass),
+                $annotationRegistrationService->findAnnotatedClasses(StateStorage::class),
+            ),
             declaresEventTagsOrCountedAggregates: EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             stateStoredCountedAggregateClasses: array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
             aggregateTableNames: array_values(array_unique(array_map(
@@ -335,11 +340,17 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             multiTenantConfigurations: ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects),
             streamTableRegistry: $streamTableRegistry,
         );
-        if (! $this->declaresStateStorage) {
+        if ($this->stateStorageReferenceNames === []) {
             $projectionStateSharedByTenants->refuseAny();
         }
 
-        $messagingConfiguration->registerServiceDefinition(ProjectionStateSharedByTenants::class, $projectionStateSharedByTenants->getDefinition());
+        $messagingConfiguration->registerServiceDefinition(
+            ProjectionStateSharedByTenants::class,
+            $projectionStateSharedByTenants->definitionWithStateStoragesOfTheApplication(array_map(
+                static fn (string $referenceName): Reference => new Reference($referenceName),
+                $this->stateStorageReferenceNames,
+            )),
+        );
     }
 
     private function buildStreamTableRegistry(EventSourcingConfiguration $eventSourcingConfiguration): StreamTableRegistry

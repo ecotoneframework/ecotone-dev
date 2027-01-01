@@ -172,6 +172,29 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         self::assertSame(['depot-1', 'depot-2', 'depot-1', 'depot-2', 'depot-3'], $depots->handled);
     }
 
+    public function test_a_shared_stream_that_does_not_name_the_shared_connection_moves_to_the_tenants_and_a_rebuild_finds_none_of_the_events_stored_before(): void
+    {
+        $this->beforeTheMove([$this->eventDrivenDepots()])->sendCommandWithRouting('depot.open', 'depot-1', metadata: ['tenant' => 'tenant_a']);
+
+        $depots = $this->eventDrivenDepots();
+        $ecotone = $this->boot(
+            [$depots, new #[Stream('depot_stream')] class () {
+            }, $this->sender('parcel_stream', 'depot_stream')],
+            ['shared_connection' => $this->sharedConnection],
+            [MultiTenantConfiguration::create('tenant', self::TENANTS)],
+        );
+        $ecotone->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+        foreach (['tenant_a', 'tenant_b'] as $tenant) {
+            $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'depots', 'header' => ["tenant:{$tenant}"]]);
+            $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'depots', 'header' => ["tenant:{$tenant}"]]);
+        }
+        $ecotone->sendCommandWithRouting('depot.open', 'depot-2', metadata: ['tenant' => 'tenant_a']);
+
+        self::assertSame(['depot-2'], $depots->handled);
+        self::assertSame(['depot-2'], $ecotone->sendQueryWithRouting('depot.opened', metadata: ['tenant' => 'tenant_a']));
+        self::assertSame([], $ecotone->sendQueryWithRouting('depot.opened', metadata: ['tenant' => 'tenant_b']));
+    }
+
     public function test_an_event_driven_projection_over_a_shared_stream_handles_every_event_once_when_a_state_storage_of_the_application_keeps_its_position_for_all_tenants(): void
     {
         $depots = $this->eventDrivenDepots();

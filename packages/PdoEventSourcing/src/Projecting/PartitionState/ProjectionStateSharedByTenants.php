@@ -20,8 +20,9 @@ use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\Projecting\EventStreamingChannelAdapter;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
+use Ecotone\Messaging\Config\Container\Reference;
+use Ecotone\Projecting\ProjectionStateStorage;
 use Ecotone\Projecting\StreamFilter;
 
 use function implode;
@@ -31,7 +32,7 @@ use function sprintf;
 /**
  * licence Apache-2.0
  */
-final class ProjectionStateSharedByTenants implements DefinedObject
+final class ProjectionStateSharedByTenants
 {
     private const ONE_POSITION_TAKEN_FOR_THE_NEXT_TENANT = "%s reads the stream '%s' on the multi-tenant connection '%s' with one position for the whole stream, but its state, with that position, is kept on the default connection, which all tenants share. "
         . 'The position of one tenant would be taken for the next one, and events of that tenant would be left out. ';
@@ -43,9 +44,20 @@ final class ProjectionStateSharedByTenants implements DefinedObject
     /**
      * @param array<string, string> $projectionRefusals
      * @param array<string, string> $adapterRefusals
+     * @param string[] $projectionNamesOverTenants
+     * @param string[] $pollingProjectionNames
+     * @param ProjectionStateStorage[] $stateStoragesOfTheApplication
      */
-    public function __construct(private array $projectionRefusals, private array $adapterRefusals)
-    {
+    public function __construct(
+        private array $projectionRefusals,
+        private array $adapterRefusals,
+        private array $projectionNamesOverTenants,
+        private array $pollingProjectionNames,
+        private bool $declaresStreamSource,
+        private string $tenantsReferenceName,
+        private string $tenantHeaderName,
+        private array $stateStoragesOfTheApplication,
+    ) {
     }
 
     /**
@@ -59,28 +71,36 @@ final class ProjectionStateSharedByTenants implements DefinedObject
     public static function resolvedFrom(array $globalProjectionStreamFilters, array $partitionedProjectionStreamFilters, array $partitionHeaderNames, array $pollingProjectionNames, bool $declaresStreamSource, array $eventStreamingChannelAdapters, array $multiTenantConfigurations, StreamTableRegistry $streamTableRegistry): self
     {
         if (count($multiTenantConfigurations) !== 1 || $multiTenantConfigurations[0]->getReferenceName() === DbalConnectionReference::DEFAULT) {
-            return new self(projectionRefusals: [], adapterRefusals: []);
+            return new self(
+                projectionRefusals: [],
+                adapterRefusals: [],
+                projectionNamesOverTenants: [],
+                pollingProjectionNames: [],
+                declaresStreamSource: false,
+                tenantsReferenceName: '',
+                tenantHeaderName: '',
+                stateStoragesOfTheApplication: [],
+            );
         }
 
         $tenants = $multiTenantConfigurations[0];
         $globalProjections = self::streamsOfTenantsReadBy($globalProjectionStreamFilters, $tenants, $streamTableRegistry);
         $partitionedProjections = self::streamsOfTenantsReadBy($partitionedProjectionStreamFilters, $tenants, $streamTableRegistry);
-        $waysOut = self::waysOutOf(
-            projectionNames: array_map(strval(...), array_keys($globalProjections + $partitionedProjections)),
-            pollingProjectionNames: $pollingProjectionNames,
-            declaresStreamSource: $declaresStreamSource,
-            tenants: $tenants,
-        );
 
         return new self(
-            projectionRefusals: self::refusalsOf(streamNames: $globalProjections, consequence: self::ONE_POSITION_TAKEN_FOR_THE_NEXT_TENANT, tenants: $tenants, waysOut: $waysOut)
+            projectionRefusals: self::refusalsOf(streamNames: $globalProjections, consequence: self::ONE_POSITION_TAKEN_FOR_THE_NEXT_TENANT, tenants: $tenants)
                 + self::refusalsOf(
                     streamNames: array_filter($partitionedProjections, static fn (int|string $projectionName): bool => ($partitionHeaderNames[$projectionName] ?? null) !== $tenants->tenantHeaderName, ARRAY_FILTER_USE_KEY),
                     consequence: self::POSITION_OF_A_PARTITION_TAKEN_FOR_THE_OTHER_TENANT,
                     tenants: $tenants,
-                    waysOut: $waysOut,
                 ),
             adapterRefusals: self::refusalsOfAdapters($eventStreamingChannelAdapters, $tenants, $streamTableRegistry),
+            projectionNamesOverTenants: array_map(strval(...), array_keys($globalProjections + $partitionedProjections)),
+            pollingProjectionNames: $pollingProjectionNames,
+            declaresStreamSource: $declaresStreamSource,
+            tenantsReferenceName: $tenants->getReferenceName(),
+            tenantHeaderName: $tenants->tenantHeaderName,
+            stateStoragesOfTheApplication: [],
         );
     }
 
@@ -91,20 +111,34 @@ final class ProjectionStateSharedByTenants implements DefinedObject
         }
 
         $firstProjection = array_key_first($this->projectionRefusals);
-        self::refuseWith(implode(' ', [...($firstProjection === null ? [] : [$this->projectionRefusals[$firstProjection]]), ...array_values($this->adapterRefusals)]));
+        self::refuseWith(implode(' ', [...($firstProjection === null ? [] : [$this->projectionRefusals[$firstProjection] . $this->waysOut()]), ...array_values($this->adapterRefusals)]));
     }
 
     public function refuse(string $projectionName): void
     {
-        $refusal = $this->projectionRefusals[$projectionName] ?? $this->adapterRefusals[$projectionName] ?? null;
-        if ($refusal !== null) {
-            self::refuseWith($refusal);
+        if (isset($this->projectionRefusals[$projectionName])) {
+            self::refuseWith($this->projectionRefusals[$projectionName] . $this->waysOut());
+        }
+        if (isset($this->adapterRefusals[$projectionName])) {
+            self::refuseWith($this->adapterRefusals[$projectionName]);
         }
     }
 
-    public function getDefinition(): Definition
+    /**
+     * @param Reference[] $stateStorageReferences
+     */
+    public function definitionWithStateStoragesOfTheApplication(array $stateStorageReferences): Definition
     {
-        return new Definition(self::class, [$this->projectionRefusals, $this->adapterRefusals]);
+        return new Definition(self::class, [
+            $this->projectionRefusals,
+            $this->adapterRefusals,
+            $this->projectionNamesOverTenants,
+            $this->pollingProjectionNames,
+            $this->declaresStreamSource,
+            $this->tenantsReferenceName,
+            $this->tenantHeaderName,
+            $stateStorageReferences,
+        ]);
     }
 
     private static function refuseWith(string $refusal): never
@@ -136,11 +170,11 @@ final class ProjectionStateSharedByTenants implements DefinedObject
      * @param array<string, string> $streamNames
      * @return array<string, string>
      */
-    private static function refusalsOf(array $streamNames, string $consequence, MultiTenantConfiguration $tenants, string $waysOut): array
+    private static function refusalsOf(array $streamNames, string $consequence, MultiTenantConfiguration $tenants): array
     {
         $refusals = [];
         foreach ($streamNames as $projectionName => $streamName) {
-            $refusals[$projectionName] = sprintf($consequence, "Projection '{$projectionName}'", $streamName, $tenants->getReferenceName()) . $waysOut;
+            $refusals[$projectionName] = sprintf($consequence, "Projection '{$projectionName}'", $streamName, $tenants->getReferenceName());
         }
 
         return $refusals;
@@ -164,23 +198,33 @@ final class ProjectionStateSharedByTenants implements DefinedObject
         return $refusals;
     }
 
-    /**
-     * @param string[] $projectionNames
-     * @param string[] $pollingProjectionNames
-     */
-    private static function waysOutOf(array $projectionNames, array $pollingProjectionNames, bool $declaresStreamSource, MultiTenantConfiguration $tenants): string
+    private function waysOut(): string
     {
-        $pollingProjections = array_filter($projectionNames, static fn (string $projectionName): bool => in_array($projectionName, $pollingProjectionNames, true));
+        $projectionNames = array_values(array_filter($this->projectionNamesOverTenants, fn (string $projectionName): bool => ! $this->isKeptByTheApplication($projectionName)));
+        $pollingProjections = array_filter($projectionNames, fn (string $projectionName): bool => in_array($projectionName, $this->pollingProjectionNames, true));
 
         return 'To keep events and state both per tenant: 1. Stop the application, its consumers too, until the last step is done. '
-            . "2. Make the tenants the default connection: leave the reference name out of MultiTenantConfiguration, and remove '{$tenants->getReferenceName()}' everywhere else it is named. "
-            . "3. Register the connection that is the default one now as 'shared_connection', and name it in everything that is to stay there, such as EventSourcingConfiguration::create('shared_connection') and DbalConfiguration::createWithDefaults()->withDocumentStore(connectionReference: 'shared_connection'). "
-            . "4. Run ecotone:migration:database:setup --initialize once, then ecotone:projection:init <name> and ecotone:projection:rebuild <name> once for each tenant, with --header={$tenants->tenantHeaderName}:<tenant>, for each of these projections: " . self::listed($projectionNames) . '. '
-            . ($pollingProjections === [] ? '' : 'These projections are #[Polling], and a poller has no tenant: ' . self::listed($pollingProjections) . ". After these steps their pollers fail, so stop them and run each projection with ecotone:projection:backfill <name> --header={$tenants->tenantHeaderName}:<tenant>, or remove #[Polling], so that the events of each tenant run it. ")
+            . "2. Make the tenants the default connection: leave the reference name out of MultiTenantConfiguration, and remove '{$this->tenantsReferenceName}' everywhere else it is named. "
+            . "3. Register the connection that is the default one now as 'shared_connection', and name it in everything that is to stay there, such as DbalConfiguration::createWithDefaults()->withDocumentStore(connectionReference: 'shared_connection'). "
+            . 'A stream all tenants share belongs there too, on #[Stream]: otherwise it moves to the tenants and a rebuild finds none of the events stored before. '
+            . 'An event-driven projection over such a stream then handles each event once for each tenant; its pollers and adapters need MultiTenantConfiguration::createWithDefaultConnection() and DbalConfiguration::withoutTransactionOnAsynchronousEndpoints(). '
+            . "4. Run ecotone:migration:database:setup --initialize once, then ecotone:projection:init <name> and ecotone:projection:rebuild <name> once for each tenant, with --header={$this->tenantHeaderName}:<tenant>, for each of these projections: " . self::listed($projectionNames) . '. '
+            . ($pollingProjections === [] ? '' : 'These projections are #[Polling], and a poller has no tenant: ' . self::listed($pollingProjections) . ". After these steps their pollers reach no event of a tenant, so stop them and run each projection with ecotone:projection:backfill <name> --header={$this->tenantHeaderName}:<tenant>, or remove #[Polling], so that the events of each tenant run it. ")
             . self::ENTRY_OF_THE_UPGRADE_NOTE . ', lists every place, the registration for Symfony, Laravel and Tempest, and what changes for messages without a tenant and for projections over events all tenants share. '
-            . ($declaresStreamSource ? "If a #[StreamSource] of the application reads the events of this projection, name in #[FromStream] a stream that is declared on a connection that is not multi-tenant, or partition the projection by the tenant with #[Partitioned('{$tenants->tenantHeaderName}')]. " : '')
+            . ($this->declaresStreamSource ? "If a #[StreamSource] of the application reads the events of this projection, name in #[FromStream] a stream that is declared on a connection that is not multi-tenant, or partition the projection by the tenant with #[Partitioned('{$this->tenantHeaderName}')]. " : '')
             . 'If the events are not split by tenant, store them on a connection that is not multi-tenant. '
             . 'To keep the state elsewhere, write a #[StateStorage] class, a ProjectionStateStorage that keeps it per tenant and handles this projection (Ecotone Enterprise).';
+    }
+
+    private function isKeptByTheApplication(string $projectionName): bool
+    {
+        foreach ($this->stateStoragesOfTheApplication as $stateStorage) {
+            if ($stateStorage->canHandle($projectionName)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

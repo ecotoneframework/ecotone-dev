@@ -828,12 +828,73 @@ final class TargetTenantOfDistributedMessageTest extends DbalMessagingTestCase
         $this->assertArrayNotHasKey(DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE, $tickets->headers[0]);
     }
 
+    public static function namesOfATenantHeaderLikeThoseOfTheFramework(): iterable
+    {
+        foreach (['_tenant', 'ecotone_tenant', 'ecotone.tenant', 'ecotoneTenant'] as $tenantHeaderName) {
+            yield "{$tenantHeaderName}, sent outside a handler" => [$tenantHeaderName, false];
+            yield "{$tenantHeaderName}, sent inside a handler" => [$tenantHeaderName, true];
+        }
+    }
+
+    #[DataProvider('namesOfATenantHeaderLikeThoseOfTheFramework')]
+    public function test_tenant_of_the_sender_stays_in_its_service_when_its_header_is_named_like_one_of_the_framework(string $tenantHeaderName, bool $insideHandler): void
+    {
+        $deadLetter = DbalConfiguration::createWithDefaults()->withDeadLetter(true, 'shared_connection');
+        $sent = new class () {
+            public array $headers = [];
+
+            #[ChannelInterceptor('tickets', precedence: -2000000)]
+            public function take(#[Headers] array $headers): void
+            {
+                $this->headers[] = $headers;
+            }
+        };
+        $refusing = $this->senderWithTenantHeader($tenantHeaderName, [], SimpleMessageChannelBuilder::create('tickets', ChannelRefusingSends::always('tickets')), $deadLetter, PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('dbal_dead_letter'));
+        $tickets = DbalBackedMessageChannelBuilder::create('tickets');
+        $replaying = $this->senderWithTenantHeader($tenantHeaderName, [$sent], $tickets, $deadLetter);
+
+        foreach ([$refusing, $replaying] as $sender) {
+            $insideHandler
+                ? $sender->sendCommandWithRouting(routingKey: 'relay', command: 'printer', metadata: [$tenantHeaderName => 'tenant_b', 'relayFor' => 'south'])
+                : $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: [$tenantHeaderName => 'tenant_b'], targetTenant: 'south');
+        }
+        $replaying->getGateway(DeadLetterGateway::class)->replayAll();
+
+        $this->assertSame(['south', 'south'], array_column($sent->headers, DistributedBusHeader::DISTRIBUTED_TARGET_TENANT));
+        $this->assertSame([[], []], array_map(static fn (array $headers): array => array_intersect_key($headers, [$tenantHeaderName => true, DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE => true]), $sent->headers));
+        [$receiver, $registered] = $this->receiverWithoutTenants($tickets, 'tenant_b');
+        $receiver->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $this->assertSame([['printer', null], ['printer', null]], $registered->handled);
+    }
+
+    private function senderWithTenantHeader(string $tenantHeaderName, array $handlers, object ...$extensionObjects): FlowTestSupport
+    {
+        $relay = new class () {
+            #[CommandHandler('relay')]
+            public function relay(string $ticket, DistributedBus $bus, #[Header('relayFor')] string $targetTenant): void
+            {
+                $bus->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: $targetTenant);
+            }
+        };
+
+        return $this->service(
+            serviceName: 'billing',
+            handlers: [$relay, ...$handlers],
+            extensionObjects: [
+                ...$extensionObjects,
+                DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'tickets'),
+                MultiTenantConfiguration::create(tenantHeaderName: $tenantHeaderName, tenantToConnectionMapping: ['tenant_a' => 'connection_a', 'tenant_b' => 'connection_b']),
+            ],
+            services: $this->connections(),
+        );
+    }
+
     public static function marksThatAreNoListOfApplicationHeaders(): iterable
     {
         yield 'no JSON' => ['tenant'];
         yield 'a number' => ['7'];
         yield 'a list of lists' => ['[["tenant"],7,null]'];
-        yield 'headers of the framework' => [json_encode([MessageHeaders::MESSAGE_ID, MessageHeaders::CONTENT_TYPE, MessageHeaders::ROUTING_SLIP, MessageHeaders::EVENT_AGGREGATE_ID, MessageHeaders::EVENT_STREAM_NAME, DistributedBusHeader::DISTRIBUTED_TARGET_TENANT, DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE, DistributedBusHeader::DISTRIBUTED_ROUTING_KEY])];
+        yield 'headers of the framework' => [json_encode([MessageHeaders::MESSAGE_ID, MessageHeaders::CONTENT_TYPE, MessageHeaders::ROUTING_SLIP, MessageHeaders::EVENT_AGGREGATE_ID, MessageHeaders::EVENT_STREAM_NAME, MessageHeaders::REVISION, DistributedBusHeader::DISTRIBUTED_TARGET_TENANT, DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE, DistributedBusHeader::DISTRIBUTED_ROUTING_KEY])];
     }
 
     #[DataProvider('marksThatAreNoListOfApplicationHeaders')]

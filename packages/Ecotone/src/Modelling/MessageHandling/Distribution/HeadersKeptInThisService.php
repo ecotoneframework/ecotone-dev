@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Ecotone\Modelling\MessageHandling\Distribution;
 
 use Ecotone\Api\Gateway\DistributedBusHeader;
+use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Messaging\Handler\Recoverability\DelayedRetryErrorHandler;
 use Ecotone\Messaging\Support\FrameworkHeaders;
 
 /**
@@ -13,6 +15,16 @@ use Ecotone\Messaging\Support\FrameworkHeaders;
  */
 final class HeadersKeptInThisService
 {
+    private const HEADERS_OF_THE_FRAMEWORK = [
+        MessageHeaders::EVENT_AGGREGATE_TYPE,
+        MessageHeaders::EVENT_AGGREGATE_ID,
+        MessageHeaders::EVENT_AGGREGATE_VERSION,
+        MessageHeaders::EVENT_STREAM_NAME,
+        MessageHeaders::REVISION,
+        DelayedRetryErrorHandler::ECOTONE_RETRY_HEADER,
+        ErrorContext::DLQ_MESSAGE_REPLIED,
+    ];
+
     /**
      * @return array<string, string>
      */
@@ -27,11 +39,11 @@ final class HeadersKeptInThisService
      */
     public static function namedWithTheirMarkIn(array $headers): array
     {
-        $applicationHeaders = FrameworkHeaders::unsetAllFrameworkHeaders($headers);
-        $namesOfApplicationHeaders = array_filter(
-            self::namesIn($headers),
-            static fn (string $name): bool => array_key_exists($name, $applicationHeaders) && ! str_starts_with($name, 'ecotone') && ! str_starts_with($name, '_'),
+        $applicationHeaders = array_diff_key(
+            FrameworkHeaders::unsetHeadersNotPropagatedToFollowingMessages($headers),
+            array_flip([...self::HEADERS_OF_THE_FRAMEWORK, ...ErrorContext::WHOLE_ERROR_CONTEXT]),
         );
+        $namesOfApplicationHeaders = array_filter(self::namesIn($headers), static fn (string $name): bool => array_key_exists($name, $applicationHeaders));
 
         return array_intersect_key($headers, array_fill_keys([DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE, ...$namesOfApplicationHeaders], true));
     }

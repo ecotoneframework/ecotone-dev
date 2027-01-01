@@ -6,6 +6,7 @@ namespace Ecotone\Messaging\Channel\Coroutine;
 
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Channel\SendingInterceptorAdapter;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncEndpointAnnotationContext;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
@@ -80,7 +81,7 @@ final class CoroutineMessageChannelHeldMessageSender
         $handover->active = true;
         try {
             $this->asynchronousExecution->executeWith(
-                annotations: $this->asynchronousHandlers->getAnnotationsForChannel($message->getHeaders()->resolveRoutingSlip()[0] ?? ''),
+                annotations: $message->getHeaders()->containsKey(MessageHeaders::ROUTING_SLIP) ? $this->asynchronousHandlers->getAnnotationsForChannel($message->getHeaders()->resolveRoutingSlip()[0]) : [],
                 execute: fn () => $this->errorChannelService->forward(
                     requestMessage: $message,
                     cause: $failure,

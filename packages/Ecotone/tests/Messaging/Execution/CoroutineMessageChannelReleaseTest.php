@@ -169,6 +169,23 @@ final class CoroutineMessageChannelReleaseTest extends TestCase
         yield 'not that of the consumer of the channel' => [[PollingMetadata::create('async')->withErrorChannelName('failures.of_the_channel')], []];
     }
 
+    public function test_a_failed_message_sent_to_the_channel_by_its_name_goes_to_the_error_channel(): void
+    {
+        $sender = new class () {
+            #[CommandHandler('order.forward', outputChannelName: 'async')]
+            public function forward(int $order): int
+            {
+                return $order;
+            }
+        };
+        [$ecotone, $orders, $logger] = $this->bootstrap_orders([ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures')], [$sender]);
+        $orders->refuse = 2;
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('order.forward', 2));
+
+        $this->assertSame([[[2, 'order 2 is refused', 'async']], []], [$orders->failures, $logger->lost]);
+    }
+
     public function test_a_failure_the_send_retries_gave_to_the_error_channel_of_the_channel_arrives_there_once(): void
     {
         $interceptor = new class () {

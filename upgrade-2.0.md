@@ -5371,7 +5371,7 @@ beside `exception`. It did not say which message failed, or where.
 
 What `#[LogBefore]`, `#[LogAfter]` and `#[LogError]` log is unchanged: they keep the payload.
 
-**How to adapt:** if you read payloads in the failure log, switch them on. The key `payload` is then there as before, next to
+**How to adapt:** rebuild the compiled container when deploying. If you read payloads in the failure log, switch them on. The key `payload` is then there as before, next to
 the new ones:
 
 ```php
@@ -5393,6 +5393,19 @@ live without its value. This applies even when `withPayloadInFailureLogs()` is e
 
 **How to adapt:** use the message ID to locate the failed message. Match exceptions by their codes instead of
 parsing the old text.
+
+### JMS conversion errors describe the failure without quoting the rejected value
+
+**Before:** the exception text and the previous exception could both include the value JMS rejected.
+A runtime or invalid argument exception thrown by an application converter was wrapped as a conversion failure.
+
+**Now:** the JMS converter reports the source and target types and the kind of failure. It includes the property
+path and expected type when JMS supplies them, or the line and column of malformed XML. The original JMS exception
+is left out of the chain. Exceptions from application converters pass through the JMS converter unchanged.
+
+**How to adapt:** use the reported position to check the input against the target type. If you catch conversion
+errors around a serializer gateway, also handle exceptions your own converters throw. Keep sensitive values out of
+those exceptions.
 
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 

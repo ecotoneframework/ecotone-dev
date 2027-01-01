@@ -113,7 +113,7 @@ final class StoredEventForProjectionHandlerTypeTest extends TestCase
         $this->expectExceptionCode(HandlerErrorCode::PayloadConversionFailed->value);
         $this->expectExceptionMessage(
             'Cannot build ' . ProductAddedToStoredBasket::class . " from the stored event '" . ProductAddedToStoredBasket::class . "': "
-            . "Can't convert from application/x-php:array to application/x-php:" . ProductAddedToStoredBasket::class . ' Cannot convert value of type "array" to string. '
+            . "Can't convert from application/x-php:array to application/x-php:" . ProductAddedToStoredBasket::class . '. Cannot convert array at basketId to string. '
             . 'Add a #[Converter] method that takes the stored array, in each shape it was stored in, and returns ' . ProductAddedToStoredBasket::class . ', '
             . "or type the handler as array and name the event, #[EventHandler('" . ProductAddedToStoredBasket::class . "')], to receive what is stored; "
             . 'a second parameter #[Header(\'revision\')] int $revision then tells which #[Revision] of the event that is.'

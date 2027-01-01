@@ -158,6 +158,19 @@ number for the application's own retry template. A single handler opts out
 of the database transaction, and with it of the retries, through `#[WithoutDatabaseTransaction]`. JSON read by another
 service, or compared as text, sees the JMS changes.
 
+A command sent inside a database transaction that is already open is attempted once and its exception reaches the code
+that sent it. Look for these places:
+
+- a transaction of the application around the command bus (`DB::transaction()`, `Connection::transactional()`,
+  `beginTransaction()`): retry the whole transaction, or remove it and send one command;
+- a command that a projection sends from its event handler: the projection fails, and its next trigger or the retry of
+  its asynchronous channel handles the batch again;
+- a test inside a transaction of its test case (Laravel's `RefreshDatabase`, `DatabaseTransactions`) that asserts the
+  retry: use `DatabaseMigrations` or `DatabaseTruncation`.
+
+A `#[Deduplicated]` command that failed inside such a transaction is handled when it is sent again, also when the
+transaction was committed; 1.x skipped it. Code that relied on the skip has to check for the earlier attempt itself.
+
 ## Features that need a licence, or are gone
 
 Refused at boot with `LicensingException` unless `licenceKey` is configured. Tell the user that the feature requires Ecotone

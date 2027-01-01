@@ -1794,7 +1794,7 @@ test needs nothing: its bootstrap sets the table up.
 | `ExecutionPollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | `PollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; a `#[Polling]` projection, whose endpoint is an asynchronous endpoint, on the same condition as any other; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
-| Instant retries on the command bus | disabled | enabled (3 retries, every exception except the two never retried, see below) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
+| Instant retries on the command bus | disabled | enabled (3 retries, every exception except the two never retried, see below) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]` or that is sent inside a transaction already open (§14); without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
 | Kafka publisher: how long librdkafka tries to deliver a message (`message.timeout.ms`) | 8000 configured, 300000 applied (see §14) | 20000 | `KafkaPublisherConfiguration::createWithDefaults()->setConfiguration('message.timeout.ms', '...')` |
 | Kafka publisher: how long librdkafka waits for a request (`request.timeout.ms`) | 15000 configured, 30000 applied (see §14) | 10000 | `->setConfiguration('request.timeout.ms', '...')` |
 | Kafka publisher: how long a publish waits for delivery confirmation | 12000 fixed | `message.timeout.ms` + `request.timeout.ms` + 1000, 31000 by default | `->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: ...)` |
@@ -5391,6 +5391,54 @@ asynchronous handler, and on a method that handles no message.
 **How to adapt:** add `#[WithoutDeduplication]` beside `#[WithoutDatabaseTransaction]` on an asynchronous handler that
 must handle a message every time it is delivered. Without it, such a handler starts writing to
 `ecotone_deduplication`, so the table has to exist (`ecotone:migration:database:setup --initialize`, §8).
+
+### A command sent inside a transaction your application opened is not retried instantly
+
+**Before:** inside a transaction Ecotone had opened, a failed command was not retried by the command bus. Inside one
+your application opened (`Connection::transactional()` or `beginTransaction()` of Doctrine, `DB::transaction()` of
+Laravel, the transaction of Tempest) a failed command was run again on top of what the failed attempt had stored: a
+command that failed once reported success with its rows and messages stored twice, and a `#[Deduplicated]` command was
+skipped by the retry and reported success without having been handled.
+
+**Now:** a command sent while a database transaction is open, whoever opened it, is attempted once and its exception
+reaches the code that sent it. This holds for the retry `DbalConfiguration` switches on by default, for
+`InstantRetryConfiguration::withCommandBusRetry(true)` and for `#[InstantRetry]` on a command bus of your own. It
+holds for a transaction on any database connection Ecotone uses, not only the one the command writes to. A consumer
+started inside such a transaction (`ecotone:run` called from code that opened one) does not retry either; one started
+outside retries as before.
+
+A command that a projection sends from its event handler runs inside the transaction of the projection's batch, so it is
+attempted once too. When it fails, the projection fails and its batch is rolled back; the next trigger of the projection,
+or the retry of its asynchronous channel, handles the batch again.
+
+When a command fails that would have been retried without the open transaction, Ecotone logs it once, at the level
+`info`, with the way out.
+
+**How to adapt:** remove your transaction and send one command whose handler does the work: Ecotone wraps it in a
+transaction and retries it. Or let the exception leave your transaction and retry the whole of it:
+
+- Laravel: `retry(3, fn () => DB::transaction($callback))`. The `attempts` argument of `DB::transaction()` retries
+  deadlocks and serialization failures only.
+- Symfony and Doctrine: call `$connection->transactional($callback)` in a loop that catches the exception outside of the
+  transaction and throws it after the last attempt. `EntityManager::wrapInTransaction()` closes the entity manager when
+  it fails, so call `ManagerRegistry::resetManager()` before the next attempt.
+
+A test that runs inside a transaction of its test case, such as Laravel's `RefreshDatabase` or `DatabaseTransactions`,
+sees a failing command attempted once; a test that asserts the retry uses `DatabaseMigrations` or `DatabaseTruncation`.
+A Symfony test with `dama/doctrine-test-bundle` keeps the retry: the bundle opens its transaction below the Doctrine
+connection, and the transaction of the command becomes a savepoint that is rolled back before the next attempt.
+
+### A `#[Deduplicated]` command that failed inside an open transaction can be sent again
+
+**Before:** a deduplicated message is recorded as handled before its handler runs when a transaction is open. When
+the handler failed, the exception was caught and the transaction was committed, by your application or by an outer
+command, the record stayed: the command sent again was skipped and reported success.
+
+**Now:** the record is taken back when the handler fails, so the command sent again is handled. What the failed handler
+itself stored before it failed is still committed with the transaction, as before. After a failed SQL statement PostgreSQL
+accepts nothing but a rollback, so the record goes with the rollback.
+
+**How to adapt:** nothing, unless your application relied on a failed command being skipped the second time.
 
 ### A converter declared for a more specific type wins over one declared for a type it implements
 

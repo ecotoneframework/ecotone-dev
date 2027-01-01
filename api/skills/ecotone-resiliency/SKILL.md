@@ -114,6 +114,49 @@ interface is refused at bootstrap; `#[ErrorChannel]` on a `#[CommandHandler]` ha
 handler, pass them through `#[Asynchronous('orders', asynchronousExecution: [new ErrorChannel('orders_errors')])]`
 (or `new DelayedRetry(...)`) -- placed directly on the handler method they are refused at bootstrap.
 
+## 6. A command that fails inside a transaction that is already open
+
+The command bus retries a failed command only when it can roll the failed attempt back. Inside a transaction that is
+already open, the command is attempted once and its exception reaches the sender, whatever `InstantRetryConfiguration`
+or `#[InstantRetry]` says. The open transaction can be:
+
+- one of your own: `Connection::transactional()` of Doctrine, `DB::transaction()` of Laravel, the transaction of Tempest;
+- the one of an outer command;
+- the one of a projection that sends a command from its event handler: the projection fails, its batch is rolled back,
+  and its next trigger or the retry of its asynchronous channel handles the batch again;
+- the one a test case opens around each test, as Laravel's `RefreshDatabase` and `DatabaseTransactions` do: a test that
+  asserts the retry uses `DatabaseMigrations` or `DatabaseTruncation`.
+
+The simplest way out is no transaction of your own: send one command whose handler does the work, and Ecotone wraps it
+in a transaction and retries it. When your own transaction has to stay, let the exception leave it and retry the whole
+of it:
+
+```php
+// Laravel; the `attempts` argument of DB::transaction() covers deadlocks and serialization failures only
+retry(3, fn () => DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId))));
+```
+
+```php
+// Symfony and Doctrine: $connection is the Doctrine\DBAL\Connection of the application
+for ($attempt = 1; ; $attempt++) {
+    try {
+        $connection->transactional(fn () => $commandBus->send(new PlaceOrder($orderId)));
+        break;
+    } catch (Throwable $exception) {
+        if ($attempt === 3) {
+            throw $exception;
+        }
+    }
+}
+```
+
+`EntityManager::wrapInTransaction()` closes the entity manager when it fails, so call
+`ManagerRegistry::resetManager()` before the next attempt.
+
+A `#[Deduplicated]` command that failed is not recorded as handled, also when its exception was caught and the open
+transaction committed: sent again with the same message id, it is handled. What its handler stored before failing is
+committed with the transaction, so catch the exception only when that is acceptable.
+
 ## Rules
 
 ### 1. Point consumers at the error channel that `ErrorHandlerConfiguration` handles
@@ -158,6 +201,12 @@ command on the default command bus; to retry only some commands, put `#[InstantR
 a handler-level `#[ErrorChannel]` is ignored.
 - **Expected:** in-process retries for a synchronous command come from `InstantRetryConfiguration::withCommandBusRetry()` or from `#[InstantRetry(...)]` on an interface extending `CommandBus` that the caller injects (noted as Enterprise); no `#[InstantRetry]` or `#[ErrorChannel]` sits on a handler class or method.
 - **Verified by:** `eval:flaky-payment-provider`
+
+### 7. A command sent inside an open transaction is retried with the whole transaction
+The retry of the command bus does not run inside a transaction that is already open (section 6), so configuring it
+changes nothing there.
+- **Expected:** a command that is sent inside a transaction of the application and has to survive a short failure is retried by code around the whole transaction (in Laravel `retry(3, fn () => DB::transaction(...))`), or the transaction of the application is removed and one command does the work; the answer does not rely on `InstantRetryConfiguration::withCommandBusRetry()`, `#[InstantRetry]` or the `attempts` argument of `DB::transaction()` for it, and does not catch the exception inside the transaction.
+- **Verified by:** `eval:command-inside-laravel-transaction`
 
 ## Enterprise Upgrade Paths
 

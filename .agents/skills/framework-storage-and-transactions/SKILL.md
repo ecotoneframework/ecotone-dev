@@ -101,9 +101,13 @@ Framework code gets its connection each time it needs one: `CachedConnectionFact
 when the execution ends. A service never stores a `Connection` or a `DbalContext` in a property, never passes one
 into a long-lived object, and never calls `DriverManager::getConnection()`: a connection bound that way is shared
 by every execution in the process, so they share one transaction. A handler of an application gets that same
-connection with `#[CurrentConnection] Connection $connection`.
+connection with `#[CurrentConnection] Connection $connection`. A module registers the cached factory through
+`Ecotone\Dbal\Connection\ConnectionUsedByEcotone::registerIn()`, which names the connection: a command is retried
+instantly only when no transaction is open on a named one. A feature that takes the application's factory by its
+reference names it with `ConnectionUsedByEcotone::declareIn()` and a test that holds a transaction open on it.
 - **Expected:** new framework storage code takes a connection factory (not a `Connection`) as its dependency,
-  resolves the connection inside each method that uses it, and builds no connection of its own.
+  resolves the connection inside each method that uses it, builds no connection of its own, and its module names the
+  connection through `ConnectionUsedByEcotone`.
 - **Verified by:** `check:framework-connections`, `eval:store-feature-state`
 
 ## References

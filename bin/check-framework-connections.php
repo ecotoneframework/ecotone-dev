@@ -102,7 +102,7 @@ if ($violations !== []) {
     exit(1);
 }
 
-echo "Framework connections: only the connection pool opens one, and only the listed classes keep one, and every cached DBAL connection factory names its connection.\n";
+echo "Framework connections: only the connection pool opens one, only the listed classes keep one, and every cached DBAL connection factory names its connection.\n";
 
 function propertiesKeepingAConnection(string $source): int
 {

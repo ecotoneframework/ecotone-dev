@@ -171,8 +171,8 @@ encrypted with the shared key. For an erasure request those have to be handled s
 | `ProjectionRunningConfiguration::createEventDriven('x')` | delete it; this is the default |
 | `ProjectionRunningConfiguration::createPolling('x')` | `#[Polling(endpointId: 'x')]` on the projection class: no licence needed |
 
-A projection handles each event in one handler: merge two handlers of the same event, and replace `'order.*'` patterns with
-one handler per event. `ProjectionManager` is gone: use the console commands below, and `#[ProjectionStateGateway]` to read
+Two handlers of a projection for the same event are refused: merge them. A pattern such as `'order.*'` is refused too: type
+the handler on a union of the events, on an interface they share, or on `object`. `ProjectionManager` is gone: use the console commands below, and `#[ProjectionStateGateway]` to read
 a projection's state.
 
 These are the changes of release 3. The releases before it are below.
@@ -252,7 +252,7 @@ final class WalletBalanceV2Projection { /* the same handlers, writing to wallet_
 - Leave the `#[QueryHandler]`s on the v1 class, and give asynchronous handlers a new `endpointId`.
 - Leave out every effect besides the table (an e-mail, an HTTP call, a command, `EventStreamEmitter`): the backfill would
   repeat it for every stored event. Release 2 moves it; ask the user how when events are emitted to a stream.
-- Event handlers with a pattern (`'order.*'`) or two handlers for one event: write one handler per event now, 2.0 requires it.
+- Event handlers with a pattern (`'order.*'`) or two handlers for the same event: write one handler per event now, 2.0 refuses both.
 - `#[ProjectionState]` parameters get a default (`array $state = []`).
 - A global `#[ProjectionV2]` needs no licence. `fromAll: true` has no v2 form: name the streams.
 

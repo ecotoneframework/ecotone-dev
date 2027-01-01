@@ -221,10 +221,12 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
   `#[Partitioned]` and per-partition state instead. `fromAll` has **no replacement** — every projection must
   declare an explicit `#[FromStream]`/`#[FromAggregateStream]`, so a forgotten filter cannot silently scan the
   whole log.
-- v1 capabilities with **no 2.0 replacement**: glob-pattern event routing inside a projection (e.g.
-  `#[EventHandler('order.*')]`) and several handlers in one projection reacting to the same event — a projection now
-  routes each event to exactly one handler, so split such logic into separate handlers keyed by event class or into
-  separate projections; and Prooph's `MetadataMatcher` filtering and configurable `GapDetection` retry schedule on
+- A name with a wildcard inside a projection (`#[EventHandler('order.*')]`) is refused at bootstrap, whatever its other
+  handlers are. Type the handler on a union of the events, on an interface or a parent class they share, or on `object`;
+  `#[EventHandler('*')]` alone still receives every event. Several handlers of one projection may take the same event
+  when they fit it in different ways, such as `OrderPlaced` and `object`; two handlers for the event itself, or of the
+  same type, are refused (§14).
+- v1 capabilities with **no 2.0 replacement**: Prooph's `MetadataMatcher` filtering and configurable `GapDetection` retry schedule on
   projections — gap handling is built in; its two limits are set with `EventSourcingConfiguration::withGapTracking()`.
 - Code that injected the v1 `ProjectionManager` gateway (`Ecotone\EventSourcing\ProjectionManager`) has no injectable
   replacement. The 2.0 projection manager and its registry are internal: they carry the projection's positions and
@@ -464,7 +466,8 @@ subsection below.
   configuration error.** Such a projection reads its stream filtered by aggregate type, so it would silently never
   see an event recorded without aggregate metadata (e.g. via `EventStore::appendTo()` directly, or a DCB decision
   model). `appendTo()` now throws `ConfigurationException` naming the projection and event; fix it by giving the
-  event an aggregate, or by having a global `#[FromStream]` projection handle it instead.
+  event an aggregate, by appending it to a stream of its own, by typing the handlers on concrete events that do not
+  include it, or by having a global projection with `#[FromStream]` and no `aggregateType` handle it instead.
 - **`EventStreamEmitter`.** `emit()` writes to the stream the projection names with `#[EmitToStream]`, defaulting to
   `ecotone_event_stream`, with and without an Enterprise licence; it no longer invents a `projection_<name>` stream.
   A projection that emitted on 1.x keeps its stream with `#[EmitToStream(legacyStreamName: 'projection_<name>')]`
@@ -2956,9 +2959,9 @@ declare the same stream the same way. A projection may emit to a stream it reads
 table of `withDefaultEventStreamTableName()` on the configured connection, so it behaves as leaving the attribute out;
 naming the default stream with a `legacyStreamName`, or with a `connectionReferenceName` other than the configured
 one, is refused at bootstrap. A `#[Stream('ecotone_event_stream')]` on a class means the configured default stream in
-the same way, where it used to move the default stream to a table named `ecotone_event_stream`. A projection that handles the event
-type it emits into a stream it reads without an aggregate type is a loop of the application's own making, and Ecotone
-does not guard against it. The name of the emitting projection reaches `emit()` in the message header
+the same way, where it used to move the default stream to a table named `ecotone_event_stream`. A projection must not handle an
+event it emits or links itself, whichever stream the event goes to (see "A projection must not handle an event it
+writes itself"). The name of the emitting projection reaches `emit()` in the message header
 `ecotone_projection_emitting_projection`. It is not stored on the emitted event, and reading it is Enterprise, as
 `#[ProjectionName]` is (see the next entry).
 
@@ -5553,6 +5556,135 @@ not, whatever connection it had.
 **How to adapt:** in a flow test drop `EventSourcingConfiguration::createInMemory()` and give the test no connection
 (§15). An application that ran on the in-memory event store outside a flow test needs a database connection and
 `ecotone:migration:database:setup`.
+
+### In a flow test, an in-memory projection reads only the streams it declares, in time order
+
+**Before:** with events kept in memory, a global projection received the events of every stream, declared or not, one
+stream after another. Its position was one number over all of them, so an event appended to one stream could make the
+projection skip or repeat events of another, and a projection that linked an event it also handles received it back
+without end.
+**Now:** it reads as it does on a database. It receives only the events of the streams it declares, filtered by the
+aggregate type and the event names it handles, keeps one position for each stream, and receives the events of several
+streams in the order of their timestamps. Events with the same timestamp come first from the streams named by
+`#[FromStream]`, then from those named by `#[FromAggregateStream]`, each group in the order it is declared.
+**How to adapt:** only flow tests are affected.
+- A projection that no longer receives an event does not declare the stream the event is in. Add
+  `#[FromStream('<name>')]` or `#[FromAggregateStream(<Aggregate>::class)]` to the projection, or seed the stream it
+  declares: `withEvents()` appends to the default stream `ecotone_event_stream`, `withEventStream('<name>', $events)`
+  to the one you name.
+- For a projection declaring `#[FromAggregateStream]`, or `#[FromStream]` with an `aggregateType`, seed events with
+  `withEventsFor()`, or give them the `MessageHeaders::EVENT_AGGREGATE_TYPE` header.
+- A test asserting the order of events from several streams expects them in time order. Set the time of the seeded
+  events with `at:`, or with the `MessageHeaders::TIMESTAMP` header.
+
+### A global projection on a database builds the class of the stored event
+
+**Before:** a global projection on a database gave its handlers the stored array and built an object only from the
+type of the parameter. A handler typed `object` failed, and so did one typed `?OrderPlaced` or
+`OrderPlaced|OrderCancelled` with the JMS converter. The union failed with converters of the application too. In
+memory and in a partitioned projection the same handlers worked. A handler typed `OrderPlaced|array` received the array.
+**Now:** the class of the stored event is built whenever the parameter can take it, as in memory and in a partitioned
+projection. `OrderPlaced|array` receives `OrderPlaced` when a converter from the array to it exists.
+Everything on such a handler sees what the handler gets. When it is typed `object`, a nullable event, a union, an
+interface or a parent class of the event, its interceptors and the expressions of its other parameters receive the
+object as the payload, no longer the stored array. A handler typed exactly as its event (`OrderPlaced $event`) is not
+concerned: its interceptors and expressions keep the stored array.
+**How to adapt:** nothing, unless something on such a handler, in a global projection on a database, reads the array:
+
+- An interceptor: type its parameter as the handler types the event, `?OrderPlaced $event` in place of `array $event`.
+- An expression: read the property, `#[Payload(expression: 'payload.orderId')]` in place of `payload['orderId']`.
+- To keep the array everywhere, the handler included, type the handler `array` and name the event,
+  `#[EventHandler('<event name>')]`.
+
+### An event that is in no partition of a partitioned projection no longer fails its publisher (Enterprise)
+
+**Before:** an event-driven `#[Partitioned]` projection ran for every published event its handlers accept, and took the
+partition from the headers an aggregate gives its events. An event published by a service has none of them, so
+publishing it failed with `Header with name _stream_name does not exists`. An event of an aggregate the projection does
+not read failed on a database too. A handler typed `object` accepts every event, so it failed for all of these.
+**Now:** the projection does not run for an event that names no stream and no aggregate, or that belongs to a stream or
+an aggregate type the projection does not declare. An event that has only some of these headers still fails.
+A projection that a `#[StreamSource]` of the application reads still runs for an event of any stream and aggregate type,
+with the partition of that event: what it declares says nothing about what such a source reads. Only an event with none
+of these headers does not start it either.
+**How to adapt:** nothing.
+
+### Every handler of a projection that fits an event is called
+
+**Before:** a projection called one handler for one event. When two of its handlers fitted the same event, such as one
+typed `OrderPlaced` and one typed `object`, an interface or a parent class, the projection failed with
+`Expected only one endpoint to route, but got more`.
+**Now:** each handler that fits is called once, from the most exact one to the widest:
+
+1. the handler of the event's own class or name;
+2. of a concrete parent class, the nearest first;
+3. of an interface or an abstract class;
+4. of `object`, or of `*`.
+
+A handler of a union stands where the member closest to the event stands. `#[Priority]`, then the order of declaration,
+decides only between handlers of the third group, and between those of the fourth. Unlike on the event bus, it never
+moves a handler before a more exact one. Each handler receives the `#[ProjectionState]` the one before it returned, and
+a handler that returns nothing leaves it as it is.
+**How to adapt:** nothing for a projection that works today. Two handlers for the event itself, or for the same type,
+are still refused, and the message now names them. The refusal comes when the projection handles the first such event.
+Only an event-driven projection with two handlers of the same parameter type is refused already at bootstrap. When two
+handlers must not both count an event, narrow the type of the wider one or remove one of them.
+
+### A projection handler typed on an interface or an abstract class receives the events of that type
+
+**Before:** a projection handler typed on an interface or an abstract class received nothing from a database. The
+projection asked the event store for events of that name only, and no event is stored under the name of an interface.
+**Now:** it receives every event of that type, in memory and on every database. One such handler makes the projection
+read each event of its streams. An event that no handler fits is skipped without building its class, also when its
+stored name belongs to no class of the application, and the position moves past it.
+**How to adapt:**
+
+- Such a handler was silent on a database and now runs. It starts from where the position of the projection stands, so
+  the events passed over before are handled only after `ecotone:projection:rebuild`, a backfill of the deleted
+  projection, or a reset.
+- To keep the filter in the query, type the handler on the concrete events or on a union of them
+  (`OrderPlaced|OrderShipped`). Measured on PostgreSQL with 50,000 events of which 100 match: a global projection took
+  0.3 s with the filter and 0.4 s without it. A partitioned projection whose 50,000 events are all in one partition took
+  0.03 s with the filter and 0.9 s without it.
+- When the projection reads its stream with an aggregate type, a database now refuses to append any event without an
+  aggregate to that stream, as it does for a handler typed `object`. That is a `#[Partitioned]` projection by aggregate,
+  a global one with `#[FromAggregateStream]`, and one with `#[FromStream]` that names an `aggregateType`. Append such an
+  event to a stream of its own, or type the handler on concrete events.
+
+### A projection handler typed on a parent class receives the event classes that extend it
+
+**Before:** a projection handler typed on a class that is not abstract received the events of that class, and nothing
+of the classes extending it.
+**Now:** it also receives the events of each class extending it that the application knows: a class Ecotone scans, or
+one an `#[Apply]` method or an `#[EventHandler]` takes. The projection still asks the event store for these events only.
+**How to adapt:**
+
+- A stored event whose class extends the parent and is unknown to the application is left out. To receive it, name that
+  event in a union (`OrderChanged|OrderCancelled`), or type the handler on an interface the events implement.
+- A flow test scans only the classes in `classesToResolve`. List there each extending class the test stores, unless a
+  handler or an `#[Apply]` method of a listed class takes it.
+- Events passed over before are handled after a rebuild, as in the entry above.
+- A projection that must handle the parent alone has to leave the others out in the handler.
+- When the projection reads its stream with an aggregate type (`#[Partitioned]` by aggregate, `#[FromAggregateStream]`,
+  or `#[FromStream]` with an `aggregateType`), a database now refuses to append an event of an extending class without
+  an aggregate to that stream, as it did for the parent. Append such an event to a stream of its own.
+
+### A projection must not handle an event it writes itself
+
+An event a projection emits or links is published at once. When one of its own handlers takes that event, the
+projection starts inside its own run, before its position is stored: it handles the same event again, writes again and
+starts again, without end, until the process dies at its memory limit. That is a fatal error, so no `catch` sees it. It
+makes no difference which stream the event goes to, or whether the projection is `#[Partitioned]`.
+
+**Before:** a handler typed on an interface or a parent class did not receive the events of that type from a database,
+and a global projection with a handler typed `object` failed there.
+**Now:** both receive them, so two projections can run into this that did not before: a global one with a handler typed
+`object` that writes any event, and one with a handler typed on an interface or a parent class that writes an event of
+that type.
+**How to adapt:** type the handlers on the concrete events the projection reads, or write the event from a handler
+outside the projection with `EventStreamEmitter::linkTo()`. Marking the projection `#[Asynchronous]` or `#[Polling]`
+also keeps it from running inside itself. When such a projection reads the stream it writes to and writes a new event
+for each one it handles, it still goes on without end, one event after the other.
 
 
 ### Data protection: encrypted values name their key, data subjects can be forgotten, and the JMS converter is optional (Enterprise, `ecotone/data-protection`)

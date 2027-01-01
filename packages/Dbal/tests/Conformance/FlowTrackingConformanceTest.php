@@ -710,7 +710,7 @@ final class FlowTrackingConformanceTest extends DbalMessagingTestCase
             }
         };
         $ecotone = $this->bootstrapOnAConnectionThatCanGoDown([$projection, $outage], [SimpleMessageChannelBuilder::createQueueChannel('async_channel')]);
-        $ecotone->withEvents([Event::createWithType('user.registered', ['userId' => '1'])]);
+        $ecotone->withEventStream('users_stream', [Event::createWithType('user.registered', ['userId' => '1'])]);
         $trace = SpanContext::newTrace();
         $ecotone->publishEventWithRouting('user.registered', [], metadata: [MessageHeaders::TRACEPARENT => $trace->toTraceparent()]);
 

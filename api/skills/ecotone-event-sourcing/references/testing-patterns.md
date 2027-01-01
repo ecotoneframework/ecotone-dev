@@ -75,6 +75,7 @@ Use `withEventStream` to append events directly to a stream, bypassing the need 
 
 ```php
 use Ecotone\Api\EventSourcing\Event;
+use Ecotone\Api\Messaging\MessageHeaders;
 
 public function test_projection_with_direct_events(): void
 {
@@ -86,11 +87,14 @@ public function test_projection_with_direct_events(): void
 
     $ecotone->initializeProjection('ticket_list');
 
+    // #[FromAggregateStream(Ticket::class)] reads only events recorded for Ticket
+    $ofTicket = [MessageHeaders::EVENT_AGGREGATE_TYPE => Ticket::class];
+
     // Append events directly to the stream -- no Aggregate required
     $ecotone->withEventStream('ecotone_event_stream', [
-        Event::create(new TicketWasRegistered('t-1', 'Bug')),
-        Event::create(new TicketWasRegistered('t-2', 'Feature')),
-        Event::create(new TicketWasClosed('t-1')),
+        Event::create(new TicketWasRegistered('t-1', 'Bug'), $ofTicket),
+        Event::create(new TicketWasRegistered('t-2', 'Feature'), $ofTicket),
+        Event::create(new TicketWasClosed('t-1'), $ofTicket),
     ]);
 
     $ecotone->triggerProjection('ticket_list');
@@ -106,6 +110,11 @@ Key points:
 - Stream name in `withEventStream` must match the stream the projection reads: `'ecotone_event_stream'` unless the
   aggregate declares `#[Stream('...')]`
 - Wrap each event in `Event::create()` from `Ecotone\Api\EventSourcing\Event`
+- A handler typed on a concrete parent class receives an extending event only when the test knows that class: list it in
+  `classesToResolve`, unless a handler or an `#[Apply]` method of a listed class takes it.
+- A projection declaring `#[FromAggregateStream]` receives only events whose `MessageHeaders::EVENT_AGGREGATE_TYPE` is
+  that aggregate: its class name, or the name in its `#[AggregateType('...')]`. With `#[FromStream('...')]` and no
+  aggregate type, leave the header out
 - No Aggregate class is registered in `classesToResolve`
 
 ## Projection Lifecycle Methods

@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Modelling\Unit\Config\InstantRetry;
 
+use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\InstantRetry;
+use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Test\LicenceTesting;
+use Exception;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Test\Ecotone\Modelling\Fixture\Retry\CommandBusWithCustomRetryCountAttribute;
@@ -231,4 +237,55 @@ final class InstantRetryAttributeModuleTest extends TestCase
         );
     }
 
+    #[DataProvider('failures_of_a_handler')]
+    public function test_an_invalid_message_header_is_never_retried_even_when_the_attribute_lists_every_exception(bool $isHeaderInvalid, int $code, int $attempts): void
+    {
+        $handler = new class () {
+            public int $attempts = 0;
+
+            #[CommandHandler('fail')]
+            public function fail(bool $isHeaderInvalid, #[Reference] CommandBus $commandBus): void
+            {
+                $this->attempts++;
+                if ($isHeaderInvalid) {
+                    $commandBus->sendWithRouting('notify', metadata: ['' => 'value']);
+                }
+                throw new RuntimeException('unavailable', 503);
+            }
+
+            #[CommandHandler('notify')]
+            public function notify(): void
+            {
+            }
+        };
+        $ecotoneLite = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [CommandBusRetryingEveryException::class],
+            containerOrAvailableServices: [$handler],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $failure = null;
+        try {
+            $ecotoneLite->getGateway(CommandBusRetryingEveryException::class)->sendWithRouting('fail', $isHeaderInvalid);
+        } catch (Exception $exception) {
+            $failure = $exception;
+        }
+
+        $this->assertSame($code, $failure?->getCode());
+        $this->assertSame($attempts, $handler->attempts);
+    }
+
+    public static function failures_of_a_handler(): array
+    {
+        return [
+            'invalid header' => [true, MessagingErrorCode::HeaderNameEmpty->value, 1],
+            'other failure' => [false, 503, 4],
+        ];
+    }
+}
+
+#[InstantRetry(retryTimes: 3, exceptions: [Exception::class])]
+interface CommandBusRetryingEveryException extends CommandBus
+{
 }

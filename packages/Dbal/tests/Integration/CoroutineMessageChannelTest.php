@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\Around;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
+use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\Collected;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\ConsoleCommand;
@@ -24,10 +25,12 @@ use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\Dbal\Attribute\CurrentConnection;
 use Ecotone\Api\Dbal\Attribute\DbalTransaction;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\CoroutineMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
@@ -46,6 +49,7 @@ use Ecotone\Api\Messaging\CollectedReleaseReason;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\GatheredParts;
 use Ecotone\Api\Messaging\GatheredReleaseReason;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Test\CoroutineTesting;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,6 +60,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Swoole\Coroutine;
 use Swoole\Event;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -680,6 +685,299 @@ final class CoroutineMessageChannelTest extends TestCase
         $this->assertSame([1], array_map('intval', $factory->establishConnection()->fetchFirstColumn('SELECT id FROM coroutine_channel_senders')));
     }
 
+    #[DataProvider('databases')]
+    public function test_a_command_sending_a_message_with_an_unreadable_delay_stores_nothing_and_sends_none_of_its_messages(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting(routingKey: 'orders.place', command: [1, 2, 3], metadata: ['unreadable' => 2]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        $this->assertSame([], $stored());
+        $this->assertSame([], $handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertStringStartsWith('Coroutine message channel `async` cannot take a message whose `deliveryDelay` header is text that is not a number.', $failure->getMessage());
+    }
+
+    #[DataProvider('databases')]
+    public function test_the_command_after_a_refused_one_stores_and_sends_only_its_own_messages(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn);
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone): void {
+            try {
+                $ecotone->sendCommandWithRouting(routingKey: 'orders.place', command: [1, 2, 3], metadata: ['unreadable' => 3]);
+            } catch (Throwable) {
+            }
+            $ecotone->sendCommandWithRouting('orders.place', [4, 5]);
+        });
+
+        sort($handler->notified);
+        $this->assertSame([4, 5], $stored());
+        $this->assertSame([4, 5], $handler->notified);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_unreadable_delay_in_a_nested_command_fails_the_outer_command_as_a_whole(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting(routingKey: 'orders.place.nested', command: [1, 2, 3], metadata: ['unreadable' => 2]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $ecotone->sendCommandWithRouting('orders.place.nested', [4, 5]);
+        });
+
+        sort($handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertSame([0, 4, 5], $stored());
+        $this->assertSame([0, 4, 5], $handler->notified);
+    }
+
+    #[DataProvider('databases')]
+    public function test_a_command_handled_at_the_same_time_as_a_refused_one_is_not_disturbed(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn);
+        $refusedIsHolding = new Coroutine\Channel();
+        $otherIsHolding = new Coroutine\Channel();
+        $refusedHasFailed = new Coroutine\Channel();
+        $handler->beforeSendingOf = [
+            3 => static function () use ($refusedIsHolding, $otherIsHolding): void {
+                $refusedIsHolding->push(true);
+                $otherIsHolding->pop();
+            },
+            6 => static function () use ($otherIsHolding, $refusedHasFailed): void {
+                $otherIsHolding->push(true);
+                $refusedHasFailed->pop();
+            },
+        ];
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(
+            static function () use ($ecotone, $refusedHasFailed, &$failure): void {
+                try {
+                    $ecotone->sendCommandWithRouting(routingKey: 'orders.place', command: [1, 2, 3], metadata: ['unreadable' => 3]);
+                } catch (Throwable $exception) {
+                    $failure = $exception;
+                } finally {
+                    $refusedHasFailed->push(true);
+                }
+            },
+            static function () use ($ecotone, $refusedIsHolding): void {
+                $refusedIsHolding->pop();
+                $ecotone->sendCommandWithRouting('orders.place', [4, 5, 6]);
+            },
+        );
+
+        sort($handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertSame([4, 5, 6], $stored());
+        $this->assertSame([4, 5, 6], $handler->notified);
+    }
+
+    #[DataProvider('databases')]
+    public function test_a_refused_command_is_not_repeated_by_the_default_instant_retry_and_stores_nothing(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn, extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('order_batches')]);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting(routingKey: 'orders.place', command: [1, 2, 3], metadata: ['unreadable' => 3]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        $this->assertSame(1, $handler->attempts);
+        $this->assertSame([], $stored());
+        $this->assertSame([], $handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_unreadable_delay_a_channel_interceptor_sets_after_the_commit_does_not_repeat_the_stored_command(string $databaseDsn): void
+    {
+        $interceptor = new class () {
+            #[ChannelInterceptor('async', changeHeaders: true)]
+            public function delay(int $id): array
+            {
+                return $id === 2 ? [MessageHeaders::DELIVERY_DELAY => 'abc'] : [];
+            }
+        };
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn, extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('order_batches')], services: [$interceptor]);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->sendCommandWithRouting('orders.place', [1, 2, 3]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        $this->assertSame(1, $handler->attempts);
+        $this->assertSame([1, 2, 3], $stored());
+        $this->assertSame([1], $handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_unreadable_delay_sent_through_a_business_interface_stores_nothing_and_sends_none_of_its_messages(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            $orders = $ecotone->getGateway(CoroutineOrderBatchGateway::class);
+            try {
+                $orders->place([1, 2, 3], 3);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $orders->place([4, 5], null);
+        });
+
+        sort($handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertSame([4, 5], $stored());
+        $this->assertSame([4, 5], $handler->notified);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_unreadable_delay_sent_by_a_console_command_stores_nothing_and_sends_none_of_its_messages(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn);
+        $failure = null;
+
+        CoroutineTesting::runAtOnce(static function () use ($ecotone, &$failure): void {
+            try {
+                $ecotone->runConsoleCommand('orders.place.console', ['first' => 1, 'unreadable' => 3]);
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+            $ecotone->runConsoleCommand('orders.place.console', ['first' => 4]);
+        });
+
+        sort($handler->notified);
+        $this->assertSame(MessagingErrorCode::HeaderValueOfWrongType->value, $failure?->getCode());
+        $this->assertSame([4, 5, 6], $stored());
+        $this->assertSame([4, 5, 6], $handler->notified);
+    }
+
+    #[DataProvider('databases')]
+    public function test_an_unreadable_delay_sent_by_a_handler_consumed_on_coroutines_rolls_its_message_back_into_the_dead_letter(string $databaseDsn): void
+    {
+        [$ecotone, $handler, $stored] = $this->bootstrap_order_batches($databaseDsn, extensionObjects: [
+            DbalBackedMessageChannelBuilder::create('order_batches')->withReceiveTimeout(1),
+            PollingMetadata::create('order_batches')->withErrorChannelName(DbalDeadLetterBuilder::STORE_CHANNEL),
+        ]);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $deadLetter->deleteAll();
+        $ecotone->sendCommandWithRouting(routingKey: 'orders.place.async', command: [1, 2, 3], metadata: ['unreadable' => 3]);
+        $ecotone->sendCommandWithRouting('orders.place.async', [4, 5]);
+
+        $ecotone->runConsoleCommand('ecotone:run', ['consumerName' => 'order_batches', 'finishWhenNoMessages' => true, 'coroutines' => 2]);
+
+        sort($handler->notified);
+        $this->assertSame([4, 5], $stored());
+        $this->assertSame([4, 5], $handler->notified);
+        $this->assertSame([(string) MessagingErrorCode::HeaderValueOfWrongType->value], array_map(static fn (ErrorContext $failed): string => $failed->getCode(), $deadLetter->list(10, 0)));
+        $this->assertSame(2, $handler->attempts);
+
+        $ecotone->runConsoleCommand('ecotone:run', ['consumerName' => 'order_batches', 'finishWhenNoMessages' => true, 'coroutines' => 2]);
+
+        $this->assertSame(2, $handler->attempts);
+        $deadLetter->deleteAll();
+    }
+
+    public static function databases(): iterable
+    {
+        yield 'mysql' => [(string) getenv('DATABASE_MYSQL')];
+        yield 'mariadb' => [(string) getenv('DATABASE_MARIADB')];
+        if (extension_loaded('swoole')) {
+            yield 'postgresql' => [self::dsnOf('pgsql')];
+        }
+    }
+
+    private function bootstrap_order_batches(string $databaseDsn, ?array $extensionObjects = null, array $services = []): array
+    {
+        $extensionObjects ??= [SimpleMessageChannelBuilder::createQueueChannel('order_batches'), InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)];
+        $factory = new DbalConnectionFactory($databaseDsn);
+        $connection = $factory->establishConnection();
+        $connection->executeStatement('DROP TABLE IF EXISTS coroutine_channel_order_batches');
+        $connection->executeStatement('CREATE TABLE coroutine_channel_order_batches (id INTEGER PRIMARY KEY)');
+        $handler = new class () {
+            public array $notified = [];
+            public array $beforeSendingOf = [];
+            public int $attempts = 0;
+
+            #[CommandHandler('orders.place')]
+            public function place(array $ids, #[CurrentConnection] Connection $connection, #[Reference] CommandBus $bus, #[Header('unreadable')] ?int $unreadable = null): void
+            {
+                $this->attempts++;
+                foreach ($ids as $id) {
+                    $connection->insert('coroutine_channel_order_batches', ['id' => $id]);
+                    ($this->beforeSendingOf[$id] ?? static fn () => null)();
+                    $bus->sendWithRouting(routingKey: 'order.notify', command: $id, metadata: $id === $unreadable ? [MessageHeaders::DELIVERY_DELAY => 'abc'] : []);
+                }
+            }
+
+            #[InternalHandler('orders.place.gateway')]
+            public function place_through_gateway(array $ids, #[CurrentConnection] Connection $connection, #[Reference] CommandBus $bus, #[Header('unreadable')] ?int $unreadable = null): void
+            {
+                $this->place(ids: $ids, connection: $connection, bus: $bus, unreadable: $unreadable);
+            }
+
+            #[ConsoleCommand('orders.place.console')]
+            public function place_console(int $first, #[CurrentConnection] Connection $connection, #[Reference] CommandBus $bus, ?int $unreadable = null): void
+            {
+                $this->place(ids: range($first, $first + 2), connection: $connection, bus: $bus, unreadable: $unreadable);
+            }
+
+            #[Asynchronous('order_batches')]
+            #[CommandHandler('orders.place.async', endpointId: 'orders.place.async.endpoint')]
+            public function place_asynchronously(array $ids, #[CurrentConnection] Connection $connection, #[Reference] CommandBus $bus, #[Header('unreadable')] ?int $unreadable = null): void
+            {
+                $this->place(ids: $ids, connection: $connection, bus: $bus, unreadable: $unreadable);
+            }
+
+            #[CommandHandler('orders.place.nested')]
+            public function place_nested(array $ids, #[CurrentConnection] Connection $connection, #[Reference] CommandBus $bus): void
+            {
+                $connection->insert('coroutine_channel_order_batches', ['id' => 0]);
+                $bus->sendWithRouting('order.notify', 0);
+                $bus->sendWithRouting('orders.place', $ids);
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler('order.notify', endpointId: 'order.notify.endpoint')]
+            public function notify(int $id): void
+            {
+                $this->notified[] = $id;
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [CoroutineOrderBatchGateway::class],
+            containerOrAvailableServices: [$handler, ...$services, DbalConnectionFactory::class => $factory],
+            extensionObjects: [CoroutineMessageChannelBuilder::create('async'), DbalConfiguration::createWithDefaults(), ...$extensionObjects],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        return [$ecotone, $handler, static fn (): array => array_map('intval', $factory->establishConnection()->fetchFirstColumn('SELECT id FROM coroutine_channel_order_batches ORDER BY id'))];
+    }
+
     public function test_deduplicated_handler_runs_once_for_the_same_deduplication_key(): void
     {
         $handler = new class () {
@@ -993,4 +1291,11 @@ interface CoroutineOrderGateway
     #[DbalTransaction]
     #[MessageGateway('order.gateway')]
     public function place(int $id): void;
+}
+
+interface CoroutineOrderBatchGateway
+{
+    #[DbalTransaction]
+    #[MessageGateway('orders.place.gateway')]
+    public function place(array $ids, #[Header('unreadable')] ?int $unreadable): void;
 }

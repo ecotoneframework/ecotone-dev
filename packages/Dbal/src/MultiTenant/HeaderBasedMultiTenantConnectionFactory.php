@@ -197,10 +197,10 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
     public function beginSendOfTenant(string|int|null $tenant): void
     {
-        $activeTenants = $this->activeTenants();
-        $tenantOfOuterSend = $activeTenants->tenantsOfSends === [] ? null : end($activeTenants->tenantsOfSends);
-        $isAnotherTenant = $tenant !== null && (string) $tenant !== $this->getCurrentTenantOrNull();
-        $activeTenants->tenantsOfSends[] = $isAnotherTenant ? (string) $tenant : $tenantOfOuterSend;
+        $this->activeTenants()->tenantsOfSends[] = new TenantOfSend(
+            $tenant === null ? $this->tenantOfRunningSend() : (string) $tenant,
+            $this->headersPropagator->numberOfMessagesInHandling(),
+        );
     }
 
     public function endSendOfTenant(): void
@@ -225,8 +225,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
     private function givenTenant(): mixed
     {
-        $tenantsOfSends = $this->activeTenants()->tenantsOfSends;
-        $tenantOfSend = $tenantsOfSends === [] ? null : end($tenantsOfSends);
+        $tenantOfSend = $this->tenantOfRunningSend();
         if ($tenantOfSend !== null) {
             return $tenantOfSend;
         }
@@ -241,6 +240,14 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         return $headers[$this->tenantHeaderName]
             ?? $this->headersPropagator->noteOfReceivedMessage(self::TENANT_OF_RECEIVED_MESSAGE)
             ?? $this->activeTenants()->tenantOfDistributedSend;
+    }
+
+    private function tenantOfRunningSend(): ?string
+    {
+        $tenantsOfSends = $this->activeTenants()->tenantsOfSends;
+        $send = end($tenantsOfSends);
+
+        return $send !== false && $send->messagesInHandling === $this->headersPropagator->numberOfMessagesInHandling() ? $send->tenant : null;
     }
 
     private function tenantAsText(mixed $tenant): ?string

@@ -13,7 +13,7 @@ final class ActiveTenants
     public mixed $tenantOfDistributedSend = null;
 
     /**
-     * @var array<int, string|null>
+     * @var list<TenantOfSend>
      */
     public array $tenantsOfSends = [];
 

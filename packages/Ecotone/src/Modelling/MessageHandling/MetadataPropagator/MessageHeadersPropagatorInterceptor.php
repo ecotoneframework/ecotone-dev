@@ -144,6 +144,11 @@ class MessageHeadersPropagatorInterceptor
         return $notes === false ? null : $notes[$name] ?? null;
     }
 
+    public function numberOfMessagesInHandling(): int
+    {
+        return count($this->propagatedHeaders()->headersOfHandledMessages);
+    }
+
     public function handleConsumedMessage(Closure $handle): void
     {
         $propagated = $this->propagatedHeaders();

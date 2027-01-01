@@ -650,7 +650,13 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
             : null;
         $handledPayloadTypeDefinitions = $this->getClassDefinitionsForTypes($handledPayloadTypes);
 
-        $aggregateIdentifierBuilder = AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $annotation->getIdentifierMetadataMapping(), $annotation->getAggregateIdentifierMapping(), $handledPayloadTypeDefinitions, $this->interfaceToCallRegistry);
+        $aggregateIdentifierBuilder = AggregateIdentifierRetrevingServiceBuilder::createWith(
+            aggregateClassName: $aggregateClassDefinition,
+            metadataIdentifierMapping: $annotation->getIdentifierMetadataMapping(),
+            identifierMapping: $annotation->getAggregateIdentifierMapping(),
+            handledMessageClassDefinitions: $handledPayloadTypeDefinitions,
+            interfaceToCallRegistry: $this->interfaceToCallRegistry,
+        );
 
         // This is executed before sending to async channel
         $aggregateIdentifierHandlerPreCheck = MessageProcessorActivatorBuilder::create()
@@ -741,7 +747,13 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
             ->withRequiredInterceptorNames($actionAnnotation->getRequiredInterceptorNames())
             ->withEndpointAnnotations([new AttributeDefinition(EndpointId::class, [$actionAnnotation->getEndpointId()])]);
 
-        $aggregateIdentifierBuilder = AggregateIdentifierRetrevingServiceBuilder::createWith($aggregateClassDefinition, $factoryIdentifierMetadataMapping, $factoryIdentifierMapping, $factoryHandledPayloadTypeDefinitions, $this->interfaceToCallRegistry);
+        $aggregateIdentifierBuilder = AggregateIdentifierRetrevingServiceBuilder::createWith(
+            aggregateClassName: $aggregateClassDefinition,
+            metadataIdentifierMapping: $factoryIdentifierMetadataMapping,
+            identifierMapping: $factoryIdentifierMapping,
+            handledMessageClassDefinitions: $factoryHandledPayloadTypeDefinitions,
+            interfaceToCallRegistry: $this->interfaceToCallRegistry,
+        );
 
         // This is executed before sending to async channel
         $aggregateIdentifierHandlerPreCheck = MessageProcessorActivatorBuilder::create()

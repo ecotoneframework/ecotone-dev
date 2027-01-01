@@ -94,7 +94,7 @@ final class ModellingFlowScenarios
             }
         };
 
-        return new FlowScenario('next step on the aggregate its mapping names', [$ticket::class, $order::class], [], [], [
+        return new FlowScenario(name: 'next step on the aggregate its mapping names', classesToResolve: [$ticket::class, $order::class], services: [], extensionObjects: [], stages: [
             FlowStage::when(fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting('ticket.open', ['id' => '7'], metadata: $metadata))
                 ->expect(ExpectedSpan::named('send command')->containing(ExpectedSpan::named('process class@anonymous::open')))
                 ->withNoOtherSpans(),

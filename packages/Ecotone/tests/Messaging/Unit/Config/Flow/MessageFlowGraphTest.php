@@ -132,7 +132,7 @@ final class MessageFlowGraphTest extends TestCase
                 return $note;
             }
         };
-        $graph = EcotoneLite::bootstrapFlowTesting([], [$service], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
+        $graph = EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: [$service], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
 
         self::assertSame(['handler:order.noting'], array_map(fn (FlowEdge $edge) => $edge->to, $graph->edgesOfKind(FlowEdgeKind::INPUT, 'channel:order.note')));
         self::assertFalse($graph->hasNode('channel:order.note.other'));

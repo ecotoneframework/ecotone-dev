@@ -116,7 +116,7 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
     private function messageWithIdentifierForNextStep(Message $message): Message
     {
         $aggregateCalledBefore = $this->aggregateCalledBefore($message);
-        $isSameAggregate = is_a($aggregateCalledBefore, $this->aggregateClassName, true);
+        $isSameAggregate = is_a(object_or_class: $aggregateCalledBefore, class: $this->aggregateClassName, allow_string: true);
 
         $payloadClass = $this->resolvePayloadClassType($message);
         $payload = $this->deserializePayload($message, $payloadClass);
@@ -207,14 +207,14 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
      */
     private function headersWithNullForMissingOnesTheMappingReads(Message $message): array
     {
-        preg_match_all('/\bheaders\[\s*([\'"])(?<name>.+?)\1\s*\]/', implode("\n", $this->identifierMapping), $headersRead);
+        preg_match_all(pattern: '/\bheaders\[\s*([\'"])(?<name>.+?)\1\s*\]/', subject: implode("\n", $this->identifierMapping), matches: $headersRead);
 
         return $message->getHeaders()->headers() + array_fill_keys($headersRead['name'], null);
     }
 
     private function readsAPropertyMissingIn(mixed $payload, string $expression): bool
     {
-        return preg_match('/^\s*payload(?:\.(?<property>\w+)|\[\s*([\'"])(?<item>.+?)\2\s*\])\s*$/', $expression, $read) === 1
+        return preg_match(pattern: '/^\s*payload(?:\.(?<property>\w+)|\[\s*([\'"])(?<item>.+?)\2\s*\])\s*$/', subject: $expression, matches: $read) === 1
             && ! $this->propertyReaderAccessor->hasPropertyValue(PropertyPath::createWith($read['property'] !== '' ? $read['property'] : $read['item']), $payload);
     }
 

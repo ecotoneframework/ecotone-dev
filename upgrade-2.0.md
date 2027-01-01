@@ -6553,16 +6553,24 @@ rename test-support methods without aliases; the renamed methods are listed in e
   `.agents/skills/framework-dev-environment/references/cold-start-findings.md` for the full list of gaps this closed. This only
   affects working on the `ecotone-dev` monorepo itself.
   **How to adapt:** nothing; application code using the published packages is unaffected.
-- **Bootstrap is faster; nothing in configuration or behaviour changes.** Measured on the monorepo example
+- **Bootstrap is faster, and the cache follows a change in inherited code; nothing in configuration changes.** Measured on the monorepo example
   application: cached `EcotoneLite::bootstrap()` takes less than half the time (2.4 ms → 1.0 ms with opcache,
   3.0 ms → 1.4 ms without), a Laravel boot in a non-cached environment is 17–25% faster, and an uncached bootstrap — what `EcotoneLite::bootstrapFlowTesting()` does inside the
   Ecotone test suites — is about 40% faster (16.4 ms → 10.0 ms). Compiled Symfony and Laravel production containers were already not on this path and are unchanged. Four internal changes produce this: `#[Environment]` filtering no
   longer instantiates every method attribute, annotated methods are indexed once per annotation finder, the use
   statements of a class file are parsed once per bootstrap, and the cache fingerprint of class files and
-  `composer.lock` uses `xxh128` instead of `sha1`. Every one of them keeps its state inside objects created for a single
-  bootstrap, so two bootstraps in one process (two tests, two tenants) still never see each other's configuration.
-  The fingerprint remains content-based: changing any registered class file or `composer.lock` still rebuilds the cache.
-  The only visible effect is that the hashed sub-directory name under the Lite cache directory changes once, so the
+  `composer.lock` uses `xxh128` instead of `sha1`. What is read from a loaded class, such as its
+  attributes and the hash of its file, is kept for the process and is the same for every bootstrap. What depends on the
+  configuration stays inside objects created for a single bootstrap, so two bootstraps in one process (two tests, two
+  tenants) still never see each other's configuration.
+  The fingerprint remains content-based: changing any registered class file, the file of a parent class, trait or
+  interface it is made of, or `composer.lock` rebuilds the cache.
+  *Before:* a change in a parent, trait or interface that is not registered itself, for example outside the scanned
+  namespaces, kept the old messaging system. *Now:* it is rebuilt, in flow tests, `EcotoneLite::bootstrap()` (also in
+  production, where under PHP-FPM it takes about 7.1 ms → 8.9 ms a request with opcache for 300 handler classes that
+  share 83 parents, traits and interfaces) and Laravel and Tempest outside production, so a flow test that passed on
+  the old system can now fail.
+  The hashed sub-directory name under the Lite cache directory also changes once, so the
   first 2.0 bootstrap rebuilds the container and the directory written by the previous version is left unused.
   **How to adapt:** nothing. Optionally delete old `ecotone/<hash>` directories from the Lite cache directory once.
 - **A process loads only the part of the cached container it uses.** *Before:* the cached container was one PHP class,

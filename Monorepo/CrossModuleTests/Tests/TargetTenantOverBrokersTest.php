@@ -242,6 +242,7 @@ final class TargetTenantOverBrokersTest extends TestCase
     private function rabbitQueueKeepingOneMessage(): AmqpBackedMessageChannelBuilder
     {
         $context = AmqpMessagingTestCase::getRabbitConnectionFactory()->createContext();
+        assert($context instanceof AmqpContext);
         $queue = $context->createQueue('target_tenant_' . Uuid::v7()->toBase58());
         $queue->addFlag(AmqpQueue::FLAG_DURABLE);
         $queue->setArguments(['x-max-length' => 1, 'x-overflow' => 'reject-publish']);

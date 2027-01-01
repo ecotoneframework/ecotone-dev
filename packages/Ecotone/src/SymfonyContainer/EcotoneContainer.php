@@ -106,7 +106,7 @@ final class EcotoneContainer implements ContainerInterface
 
     public function has(string $id): bool
     {
-        return $this->container->has(ServiceIdNormalizer::normalize($id)) || $this->externalContainer->has($id);
+        return $this->container->has(ServiceIdNormalizer::normalize($id)) || ExternalReferenceResolver::canResolve($this->externalContainer, $id);
     }
 
     public function set(string $id, mixed $service): void

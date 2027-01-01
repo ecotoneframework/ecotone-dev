@@ -23,7 +23,7 @@ use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Test\LicenceTesting;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 use Throwable;
@@ -43,21 +43,10 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         parent::tearDown();
     }
 
-    public static function writes(): iterable
-    {
-        yield 'successful handler' => [true];
-        yield 'failed handler' => [false];
-    }
-
-    public static function replacements(): iterable
-    {
-        foreach (self::writes() as $name => [$succeeds]) {
-            yield "{$name}, changed payload" => [$succeeds, 'payload'];
-            yield "{$name}, changed header" => [$succeeds, 'header'];
-        }
-    }
-
-    #[DataProvider('replacements')]
+    #[TestWith([true, 'payload'])]
+    #[TestWith([true, 'header'])]
+    #[TestWith([false, 'payload'])]
+    #[TestWith([false, 'header'])]
     public function test_a_case_only_replacement_survives_the_outcome_of_the_previous_replay(bool $succeeds, string $change): void
     {
         $ecotone = $this->bootstrap();
@@ -74,14 +63,9 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         self::assertNotContains('tea', $this->orders->attempts);
     }
 
-    public static function guardedStatements(): iterable
-    {
-        yield 'reading the held entry' => ['SELECT'];
-        yield 'updating its failure' => ['UPDATE'];
-        yield 'completing it' => ['DELETE'];
-    }
-
-    #[DataProvider('guardedStatements')]
+    #[TestWith(['SELECT'])]
+    #[TestWith(['UPDATE'])]
+    #[TestWith(['DELETE'])]
     public function test_a_missing_dead_letter_table_explains_how_to_prepare_storage(string $operation): void
     {
         $ecotone = $this->bootstrap();
@@ -101,16 +85,11 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
 
             return;
         }
-        self::fail('Expected missing dead letter storage to stop the replay.');
+        self::fail();
     }
 
-    public static function conflictingWrites(): iterable
-    {
-        yield 'completion' => ['DELETE'];
-        yield 'failure recording' => ['UPDATE'];
-    }
-
-    #[DataProvider('conflictingWrites')]
+    #[TestWith(['DELETE'])]
+    #[TestWith(['UPDATE'])]
     public function test_a_change_in_failure_details_reports_the_conflict_and_preserves_the_competing_entry(string $operation): void
     {
         $ecotone = $this->bootstrap();
@@ -141,7 +120,8 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         self::assertSame(2, $deadLetter->count());
     }
 
-    #[DataProvider('writes')]
+    #[TestWith([true])]
+    #[TestWith([false])]
     public function test_default_recovery_preserves_the_competing_failure_until_explicit_replay(bool $succeeds): void
     {
         $ecotone = $this->bootstrap();
@@ -150,10 +130,10 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         $deadLetter->replay('a');
         ReplayWriteConnection::$beforeWrite = $this->replacement($ecotone, 'failure');
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false)->withHandledMessageLimit(1));
-        self::assertSame(array_fill(0, $succeeds ? 1 : 4, 'coffee'), $this->orders->attempts);
+        self::assertSame(array_fill(start_index: 0, count: $succeeds ? 1 : 4, value: 'coffee'), $this->orders->attempts);
         $this->consume($ecotone);
 
-        $attempts = array_fill(0, $succeeds ? 1 : 8, 'coffee');
+        $attempts = array_fill(start_index: 0, count: $succeeds ? 1 : 8, value: 'coffee');
         self::assertSame($attempts, $this->orders->attempts);
         self::assertSame('competing failure', $deadLetter->show('a')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
         self::assertSame('tea', $deadLetter->show('b')->getPayload());
@@ -279,7 +259,7 @@ final class ReplayWriteConnection extends Connection
     private function withoutTable(string $sql): string
     {
         if (self::$missingDuring !== null && str_starts_with($sql, self::$missingDuring) && str_contains($sql, 'partition_position')) {
-            return str_replace('ecotone_error_messages', 'missing_replay_table', $sql);
+            return str_replace(search: 'ecotone_error_messages', replace: 'missing_replay_table', subject: $sql);
         }
 
         return $sql;

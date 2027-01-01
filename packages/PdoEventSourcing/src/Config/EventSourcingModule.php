@@ -26,6 +26,7 @@ use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\StateStorage;
+use Ecotone\Api\Projecting\StreamSource;
 use Ecotone\Dbal\Configuration\FlowTestingDbalConnections;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
@@ -109,6 +110,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<string, string[]> $projectionSourceStreams
      * @param array<string, StreamFilter[]> $globalProjectionStreamFilters
      * @param array<string, StreamFilter[]> $partitionedProjectionStreamFilters
+     * @param array<string, string> $partitionHeaderNames
      * @param string[] $pollingProjectionNames
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param string[] $aggregateTableNames
@@ -124,7 +126,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $projectionSourceStreams,
         private array $globalProjectionStreamFilters,
         private array $partitionedProjectionStreamFilters,
+        private array $partitionHeaderNames,
         private array $pollingProjectionNames,
+        private bool $declaresStreamSource,
         private bool $declaresStateStorage,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
@@ -182,11 +186,16 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
         $projectionSourceStreams = [];
         $partitionedProjections = [];
+        $partitionHeaderNames = [];
         $pollingProjectionNames = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(Projection::class) as $projectionClassName) {
             $projectionAttribute = $annotationRegistrationService->getAttributeForClass($projectionClassName, Projection::class);
-            if ($annotationRegistrationService->findAttributeForClass($projectionClassName, Partitioned::class) !== null) {
+            $partitioned = $annotationRegistrationService->findAttributeForClass($projectionClassName, Partitioned::class);
+            if ($partitioned !== null) {
                 $partitionedProjections[$projectionAttribute->name] = $projectionClassName;
+            }
+            if ($partitioned?->partitionHeaderName !== null) {
+                $partitionHeaderNames[$projectionAttribute->name] = $partitioned->partitionHeaderName;
             }
             if ($annotationRegistrationService->findAttributeForClass($projectionClassName, Polling::class) !== null) {
                 $pollingProjectionNames[] = $projectionAttribute->name;
@@ -214,7 +223,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             projectionSourceStreams: $projectionSourceStreams,
             globalProjectionStreamFilters: array_diff_key($projectionStreamFilters, $partitionedProjections),
             partitionedProjectionStreamFilters: array_intersect_key($projectionStreamFilters, $partitionedProjections),
+            partitionHeaderNames: $partitionHeaderNames,
             pollingProjectionNames: $pollingProjectionNames,
+            declaresStreamSource: $annotationRegistrationService->findAnnotatedClasses(StreamSource::class) !== [],
             declaresStateStorage: $annotationRegistrationService->findAnnotatedClasses(StateStorage::class) !== [],
             declaresEventTagsOrCountedAggregates: EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             stateStoredCountedAggregateClasses: array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
@@ -317,7 +328,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $projectionStateSharedByTenants = ProjectionStateSharedByTenants::resolvedFrom(
             globalProjectionStreamFilters: $this->globalProjectionStreamFilters,
             partitionedProjectionStreamFilters: $this->partitionedProjectionStreamFilters,
+            partitionHeaderNames: $this->partitionHeaderNames,
             pollingProjectionNames: $this->pollingProjectionNames,
+            declaresStreamSource: $this->declaresStreamSource,
             eventStreamingChannelAdapters: ExtensionObjectResolver::resolve(EventStreamingChannelAdapter::class, $extensionObjects),
             multiTenantConfigurations: ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects),
             streamTableRegistry: $streamTableRegistry,

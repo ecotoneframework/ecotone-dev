@@ -393,6 +393,44 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         $this->assertSame([true, [1, 2, 3], 0], [$arrived, $this->orders->handled, $ecotone->getGateway(DeadLetterGateway::class)->count()]);
     }
 
+    public static function lateDeliveries(): iterable
+    {
+        foreach (self::databases() as $database => [$databaseDsn]) {
+            yield "{$database}, late failure" => [$databaseDsn, true];
+            yield "{$database}, late success" => [$databaseDsn, false];
+        }
+    }
+
+    #[DataProvider('lateDeliveries')]
+    public function test_a_late_replay_cannot_restore_the_entry_or_release_the_next_message_twice(?string $databaseDsn, bool $fails): void
+    {
+        $ecotone = $this->bootstrap(databaseDsn: $databaseDsn, deduplication: false);
+        $this->orders->failing = [1];
+        $this->send($ecotone, [1, 2]);
+        $this->orders->failing = [];
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $started = new Coroutine\Channel(1);
+        $completed = new Coroutine\Channel(1);
+        $this->orders->beforeHandling[1] = function () use ($started, $completed, $fails): void {
+            unset($this->orders->beforeHandling[1]);
+            $started->push(true);
+            $completed->pop(5);
+            $this->orders->failing = $fails ? [1] : [];
+        };
+
+        CoroutineTesting::runAtOnce(
+            static fn () => $deadLetter->replayAll(),
+            static function () use ($started, $completed, $deadLetter): void {
+                $started->pop(5);
+                $deadLetter->replayAll();
+                $completed->push(true);
+            },
+        );
+
+        self::assertSame($fails ? [1, 2] : [1, 2, 1], $this->orders->handled);
+        self::assertSame(0, $deadLetter->count());
+    }
+
     #[DataProvider('databases')]
     public function test_two_replays_of_one_key_at_once_lose_no_held_message_and_the_next_replay_leaves_none_behind(?string $databaseDsn): void
     {
@@ -473,7 +511,7 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         return $held;
     }
 
-    private function bootstrap(?string $databaseDsn, bool $isQueue = false, array $extensionObjects = [], array $services = []): FlowTestSupport
+    private function bootstrap(?string $databaseDsn, bool $isQueue = false, array $extensionObjects = [], array $services = [], bool $deduplication = true): FlowTestSupport
     {
         $this->orders = new class ($isQueue) {
             public array $failing = [];
@@ -586,7 +624,7 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
                 $isQueue ? SimpleMessageChannelBuilder::createQueueChannel('orders') : CoroutineMessageChannelBuilder::create('orders')->withCoroutines(1),
                 SimpleMessageChannelBuilder::createQueueChannel('placing'),
                 SimpleMessageChannelBuilder::createQueueChannel('mailing'),
-                DbalConfiguration::createWithDefaults(),
+                DbalConfiguration::createWithDefaults()->withDeduplication($deduplication),
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL),
                 ...$extensionObjects,
             ],

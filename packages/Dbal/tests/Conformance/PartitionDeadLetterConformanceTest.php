@@ -7,7 +7,9 @@ namespace Test\Ecotone\Dbal\Conformance;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\PartitionDeadLetter;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
@@ -15,6 +17,7 @@ use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -501,6 +504,101 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
 
         self::assertSame(['1:broken', '1:faulty'], $this->orders->placed);
         self::assertSame(0, $ecotone->getGateway(DeadLetterGateway::class)->count());
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_late_failed_delivery_cannot_restore_an_entry_removed_by_a_successful_replay(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->place(ecotone: $ecotone, item: 'coffee', orderId: '1', messageId: 'm-2');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->broken = ['late'];
+        $deadLetter->replay('m-1');
+        $ecotone->sendCommandWithRouting(routingKey: 'partitionDeadLetter.place', command: 'late', metadata: [
+            'orderId' => '1',
+            'id' => 'late-delivery',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASE => '1',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID => 'm-1',
+        ]);
+        $this->consume($ecotone);
+
+        self::assertContains('late', $this->orders->attempted);
+        self::assertSame(['1:broken', '1:coffee'], $this->orders->placed);
+        self::assertSame(0, $deadLetter->count());
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_late_failure_leaves_another_key_reusing_the_dead_letter_id_alone(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->broken = ['broken', 'replacement'];
+        $this->place(ecotone: $ecotone, item: 'replacement', orderId: '2', messageId: 'm-1');
+        $deadLetter->replay('m-1');
+        $deadLetter->delete('m-1');
+        $this->consume($ecotone);
+
+        self::assertSame(1, $deadLetter->count());
+        self::assertSame(['2' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame('cannot place replacement', $deadLetter->show('m-1')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_late_success_cannot_remove_a_different_message_at_the_same_id_key_and_position(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->broken = ['replacement'];
+        $this->place(ecotone: $ecotone, item: 'replacement', orderId: '1', messageId: 'm-1');
+        $deadLetter->replay('m-1');
+        $deadLetter->delete('m-1');
+        $this->consume($ecotone);
+
+        self::assertSame(['1:broken'], $this->orders->placed);
+        self::assertSame(['1' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame('cannot place replacement', $deadLetter->show('m-1')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_the_expected_entry_is_only_available_to_the_ordered_replay(string $implementation): void
+    {
+        $handler = new class () {
+            public array $parent = [];
+            public array $child = [];
+
+            #[PartitionDeadLetter(partitionHeaderName: 'orderId', trackingName: 'orders')]
+            #[Asynchronous('partitionDeadLetter.orders')]
+            #[CommandHandler('partitionDeadLetter.place', endpointId: 'partitionDeadLetter.place.endpoint')]
+            public function place(string $item, #[Headers] array $headers, #[Reference] CommandBus $bus): void
+            {
+                $this->parent = $headers;
+                $bus->sendWithRouting(routingKey: 'partitionDeadLetter.child', command: $item);
+
+                throw new RuntimeException("cannot place {$item}");
+            }
+
+            #[CommandHandler('partitionDeadLetter.child')]
+            public function child(string $item, #[Headers] array $headers): void
+            {
+                $this->child = $headers;
+            }
+        };
+        $ecotone = $this->bootstrapWithHandler(implementation: $implementation, handler: $handler);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $deadLetter->replay('m-1');
+        $this->consume($ecotone);
+
+        self::assertArrayHasKey(MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY, $handler->parent);
+        self::assertArrayNotHasKey(MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY, $handler->child);
+        self::assertFalse($deadLetter->show('m-1')->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY));
     }
 
     #[DataProvider('implementations')]

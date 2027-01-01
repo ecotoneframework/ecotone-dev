@@ -31,4 +31,5 @@ enum DeadLetterErrorCode: int implements ErrorCode
     case PartitionDeadLetterWithoutDbalDeadLetterChannel = 51022;
     case PartitionHeldInDeadLetter = 51023;
     case PartitionKeyNotCalculated = 51024;
+    case PartitionReplayConflict = 51025;
 }

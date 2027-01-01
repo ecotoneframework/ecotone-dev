@@ -58,11 +58,15 @@ final class DbalDeadLetterStore implements DeadLetterStore
         return $this->storeInsertedBy($message, fn (array $row, array $types): int|string => $this->getConnection()->insert(table: $this->getTableName(), data: $row, types: $types));
     }
 
-    public function updateFailure(string $deadLetterId, Message $message): void
+    /**
+     * @return array{failed_at: DateTime, payload: string, headers: string}
+     */
+    public function failureOf(string $deadLetterId, Message $message): array
     {
         $row = $this->rowOf(messageId: $deadLetterId, headers: $message->getHeaders()->headers(), payload: $message->getPayload());
         unset($row['message_id']);
-        $this->onTable(fn () => $this->getConnection()->update(table: $this->getTableName(), data: $row, criteria: ['message_id' => $deadLetterId], types: self::ROW_TYPES));
+
+        return $row;
     }
 
     public function storeInsertedBy(Message $message, callable $insert): string
@@ -189,7 +193,7 @@ final class DbalDeadLetterStore implements DeadLetterStore
             ->fetchAllAssociative());
     }
 
-    private function toMessage(array $message, array $headers = []): Message
+    public function toMessage(array $message, array $headers = []): Message
     {
         return $this->messageBuilder->withPayload($message['payload'])
             ->setMultipleHeaders(array_merge($this->decodeHeaders($message), $headers))

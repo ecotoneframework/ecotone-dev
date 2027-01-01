@@ -6,6 +6,8 @@ namespace Ecotone\Dbal\Recoverability\Partition;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
+use Ecotone\Api\Dbal\ErrorCode\DeadLetterErrorCode;
+use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
@@ -45,9 +47,76 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
     ) {
     }
 
-    public function updateFailure(string $deadLetterId, Message $message): void
+    public function updateFailure(ReleasedPartitionEntry $entry, Message $message): void
     {
-        $this->deadLetterStore->updateFailure($deadLetterId, $message);
+        $failure = $this->deadLetterStore->failureOf($entry->id, $message);
+        $expected = $this->expectedRow($entry);
+        if ($expected === null) {
+            return;
+        }
+
+        $updated = $this->connection()->update(
+            table: $this->tableManager->getTableName(),
+            data: $failure,
+            criteria: $expected,
+            types: ['failed_at' => Types::DATETIME_MUTABLE] + self::PARTITION_TYPES,
+        );
+        if ((int) $updated === 1) {
+            return;
+        }
+
+        $current = $this->expectedRow($entry);
+        if ($current === null || ($current['payload'] === $failure['payload'] && $current['headers'] === $failure['headers'])) {
+            return;
+        }
+
+        throw $this->replayConflict($entry);
+    }
+
+    public function deleteReleased(ReleasedPartitionEntry $entry): bool
+    {
+        $expected = $this->expectedRow($entry);
+        if ($expected === null) {
+            return false;
+        }
+
+        $deleted = $this->connection()->delete(table: $this->tableManager->getTableName(), criteria: $expected, types: self::PARTITION_TYPES);
+        if ((int) $deleted === 1) {
+            return true;
+        }
+
+        $current = $this->expectedRow($entry);
+        if ($current !== null && $current !== $expected) {
+            throw $this->replayConflict($entry);
+        }
+
+        return false;
+    }
+
+    private function replayConflict(ReleasedPartitionEntry $entry): ConcurrencyException
+    {
+        return new ConcurrencyException(
+            "Another replay changed dead letter `{$entry->id}` while its outcome was being recorded. Check the latest failure with ecotone:deadletter:list and replay the oldest remaining message of this key with ecotone:deadletter:replay <messageId>.",
+            DeadLetterErrorCode::PartitionReplayConflict,
+        );
+    }
+
+    private function expectedRow(ReleasedPartitionEntry $entry): ?array
+    {
+        $table = $this->tableManager->getTableName();
+        $criteria = [
+            'message_id' => $entry->id,
+            'partition_tracking_name' => $entry->partition->trackingName,
+            'partition_key' => $entry->partition->partitionKey,
+            'partition_position' => $entry->position,
+        ];
+        $row = $this->connection()->fetchAssociative(
+            query: "SELECT payload, headers FROM {$table} WHERE message_id = :message_id AND partition_tracking_name = :partition_tracking_name AND partition_key = :partition_key AND partition_position = :partition_position",
+            params: $criteria,
+            types: self::PARTITION_TYPES,
+        );
+
+        return $row !== false && $entry->matches($this->deadLetterStore->toMessage($row)) ? $criteria + $row : null;
     }
 
     public function storeUnderPartitionKey(Message $message, DeadLetterPartition $partition, ?int $position): string

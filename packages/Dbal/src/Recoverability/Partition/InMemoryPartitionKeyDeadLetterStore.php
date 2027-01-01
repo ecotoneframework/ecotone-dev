@@ -33,9 +33,27 @@ final class InMemoryPartitionKeyDeadLetterStore implements PartitionKeyDeadLette
     ) {
     }
 
-    public function updateFailure(string $deadLetterId, Message $message): void
+    public function updateFailure(ReleasedPartitionEntry $entry, Message $message): void
     {
-        $this->deadLetterStore->updateFailure($deadLetterId, $message);
+        $this->deadLetterStore->updateFailure(deadLetterId: $entry->id, message: $message, stillHeld: fn () => $this->stillHeld($entry));
+    }
+
+    public function deleteReleased(ReleasedPartitionEntry $entry): bool
+    {
+        if (! $this->stillHeld($entry)) {
+            return false;
+        }
+        $this->delete($entry->id);
+
+        return true;
+    }
+
+    private function stillHeld(ReleasedPartitionEntry $entry): bool
+    {
+        $stored = $this->deadLetterStore->find($entry->id);
+
+        return $stored !== null && $entry->matches($stored)
+            && $this->heldPartitions->holdsAt(deadLetterId: $entry->id, partition: $entry->partition, position: $entry->position);
     }
 
     public function storeUnderPartitionKey(Message $message, DeadLetterPartition $partition, ?int $position): string

@@ -71,6 +71,7 @@ final class MessageHeaders
     public const REVISION = 'revision';
     public const DEAD_LETTER_PARTITION_RELEASE = 'ecotone_dbal_deadletter_partition_release';
     public const DEAD_LETTER_PARTITION_RELEASED_ID = 'ecotone_dbal_deadletter_partition_released_id';
+    public const DEAD_LETTER_PARTITION_EXPECTED_ENTRY = 'ecotone_dbal_deadletter_partition_expected_entry';
     public const DEAD_LETTER_PARTITION_ORDER_IGNORED = 'ecotone_dbal_deadletter_partition_order_ignored';
     public const DEAD_LETTER_PARTITION_TRACKING_NAME = 'ecotone_dbal_deadletter_partition_tracking_name';
     public const DEAD_LETTER_PARTITION_KEY = 'ecotone_dbal_deadletter_partition_key';

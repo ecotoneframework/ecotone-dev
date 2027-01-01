@@ -42,19 +42,25 @@ final class PartitionDeadLetterStore implements DeadLetterStore
     {
         $partition = $this->partitionToHoldFor($message);
         if ($partition === null) {
+            if ($message->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY)) {
+                $message = $this->messageBuilder->fromMessage($message)->removeHeaders([
+                    MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY,
+                    MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID,
+                    MessageHeaders::DEAD_LETTER_PARTITION_RELEASE,
+                ])->build();
+            }
+
             return $this->deadLetterStore->store($message);
         }
 
         foreach ([MessageHeaders::DEAD_LETTER_PARTITION_RELEASE, MessageHeaders::DEAD_LETTER_PARTITION_ORDER_IGNORED] as $positionHeader) {
             if ($message->getHeaders()->containsKey($positionHeader)) {
-                $failed = $this->messageBuilder->fromMessage($message)->removeHeaders([$positionHeader, MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID])->build();
-                if ($message->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
-                    $id = (string) $message->getHeaders()->get(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID);
-                    if ($this->heldPartitions->holdsAt(deadLetterId: $id, partition: $partition, position: (int) $message->getHeaders()->get($positionHeader))) {
-                        $this->deadLetterStore->updateFailure($id, $failed);
+                $failed = $this->messageBuilder->fromMessage($message)->removeHeaders([$positionHeader, MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID, MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY])->build();
+                if ($positionHeader === MessageHeaders::DEAD_LETTER_PARTITION_RELEASE && $message->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
+                    $entry = ReleasedPartitionEntry::from($message, $partition);
+                    $this->deadLetterStore->updateFailure($entry, $failed);
 
-                        return $id;
-                    }
+                    return $entry->id;
                 }
 
                 return $this->deadLetterStore->storeUnderPartitionKey(

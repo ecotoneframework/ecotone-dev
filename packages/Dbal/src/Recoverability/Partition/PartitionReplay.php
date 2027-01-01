@@ -7,7 +7,6 @@ namespace Ecotone\Dbal\Recoverability\Partition;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterHandler;
-use Ecotone\Dbal\Recoverability\DeadLetterStore;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Throwable;
@@ -34,7 +33,7 @@ final class PartitionReplay
 {
     public function __construct(
         private HeldPartitions $heldPartitions,
-        private DeadLetterStore $deadLetterStore,
+        private PartitionKeyDeadLetterStore $deadLetterStore,
         private DeadLetterHandler $deadLetterHandler,
         private MessagingEntrypointService $messagingEntrypoint,
         private LoggingGateway $logger,
@@ -44,11 +43,10 @@ final class PartitionReplay
     public function complete(Message $handledMessage, DeadLetterPartition $partition): void
     {
         if ($handledMessage->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
-            $id = (string) $handledMessage->getHeaders()->get(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID);
-            if ($this->heldPartitions->oldestOf($partition) !== $id) {
+            $entry = ReleasedPartitionEntry::from($handledMessage, $partition);
+            if ($this->heldPartitions->oldestOf($partition) !== $entry->id || ! $this->deadLetterStore->deleteReleased($entry)) {
                 return;
             }
-            $this->deadLetterStore->delete($id);
         }
 
         try {

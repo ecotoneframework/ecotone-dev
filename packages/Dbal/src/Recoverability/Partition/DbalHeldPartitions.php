@@ -57,17 +57,6 @@ final class DbalHeldPartitions implements HeldPartitions
         return $held ? (int) $held['partition_position'] : null;
     }
 
-    public function holdsAt(string $deadLetterId, DeadLetterPartition $partition, int $position): bool
-    {
-        return $this->onTable(fn () => $this->deadLetterIdsOf($partition)
-            ->andWhere('message_id = :deadLetterId')
-            ->andWhere('partition_position = :position')
-            ->setParameter('deadLetterId', $deadLetterId, Types::STRING)
-            ->setParameter('position', $position, Types::BIGINT)
-            ->executeQuery()
-            ->fetchOne()) !== false;
-    }
-
     public function oldestOf(DeadLetterPartition $partition): ?string
     {
         $deadLetterId = $this->onTable(fn () => $this->deadLetterIdsOf($partition)->setMaxResults(1)->executeQuery()->fetchOne());

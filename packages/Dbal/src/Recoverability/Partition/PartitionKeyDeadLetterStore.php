@@ -27,7 +27,9 @@ use Ecotone\Dbal\Recoverability\DeadLetterStore;
  */
 interface PartitionKeyDeadLetterStore extends DeadLetterStore
 {
-    public function updateFailure(string $deadLetterId, Message $message): void;
+    public function updateFailure(ReleasedPartitionEntry $entry, Message $message): void;
+
+    public function deleteReleased(ReleasedPartitionEntry $entry): bool;
 
     public function storeUnderPartitionKey(Message $message, DeadLetterPartition $partition, ?int $position): string;
 }

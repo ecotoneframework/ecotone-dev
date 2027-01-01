@@ -65,27 +65,30 @@ final class PartitionDeadLetterReplayOrder implements DeadLetterReplayOrder
 
     public function releasing(string $deadLetterId, Message $message): Message
     {
-        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_RELEASE, otherHeaders: [MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID => $deadLetterId]);
+        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_RELEASE);
     }
 
     public function ignoringPartitionOrder(string $deadLetterId, Message $message): Message
     {
-        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_ORDER_IGNORED, otherHeaders: []);
+        return $this->returningToItsPosition(deadLetterId: $deadLetterId, message: $message, positionHeader: MessageHeaders::DEAD_LETTER_PARTITION_ORDER_IGNORED);
     }
 
-    /**
-     * @param array<string, string> $otherHeaders
-     */
-    private function returningToItsPosition(string $deadLetterId, Message $message, string $positionHeader, array $otherHeaders): Message
+    private function returningToItsPosition(string $deadLetterId, Message $message, string $positionHeader): Message
     {
         $position = $this->heldPartitions->positionOf($deadLetterId);
         if ($position === null) {
             return $message;
         }
 
+        $headers = [$positionHeader => (string) $position];
+        if ($positionHeader === MessageHeaders::DEAD_LETTER_PARTITION_RELEASE) {
+            $headers[MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID] = $deadLetterId;
+            $headers[MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY] = ReleasedPartitionEntry::fingerprint($message);
+        }
+
         return $this->messageBuilder->fromMessage($message)
             ->removeHeaders([MessageHeaders::DEAD_LETTER_PARTITION_TRACKING_NAME, MessageHeaders::DEAD_LETTER_PARTITION_KEY, MessageHeaders::DEAD_LETTER_PARTITION_POSITION])
-            ->setMultipleHeaders([$positionHeader => (string) $position, ...$otherHeaders])
+            ->setMultipleHeaders($headers)
             ->build();
     }
 

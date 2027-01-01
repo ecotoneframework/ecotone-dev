@@ -204,7 +204,17 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         return $this->tenantAsText($this->readableTenantIn($headers));
     }
 
-    public function beginSendOfTenant(?string $tenant): void
+    /**
+     * @param array<string, mixed> $headers
+     */
+    public function readableTenantIn(array $headers): mixed
+    {
+        $tenant = $headers[$this->tenantHeaderName] ?? null;
+
+        return $tenant === null ? null : $this->container->get(ProtectedValues::class)->readable(value: $tenant, headerName: $this->tenantHeaderName);
+    }
+
+    public function beginSendOfTenant(mixed $tenant): void
     {
         $this->activeTenants()->tenantsOfSends[] = new TenantOfSend(
             $tenant ?? $this->tenantOfRunningSend(),
@@ -271,17 +281,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             ?? $this->activeTenants()->tenantOfDistributedSend;
     }
 
-    /**
-     * @param array<string, mixed> $headers
-     */
-    private function readableTenantIn(array $headers): mixed
-    {
-        $tenant = $headers[$this->tenantHeaderName] ?? null;
-
-        return $tenant === null ? null : $this->container->get(ProtectedValues::class)->readable(value: $tenant, headerName: $this->tenantHeaderName);
-    }
-
-    private function tenantOfRunningSend(): ?string
+    private function tenantOfRunningSend(): mixed
     {
         $tenantsOfSends = $this->activeTenants()->tenantsOfSends;
         $send = end($tenantsOfSends);

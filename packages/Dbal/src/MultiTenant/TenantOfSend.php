@@ -9,7 +9,7 @@ namespace Ecotone\Dbal\MultiTenant;
  */
 final class TenantOfSend
 {
-    public function __construct(public readonly ?string $tenant, public readonly int $messagesInHandling)
+    public function __construct(public readonly mixed $tenant, public readonly int $messagesInHandling)
     {
     }
 }

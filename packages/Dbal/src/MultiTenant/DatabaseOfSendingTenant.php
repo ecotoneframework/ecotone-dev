@@ -51,7 +51,7 @@ final class DatabaseOfSendingTenant extends AbstractChannelInterceptor implement
         return false;
     }
 
-    private function tenantKeptWith(Message $message): ?string
+    private function tenantKeptWith(Message $message): mixed
     {
         $tenant = $this->tenantKeptIn(MessageWithLeftOutHeaders::everyHeaderOf($message));
         $payload = $message->getPayload();
@@ -59,19 +59,22 @@ final class DatabaseOfSendingTenant extends AbstractChannelInterceptor implement
             return $tenant;
         }
 
-        $tenantsOfEntries = array_unique(array_map(
-            fn (array $entry): ?string => $this->tenantKeptIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)),
+        $tenantsOfEntries = array_map(
+            fn (array $entry): mixed => $this->tenantKeptIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)),
             $payload->entries,
-        ));
+        );
+        $tenantOfFirstEntry = $tenantsOfEntries[0] ?? null;
 
-        return count($tenantsOfEntries) === 1 ? reset($tenantsOfEntries) : null;
+        return array_filter($tenantsOfEntries, static fn (mixed $tenantOfEntry): bool => $tenantOfEntry !== $tenantOfFirstEntry) === [] ? $tenantOfFirstEntry : null;
     }
 
     /**
      * @param array<string, mixed> $headers
      */
-    private function tenantKeptIn(array $headers): ?string
+    private function tenantKeptIn(array $headers): mixed
     {
-        return $this->tenants->tenantNamedIn(HeadersKeptInThisService::namedWithTheirMarkIn($headers));
+        $tenant = $this->tenants->readableTenantIn(HeadersKeptInThisService::namedWithTheirMarkIn($headers));
+
+        return is_int($tenant) ? (string) $tenant : $tenant;
     }
 }

@@ -66,7 +66,12 @@ final class ProjectionHandlersRouter implements RouterWithRecordedRoutes
 
     private function withEventFor(string $route, Message $message): Message
     {
-        $eventClass = is_array($message->getPayload()) ? $this->classToBuildFor(...$this->builtTypesByRoute[$route], message: $message) : null;
+        if (! is_array($message->getPayload())) {
+            return $message;
+        }
+
+        ['builtTypes' => $builtTypes, 'classLeftAsStored' => $classLeftAsStored] = $this->builtTypesByRoute[$route];
+        $eventClass = $this->classToBuildFor(builtTypes: $builtTypes, classLeftAsStored: $classLeftAsStored, message: $message);
         if ($eventClass === null || ! $this->conversionService->canConvert(sourceType: Type::array(), sourceMediaType: MediaType::createApplicationXPHP(), targetType: $eventClass, targetMediaType: MediaType::createApplicationXPHP())) {
             return $message;
         }

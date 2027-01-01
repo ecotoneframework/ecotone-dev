@@ -6,10 +6,12 @@ namespace Test\Ecotone\Dbal\Integration\MultiTenant;
 
 use Closure;
 use DateTimeImmutable;
+use Ecotone\Api\Attribute\AddHeader;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
@@ -77,7 +79,7 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
     {
         [$service, $orders] = $this->service($send);
 
-        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first'])->append('eggs'), 'second', $insideHandler);
+        $refusal = $this->refusalOf(service: $service, send: $send, batch: BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first'])->append('eggs'), tenant: 'second', insideHandler: $insideHandler);
 
         $this->assertSame([DatabaseErrorCode::MultiTenantAnotherTenantActive->value, self::REFUSAL], [$refusal?->getCode(), $refusal?->getMessage()]);
         $this->assertSame([], $this->handledBy($service, $orders));
@@ -90,10 +92,26 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
             DbalBackedMessageChannelBuilder::create('stored_orders')->withHighThroughputPublishing(),
         ]), DbalBackedMessageChannelBuilder::create('channel_that_sets_up_the_table'));
 
-        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first']), 'second', $insideHandler);
+        $refusal = $this->refusalOf(service: $service, send: $send, batch: BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first']), tenant: 'second', insideHandler: $insideHandler);
 
         $this->assertSame([DatabaseErrorCode::MultiTenantAnotherTenantActive->value, self::REFUSAL], [$refusal?->getCode(), $refusal?->getMessage()]);
         $this->assertSame([], $this->handledBy($service, $orders));
+    }
+
+    public static function channelsForTheOutputOfAHandler(): iterable
+    {
+        yield 'sent one by one' => [DbalBackedMessageChannelBuilder::create('orders')];
+        yield 'sent in batches' => [DbalBackedMessageChannelBuilder::create('orders')->withHighThroughputPublishing()];
+    }
+
+    #[DataProvider('channelsForTheOutputOfAHandler')]
+    public function test_output_of_a_handler_that_names_another_tenant_is_handled_for_it_and_not_refused_as_a_batch(MessageChannelBuilder $channel): void
+    {
+        [$service, $orders] = $this->service(static fn () => null, $channel);
+
+        $service->sendCommandWithRouting(routingKey: 'order.accept', command: 'milk', metadata: ['tenant' => 'second']);
+
+        $this->assertSame([['milk', 'first']], $this->handledBy($service, $orders));
     }
 
     public static function acceptedSends(): iterable
@@ -109,7 +127,7 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
     {
         [$service, $orders] = $this->service($send);
 
-        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('eggs'), 'second', $insideHandler);
+        $refusal = $this->refusalOf(service: $service, send: $send, batch: BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('eggs'), tenant: 'second', insideHandler: $insideHandler);
 
         $this->assertNull($refusal);
         $this->assertSame([['bread', 'second'], ['eggs', 'second']], $this->handledBy($service, $orders));
@@ -120,7 +138,7 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
         $send = iterator_to_array(self::buses())['distributed bus'][0];
         [$service, $orders] = $this->service($send);
 
-        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('milk', ['tenant' => 'first']), 'second', insideHandler: true);
+        $refusal = $this->refusalOf(service: $service, send: $send, batch: BatchMessage::constructEmpty()->append('milk', ['tenant' => 'first']), tenant: 'second', insideHandler: true);
 
         $this->assertNull($refusal);
         $this->assertSame([['milk', 'second']], $this->handledBy($service, $orders));
@@ -139,7 +157,7 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
     {
         [$service, $orders] = $this->service($send);
 
-        $refusal = $this->refusalOf($service, $send, $batch, null, insideHandler: false);
+        $refusal = $this->refusalOf(service: $service, send: $send, batch: $batch, tenant: null, insideHandler: false);
 
         $this->assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $refusal?->getCode());
         $this->assertSame([], $this->handledBy($service, $orders));
@@ -153,11 +171,11 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('outcomesOfABatchWhoseEntriesNameTheSameTenant')]
-    public function test_batch_without_a_tenant_whose_entries_name_the_same_one(Closure $send, array $outcome): void
+    public function test_batch_without_a_tenant_whose_entries_name_the_same_one_is_stored_for_it_over_the_distributed_bus_only(Closure $send, array $outcome): void
     {
         [$service, $orders] = $this->service($send);
 
-        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'second']), null, insideHandler: false);
+        $refusal = $this->refusalOf(service: $service, send: $send, batch: BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'second']), tenant: null, insideHandler: false);
 
         $this->assertSame($outcome, [$refusal?->getCode(), $this->handledBy($service, $orders)]);
     }
@@ -214,6 +232,20 @@ final class BatchOfOneTenantTest extends DbalMessagingTestCase
             #[Asynchronous('orders')]
             #[EventHandler('order.placed', endpointId: 'order_placed')]
             public function placed(string $order, #[Reference] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handled[] = [$order, $tenants->currentActiveTenant()];
+            }
+
+            #[CommandHandler('order.accept', outputChannelName: 'order.pack')]
+            public function accept(string $order): string
+            {
+                return $order;
+            }
+
+            #[Asynchronous('orders')]
+            #[AddHeader('tenant', 'first')]
+            #[InternalHandler('order.pack', endpointId: 'order_pack')]
+            public function pack(string $order, #[Reference] MultiTenantConnectionFactory $tenants): void
             {
                 $this->handled[] = [$order, $tenants->currentActiveTenant()];
             }

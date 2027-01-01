@@ -64,7 +64,7 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
         $this->orders->succeeds = $succeeds;
         $deadLetter->replay('a');
-        $this->replaceBeforeWrite($ecotone, $change);
+        ReplayWriteConnection::$beforeWrite = $this->replacement($ecotone, $change);
         $this->consume($ecotone);
 
         self::assertSame(2, $deadLetter->count());
@@ -88,7 +88,7 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         $this->orders->succeeds = true;
         $ecotone->getGateway(DeadLetterGateway::class)->replay('a');
         if ($operation === 'UPDATE') {
-            $this->replaceBeforeWrite($ecotone, 'header');
+            ReplayWriteConnection::$beforeWrite = $this->replacement($ecotone, 'header');
         }
         ReplayWriteConnection::$missingDuring = $operation;
 
@@ -104,13 +104,97 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         self::fail('Expected missing dead letter storage to stop the replay.');
     }
 
-    private function replaceBeforeWrite(FlowTestSupport $ecotone, string $change): void
+    public static function conflictingWrites(): iterable
+    {
+        yield 'completion' => ['DELETE'];
+        yield 'failure recording' => ['UPDATE'];
+    }
+
+    #[DataProvider('conflictingWrites')]
+    public function test_a_change_in_failure_details_reports_the_conflict_and_preserves_the_competing_entry(string $operation): void
+    {
+        $ecotone = $this->bootstrap();
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->succeeds = true;
+        $deadLetter->replay('a');
+        $compete = $this->replacement($ecotone, 'failure');
+        ReplayWriteConnection::$beforeWrite = $compete;
+        if ($operation === 'UPDATE') {
+            $update = $this->replacement($ecotone, 'header');
+            ReplayWriteConnection::$beforeWrite = static function () use ($compete, $update): void {
+                ReplayWriteConnection::$beforeWrite = $compete;
+                $update();
+            };
+        }
+
+        $caught = null;
+        try {
+            $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        } catch (Throwable $failure) {
+            $caught = $failure;
+        }
+
+        self::assertSame(51025, $caught?->getCode());
+        self::assertSame('Another replay changed dead letter `a` while its outcome was being recorded. Check ecotone:deadletter:list and verify whether the handler committed. Replaying can repeat its effects. When safe, replay the oldest remaining message of this key with ecotone:deadletter:replay <messageId>.', $caught->getMessage());
+        self::assertSame(['coffee'], $this->orders->attempts);
+        self::assertSame('competing failure', $deadLetter->show('a')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+        self::assertSame(2, $deadLetter->count());
+    }
+
+    #[DataProvider('writes')]
+    public function test_default_recovery_preserves_the_competing_failure_until_explicit_replay(bool $succeeds): void
+    {
+        $ecotone = $this->bootstrap();
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->succeeds = $succeeds;
+        $deadLetter->replay('a');
+        ReplayWriteConnection::$beforeWrite = $this->replacement($ecotone, 'failure');
+        $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false)->withHandledMessageLimit(1));
+        self::assertSame(array_fill(0, $succeeds ? 1 : 4, 'coffee'), $this->orders->attempts);
+        $this->consume($ecotone);
+
+        $attempts = array_fill(0, $succeeds ? 1 : 8, 'coffee');
+        self::assertSame($attempts, $this->orders->attempts);
+        self::assertSame('competing failure', $deadLetter->show('a')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+        self::assertSame('tea', $deadLetter->show('b')->getPayload());
+        self::assertSame(2, $deadLetter->count());
+
+        $this->orders->succeeds = true;
+        $deadLetter->replay('a');
+        $this->consume($ecotone);
+
+        self::assertSame($succeeds ? ['coffee', 'tea'] : [...$attempts, 'coffee', 'tea'], $this->orders->attempts);
+        self::assertSame(0, $deadLetter->count());
+    }
+
+    public function test_manual_replay_can_repeat_a_committed_handler_without_deduplication(): void
+    {
+        $ecotone = $this->bootstrap(deduplicate: false);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->succeeds = true;
+        $deadLetter->replay('a');
+        ReplayWriteConnection::$beforeWrite = $this->replacement($ecotone, 'failure');
+        $this->consume($ecotone);
+
+        self::assertSame(['coffee'], $this->orders->attempts);
+        self::assertSame('competing failure', $deadLetter->show('a')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+        self::assertSame(2, $deadLetter->count());
+
+        $deadLetter->replay('a');
+        $this->consume($ecotone);
+
+        self::assertSame(['coffee', 'coffee', 'tea'], $this->orders->attempts);
+        self::assertSame(0, $deadLetter->count());
+    }
+
+    private function replacement(FlowTestSupport $ecotone, string $change): Closure
     {
         $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
         $stored = $deadLetter->show('a');
         $builder = $ecotone->getServiceFromContainer(MessageBuilder::class);
         $headers = $this->orders->sent + $stored->getHeaders()->headers();
-        ReplayWriteConnection::$beforeWrite = static function () use ($deadLetter, $stored, $builder, $change, $headers): void {
+        $headers[MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY] = $this->orders->expectedEntry;
+        return static function () use ($deadLetter, $stored, $builder, $change, $headers): void {
             $replacement = $builder->withPayload($stored->getPayload())->setMultipleHeaders($headers)
                 ->removeHeaders([MessageHeaders::DEAD_LETTER_PARTITION_KEY, MessageHeaders::DEAD_LETTER_PARTITION_POSITION, MessageHeaders::DEAD_LETTER_PARTITION_TRACKING_NAME])
                 ->setHeader(MessageHeaders::DEAD_LETTER_PARTITION_RELEASE, '1')
@@ -118,6 +202,7 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
             match ($change) {
                 'payload' => $replacement->setPayload('Coffee'),
                 'header' => $replacement->setHeader('tier', 'Gold'),
+                'failure' => $replacement->setHeader(ErrorContext::EXCEPTION_MESSAGE, 'competing failure'),
             };
             $deadLetter->store($replacement->build());
         };
@@ -128,16 +213,20 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
     }
 
-    private function bootstrap(): FlowTestSupport
+    private function bootstrap(bool $deduplicate = DbalConfiguration::DEFAULT_DEDUPLICATION_ENABLED): FlowTestSupport
     {
         $this->orders = new class () {
             public bool $succeeds = false;
             public array $attempts = [];
             public array $sent = [];
+            public string $expectedEntry;
 
             #[ChannelInterceptor('orders')]
             public function capture(#[Headers] array $headers): void
             {
+                if (isset($headers[MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY])) {
+                    $this->expectedEntry = $headers[MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY];
+                }
                 if ($this->sent === []) {
                     $this->sent = $headers;
                 }
@@ -162,7 +251,7 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
             ])],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL),
-                DbalConfiguration::createWithDefaults()->withDeadLetter(true),
+                DbalConfiguration::createWithDefaults()->withDeadLetter(true)->withDeduplication($deduplicate),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -184,7 +273,7 @@ final class ReplayWriteConnection extends Connection
 
     public function fetchAssociative(string $query, array $params = [], array $types = []): array|false
     {
-        return parent::fetchAssociative($this->withoutTable($query), $params, $types);
+        return parent::fetchAssociative(query: $this->withoutTable($query), params: $params, types: $types);
     }
 
     private function withoutTable(string $sql): string
@@ -204,6 +293,6 @@ final class ReplayWriteConnection extends Connection
             $beforeWrite();
         }
 
-        return parent::executeStatement($this->withoutTable($sql), $params, $types);
+        return parent::executeStatement(sql: $this->withoutTable($sql), params: $params, types: $types);
     }
 }

@@ -9,6 +9,7 @@ use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Types\Types;
 use Ecotone\Api\Dbal\ErrorCode\DeadLetterErrorCode;
 use Ecotone\Api\Messaging\ConcurrencyException;
+use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
@@ -69,7 +70,7 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
             return;
         }
 
-        $current = $this->expectedRow($entry);
+        $current = $this->sameMessageAfterWrite($entry, $expected);
         if ($current === null || ($current['payload'] === $failure['payload'] && $current['headers'] === $failure['headers'])) {
             return;
         }
@@ -95,7 +96,7 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
             return true;
         }
 
-        $current = $this->expectedRow($entry);
+        $current = $this->sameMessageAfterWrite($entry, $expected);
         if ($current !== null && $current !== $expected) {
             throw $this->replayConflict($entry);
         }
@@ -124,12 +125,33 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
     private function replayConflict(ReleasedPartitionEntry $entry): ConcurrencyException
     {
         return new ConcurrencyException(
-            "Another replay changed dead letter `{$entry->id}` while its outcome was being recorded. Check the latest failure with ecotone:deadletter:list and replay the oldest remaining message of this key with ecotone:deadletter:replay <messageId>.",
+            "Another replay changed dead letter `{$entry->id}` while its outcome was being recorded. Check ecotone:deadletter:list and verify whether the handler committed. Replaying can repeat its effects. When safe, replay the oldest remaining message of this key with ecotone:deadletter:replay <messageId>.",
             DeadLetterErrorCode::PartitionReplayConflict,
         );
     }
 
     private function expectedRow(ReleasedPartitionEntry $entry): ?array
+    {
+        $row = $this->heldRow($entry);
+
+        return $row !== null && $entry->matches($this->deadLetterStore->toMessage($row)) ? $row : null;
+    }
+
+    private function sameMessageAfterWrite(ReleasedPartitionEntry $entry, array $expected): ?array
+    {
+        $current = $this->heldRow($entry);
+        if ($current === null || $current['payload'] !== $expected['payload']) {
+            return null;
+        }
+
+        $failureFields = array_flip(ErrorContext::WHOLE_ERROR_CONTEXT);
+        $before = array_diff_key($this->deadLetterStore->toMessage($expected)->getHeaders()->headers(), $failureFields);
+        $after = array_diff_key($this->deadLetterStore->toMessage($current)->getHeaders()->headers(), $failureFields);
+
+        return $before === $after ? $current : null;
+    }
+
+    private function heldRow(ReleasedPartitionEntry $entry): ?array
     {
         $table = $this->tableManager->getTableName();
         $criteria = [
@@ -144,7 +166,7 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
             types: self::PARTITION_TYPES,
         ));
 
-        return $row !== false && $entry->matches($this->deadLetterStore->toMessage($row)) ? $criteria + $row : null;
+        return $row === false ? null : $criteria + $row;
     }
 
     public function storeUnderPartitionKey(Message $message, DeadLetterPartition $partition, ?int $position): string

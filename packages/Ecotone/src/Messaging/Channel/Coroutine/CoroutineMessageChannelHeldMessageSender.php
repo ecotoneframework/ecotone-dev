@@ -7,6 +7,8 @@ namespace Ecotone\Messaging\Channel\Coroutine;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Channel\SendingInterceptorAdapter;
+use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncEndpointAnnotationContext;
+use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Handler\Gateway\ErrorChannelService;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
@@ -41,6 +43,8 @@ final class CoroutineMessageChannelHeldMessageSender
         private ErrorChannelService $errorChannelService,
         private LoggingGateway $logger,
         private CoroutineMessageChannelUnsentMessages $unsentMessages,
+        private AsyncHandlerAnnotationRegistry $asynchronousHandlers,
+        private AsyncEndpointAnnotationContext $asynchronousExecution,
         private array $errorChannelNames,
         private array $channelsThatAreTheirOwnErrorChannel,
     ) {
@@ -75,11 +79,14 @@ final class CoroutineMessageChannelHeldMessageSender
 
         $handover->active = true;
         try {
-            $this->errorChannelService->forward(
-                requestMessage: $message,
-                cause: $failure,
-                errorChannel: $this->messagingSystem->getMessageChannelByName($errorChannelName),
-                relatedPolledChannelName: $channelName,
+            $this->asynchronousExecution->executeWith(
+                annotations: $this->asynchronousHandlers->getAnnotationsForChannel($message->getHeaders()->resolveRoutingSlip()[0] ?? ''),
+                execute: fn () => $this->errorChannelService->forward(
+                    requestMessage: $message,
+                    cause: $failure,
+                    errorChannel: $this->messagingSystem->getMessageChannelByName($errorChannelName),
+                    relatedPolledChannelName: $channelName,
+                ),
             );
         } catch (Throwable $handoverFailure) {
             $this->logLost(

@@ -39,20 +39,14 @@ class PollToGatewayTaskExecutor
 
         if ($message) {
             $routingSlip = $this->resolveRoutingSlip($message);
-            if ($routingSlip !== []) {
-                $this->asyncEndpointAnnotationContext->setAnnotations(
-                    $this->asyncHandlerAnnotationRegistry->getAnnotationsForChannel($routingSlip[0])
-                );
-            }
-            try {
-                $this->headersPropagator->handleConsumedMessage(fn () => $this->gateway->execute([
+            $this->asyncEndpointAnnotationContext->executeWith(
+                annotations: $routingSlip === [] ? [] : $this->asyncHandlerAnnotationRegistry->getAnnotationsForChannel($routingSlip[0]),
+                execute: fn () => $this->headersPropagator->handleConsumedMessage(fn () => $this->gateway->execute([
                     $this->messageBuilder->fromMessage($message)
                         ->setHeader(MessageHeaders::CONSUMER_POLLING_METADATA, $pollingMetadata)
                         ->build(),
-                ]));
-            } finally {
-                $this->asyncEndpointAnnotationContext->clear();
-            }
+                ])),
+            );
             gc_collect_cycles();
         }
     }

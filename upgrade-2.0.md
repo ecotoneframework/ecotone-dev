@@ -5254,6 +5254,10 @@ A message that is only logged is lost. It is logged as well when its error chann
 channel of the consumer of the channel (`PollingMetadata`) and `#[ErrorChannel]` on a handler or a bus are for failures of
 the handler and are not used here.
 
+Where the handler of the failed message has `#[PartitionDeadLetter]` and the message goes to the DBAL dead letter, its
+partition key is held from then on: later messages of the key follow it there and are replayed behind it. The key is the one
+of that handler, also when the sender is an asynchronous handler that holds a key of its own.
+
 Where the interceptor fails after the channel has taken the message, the message is handled once and goes to no error
 channel. One line at error level says that it is handled and which failure came after it.
 

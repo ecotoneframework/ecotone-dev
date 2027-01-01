@@ -41,56 +41,101 @@ final class CriteriaConnection
 
     public function streamToReadBeside(EventCriteria $criteria): string
     {
-        $streamNames = $this->streamNamesByPart($criteria, AggregateDefinitionResolver::DEFAULT_STREAM);
+        $this->assertEveryNamedConnectionHasAStream($criteria, 'The criteria given to EventStore::loadByCriteria() read', AggregateDefinitionResolver::DEFAULT_STREAM, 'the default stream');
+        $places = $this->placesOf($criteria, AggregateDefinitionResolver::DEFAULT_STREAM);
 
-        if ($this->reachesOverSeveralConnections($streamNames)) {
+        if ($this->reachesOverSeveralConnections(array_values($places))) {
             throw ConfigurationException::create(sprintf(
                 'The criteria given to EventStore::loadByCriteria() reach over more than one connection: %s. %s '
-                . 'Load the criteria of each connection with a loadByCriteria() of its own and guard an append of its own with each condition%s. %s%s %s',
-                $this->describe($criteria, $streamNames),
+                . 'Load the criteria of each connection with a loadByCriteria() of its own and guard an append of its own with each condition%s%s. %s%s %s',
+                implode(', ', array_keys($places)),
                 self::WHY_ONE_CONNECTION,
+                $this->readsAPlainTagOrNamesAConnection($criteria) ? ', or name one and the same connection with EventCriteria::onConnection()' : '',
                 $this->orOneConnectionFor($this->eventSourcedAggregatesIn($criteria)),
-                $this->streamsToAdd($criteria, $streamNames),
+                $this->streamsToAdd($criteria, array_values($places)),
                 self::STORED_EVENTS_STAY,
                 self::TWO_NAMES_OF_ONE_DATABASE,
             ), EventSourcingErrorCode::EventCriteriaOverSeveralConnections);
         }
 
-        return array_values($streamNames)[0] ?? AggregateDefinitionResolver::DEFAULT_STREAM;
+        return array_values($places)[0] ?? AggregateDefinitionResolver::DEFAULT_STREAM;
     }
 
     public function assertReadableBeside(string $streamName, EventCriteria $criteria, string $handlerName): void
     {
-        $streamNames = $this->streamNamesByPart($criteria, $streamName);
+        $this->assertEveryNamedConnectionHasAStream($criteria, "The criteria {$handlerName} decides on read", $streamName, 'the stream it appends to');
+        $places = $this->placesOf($criteria, $streamName);
 
-        if ($this->reachesOverSeveralConnections([$streamName, ...array_values($streamNames)])) {
+        if ($this->reachesOverSeveralConnections([$streamName, ...array_values($places)])) {
             throw ConfigurationException::create(sprintf(
                 "%s appends to stream '%s' on %s, but the criteria it decides on reach over another connection: %s. %s "
-                . 'Split the decision into two separate handlers, one for each connection%s. %s%s %s',
+                . 'Split the decision into two separate handlers, one for each connection%s%s. %s%s %s',
                 $handlerName,
                 $streamName,
                 $this->tagConnections->describeConnectionOfStream($streamName),
-                $this->describe($criteria, $streamNames),
+                implode(', ', array_keys($places)),
                 self::WHY_ONE_CONNECTION,
+                $this->connectionsNamedBy($criteria) === [] ? '' : ', or leave EventCriteria::onConnection() out to read where the handler appends',
                 $this->orOneConnectionFor([$handlerName, ...$this->eventSourcedAggregatesIn($criteria)]),
-                $this->streamsToAdd($criteria, [$streamName, ...array_values($streamNames)]),
+                $this->streamsToAdd($criteria, [$streamName, ...array_values($places)]),
                 self::STORED_EVENTS_STAY,
                 self::TWO_NAMES_OF_ONE_DATABASE,
             ), EventSourcingErrorCode::EventCriteriaOverSeveralConnections);
         }
+    }
+
+    private function assertEveryNamedConnectionHasAStream(EventCriteria $criteria, string $reader, string $streamReadWithoutIt, string $describedStreamReadWithoutIt): void
+    {
+        foreach ($this->connectionsNamedBy($criteria) as $connection) {
+            if ($this->tagConnections->streamOn($connection) === null) {
+                throw ConfigurationException::create(
+                    "{$reader} on connection '{$connection}', with EventCriteria::onConnection('{$connection}'), " . $this->tagConnections->describeWaysToReadWhereAStreamIs(
+                        connection: $connection,
+                        settingName: 'onConnection()',
+                        connectionReadWithoutIt: $this->tagConnections->connectionOfStream($streamReadWithoutIt),
+                        streamReadWithoutIt: $describedStreamReadWithoutIt,
+                    ),
+                    EventSourcingErrorCode::TaggedReadOfUnknownConnection,
+                );
+            }
+        }
+    }
+
+    /**
+     * @return string[]
+     */
+    private function connectionsNamedBy(EventCriteria $criteria): array
+    {
+        return array_values(array_unique(array_filter(array_map(static fn (EventCriteria $branch): ?string => $branch->connection, $criteria->branches()), is_string(...))));
+    }
+
+    private function readsAPlainTagOrNamesAConnection(EventCriteria $criteria): bool
+    {
+        return $this->connectionsNamedBy($criteria) !== [] || in_array(null, $this->aggregateClassesByTagName($criteria), true);
     }
 
     /**
      * @return array<string, string>
      */
-    private function streamNamesByPart(EventCriteria $criteria, string $streamNameOfPlainTags): array
+    private function placesOf(EventCriteria $criteria, string $streamNameOfPlainTags): array
     {
-        $streamNames = [];
-        foreach ($this->aggregateClassesByTagName($criteria) as $tagName => $aggregateClass) {
-            $streamNames[$tagName] = $aggregateClass === null ? $streamNameOfPlainTags : $this->tagConnections->streamCountingSavesOf($aggregateClass);
+        $streamNamesByPlace = [];
+        foreach ($criteria->branches() as $branch) {
+            $streamNameOfBranch = $branch->connection === null ? $streamNameOfPlainTags : $this->tagConnections->streamOn($branch->connection);
+            foreach ($this->aggregateClassesByTagName($branch) as $tagName => $aggregateClass) {
+                if ($aggregateClass === null) {
+                    $streamNamesByPlace["tag '{$tagName}' is read on {$this->tagConnections->describeConnectionOfStream($streamNameOfBranch)}"] = $streamNameOfBranch;
+                    continue;
+                }
+
+                $streamNamesByPlace["changes of {$aggregateClass} are tracked {$this->tagConnections->describePlaceCountingSavesOf($aggregateClass)}"] = $this->tagConnections->streamCountingSavesOf($aggregateClass);
+                if ($branch->connection !== null) {
+                    $streamNamesByPlace["EventCriteria::onConnection() names connection '{$branch->connection}'"] = $streamNameOfBranch;
+                }
+            }
         }
 
-        return $streamNames;
+        return $streamNamesByPlace;
     }
 
     /**
@@ -109,26 +154,11 @@ final class CriteriaConnection
     }
 
     /**
-     * @param array<int|string, string> $streamNames
+     * @param string[] $streamNames
      */
     private function reachesOverSeveralConnections(array $streamNames): bool
     {
         return count(array_unique(array_map($this->tagConnections->connectionOfStream(...), $streamNames))) > 1;
-    }
-
-    /**
-     * @param array<string, string> $streamNamesByPart
-     */
-    private function describe(EventCriteria $criteria, array $streamNamesByPart): string
-    {
-        $places = [];
-        foreach ($this->aggregateClassesByTagName($criteria) as $tagName => $aggregateClass) {
-            $places[] = $aggregateClass === null
-                ? "tag '{$tagName}' is read on {$this->tagConnections->describeConnectionOfStream($streamNamesByPart[$tagName])}"
-                : "changes of {$aggregateClass} are tracked {$this->tagConnections->describePlaceCountingSavesOf($aggregateClass)}";
-        }
-
-        return implode(', ', $places);
     }
 
     /**
@@ -144,11 +174,15 @@ final class CriteriaConnection
      */
     private function orOneConnectionFor(array $ownersOfStreams): string
     {
+        if ($ownersOfStreams === []) {
+            return '';
+        }
+
         return ", or bring them to one connection with StreamConfiguration::create('<stream>')->withConnection('<connection>') for the stream of " . implode(' and of ', $ownersOfStreams);
     }
 
     /**
-     * @param array<int|string, string> $streamNames
+     * @param string[] $streamNames
      */
     private function streamsToAdd(EventCriteria $criteria, array $streamNames): string
     {

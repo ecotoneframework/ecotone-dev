@@ -24,6 +24,7 @@ final class StreamFilter
         public readonly ?string $eventStoreReferenceName = EventStore::class,
         public readonly array $eventNames = [],
         public readonly ?string $tag = null,
+        public readonly ?string $connection = null,
     ) {
     }
 }

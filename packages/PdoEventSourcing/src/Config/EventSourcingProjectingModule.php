@@ -322,6 +322,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
                     new Reference(DbalEventStore::class),
                     new Definition(DbalTagIndex::class),
                     new Reference(TagTableManager::class),
+                    new Reference(StreamTableRegistry::class),
                     $this->tagPartitionedProjectionNames,
                 ])
             );

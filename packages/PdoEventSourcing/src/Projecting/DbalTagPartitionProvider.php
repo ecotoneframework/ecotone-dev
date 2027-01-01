@@ -43,6 +43,7 @@ final class DbalTagPartitionProvider implements PartitionProvider
         private DbalEventStore $eventStore,
         private DbalTagIndex $tagIndex,
         private TagTableManager $tagTableManager,
+        private StreamTableRegistry $streamTableRegistry,
         private array $tagPartitionedProjectionNames,
     ) {
     }
@@ -55,18 +56,27 @@ final class DbalTagPartitionProvider implements PartitionProvider
     public function count(StreamFilter $filter): int
     {
         try {
-            return $this->tagIndex->countValuesOfTag($this->eventStore->getConnectionForStream(StreamTableRegistry::DEFAULT_STREAM), $filter->tag);
+            return $this->tagIndex->countValuesOfTag($this->eventStore->getConnectionForStream($this->streamReadBy($filter)), $filter->tag);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructions(), DbalProjectingErrorCode::TagTableMissing);
+            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructionsOn($this->streamTableRegistry->connectionReferenceFor($this->streamReadBy($filter))), DbalProjectingErrorCode::TagTableMissing);
         }
     }
 
     public function partitions(StreamFilter $filter, ?int $limit = null, int $offset = 0): iterable
     {
         try {
-            return $this->tagIndex->valuesOfTag(connection: $this->eventStore->getConnectionForStream(StreamTableRegistry::DEFAULT_STREAM), tagName: $filter->tag, limit: $limit, offset: $offset);
+            return $this->tagIndex->valuesOfTag(connection: $this->eventStore->getConnectionForStream($this->streamReadBy($filter)), tagName: $filter->tag, limit: $limit, offset: $offset);
         } catch (TableNotFoundException) {
-            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructions(), DbalProjectingErrorCode::TagTableMissing);
+            throw ConfigurationException::create($this->tagTableManager->getMissingTableInstructionsOn($this->streamTableRegistry->connectionReferenceFor($this->streamReadBy($filter))), DbalProjectingErrorCode::TagTableMissing);
         }
+    }
+
+    private function streamReadBy(StreamFilter $filter): string
+    {
+        if ($filter->connection === null || $this->streamTableRegistry->isDefaultConnection($filter->connection)) {
+            return StreamTableRegistry::DEFAULT_STREAM;
+        }
+
+        return $this->streamTableRegistry->streamNamesOn($filter->connection)[0];
     }
 }

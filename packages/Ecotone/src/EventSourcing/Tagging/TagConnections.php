@@ -72,6 +72,30 @@ final class TagConnections implements DefinedObject
         return $this->connectionsByStreamName[$streamName] ?? $this->eventStoreConnection;
     }
 
+    public function streamOn(string $connection): ?string
+    {
+        if ($connection === $this->eventStoreConnection) {
+            return AggregateDefinitionResolver::DEFAULT_STREAM;
+        }
+        $streamName = array_search($connection, $this->connectionsByStreamName, true);
+
+        return $streamName === false ? null : (string) $streamName;
+    }
+
+    public function describeWaysToReadWhereAStreamIs(string $connection, string $settingName, string $connectionReadWithoutIt, string $streamReadWithoutIt): string
+    {
+        return sprintf(
+            "but no stream is on that connection, so no event there carries the tag. Streams are on: '%s'. Name one of these, or leave %s out to read on '%s', where %s is. "
+            . "If a stream is on '%s', configure it: StreamConfiguration::create('<stream>')->withConnection('%s').",
+            implode("', '", array_unique([$this->eventStoreConnection, ...array_values($this->connectionsByStreamName)])),
+            $settingName,
+            $connectionReadWithoutIt,
+            $streamReadWithoutIt,
+            $connection,
+            $connection,
+        );
+    }
+
     public function isOnEventStoreConnection(string $streamName): bool
     {
         return $this->connectionOfStream($streamName) === $this->eventStoreConnection;

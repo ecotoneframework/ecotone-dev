@@ -18,6 +18,7 @@ final readonly class FromTaggedStream
     public function __construct(
         public string $tag,
         public string $eventStoreReferenceName = EventStore::class,
+        public ?string $connection = null,
     ) {
     }
 }

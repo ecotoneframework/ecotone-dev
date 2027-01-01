@@ -49,11 +49,11 @@ final class InMemoryTagPartitionProvider implements PartitionProvider
 
     public function count(StreamFilter $filter): int
     {
-        return count($this->eventStore->valuesOfTag($filter->tag));
+        return count($this->eventStore->valuesOfTag($filter->tag, $filter->connection));
     }
 
     public function partitions(StreamFilter $filter, ?int $limit = null, int $offset = 0): iterable
     {
-        return array_slice($this->eventStore->valuesOfTag($filter->tag), $offset, $limit);
+        return array_slice($this->eventStore->valuesOfTag($filter->tag, $filter->connection), $offset, $limit);
     }
 }

@@ -50,4 +50,5 @@ enum EventSourcingErrorCode: int implements ErrorCode
     case EventCriteriaAggregateIdentifierNotDeclared = 40037;
     case EventCriteriaOverSeveralConnections = 40039;
     case AppendConditionOfOtherConnection = 40041;
+    case TaggedReadOfUnknownConnection = 40540;
 }

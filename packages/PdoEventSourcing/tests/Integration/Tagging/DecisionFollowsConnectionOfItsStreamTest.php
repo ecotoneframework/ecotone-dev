@@ -387,6 +387,19 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
     }
 
     #[DataProvider('storages')]
+    public function test_criteria_of_an_aggregate_naming_another_connection_than_its_stream_are_refused(bool $inMemory): void
+    {
+        $ecotone = $this->bootstrap([], $inMemory, classes: [VoucherBookOnAnotherConnection::class]);
+        $criteria = EventCriteria::aggregate(VoucherBookOnAnotherConnection::class, 'voucher-1');
+
+        $ecotone->getGateway(EventStore::class)->loadByCriteria($criteria->onConnection('second_connection'));
+        $exception = $this->refusalOf(fn () => $ecotone->getGateway(EventStore::class)->loadByCriteria($criteria->onConnection(DbalConnectionFactory::class)));
+
+        self::assertSame(EventSourcingErrorCode::EventCriteriaOverSeveralConnections->value, $exception->getCode());
+        self::assertStringContainsString("EventCriteria::onConnection() names connection '" . DbalConnectionFactory::class . "'", $exception->getMessage());
+    }
+
+    #[DataProvider('storages')]
     public function test_a_boundary_naming_an_aggregate_of_another_connection_is_refused(bool $inMemory): void
     {
         $handler = new class () {

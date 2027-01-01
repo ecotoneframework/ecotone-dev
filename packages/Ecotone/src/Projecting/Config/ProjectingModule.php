@@ -276,6 +276,7 @@ final class ProjectingModule implements AnnotationModule
             PartitionBatchExecutorHandler::class,
             new Definition(PartitionBatchExecutorHandler::class, [
                 new Reference(ProjectionRegistry::class),
+                new Reference(StreamFilterRegistry::class),
             ])
         );
 

@@ -238,6 +238,10 @@ final class TagResolver
         }
         $ordered = $ordered->ofTypes(...$branch->eventTypes)->afterTagSequence($branch->tagSequenceLowerBound);
 
+        if ($branch->connection !== null) {
+            $ordered = $ordered->onConnection($branch->connection);
+        }
+
         return $branch->limit === null ? $ordered : $ordered->limit($branch->limit);
     }
 

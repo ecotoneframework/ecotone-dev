@@ -43,6 +43,7 @@ final class EventCriteria
         public readonly int $tagSequenceLowerBound = 0,
         public readonly ?int $limit = null,
         public readonly ?AggregateGivenToCriteria $givenAggregate = null,
+        public readonly ?string $connection = null,
     ) {
     }
 
@@ -121,6 +122,15 @@ final class EventCriteria
         }
 
         return $this->with(['limit' => $count]);
+    }
+
+    public function onConnection(string $connection): self
+    {
+        if ($this->branches !== []) {
+            return new self([], [], array_map(static fn (self $branch): self => $branch->onConnection($connection), $this->branches));
+        }
+
+        return $this->with(['connection' => $connection]);
     }
 
     public function or(self $other): self

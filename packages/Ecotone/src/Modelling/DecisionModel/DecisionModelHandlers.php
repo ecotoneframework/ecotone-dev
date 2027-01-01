@@ -75,7 +75,7 @@ final class DecisionModelHandlers
                     $queryHandledTypesByClass[$className][$interfaceToCall->getFirstParameter()->getTypeHint()] = true;
                 }
 
-                [$modelLoaderDefinitions, $aggregateBackedModelLoaderDefinitions, $fetchedAggregateConverters] = self::decisionConvertersOf($interfaceToCall);
+                [$modelLoaderDefinitions, $aggregateBackedModelLoaderDefinitions, $fetchedAggregateConverters, $backingAggregatesByParameterName] = self::decisionConvertersOf($interfaceToCall);
                 $ambiguouslyDuplicatedModelClasses = self::ambiguouslyDuplicatedModelClassesIn($interfaceToCall, $handlerAnnotationClass);
 
                 $boundaryMethodName = $handlerAnnotationClass === QueryHandler::class
@@ -97,15 +97,18 @@ final class DecisionModelHandlers
                 $joinsFetchedAggregates = $handlerAnnotationClass !== QueryHandler::class && ($appendsItsResult || $modelLoaderDefinitions !== [] || $aggregateBackedModelLoaderDefinitions !== []);
 
                 $handlers[$key] = new DecisionModelHandler(
-                    $className,
-                    $methodName,
-                    $modelLoaderDefinitions,
-                    $aggregateBackedModelLoaderDefinitions,
-                    $appendsItsResult,
-                    $ambiguouslyDuplicatedModelClasses,
-                    $joinsFetchedAggregates ? array_map(static fn (FetchAggregateConverterBuilder $converter): Definition => $converter->compileCounterCapture($interfaceToCall), $fetchedAggregateConverters) : [],
-                    $joinsFetchedAggregates ? array_map(static fn (FetchAggregateConverterBuilder $converter): string => $converter->aggregateClassName(), $fetchedAggregateConverters) : [],
-                    $appendsItsResult && $boundaryMethodName !== null
+                    className: $className,
+                    methodName: $methodName,
+                    modelLoaderDefinitions: $modelLoaderDefinitions,
+                    aggregateBackedModelLoaderDefinitions: $aggregateBackedModelLoaderDefinitions,
+                    appendsItsResult: $appendsItsResult,
+                    streamName: DecisionModelStreamResolver::resolveForHandler($interfaceToCall, self::isDeclaredOnAggregate($className)),
+                    backingAggregatesByParameterName: $backingAggregatesByParameterName,
+                    isQueryHandler: $handlerAnnotationClass === QueryHandler::class,
+                    ambiguouslyDuplicatedModelClasses: $ambiguouslyDuplicatedModelClasses,
+                    fetchedAggregateCaptureDefinitions: $joinsFetchedAggregates ? array_map(static fn (FetchAggregateConverterBuilder $converter): Definition => $converter->compileCounterCapture($interfaceToCall), $fetchedAggregateConverters) : [],
+                    fetchedAggregateClasses: $joinsFetchedAggregates ? array_map(static fn (FetchAggregateConverterBuilder $converter): string => $converter->aggregateClassName(), $fetchedAggregateConverters) : [],
+                    decisionBoundaryDefinitions: $appendsItsResult && $boundaryMethodName !== null
                         ? [DecisionBoundaryEvaluator::definitionFor($className, $boundaryMethodName, $interfaceToCall, $interfaceToCallRegistry->getFor($className, $boundaryMethodName))]
                         : [],
                 );
@@ -175,19 +178,21 @@ final class DecisionModelHandlers
     }
 
     /**
-     * @return array{0: Definition[], 1: Definition[], 2: FetchAggregateConverterBuilder[]}
+     * @return array{0: Definition[], 1: Definition[], 2: FetchAggregateConverterBuilder[], 3: array<string, class-string>}
      */
     private static function decisionConvertersOf(InterfaceToCall $interfaceToCall): array
     {
         $loaderDefinitions = [];
         $aggregateBackedLoaderDefinitions = [];
         $fetchedAggregateConverters = [];
+        $backingAggregatesByParameterName = [];
         foreach ($interfaceToCall->getInterfaceParameters() as $parameter) {
             $converterBuilder = ParameterConverterAnnotationFactory::getConverterFor($parameter, $interfaceToCall);
 
             if ($converterBuilder instanceof DecisionModelConverterBuilder) {
                 if ($converterBuilder->isBackedByAnAggregate()) {
                     $aggregateBackedLoaderDefinitions[] = $converterBuilder->compileAggregateBackedLoader($interfaceToCall);
+                    $backingAggregatesByParameterName[$converterBuilder->parameterName()] = DecisionModelReflection::backingAggregateOf($converterBuilder->modelClassName());
                 } else {
                     $loaderDefinitions[] = $converterBuilder->compileLoader($interfaceToCall);
                 }
@@ -196,7 +201,7 @@ final class DecisionModelHandlers
             }
         }
 
-        return [$loaderDefinitions, $aggregateBackedLoaderDefinitions, $fetchedAggregateConverters];
+        return [$loaderDefinitions, $aggregateBackedLoaderDefinitions, $fetchedAggregateConverters, $backingAggregatesByParameterName];
     }
 
     /**

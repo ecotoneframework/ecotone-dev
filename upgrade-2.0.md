@@ -1175,7 +1175,7 @@ connection; if it differs from the connection the injecting handler's own write 
 can never see events committed on the other connection (cross-database consistency is a saga's job, not a
 consistency boundary's). Events recorded only by a service handler — not an aggregate — cannot be traced this way
 and are not checked; keep such a handler's stream and its injected models' aggregates on the same connection by
-convention.
+convention. An aggregate a decision reads with `#[Fetch]` is checked the same way (error code 41052).
 
 **A missing stream table stops a decision instead of answering it.** An aggregate-backed `#[DecisionModel]` reads
 its events through the same `EventStore::loadAggregateEvents()` an aggregate `#[CommandHandler]` uses, and that read
@@ -1239,6 +1239,14 @@ constraints from the table above are relaxed. On any failure it prints the exact
 statement to run — the same text as the table above, generated instead of hand-typed. Like the backfill command, it
 is tenant-selected via the `tenant` header on a multi-tenant setup, and refuses to run against a default connection
 when the header is missing.
+
+**Before:** in earlier 2.0 betas a `--legacyStream=` table that does not exist was reported as consistent. On PostgreSQL a table
+given as `schema.table` was never found, so it was reported as consistent too, and a name without a schema was answered by
+a table of that name in any schema.
+**Now:** a table that does not exist is one of the reported problems. On PostgreSQL the name leads to the table an append
+would use: `schema.table`, or the first table of that name in the search path.
+**How to adapt:** correct the names a deploy gate passes with `--legacyStream=`, and write `schema.table` for a table outside
+the search path. Run the command again for tables of another schema that it reported as consistent.
 
 #### Decision-model snapshots
 
@@ -5316,11 +5324,10 @@ the header and the kind of value, never the value itself.
 `null`, `false`, a negative number and a date in the past still mean no delay, however large the number and however far
 back the date. A date is still compared with the clock when the message is sent on after the commit.
 
-One case is still refused only after the commit: a header set by a channel interceptor that runs when the message is sent
-on. Every `#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 does, the default precedence included. A
-delay or priority it sets that cannot be read fails with the same exception `20097` (a delay failed with a `TypeError`
-before), but the command is stored by then and the messages sent after the refused one are lost. The instant retry does not
-repeat the command.
+A header set by a channel interceptor that runs only when the message is sent on, after the commit, is read there. Every
+`#[ChannelInterceptor]` and `#[Presend]` with a precedence below 2001 does, the default precedence included. A delay or
+priority it sets that cannot be read fails with the same exception `20097`, but the command is stored by then: only that
+message fails, as the next section describes.
 
 A `BatchMessage`, which this channel never took, is now refused before the commit too. It has a code of its own,
 `20096` (`MessagingErrorCode::CoroutineChannelTakesNoBatchMessage`), a `ConfigurationException` in place of the
@@ -5331,8 +5338,7 @@ request parameter, ends up in `deliveryDelay`, turn it into an integer or a `Dur
 when there is no delay: an empty text no longer counts as none.
 
 Where a channel interceptor sets the header, pass it in the metadata of the send instead, or give the interceptor a
-precedence above 2001. It then runs before the message is held, and once more when it is sent on, so it has to return
-the same value both times:
+precedence above 2001. It then runs once, before the message is held and the command commits:
 
 ```php
 #[ChannelInterceptor('async', changeHeaders: true, precedence: 2010)]
@@ -5348,6 +5354,102 @@ Send the entries of a `BatchMessage` one by one:
 foreach ($batchMessage->entries as $entry) {
     $commandBus->sendWithRouting('<routing key>', $entry['payload'], metadata: $entry['headers']);
 }
+```
+
+### A failure after the commit is no failure of the command that sent to a coroutine message channel (Enterprise)
+
+**Before:** messages to a coroutine message channel are sent on after the command that sent them has committed. When one
+of these sends failed, for example in a `#[ChannelInterceptor]` of the channel, the command failed with it although it was
+stored, and the instant retry ran it again: up to four times stored, the messages in front of the failed one handled up to
+four times, those behind it never.
+
+**Now:** the command, asynchronous handler, business interface or console command has succeeded by then. Its caller gets
+the result, it is not run again, and a consumed message is acknowledged. Each message is sent on its own, so the messages
+behind a failed one are sent. The failed one, as it was held, goes to the first of these that is configured:
+
+1. the error channel of the channel: `PollableChannelConfiguration::createWithDefaults('async')->withErrorChannel('failures')`
+2. the error channel of every channel: `GlobalPollableChannelConfiguration::createWithDefaults()->withErrorChannel('failures')`
+3. the default error channel: `ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('failures')`
+4. the log: one line at error level with the ids of the message, the channel, and class, code, file and line of the
+   failure. It holds no payload, no text of the exception and no header but those of `withHeadersInLogContext()`.
+
+A message that is only logged is lost. It is logged as well when its error channel fails or does not exist. The error
+channel of the consumer of the channel (`PollingMetadata`) and `#[ErrorChannel]` on a handler or a bus are for failures of
+the handler and are not used here.
+
+Where the interceptor fails after the channel has taken the message, the message is handled once and goes to no error
+channel. One line at error level says that it is handled and which failure came after it.
+
+Each interceptor of the channel now runs once for a message. One with a precedence above 2001 runs before the commit,
+where its failure still fails the command and sends nothing; it ran a second time after the commit before. It is not told
+how the send ended.
+
+**How to adapt:** where you relied on the error of the command, let the interceptor check before the commit:
+
+```php
+#[ChannelInterceptor('async', precedence: 2010)]
+public function check(PlaceOrder $order): void
+```
+
+Configure one of the error channels above, connected to a dead letter, to keep the messages that fail after the commit.
+
+A message that fails there is not tried again with a delay. Where an `ErrorHandlerConfiguration` retries the error channel,
+the message goes to its dead letter at once: the delayed retry would hand it to the handler past the interceptor that
+refused it.
+
+Wherever such a message is received next, every interceptor of the channel with a precedence below 2001 runs once more, all
+of them before the handler, outside its transaction and instant retries:
+
+- At a replay from the dead letter, the message is then handled before the replay call returns.
+- On an asynchronous error channel, a queue as well as a coroutine channel, the consumer runs them and then the handler of
+  the message. An error channel with an asynchronous handler of its own gets the message as it is.
+
+If an interceptor fails again, the message is not handled and goes where it goes when its handler fails: to the error
+channel of the consumer (`PollingMetadata`), else to the default one, and with a dead letter there back to it. `replayAll`
+goes on with the next message. Without such an error channel the replay fails and the message stays in the dead letter. A
+coroutine channel that is its own error channel logs the message as lost, or fails the replay; a queue keeps it.
+
+If the handler fails, the message returns to the dead letter as before, and its next replay does not run the interceptors.
+
+The message is recognised by the header `ecotone.coroutine_message_channel.not_sent`, which holds the names of the channels
+it did not pass. Ecotone sets and removes it and passes it through a queue whatever its header mapping; a value in the
+metadata of a caller is ignored. When a named channel is no longer registered as a coroutine channel, the message fails with
+code `20098` and is not handled: register the channel again, or name a target channel in the replay. Replay these messages
+before you remove the last coroutine channel of the application, because nothing looks at the header without one.
+
+Some replays do not run the interceptors, as before:
+
+- of a message that went to the dead letter before the upgrade,
+- to a target channel named in the replay,
+- of a message the send retries of the channel gave to the error channel, because an interceptor with a precedence below 0
+  failed.
+
+**Before you upgrade:** check the dead letter and the waiting delayed retries for commands that sent to a coroutine channel
+and failed with the exception of one of its interceptors. They can be stored already: a replay or retry stores them again
+and sends all their messages again. Handle what is missing and delete them.
+
+**While you upgrade:** replay the messages that failed after the commit, and consume their asynchronous error channel, only
+when every node runs the new version. An older node does not know the header and hands them to the handler without running
+the interceptors.
+
+A `deliveryDelay` on the message is not waited for at a replay, as before.
+
+### The log line of a message a coroutine message channel lost holds no header values (Enterprise)
+
+**Before:** a message whose handler failed on a coroutine message channel without an error channel was logged with every
+header and its value, in the context key `headers`: tokens and personal data in the metadata ended up in the log. The text
+of the line read ``Coroutine message channel `async` dropped a message after endpoint `order.notify.endpoint` failed.``
+
+**Now:** the text reads "lost a message after endpoint" in place of "dropped a message after endpoint". The context key
+`header_names` holds the names of the headers in place of `headers`. `message_id`, `correlation_id` and `parent_id` have
+keys of their own. `channel`, `endpoint_id` and `exception` are as before.
+
+**How to adapt:** in an alert or a log query that matches the text, replace "dropped a message after endpoint" with "lost a
+message after endpoint". Where a log query reads a value from `headers`, name that header. It is then a
+context key of its own, here `tenant`:
+
+```php
+ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])
 ```
 
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
@@ -5610,39 +5712,79 @@ connection.
   committed. Run `ecotone:projection:rebuild <name>` once that first event is committed to repair it. One reference name
   for each database avoids it.
 
-### A global projection over a multi-tenant connection that is not the default one is refused
+### A projection over a multi-tenant connection that is not the default one is refused
 
 **Before:** tenants registered under a reference name of their own
 (`MultiTenantConfiguration::create('tenant', [...], 'tenants')`) could store events per tenant, while the state of a
-projection was kept on the default connection, which all tenants share. The position of a global projection, one
-without `#[Partitioned]`, was therefore taken from one tenant to the next, and events of that tenant were left out
-without an error.
-**Now:** Ecotone refuses such a projection at bootstrap (error code 42517), with a message naming the projection, the
-stream and the connection of the tenants. One of several streams on that connection is enough. The same holds for an
-`EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run of
-a projection that no such class takes; a projection it takes is not refused. A `#[Partitioned]` projection, by
-aggregate id or by tag, is not refused. Neither is a projection over a connection that is not multi-tenant, nor
-anything when the tenants are registered as the default connection.
-**How to adapt:** register the tenants as the default connection, so that events and state are both kept per tenant.
-Leave the reference name out of `MultiTenantConfiguration`, and remove it from `EventSourcingConfiguration::create()`
-and from every `#[Stream]` that names it. Then run `ecotone:migration:database:setup --initialize` for every tenant and
-`ecotone:projection:rebuild` for each global projection in every tenant, because the positions stored so far are mixed.
-A `#[Partitioned]` projection has no state on the connection of its tenant yet, so rebuild it in every tenant too.
+projection was kept on the default connection, which all tenants share. The position reached in one tenant was taken
+for the next one, and events of that tenant were left out without an error: always for a projection without
+`#[Partitioned]`, and for a partitioned one where two tenants had the same partition, such as an equal aggregate id or
+tag value. A partitioned projection whose ids are unique over all tenants handled every event.
+**Now:** Ecotone refuses every such projection at bootstrap (error code 42517), also a `#[Partitioned]` one whose ids
+are unique over all tenants. The message names the projection, the stream and the connection of the tenants. One of
+several streams on that connection is enough, and it is the stream named in the attribute that counts, also when a
+`#[StreamSource]` of the application reads the events or the event store has another reference name. The same holds for
+an `EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run
+of a projection that no such class takes; a projection it takes is not refused. Neither is a projection over a
+connection that is not multi-tenant, nor anything when the tenants are registered as the default connection.
+**How to adapt:** make the tenants the default connection, so that events and state are both kept per tenant:
 
-If you keep tenants under a name of their own and run `#[Partitioned]` projections over their events, the state of all
-tenants stays in one table on the default connection, where nothing tells the tenants apart:
+1. Leave the reference name out of `MultiTenantConfiguration`, and remove it from `EventSourcingConfiguration::create()`
+   and from every `#[Stream]` that names it.
+2. Register the connection that is the default one now under a name of its own instead, and name it in everything that
+   is to stay there (the table below):
 
-- Aggregate ids, or the values of the tag, must be unique over all tenants. When two tenants have an equal one, they
-  share one state: the position one of them reached is taken for the other, and events are left out without an error.
-  A run by the event of an aggregate already worked like this. A trigger and `ecotone:projection:backfill` found no
-  partitions of such tenants before this version, or failed; now they find them, so the same loss applies there.
-  `ecotone:projection:rebuild` found none either; now it handles every event of the active tenant, but with an equal
-  id it moves the shared state to that tenant's position, so the next run in the other tenant handles events again or
-  leaves them out.
-- `ecotone:projection:delete` in one tenant removes the state of every tenant, while `#[ProjectionDelete]` runs in that
-  tenant only. A rebuild resets only the partitions of the tenant it runs in.
+   | Application | Registration |
+   |---|---|
+   | EcotoneLite | a service `'shared_connection' => new DbalConnectionFactory($dsn)` |
+   | Symfony | `SymfonyConnectionReference::createForConnection($connectionName, 'shared_connection')`, with Doctrine ORM `createForManagerRegistry($connectionName, referenceName: 'shared_connection')` |
+   | Laravel | `LaravelConnectionReference::create($connectionName, 'shared_connection')` |
+   | Tempest | `TempestConnectionReference::create($configTag, 'shared_connection')` |
 
-If the ids are not unique, register the tenants as the default connection.
+3. Run `ecotone:migration:database:setup --initialize` once; it covers every tenant, without `--header`. Then run
+   `ecotone:projection:init <name>` and `ecotone:projection:rebuild <name>` once for each tenant, with
+   `--header=tenant:<tenant>`, for each projection over the events of the tenants. Partitioned projections need the
+   rebuild too: their positions do not move to the new connection.
+
+What Ecotone keeps on the default connection moves to the database of each tenant with it, where it starts empty,
+unless it names the other connection:
+
+| What | Stays in the shared database with |
+|---|---|
+| document store, and the consumer positions kept in it | `DbalConfiguration::withDocumentStore(connectionReference: 'shared_connection')` |
+| dead letter | `DbalConfiguration::withDeadLetter(true, 'shared_connection')` |
+| deduplication | `DbalConfiguration::withDeduplication(connectionReference: 'shared_connection')` |
+| DBAL channels and publishers | `DbalBackedMessageChannelBuilder::create('orders', 'shared_connection')`, `DbalMessagePublisherConfiguration::create(..., connectionReference: 'shared_connection')` |
+| Doctrine ORM repositories | `DbalConfiguration::withDoctrineORMRepositories(true, connectionReferenceName: 'shared_connection')` |
+| `#[DbalQuery]`, `#[DbalWrite]`, `#[CurrentConnection]` | the connection name as the argument of the attribute |
+| a `#[Stream]` that is not split by tenant | `#[Stream('name', connectionReferenceName: 'shared_connection')]` |
+| gathered messages, traces and trackings of Pulse, keys of data subjects | `'shared_connection'` as the first name in `withDefaultConnectionReferenceNames()`, as below |
+
+Transactions are opened on the default connection, so after the change what a handler writes to `shared_connection` is
+outside the transaction of its message. Name both connections to have one on each. The dead letter and deduplication
+then need their connection named:
+
+```php
+DbalConfiguration::createWithDefaults()
+    ->withDefaultConnectionReferenceNames(['shared_connection', DbalConnectionReference::DEFAULT])
+    ->withDocumentStore(connectionReference: 'shared_connection')
+    ->withDeadLetter(true, 'shared_connection')
+    ->withDeduplication(connectionReference: 'shared_connection');
+```
+
+A message without the tenant header now fails ("Lack of context about tenant"), also when its handler uses the shared
+database only, because its transaction is opened on the connection of a tenant too. Send such messages with the header.
+`MultiTenantConfiguration::createWithDefaultConnection()` helps only for a handler with `#[WithoutDatabaseTransaction]`.
+
+Two things stay behind in the shared database, and Ecotone does not remove them: the rows of these projections in
+`ecotone_projection_state`, and the tables a projection created there for itself. Delete them when nothing reads them
+any more. A projection that goes on writing to one table for all tenants must remove only the rows of the active tenant
+in its `#[ProjectionReset]`, because the rebuild runs once in every tenant.
+
+Two readers run on a poller, which has no tenant. A `#[Polling]` projection over the events of tenants runs only when it
+is triggered with a tenant, such as by `ecotone:projection:backfill <name> --header=tenant:<tenant>`; without
+`#[Polling]` the events of each tenant run it. An `EventStreamingChannelAdapter` cannot read events that are split by
+tenant: store the events it is to send on a connection that is not multi-tenant.
 
 ### The tag tables are set up on the event store's connection
 
@@ -5657,11 +5799,59 @@ after the upgrade; tables that already exist there are kept. Tag tables an earli
 connection stay there. The event store does not use them for its own streams, and Ecotone does not drop them.
 
 Keep every stream with tagged events on the connection of the event store. A tagged event appended to a `#[Stream]` on
-another connection writes its tags beside that stream, where decision models and `#[FromTaggedStream]` do not read
-them. With the event store on `events_connection` and such a stream on the default connection, a new setup no longer
+another connection writes its tags beside that stream, where `EventStore::loadByCriteria()` with a tag and
+`#[FromTaggedStream]` do not find it and raise no error. With the event store on `events_connection` and such a stream on the default connection, a new setup no longer
 creates tag tables on the default connection, so that append is refused with an error naming both connections (error
 code 40535); an existing installation keeps its tables and behaves as before. With `DynamicConsistencyBoundaryConfiguration`
 an event-sourced aggregate always writes tags, so its stream belongs on the connection of the event store too.
+
+### A decision reads its tags on the connection of the stream it appends to
+
+This concerns only applications with `DynamicConsistencyBoundaryConfiguration` and a `#[Stream]` on another connection
+than the event store, or a decision handler whose `#[Stream]` has a `legacyStreamName`. Otherwise nothing changes.
+
+**Before:** decision models, `#[DecisionBoundary]` criteria and `#[Fetch]`ed aggregates were always read on the
+connection of the event store, while the append checked them on the connection of the handler's stream. A handler
+appending to another connection decided on no events: its first decision passed and every later one failed with
+`DecisionModelConcurrencyException`. A decision that fetched an aggregate stored on another connection was committed
+although that aggregate had changed meanwhile. An `AppendCondition` read on one connection was accepted by an append on
+another, where it guarded nothing.
+**Now:** everything a handler decides on is read on the connection of the stream it appends to: the `#[Stream]` of its
+method, else of its class or aggregate, else the default stream. A query handler reads its decision models on the
+connection of the `#[Stream]` its method or class declares, else on the connection of the event store.
+`EventStore::loadByCriteria(EventCriteria::aggregate(...))` reads on the connection where the saves of that aggregate are
+counted: the connection of its stream, or the connection of the event store for a state-based aggregate. What reaches
+over two connections is refused:
+
+| Refused | When | Error code |
+|---|---|---|
+| a handler fetching an aggregate whose saves are counted on another connection than it appends on | at bootstrap | 41052 |
+| criteria of a `#[DecisionBoundary]` or of `loadByCriteria()` that reach over two connections | at the load | 40039 |
+| an append guarded by an `AppendCondition` read on another connection, or joining two conditions of two connections | at the append, at `mergeWith()` | 40041 |
+
+The in-memory event store of a flow test refuses the same.
+**How to adapt:** use one stream connection for everything a decision reads and writes, or split the decision into two
+separate handlers, one for each connection. Two reference names of one database count as two connections: use one of
+them for all streams of a decision. Changing the `connectionReferenceName` of a `#[Stream]` leaves the events it already
+holds on the old connection: move them first, otherwise the next decision reads an empty history. A handler that declares a `#[Stream]` on another connection, but until now only read
+tags of the event store's connection, reads beside its own stream now: drop the `#[Stream]` if it appends nothing there. A query handler in a class or
+aggregate whose `#[Stream]` serves its command handlers cannot drop it: move the query handler to a class without
+`#[Stream]`, and it reads on the connection of the event store as before.
+An installation without tag tables on that connection gets error code 40535, as the setup creates them on the connection
+of the event store only.
+
+**A decision handler whose `#[Stream]` has a `legacyStreamName`** is affected on one connection too.
+**Before:** a service handler with a decision model or a `#[DecisionBoundary]` appended to the table name of that stream.
+On another connection than the event store's this was refused (error code 40513), and on the event store's connection an
+event without an aggregate was stored although a projection with `#[Partitioned]` or `#[FromAggregateStream]` reads the
+stream and never sees it.
+**Now:** it appends to the declared name. The table is the same, and the append meets every check of that stream: an event
+without an aggregate is refused when such a projection reads the stream.
+**How to adapt:** read such a stream with a global projection (`#[FromStream]` without `#[Partitioned]`), or append those
+events to a stream no such projection reads.
+
+Snapshots of a decision model stay valid. On another connection than the event store's the document id starts with
+`connection=<reference name>&`, so two connections never share a snapshot.
 
 ### A stream declared on a handler method gets its table from the database setup
 

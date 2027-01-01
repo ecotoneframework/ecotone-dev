@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Channel\Coroutine;
 
-use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Interceptor\MethodInvocation;
-use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Execution\ExecutionScope;
 
@@ -30,6 +28,10 @@ use Ecotone\Messaging\Execution\ExecutionScope;
  */
 final class CoroutineMessageChannelRelease
 {
+    public function __construct(private CoroutineMessageChannelHeldMessageSender $heldMessageSender)
+    {
+    }
+
     public function hold(string $channel, Message $message): bool
     {
         $state = $this->state();
@@ -40,7 +42,7 @@ final class CoroutineMessageChannelRelease
         return true;
     }
 
-    public function release(MethodInvocation $invocation, #[Reference] ConfiguredMessagingSystem $messagingSystem): mixed
+    public function release(MethodInvocation $invocation): mixed
     {
         $state = $this->state();
         if ($state->active) {
@@ -55,7 +57,7 @@ final class CoroutineMessageChannelRelease
             $state->active = false;
         }
         foreach ($messages as [$channel, $message]) {
-            $messagingSystem->getMessageChannelByName($channel)->send($message);
+            $this->heldMessageSender->send($channel, $message);
         }
         return $result;
     }

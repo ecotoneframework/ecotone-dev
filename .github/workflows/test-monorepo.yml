@@ -298,6 +298,7 @@ jobs:
         packages/Ecotone/tests/Messaging/Execution/ConsumerCoroutinesTest.php
         packages/Ecotone/tests/Messaging/Execution/CoroutineTestingTest.php
         packages/Ecotone/tests/Messaging/Execution/CoroutineMessageChannelTest.php
+        packages/Ecotone/tests/Messaging/Execution/CoroutineMessageChannelReleaseTest.php
         packages/Ecotone/tests/Messaging/Unit/Channel/DynamicChannel/FinishWhenNoMessagesOnDynamicChannelTest.php
         packages/Ecotone/tests/Messaging/Unit/Channel/ErrorChannel/ErrorChannelKeepsHeadersOfFailedSendTest.php
         packages/Ecotone/tests/Tracing/CoroutineExecutionRecordingTest.php
@@ -307,6 +308,7 @@ jobs:
         packages/Dbal/tests/Integration/CoroutineExecutionsTest.php
         packages/Dbal/tests/Integration/CoroutineExecutionRecordingTest.php
         packages/Dbal/tests/Integration/CoroutineMessageChannelTest.php
+        packages/Dbal/tests/Integration/CoroutineMessageChannelReleaseTest.php
         packages/Dbal/tests/Integration/ConsumerWithDeletedContainerCacheTest.php
         packages/Symfony/tests/phpunit/CoroutineConnectionPoolTest.php
         packages/Amqp/tests/Integration/CoroutineExecutionsTest.php

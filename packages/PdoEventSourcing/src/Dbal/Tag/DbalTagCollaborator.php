@@ -16,7 +16,11 @@ use Ecotone\EventSourcing\Dbal\EventStreamSchema;
  */
 interface DbalTagCollaborator
 {
-    public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, EventCriteria $criteria): LoadedEvents;
+    public function streamToReadBeside(EventCriteria $criteria): string;
+
+    public function assertReadableBeside(string $streamName, EventCriteria $criteria, string $handlerName): void;
+
+    public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, string $streamName, EventCriteria $criteria): LoadedEvents;
 
     /**
      * @param object[]|array[] $events

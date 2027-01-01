@@ -17,6 +17,8 @@ interface InMemoryTagCollaborator
 {
     public function loadByCriteria(InMemoryEventStore $eventStore, EventCriteria $criteria): LoadedEvents;
 
+    public function loadForDecisionOn(InMemoryEventStore $eventStore, string $streamName, EventCriteria $criteria, string $handlerName): LoadedEvents;
+
     /**
      * @param Event[] $events
      */

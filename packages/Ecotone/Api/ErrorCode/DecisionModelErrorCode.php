@@ -61,4 +61,5 @@ enum DecisionModelErrorCode: int implements ErrorCode
     case SnapshotConverterMissing = 41049;
     case SnapshotConverterReturnedNonString = 41050;
     case SnapshotDocumentStoreNotRegistered = 41051;
+    case FetchedAggregateOnOtherConnection = 41052;
 }

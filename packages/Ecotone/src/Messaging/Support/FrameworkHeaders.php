@@ -9,6 +9,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\EventSourcing\Tagging\MatchedTagSequences;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Gathering\GatheringHeaders;
+use Ecotone\Messaging\Handler\Recoverability\ReplayChannels;
 use Ecotone\Modelling\AggregateMessage;
 use Ecotone\Modelling\Config\MessageBusChannel;
 use Ecotone\Modelling\DecisionModel\DecisionModelLoadedState;
@@ -56,6 +57,7 @@ final class FrameworkHeaders
         MessageHeaders::DEAD_LETTER_PARTITION_TRACKING_NAME => true,
         MessageHeaders::DEAD_LETTER_PARTITION_KEY => true,
         MessageHeaders::DEAD_LETTER_PARTITION_POSITION => true,
+        ReplayChannels::NOT_SENT => true,
     ];
 
     public static function propagateContextHeaders(array $context, array $headers): array

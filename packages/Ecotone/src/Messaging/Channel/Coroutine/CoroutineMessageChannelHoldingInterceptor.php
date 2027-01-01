@@ -31,7 +31,7 @@ use Swoole\Coroutine;
  */
 final class CoroutineMessageChannelHoldingInterceptor extends AbstractChannelInterceptor
 {
-    public function __construct(private CoroutineMessageChannelRelease $release, private string $channelName, private CoroutineMessageChannelDelivery $delivery)
+    public function __construct(private CoroutineMessageChannelRelease $release, private string $channelName, private CoroutineMessageChannelDelivery $delivery, private CoroutineMessageChannelUnsentMessages $unsentMessages)
     {
     }
 
@@ -41,6 +41,7 @@ final class CoroutineMessageChannelHoldingInterceptor extends AbstractChannelInt
             throw ConfigurationException::create("Coroutine message channel `{$this->channelName}` cannot send outside a Swoole or OpenSwoole coroutine. This can happen in a console command, a consumer started without --coroutines, or an HTTP server with enable_coroutine disabled. For HTTP requests set enable_coroutine=true on the server; for a sending consumer run ecotone:run <source-channel> --coroutines=N; for a console command run the command inside a Swoole or OpenSwoole coroutine. In tests, limit the #[ServiceContext] method returning CoroutineMessageChannelBuilder to the environments that run on Swoole or OpenSwoole, for example #[Environment(['prod', 'dev'])], register SimpleMessageChannelBuilder::createQueueChannel('{$this->channelName}') in the test environment and call the flow test support's run('{$this->channelName}'). An uncaught send failure rolls back the sender's Ecotone transaction.", MessagingErrorCode::CoroutineChannelSendOutsideCoroutine);
         }
         $this->delivery->refuseUndeliverable($message);
+        $this->unsentMessages->refuseItsReturnTo($this->channelName, $message);
 
         return $this->release->hold($this->channelName, $message) ? null : $message;
     }

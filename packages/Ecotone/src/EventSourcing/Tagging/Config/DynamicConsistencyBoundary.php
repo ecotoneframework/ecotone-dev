@@ -11,6 +11,8 @@ use Ecotone\EventSourcing\EventStore\AppendStrategy\StandardConsistencyBoundaryS
 use Ecotone\EventSourcing\EventStore\Tag\EnterpriseInMemoryTagCollaborator;
 use Ecotone\EventSourcing\EventStore\Tag\InMemoryTagCollaborator;
 use Ecotone\EventSourcing\EventStore\Tag\OpenCoreInMemoryTagCollaborator;
+use Ecotone\EventSourcing\Tagging\CriteriaConnection;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Configuration;
@@ -106,7 +108,7 @@ final class DynamicConsistencyBoundary
         );
         $messagingConfiguration->registerServiceDefinition(
             EnterpriseInMemoryTagCollaborator::class,
-            new Definition(EnterpriseInMemoryTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class)]),
+            new Definition(EnterpriseInMemoryTagCollaborator::class, [Reference::to(TagResolver::class), Reference::to(LoggingGateway::class), Reference::to(TagConnections::class), Reference::to(CriteriaConnection::class)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             InMemoryTagCollaborator::class,

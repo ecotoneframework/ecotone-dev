@@ -16,6 +16,7 @@ use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\LoadedEvents;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\EventSourcing\EventStore\DecisionLoad;
 use Ecotone\EventSourcing\Tagging\MatchedTagSequences;
 use Ecotone\EventSourcing\Tagging\TagKey;
 use Ecotone\EventSourcing\Tagging\TagResolver;
@@ -53,15 +54,21 @@ final class DecisionModelBatchLoader
      * @param AggregateBackedDecisionModelLoader[] $aggregateBackedLoaders
      * @param FetchedAggregateCounterCapture[] $fetchedAggregateCaptures
      * @param DecisionBoundaryEvaluator[] $decisionBoundaries
+     * @param string[] $aggregateBackedParametersReadWithTheirCounter
      */
     public function __construct(
         private readonly EventStore $eventStore,
+        private readonly DecisionLoad $decisionLoad,
         private readonly TagResolver $tagResolver,
         private readonly array $loaders,
         private readonly array $aggregateBackedLoaders,
         private readonly array $fetchedAggregateCaptures,
         private readonly array $decisionBoundaries,
         private readonly DecisionModelSnapshotStore $snapshots,
+        private readonly string $streamName,
+        private readonly string $handlerName,
+        private readonly array $aggregateBackedParametersReadWithTheirCounter,
+        private readonly ?string $connectionBesideEventStore,
     ) {
     }
 
@@ -74,13 +81,14 @@ final class DecisionModelBatchLoader
         $tagSnapshotsByParameterName = $this->snapshotsOfEachTagScope($criteriaByParameterName);
         $criteriaByParameterName = self::boundedBySnapshots($criteriaByParameterName, $tagSnapshotsByParameterName);
         $aggregateInstancesByParameterName = $this->aggregateInstancesByParameterName($message);
+        $countedInstancesByParameterName = array_intersect_key($aggregateInstancesByParameterName, array_flip($this->aggregateBackedParametersReadWithTheirCounter));
         $boundaryCriteriaByLabel = $this->decisionBoundaryCriteriaByLabel($message);
 
         $loadedEvents = $this->loadEventsFor([
             ...$criteriaByParameterName,
             ...$this->fetchedAggregateCriteriaByParameterName($message),
             ...$boundaryCriteriaByLabel,
-            ...$this->captureCriteriaOf($aggregateInstancesByParameterName),
+            ...$this->captureCriteriaOf($countedInstancesByParameterName),
         ]);
 
         $pendingSnapshots = [];
@@ -92,7 +100,7 @@ final class DecisionModelBatchLoader
 
         $appendCondition = $loadedEvents->appendCondition
             ->withDecidingScopes($this->decidingScopeNamesByTagKey($criteriaByParameterName, $boundaryCriteriaByLabel))
-            ->withTagsBumpedOnAppend($this->counterTagKeysOf($aggregateInstancesByParameterName));
+            ->withTagsBumpedOnAppend($this->counterTagKeysOf($countedInstancesByParameterName));
 
         return [DecisionModelLoadedState::HEADER_NAME => new DecisionModelLoadedState($instancesByParameterName, $appendCondition, $pendingSnapshots, $foldedEventCount)];
     }
@@ -191,7 +199,7 @@ final class DecisionModelBatchLoader
 
         return $combinedCriteria === null
             ? new LoadedEvents([], AppendCondition::empty())
-            : $this->eventStore->loadByCriteria($combinedCriteria);
+            : $this->decisionLoad->loadForDecisionOn(streamName: $this->streamName, criteria: $combinedCriteria, handlerName: $this->handlerName);
     }
 
     /**
@@ -450,7 +458,7 @@ final class DecisionModelBatchLoader
 
             $tail = $this->tagResolver->eventsMatching(
                 $snapshot === null && $criteria !== $criteriaByParameterName[$parameterName]
-                    ? $this->eventStore->loadByCriteria($criteria)->events
+                    ? $this->decisionLoad->loadForDecisionOn(streamName: $this->streamName, criteria: $criteria, handlerName: $this->handlerName)->events
                     : $loadedEvents->events,
                 $criteria,
             );
@@ -459,12 +467,12 @@ final class DecisionModelBatchLoader
             $instancesByParameterName[$parameterName] = $folded;
 
             $pendingSnapshot = $this->snapshots->pendingWriteFor(
-                $loader->modelClassName(),
-                DecisionModelParameterLoader::snapshotScopeKeyOf($criteria),
-                $loader->foldShape(),
-                $folded,
-                $this->highestPositionSequenceIn($tail, $criteria, $snapshot?->coveredPosition ?? 0),
-                $snapshot?->coveredPosition ?? 0,
+                modelClass: $loader->modelClassName(),
+                scopeKey: $this->snapshotScopeKeyOf($criteria),
+                foldShape: $loader->foldShape(),
+                state: $folded,
+                coveredPosition: $this->highestPositionSequenceIn($tail, $criteria, $snapshot?->coveredPosition ?? 0),
+                previouslyCoveredPosition: $snapshot?->coveredPosition ?? 0,
             );
 
             if ($pendingSnapshot !== null) {
@@ -473,6 +481,11 @@ final class DecisionModelBatchLoader
         }
 
         return $instancesByParameterName;
+    }
+
+    private function snapshotScopeKeyOf(EventCriteria $criteria): string
+    {
+        return DecisionModelParameterLoader::snapshotScopeKeyOf($criteria, $this->connectionBesideEventStore);
     }
 
     /**
@@ -487,7 +500,7 @@ final class DecisionModelBatchLoader
 
             $snapshotsByParameterName[$loader->parameterName()] = $criteria === null
                 ? null
-                : $this->snapshots->load($loader->modelClassName(), DecisionModelParameterLoader::snapshotScopeKeyOf($criteria), $loader->foldShape());
+                : $this->snapshots->load(modelClass: $loader->modelClassName(), scopeKey: $this->snapshotScopeKeyOf($criteria), foldShape: $loader->foldShape());
         }
 
         return $snapshotsByParameterName;
@@ -526,7 +539,7 @@ final class DecisionModelBatchLoader
                 continue;
             }
 
-            $this->snapshots->logIgnored($loader->modelClassName(), DecisionModelParameterLoader::snapshotScopeKeyOf($criteria), sprintf(
+            $this->snapshots->logIgnored(modelClass: $loader->modelClassName(), scopeKey: $this->snapshotScopeKeyOf($criteria), reason: sprintf(
                 'it covers sequence %d, which is beyond the %d captured for the scope',
                 $snapshot->coveredPosition,
                 $expected['expectedVersion'],

@@ -72,12 +72,12 @@ final class DecisionModelParameterLoader
         return DecisionModelFoldShape::of($this->modelClassName, $definition->handledEventClasses(), $definition->tagNames());
     }
 
-    public static function snapshotScopeKeyOf(EventCriteria $criteria): string
+    public static function snapshotScopeKeyOf(EventCriteria $criteria, ?string $connectionBesideEventStore): string
     {
-        return implode('&', array_map(
-            static fn (array $tag): string => $tag['name'] . '|' . $tag['value'],
-            $criteria->tags,
-        ));
+        return implode('&', [
+            ...($connectionBesideEventStore === null ? [] : ['connection=' . $connectionBesideEventStore]),
+            ...array_map(static fn (array $tag): string => $tag['name'] . '|' . $tag['value'], $criteria->tags),
+        ]);
     }
 
     public function resolveCriteria(Message $message): ?EventCriteria

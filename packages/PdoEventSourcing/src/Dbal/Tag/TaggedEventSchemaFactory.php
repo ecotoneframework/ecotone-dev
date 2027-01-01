@@ -7,6 +7,7 @@ namespace Ecotone\EventSourcing\Dbal\Tag;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Ecotone\EventSourcing\Dbal\PostgresEventStreamSchema;
 
 /**
  * licence Enterprise
@@ -33,7 +34,7 @@ final class TaggedEventSchemaFactory
         $platform = $connection->getDatabasePlatform();
 
         return match (true) {
-            $platform instanceof PostgreSQLPlatform => new PostgresTaggedEventSchema(),
+            $platform instanceof PostgreSQLPlatform => new PostgresTaggedEventSchema(new PostgresEventStreamSchema()),
             $platform instanceof SQLitePlatform => new SqliteTaggedEventSchema(),
             default => new MySqlTaggedEventSchema(),
         };

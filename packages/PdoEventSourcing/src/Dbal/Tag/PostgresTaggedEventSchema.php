@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Dbal\Tag;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\EventSourcing\Dbal\PostgresEventStreamSchema;
 
 /**
  * licence Enterprise
@@ -26,6 +27,10 @@ use Doctrine\DBAL\Connection;
  */
 final class PostgresTaggedEventSchema implements TaggedEventSchema
 {
+    public function __construct(private readonly PostgresEventStreamSchema $eventStreamSchema)
+    {
+    }
+
     public function createTaggedEventsTableSql(string $tableName): array
     {
         $quoted = $this->quoteIdentifier($tableName);
@@ -75,7 +80,7 @@ final class PostgresTaggedEventSchema implements TaggedEventSchema
 
     public function quoteIdentifier(string $identifier): string
     {
-        return '"' . $identifier . '"';
+        return $this->eventStreamSchema->quoteIdentifier($identifier);
     }
 
     public function insertInitialVersionSql(string $tableName): string

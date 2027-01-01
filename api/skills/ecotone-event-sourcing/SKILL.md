@@ -351,6 +351,11 @@ final class OrderService {
   that it moved, never the current version. The counter of a saved aggregate or a `#[DecisionModel(aggregate:)]` instance is bumped guarded.
   Exception: an append without a tag condition (an `#[EventSourcingAggregate]` save with no model, `appendTo()` with
   no condition) keeps guarding the tags its events carry.
+- **One connection per decision:** models, boundaries and `#[Fetch]`ed aggregates are read on the connection of the
+  `#[Stream]` the handler appends to; a query handler reads beside the `#[Stream]` of its method or class, else on the
+  event store's connection. A decision over two connections is refused -- use one stream connection for both, or two
+  separate handlers. The setup creates the tag tables on the event store's connection only, so keep streams with tagged
+  events there: `loadByCriteria()` by a tag and `#[FromTaggedStream]` miss events on another connection without an error.
 - **Nothing retries automatically.** Configure `InstantRetryConfiguration::createWithDefaults()
   ->withCommandBusRetry(true, 3, [DecisionModelConcurrencyException::class])` (or Enterprise `#[InstantRetry]`) --
   without it, a real conflict surfaces to the caller as a technical exception instead of the business answer the
@@ -423,6 +428,14 @@ class: never mix static returning `#[Apply]` methods with `void` ones.
   `#[Apply]` methods of the shape `(Event $event, self $state): self` building a new instance; no `#[Apply]`
   assigns a property.
 - **Verified by:** `eval:readonly-decision-model`
+
+### 7. A decision reads and appends on one connection
+Decision models, a `#[DecisionBoundary]` and `#[Fetch]`ed aggregates are guarded on the connection of the `#[Stream]` the
+handler appends to. A decision reaching over two connections is refused, because no append is guarded on both. Keep
+streams with tagged events on the event store's connection, or decide in two separate handlers.
+- **Expected:** a handler whose decision needs an aggregate or events of another connection appends to a stream on that
+  same connection, or the decision is split into two handlers; no handler fetches or bounds over two connections.
+- **Verified by:** `eval:decision-over-two-connections`
 
 ## Enterprise Upgrade Paths
 

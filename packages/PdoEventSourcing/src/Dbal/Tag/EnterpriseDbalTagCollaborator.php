@@ -12,6 +12,7 @@ use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\EventStreamSchema;
 use Ecotone\EventSourcing\StreamTableRegistry;
+use Ecotone\EventSourcing\Tagging\CriteriaConnection;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
@@ -43,20 +44,30 @@ final class EnterpriseDbalTagCollaborator implements DbalTagCollaborator
 
     private DbalTagIndex $index;
 
-    public function __construct(TagResolver $tagResolver, LoggingGateway $logger, TagTableManager $tagTableManager, StreamTableRegistry $streamTableRegistry, TagTransactionRequirement $transactionRequirement, bool $taggedAppendRequiresTransaction)
+    public function __construct(TagResolver $tagResolver, LoggingGateway $logger, TagTableManager $tagTableManager, private StreamTableRegistry $streamTableRegistry, private CriteriaConnection $criteriaConnection, TagTransactionRequirement $transactionRequirement, bool $taggedAppendRequiresTransaction)
     {
         $tables = new DbalTagTables($tagTableManager, $streamTableRegistry);
         $versions = new DbalTagVersionRegister($logger);
         $this->index = new DbalTagIndex();
 
         $this->appender = new DbalTagConditionalAppender(tagResolver: $tagResolver, tables: $tables, versions: $versions, index: $this->index, transactionRequirement: $transactionRequirement, taggedAppendRequiresTransaction: $taggedAppendRequiresTransaction);
-        $this->reader = new DbalTaggedEventReader($tagResolver, $tables, $versions, $this->index);
+        $this->reader = new DbalTaggedEventReader(tagResolver: $tagResolver, tables: $tables, versions: $versions, index: $this->index, streamTableRegistry: $streamTableRegistry);
         $this->backfiller = new DbalTagBackfiller(tagResolver: $tagResolver, tables: $tables, versions: $versions, index: $this->index, transactionRequirement: $transactionRequirement);
     }
 
-    public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, EventCriteria $criteria): LoadedEvents
+    public function streamToReadBeside(EventCriteria $criteria): string
     {
-        return $this->reader->loadByCriteria($eventStore, $connection, $criteria);
+        return $this->criteriaConnection->streamToReadBeside($criteria);
+    }
+
+    public function assertReadableBeside(string $streamName, EventCriteria $criteria, string $handlerName): void
+    {
+        $this->criteriaConnection->assertReadableBeside(streamName: $streamName, criteria: $criteria, handlerName: $handlerName);
+    }
+
+    public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, string $streamName, EventCriteria $criteria): LoadedEvents
+    {
+        return $this->reader->loadByCriteria(eventStore: $eventStore, connection: $connection, streamName: $streamName, criteria: $criteria);
     }
 
     public function appendEventsWithTagCondition(
@@ -68,6 +79,8 @@ final class EnterpriseDbalTagCollaborator implements DbalTagCollaborator
         array $events,
         ?AppendCondition $appendCondition,
     ): void {
+        $appendCondition?->assertGuardsAppendTo($streamName, $this->streamTableRegistry->connectionReferenceFor($streamName));
+
         $this->appender->appendEventsWithTagCondition($eventStore, $connection, $schema, $tableName, $streamName, $events, $appendCondition);
     }
 

@@ -48,4 +48,6 @@ enum EventSourcingErrorCode: int implements ErrorCode
     case NoEventCarriesTag = 40035;
     case EventCriteriaAggregateClassNotFound = 40036;
     case EventCriteriaAggregateIdentifierNotDeclared = 40037;
+    case EventCriteriaOverSeveralConnections = 40039;
+    case AppendConditionOfOtherConnection = 40041;
 }

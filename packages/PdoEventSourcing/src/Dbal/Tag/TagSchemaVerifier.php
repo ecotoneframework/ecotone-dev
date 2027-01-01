@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Ecotone\EventSourcing\Database\TagTableManager;
+use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 
 /**
  * licence Enterprise
@@ -103,6 +104,15 @@ final class TagSchemaVerifier
         $platform = $connection->getDatabasePlatform();
 
         foreach ($legacyStreamTables as $tableName) {
+            if (! EventStreamSchemaFactory::for($connection)->tableExists($connection, $tableName)) {
+                $problems[] = sprintf(
+                    "Table '%s' does not exist. Fix:\n"
+                    . 'Check the table name given with --legacyStream, and on PostgreSQL write schema.table when the table is not in the search path.',
+                    $tableName,
+                );
+                continue;
+            }
+
             if ($platform instanceof PostgreSQLPlatform) {
                 $problems = [...$problems, ...$this->verifyPostgresNotNullConstraints($connection, $tableName)];
             } elseif ($platform instanceof AbstractMySQLPlatform) {
@@ -150,10 +160,11 @@ final class TagSchemaVerifier
      */
     private function verifyPostgresNotNullConstraints(Connection $connection, string $tableName): array
     {
+        $quotedTable = EventStreamSchemaFactory::for($connection)->quoteIdentifier($tableName);
         $rows = $connection->executeQuery(
-            'SELECT conname FROM pg_constraint c JOIN pg_class t ON c.conrelid = t.oid '
-            . "WHERE t.relname = ? AND c.conname IN ('aggregate_version_not_null', 'aggregate_type_not_null', 'aggregate_id_not_null')",
-            [$tableName]
+            'SELECT conname FROM pg_constraint '
+            . "WHERE conrelid = to_regclass(?) AND conname IN ('aggregate_version_not_null', 'aggregate_type_not_null', 'aggregate_id_not_null')",
+            [$quotedTable]
         )->fetchFirstColumn();
 
         if ($rows === []) {
@@ -163,11 +174,11 @@ final class TagSchemaVerifier
         $drops = implode(', ', array_map(static fn (string $name) => "DROP CONSTRAINT IF EXISTS {$name}", $rows));
 
         return [sprintf(
-            "Table \"%s\" still enforces NOT NULL on aggregate columns via %s -- an aggregate-less decision-model event would be rejected. Fix:\n"
-            . 'SET lock_timeout = \'2s\'; ALTER TABLE "%s" %s;',
+            "Table '%s' still enforces NOT NULL on aggregate columns via %s -- an aggregate-less decision-model event would be rejected. Fix:\n"
+            . 'SET lock_timeout = \'2s\'; ALTER TABLE %s %s;',
             $tableName,
             implode(', ', $rows),
-            $tableName,
+            $quotedTable,
             $drops,
         )];
     }
@@ -188,7 +199,7 @@ final class TagSchemaVerifier
         }
 
         return [sprintf(
-            'Table `%s` still has NOT NULL generated columns (%s) -- an aggregate-less decision-model event would be rejected. '
+            "Table '%s' still has NOT NULL generated columns (%s) -- an aggregate-less decision-model event would be rejected. "
             . 'Fix: MODIFY each generated column, restating its expression without NOT NULL, on `%s`.',
             $tableName,
             implode(', ', $rows),

@@ -10,6 +10,8 @@ use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\LoadedEvents;
 use Ecotone\EventSourcing\EventStore\InMemoryEventStore;
+use Ecotone\EventSourcing\Tagging\CriteriaConnection;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
@@ -40,6 +42,8 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
     public function __construct(
         private readonly TagResolver $tagResolver,
         LoggingGateway $logger,
+        private readonly TagConnections $tagConnections,
+        private readonly CriteriaConnection $criteriaConnection,
     ) {
         $this->versions = new InMemoryTagVersionRegister($logger);
         $this->index = new InMemoryTagIndex();
@@ -47,15 +51,29 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
 
     public function loadByCriteria(InMemoryEventStore $eventStore, EventCriteria $criteria): LoadedEvents
     {
+        return $this->loadBeside(eventStore: $eventStore, streamName: $this->criteriaConnection->streamToReadBeside($criteria), criteria: $criteria);
+    }
+
+    public function loadForDecisionOn(InMemoryEventStore $eventStore, string $streamName, EventCriteria $criteria, string $handlerName): LoadedEvents
+    {
+        $this->criteriaConnection->assertReadableBeside(streamName: $streamName, criteria: $criteria, handlerName: $handlerName);
+
+        return $this->loadBeside(eventStore: $eventStore, streamName: $streamName, criteria: $criteria);
+    }
+
+    private function loadBeside(InMemoryEventStore $eventStore, string $streamName, EventCriteria $criteria): LoadedEvents
+    {
         $criteria = $this->tagResolver->withIdentifiersInDeclaredOrder($criteria);
         $captured = $this->versions->capture($this->tagResolver->countedTagsOfCriteria($criteria));
         $events = $this->index->eventsMatching($eventStore, $criteria, $this->tagResolver);
 
-        return new LoadedEvents($events, AppendCondition::fromCapturedVersions(array_values($captured)));
+        return new LoadedEvents($events, AppendCondition::fromCapturedVersions(array_values($captured))->readOn($this->tagConnections->connectionOfStream($streamName)));
     }
 
     public function appendEventsWithTagCondition(InMemoryEventStore $eventStore, string $streamName, array $events, ?AppendCondition $appendCondition): void
     {
+        $appendCondition?->assertGuardsAppendTo($streamName, $this->tagConnections->connectionOfStream($streamName));
+
         $appended = $this->tagResolver->resolveAppend($events, $appendCondition);
         $expected = $appended->expectedVersions($this->versions->capture($appended->needingCapture()));
 

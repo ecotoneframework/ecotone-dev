@@ -10,6 +10,7 @@ use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Presend;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -349,7 +350,7 @@ final class ChannelFailureFlowScenarios
         };
 
         return new FlowScenario('failing handler whose error channel send fails', [$users::class], [$users], [
-            SimpleMessageChannelBuilder::createQueueChannel('users'),
+            SimpleMessageChannelBuilder::createQueueChannel('users', finalFailureStrategy: FinalFailureStrategy::STOP),
             ExceptionalQueueChannel::createWithExceptionOnSend('error_channel'),
             ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('error_channel'),
         ], [

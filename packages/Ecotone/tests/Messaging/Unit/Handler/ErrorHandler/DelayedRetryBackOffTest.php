@@ -8,6 +8,7 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
@@ -164,7 +165,7 @@ final class DelayedRetryBackOffTest extends TestCase
                 $deadLetter ? ErrorHandlerConfiguration::createWithDeadLetterChannel('errorChannel', RetryTemplateBuilder::fixedBackOff(0)->maxRetries($maxRetries), 'deadLetter') : ErrorHandlerConfiguration::create('errorChannel', RetryTemplateBuilder::fixedBackOff(0)->maxRetries($maxRetries)),
                 InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry($instantRetries > 0, max($instantRetries, 1)),
                 SimpleMessageChannelBuilder::createQueueChannel('deadLetter'),
-                SimpleMessageChannelBuilder::createQueueChannel('async'),
+                SimpleMessageChannelBuilder::createQueueChannel('async', finalFailureStrategy: FinalFailureStrategy::STOP),
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('errorChannel'),
             ],
             enabledModules: [],

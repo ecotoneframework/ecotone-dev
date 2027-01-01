@@ -325,6 +325,7 @@ final class ExecutionRecordingTest extends TracingTestCase
                 '      ↳ sent by: process 1, the command order.place',
                 '      take from channel orders',
                 '      after receive TracingChannelInterceptor::afterReceiveCompletion',
+                '      after take InMemoryQueueReceivedMessageInterceptor::postReceive',
                 '      gateway InboundChannelAdapterEntrypoint::executeEntrypoint',
                 '        before MessageHeadersPropagatorInterceptor::propagateHeaders',
                 '        around TracingInterceptor::traceAsynchronousEndpoint',

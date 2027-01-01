@@ -48,7 +48,7 @@ final class InMemoryQueueRedeliveryTest extends TestCase
         );
     }
 
-    public function test_a_message_redelivered_after_a_failure_carries_the_headers_it_was_first_delivered_with_except_its_acknowledgement(): void
+    public function test_a_message_redelivered_after_a_failure_carries_the_headers_it_was_first_delivered_with(): void
     {
         $orders = $this->failingOnceFor('order-a');
         $ecotone = $this->application($orders, tracing: true);
@@ -58,7 +58,7 @@ final class InMemoryQueueRedeliveryTest extends TestCase
 
         [$first, $again] = array_column($orders->deliveries, 'headers');
         self::assertSame($first[MessageHeaders::TRACEPARENT], $again[MessageHeaders::TRACEPARENT] ?? null);
-        self::assertSame([MessageHeaders::CONSUMER_ACK_HEADER_LOCATION, $first[MessageHeaders::CONSUMER_ACK_HEADER_LOCATION]], array_values(array_diff(array_keys($first), array_keys($again))));
+        self::assertSame([], array_values(array_diff(array_keys($first), array_keys($again))));
         self::assertSame([], array_values(array_diff(array_keys($again), array_keys($first))));
     }
 

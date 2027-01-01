@@ -2753,7 +2753,10 @@ use Ecotone\Api\Scheduling\Duration;
   put back each time it fails, up to 100 times per message. The next failure ends the run of the consumer with
   "Requeue loop was detected", also with `stopOnError: false`, and the message is gone; the other messages stay in the
   queue for the next run. When the run stops on errors, each run ends with the exception of the handler until that
-  limit is reached. **How to adapt:** where a handler always fails, let an error channel take the failed message, with
+  limit is reached. The same holds for a message whose delayed retries are used up without a dead letter channel: a flow
+  test that expects its `MessageHandlingException` creates the queue with `finalFailureStrategy: FinalFailureStrategy::STOP`.
+  **How to adapt:** where a handler always fails, let an
+  error channel take the failed message, with
   `ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('errors')` or
   `PollingMetadata::create('orders')->withErrorChannelName('errors')`, or drop it with
   `SimpleMessageChannelBuilder::createQueueChannel('orders', finalFailureStrategy: FinalFailureStrategy::IGNORE)`.

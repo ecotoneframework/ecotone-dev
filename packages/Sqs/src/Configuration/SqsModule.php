@@ -7,8 +7,6 @@ namespace Ecotone\Sqs\Configuration;
 use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
-use Ecotone\Api\Sqs\SqsBackedMessageChannelBuilder;
-use Ecotone\Enqueue\DefaultTimeToLiveOnChannels;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
 use Ecotone\Messaging\Config\Configuration;
@@ -30,7 +28,8 @@ final class SqsModule extends NoExternalConfigurationModule implements Annotatio
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
-        DefaultTimeToLiveOnChannels::refuseUnsupported(SqsBackedMessageChannelBuilder::class, $extensionObjects);
+        // This module now only handles basic SQS channel builder registration
+        // Channel manager registration is handled by SqsChannelManagerModule
     }
 
     public function getModulePackageName(): string

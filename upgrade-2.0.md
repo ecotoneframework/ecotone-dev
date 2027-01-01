@@ -4098,7 +4098,7 @@ hand-built `AppendCondition::forAggregate()` may now see the refusal it was alwa
 
 ### An aggregate with several identifiers is stored under all of them, and an event-sourced one is refused
 
-**Stop the old processes first.** With the Dynamic Consistency Boundary enabled, stop every process of the previous version
+**Stop all old processes first.** With the Dynamic Consistency Boundary enabled, stop every process of the previous version
 before the first one of this version starts, if a state-stored aggregate has several identifiers that its class does not
 declare in alphabetical order. The two versions count such an aggregate in different rows, so neither notices what the other
 saves: a save can be lost and a decision can be appended on an old state. An `AppendCondition` kept from before the upgrade

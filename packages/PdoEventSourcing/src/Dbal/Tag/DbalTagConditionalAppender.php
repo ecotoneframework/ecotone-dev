@@ -40,6 +40,7 @@ final class DbalTagConditionalAppender
         private readonly DbalTagTables $tables,
         private readonly DbalTagVersionRegister $versions,
         private readonly DbalTagIndex $index,
+        private readonly TagTransactionRequirement $transactionRequirement,
         private readonly bool $taggedAppendRequiresTransaction,
     ) {
     }
@@ -66,7 +67,7 @@ final class DbalTagConditionalAppender
         }
 
         if ($this->taggedAppendRequiresTransaction) {
-            TagTransactionRequirement::assertActiveForTaggedAppend($connection);
+            $this->transactionRequirement->assertActiveForTaggedAppend($connection, $streamName);
         }
 
         $expected = $this->tables->raisingMissingTablesInstruction($streamName, fn () => $this->bumpGuarded($connection, $appended));
@@ -85,7 +86,7 @@ final class DbalTagConditionalAppender
         $appended = $this->tagResolver->resolveGuardedBump($appendCondition);
 
         if ($this->taggedAppendRequiresTransaction) {
-            TagTransactionRequirement::assertActiveForTaggedAppend($connection);
+            $this->transactionRequirement->assertActiveForTaggedAppend($connection, StreamTableRegistry::DEFAULT_STREAM);
         }
 
         $this->tables->raisingMissingTablesInstruction(StreamTableRegistry::DEFAULT_STREAM, fn () => $this->bumpGuarded($connection, $appended));

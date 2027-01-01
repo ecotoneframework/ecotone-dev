@@ -43,15 +43,15 @@ final class EnterpriseDbalTagCollaborator implements DbalTagCollaborator
 
     private DbalTagIndex $index;
 
-    public function __construct(TagResolver $tagResolver, LoggingGateway $logger, TagTableManager $tagTableManager, StreamTableRegistry $streamTableRegistry, bool $taggedAppendRequiresTransaction)
+    public function __construct(TagResolver $tagResolver, LoggingGateway $logger, TagTableManager $tagTableManager, StreamTableRegistry $streamTableRegistry, TagTransactionRequirement $transactionRequirement, bool $taggedAppendRequiresTransaction)
     {
         $tables = new DbalTagTables($tagTableManager, $streamTableRegistry);
         $versions = new DbalTagVersionRegister($logger);
         $this->index = new DbalTagIndex();
 
-        $this->appender = new DbalTagConditionalAppender($tagResolver, $tables, $versions, $this->index, $taggedAppendRequiresTransaction);
+        $this->appender = new DbalTagConditionalAppender(tagResolver: $tagResolver, tables: $tables, versions: $versions, index: $this->index, transactionRequirement: $transactionRequirement, taggedAppendRequiresTransaction: $taggedAppendRequiresTransaction);
         $this->reader = new DbalTaggedEventReader($tagResolver, $tables, $versions, $this->index);
-        $this->backfiller = new DbalTagBackfiller($tagResolver, $tables, $versions, $this->index);
+        $this->backfiller = new DbalTagBackfiller(tagResolver: $tagResolver, tables: $tables, versions: $versions, index: $this->index, transactionRequirement: $transactionRequirement);
     }
 
     public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, EventCriteria $criteria): LoadedEvents

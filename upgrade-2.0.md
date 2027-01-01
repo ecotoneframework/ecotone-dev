@@ -5464,7 +5464,8 @@ and handled nothing, or failed with a missing-table error. A global projection r
 over streams of several connections reads each on its own, also when they are different database platforms. The
 missing-table error names the connection that was read. With everything on the default connection nothing changes, and
 a multi-tenant connection still reads the database of the active tenant. The projection state stays on the default
-connection.
+connection, so a projection over tenants that are not the default connection is refused: see "A projection over a
+multi-tenant connection that is not the default one is refused" below, and follow that entry first.
 **How to adapt:** nothing, when the event store and every stream are on the default connection. Otherwise:
 
 - Run `ecotone:projection:backfill` or `ecotone:projection:rebuild` for a `#[Partitioned]` or `#[FromTaggedStream]`
@@ -5496,18 +5497,43 @@ for the next one, and events of that tenant were left out without an error: alwa
 `#[Partitioned]`, and for a partitioned one where two tenants had the same partition, such as an equal aggregate id or
 tag value. A partitioned projection whose ids are unique over all tenants handled every event.
 **Now:** Ecotone refuses every such projection at bootstrap (error code 42517), also a `#[Partitioned]` one whose ids
-are unique over all tenants. The message names the projection, the stream and the connection of the tenants. One of
-several streams on that connection is enough, and it is the stream named in the attribute that counts, also when a
-`#[StreamSource]` of the application reads the events or the event store has another reference name. The same holds for
-an `EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run
-of a projection that no such class takes; a projection it takes is not refused. Neither is a projection over a
-connection that is not multi-tenant, nor anything when the tenants are registered as the default connection.
-**How to adapt:** make the tenants the default connection, so that events and state are both kept per tenant:
+are unique over all tenants, because Ecotone cannot check that they are. The message names the projections, the stream
+and the connection of the tenants. One of several streams on that connection is enough, and it is the stream named in
+the attribute that counts, also when the event store has another reference name. The same holds for an
+`EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run of
+a projection that no such class takes. Not refused are:
 
-1. Leave the reference name out of `MultiTenantConfiguration`, and remove it from `EventSourcingConfiguration::create()`
-   and from every `#[Stream]` that names it.
-2. Register the connection that is the default one now under a name of its own instead, and name it in everything that
-   is to stay there (the table below):
+- a projection whose state a `#[StateStorage]` class takes;
+- a projection over a connection that is not multi-tenant, and every projection when the tenants are the default connection;
+- a projection partitioned by the header of the tenant, `#[Partitioned('tenant')]`, whose events a `#[StreamSource]` of
+  the application reads: it has one position for each tenant. Its `#[ProjectionInitialization]` runs once, not once for
+  each tenant, and `ecotone:projection:delete` in one tenant removes the positions of all.
+
+A `#[StreamSource]` of the application can also read the events of a projection partitioned by something else. Such a
+projection is refused by the stream it names, although it does not read it. Name a stream in `#[FromStream]` that is
+declared on a connection that is not multi-tenant.
+
+**How to adapt:** make the tenants the default connection, so that events and state are both kept per tenant. Read
+"Projections and adapters over events all tenants share" below first: an event-driven projection over such events then
+handles every event once for each tenant, without an error.
+
+1. Stop the processes of the previous version, its consumers and its traffic, until step 5 is done for every tenant. A
+   process of the previous version goes on with the old state, and an event that arrives before `init` fails, or before
+   `rebuild` is handled from the first event of its partition into a read model that is filled already.
+2. Leave the reference name out of `MultiTenantConfiguration`, and remove it everywhere else it is named. A place that
+   is left fails at bootstrap or at its first use, because nothing is registered under that name any more:
+
+   | Where the tenants are named | Afterwards |
+   |---|---|
+   | `EventSourcingConfiguration::create('tenants')` | `EventSourcingConfiguration::create()` |
+   | `#[Stream]`, `#[EmitToStream]` | no `connectionReferenceName` |
+   | `#[DbalQuery]`, `#[DbalWrite]`, `#[CurrentConnection]`, `#[CurrentConnectionObjectManager]` | no `connectionReferenceName` |
+   | `#[DbalTransaction(['tenants'])]` | `#[DbalTransaction]` |
+   | `DbalConfiguration::withDefaultConnectionReferenceNames([DbalConnectionReference::DEFAULT, 'tenants'])` | `['shared_connection', DbalConnectionReference::DEFAULT]`, as below |
+   | `withDocumentStore()`, `withDeadLetter()`, `withDeduplication()`, `withDoctrineORMRepositories()` | no connection name |
+   | `DbalBackedMessageChannelBuilder`, `DbalMessagePublisherConfiguration` | no connection name |
+
+3. Register the connection that is the default one now under a name of its own instead:
 
    | Application | Registration |
    |---|---|
@@ -5516,24 +5542,32 @@ connection that is not multi-tenant, nor anything when the tenants are registere
    | Laravel | `LaravelConnectionReference::create($connectionName, 'shared_connection')` |
    | Tempest | `TempestConnectionReference::create($configTag, 'shared_connection')` |
 
-3. Run `ecotone:migration:database:setup --initialize` once; it covers every tenant, without `--header`. Then run
+   The default database of Tempest usually has a `DatabaseConfig` without a tag, and `create()` needs one. Add a second
+   `DatabaseConfig` for the same database with a tag, such as `tag: 'main'`, and pass that tag. Keep the one without a
+   tag for Tempest itself.
+4. Name `'shared_connection'` in everything that is to stay there (the table below).
+5. Run `ecotone:migration:database:setup --initialize` once; it covers every tenant, without `--header`. Then run
    `ecotone:projection:init <name>` and `ecotone:projection:rebuild <name>` once for each tenant, with
    `--header=tenant:<tenant>`, for each projection over the events of the tenants. Partitioned projections need the
    rebuild too: their positions do not move to the new connection.
 
 What Ecotone keeps on the default connection moves to the database of each tenant with it, where it starts empty,
-unless it names the other connection:
+unless it names the other connection. Add the argument to the call you have: a second call of the same `with...()`
+method replaces everything the first one set.
 
 | What | Stays in the shared database with |
 |---|---|
+| the event store: its default stream `ecotone_event_stream` and the tag tables, when only some streams are on the tenants | `EventSourcingConfiguration::create('shared_connection')`; a `#[Stream]` without a connection name is then on the tenants |
+| a `#[Stream]` that is not split by tenant | `#[Stream('name', connectionReferenceName: 'shared_connection')]` |
+| an `#[EmitToStream]` that is not split by tenant | `#[EmitToStream('name', connectionReferenceName: 'shared_connection')]` |
 | document store, and the consumer positions kept in it | `DbalConfiguration::withDocumentStore(connectionReference: 'shared_connection')` |
 | dead letter | `DbalConfiguration::withDeadLetter(true, 'shared_connection')` |
 | deduplication | `DbalConfiguration::withDeduplication(connectionReference: 'shared_connection')` |
 | DBAL channels and publishers | `DbalBackedMessageChannelBuilder::create('orders', 'shared_connection')`, `DbalMessagePublisherConfiguration::create(..., connectionReference: 'shared_connection')` |
 | Doctrine ORM repositories | `DbalConfiguration::withDoctrineORMRepositories(true, connectionReferenceName: 'shared_connection')` |
-| `#[DbalQuery]`, `#[DbalWrite]`, `#[CurrentConnection]` | the connection name as the argument of the attribute |
-| a `#[Stream]` that is not split by tenant | `#[Stream('name', connectionReferenceName: 'shared_connection')]` |
+| `#[DbalQuery]`, `#[DbalWrite]`, `#[CurrentConnection]`, `#[CurrentConnectionObjectManager]` | `connectionReferenceName: 'shared_connection'` in the attribute |
 | gathered messages, traces and trackings of Pulse, keys of data subjects | `'shared_connection'` as the first name in `withDefaultConnectionReferenceNames()`, as below |
+| the state of projections over events all tenants share | see below |
 
 Transactions are opened on the default connection, so after the change what a handler writes to `shared_connection` is
 outside the transaction of its message. Name both connections to have one on each. The dead letter and deduplication
@@ -5549,17 +5583,59 @@ DbalConfiguration::createWithDefaults()
 
 A message without the tenant header now fails ("Lack of context about tenant"), also when its handler uses the shared
 database only, because its transaction is opened on the connection of a tenant too. Send such messages with the header.
-`MultiTenantConfiguration::createWithDefaultConnection()` helps only for a handler with `#[WithoutDatabaseTransaction]`.
+`MultiTenantConfiguration::createWithDefaultConnection()` helps only for a handler with `#[WithoutDatabaseTransaction]`
+and for an endpoint named in `withoutTransactionOnAsynchronousEndpoints()`.
 
-Two things stay behind in the shared database, and Ecotone does not remove them: the rows of these projections in
-`ecotone_projection_state`, and the tables a projection created there for itself. Delete them when nothing reads them
-any more. A projection that goes on writing to one table for all tenants must remove only the rows of the active tenant
-in its `#[ProjectionReset]`, because the rebuild runs once in every tenant.
+**Projections and adapters over events all tenants share.** Their state is on the default connection, so it moves to
+the tenants too, although their stream stays in the shared database:
 
-Two readers run on a poller, which has no tenant. A `#[Polling]` projection over the events of tenants runs only when it
-is triggered with a tenant, such as by `ecotone:projection:backfill <name> --header=tenant:<tenant>`; without
-`#[Polling]` the events of each tenant run it. An `EventStreamingChannelAdapter` cannot read events that are split by
-tenant: store the events it is to send on a connection that is not multi-tenant.
+- An event-driven projection, synchronous or `#[Asynchronous]`, handles every event once for each tenant, without an
+  error, and starts again with the first event in each. This is right only when its read model is kept in the database
+  of each tenant. With one read model for all tenants, or with mails sent by it, every event counts several times.
+- A `#[Polling]` projection and an `EventStreamingChannelAdapter` run on a poller, which has no tenant, and fail with
+  "Lack of context about tenant".
+
+To handle every shared event once, give the tenants the shared connection to fall back to, and turn off the
+transactions of the pollers over shared streams:
+
+```php
+MultiTenantConfiguration::createWithDefaultConnection('tenant', [...], 'shared_connection');
+
+DbalConfiguration::createWithDefaults()
+    ->withoutTransactionOnAsynchronousEndpoints(['depots_poller', 'depots_feeder'])
+    ->withDeduplication(connectionReference: 'shared_connection');
+```
+
+`'depots_poller'` is the endpoint id in `#[Polling('depots_poller')]`, `'depots_feeder'` the one of the
+`EventStreamingChannelAdapter`. The pollers then keep the position they have in the shared database, so they need
+neither `init` nor `rebuild`. Name an endpoint that consumes what the adapter sends as well, when its messages have no
+tenant header. A later `ecotone:projection:rebuild` of such a projection runs without `--header` and needs
+`withTransactionOnConsoleCommands(false)`.
+
+An event-driven projection with one read model for all tenants has two ways out:
+
+- Make it `#[Polling]` and run it as above. A projection without `#[Partitioned]` keeps its name and its position.
+  `#[Polling]` cannot be combined with `#[Partitioned]`.
+- Keep its state in a `#[StateStorage]` class, which implements `ProjectionStateStorage` and stores it in the shared
+  database (Ecotone Enterprise). This also serves a `#[Partitioned]` projection.
+
+The price of the fallback: a poller over a stream of the tenants whose transaction is turned off does not fail any
+more. It reads the table of that name in the shared database, and no event of a tenant. Turn off the transactions of
+pollers over shared streams only.
+
+**Pollers over the events of tenants.** A `#[Polling]` projection over the events of tenants runs only when it is
+triggered with a tenant, such as by `ecotone:projection:backfill <name> --header=tenant:<tenant>`. Its poller itself
+fails ("Lack of context about tenant"), so stop that process. Without `#[Polling]` the events of each tenant run it. An
+`EventStreamingChannelAdapter` cannot read events that are split by tenant: store the events it is to send on a
+connection that is not multi-tenant. While the tenants keep a reference name of their own, it reads them there as it
+is; with the tenants as the default connection it needs the fallback above.
+
+Two things stay behind in the shared database, and Ecotone does not remove them: the rows of the projections over the
+events of the tenants in `ecotone_projection_state`, and the tables such a projection created there for itself. Delete
+them when nothing reads them any more. Keep the rows of projections and adapters that use the fallback. A projection
+that goes on writing to one table for all tenants must remove only the rows of the active tenant in its
+`#[ProjectionReset]`, because the rebuild runs once in every tenant. Its `#[ProjectionInitialization]` runs once in
+every tenant too, so it must not fail when the table exists (`CREATE TABLE IF NOT EXISTS`).
 
 ### The tag tables are set up on the event store's connection
 

@@ -50,7 +50,6 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         private LoggingGateway $loggingGateway,
         private RoundRobinOfTenants $roundRobinOfTenants,
         private PollTurn $pollTurn,
-        private ProtectedValues $protectedValues,
         private string|ConnectionReference|null $defaultConnectionName = null,
         private readonly ?string $pollingConsumerTenant = null,
     ) {
@@ -262,7 +261,9 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
      */
     private function readableTenantIn(array $headers): mixed
     {
-        return $this->protectedValues->readable($headers[$this->tenantHeaderName] ?? null);
+        $tenant = $headers[$this->tenantHeaderName] ?? null;
+
+        return $tenant === null ? null : $this->container->get(ProtectedValues::class)->readable($tenant);
     }
 
     private function tenantOfRunningSend(): ?string

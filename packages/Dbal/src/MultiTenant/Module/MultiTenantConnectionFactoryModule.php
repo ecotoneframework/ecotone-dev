@@ -51,7 +51,6 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
-use Ecotone\Messaging\DataProtection\ProtectedValues;
 use Ecotone\Messaging\Endpoint\PollingConsumer\HeadersOfReceivedMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
@@ -196,7 +195,6 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                             ]
                         ),
                         Reference::to(PollTurn::class),
-                        Reference::to(ProtectedValues::class),
                         $multiTenantConfig->defaultConnectionName,
                     ]
                 )

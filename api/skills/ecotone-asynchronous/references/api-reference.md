@@ -65,7 +65,10 @@ use Ecotone\Api\Scheduling\Duration;
 - Sets `MessageHeaders::TIME_TO_LIVE` header
 - Message discarded if not consumed within TTL
 - `->withDefaultTimeToLive(60000)` on a `DbalBackedMessageChannelBuilder`, `AmqpBackedMessageChannelBuilder` or `RedisBackedMessageChannelBuilder` sets it for every message of the channel that brings none of its own
-- Refused at bootstrap on a channel that does not expire messages: the attribute on SQS, Kafka, RabbitMQ stream, Laravel Queue and Symfony Messenger channels, `withDefaultTimeToLive()` on SQS and RabbitMQ stream channels. Limit there at the broker how long it keeps messages (the retention period of the SQS queue, `max-age` of the stream)
+- Bootstrap rejects the attribute on SQS, Kafka, RabbitMQ streams, Laravel Queue and Symfony Messenger.
+- On SQS and RabbitMQ streams, bootstrap also rejects a nonzero `withDefaultTimeToLive()`. Remove the default or
+  use a channel that supports expiry. To limit retention for the whole queue or stream, configure the SQS queue's retention period
+  or the RabbitMQ stream's `max-age`.
 - Can target `Attribute::TARGET_CLASS | Attribute::TARGET_METHOD`
 
 ## Duration Factory Methods

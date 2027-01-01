@@ -130,7 +130,7 @@ class ChannelConfig
 
 - `#[Priority(10)]` on an asynchronous handler sets the `priority` header (default 1; a higher number means higher priority). DBAL, in-memory queue and coroutine channels hand over the waiting message with the highest priority first, and equal priorities in the order they were sent; the other channels carry the header without ordering by it
 - On combined channels (`#[Asynchronous(['outbox', 'orders'])]`) the first channel orders by priority, so a DBAL outbox in front of Kafka forwards the highest priority first
-- `#[TimeToLive(60000)]` (milliseconds, or a `Duration`) expires a message that was not consumed in time; `->withDefaultTimeToLive(60000)` on a DBAL, RabbitMQ queue or Redis channel does it for every message of the channel. SQS, Kafka, RabbitMQ stream, Laravel Queue and Symfony Messenger channels do not expire messages, so bootstrap refuses `#[TimeToLive]` on them, and `withDefaultTimeToLive()` on SQS and RabbitMQ stream channels
+- `#[TimeToLive(60000)]` (milliseconds, or a `Duration`) expires a message that was not consumed in time. See rule 6 for channel support.
 - `#[Scheduled]` + `#[Poller]` (section 4) run periodic tasks
 
 ## Rules
@@ -166,6 +166,14 @@ Pass `SimpleMessageChannelBuilder::createQueueChannel('<channel>')` in the `exte
 `$ecotone->advanceTimeBy(...)` before `run()`.
 - **Expected:** the test asserts the handler has not run right after sending, calls `run('<channel>')`, and only then asserts the outcome; a delayed message is advanced past its delay with `advanceTimeBy()` first.
 - **Verified by:** `eval:background-notifications`
+
+### 6. Choose a channel that supports message expiry
+DBAL, RabbitMQ queues and Redis support `#[TimeToLive]` and channel defaults such as `->withDefaultTimeToLive(60000)`.
+SQS, Kafka, RabbitMQ streams, Laravel Queue and Symfony Messenger refuse the attribute at bootstrap. SQS and RabbitMQ
+streams also refuse a nonzero channel default. Broker retention applies to the whole queue or stream.
+- **Expected:** use an expiry setting only on a supported channel. Remove a nonzero default from an SQS channel or a
+  RabbitMQ stream before booting the application.
+- **Verified by:** `eval:expire-queued-notifications`
 
 ## Enterprise Upgrade Paths
 

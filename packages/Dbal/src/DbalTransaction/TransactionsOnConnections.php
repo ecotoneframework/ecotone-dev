@@ -7,14 +7,13 @@ namespace Ecotone\Dbal\DbalTransaction;
 use Doctrine\DBAL\Connection;
 use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
-use Ecotone\Modelling\Config\DatabaseTransaction\OpenTransactions;
 use Psr\Container\ContainerInterface;
 use Throwable;
 
 /**
  * licence Apache-2.0
  */
-final class TransactionsOnConnections implements OpenTransactions
+final class TransactionsOnConnections
 {
     /**
      * @param ConnectionUsedByEcotone[] $connectionsUsedByEcotone
@@ -36,10 +35,6 @@ final class TransactionsOnConnections implements OpenTransactions
 
     private function isOpenOn(string $connectionReferenceName): bool
     {
-        if (! $this->container->has($connectionReferenceName)) {
-            return false;
-        }
-
         $connection = $this->connectionInUseOf($connectionReferenceName);
         if ($connection === null) {
             return false;

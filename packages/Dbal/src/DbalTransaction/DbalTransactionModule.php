@@ -28,7 +28,6 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\Recoverability\RetryRunner;
 use Ecotone\Modelling\Config\DatabaseTransaction\CommandsWithoutDatabaseTransaction;
 use Ecotone\Modelling\Config\DatabaseTransaction\DatabaseTransactionRegistration;
-use Ecotone\Modelling\Config\DatabaseTransaction\OpenTransactionsReference;
 use Ecotone\Modelling\Config\DatabaseTransaction\TransactionStatusTracker;
 use Ecotone\Projecting\Config\ProjectingConsoleCommands;
 
@@ -80,6 +79,18 @@ final class DbalTransactionModule implements AnnotationModule
         );
 
         $messagingConfiguration->addCompilerPass(new AskEveryConnectionForItsTransaction());
+        $messagingConfiguration->registerServiceDefinition(AlreadyOpenTransactionInterceptor::class, [
+            new Reference(TransactionsOnConnections::class),
+            new Reference(TransactionStatusTracker::class),
+        ]);
+        $messagingConfiguration->registerAroundMethodInterceptor(
+            AroundInterceptorBuilder::create(
+                AlreadyOpenTransactionInterceptor::class,
+                $interfaceToCallRegistry->getFor(AlreadyOpenTransactionInterceptor::class, 'markWhenOpen'),
+                Precedence::CUSTOM_INSTANT_RETRY_PRECEDENCE - 1,
+                '(' . CommandBus::class . ')||(' . AsynchronousRunningEndpoint::class . ')',
+            )
+        );
 
         $messagingConfiguration->registerServiceDefinition(PulseSavepointIsolation::class, [
             $cachedConnectionFactories,
@@ -150,7 +161,6 @@ final class DbalTransactionModule implements AnnotationModule
 
         return [
             $databaseTransactions,
-            new OpenTransactionsReference(TransactionsOnConnections::class),
             ...DbalTransactionPulseFeatures::sectionIsolationFor($serviceExtensions, $dbalConfiguration),
             ...DbalTransactionPulseFeatures::reportedFor(serviceExtensions: $serviceExtensions, dbalConfiguration: $dbalConfiguration, annotationFinder: $this->annotationFinder),
             ...DbalTransactionPulseFeatures::consumerFeaturesFor(serviceExtensions: $serviceExtensions, dbalConfiguration: $dbalConfiguration, annotationFinder: $this->annotationFinder),

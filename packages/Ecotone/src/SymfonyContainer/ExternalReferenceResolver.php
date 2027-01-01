@@ -16,11 +16,6 @@ final class ExternalReferenceResolver
 {
     public const TESTING_ALIAS_PREFIX = 'ecotone.testing.';
 
-    public static function canResolve(ContainerInterface $externalContainer, string $id): bool
-    {
-        return $externalContainer->has($id) || $externalContainer->has(self::TESTING_ALIAS_PREFIX . $id);
-    }
-
     public static function resolve(ContainerInterface $externalContainer, string $id, int $invalidBehavior): mixed
     {
         if ($externalContainer->has($id)) {

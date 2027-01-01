@@ -19,7 +19,6 @@ use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Modelling\Config\DatabaseTransaction\CommandsWithoutDatabaseTransaction;
-use Ecotone\Modelling\Config\DatabaseTransaction\OpenTransactionsReference;
 use Ecotone\Modelling\Config\DatabaseTransaction\TransactionStatusTracker;
 use Symfony\Component\Uid\Uuid;
 
@@ -52,12 +51,7 @@ final class InstantRetryModule implements AnnotationModule
         $configuration = ExtensionObjectResolver::resolveUnique(InstantRetryConfiguration::class, $extensionObjects, InstantRetryConfiguration::createWithDefaults());
         $defaults = InstantRetryDefaults::from($extensionObjects);
         $messagingConfiguration->registerServiceDefinition(RetryStatusTracker::class, Definition::createFor(RetryStatusTracker::class, [false]));
-        $messagingConfiguration->registerServiceDefinition(TransactionStatusTracker::class, Definition::createFor(TransactionStatusTracker::class, [
-            array_map(
-                static fn (OpenTransactionsReference $openTransactions): Reference => Reference::to($openTransactions->referenceName),
-                ExtensionObjectResolver::resolve(OpenTransactionsReference::class, $extensionObjects),
-            ),
-        ]));
+        $messagingConfiguration->registerServiceDefinition(TransactionStatusTracker::class, Definition::createFor(TransactionStatusTracker::class, []));
         $messagingConfiguration->registerServiceDefinition(CommandsWithoutDatabaseTransaction::class, $this->commandsWithoutDatabaseTransaction->getDefinition());
 
         if ($configuration->isEnabledForCommandBus === true) {

@@ -12,14 +12,6 @@ use Ecotone\Messaging\Execution\ExecutionScope;
  */
 final class TransactionStatusTracker
 {
-    /**
-     * @param OpenTransactions[] $openTransactions
-     */
-    public function __construct(
-        private readonly array $openTransactions
-    ) {
-    }
-
     public function markAsInsideTransaction(): void
     {
         $this->transactionsOfExecution()->count++;
@@ -32,17 +24,7 @@ final class TransactionStatusTracker
 
     public function isInsideTransaction(): bool
     {
-        if ($this->transactionsOfExecution()->count > 0) {
-            return true;
-        }
-
-        foreach ($this->openTransactions as $openTransactions) {
-            if ($openTransactions->isAnyOpen()) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->transactionsOfExecution()->count > 0;
     }
 
     private function transactionsOfExecution(): ExecutionCount

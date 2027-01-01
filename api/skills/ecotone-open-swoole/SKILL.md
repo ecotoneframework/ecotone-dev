@@ -420,9 +420,14 @@ the failure on the same entry. The entry keeps its position and later messages o
 next replay. For an unpartitioned message or a replay with `--ignorePartitionOrder`, another failure creates a new
 dead letter with no retry count. `replayAll` continues with the next eligible message.
 
-One replay call handles all held messages of a key, each inside the
-call of the one before it: replay a key that holds many (1500 took 15 to 18 seconds and 92 MB) with the console command
-`ecotone:deadletter:replay <messageId>` and enough memory.
+After a successful ordered replay, the consumer removes the handled entry before releasing the next one.
+If starting that next replay throws, Ecotone logs the failure and stops advancing the key. The handled entry
+stays removed. Check the channel and resume with `ecotone:deadletter:replay <messageId>` on the oldest remaining
+entry of the key.
+
+On a coroutine channel, a single replay can handle all the messages held for a key. Each call runs inside the
+previous one. For long sequences use the console command with enough memory (1500 messages took 15 to 18 seconds
+and 92 MB in one run).
 
 A message that failed after the commit, before the channel took it, goes to the dead letter at once, also where delayed
 retries are configured. Its replay first runs the channel's interceptors with a precedence below 2001 again, then the
@@ -561,3 +566,10 @@ A channel interceptor below precedence 2001 runs after the commit. Its failure l
 message is kept only by an error channel, and a check that has to stop the sender runs at a precedence above 2001.
 - **Expected:** the answer says that a `#[ChannelInterceptor]` with the default precedence that fails leaves the sending command stored, successful and not repeated, while its other messages are sent; to keep the message it configures `ServiceConfiguration::withDefaultErrorChannel()` with the dead letter, or, where it uses the error channel of `PollableChannelConfiguration` or `GlobalPollableChannelConfiguration`, says that a failing handler or a message refused again at its replay needs the default one too, or states that the message is only logged and lost without one; for a check that must stop the command it uses a precedence above 2001.
 - **Verified by:** `eval:check-before-the-commit`
+
+### 17. Ordered replay keeps a failed entry in its original position
+When two messages share a held key, only a successful replay of the first releases the second.
+- **Expected:** if the first handler fails again, update the failure on the same entry and keep the second held.
+  An unpartitioned replay that fails again creates a new entry. If the first succeeds but releasing the second
+  throws, the first stays removed. Check the logged failure and resume with the oldest remaining message.
+- **Verified by:** `eval:ordered-replay`

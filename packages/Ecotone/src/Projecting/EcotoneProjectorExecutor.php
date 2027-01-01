@@ -14,6 +14,7 @@ use Ecotone\Api\Projecting\PartitionTagValue;
 use Ecotone\Messaging\Channel\QueueChannel;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\MessageProcessor;
+use Ecotone\Modelling\Config\Routing\BusRoutingMap;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 
 use function is_null;
@@ -25,6 +26,7 @@ class EcotoneProjectorExecutor implements ProjectorExecutor
         private MessageHeadersPropagatorInterceptor $messageHeadersPropagatorInterceptor,
         private string $projectionName,
         private MessageProcessor $routerProcessor,
+        private BusRoutingMap $eventHandlersRouting,
         private ProjectionNameHeader $projectionNameHeader,
         private MessageBuilder $messageBuilder,
         private ?string $initChannel = null,
@@ -38,6 +40,10 @@ class EcotoneProjectorExecutor implements ProjectorExecutor
 
     public function project(Event $event, mixed $userState = null, bool $isRebuilding = false): mixed
     {
+        if ($this->eventHandlersRouting->get($event->eventName) === []) {
+            return $userState;
+        }
+
         $metadata = $event->metadata;
         $metadata[ProjectingHeaders::PROJECTION_STATE] = $userState ?? null;
         $metadata[ProjectingHeaders::PROJECTION_EVENT_NAME] = $event->eventName;

@@ -22,11 +22,15 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Projecting\StreamSource;
 
+use function array_map;
 use function count;
 
 use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
+use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\EventSourcing\EventSerializer;
+use Ecotone\EventSourcing\Projecting\EventDeserializedWhenHandled;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Projecting\StreamFilter;
@@ -44,6 +48,7 @@ class EventStoreAggregateStreamSource implements StreamSource
     public function __construct(
         private EventStore $eventStore,
         private StreamFilterRegistry $streamFilterRegistry,
+        private EventSerializer $eventSerializer,
         private array $handledProjectionNames,
     ) {
     }
@@ -85,9 +90,10 @@ class EventStoreAggregateStreamSource implements StreamSource
             (int) $lastPosition + 1,
             $count,
             $streamFilter->eventNames,
+            deserialize: false,
         );
 
-        return new StreamPage($events, $this->createPositionFrom($lastPosition, $events));
+        return new StreamPage(array_map(fn (Event $event): Event => new EventDeserializedWhenHandled(storedEvent: $event, eventSerializer: $this->eventSerializer), $events), $this->createPositionFrom($lastPosition, $events));
     }
 
     /**

@@ -187,6 +187,96 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts = [];
             }
         }, [5, 7]];
+        yield 'global, handled by parent class' => [fn (): object => new #[Projection('payments'), FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
+            public array $amounts = [];
+
+            #[EventHandler]
+            public function whenBalanceChanged(AccountCredited $event): void
+            {
+                $this->amounts[] = $event->amount;
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->amounts = [];
+            }
+        }, [5, 7]];
+        yield 'global, handled by interface' => [fn (): object => new #[Projection('payments'), FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
+            public array $amounts = [];
+
+            #[EventHandler]
+            public function whenBalanceChanged(AccountCredit $event): void
+            {
+                $this->amounts[] = $event->amount;
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->amounts = [];
+            }
+        }, [5, 7]];
+        yield 'partitioned by aggregate, handled by parent class' => [fn (): object => new #[Projection('payments'), Partitioned, FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
+            public array $amounts = [];
+
+            #[EventHandler]
+            public function whenBalanceChanged(AccountCredited $event): void
+            {
+                $this->amounts[] = $event->amount;
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->amounts = [];
+            }
+        }, [5, 7]];
+        yield 'partitioned by aggregate, handled by interface' => [fn (): object => new #[Projection('payments'), Partitioned, FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
+            public array $amounts = [];
+
+            #[EventHandler]
+            public function whenBalanceChanged(AccountCredit $event): void
+            {
+                $this->amounts[] = $event->amount;
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->amounts = [];
+            }
+        }, [5, 7]];
+        yield 'partitioned by tag, handled by parent class' => [fn (): object => new #[Projection('payments'), Partitioned, FromTaggedStream('account')] class () {
+            public array $amounts = [];
+
+            #[EventHandler]
+            public function whenBalanceChanged(AccountCredited $event): void
+            {
+                $this->amounts[] = $event->amount;
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->amounts = [];
+            }
+        }, [5, 7]];
+        yield 'partitioned by tag, handled by interface' => [fn (): object => new #[Projection('payments'), Partitioned, FromTaggedStream('account')] class () {
+            public array $amounts = [];
+
+            #[EventHandler]
+            public function whenBalanceChanged(AccountCredit $event): void
+            {
+                $this->amounts[] = $event->amount;
+            }
+
+            #[ProjectionDelete]
+            public function delete(): void
+            {
+                $this->amounts = [];
+            }
+        }, [5, 7]];
     }
 
     #[DataProvider('projections')]
@@ -268,12 +358,20 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
     }
 }
 
-#[NamedEvent('account.paid')]
-final readonly class PaidLaterNamed
+interface AccountCredit
+{
+}
+
+readonly class AccountCredited implements AccountCredit
 {
     public function __construct(#[EventTag('account')] public string $accountId, public int $amount)
     {
     }
+}
+
+#[NamedEvent('account.paid')]
+final readonly class PaidLaterNamed extends AccountCredited
+{
 }
 
 final readonly class RefundedWithoutName

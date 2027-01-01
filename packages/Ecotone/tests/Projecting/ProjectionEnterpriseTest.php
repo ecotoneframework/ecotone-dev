@@ -62,7 +62,7 @@ final class ProjectionEnterpriseTest extends TestCase
             enabledModules: [],
         );
 
-        $ecotone->withEvents([Event::createWithType('test-event', ['name' => 'Test'])]);
+        $ecotone->withEventStream('test_stream', [Event::createWithType('test-event', ['name' => 'Test'])]);
         $ecotone->publishEventWithRouting('trigger', []);
 
         $this->assertCount(1, $projection->handledEvents);
@@ -498,7 +498,7 @@ final class ProjectionEnterpriseTest extends TestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
-        $ecotone->withEvents([Event::createWithType('test-event', ['name' => 'Test'], [MessageHeaders::EVENT_AGGREGATE_ID => '1'])]);
+        $ecotone->withEventStream('test_stream', [Event::createWithType('test-event', ['name' => 'Test'], [MessageHeaders::EVENT_AGGREGATE_ID => '1'])]);
         $ecotone->publishEventWithRouting('trigger', []);
 
         self::assertSame(['named_projection'], $projection->projectionNames);

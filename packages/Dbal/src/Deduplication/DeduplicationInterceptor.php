@@ -59,11 +59,12 @@ final class DeduplicationInterceptor
         }
 
         if ($this->handledMessages->recordsBeforeHandling()) {
-            $this->handledMessages->recordHandled($key, $this->clock->now()->unixTime()->inMilliseconds());
+            $handledAtInMilliseconds = $this->clock->now()->unixTime()->inMilliseconds();
+            $this->handledMessages->recordHandled($key, $handledAtInMilliseconds);
             try {
                 $result = $methodInvocation->proceed();
             } catch (Throwable $failure) {
-                $this->takeBackRecordOfFailedMessage($key);
+                $this->takeBackRecordOfFailedMessage(key: $key, handledAtInMilliseconds: $handledAtInMilliseconds, failure: $failure);
 
                 throw $failure;
             }
@@ -76,10 +77,10 @@ final class DeduplicationInterceptor
         return $result;
     }
 
-    private function takeBackRecordOfFailedMessage(DeduplicationKey $key): void
+    private function takeBackRecordOfFailedMessage(DeduplicationKey $key, int $handledAtInMilliseconds, Throwable $failure): void
     {
         try {
-            $this->handledMessages->takeBackHandled($key);
+            $this->handledMessages->takeBackHandled(key: $key, handledAtInMilliseconds: $handledAtInMilliseconds, failure: $failure);
         } catch (Throwable $refusal) {
             $this->logger->info(
                 'Message failed and the database refused to take back its deduplication record. The record is removed when the transaction is rolled back.',

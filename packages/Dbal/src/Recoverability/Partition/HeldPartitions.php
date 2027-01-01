@@ -28,6 +28,8 @@ interface HeldPartitions
 
     public function positionOf(string $deadLetterId): ?int;
 
+    public function holdsAt(string $deadLetterId, DeadLetterPartition $partition, int $position): bool;
+
     public function oldestOf(DeadLetterPartition $partition): ?string;
 
     public function oldestBefore(DeadLetterPartition $partition, int $position): ?string;

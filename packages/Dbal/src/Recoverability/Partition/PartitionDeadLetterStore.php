@@ -50,12 +50,7 @@ final class PartitionDeadLetterStore implements DeadLetterStore
                 $failed = $this->messageBuilder->fromMessage($message)->removeHeaders([$positionHeader, MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID])->build();
                 if ($message->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
                     $id = (string) $message->getHeaders()->get(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID);
-                    $held = $this->heldPartitions->heldAmong([$id])[$id] ?? null;
-                    if ($held !== null
-                        && $held['trackingName'] === $partition->trackingName
-                        && $held['partitionKey'] === $partition->partitionKey
-                        && $held['position'] === (int) $message->getHeaders()->get($positionHeader)
-                    ) {
+                    if ($this->heldPartitions->holdsAt(deadLetterId: $id, partition: $partition, position: (int) $message->getHeaders()->get($positionHeader))) {
                         $this->deadLetterStore->updateFailure($id, $failed);
 
                         return $id;

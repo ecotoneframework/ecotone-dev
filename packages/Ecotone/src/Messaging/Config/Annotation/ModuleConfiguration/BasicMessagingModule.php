@@ -38,6 +38,7 @@ use Ecotone\Messaging\Endpoint\PollingConsumer\EnterpriseConsumerCoroutines;
 use Ecotone\Messaging\Endpoint\PollingConsumer\OpenCoreConsumerCoroutines;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollingConsumerBuilder;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
+use Ecotone\Messaging\Gateway\HeadersGivenToConsoleCommand;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\Gateway\ErrorChannelService;
@@ -157,6 +158,7 @@ final class BasicMessagingModule extends NoExternalConfigurationModule implement
         $messagingConfiguration->registerServiceDefinition(EnterpriseConsumerCoroutines::class, new Definition(EnterpriseConsumerCoroutines::class));
         $messagingConfiguration->registerServiceDefinition(ConsumerCoroutines::class, LicenceDecider::prepareDefinition(className: ConsumerCoroutines::class, openCoreServiceReference: OpenCoreConsumerCoroutines::class, enterpriseServiceReference: EnterpriseConsumerCoroutines::class));
 
+        $messagingConfiguration->registerServiceDefinition(HeadersGivenToConsoleCommand::class, new Definition(HeadersGivenToConsoleCommand::class, [Reference::to(MessageHeadersPropagatorInterceptor::class)]));
         $messagingConfiguration->registerServiceDefinition(ReplayChannels::class, new Definition(ReplayChannels::class, [ReplayChannels::declaredBy($extensionObjects)]));
         $messagingConfiguration->registerServiceDefinition(
             MessagingEntrypointService::class,

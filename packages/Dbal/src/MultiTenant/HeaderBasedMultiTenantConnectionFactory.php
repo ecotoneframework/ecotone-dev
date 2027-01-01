@@ -230,7 +230,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     public function tenantWasTakenAway(): InvalidArgumentException
     {
         return new InvalidArgumentException(
-            "The tenant of this message was taken away: it is stored in the database of a tenant, and its `{$this->tenantHeaderName}` header is gone. Code between its first send and this one removed the header, for example a #[ChannelInterceptor], a #[RemoveHeader] or an error handler. Keep the `{$this->tenantHeaderName}` header on the message, or set another tenant in it.",
+            "The tenant of this message was taken away: it is stored in the database of a tenant, and its `{$this->tenantHeaderName}` header is gone. Code between its first send and this one removed the header, for example a #[ChannelInterceptor], a #[RemoveHeader] or an error handler. Keep the `{$this->tenantHeaderName}` header on the message, or set another tenant in it. A message that waits in the dead letter gets its tenant at the replay. {$this->tenantAtTheReplay()}",
             DatabaseErrorCode::MultiTenantHeaderMissing,
         );
     }
@@ -254,7 +254,13 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             . "(1) You send the message: give it the tenant with `metadata: ['{$this->tenantHeaderName}' => '...']` over the Command, Query, Event or Distributed Bus. Over the Distributed Bus it chooses the database of the sending service only, so name the tenant of the receiving service with `targetTenant: '...'`. "
             . '(2) The message comes from another application or from a schedule: resolve its tenant with #[WithTenantResolver] on the #[KafkaConsumer], #[RabbitConsumer] or #[Scheduled] method. '
             . '(3) The message belongs to no tenant: handle it on a default connection with MultiTenantConfiguration::createWithDefaultConnection(), and switch database transactions and deduplication off in DbalConfiguration, because both need a tenant. '
-            . "(4) The database channel belongs to no tenant: give it a connection of its own with DbalBackedMessageChannelBuilder::create('channel_name', 'its_connection_reference').";
+            . "(4) The database channel belongs to no tenant: give it a connection of its own with DbalBackedMessageChannelBuilder::create('channel_name', 'its_connection_reference'). "
+            . "(5) The message is one of the Distributed Bus that lost its tenant before it came into the dead letter: give the tenant at its replay. {$this->tenantAtTheReplay()}";
+    }
+
+    private function tenantAtTheReplay(): string
+    {
+        return "Run `ecotone:deadletter:replay <messageId> --header={$this->tenantHeaderName}:<tenant>`.";
     }
 
     private function getCurrentTenantOrNull(): ?string

@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\Attribute\RemoveHeader;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
@@ -253,6 +254,27 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
 
         $this->assertCount(1, $application->seen);
         $this->assertStringNotContainsString('tenant_b', $application->seen[0]);
+    }
+
+    public function test_sensitive_tenant_given_at_the_replay_of_a_message_kept_without_it_is_used_and_does_not_leave_the_service(): void
+    {
+        $removing = new class () {
+            #[InternalHandler('refused', outputChannelName: 'dbal_dead_letter')]
+            #[RemoveHeader('tenant')]
+            public function passOn(string $ticket): string
+            {
+                return $ticket;
+            }
+        };
+        $deadLetter = DbalConfiguration::createWithDefaults()->withDeadLetter(true, 'shared_connection');
+        $refused = $this->sender([$this->refusingChannel(), $deadLetter, PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('refused')], [$removing]);
+        $tickets = DbalBackedMessageChannelBuilder::create('tickets');
+        $this->registerTicket($refused, insideHandler: false);
+        $this->assertArrayNotHasKey('tenant', $this->onlyStoredIn($this->deadLetterOf('tenant_a')));
+
+        $this->sender([$tickets, $deadLetter])->runConsoleCommand('ecotone:deadletter:replay-all', ['header' => ['tenant:tenant_b']]);
+
+        $this->assertOnlyTheTargetTenantArrived($tickets);
     }
 
     public static function connectionsOfTheSender(): iterable

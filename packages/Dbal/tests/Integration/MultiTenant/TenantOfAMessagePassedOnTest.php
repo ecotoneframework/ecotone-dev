@@ -41,6 +41,7 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
 use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\LicenceTesting;
 use Exception;
@@ -182,6 +183,72 @@ final class TenantOfAMessagePassedOnTest extends DbalMessagingTestCase
         $this->assertSame('Broker refused the message', $refusal?->getMessage());
         $this->assertSame([], $this->arrivedIn($later));
         $this->assertSame(1, $storing->getGateway(DeadLetterGateway::class)->count());
+    }
+
+    public static function replaysOfAMessageKeptWithoutItsTenant(): iterable
+    {
+        yield 'console command for one message' => [static fn (FlowTestSupport $sender, string $messageId) => $sender->runConsoleCommand('ecotone:deadletter:replay', ['messageId' => $messageId, 'header' => ['tenant:tenant_b']]), true];
+        yield 'console command for all messages' => [static fn (FlowTestSupport $sender, string $messageId) => $sender->runConsoleCommand('ecotone:deadletter:replay-all', ['header' => ['tenant:tenant_b']]), true];
+        yield 'console command run by a handler' => [static fn (FlowTestSupport $sender, string $messageId) => $sender->sendCommandWithRouting(routingKey: 'replay', command: ['tenant:tenant_b'], metadata: ['tenant' => 'tenant_b']), true];
+        yield 'console command without a tenant' => [static fn (FlowTestSupport $sender, string $messageId) => $sender->runConsoleCommand('ecotone:deadletter:replay-all', []), false];
+        yield 'console command without a tenant, run by a handler of another one' => [static fn (FlowTestSupport $sender, string $messageId) => $sender->sendCommandWithRouting(routingKey: 'replay', command: [], metadata: ['tenant' => 'tenant_a']), false];
+        yield 'dead letter gateway in a handler of another tenant' => [static fn (FlowTestSupport $sender, string $messageId) => $sender->sendCommandWithRouting(routingKey: 'replay.gateway', command: [], metadata: ['tenant' => 'tenant_a']), false];
+    }
+
+    #[DataProvider('replaysOfAMessageKeptWithoutItsTenant')]
+    public function test_message_kept_without_its_tenant_is_stored_only_for_the_one_given_at_its_replay(Closure $replay, bool $isTenantGiven): void
+    {
+        $removing = new class () {
+            #[InternalHandler(inputChannelName: 'errors', endpointId: 'pass_on', outputChannelName: 'tickets')]
+            #[RemoveHeader('tenant')]
+            public function passOn(string $ticket): string
+            {
+                return $ticket;
+            }
+        };
+        $repaired = new class () {
+            #[InternalHandler(inputChannelName: 'errors', endpointId: 'pass_on', outputChannelName: 'tickets')]
+            public function passOn(string $ticket): string
+            {
+                return $ticket;
+            }
+
+            #[CommandHandler('replay')]
+            public function replay(array $headers, #[Reference] ConsoleCommandRunner $console): void
+            {
+                $console->execute('ecotone:deadletter:replay-all', $headers === [] ? [] : ['header' => $headers]);
+            }
+
+            #[CommandHandler('replay.gateway')]
+            public function replayOverTheGateway(#[Reference] DeadLetterGateway $deadLetter): void
+            {
+                $deadLetter->replayAll();
+            }
+        };
+        $tickets = DbalBackedMessageChannelBuilder::create('tickets');
+        $extensionObjects = [
+            $tickets,
+            SimpleMessageChannelBuilder::createQueueChannel('errors'),
+            DbalConfiguration::createWithDefaults()->withDeadLetter(true, 'shared_connection')->withTransactionOnAsynchronousEndpoints(false)->withDeduplication(false),
+            PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('errors'),
+            PollingMetadata::create('pass_on')->withErrorChannelName('dbal_dead_letter'),
+        ];
+        $failing = $this->sender(extensionObjects: $extensionObjects, handlers: [$this->refusalOfTheFirstSend(), $removing]);
+        $this->registerTicket($failing, insideHandler: false);
+        $failing->run('pass_on', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withStopOnError(false));
+        $messageId = $failing->getGateway(DeadLetterGateway::class)->list(10, 0)[0]->getMessageId();
+        $kept = $failing->getGateway(DeadLetterGateway::class)->show($messageId)->getHeaders();
+        $sender = $this->sender(extensionObjects: $extensionObjects, handlers: [$repaired]);
+
+        $refusal = $this->refusalOf(static function () use ($replay, $sender, $messageId): void {
+            $replay($sender, $messageId);
+            $sender->run('pass_on', ExecutionPollingMetadata::createWithTestingSetup());
+        });
+
+        $this->assertFalse($kept->containsKey('tenant'));
+        $this->assertSame($isTenantGiven ? [['tenant_b', 'printer', null, null]] : [], $this->arrivedIn($tickets));
+        $this->assertSame($isTenantGiven ? null : DatabaseErrorCode::MultiTenantHeaderMissing->value, $refusal?->getCode());
+        $this->assertStringContainsString($isTenantGiven ? '' : 'ecotone:deadletter:replay <messageId> --header=tenant:<tenant>', (string) $refusal?->getMessage());
     }
 
     public static function waysBackToTheErrorQueue(): iterable

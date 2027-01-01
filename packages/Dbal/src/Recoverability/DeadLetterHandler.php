@@ -13,10 +13,12 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Messaging\PollableChannel;
 use Ecotone\Dbal\Tracing\FlowTrackingScope;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ErrorChannelExceptionMessages;
+use Ecotone\Messaging\Gateway\HeadersGivenToConsoleCommand;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\Recoverability\ReplayChannels;
 use Ecotone\Messaging\Support\InvalidArgumentException;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisService;
 
 /**
  * licence Apache-2.0
@@ -32,6 +34,7 @@ final class DeadLetterHandler
         private ChannelResolver $channelResolver,
         private ReplayChannels $replayChannels,
         private DeadLetterReplayOrder $replayOrder,
+        private HeadersGivenToConsoleCommand $headersGivenToConsoleCommand,
     ) {
     }
 
@@ -142,6 +145,17 @@ final class DeadLetterHandler
         }
     }
 
+    /**
+     * @return array<string, string>
+     */
+    private function missingHeadersGivenAtTheReplayOf(Message $message): array
+    {
+        return array_intersect_key(
+            $this->headersGivenToConsoleCommand->stillInForce(),
+            array_flip(HeadersKeptInThisService::namesWithoutHeaderIn($message->getHeaders()->headers())),
+        );
+    }
+
     private function replayMessage(string $messageId, MessagingEntrypointService $messagingEntrypoint, ?string $targetChannel, bool $ignorePartitionOrder): void
     {
         $message = $ignorePartitionOrder
@@ -173,6 +187,7 @@ final class DeadLetterHandler
 
         $message = $this->messageBuilder->fromMessage($message)
             ->removeHeaders(ErrorContext::WHOLE_ERROR_CONTEXT)
+            ->setMultipleHeaders($this->missingHeadersGivenAtTheReplayOf($message))
             ->setHeader(ErrorContext::DLQ_MESSAGE_REPLIED, '1')
             ->setHeader(
                 MessagingEntrypointService::ENTRYPOINT,

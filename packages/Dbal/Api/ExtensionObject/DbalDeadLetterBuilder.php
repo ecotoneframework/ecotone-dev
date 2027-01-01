@@ -12,6 +12,7 @@ use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
+use Ecotone\Messaging\Gateway\HeadersGivenToConsoleCommand;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\InputOutputMessageHandlerBuilder;
@@ -174,6 +175,7 @@ class DbalDeadLetterBuilder extends InputOutputMessageHandlerBuilder
                 Reference::to(ChannelResolver::class),
                 Reference::to(ReplayChannels::class),
                 Reference::to(DeadLetterReplayOrder::class),
+                Reference::to(HeadersGivenToConsoleCommand::class),
             ]));
         }
 

@@ -3,6 +3,7 @@
 namespace Ecotone\Messaging\Config;
 
 use Ecotone\Api\ErrorCode\FlowErrorCode;
+use Ecotone\Messaging\Gateway\HeadersGivenToConsoleCommand;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Support\Assert;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -12,13 +13,14 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
  */
 class ConsoleCommandRunner
 {
-    public function __construct(private MessagingEntrypointService $entrypoint, private ConsoleCommandConfiguration $commandConfiguration)
+    public function __construct(private MessagingEntrypointService $entrypoint, private ConsoleCommandConfiguration $commandConfiguration, private HeadersGivenToConsoleCommand $headersGiven)
     {
     }
 
     public function run(array $parameters): mixed
     {
         $arguments = [];
+        $givenHeaders = [];
 
         foreach ($parameters as $argumentName => $value) {
             if ($argumentName === ConsoleCommandConfiguration::HEADER_PARAMETER_NAME) {
@@ -32,6 +34,7 @@ class ConsoleCommandRunner
                     [$headerName, $headerValue] = $result;
 
                     $arguments[$headerName] = $headerValue;
+                    $givenHeaders[$headerName] = $headerValue;
                 }
 
                 continue;
@@ -56,7 +59,7 @@ class ConsoleCommandRunner
             }
         }
 
-        return $this->entrypoint->sendWithHeadersPropagation([], $arguments, $this->commandConfiguration->getChannelName());
+        return $this->headersGiven->during($givenHeaders, fn (): mixed => $this->entrypoint->sendWithHeadersPropagation([], $arguments, $this->commandConfiguration->getChannelName()));
     }
 
     private function findParameterWithGivenName(int|string $argumentName): ?ConsoleCommandParameter

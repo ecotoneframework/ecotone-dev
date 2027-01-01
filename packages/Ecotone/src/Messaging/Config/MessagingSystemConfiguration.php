@@ -59,6 +59,7 @@ use Ecotone\Messaging\Endpoint\ChannelAdapterConsumerBuilder;
 use Ecotone\Messaging\Endpoint\MessageHandlerConsumerBuilder;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncEndpointAnnotationContext;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
+use Ecotone\Messaging\Gateway\HeadersGivenToConsoleCommand;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\Bridge\BridgeBuilder;
 use Ecotone\Messaging\Handler\Gateway\GatewayProxyBuilder;
@@ -1282,6 +1283,7 @@ final class MessagingSystemConfiguration implements Configuration
             $builder->register("console.{$consoleCommandConfiguration->getName()}", new Definition(ConsoleCommandRunner::class, [
                 Reference::to(MessagingEntrypointService::class),
                 $consoleCommandConfiguration,
+                Reference::to(HeadersGivenToConsoleCommand::class),
             ]));
         }
 

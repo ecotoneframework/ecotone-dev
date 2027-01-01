@@ -4336,6 +4336,9 @@ message names the tenant of the receiving service with a parameter of its own, `
   handler of the error channel sends the message on while the first send still runs, the caller gets the exception of
   that first send. A consumer that was handling the message keeps it: it goes back to the queue it came from, or to the
   dead letter of that consumer.
+- A message that waits in the dead letter without its tenant gets it at the replay:
+  `ecotone:deadletter:replay <messageId> --header=tenant:<tenant>`. Only a tenant given this way is used, never the one of
+  the handler that starts the replay.
 - When an error handler sends a refused message to another service, the headers of its exception stay in this service.
   Before, the other service took the message for a failed one of its own and did not read its tenant.
 - A batch is sent for one tenant outside a handler, see "Smaller behaviour changes" for the refusal with code 50052.

@@ -2763,11 +2763,12 @@ use Ecotone\Api\Scheduling\Duration;
   `ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('errors')` or
   `PollingMetadata::create('orders')->withErrorChannelName('errors')`, or drop it with
   `SimpleMessageChannelBuilder::createQueueChannel('orders', finalFailureStrategy: FinalFailureStrategy::IGNORE)`.
-- **The entries of a batch sent over a bus get the headers of the batch.** **Before:** the metadata given
-  with a `BatchMessage` over the Command Bus, the Event Bus or the Distributed Bus did not reach its entries, nor did the
+- **The entries of a batch sent over a bus get the headers of the batch.** **Before:** the metadata given with a
+  `BatchMessage` over the Command Bus, the Event Bus or the Distributed Bus did not reach its entries, nor did the
   handler they were sent to. **Now:** each entry has the metadata, the delay, the priority, the time to live and the
-  correlation of the batch, and its own headers win. The message id stays its own. A batch of a `MessagePublisher` is
-  unchanged. **How to adapt:** a header that `#[Deduplicated('orderId')]` reads must be given for each entry with
+  correlation of the batch, and its own headers win. The message id stays its own, and so does the content type: an
+  entry has that of its own payload, and the one given with the batch does not reach it. A batch of a `MessagePublisher`
+  is unchanged. **How to adapt:** a header that `#[Deduplicated('orderId')]` reads must be given for each entry with
   `append($order, ['orderId' => $order->id])`: given once for the whole batch, it is the same for every entry, and only
   the first one is handled.
 - **`EventStore::load()` and `loadAggregateEvents()` refuse a `count` of `0` on DBAL too.** Before, DBAL returned no
@@ -4258,7 +4259,7 @@ any release without an upgrade note.
 `convertAndPublishEvent()` that a `#[Distributed]` `#[EventHandler]` of the sender subscribes to, instead of a
 `replyRoutingKey`.
 
-### `targetTenant` names the tenant of the other service over the Distributed Bus, and messages without a tenant in a tenant's database (Enterprise)
+### `targetTenant` names the tenant of the other service over the Distributed Bus (Enterprise)
 
 **First, empty the outbox of a sender that gave the other service's tenant in its own tenant header.** This concerns a
 service that uses `MultiTenantConfiguration`, sends through an outbox (`withAsynchronousChannel()`), and relied on a
@@ -4304,8 +4305,15 @@ message names the tenant of the receiving service with a parameter of its own, `
   chooses the database the message is stored in. In a handler that runs for a tenant, the running tenant chooses it.
 - When the channel to the other service refuses the message, the failed message in the error channel, the dead letter
   and the delayed retry has the sender's tenant header again, together with the header
-  `ecotone.distributed.keptInThisService` that names it; a retry and a replay store the message for that tenant and take
-  both out again.
+  `ecotone.distributed.keptInThisService`, which holds the name of that header and no value; a retry and a replay store
+  the message for that tenant and take both out again. Code of yours that corrects the tenant of such a message changes
+  the tenant header only. A handler that gives every header of it to another bus call passes the tenant on, not the mark.
+- A tenant header protected with `withSensitiveHeader()` is encrypted in all these places. Ecotone decrypts it only to
+  choose the database.
+- When your code sends such a message on without its tenant header, a multi-tenant database channel refuses it with code
+  50048 and stores it for no tenant, also beside a default connection. The caller gets the exception. A consumer that
+  was handling the message keeps it: it goes back to the queue it came from, or to the dead letter of that consumer.
+- A batch is sent for one tenant; entries that name another one are refused.
 - A receiving service without `MultiTenantConfiguration` that reads the sender's tenant header, for example with
   `#[Header('tenant')] ?string $tenant`, now gets `null`. See below for its two ways out.
 - A message that had already left an older sender, with only a tenant header, is handled for that tenant as before. When
@@ -4337,8 +4345,9 @@ $distributedBus->convertAndSendCommand(
   `#[Header(DistributedBusHeader::DISTRIBUTED_TARGET_TENANT)] ?string $tenant`. Or the sender gives the value in `metadata`
   under a name that is not its own tenant header, which passes as before.
 - A class of your own that implements `DistributedBus` adds the parameter to all five methods.
-- A channel that lists its headers by name (`withHeaderMapping()`) lists `routingSlip` and
-  `ecotone.distributed.*`: without the routing slip the receiving service does not handle a distributed message.
+- A channel that lists its headers by name takes those of a distributed message as well:
+  `withHeaderMapping('routingSlip,contentType,ecotone.distributed.*')`. Without the first two the receiving service does
+  not handle it.
 
 Which service to upgrade first depends on the sender:
 

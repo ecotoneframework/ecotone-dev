@@ -33,7 +33,6 @@ use function is_array;
 use function is_object;
 use function is_string;
 use function preg_match_all;
-use function sprintf;
 
 /**
  * Class AggregateMessageConversionService
@@ -58,17 +57,12 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
         private array $perClassIdentifierMappings,
         private MessageBuilder $messageBuilder,
         private AggregateDefinitionRegistry $aggregateDefinitionRegistry,
-        private string $handlerReadingItsMappingBeforeTheCarriedIdentifier,
     ) {
 
     }
 
     public function process(Message $message): Message
     {
-        if ($this->isDeclaredMappingReadBeforeTheCarriedIdentifier($message)) {
-            return $this->messageWithIdentifierForNextStep($message);
-        }
-
         if ($this->messageContainsCorrectAggregateId($message)) {
             return $message;
         }
@@ -105,18 +99,13 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
             ->build();
     }
 
-    private function isDeclaredMappingReadBeforeTheCarriedIdentifier(Message $message): bool
-    {
-        return $this->handlerReadingItsMappingBeforeTheCarriedIdentifier !== ''
-            && ($this->identifierMapping !== [] || $this->metadataIdentifierMapping !== [])
-            && ! $message->getHeaders()->containsKey(AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER)
-            && $this->aggregateCalledBefore($message) !== null
-            && $this->messageContainsCorrectAggregateId($message);
-    }
-
-    private function messageWithIdentifierForNextStep(Message $message): Message
+    public function processNextStep(Message $message, NextStepIdentifierMapping $mapping): Message
     {
         $aggregateCalledBefore = $this->aggregateCalledBefore($message);
+        if ($aggregateCalledBefore === null || $message->getHeaders()->containsKey(AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER) || ! $this->messageContainsCorrectAggregateId($message)) {
+            return $this->process($message);
+        }
+
         $isSameAggregate = is_a(object_or_class: $aggregateCalledBefore, class: $this->aggregateClassName, allow_string: true);
 
         $payloadClass = $this->resolvePayloadClassType($message);
@@ -131,12 +120,8 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
             static fn (mixed $identifier): bool => $identifier !== null,
         );
 
-        $identifiers = $mappedIdentifiers === []
-            ? []
-            : [...$this->identifiersFromFieldsOf($payload, array_diff_key(
-                $this->resolveMessageIdentifierMapping($payloadClass),
-                $this->identifierMapping + $this->metadataIdentifierMapping,
-            )), ...$mappedIdentifiers];
+        $unmappedFields = array_diff_key($this->resolveMessageIdentifierMapping($payloadClass), $this->identifierMapping + $this->metadataIdentifierMapping);
+        $identifiers = $mappedIdentifiers === [] ? [] : [...$this->identifiersFromFieldsOf($payload, $unmappedFields), ...$mappedIdentifiers];
         $missingIdentifiers = $this->identifiersWithoutValueIn($identifiers);
 
         if ($missingIdentifiers === []) {
@@ -149,7 +134,7 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
             return $message;
         }
 
-        throw $this->mappingGivesNoIdentifierForNextStep($aggregateCalledBefore, $missingIdentifiers);
+        throw $mapping->missingIdentifiers($aggregateCalledBefore, $missingIdentifiers);
     }
 
     private function aggregateCalledBefore(Message $message): ?string
@@ -173,23 +158,6 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
             $this->aggregateDefinitionRegistry->getFor($this->aggregateClassName)->getIdentifierNames(),
             static fn (string $identifierName): bool => ! isset($identifiers[$identifierName]),
         ));
-    }
-
-    /**
-     * @param string[] $missingIdentifiers
-     */
-    private function mappingGivesNoIdentifierForNextStep(string $aggregateCalledBefore, array $missingIdentifiers): NoCorrectIdentifierDefinedException
-    {
-        return NoCorrectIdentifierDefinedException::create(sprintf(
-            'Handler %s declares %s, and for this message `%s` %s no value. The step before called aggregate %s, and its identifier is not taken for %s. '
-            . 'Let %2$s give a value, for example from a header, or remove it from the handler to take the identifier of %5$s on purpose.',
-            $this->handlerReadingItsMappingBeforeTheCarriedIdentifier,
-            $this->identifierMapping !== [] ? 'identifierMapping' : 'identifierMetadataMapping',
-            implode('`, `', $missingIdentifiers),
-            count($missingIdentifiers) === 1 ? 'has' : 'have',
-            $aggregateCalledBefore,
-            $this->aggregateClassName,
-        ), ModellingErrorCode::NextStepMappingGivesNoIdentifier);
     }
 
     /**

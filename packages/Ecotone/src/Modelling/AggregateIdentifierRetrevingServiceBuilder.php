@@ -74,7 +74,7 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
      */
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        return new Definition(
+        $identifiers = new Definition(
             AggregateIdentifierRetrevingService::class,
             [
                 $this->aggregateClassName->getClassType()->toString(),
@@ -86,9 +86,20 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
                 $this->perClassIdentifierMappings,
                 Reference::to(MessageBuilder::class),
                 Reference::to(AggregateDefinitionRegistry::class),
-                $this->handlerReadingItsMappingBeforeTheCarriedIdentifier,
             ]
         );
+        if ($this->handlerReadingItsMappingBeforeTheCarriedIdentifier === '' || ($this->identifierMapping === [] && $this->metadataIdentifierMapping === [])) {
+            return $identifiers;
+        }
+
+        return new Definition(ResolveNextStepIdentifier::class, [
+            $identifiers,
+            new Definition(NextStepIdentifierMapping::class, [
+                $this->handlerReadingItsMappingBeforeTheCarriedIdentifier,
+                $this->identifierMapping !== [] ? 'identifierMapping' : 'identifierMetadataMapping',
+                $this->aggregateClassName->getClassType()->toString(),
+            ]),
+        ]);
     }
 
     /**

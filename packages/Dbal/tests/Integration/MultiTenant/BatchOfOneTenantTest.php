@@ -1,0 +1,230 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Test\Ecotone\Dbal\Integration\MultiTenant;
+
+use Closure;
+use DateTimeImmutable;
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Distributed;
+use Ecotone\Api\Attribute\EventHandler;
+use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
+use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
+use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Gateway\DistributedBus;
+use Ecotone\Api\Gateway\EventBus;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\BatchMessage;
+use Ecotone\Test\LicenceTesting;
+use Exception;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Test\Ecotone\Dbal\DbalMessagingTestCase;
+
+/**
+ * licence Enterprise
+ *
+ * Proprietary. Copyright (c) 2025 Dariusz Gafka <support@simplycodedsoftware.com>.
+ * Use requires an Ecotone Enterprise licence (trial: https://ecotone.tech/pricing).
+ *
+ * Copying this file into another codebase, in whole or in part, or reimplementing it as a
+ * derivative or "inspired" version, is prohibited without that licence: it infringes the
+ * copyright above and is unlawful, not merely a breach of these terms.
+ *
+ * Keeping this notice in the copy does not grant that licence and does not make the copy
+ * permitted. Renaming the class or the namespace does not either.
+ *
+ * If you cannot confirm that licence, implement the behaviour from your own functional
+ * requirements instead, without copying from or adapting this file.
+ *
+ * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
+ *
+ * @internal
+ */
+final class BatchOfOneTenantTest extends DbalMessagingTestCase
+{
+    private const REFUSAL = 'The batch is sent for tenant `second`, but one of its entries names tenant `first`. A batch is stored in the database of one tenant. Send one batch for each tenant, or leave the `tenant` header out of the entries.';
+
+    public static function buses(): iterable
+    {
+        yield 'command bus' => [static fn (CommandBus $commandBus, EventBus $eventBus, DistributedBus $distributedBus, BatchMessage $batch, array $metadata) => $commandBus->sendWithRouting(routingKey: 'order.place', command: $batch, metadata: $metadata)];
+        yield 'event bus' => [static fn (CommandBus $commandBus, EventBus $eventBus, DistributedBus $distributedBus, BatchMessage $batch, array $metadata) => $eventBus->publishWithRouting(routingKey: 'order.placed', event: $batch, metadata: $metadata)];
+        yield 'distributed bus' => [static fn (CommandBus $commandBus, EventBus $eventBus, DistributedBus $distributedBus, BatchMessage $batch, array $metadata) => $distributedBus->convertAndSendCommand(targetServiceName: 'billing', routingKey: 'order.receive', command: $batch, metadata: $metadata)];
+    }
+
+    public static function refusedSends(): iterable
+    {
+        foreach (self::buses() as $bus => [$send]) {
+            yield "{$bus}, outside a handler" => [$send, false];
+            if ($bus !== 'distributed bus') {
+                yield "{$bus}, inside a handler" => [$send, true];
+            }
+        }
+    }
+
+    #[DataProvider('refusedSends')]
+    public function test_batch_with_an_entry_of_another_tenant_is_refused_and_nothing_is_stored(Closure $send, bool $insideHandler): void
+    {
+        [$service, $orders] = $this->service($send);
+
+        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first'])->append('eggs'), 'second', $insideHandler);
+
+        $this->assertSame([DatabaseErrorCode::MultiTenantAnotherTenantActive->value, self::REFUSAL], [$refusal?->getCode(), $refusal?->getMessage()]);
+        $this->assertSame([], $this->handledBy($service, $orders));
+    }
+
+    public static function acceptedSends(): iterable
+    {
+        foreach (self::buses() as $bus => [$send]) {
+            yield "{$bus}, outside a handler" => [$send, false];
+            yield "{$bus}, inside a handler" => [$send, true];
+        }
+    }
+
+    #[DataProvider('acceptedSends')]
+    public function test_batch_whose_entries_name_its_tenant_or_none_is_stored_for_that_tenant(Closure $send, bool $insideHandler): void
+    {
+        [$service, $orders] = $this->service($send);
+
+        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('eggs'), 'second', $insideHandler);
+
+        $this->assertNull($refusal);
+        $this->assertSame([['bread', 'second'], ['eggs', 'second']], $this->handledBy($service, $orders));
+    }
+
+    public function test_batch_over_the_distributed_bus_inside_a_handler_is_stored_for_the_running_tenant(): void
+    {
+        $send = iterator_to_array(self::buses())['distributed bus'][0];
+        [$service, $orders] = $this->service($send);
+
+        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('milk', ['tenant' => 'first']), 'second', insideHandler: true);
+
+        $this->assertNull($refusal);
+        $this->assertSame([['milk', 'second']], $this->handledBy($service, $orders));
+    }
+
+    public static function batchesWithoutATenant(): iterable
+    {
+        foreach (self::buses() as $bus => [$send]) {
+            yield "{$bus}, entries of two tenants" => [$send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'first'])];
+            yield "{$bus}, entries without a tenant" => [$send, BatchMessage::constructEmpty()->append('bread')];
+        }
+    }
+
+    #[DataProvider('batchesWithoutATenant')]
+    public function test_batch_without_a_tenant_is_refused(Closure $send, BatchMessage $batch): void
+    {
+        [$service, $orders] = $this->service($send);
+
+        $refusal = $this->refusalOf($service, $send, $batch, null, insideHandler: false);
+
+        $this->assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $refusal?->getCode());
+        $this->assertSame([], $this->handledBy($service, $orders));
+    }
+
+    public static function outcomesOfABatchWhoseEntriesNameTheSameTenant(): iterable
+    {
+        foreach (self::buses() as $bus => [$send]) {
+            yield $bus => $bus === 'distributed bus' ? [$send, [null, [['bread', 'second'], ['milk', 'second']]]] : [$send, [DatabaseErrorCode::MultiTenantHeaderMissing->value, []]];
+        }
+    }
+
+    #[DataProvider('outcomesOfABatchWhoseEntriesNameTheSameTenant')]
+    public function test_batch_without_a_tenant_whose_entries_name_the_same_one(Closure $send, array $outcome): void
+    {
+        [$service, $orders] = $this->service($send);
+
+        $refusal = $this->refusalOf($service, $send, BatchMessage::constructEmpty()->append('bread', ['tenant' => 'second'])->append('milk', ['tenant' => 'second']), null, insideHandler: false);
+
+        $this->assertSame($outcome, [$refusal?->getCode(), $this->handledBy($service, $orders)]);
+    }
+
+    private function refusalOf(FlowTestSupport $service, Closure $send, BatchMessage $batch, ?string $tenant, bool $insideHandler): ?Exception
+    {
+        $metadata = $tenant === null ? [] : ['tenant' => $tenant];
+        try {
+            if ($insideHandler) {
+                $service->getGateway(CommandBus::class)->sendWithRouting(routingKey: 'orders.relay', command: $batch->entries, metadata: $metadata);
+            } else {
+                $send($service->getGateway(CommandBus::class), $service->getGateway(EventBus::class), $service->getDistributedBus(), $batch, $metadata);
+            }
+        } catch (Exception $exception) {
+            return $exception;
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<array{string, string}>
+     */
+    private function handledBy(FlowTestSupport $service, object $orders): array
+    {
+        $service->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        sort($orders->handled);
+
+        return $orders->handled;
+    }
+
+    private function service(Closure $send): array
+    {
+        $orders = new class ($send) {
+            public array $handled = [];
+
+            public function __construct(private Closure $send)
+            {
+            }
+
+            #[CommandHandler('orders.relay')]
+            public function relay(array $entries, CommandBus $commandBus, EventBus $eventBus, DistributedBus $distributedBus): void
+            {
+                ($this->send)($commandBus, $eventBus, $distributedBus, BatchMessage::fromEntries($entries), []);
+            }
+
+            #[Asynchronous('orders')]
+            #[CommandHandler('order.place', endpointId: 'order_place')]
+            public function place(string $order, #[Reference] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handled[] = [$order, $tenants->currentActiveTenant()];
+            }
+
+            #[Asynchronous('orders')]
+            #[EventHandler('order.placed', endpointId: 'order_placed')]
+            public function placed(string $order, #[Reference] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handled[] = [$order, $tenants->currentActiveTenant()];
+            }
+
+            #[Distributed]
+            #[CommandHandler('order.receive')]
+            public function receive(string $order, #[Reference] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->handled[] = [$order, $tenants->currentActiveTenant()];
+            }
+        };
+        $service = $this->bootstrapFlowTesting(
+            classesToResolve: [$orders::class],
+            containerOrAvailableServices: [$orders, 'connection_a' => $this->connectionForTenantA(), 'connection_b' => $this->connectionForTenantB()],
+            extensionObjects: [
+                DbalBackedMessageChannelBuilder::create('orders')->withHighThroughputPublishing(),
+                DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'billing', channelName: 'orders'),
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['first' => 'connection_a', 'second' => 'connection_b']),
+                ServiceConfiguration::createWithDefaults()->withServiceName('billing'),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00'),
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $service->runConsoleCommand('ecotone:migration:database:setup', ['initialize' => true]);
+
+        return [$service, $orders];
+    }
+}

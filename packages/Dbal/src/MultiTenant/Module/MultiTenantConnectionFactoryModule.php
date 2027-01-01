@@ -31,6 +31,7 @@ use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Dbal\DbalInboundChannelAdapterBuilder;
+use Ecotone\Dbal\MultiTenant\BatchOfOneTenant;
 use Ecotone\Dbal\MultiTenant\DatabaseOfSendingTenant;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Dbal\MultiTenant\MultiTenantHeaderResolver;
@@ -262,6 +263,11 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                 extensionObjects: $extensionObjects,
                 multiTenantConfiguration: $multiTenantConfig,
             );
+            $this->registerBatchOfOneTenant(
+                messagingConfiguration: $messagingConfiguration,
+                extensionObjects: $extensionObjects,
+                multiTenantConfiguration: $multiTenantConfig,
+            );
 
             $messagingConfiguration->registerServiceDefinition(
                 TargetTenantOfReceivedMessage::class,
@@ -323,6 +329,28 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                     WithTenantResolver::class,
                     true
                 )
+            );
+        }
+    }
+
+    /**
+     * @param array<object> $extensionObjects
+     */
+    private function registerBatchOfOneTenant(Configuration $messagingConfiguration, array $extensionObjects, MultiTenantConfiguration $multiTenantConfiguration): void
+    {
+        $messagingConfiguration->registerServiceDefinition(
+            BatchOfOneTenant::class,
+            new Definition(BatchOfOneTenant::class, [$multiTenantConfiguration->tenantHeaderName, Reference::to($multiTenantConfiguration->getReferenceName())])
+        );
+
+        foreach (ExtensionObjectResolver::resolve(DbalBackedMessageChannelBuilder::class, $extensionObjects) as $channel) {
+            if (! $this->storesInDatabasesOfTenants($channel, $multiTenantConfiguration)) {
+                continue;
+            }
+
+            $messagingConfiguration->registerChannelInterceptor(
+                SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: BatchOfOneTenant::class)
+                    ->withPrecedence(PrecedenceChannelInterceptor::TRACE_OF_SENDER_PRECEDENCE + 1)
             );
         }
     }

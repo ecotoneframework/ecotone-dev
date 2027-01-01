@@ -416,7 +416,10 @@ outside a coroutine is refused; an uncaught failure rolls back the sender's Ecot
 replay does not go through the channel: the handler runs in the code that replays, inside or outside a coroutine,
 before the replay call returns, with the endpoint's transaction and instant retries. A replay does not use delayed
 retries: one that fails again goes straight back to the dead letter with the handler's exception, as a new entry
-with no retry count, and `replayAll` goes on to the next message.
+with no retry count, and `replayAll` goes on to the next message. Where the handler has `#[PartitionDeadLetter]`, the later
+messages of that key stay held until the next replay. One replay call handles all held messages of a key, each inside the
+call of the one before it: replay a key that holds many (1500 took 15 to 18 seconds and 92 MB) with the console command
+`ecotone:deadletter:replay <messageId>` and enough memory.
 
 A message that failed after the commit, before the channel took it, goes to the dead letter at once, also where delayed
 retries are configured. Its replay first runs the channel's interceptors with a precedence below 2001 again, then the

@@ -5258,6 +5258,10 @@ Where the handler of the failed message has `#[PartitionDeadLetter]` and the mes
 partition key is held from then on: later messages of the key follow it there and are replayed behind it. The key is the one
 of that handler, also when the sender is an asynchronous handler that holds a key of its own.
 
+On a coroutine channel one replay call handles all held messages of a key, each inside the call of the one before it: 1500 of
+them took 15 to 18 seconds and 92 MB. Replay a key that holds many from the console, with enough memory:
+`php -d memory_limit=1G bin/console ecotone:deadletter:replay <messageId>`.
+
 Where the interceptor fails after the channel has taken the message, the message is handled once and goes to no error
 channel. One line at error level says that it is handled and which failure came after it.
 
@@ -5292,12 +5296,21 @@ coroutine channel that is its own error channel logs the message as lost, or fai
 
 If the handler fails, the message returns to the dead letter as before, and its next replay does not run the interceptors.
 
-In a flow test without `PollingMetadata` for the channel, `replay()` threw the exception of a handler that failed. Now the
-message goes to the default error channel there too, as in production, and `replay()` returns: assert the message on the
-error channel or in the dead letter in place of the exception. Without a default error channel the exception is thrown as before.
+In a flow test without `PollingMetadata` for the channel, `replay()` threw the exception of a failed handler that has neither
+`#[ErrorChannel]` nor `#[DelayedRetry]`. Now the message goes to the default error channel there too, as in production, and
+`replay()` returns: assert the message on the error channel or in the dead letter in place of the exception. Without a default
+error channel the exception is thrown as before. A handler with one of the two attributes used its own channel before and
+still does.
 
-The trace of such a replay holds a span `send <channel>`, because the interceptors run as at a send. Nothing is sent to the
-channel there.
+An asynchronous handler that replays a message of a coroutine channel and then fails itself:
+
+- **Before:** its own message went to the error channel of its consumer or to the default one, without a partition key.
+- **Now:** it goes to the `#[ErrorChannel]` or `#[DelayedRetry]` of that handler, and is held under the key of its own
+  `#[PartitionDeadLetter]`.
+- **How to adapt:** nothing, unless you look for these failures on the error channel of the consumer or on the default one.
+
+The trace of a replay that runs the interceptors holds a span `send <channel>`, because the interceptors run as at a
+send. Nothing is sent to the channel there.
 
 The message is recognised by the header `ecotone.coroutine_message_channel.not_sent`, which holds the names of the channels
 it did not pass. Ecotone sets and removes it and passes it through a queue whatever its header mapping; a value in the
@@ -5328,13 +5341,13 @@ A `deliveryDelay` on the message is not waited for at a replay, as before.
 header and its value, in the context key `headers`: tokens and personal data in the metadata ended up in the log. The text
 of the line read ``Coroutine message channel `async` dropped a message after endpoint `order.notify.endpoint` failed.``
 
-**Now:** the text reads "lost a message after endpoint" in place of "dropped a message after endpoint". The context key
-`header_names` holds the names of the headers in place of `headers`. `message_id`, `correlation_id` and `parent_id` have
-keys of their own. `channel`, `endpoint_id` and `exception` are as before.
+**Now:** the text reads "lost a message after endpoint" in place of "dropped a message after endpoint", and the advice
+behind it names the default error channel too. The context key `header_names` holds the names of the headers in place
+of `headers`. `message_id`, `correlation_id` and `parent_id` have keys of their own. `channel`, `endpoint_id` and `exception` are as before.
 
 **How to adapt:** in an alert or a log query that matches the text, replace "dropped a message after endpoint" with "lost a
-message after endpoint". Where a log query reads a value from `headers`, name that header. It is then a
-context key of its own, here `tenant`:
+message after endpoint" and match only that beginning of the line, not the advice behind it. Where a log query reads a value
+from `headers`, name that header. It is then a context key of its own, here `tenant`:
 
 ```php
 ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])

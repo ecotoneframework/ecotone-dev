@@ -3364,6 +3364,18 @@ of a channel; a cron set with `withCron()` and a fixed rate expression set with 
 **How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
 down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
 
+### `KafkaBrokerConfiguration` no longer takes `setupForTesting`
+
+**Before:** the constructor of `KafkaBrokerConfiguration` and `createWithDefaults()` took a second argument,
+`$setupForTesting`, described as switching Kafka to a single partition for tests. Nothing read it, so it had no effect.
+
+**Now:** the argument and the property are removed, and the configuration holds the bootstrap servers alone.
+
+**How to adapt:** remove the argument. Given by name (`setupForTesting: true`) it fails with PHP's
+`Unknown named parameter $setupForTesting`. Given by position
+(`KafkaBrokerConfiguration::createWithDefaults(['localhost:9092'], true)`) it raises no error: PHP ignores an extra
+argument, and the configuration works as before.
+
 ### A RabbitMQ, Redis or SQS message consumer polls continuously
 
 **Before:** an endpoint consuming a queue directly (`#[RabbitConsumer]`, or a `#[MessageConsumer]` set up with
@@ -4295,7 +4307,7 @@ which were already public and writable. A call to a removed method fails with PH
 | `Ecotone\Api\Amqp\AmqpStreamChannelBuilder` | `getMessageGroupId()` | `$messageGroupId` |
 | `Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManagerRegistry` | `getAllManagers()` | `$managersByConnectionReferenceName` |
 | `Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration` | `getTenantHeaderName()`, `getTenantToConnectionMapping()`, `getDefaultConnectionName()` | `$tenantHeaderName`, `$tenantToConnectionMapping`, `$defaultConnectionName` |
-| `Ecotone\Api\Kafka\KafkaBrokerConfiguration` | `getBootstrapServers()`, `isSetupForTesting()` | `$bootstrapServers`, `$setupForTesting` |
+| `Ecotone\Api\Kafka\KafkaBrokerConfiguration` | `getBootstrapServers()` (`isSetupForTesting()` is removed without a replacement, see *`KafkaBrokerConfiguration` no longer takes `setupForTesting`*) | `$bootstrapServers` |
 | `Ecotone\Api\Kafka\KafkaConsumer` | `getGroupId()`, `getCommitIntervalInMessages()` | `$groupId`, `$commitIntervalInMessages` |
 | `Ecotone\Api\Kafka\KafkaPublisherConfiguration` | `getBrokerConfigurationReference()`, `getDefaultTopicName()` | `$brokerConfigurationReference`, `$defaultTopicName` |
 | `Ecotone\Api\Laravel\LaravelConnectionReference` | `getLaravelConnectionName()` | `$laravelConnectionName` |

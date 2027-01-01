@@ -156,7 +156,7 @@ final class PulseFeaturesTest extends DbalMessagingTestCase
         self::assertSame("->withHighThroughputPublishing() on the channel's builder", $publishing['configuration']);
     }
 
-    public function test_outbox_forwarding_reports_where_it_forwards_and_how_many_messages_a_batch_moves(): void
+    public function test_outbox_forwarding_reports_where_it_forwards_and_how_many_messages_a_run_moves(): void
     {
         $forwarding = $this->featuresOf([
             OutboxForwardingMessageChannel::create('payments', DbalBackedMessageChannelBuilder::create('payments_outbox'), 'payments_broker')->withMaxForwardingBatchSize(250),
@@ -164,7 +164,7 @@ final class PulseFeaturesTest extends DbalMessagingTestCase
         ], 'dbal')['Outbox forwarding'];
 
         self::assertTrue($forwarding['enabled']);
-        self::assertSame(['Channel payments' => 'from payments_outbox to payments_broker, up to 250 messages per batch, run with ecotone:run payments_outbox'], $forwarding['settings']);
+        self::assertSame(['Channel payments' => 'from payments_outbox to payments_broker, up to 250 messages per run, run with ecotone:run payments_outbox'], $forwarding['settings']);
         self::assertStringContainsString('instead of a consumer handling them one by one', $forwarding['hint']);
     }
 

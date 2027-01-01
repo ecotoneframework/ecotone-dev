@@ -3118,10 +3118,8 @@ The endpoints of one process take their tenants from one shared order. The run r
 long as no other endpoint of the same process, such as a second consumer or a coroutine message channel, takes
 tenants while it runs.
 
-Only a consumer of a channel counts tenants and channels. The run of an outbox (`OutboxForwardingMessageChannel`,
-Enterprise) counts tenants only, as it asks every outbox of its endpoint in each turn. A `#[KafkaConsumer]` or
-`#[RabbitConsumer]` method reads the same topic or queue whatever the tenants are, so its run still ends on the first
-empty receive.
+Only consumers of a channel count tenants and channels. A `#[KafkaConsumer]` or `#[RabbitConsumer]` method reads the
+same topic or queue whatever the tenants are, so its run still ends on the first empty receive.
 
 **How to adapt:** nothing in the configuration. An idle run receives once for every tenant on every channel before it
 ends. What each of those empty receives costs depends on the channel:
@@ -3207,9 +3205,7 @@ pinned clock and polled for about ten seconds of real time before another limit 
 that is the system clock and nothing changes. On a pinned test clock, an empty poll advances the clock by the time it
 would have waited (the receive timeout, at most the execution time limit left), so the run stops at its execution
 time limit at once and the `#[OnConsumerStop]` handler observes the clock moved by that limit, e.g.
-`00:00:00.200` after an idle run with the testing setup. The 100 ms pause of an idle outbox run
-(`OutboxForwardingMessageChannel`, Enterprise) that waits for messages goes through Ecotone's clock too, so such a run
-limited only by `withExecutionAmountLimit()` moves a pinned test clock further than before.
+`00:00:00.200` after an idle run with the testing setup.
 
 **How to adapt:** a test that asserted an exact timestamp read after a run of an idle DBAL channel on a pinned clock
 now sees it advanced by the execution time limit; read the clock before the run, or assert the value the run produces.
@@ -3220,14 +3216,14 @@ now sees it advanced by the execution time limit; read the clock before the run,
 `withDefaultTimeToLive()`) ended just before a DBAL channel consumer reached it, the consumer took the messages behind
 it too and handled none of them. All of them, the expired one included, were handled only after the redelivery time,
 20 minutes by default. With messages of different priorities, acknowledging one message could delete another one that
-was never handled (seen on SQLite, MySQL and MariaDB). An outbox (`OutboxForwardingMessageChannel`, Enterprise) removed
-its expired messages, but a forwarding run that met two batches of only expired ones counted the outbox as empty.
+was never handled (seen on SQLite, MySQL and MariaDB). A forwarding run of an outbox (`OutboxForwardingMessageChannel`,
+Enterprise) that met two batches of only expired messages counted the outbox as empty and forwarded nothing.
 
 **Now:** the consumer removes an expired message when it meets it, together with every other expired message of the
 DBAL channels in that table that no consumer has taken, and handles the valid ones behind it in the same run. An
-acknowledgement removes only its own message. A forwarding run of the outbox goes on past batches of only expired
-messages until it reaches a valid one, the outbox is empty or a limit of the run ends it. Such a batch does not count
-as a handled message. The table is unchanged and needs no migration.
+acknowledgement removes only its own message. The outbox fills its batch with valid messages only, however many
+expired ones are in front of them, and removes up to 1000 expired messages of its channel before each batch. The table
+is unchanged and needs no migration.
 
 As before, a message that is delivered again is handled even when its time to live has ended meanwhile. That includes
 an expired one whose consumer stopped after taking it and before removing it.
@@ -3235,22 +3231,6 @@ an expired one whose consumer stopped after taking it and before removing it.
 **How to adapt:** nothing for most applications. A handler that has to run for late messages too needs a longer time to
 live, or none. A metric, an alert or a test that counted the late deliveries sees none any more, and messages behind an
 expired one arrive in the same run instead of about 20 minutes later.
-
-### A finishing run of an outbox forwards every waiting message
-
-**Before:** a run of an outbox (`OutboxForwardingMessageChannel`, Enterprise) with `finishWhenNoMessages` ended after its
-first batch, 100 messages by default, also when more messages waited.
-
-**Now:** `ecotone:run outbox --finishWhenNoMessages` goes on batch after batch until the outbox is empty. With several
-outboxes on one endpoint, or several tenants, it ends when none of them holds a message. With a cron or a fixed-rate
-expression it waits for the first batch only, like the run of an asynchronous channel. A batch of which no message could
-be sent ends the run, as it would be met again at once; with several tenants it counts as one empty turn, so the run
-ends once the others are empty too. A message that fails every time is tried again with every batch that forwards
-another one (about 100 times while 100 batches are forwarded), and the run still ends.
-
-**How to adapt:** nothing to forward the whole outbox. A cron job or a test that relied on one batch a run adds
-`--handledMessageLimit=1`, as a batch counts as one handled message, or
-`ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withHandledMessageLimit(1)`.
 
 ### An idle consumer of an asynchronous channel waits between empty receives
 
@@ -3800,7 +3780,7 @@ On a Swoole or OpenSwoole server with `enable_coroutine` on, or a consumer run o
   with `ManagerRegistryProvider::fromDsnAndConfig()`, or handle one message at a time. A fiber that has finished no
   longer counts as using the connection.
 - **The consumer forwarding an outbox** (`OutboxForwardingMessageChannel`): run it without `--coroutines`, raise
-  `withMaxForwardingBatchSize()` to move more in a batch, and run the consumer of the target channel on coroutines.
+  `withMaxForwardingBatchSize()` to move more in a run, and run the consumer of the target channel on coroutines.
 - **A Laravel or Tempest application with a `MultiTenantConfiguration`**: set `enable_coroutine` to false and run the
   consumers without `--coroutines`; tenants on `DbalConnectionFactory` DSNs are handled at once.
 - **An asynchronous projection rebuild or backfill**: name a `batchCompletionChannelName` of its own, run that

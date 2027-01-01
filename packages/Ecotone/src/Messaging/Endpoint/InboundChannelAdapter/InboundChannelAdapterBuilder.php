@@ -14,9 +14,6 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Endpoint\InboundGatewayEntrypoint;
 use Ecotone\Messaging\Endpoint\InterceptedChannelAdapterBuilder;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\InvocationPollerAdapter;
-use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\WaitingAfterEmptyReceives;
-use Ecotone\Messaging\Endpoint\PollingConsumer\PollsInCycle;
-use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ScheduledRunOfMethod;
 use Ecotone\Messaging\Handler\Gateway\GatewayProxyBuilder;
 use Ecotone\Messaging\Handler\InterfaceToCall;
@@ -38,7 +35,6 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
     private string $requestChannelName;
     private ?object $directObject = null;
     private bool $continuousPolling = false;
-    private bool $drainsAQueue = false;
     /** @var list<array{reason: string, wayToHandleMoreAtOnce: string}> */
     private array $handlersHandlingOneMessageAtATime = [];
 
@@ -133,13 +129,6 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
         return $this;
     }
 
-    public function withDrainedQueue(): self
-    {
-        $this->drainsAQueue = true;
-
-        return $this;
-    }
-
     public function withHandlerHandlingOneMessageAtATime(string $reason, string $wayToHandleMoreAtOnce): self
     {
         $this->handlersHandlingOneMessageAtATime[] = ['reason' => $reason, 'wayToHandleMoreAtOnce' => $wayToHandleMoreAtOnce];
@@ -154,29 +143,12 @@ class InboundChannelAdapterBuilder extends InterceptedChannelAdapterBuilder
 
     protected function drainsAQueue(): bool
     {
-        return $this->drainsAQueue;
+        return false;
     }
 
     protected function scheduledRun(): Definition
     {
-        return $this->drainsAQueue ? parent::scheduledRun() : new Definition(ScheduledRunOfMethod::class);
-    }
-
-    protected function pollsInCycle(): Definition
-    {
-        return $this->drainsAQueue
-            ? new Definition(PollsInCycle::class, arguments: [new Reference(PollTurn::class)], factory: 'ofDrainedAdapter')
-            : parent::pollsInCycle();
-    }
-
-    protected function waitsAfterEmptyReceivesInMilliseconds(): array
-    {
-        return $this->drainsAQueue ? WaitingAfterEmptyReceives::WAITS_OF_A_DRAINED_ADAPTER_IN_MILLISECONDS : parent::waitsAfterEmptyReceivesInMilliseconds();
-    }
-
-    protected function pollerReportingLeftMessages(Definition|Reference $compiledPoller): Definition|Reference
-    {
-        return $compiledPoller;
+        return new Definition(ScheduledRunOfMethod::class);
     }
 
     protected function withContinuesPolling(): bool

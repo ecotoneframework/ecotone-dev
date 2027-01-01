@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\BatchForwarding;
 
-use Ecotone\Api\Gateway\EcotoneClockInterface;
-use Ecotone\Api\Scheduling\Duration;
-use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\PollOutcome;
-
 /**
  * licence Enterprise
  *
@@ -28,38 +24,34 @@ use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\PollOutcome;
  */
 final class DbalBatchPublisher
 {
-    private const PAUSE_AFTER_MESSAGES_TAKEN_BY_ANOTHER_FORWARDER_IN_MILLISECONDS = 100;
+    private const IDLE_POLL_INTERVAL_IN_MILLISECONDS = 100;
+
+    private bool $previousPublishFoundNothing = false;
 
     /**
      * @param DbalOutboxPublisher[] $outboxPublishers
      */
-    public function __construct(private array $outboxPublishers, private EcotoneClockInterface $clock)
+    public function __construct(private array $outboxPublishers)
     {
     }
 
-    public function publish(): int|PollOutcome|null
+    public function publish(): ?int
     {
         $publishedAmount = 0;
-        $removedOnlyExpired = false;
-        $takenByAnotherForwarder = false;
         foreach ($this->outboxPublishers as $outboxPublisher) {
-            $publishedBatch = $outboxPublisher->publishBatch();
-            $publishedAmount += $publishedBatch->forwardedAmount;
-            $removedOnlyExpired = $removedOnlyExpired || $publishedBatch->removedOnlyExpired;
-            $takenByAnotherForwarder = $takenByAnotherForwarder || $publishedBatch->takenByAnotherForwarder;
+            $publishedAmount += $outboxPublisher->publishBatch();
         }
 
         if ($publishedAmount > 0) {
+            $this->previousPublishFoundNothing = false;
+
             return $publishedAmount;
         }
-        if ($removedOnlyExpired) {
-            return PollOutcome::nothingReceivedButMessagesMayBeLeft();
-        }
-        if ($takenByAnotherForwarder) {
-            $this->clock->sleep(Duration::milliseconds(self::PAUSE_AFTER_MESSAGES_TAKEN_BY_ANOTHER_FORWARDER_IN_MILLISECONDS));
 
-            return PollOutcome::nothingReceivedButMessagesMayBeLeft();
+        if ($this->previousPublishFoundNothing) {
+            usleep(self::IDLE_POLL_INTERVAL_IN_MILLISECONDS * 1000);
         }
+        $this->previousPublishFoundNothing = true;
 
         return null;
     }

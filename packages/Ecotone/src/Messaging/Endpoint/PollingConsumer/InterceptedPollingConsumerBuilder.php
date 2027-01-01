@@ -20,8 +20,6 @@ use Ecotone\Messaging\Endpoint\AcknowledgeConfirmationInterceptor;
 use Ecotone\Messaging\Endpoint\InboundChannelAdapterEntrypoint;
 use Ecotone\Messaging\Endpoint\Interceptor\PcntlTerminationListener;
 use Ecotone\Messaging\Endpoint\MessageHandlerConsumerBuilder;
-use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\MessageReceivingPoller;
-use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\WaitingAfterEmptyReceives;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\ExpressionEvaluationService;
@@ -110,7 +108,7 @@ abstract class InterceptedPollingConsumerBuilder implements MessageHandlerConsum
 
         $consumerRunner = new Definition(InterceptedConsumerRunner::class, [
             $gateway,
-            new Definition(MessageReceivingPoller::class, [$this->compileMessagePoller($builder, $messageHandlerBuilder)]),
+            $this->compileMessagePoller($builder, $messageHandlerBuilder),
             new PollingMetadataReference($endpointId),
             new Reference(EcotoneClockInterface::class),
             new Reference(PcntlTerminationListener::class),
@@ -125,7 +123,7 @@ abstract class InterceptedPollingConsumerBuilder implements MessageHandlerConsum
             true,
             $streamsConsumed,
             $handlersHandlingOneMessageAtATime,
-            $waitsWhenIdle ? WaitingAfterEmptyReceives::GROWING_WAITS_IN_MILLISECONDS : WaitingAfterEmptyReceives::SHORTEST_WAIT_IN_MILLISECONDS,
+            $waitsWhenIdle,
             $this->withContinuesPolling(),
             new Definition(ScheduledRunOfQueue::class),
             new Definition(PollsInCycle::class, arguments: [$messageHandlerBuilder->getInputMessageChannelName(), new Reference(ChannelsInCycle::class), new Reference(PollTurn::class)], factory: 'ofChannel'),

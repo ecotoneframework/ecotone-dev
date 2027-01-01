@@ -21,6 +21,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 
 /**
@@ -65,62 +66,6 @@ final class ExpiredMessageInOutboxTest extends DbalMessagingTestCase
         $this->assertSame(['valid-1'], $this->handledAfterForwarding($ecotone));
     }
 
-    public function test_a_run_keeps_its_time_limit_while_expired_messages_keep_coming(): void
-    {
-        $leftToSend = array_fill(0, 500, 'expired');
-        $forwarding = false;
-        $ecotone = $this->bootstrap(1, beforeStatement: function () use (&$ecotone, &$leftToSend, &$forwarding): void {
-            if (! $forwarding || $leftToSend === []) {
-                return;
-            }
-            $forwarding = false;
-            $ecotone->sendCommandWithRouting('order.place', array_pop($leftToSend), metadata: [MessageHeaders::TIME_TO_LIVE => 1]);
-            $ecotone->advanceTimeBy(Duration::milliseconds(10));
-            $forwarding = true;
-        });
-        $ecotone->sendCommandWithRouting('order.place', 'expired', metadata: [MessageHeaders::TIME_TO_LIVE => 1]);
-        $ecotone->sendCommandWithRouting('order.place', 'valid-1');
-
-        $forwarding = true;
-        $ecotone->run('outbox', ExecutionPollingMetadata::createWithDefaults()->withExecutionTimeLimitInMilliseconds(1000));
-        $forwarding = false;
-
-        $this->assertNotSame([], $leftToSend);
-        $this->assertSame(['valid-1'], $this->handled($ecotone));
-    }
-
-    public function test_a_run_stops_at_its_time_limit_with_a_large_backlog_of_expired_messages(): void
-    {
-        $forwarding = false;
-        $ecotone = $this->bootstrap(1, beforeStatement: function () use (&$ecotone, &$forwarding): void {
-            if ($forwarding) {
-                $ecotone->advanceTimeBy(Duration::milliseconds(10));
-            }
-        });
-        $this->sendExpiring($ecotone, 60);
-        $ecotone->sendCommandWithRouting('order.place', 'valid-1');
-        $ecotone->advanceTimeBy(Duration::seconds(1));
-
-        $forwarding = true;
-        $ecotone->run('outbox', ExecutionPollingMetadata::createWithDefaults()->withExecutionTimeLimitInMilliseconds(200));
-        $forwarding = false;
-
-        $this->assertSame([], $this->handled($ecotone));
-        $this->assertSame(['valid-1'], $this->handledAfterForwarding($ecotone));
-    }
-
-    public function test_a_run_that_waits_for_messages_does_not_pause_between_batches_of_expired_ones(): void
-    {
-        $ecotone = $this->bootstrap(1);
-        $this->sendExpiring($ecotone, 60);
-        $ecotone->sendCommandWithRouting('order.place', 'valid-1');
-        $ecotone->advanceTimeBy(Duration::seconds(1));
-
-        $ecotone->run('outbox', ExecutionPollingMetadata::createWithDefaults()->withExecutionTimeLimitInMilliseconds(30));
-
-        $this->assertSame(['valid-1'], $this->handled($ecotone));
-    }
-
     public function test_expired_messages_do_not_use_up_the_handled_message_limit(): void
     {
         $ecotone = $this->bootstrap(1);
@@ -132,6 +77,93 @@ final class ExpiredMessageInOutboxTest extends DbalMessagingTestCase
         $ecotone->run('outbox', ExecutionPollingMetadata::createWithDefaults()->withHandledMessageLimit(1));
 
         $this->assertSame(['valid-1'], $this->handled($ecotone));
+    }
+
+    public function test_one_forwarding_moves_a_full_batch_of_valid_messages_scattered_between_expired_ones(): void
+    {
+        $ecotone = $this->bootstrap(2);
+        foreach (['valid-1', 'valid-2', 'valid-3'] as $valid) {
+            $this->sendExpiring($ecotone, 3);
+            $ecotone->sendCommandWithRouting('order.place', $valid);
+        }
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+
+        $ecotone->run('outbox', ExecutionPollingMetadata::createWithDefaults()->withExecutionAmountLimit(1));
+
+        $this->assertSame(['valid-1', 'valid-2'], $this->handled($ecotone));
+    }
+
+    public function test_a_message_expires_in_the_second_its_time_to_live_ends(): void
+    {
+        $ecotone = $this->bootstrap(1);
+        $this->sendExpiring($ecotone, 1);
+        $ecotone->sendCommandWithRouting('order.place', 'ends-in-the-next-second', metadata: [MessageHeaders::TIME_TO_LIVE => 2000]);
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+
+        $this->assertSame(['ends-in-the-next-second'], $this->handledAfterForwarding($ecotone));
+    }
+
+    public function test_a_message_released_after_a_failed_send_is_forwarded_when_its_time_to_live_has_ended_meanwhile(): void
+    {
+        $sends = 0;
+        $ecotone = $this->bootstrap(1, whileSending: function () use (&$sends): void {
+            if ($sends++ === 0) {
+                throw new RuntimeException('the target channel refused the message');
+            }
+        });
+        $this->sendExpiring($ecotone, 1);
+
+        $this->assertSame([], $this->handledAfterForwarding($ecotone));
+        $ecotone->advanceTimeBy(Duration::seconds(5));
+
+        $this->assertSame(['expired'], $this->handledAfterForwarding($ecotone));
+    }
+
+    public function test_expired_messages_of_an_outbox_remove_no_valid_message_of_another_one(): void
+    {
+        $ecotone = $this->bootstrap(1);
+        $this->sendExpiring($ecotone, 3);
+        $ecotone->sendCommandWithRouting('invoice.issue', 'expired', metadata: [MessageHeaders::TIME_TO_LIVE => 1000]);
+        $ecotone->sendCommandWithRouting('invoice.issue', 'ends-later', metadata: [MessageHeaders::TIME_TO_LIVE => 60000]);
+        $ecotone->sendCommandWithRouting('invoice.issue', 'without-time-to-live');
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+
+        $this->assertSame([], $this->handledAfterForwarding($ecotone));
+        $ecotone->run('invoices_outbox', ExecutionPollingMetadata::createWithDefaults()->withHandledMessageLimit(2));
+
+        $this->assertSame(['ends-later', 'without-time-to-live'], $this->handled($ecotone));
+    }
+
+    public static function statementsBeforeAForwarderTakesItsBatch(): iterable
+    {
+        foreach (range(1, 3) as $statement) {
+            yield "before statement {$statement}" => [$statement];
+        }
+    }
+
+    #[DataProvider('statementsBeforeAForwarderTakesItsBatch')]
+    public function test_two_forwarders_at_once_forward_every_valid_message_once(int $statementAnotherForwarderRunsBefore): void
+    {
+        $this->skipWhenTwoConnectionsCannotWriteAtOnce();
+        $another = $this->bootstrap(1, waitForLocksInSeconds: 1);
+        foreach (['valid-1', 'valid-2', 'valid-3'] as $valid) {
+            $this->sendExpiring($another, 2);
+            $another->sendCommandWithRouting('order.place', $valid);
+        }
+        $another->advanceTimeBy(Duration::seconds(1));
+        $ecotone = $this->bootstrap(1, beforeStatement: function (int $statement) use ($another, $statementAnotherForwarderRunsBefore): void {
+            if ($statement === $statementAnotherForwarderRunsBefore) {
+                $another->run('outbox', ExecutionPollingMetadata::createWithDefaults()->withExecutionAmountLimit(1));
+            }
+        });
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+
+        $ecotone->run('outbox', ExecutionPollingMetadata::createWithDefaults()->withExecutionAmountLimit(4));
+
+        $handled = [...$this->handled($ecotone), ...$this->handled($another)];
+        sort($handled);
+        $this->assertSame(['valid-1', 'valid-2', 'valid-3'], $handled);
+        $this->assertSame(['valid-1'], $this->handled($another));
     }
 
     public function test_a_forwarder_does_not_wait_for_the_batch_another_one_is_sending(): void
@@ -199,6 +231,13 @@ final class ExpiredMessageInOutboxTest extends DbalMessagingTestCase
                 $this->placed[] = $order;
             }
 
+            #[Asynchronous('invoices')]
+            #[CommandHandler('invoice.issue', endpointId: 'invoice.issue.endpoint')]
+            public function issue(string $invoice): void
+            {
+                $this->placed[] = $invoice;
+            }
+
             #[QueryHandler('order.placed')]
             public function placed(): array
             {
@@ -220,7 +259,9 @@ final class ExpiredMessageInOutboxTest extends DbalMessagingTestCase
             containerOrAvailableServices: [$orders, DbalConnectionFactory::class => $connectionFactory],
             extensionObjects: [
                 OutboxForwardingMessageChannel::create('orders', 'outbox', 'processing')->withMaxForwardingBatchSize($batchSize),
+                OutboxForwardingMessageChannel::create('invoices', 'invoices_outbox', 'processing')->withMaxForwardingBatchSize($batchSize),
                 DbalBackedMessageChannelBuilder::create('outbox'),
+                DbalBackedMessageChannelBuilder::create('invoices_outbox'),
                 SimpleMessageChannelBuilder::createQueueChannel('processing', delayable: false),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],

@@ -5260,7 +5260,8 @@ of that handler, also when the sender is an asynchronous handler that holds a ke
 
 On a coroutine channel one replay call handles all held messages of a key, each inside the call of the one before it: 1500 of
 them took 15 to 18 seconds and 92 MB. Replay a key that holds many from the console, with enough memory:
-`php -d memory_limit=1G bin/console ecotone:deadletter:replay <messageId>`.
+`php -d memory_limit=1G bin/console ecotone:deadletter:replay <messageId>`, in Laravel
+`php -d memory_limit=1G artisan ecotone:deadletter:replay <messageId>`.
 
 Where the interceptor fails after the channel has taken the message, the message is handled once and goes to no error
 channel. One line at error level says that it is handled and which failure came after it.
@@ -5296,16 +5297,20 @@ coroutine channel that is its own error channel logs the message as lost, or fai
 
 If the handler fails, the message returns to the dead letter as before, and its next replay does not run the interceptors.
 
+A handler takes its own `#[ErrorChannel]` or `#[DelayedRetry]` in
+`#[Asynchronous('async', asynchronousExecution: [new ErrorChannel('failures')])]`. The next two changes depend on it.
+
 In a flow test without `PollingMetadata` for the channel, `replay()` threw the exception of a failed handler that has neither
-`#[ErrorChannel]` nor `#[DelayedRetry]`. Now the message goes to the default error channel there too, as in production, and
-`replay()` returns: assert the message on the error channel or in the dead letter in place of the exception. Without a default
-error channel the exception is thrown as before. A handler with one of the two attributes used its own channel before and
-still does.
+`#[ErrorChannel]` nor `#[DelayedRetry]` with a `deadLetterChannel`. Now the message goes to the default error channel there too, as in
+production, and `replay()` returns: assert the message on the error channel or in the dead letter in place of the exception.
+Without a default error channel the exception is thrown as before. A handler with `#[ErrorChannel]`, or with
+`#[DelayedRetry]` and a `deadLetterChannel`, used its own channel before and still does.
 
 An asynchronous handler that replays a message of a coroutine channel and then fails itself:
 
 - **Before:** its own message went to the error channel of its consumer or to the default one, without a partition key.
-- **Now:** it goes to the `#[ErrorChannel]` or `#[DelayedRetry]` of that handler, and is held under the key of its own
+- **Now:** it goes to the `#[ErrorChannel]` or `#[DelayedRetry]` of that handler. Where the handler has neither, it still goes
+  to the error channel of its consumer or to the default one. In both cases it is held under the key of the handler's own
   `#[PartitionDeadLetter]`.
 - **How to adapt:** nothing, unless you look for these failures on the error channel of the consumer or on the default one.
 

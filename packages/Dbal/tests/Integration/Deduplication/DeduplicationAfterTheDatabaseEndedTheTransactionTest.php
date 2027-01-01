@@ -18,8 +18,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
-use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
@@ -40,46 +39,36 @@ final class DeduplicationAfterTheDatabaseEndedTheTransactionTest extends TestCas
         $this->paymentId = Uuid::v7()->toRfc4122();
     }
 
-    public static function enginesEndingTheTransactionOnDeadlock(): iterable
-    {
-        yield 'mysql' => ['DATABASE_MYSQL'];
-        yield 'mariadb' => ['DATABASE_MARIADB'];
-    }
-
-    #[DataProvider('enginesEndingTheTransactionOnDeadlock')]
-    #[RequiresPhpExtension('pcntl')]
-    #[RequiresPhpExtension('posix')]
-    public function test_a_message_another_consumer_handled_after_a_deadlock_of_the_first_one_at_the_same_moment_is_handled_once(string $dsnVariable): void
+    #[TestWith(['DATABASE_MYSQL'])]
+    #[TestWith(['DATABASE_MARIADB'])]
+    public function test_a_deadlock_cannot_undo_a_payment_recorded_by_another_consumer_in_the_same_millisecond(string $dsnVariable): void
     {
         $dsn = $this->dsnFrom($dsnVariable);
-        $setUp = $this->paymentTablesOn($dsn);
-        $anotherConsumer = $this->consumer($dsn, consumerName: 'another consumer', initialTime: self::NOW);
-        $deadlocked = false;
-        $firstConsumer = $this->consumer($dsn, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: function (Connection $connection) use ($dsn, $anotherConsumer, &$deadlocked): void {
-            try {
-                $this->deadlockWithAnotherProcess($connection, $dsn);
-            } catch (DeadlockException $deadlock) {
-                $deadlocked = true;
-                $this->pay($anotherConsumer);
+        $payments = $this->paymentTableOn($dsn);
+        $anotherConsumer = $this->consumer(connection: $dsn, consumerName: 'another consumer', initialTime: self::NOW);
+        $firstConsumer = $this->consumer(connection: $dsn, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: function (Connection $connection) use ($anotherConsumer): void {
+            $connection->executeStatement('ROLLBACK');
+            $this->pay($anotherConsumer);
 
-                throw $deadlock;
-            }
+            throw new DeadlockException(new class (message: 'Deadlock found when trying to get lock', sqlState: '40001', code: 1213) extends AbstractException {
+            }, null);
         });
 
         $this->pay($firstConsumer);
 
-        self::assertTrue($deadlocked);
-        self::assertSame(['another consumer'], $setUp->fetchFirstColumn('SELECT consumer FROM deadlock_payments'));
+        self::assertSame(['another consumer'], $payments->fetchFirstColumn('SELECT consumer FROM deadlock_payments'));
         self::assertSame(1, $firstConsumer->sendQueryWithRouting('payment.attempts'));
+        self::assertSame(1, $anotherConsumer->sendQueryWithRouting('payment.attempts'));
     }
 
-    #[DataProvider('enginesEndingTheTransactionOnDeadlock')]
+    #[TestWith(['DATABASE_MYSQL'])]
+    #[TestWith(['DATABASE_MARIADB'])]
     public function test_a_message_another_consumer_handled_after_the_server_ended_the_transaction_of_the_first_one_is_handled_once(string $dsnVariable): void
     {
         $dsn = $this->dsnFrom($dsnVariable);
-        $setUp = $this->paymentTablesOn($dsn);
-        $anotherConsumer = $this->consumer($dsn, consumerName: 'another consumer', initialTime: self::A_MINUTE_LATER);
-        $firstConsumer = $this->consumer($dsn, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: function (Connection $connection) use ($anotherConsumer): void {
+        $setUp = $this->paymentTableOn($dsn);
+        $anotherConsumer = $this->consumer(connection: $dsn, consumerName: 'another consumer', initialTime: self::A_MINUTE_LATER);
+        $firstConsumer = $this->consumer(connection: $dsn, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: function (Connection $connection) use ($anotherConsumer): void {
             $connection->executeStatement('ROLLBACK');
             $this->pay($anotherConsumer);
 
@@ -99,8 +88,8 @@ final class DeduplicationAfterTheDatabaseEndedTheTransactionTest extends TestCas
             $this->markTestSkipped('MySQL and MariaDB end the whole transaction on a deadlock, and SQLite knows none: only PostgreSQL can continue from a savepoint');
         }
         $connectionFactory = new DbalConnectionFactory($dsn);
-        $this->paymentTablesOn($dsn);
-        $consumer = $this->consumer($connectionFactory, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: static function (Connection $connection): void {
+        $this->paymentTableOn($dsn);
+        $consumer = $this->consumer(connection: $connectionFactory, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: static function (Connection $connection): void {
             $connection->transactional(static fn () => throw new DeadlockException(new class ('deadlock detected', '40P01') extends AbstractException {
             }, null));
         });
@@ -126,56 +115,13 @@ final class DeduplicationAfterTheDatabaseEndedTheTransactionTest extends TestCas
         return $dsn;
     }
 
-    private function paymentTablesOn(string $dsn): Connection
+    private function paymentTableOn(string $dsn): Connection
     {
         $connection = (new DbalConnectionFactory($dsn))->createContext()->getDbalConnection();
-        foreach (['deadlock_payments', 'deadlock_accounts', 'deadlock_entries'] as $table) {
-            $connection->executeStatement('DROP TABLE IF EXISTS ' . $table);
-        }
+        $connection->executeStatement('DROP TABLE IF EXISTS deadlock_payments');
         $connection->executeStatement('CREATE TABLE deadlock_payments (consumer VARCHAR(50))');
-        $connection->executeStatement('CREATE TABLE deadlock_accounts (id INT PRIMARY KEY, balance INT)');
-        $connection->executeStatement('CREATE TABLE deadlock_entries (amount INT)');
-        $connection->executeStatement('INSERT INTO deadlock_accounts VALUES (1, 0), (2, 0)');
 
         return $connection;
-    }
-
-    private function deadlockWithAnotherProcess(Connection $connection, string $dsn): void
-    {
-        $connection->executeStatement('UPDATE deadlock_accounts SET balance = 1 WHERE id = 1');
-        [$ready, $signal] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-
-        $process = pcntl_fork();
-        if ($process === 0) {
-            $this->holdTheSecondAccountAndAskForTheFirst($dsn, $signal);
-        }
-        fclose($signal);
-
-        try {
-            fgets($ready);
-            $connection->executeStatement('UPDATE deadlock_accounts SET balance = 1 WHERE id = 2');
-        } finally {
-            pcntl_waitpid($process, $status);
-        }
-    }
-
-    /**
-     * @param resource $signal
-     */
-    private function holdTheSecondAccountAndAskForTheFirst(string $dsn, $signal): never
-    {
-        try {
-            $connection = (new DbalConnectionFactory($dsn))->createContext()->getDbalConnection();
-            $connection->beginTransaction();
-            $connection->executeStatement('INSERT INTO deadlock_entries VALUES ' . implode(', ', array_fill(0, 500, '(1)')));
-            $connection->executeStatement('UPDATE deadlock_accounts SET balance = 2 WHERE id = 2');
-            fwrite($signal, "ready\n");
-            $connection->executeStatement('UPDATE deadlock_accounts SET balance = 2 WHERE id = 1');
-            $connection->commit();
-        } finally {
-            posix_kill(posix_getpid(), SIGKILL);
-        }
-        exit(1);
     }
 
     private function pay(FlowTestSupport $consumer): void

@@ -572,16 +572,214 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
     private static function orderClass(string $aggregate): string
     {
-        return match ($aggregate) {
-            'stateStored' => StateStoredOrderOfNextStep::class,
-            'eventSourced' => EventSourcedOrderOfNextStep::class,
-            'saga' => SagaOrderOfNextStep::class,
+        $order = match ($aggregate) {
+            'stateStored' => new #[Aggregate] class () {
+                use OrderOfNextStep;
+
+                #[CommandHandler('order.place')]
+                public static function place(array $command): self
+                {
+                    $order = new self();
+                    $order->id = $command['id'];
+
+                    return $order;
+                }
+
+                #[CommandHandler('order.placeOrNote', identifierMapping: ['id' => "headers['orderId']"])]
+                public static function placeWhenMissing(string $note): self
+                {
+                    return self::place(['id' => $note]);
+                }
+
+                private function note(string $note): void
+                {
+                    $this->notes[] = $note;
+                }
+            },
+            'eventSourced' => new #[EventSourcingAggregate(withInternalEventRecorder: true)] class () {
+                use OrderOfNextStep;
+                use WithAggregateVersioning;
+                use WithEvents;
+
+                #[CommandHandler('order.place')]
+                public static function place(array $command): self
+                {
+                    $order = new self();
+                    $order->recordThat(new OrderPlacedForNextStep($command['id']));
+
+                    return $order;
+                }
+
+                #[CommandHandler('order.placeOrNote', identifierMapping: ['id' => "headers['orderId']"])]
+                public static function placeWhenMissing(string $note): self
+                {
+                    return self::place(['id' => $note]);
+                }
+
+                #[Apply]
+                public function applyPlaced(OrderPlacedForNextStep $event): void
+                {
+                    $this->id = $event->id;
+                }
+
+                #[Apply]
+                public function applyNoted(OrderNotedForNextStep $event): void
+                {
+                    $this->notes[] = $event->note;
+                }
+
+                private function note(string $note): void
+                {
+                    $this->recordThat(new OrderNotedForNextStep($note));
+                }
+            },
+            'saga' => new #[Saga] class () {
+                use OrderOfNextStep;
+
+                #[CommandHandler('order.place')]
+                public static function place(array $command): self
+                {
+                    $order = new self();
+                    $order->id = $command['id'];
+
+                    return $order;
+                }
+
+                #[CommandHandler('order.placeOrNote', identifierMapping: ['id' => "headers['orderId']"])]
+                public static function placeWhenMissing(string $note): self
+                {
+                    return self::place(['id' => $note]);
+                }
+
+                private function note(string $note): void
+                {
+                    $this->notes[] = $note;
+                }
+            },
         };
+
+        return $order::class;
     }
 
     private static function ticketClass(): string
     {
-        return TicketOfPreviousStep::class;
+        $ticket = new #[Aggregate] class () {
+            #[Identifier]
+            private string $id;
+
+            #[CommandHandler('ticket.open')]
+            public static function open(array $command): self
+            {
+                $ticket = new self();
+                $ticket->id = $command['id'];
+
+                return $ticket;
+            }
+
+            #[CommandHandler('ticket.openForOrder', outputChannelName: 'order.note.expression')]
+            public static function openForOrder(array $command): self
+            {
+                return self::open($command);
+            }
+
+            #[CommandHandler('ticket.close.expression', outputChannelName: 'order.note.expression')]
+            public function closeToExpression(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.header', outputChannelName: 'order.note.header')]
+            public function closeToHeader(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.plain', outputChannelName: 'order.note.plain')]
+            public function closeToPlain(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.failing', outputChannelName: 'order.note.failing')]
+            public function closeToFailing(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.command', outputChannelName: 'order.note.command')]
+            public function closeToCommand(string $orderId): NoteOrderForNextStep
+            {
+                return new NoteOrderForNextStep($orderId);
+            }
+
+            #[CommandHandler('ticket.close.service', outputChannelName: 'service.now')]
+            public function closeToService(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.queued.expression', outputChannelName: 'service.queued.expression')]
+            public function closeToQueuedExpression(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.queued.header', outputChannelName: 'service.queued.header')]
+            public function closeToQueuedHeader(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.async.expression', outputChannelName: 'order.note.async.expression')]
+            public function closeToAsynchronousExpression(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.async.header', outputChannelName: 'order.note.async.header')]
+            public function closeToAsynchronousHeader(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.placeOrNote', outputChannelName: 'order.placeOrNote')]
+            public function closeToPlaceOrNote(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.property', outputChannelName: 'order.note.property')]
+            public function closeToProperty(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.item', outputChannelName: 'order.note.item')]
+            public function closeToItem(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.close.commandProperty', outputChannelName: 'order.note.commandProperty')]
+            public function closeToCommandProperty(string $note): AddNoteForNextStep
+            {
+                return new AddNoteForNextStep($note);
+            }
+
+            #[QueryHandler('ticket.subject.placeOrNote', outputChannelName: 'order.placeOrNote')]
+            public function subjectToPlaceOrNote(): string
+            {
+                return "subject of {$this->id}";
+            }
+
+            #[QueryHandler('ticket.subject', outputChannelName: 'order.note.expression')]
+            public function subject(): string
+            {
+                return "subject of {$this->id}";
+            }
+        };
+
+        return $ticket::class;
     }
 
     private function bootstrap(string $aggregate, ?string $mediaType = null): FlowTestSupport
@@ -645,7 +843,107 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
     private function bootstrapSeats(): FlowTestSupport
     {
-        return EcotoneLite::bootstrapFlowTesting(classesToResolve: [SeatOfNextStep::class, StandOfPreviousStep::class], enabledModules: [])
+        $seat = new #[Aggregate] class () {
+            #[Identifier]
+            private string $venue;
+            #[Identifier]
+            private string $number;
+            private array $notes = [];
+
+            #[CommandHandler('seat.add')]
+            public static function add(array $command): self
+            {
+                $seat = new self();
+                $seat->venue = $command['venue'];
+                $seat->number = $command['number'];
+
+                return $seat;
+            }
+
+            #[CommandHandler('seat.note.expression', identifierMapping: ['venue' => "headers['toVenue']", 'number' => "headers['toNumber']"])]
+            public function noteByExpression(string $note): void
+            {
+                $this->notes[] = $note;
+            }
+
+            #[CommandHandler('seat.note.header', identifierMetadataMapping: ['venue' => 'toVenue', 'number' => 'toNumber'])]
+            public function noteByHeader(string $note): void
+            {
+                $this->notes[] = $note;
+            }
+
+            #[CommandHandler('seat.note.command', identifierMapping: ['venue' => "headers['toVenue']"])]
+            public function noteByCommand(NoteSeatForNextStep $command): void
+            {
+                $this->notes[] = 'by command';
+            }
+
+            #[CommandHandler('seat.note.oneHeader', identifierMetadataMapping: ['venue' => 'toVenue'])]
+            public function noteByOneHeader(string $note): void
+            {
+                $this->notes[] = $note;
+            }
+
+            #[CommandHandler('seat.pass.expression', outputChannelName: 'seat.note.expression')]
+            public function passToExpression(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('seat.pass.header', outputChannelName: 'seat.note.header')]
+            public function passToHeader(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('seat.pass.oneHeader', outputChannelName: 'seat.note.oneHeader')]
+            public function passToOneHeader(string $note): string
+            {
+                return $note;
+            }
+
+            #[QueryHandler('seat.notes')]
+            public function notes(): array
+            {
+                return $this->notes;
+            }
+        };
+        $stand = new #[Aggregate] class () {
+            #[Identifier]
+            private string $venue;
+            #[Identifier]
+            private string $number;
+
+            #[CommandHandler('stand.add')]
+            public static function add(array $command): self
+            {
+                $stand = new self();
+                $stand->venue = $command['venue'];
+                $stand->number = $command['number'];
+
+                return $stand;
+            }
+
+            #[CommandHandler('stand.close.expression', outputChannelName: 'seat.note.expression')]
+            public function closeToExpression(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('stand.close.header', outputChannelName: 'seat.note.header')]
+            public function closeToHeader(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('stand.close.command', outputChannelName: 'seat.note.command')]
+            public function closeToCommand(string $number): NoteSeatForNextStep
+            {
+                return new NoteSeatForNextStep($number);
+            }
+        };
+
+        return EcotoneLite::bootstrapFlowTesting(classesToResolve: [$seat::class, $stand::class], enabledModules: [])
             ->sendCommandWithRouting('seat.add', ['venue' => 'a', 'number' => '1'])
             ->sendCommandWithRouting('seat.add', ['venue' => 'b', 'number' => '2'])
             ->sendCommandWithRouting('stand.add', ['venue' => 'a', 'number' => '1']);
@@ -861,320 +1159,5 @@ trait OrderOfNextStep
     public function notes(): array
     {
         return $this->notes;
-    }
-}
-
-#[Aggregate]
-final class StateStoredOrderOfNextStep
-{
-    use OrderOfNextStep;
-
-    #[CommandHandler('order.place')]
-    public static function place(array $command): self
-    {
-        $order = new self();
-        $order->id = $command['id'];
-
-        return $order;
-    }
-
-    #[CommandHandler('order.placeOrNote', identifierMapping: ['id' => "headers['orderId']"])]
-    public static function placeWhenMissing(string $note): self
-    {
-        return self::place(['id' => $note]);
-    }
-
-    private function note(string $note): void
-    {
-        $this->notes[] = $note;
-    }
-}
-
-#[Saga]
-final class SagaOrderOfNextStep
-{
-    use OrderOfNextStep;
-
-    #[CommandHandler('order.place')]
-    public static function place(array $command): self
-    {
-        $order = new self();
-        $order->id = $command['id'];
-
-        return $order;
-    }
-
-    #[CommandHandler('order.placeOrNote', identifierMapping: ['id' => "headers['orderId']"])]
-    public static function placeWhenMissing(string $note): self
-    {
-        return self::place(['id' => $note]);
-    }
-
-    private function note(string $note): void
-    {
-        $this->notes[] = $note;
-    }
-}
-
-#[EventSourcingAggregate(withInternalEventRecorder: true)]
-final class EventSourcedOrderOfNextStep
-{
-    use OrderOfNextStep;
-    use WithAggregateVersioning;
-    use WithEvents;
-
-    #[CommandHandler('order.place')]
-    public static function place(array $command): self
-    {
-        $order = new self();
-        $order->recordThat(new OrderPlacedForNextStep($command['id']));
-
-        return $order;
-    }
-
-    #[CommandHandler('order.placeOrNote', identifierMapping: ['id' => "headers['orderId']"])]
-    public static function placeWhenMissing(string $note): self
-    {
-        return self::place(['id' => $note]);
-    }
-
-    #[Apply]
-    public function applyPlaced(OrderPlacedForNextStep $event): void
-    {
-        $this->id = $event->id;
-    }
-
-    #[Apply]
-    public function applyNoted(OrderNotedForNextStep $event): void
-    {
-        $this->notes[] = $event->note;
-    }
-
-    private function note(string $note): void
-    {
-        $this->recordThat(new OrderNotedForNextStep($note));
-    }
-}
-
-#[Aggregate]
-final class TicketOfPreviousStep
-{
-    #[Identifier]
-    private string $id;
-
-    #[CommandHandler('ticket.open')]
-    public static function open(array $command): self
-    {
-        $ticket = new self();
-        $ticket->id = $command['id'];
-
-        return $ticket;
-    }
-
-    #[CommandHandler('ticket.openForOrder', outputChannelName: 'order.note.expression')]
-    public static function openForOrder(array $command): self
-    {
-        return self::open($command);
-    }
-
-    #[CommandHandler('ticket.close.expression', outputChannelName: 'order.note.expression')]
-    public function closeToExpression(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.header', outputChannelName: 'order.note.header')]
-    public function closeToHeader(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.plain', outputChannelName: 'order.note.plain')]
-    public function closeToPlain(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.failing', outputChannelName: 'order.note.failing')]
-    public function closeToFailing(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.command', outputChannelName: 'order.note.command')]
-    public function closeToCommand(string $orderId): NoteOrderForNextStep
-    {
-        return new NoteOrderForNextStep($orderId);
-    }
-
-    #[CommandHandler('ticket.close.service', outputChannelName: 'service.now')]
-    public function closeToService(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.queued.expression', outputChannelName: 'service.queued.expression')]
-    public function closeToQueuedExpression(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.queued.header', outputChannelName: 'service.queued.header')]
-    public function closeToQueuedHeader(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.async.expression', outputChannelName: 'order.note.async.expression')]
-    public function closeToAsynchronousExpression(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.async.header', outputChannelName: 'order.note.async.header')]
-    public function closeToAsynchronousHeader(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.placeOrNote', outputChannelName: 'order.placeOrNote')]
-    public function closeToPlaceOrNote(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.property', outputChannelName: 'order.note.property')]
-    public function closeToProperty(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.item', outputChannelName: 'order.note.item')]
-    public function closeToItem(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('ticket.close.commandProperty', outputChannelName: 'order.note.commandProperty')]
-    public function closeToCommandProperty(string $note): AddNoteForNextStep
-    {
-        return new AddNoteForNextStep($note);
-    }
-
-    #[QueryHandler('ticket.subject.placeOrNote', outputChannelName: 'order.placeOrNote')]
-    public function subjectToPlaceOrNote(): string
-    {
-        return "subject of {$this->id}";
-    }
-
-    #[QueryHandler('ticket.subject', outputChannelName: 'order.note.expression')]
-    public function subject(): string
-    {
-        return "subject of {$this->id}";
-    }
-}
-
-#[Aggregate]
-final class SeatOfNextStep
-{
-    #[Identifier]
-    private string $venue;
-    #[Identifier]
-    private string $number;
-    private array $notes = [];
-
-    #[CommandHandler('seat.add')]
-    public static function add(array $command): self
-    {
-        $seat = new self();
-        $seat->venue = $command['venue'];
-        $seat->number = $command['number'];
-
-        return $seat;
-    }
-
-    #[CommandHandler('seat.note.expression', identifierMapping: ['venue' => "headers['toVenue']", 'number' => "headers['toNumber']"])]
-    public function noteByExpression(string $note): void
-    {
-        $this->notes[] = $note;
-    }
-
-    #[CommandHandler('seat.note.header', identifierMetadataMapping: ['venue' => 'toVenue', 'number' => 'toNumber'])]
-    public function noteByHeader(string $note): void
-    {
-        $this->notes[] = $note;
-    }
-
-    #[CommandHandler('seat.note.command', identifierMapping: ['venue' => "headers['toVenue']"])]
-    public function noteByCommand(NoteSeatForNextStep $command): void
-    {
-        $this->notes[] = 'by command';
-    }
-
-    #[CommandHandler('seat.note.oneHeader', identifierMetadataMapping: ['venue' => 'toVenue'])]
-    public function noteByOneHeader(string $note): void
-    {
-        $this->notes[] = $note;
-    }
-
-    #[CommandHandler('seat.pass.expression', outputChannelName: 'seat.note.expression')]
-    public function passToExpression(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('seat.pass.header', outputChannelName: 'seat.note.header')]
-    public function passToHeader(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('seat.pass.oneHeader', outputChannelName: 'seat.note.oneHeader')]
-    public function passToOneHeader(string $note): string
-    {
-        return $note;
-    }
-
-    #[QueryHandler('seat.notes')]
-    public function notes(): array
-    {
-        return $this->notes;
-    }
-}
-
-#[Aggregate]
-final class StandOfPreviousStep
-{
-    #[Identifier]
-    private string $venue;
-    #[Identifier]
-    private string $number;
-
-    #[CommandHandler('stand.add')]
-    public static function add(array $command): self
-    {
-        $stand = new self();
-        $stand->venue = $command['venue'];
-        $stand->number = $command['number'];
-
-        return $stand;
-    }
-
-    #[CommandHandler('stand.close.expression', outputChannelName: 'seat.note.expression')]
-    public function closeToExpression(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('stand.close.header', outputChannelName: 'seat.note.header')]
-    public function closeToHeader(string $note): string
-    {
-        return $note;
-    }
-
-    #[CommandHandler('stand.close.command', outputChannelName: 'seat.note.command')]
-    public function closeToCommand(string $number): NoteSeatForNextStep
-    {
-        return new NoteSeatForNextStep($number);
     }
 }

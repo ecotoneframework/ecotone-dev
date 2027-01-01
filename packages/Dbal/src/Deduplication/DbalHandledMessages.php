@@ -97,12 +97,16 @@ final class DbalHandledMessages implements HandledMessages
             return;
         }
 
-        $connection->delete($this->tableManager->getTableName(), [
-            'message_id' => $key->messageId,
-            'consumer_endpoint_id' => $key->consumerEndpointId,
-            'routing_slip' => $key->routingSlip,
-            'handled_at' => $handledAtInMilliseconds,
-        ], ['handled_at' => Types::BIGINT]);
+        $connection->delete(
+            table: $this->tableManager->getTableName(),
+            criteria: [
+                'message_id' => $key->messageId,
+                'consumer_endpoint_id' => $key->consumerEndpointId,
+                'routing_slip' => $key->routingSlip,
+                'handled_at' => $handledAtInMilliseconds,
+            ],
+            types: ['handled_at' => Types::BIGINT],
+        );
     }
 
     public function removeHandledBefore(int $thresholdInMilliseconds): void

@@ -113,7 +113,7 @@ class InstantRetryInterceptor
             return $methodInvocation->proceed();
         } catch (Exception $exception) {
             if ($this->maxRetryAttempts > 0 && $this->canRetryThrownException($exception)) {
-                $logger->info(self::FAILED_INSIDE_OPEN_TRANSACTION, $message, ['exception' => $exception]);
+                $logger->info(message: self::FAILED_INSIDE_OPEN_TRANSACTION, context: $message, additionalContext: ['exception' => $exception]);
             }
 
             throw $exception;

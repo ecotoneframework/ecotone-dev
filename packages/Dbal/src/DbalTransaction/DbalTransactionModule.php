@@ -85,10 +85,10 @@ final class DbalTransactionModule implements AnnotationModule
         ]);
         $messagingConfiguration->registerAroundMethodInterceptor(
             AroundInterceptorBuilder::create(
-                AlreadyOpenTransactionInterceptor::class,
-                $interfaceToCallRegistry->getFor(AlreadyOpenTransactionInterceptor::class, 'markWhenOpen'),
-                Precedence::CUSTOM_INSTANT_RETRY_PRECEDENCE - 1,
-                '(' . CommandBus::class . ')||(' . AsynchronousRunningEndpoint::class . ')',
+                referenceName: AlreadyOpenTransactionInterceptor::class,
+                interfaceToCall: $interfaceToCallRegistry->getFor(AlreadyOpenTransactionInterceptor::class, 'markWhenOpen'),
+                precedence: Precedence::CUSTOM_INSTANT_RETRY_PRECEDENCE - 1,
+                pointcut: '(' . CommandBus::class . ')||(' . AsynchronousRunningEndpoint::class . ')',
             )
         );
 

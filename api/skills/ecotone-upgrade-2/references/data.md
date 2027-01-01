@@ -5,7 +5,7 @@ backticks on MySQL and MariaDB.
 
 | Stored on 1.x | On 2.0 |
 |---|---|
-| `_<sha1>` event stream tables | read and appended to as they are, once the stream is declared with `legacyStreamName`; tables of the `simple` strategy on MySQL and MariaDB [need three columns first](#streams-of-the-simple-strategy-on-mysql-and-mariadb) |
+| `_<sha1>` event stream tables | read and appended to as they are, once the stream is configured with `StreamConfiguration::createdByEcotone1()`; tables of the `simple` strategy on MySQL and MariaDB [need three columns first](#streams-of-the-simple-strategy-on-mysql-and-mariadb) |
 | `event_streams` | not read any more; keep until the upgrade is accepted |
 | `projections` (v1 positions) | not read any more; v1 projections are replaced on 1.x in releases 1 and 2 |
 | `ecotone_projection_state` (v2 positions) | kept; needs a `version` column; the positions are found [under the stream's 1.x name](#release-3-the-cutover) |
@@ -27,18 +27,19 @@ SELECT real_stream_name, stream_name FROM event_streams;
 
 `real_stream_name` is the 1.x stream name; `stream_name` is the table, `_` followed by the sha1 of the name.
 
-- **A row that belongs to an aggregate:** `#[Stream(legacyStreamName: '<real_stream_name>')]` on the aggregate
+Every stream below also gets `StreamConfiguration::createdByEcotone1('<real_stream_name>')`
+(`Ecotone\Api\EventSourcing\StreamConfiguration`), returned from a `#[ServiceContext]` method: it leads the name to the table.
+
+- **A row that belongs to an aggregate:** `#[Stream('<real_stream_name>')]` on the aggregate
   (`Ecotone\Api\EventSourcing\Stream`). Nothing is copied.
 - **A row named `projection_<projection name>`:** 1.x wrote the events of `EventStreamEmitter::emit()` there. Put
-  `#[EmitToStream(legacyStreamName: 'projection_<projection name>')]` (`Ecotone\Api\EventSourcing\EmitToStream`) on the
+  `#[EmitToStream('projection_<projection name>')]` (`Ecotone\Api\EventSourcing\EmitToStream`) on the
   projection that emits, with the name copied from `real_stream_name`: a projection renamed since has a row under its old
   name. `emit()` then keeps appending to that table, with and without a licence, and a projection reading the stream with
   `#[FromStream('projection_<projection name>')]` continues from its position. Without the attribute `emit()` writes to
   `ecotone_event_stream`. Nothing is copied.
 - **A row written by `EventStreamEmitter::linkTo()` or `EventStore::appendTo()`:** declare the stream with
-  `#[Stream(legacyStreamName: '<real_stream_name>')]` on a class Ecotone scans that is not a projection: 2.0 refuses
-  `#[Stream]` on a `#[Projection]` class. When the stream is the one a projection emits to, `#[EmitToStream]` on that
-  projection already declares it.
+  that configuration alone; it needs no `#[Stream]`.
 - **One row per aggregate instance (`App\Order-123`):** the application used `withStreamPerAggregatePersistenceStrategy()`.
   No attribute can address these tables. Leave the aggregate on the default stream and copy the rows, in the order they
   were recorded, after `ecotone:migration:database:setup --initialize`:
@@ -55,9 +56,9 @@ SELECT real_stream_name, stream_name FROM event_streams;
 - **No `event_streams` row but an `#[EventSourcingAggregate]`:** it has no events yet; it may use the default stream.
 
 Remove from `EventSourcingConfiguration`: every `with...PersistenceStrategy...()` call, `withWriteLockStrategy()`,
-`withInitializeEventStoreOnStart()`, `withEventStreamTableName()`, `withProjectionsTableName()`. Do not rename
-`withEventStreamTableName()` to `withDefaultEventStreamTableName()`: the first named the catalogue, the second names the
-table events are stored in. Replace `EventStore::create($stream, $events)` with `appendTo($stream, $events)`.
+`withInitializeEventStoreOnStart()`, `withEventStreamTableName()`, `withProjectionsTableName()`. Do not pass the name of
+`withEventStreamTableName()` to `StreamConfiguration::forDefault(name: ...)`: the first named the catalogue, the second
+names the table events are stored in. Replace `EventStore::create($stream, $events)` with `appendTo($stream, $events)`.
 
 ### Streams of the `simple` strategy on MySQL and MariaDB
 
@@ -294,8 +295,8 @@ Rehearse it on the copy. Do not run 1.x and 2.0 side by side.
 3. `ecotone:migration:database:setup --missing` lists nothing when release 1 was complete. Then
    `ecotone:migration:database:setup --initialize` and `ecotone:projection:init --all`, which print `Created` for what is
    already there too and touch no existing row. Nothing is created while messages are handled any
-   more, so add both to seed scripts, CI and the README for new environments. A new `_<sha1>` table afterwards means a
-   `legacyStreamName` is misspelled.
+   more, so add both to seed scripts, CI and the README for new environments. A new `_<sha1>` table afterwards means the
+   name in a `createdByEcotone1()` is misspelled.
 4. Compare the read paths with the baseline and the [stored positions](#positions-of-projectionv2) with the code, then start the workers and open the traffic.
 
 Standalone `EcotoneLite`, without a console:
@@ -326,8 +327,8 @@ Nothing is copied. Both versions keep a position under the stream name, `order_s
 1.x stopped, as long as three things hold:
 
 - Ecotone is newer than 2.0.0-beta.15, which looked global positions up under the table name and replayed everything;
-- every stream is declared with `#[Stream(legacyStreamName: '<real_stream_name>')]`, without a first argument and without
-  naming the `_<sha1>` table;
+- every stream keeps its `real_stream_name` and is configured with `StreamConfiguration::createdByEcotone1('<real_stream_name>')`,
+  without naming the `_<sha1>` table;
 - projection names and `#[AggregateType]` values stay.
 
 A position that is not found raises no error: totals double, and a read model filled with `INSERT` makes the application's

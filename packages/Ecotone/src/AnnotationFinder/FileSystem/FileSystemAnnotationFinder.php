@@ -69,7 +69,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
     /**
      * @var array<class-string, string>
      */
-    private static array $fileContentHashesOfLoadedClasses = [];
+    private static array $codeHashesOfLoadedClasses = [];
     /**
      * @var array<class-string, object[]>
      */
@@ -644,7 +644,7 @@ class FileSystemAnnotationFinder implements AnnotationFinder
         $fileSha = '';
 
         foreach ($this->registeredClasses() as $class) {
-            $fileSha .= $class . (self::$fileContentHashesOfLoadedClasses[$class] ??= self::fileContentHashOf($class));
+            $fileSha .= $class . self::codeHashOf(new ReflectionClass($class));
         }
 
         $composerLockPath = rtrim($pathToRootCatalog, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'composer.lock';
@@ -659,10 +659,22 @@ class FileSystemAnnotationFinder implements AnnotationFinder
         return 'ecotone' . DIRECTORY_SEPARATOR . sha1($fileSha);
     }
 
-    private static function fileContentHashOf(string $class): string
+    private static function codeHashOf(ReflectionClass $class): string
     {
-        $filePath = (new ReflectionClass($class))->getFileName();
+        if (isset(self::$codeHashesOfLoadedClasses[$class->getName()])) {
+            return self::$codeHashesOfLoadedClasses[$class->getName()];
+        }
 
+        $codeHash = $class->getName() . self::fileContentHashOf($class->getFileName());
+        foreach (array_filter([$class->getParentClass(), ...$class->getInterfaces(), ...$class->getTraits()]) as $inheritedDeclaration) {
+            $codeHash .= self::codeHashOf($inheritedDeclaration);
+        }
+
+        return self::$codeHashesOfLoadedClasses[$class->getName()] = hash(self::FILE_CONTENT_HASH_ALGORITHM, $codeHash);
+    }
+
+    private static function fileContentHashOf(string|false $filePath): string
+    {
         return $filePath !== false && is_file($filePath) && is_readable($filePath) ? hash_file(self::FILE_CONTENT_HASH_ALGORITHM, $filePath) : '';
     }
 

@@ -291,7 +291,10 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
 
         $aggregateIdentifiers = AggregateIdMetadata::createFrom($message->getHeaders()->get(AggregateMessage::AGGREGATE_ID))->getIdentifiers();
 
-        if ($this->aggregateCalledBefore($message) !== null && $this->identifiersWithoutValueIn($aggregateIdentifiers) === []) {
+        if ($this->aggregateCalledBefore($message) !== null
+            && count($aggregateIdentifiers) === count($this->aggregateDefinitionRegistry->getFor($this->aggregateClassName)->getIdentifierNames())
+            && $this->identifiersWithoutValueIn($aggregateIdentifiers) === []
+        ) {
             return true;
         }
 

@@ -66,6 +66,47 @@ final class IdentifierOfTheNextStepTest extends TestCase
         }
     }
 
+    #[DataProvider('aggregates')]
+    public function test_the_message_identifies_the_next_aggregate_when_the_previous_one_has_more_identifiers(string $aggregate): void
+    {
+        $ticket = new #[Aggregate] class () {
+            #[Identifier]
+            private string $id;
+            #[Identifier]
+            private string $tenant;
+
+            #[CommandHandler('ticket.open')]
+            public static function open(array $command): self
+            {
+                $ticket = new self();
+                $ticket->id = $command['id'];
+                $ticket->tenant = $command['tenant'];
+
+                return $ticket;
+            }
+
+            #[CommandHandler('ticket.close', outputChannelName: 'order.note.fromCommand')]
+            public function close(string $orderId): NoteOrderForNextStep
+            {
+                return new NoteOrderForNextStep($orderId);
+            }
+        };
+        $identifier = ['id' => '7', 'tenant' => 't'];
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$ticket::class, self::orderClass($aggregate)],
+            extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('async')],
+            enabledModules: [],
+        )
+            ->sendCommandWithRouting('order.place', ['id' => '7'])
+            ->sendCommandWithRouting('order.place', ['id' => '42'])
+            ->sendCommandWithRouting('ticket.open', $identifier);
+
+        $ecotone->sendCommandWithRouting('ticket.close', '42', metadata: ['aggregate.id' => $identifier]);
+
+        self::assertSame(['by command'], $this->notesOf($ecotone, '42'));
+        self::assertSame([], $this->notesOf($ecotone, '7'));
+    }
+
     #[DataProvider('aggregatesWithEachMapping')]
     public function test_the_mapping_names_the_next_aggregate_when_another_one_was_called_before(string $aggregate, string $mapping): void
     {
@@ -689,6 +730,12 @@ trait OrderOfNextStep
     public function noteByFailingMapping(string $note): void
     {
         $this->note($note);
+    }
+
+    #[CommandHandler('order.note.fromCommand')]
+    public function noteFromCommand(NoteOrderForNextStep $command): void
+    {
+        $this->note('by command');
     }
 
     #[CommandHandler('order.note.command', identifierMapping: ['id' => "headers['orderId']"])]

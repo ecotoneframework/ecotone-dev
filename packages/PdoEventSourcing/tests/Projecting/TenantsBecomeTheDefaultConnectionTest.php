@@ -323,7 +323,7 @@ final class TenantsBecomeTheDefaultConnectionTest extends ProjectingTestCase
         self::assertSame(['parcel-1', 'parcel-2', 'parcel-3'], $parcels->handled);
 
         $source->parcels['south'][] = 'parcel-4';
-        $after->publishEventWithRouting('parcel.sent', ['parcelId' => 'parcel-4'], metadata: ['tenant' => 'tenant_b', 'region' => 'south']);
+        $after->publishEventWithRouting(routingKey: 'parcel.sent', event: ['parcelId' => 'parcel-4'], metadata: ['tenant' => 'tenant_b', 'region' => 'south']);
         self::assertSame(['parcel-1', 'parcel-2', 'parcel-3', 'parcel-4'], $parcels->handled);
     }
 

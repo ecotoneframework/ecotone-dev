@@ -5784,7 +5784,8 @@ projection and keeps its state for each tenant (Ecotone Enterprise).
    exists.
 4. The storage starts empty, so run `ecotone:projection:init <name> --header=tenant:<tenant>` and
    `ecotone:projection:rebuild <name> --header=tenant:<tenant>` once for each tenant. A projection partitioned by a header
-   needs the `#[PartitionProvider]` described above for it.
+   needs the `#[PartitionProvider]` described above. Here the tenant connection keeps its name, so inject the
+   `MultiTenantConnectionFactory` with `#[Reference('tenants')]`.
 5. A `#[Polling]` projection: its poller has no tenant and fails, so stop it, and run the projection with
    `ecotone:projection:backfill <name> --header=tenant:<tenant>` for each tenant, or remove `#[Polling]`.
 
@@ -5792,14 +5793,20 @@ projection and keeps its state for each tenant (Ecotone Enterprise).
 
 1. Stop the processes of the previous version.
 2. Declare a stream under a new name on the other connection, and use that name in `#[FromStream]`, in the
-   `EventStreamingChannelAdapter` and where the events are appended.
+   `EventStreamingChannelAdapter` and where the events are appended. For `#[FromAggregateStream]`, change the
+   `#[Stream]` on the aggregate. A `#[FromTaggedStream]` projection reads the default stream of the event store,
+   so move the event store itself and follow the steps below for keeping the same name.
 3. Run `ecotone:migration:database:setup --initialize`. The new stream is read from its first event, and the read model stays.
 4. The events stored before stay in the databases of the tenants, where nothing reads them any more. When aggregates or a
    later rebuild need them, copy them into the new stream before its first event, and then run
    `ecotone:projection:rebuild <name>`, because they would be handled a second time. An adapter sends the copied events again.
 
 Under the same name the position reached in the old table is kept, while the new table starts at number 1: as many new events
-as were read before are left out without an error. When the name has to stay, run `ecotone:projection:delete <name>` and
+as were read before are left out without an error. To keep the read model, use a new stream name.
+
+If the name has to stay, first copy the historical events needed to recreate the read model from the tenants'
+databases into the new table. The `delete` command also runs your `#[ProjectionDelete]` method, which usually removes
+the read model. Run `ecotone:projection:delete <name>` and
 `ecotone:projection:init <name>` before the first event; the name for an adapter is
 `event_streaming_channel_adapter_<endpointId>`. A `rebuild` keeps the positions of a `#[Partitioned]` projection whose
 aggregates have no event in the new table yet.

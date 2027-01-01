@@ -223,7 +223,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         $ecotone = $this->bootstrapWithStateStorageWrappingTheOneOfEcotone(projection: $projection, withTenants: $withTenants, takenProjectionName: $takenProjectionName);
 
         $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ['tenant:tenant_a']]);
-        $ecotone->sendCommandWithRouting('parcel.store', 'parcel-1', metadata: ['tenant' => 'tenant_a']);
+        $ecotone->sendCommandWithRouting(routingKey: 'parcel.store', command: 'parcel-1', metadata: ['tenant' => 'tenant_a']);
         $ecotone->triggerProjection('parcels', ['tenant' => 'tenant_a']);
 
         self::assertSame(['parcel-1'], $projection->handled);
@@ -238,7 +238,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
     {
         $projection = $this->parcelsProjection();
         $ecotone = $this->bootstrapWithStateStorageWrappingTheOneOfEcotone(projection: $projection, withTenants: true, takenProjectionName: null);
-        $ecotone->sendCommandWithRouting('parcel.store', 'parcel-1', metadata: ['tenant' => 'tenant_a']);
+        $ecotone->sendCommandWithRouting(routingKey: 'parcel.store', command: 'parcel-1', metadata: ['tenant' => 'tenant_a']);
 
         $exception = $this->refusalOf(fn () => $run === 'trigger'
             ? $ecotone->triggerProjection('parcels', ['tenant' => 'tenant_a'])

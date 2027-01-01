@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Tagging;
 
+use function count;
+
 use Ecotone\Api\EventSourcing\AppendCondition;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventStore;
@@ -89,6 +91,15 @@ final class EventStoreAggregateCounter implements AggregateCounter
     {
         $aggregateType = $this->aggregateCounterTags->aggregateTypeOfClass($aggregateClassName);
 
-        return $aggregateType === null ? null : $this->aggregateCounterTags->counterTagOf($aggregateType, AggregateIdString::from($identifiers));
+        if ($aggregateType === null) {
+            return null;
+        }
+
+        $counterTag = $this->aggregateCounterTags->counterTagOf($aggregateType, AggregateIdString::ofAggregate($aggregateClassName, $identifiers));
+        if (count($identifiers) > 1) {
+            EventTagValueNormalizer::assertNotTooLong($counterTag['name'], $counterTag['value']);
+        }
+
+        return $counterTag;
     }
 }

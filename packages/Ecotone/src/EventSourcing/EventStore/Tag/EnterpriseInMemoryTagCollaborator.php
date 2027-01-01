@@ -47,6 +47,7 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
 
     public function loadByCriteria(InMemoryEventStore $eventStore, EventCriteria $criteria): LoadedEvents
     {
+        $criteria = $this->tagResolver->withIdentifiersInDeclaredOrder($criteria);
         $captured = $this->versions->capture($this->tagResolver->countedTagsOfCriteria($criteria));
         $events = $this->index->eventsMatching($eventStore, $criteria, $this->tagResolver);
 

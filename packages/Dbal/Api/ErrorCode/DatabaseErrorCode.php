@@ -71,4 +71,5 @@ enum DatabaseErrorCode: int implements ErrorCode
     case ObjectManagerIdentityCollision = 50056;
     case ObjectManagerConnectionNotManagerRegistry = 50057;
     case CurrentConnectionObjectManagerWithoutOrm = 50058;
+    case DocumentStoreAggregateIdTooLong = 50059;
 }

@@ -105,6 +105,16 @@ final class AggregateCounterTags
     /**
      * @return ?class-string
      */
+    public function aggregateClassCountedBy(string $tagName): ?string
+    {
+        $aggregateType = $this->aggregateTypeCountedBy($tagName);
+
+        return $aggregateType === null ? null : $this->aggregateClassesByType[$aggregateType];
+    }
+
+    /**
+     * @return ?class-string
+     */
     public function aggregateClassWithoutCounterTagFor(string $counterTagName): ?string
     {
         if (! str_starts_with($counterTagName, AggregateCounterTag::NAME_PREFIX)) {

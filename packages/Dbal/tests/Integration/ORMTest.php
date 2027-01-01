@@ -43,6 +43,7 @@ use Test\Ecotone\Dbal\Fixture\ORM\Person\RegisterPerson;
 use Test\Ecotone\Dbal\Fixture\ORM\PersonQueryHandler\PersonQueryService;
 use Test\Ecotone\Dbal\Fixture\ORM\PersonRepository\ORMPersonRepository;
 use Test\Ecotone\Dbal\Fixture\ORM\PersonRepository\RegisterPersonService;
+use Test\Ecotone\Dbal\Fixture\ORM\SeveralIdentifiers\WarehouseShelf;
 use Test\Ecotone\Dbal\Fixture\ORM\SynchronousEventHandler\SaveMultipleEntitiesHandler;
 
 /**
@@ -96,6 +97,26 @@ final class ORMTest extends DbalMessagingTestCase
         $this->expectExceptionMessage('or store it elsewhere: remove the class from the list given to DbalConfiguration::withDoctrineORMRepositories(true, [...]), then use the document store');
 
         $this->bootstrapEntity($entity, DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true, [$entity::class]));
+    }
+
+    public function test_an_entity_with_several_identifiers_is_found_by_all_of_them_in_any_order(): void
+    {
+        $this->getConnection()->executeStatement('CREATE TABLE warehouse_shelves (warehouse_id VARCHAR(50) NOT NULL, shelf_id VARCHAR(50) NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (warehouse_id, shelf_id))');
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [WarehouseShelf::class],
+            [DbalConnectionFactory::class => $this->getORMConnectionFactory([__DIR__ . '/../Fixture/ORM/SeveralIdentifiers'])],
+            extensionObjects: [DbalConfiguration::createWithDefaults()->withDoctrineORMRepositories(true)],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+        );
+        $ecotone->sendCommandWithRouting('warehouseShelf.add', ['warehouseId' => 'w1', 'shelfId' => 's1']);
+        $ecotone->sendCommandWithRouting('warehouseShelf.add', ['warehouseId' => 'w2', 'shelfId' => 's1']);
+        $ecotone->sendCommandWithRouting('warehouseShelf.add', ['warehouseId' => 'w1', 'shelfId' => 's2']);
+
+        $ecotone->sendCommandWithRouting('warehouseShelf.store', 5, metadata: ['aggregate.id' => ['shelfId' => 's1', 'warehouseId' => 'w1']]);
+
+        self::assertSame(5, $ecotone->sendQueryWithRouting('warehouseShelf.amount', metadata: ['aggregate.id' => ['warehouseId' => 'w1', 'shelfId' => 's1']]));
+        self::assertSame(0, $ecotone->sendQueryWithRouting('warehouseShelf.amount', metadata: ['aggregate.id' => ['warehouseId' => 'w2', 'shelfId' => 's1']]));
+        self::assertSame(0, $ecotone->sendQueryWithRouting('warehouseShelf.amount', metadata: ['aggregate.id' => ['warehouseId' => 'w1', 'shelfId' => 's2']]));
     }
 
     public function test_an_entity_left_out_of_the_doctrine_orm_classes_can_return_its_next_state(): void

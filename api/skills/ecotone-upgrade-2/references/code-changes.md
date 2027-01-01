@@ -126,7 +126,11 @@ No error points at these. Search for each.
   return a copy. This covers `ServiceConfiguration`, `JMSConverterConfiguration` and `DynamicMessageChannelBuilder`.
 - `#[Header('projection.name')]`, `#[Header('replyChannel')]`, `headers['ecotone.oneTimeCommand.x']`: headers that stay in
   the process were renamed. Use `#[ProjectionName]` or the `MessageHeaders` constant.
-- `#[Header('_aggregate_id')] int $id`: the identifier is a string now.
+- `#[Header('_aggregate_id')] int $id`: the identifier is a string now. For a state-stored aggregate with several identifiers it is a
+  JSON object of them, not an array.
+- Several `#[Identifier]` properties on an `#[EventSourcingAggregate]`, or an `#[EventSourcingSaga]` are refused at
+  bootstrap: keep one identifier made of all the values. On an Eloquent or a Tempest model they are refused unless the application's
+  own `#[Repository]` stores it: keep the primary key as the only identifier.
 - `#[Before]`, `#[Presend]` and `#[After]` with `changeHeaders: true` returning `null` dropped the message; it continues now.
 - A delay, time to live or priority in the sender's metadata now wins over the handler's attribute. Add
   `overrideValueFromMetadata: true` where the attribute has to win.

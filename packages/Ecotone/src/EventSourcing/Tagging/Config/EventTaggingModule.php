@@ -34,6 +34,7 @@ use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Support\LicensingException;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 use Ecotone\Modelling\Repository\AggregateCounter;
 use Ecotone\Modelling\Repository\OpenCoreAggregateCounter;
 
@@ -115,7 +116,7 @@ final class EventTaggingModule extends NoExternalConfigurationModule implements 
         );
         $messagingConfiguration->registerServiceDefinition(
             TagResolver::class,
-            new Definition(TagResolver::class, [Reference::to(EventTagRegistry::class), Reference::to(AggregateCounterTags::class), Reference::to(EventMapper::class)]),
+            new Definition(TagResolver::class, [Reference::to(EventTagRegistry::class), Reference::to(AggregateCounterTags::class), Reference::to(EventMapper::class), Reference::to(AggregateDefinitionRegistry::class)]),
         );
         $messagingConfiguration->registerServiceDefinition(
             OpenCoreAggregateCounter::class,

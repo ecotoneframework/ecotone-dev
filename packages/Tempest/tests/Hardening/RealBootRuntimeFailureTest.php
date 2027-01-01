@@ -7,6 +7,7 @@ namespace Test\Ecotone\Tempest\Hardening;
 use const DIRECTORY_SEPARATOR;
 
 use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Tempest\ErrorCode\TempestErrorCode;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Tempest\EcotoneConfig;
 use Ecotone\Tempest\EcotoneServiceInitializer;
@@ -24,6 +25,7 @@ use Tempest\Discovery\DiscoveryConfig;
 use Tempest\Discovery\DiscoveryLocation;
 use Test\Ecotone\Tempest\Hardening\Fixture\InitializerService\GreetingServiceInitializer;
 use Test\Ecotone\Tempest\Hardening\Fixture\ModelReturningNextState\RenamedBasket;
+use Test\Ecotone\Tempest\Hardening\Fixture\ModelWithSeveralIdentifiers\ShelfOfWarehouse;
 use Test\Ecotone\Tempest\Hardening\Fixture\VersionedModel\VersionedBasket;
 use Test\Ecotone\Tempest\TempestTestPaths;
 use Throwable;
@@ -145,6 +147,21 @@ final class RealBootRuntimeFailureTest extends TestCase
         $this->expectExceptionMessage(RenamedBasket::class . '::rename returns the next state of the aggregate, which is stored with Tempest. Tempest saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: remove the ' . IsDatabaseModel::class . ' trait from the class, then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
 
         $this->bootTempestKernel('Test\\Ecotone\\Tempest\\Hardening\\Fixture\\ModelReturningNextState\\');
+    }
+
+    public function test_a_tempest_model_with_several_identifiers_is_refused_when_ecotone_boots_in_the_kernel(): void
+    {
+        try {
+            $this->bootTempestKernel('Test\\Ecotone\\Tempest\\Hardening\\Fixture\\ModelWithSeveralIdentifiers\\');
+
+            $this->fail('A Tempest model with several identifiers was not refused');
+        } catch (ConfigurationException $exception) {
+            $this->assertSame(TempestErrorCode::TempestModelWithSeveralIdentifiers, $exception->errorCode());
+            $this->assertSame(
+                ShelfOfWarehouse::class . ' is stored as a Tempest model and has several identifiers: warehouseId, shelfId. Tempest finds a model by one primary key, so all but one of them would be ignored and another record could be loaded. Either keep one #[Identifier], the primary key of the model, and leave the other values as plain properties without #[Identifier], or store it with your own #[Repository] implementing StateStoredRepository, which is asked before Tempest: its canHandle() has to return true for this class, or remove the ' . IsDatabaseModel::class . ' trait from the class and use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)).',
+                $exception->getMessage(),
+            );
+        }
     }
 
     private function dispatchAndCaptureFailure(CommandBus $commandBus): Throwable

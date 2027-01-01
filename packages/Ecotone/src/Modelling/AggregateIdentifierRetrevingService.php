@@ -2,6 +2,7 @@
 
 namespace Ecotone\Modelling;
 
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 
@@ -18,9 +19,11 @@ use Ecotone\Messaging\Handler\ExpressionEvaluationService;
 use Ecotone\Messaging\Handler\MessageProcessor;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 
 use function is_array;
 use function is_object;
+use function is_string;
 
 /**
  * Class AggregateMessageConversionService
@@ -44,6 +47,7 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
         private ExpressionEvaluationService $expressionEvaluationService,
         private array $perClassIdentifierMappings,
         private MessageBuilder $messageBuilder,
+        private AggregateDefinitionRegistry $aggregateDefinitionRegistry,
     ) {
 
     }
@@ -60,7 +64,7 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
         $messageIdentifierMapping = $this->resolveMessageIdentifierMapping($payloadClass);
 
         if ($message->getHeaders()->containsKey(AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER)) {
-            $aggregateIds = $message->getHeaders()->get(AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER);
+            $aggregateIds = $this->severalIdentifiersSentAsText($message->getHeaders()->get(AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER));
             $aggregateIds = is_array($aggregateIds) ? $aggregateIds : [\array_key_first($messageIdentifierMapping) ?? '' => $aggregateIds];
 
             return $this->messageBuilder->fromMessage($message)
@@ -106,6 +110,21 @@ class AggregateIdentifierRetrevingService implements MessageProcessor
         return $this->messageBuilder->fromMessage($message)
             ->setHeader(AggregateMessage::AGGREGATE_ID, AggregateIdResolver::resolveArrayOfIdentifiers($this->aggregateClassName, $aggregateIdentifiers))
             ->build();
+    }
+
+    private function severalIdentifiersSentAsText(mixed $aggregateId): mixed
+    {
+        $aggregateDefinition = $this->aggregateDefinitionRegistry->getFor($this->aggregateClassName);
+        if (! is_string($aggregateId) || ! $aggregateDefinition->hasSeveralIdentifiers()) {
+            return $aggregateId;
+        }
+
+        $identifiers = AggregateIdString::identifiersIn($aggregateId);
+        if ($identifiers === null) {
+            return $aggregateId;
+        }
+
+        return array_intersect_key($aggregateDefinition->inDeclaredOrder($identifiers), $identifiers);
     }
 
     /**

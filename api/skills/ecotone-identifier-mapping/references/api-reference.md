@@ -4,7 +4,7 @@
 
 Source: `Ecotone\Api\Attribute\Identifier`
 
-Marks a property as the identity of an aggregate or saga. Multiple `#[Identifier]` properties create a composite identifier.
+Marks a property as the identity of an aggregate or saga. Several `#[Identifier]` properties are for state-stored aggregates and sagas only; an event-sourced one has exactly one and is refused at bootstrap otherwise.
 
 ```php
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
@@ -106,7 +106,7 @@ A special metadata key that overrides all other identifier resolution strategies
 $commandBus->sendWithRouting('order.cancel', metadata: ['aggregate.id' => $orderId]);
 ```
 
-**Multiple identifiers (composite key):**
+**Several identifiers (state-stored aggregates only; each by its name, in any order, none left out):**
 
 ```php
 $commandBus->sendWithRouting('shelf.stock', metadata: [

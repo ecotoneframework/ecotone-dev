@@ -24,6 +24,7 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
 use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateClassDefinition;
 use Ecotone\Modelling\AggregateIdResolver;
+use Ecotone\Modelling\AggregateIdString;
 use Ecotone\Modelling\AggregateMessage;
 use Ecotone\Modelling\NoCorrectIdentifierDefinedException;
 use Ecotone\Modelling\ReadonlyObjectCopy;
@@ -104,7 +105,7 @@ class SaveAggregateServiceTemplate
                 ? $propertyReaderAccessor->getPropertyValue(PropertyPath::createWith($aggregateIdName), $aggregate)
                 : null;
 
-            if (! $id) {
+            if ($aggregateDefinition->hasSeveralIdentifiers() ? $id === null : ! $id) {
                 if (! $throwOnNoIdentifier) {
                     continue;
                 }
@@ -193,7 +194,11 @@ class SaveAggregateServiceTemplate
     public static function enrichAggregateEvents(array $events, int $versionBeforeHandling, array $identifiers, AggregateClassDefinition $aggregateDefinition): array
     {
         $incrementedVersion = $versionBeforeHandling;
-        $aggregateId = count($identifiers) === 1 ? (string) $identifiers[array_key_first($identifiers)] : $identifiers;
+        $aggregateId = match (true) {
+            $aggregateDefinition->hasSeveralIdentifiers() => AggregateIdString::from($aggregateDefinition->inDeclaredOrder($identifiers)),
+            count($identifiers) === 1 => (string) $identifiers[array_key_first($identifiers)],
+            default => $identifiers,
+        };
         $streamName = $aggregateDefinition->getAggregateStreamName();
         $aggregateType = $aggregateDefinition->getAggregateClassType();
 

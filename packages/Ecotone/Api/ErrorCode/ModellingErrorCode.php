@@ -98,4 +98,6 @@ enum ModellingErrorCode: int implements ErrorCode
     case ApplyReturningNextStateWithVersionProperty = 30086;
     case InitialStateMethodInvalidSignature = 30087;
     case RepositoryNotAvailableForAggregate = 30088;
+    case EventSourcedAggregateWithSeveralIdentifiers = 30089;
+    case OneOfSeveralAggregateIdentifiersMissing = 30090;
 }

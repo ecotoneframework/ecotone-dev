@@ -83,6 +83,7 @@ use Ecotone\Modelling\Repository\AggregateRepositoryBuilder;
 use Ecotone\Modelling\Repository\StateStoredRepositoryAdapterBuilder;
 use Ecotone\Modelling\RepositoryBuilder;
 use Ecotone\Modelling\RepositoryChangingLoadedObject;
+use Ecotone\Modelling\RepositoryStoringByPrimaryKey;
 use Ecotone\Modelling\RepositoryUsedWhenNoneIsConfigured;
 use Symfony\Component\Uid\Uuid;
 
@@ -153,6 +154,7 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
         foreach ($aggregateClasses as $aggregateClass) {
             $aggregateClassDefinitions[$aggregateClass] = AggregateDefinitionResolver::resolve($aggregateClass, $interfaceToCallRegistry);
         }
+        EventSourcedAggregateIdentifierGuard::assertEveryEventSourcedAggregateHasOneIdentifier($aggregateClassDefinitions, $interfaceToCallRegistry);
 
         $fromClassToNameMapping = [];
         $fromNameToClassMapping = [];
@@ -287,6 +289,9 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
                 repositoriesChangingLoadedObject: $repositoriesChangingLoadedObject,
             );
         }
+        if (! $this->hasStateStoredRepositoryOfTheApplication()) {
+            self::assertModelsStoredByPrimaryKeyHaveOneIdentifier($this->aggregateClassDefinitions, $moduleExtensions);
+        }
 
         $messagingConfiguration->registerServiceDefinition(EventMapper::class, $this->eventMapper->compile());
         $messagingConfiguration->registerConverter(new AggregateIdMetadataConverter());
@@ -317,6 +322,33 @@ final class AggregateModule implements AnnotationModule, RoutingEventHandler
 
         $this->registerForDirectLoadAndSaveOfAggregate($interfaceToCallRegistry, $messagingConfiguration);
         $this->registerBusinessRepositories($interfaceToCallRegistry, $messagingConfiguration);
+    }
+
+    private function hasStateStoredRepositoryOfTheApplication(): bool
+    {
+        foreach (array_keys($this->aggregateRepositoryReferenceNames) as $repositoryClass) {
+            if (is_subclass_of($repositoryClass, StateStoredRepository::class)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param AggregateClassDefinition[] $aggregateClassDefinitions
+     * @param object[] $moduleExtensions
+     */
+    private static function assertModelsStoredByPrimaryKeyHaveOneIdentifier(array $aggregateClassDefinitions, array $moduleExtensions): void
+    {
+        foreach ($moduleExtensions as $repository) {
+            if (! $repository instanceof RepositoryStoringByPrimaryKey) {
+                continue;
+            }
+            foreach ($aggregateClassDefinitions as $aggregateClassDefinition) {
+                $repository->assertHasOneIdentifier($aggregateClassDefinition);
+            }
+        }
     }
 
     private function registerAggregateQueryHandler(AnnotatedFinding $registration, string $destinationChannel, Configuration $configuration): void

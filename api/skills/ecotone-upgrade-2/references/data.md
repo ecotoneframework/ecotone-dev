@@ -184,7 +184,9 @@ These are the changes of release 3. The releases before it are below.
 - `DocumentStore::LAST_WRITE_WINS` for a cache or a projection's own document with a single writer (the 1.x behaviour);
 - the result of `getDocumentVersion($collection, $id)`, read before the document, where two writers can meet.
 
-Aggregates and sagas kept in the document store load and save without a change, with one difference: creating one under an id that
+An aggregate or saga with several `#[Identifier]` properties was kept under the last one and is not found there any more: write
+each document of its collection `aggregates_<class name>` again under the JSON object of all its identifiers, in declared order.
+The other aggregates and sagas kept in the document store load and save without a change, with one difference: creating one under an id that
 is already stored replaced it in 1.x and throws `ConcurrencyException` now. Look for factory methods that rely on it, for
 example a message handled twice, and give them a non-static handler for the existing one. Adding `#[Version]` turns on a check for concurrent
 saves; it adds a property to the stored document, so leave it as a suggestion. For an Eloquent aggregate that already has

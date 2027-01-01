@@ -2,6 +2,7 @@
 
 namespace Test\Ecotone\Laravel;
 
+use Closure;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
@@ -9,12 +10,14 @@ use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\IdentifierMethod;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Repository;
+use Ecotone\Api\Attribute\Saga;
 use Ecotone\Api\Attribute\Version;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Laravel\EloquentSaveCancelled;
 use Ecotone\Api\Laravel\EloquentVersionNotIncreased;
+use Ecotone\Api\Laravel\ErrorCode\LaravelErrorCode;
 use Ecotone\Api\Laravel\LaravelConnectionReference;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -86,6 +89,84 @@ class EloquentRepositoryTest extends TestCase
         $this->expectExceptionMessage($aggregate::class . '::rename returns the next state of the aggregate, which is stored with Eloquent. Eloquent saves the changes made to the object it loaded and cannot replace it with another one. Return void on a class that is not readonly and change $this instead, or store it elsewhere: stop extending ' . Model::class . ', then use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)) or your own #[Repository].');
 
         $this->bootstrapWith($aggregate::class);
+    }
+
+    public function test_an_eloquent_model_with_several_identifiers_is_refused_at_bootstrap(): void
+    {
+        $aggregate = new #[Aggregate] class () extends Model {
+            #[IdentifierMethod('warehouse_id')]
+            public function warehouseId(): string
+            {
+                return $this->getAttribute('warehouse_id');
+            }
+
+            #[IdentifierMethod('shelf_id')]
+            public function shelfId(): string
+            {
+                return $this->getAttribute('shelf_id');
+            }
+
+            #[CommandHandler('shelf.empty')]
+            public function empty(): void
+            {
+            }
+        };
+
+        $this->assertRefusedForItsIdentifiers(model: $aggregate, identifiers: 'warehouse_id, shelf_id', action: fn () => $this->bootstrapWith($aggregate::class));
+    }
+
+    public function test_a_saga_stored_as_an_eloquent_model_with_several_identifiers_is_refused_at_bootstrap(): void
+    {
+        $saga = new #[Saga] class () extends Model {
+            #[Identifier]
+            private string $warehouseId;
+            #[Identifier]
+            private string $shelfId;
+
+            #[CommandHandler('shelf.empty')]
+            public function empty(): void
+            {
+            }
+        };
+
+        $this->assertRefusedForItsIdentifiers(model: $saga, identifiers: 'warehouseId, shelfId', action: fn () => $this->bootstrapWith($saga::class));
+    }
+
+    public function test_a_model_with_several_identifiers_stored_by_an_application_repository_is_saved_and_loaded_by_all_of_them(): void
+    {
+        $shelf = $this->shelfWithSeveralIdentifiers();
+        $ecotone = $this->bootstrapWithApplicationRepository($shelf, takesTheModel: true);
+
+        $ecotone->sendCommandWithRouting('shelf.add', metadata: ['warehouseId' => 'w1', 'shelfId' => 's1']);
+        $ecotone->sendCommandWithRouting('shelf.add', metadata: ['warehouseId' => 'w2', 'shelfId' => 's1']);
+        $ecotone->sendCommandWithRouting('shelf.empty', metadata: ['aggregate.id' => ['shelfId' => 's1', 'warehouseId' => 'w1']]);
+
+        $this->assertTrue($ecotone->sendQueryWithRouting('shelf.isEmpty', metadata: ['aggregate.id' => ['warehouseId' => 'w1', 'shelfId' => 's1']]));
+        $this->assertFalse($ecotone->sendQueryWithRouting('shelf.isEmpty', metadata: ['aggregate.id' => ['warehouseId' => 'w2', 'shelfId' => 's1']]));
+    }
+
+    public function test_saving_a_model_with_several_identifiers_left_by_the_application_repository_is_refused(): void
+    {
+        $shelf = $this->shelfWithSeveralIdentifiers();
+        $ecotone = $this->bootstrapWithApplicationRepository($shelf, takesTheModel: false);
+
+        $this->assertRefusedForItsIdentifiers(
+            model: $shelf,
+            identifiers: 'warehouseId, shelfId',
+            action: fn () => $ecotone->sendCommandWithRouting('shelf.add', metadata: ['warehouseId' => 'w1', 'shelfId' => 's1']),
+        );
+    }
+
+    public function test_loading_a_model_with_several_identifiers_left_by_the_application_repository_is_refused(): void
+    {
+        $shelf = $this->shelfWithSeveralIdentifiers();
+        $ecotone = $this->bootstrapWithApplicationRepository($shelf, takesTheModel: false);
+
+        $this->assertRefusedForItsIdentifiers(
+            model: $shelf,
+            identifiers: 'warehouseId, shelfId',
+            action: fn () => $ecotone->sendCommandWithRouting('shelf.empty', metadata: ['aggregate.id' => ['warehouseId' => 'w1', 'shelfId' => 's1']]),
+        );
     }
 
     public function test_a_versioned_eloquent_aggregate_loaded_twice_refuses_the_second_save_naming_the_way_out(): void
@@ -565,6 +646,72 @@ class EloquentRepositoryTest extends TestCase
         $this->assertSame([['versionBeforeHandling' => 7, 'version' => 8]], $repository->saved);
     }
 
+    private function shelfWithSeveralIdentifiers(): Model
+    {
+        return new #[Aggregate] class () extends Model {
+            #[Identifier]
+            private string $warehouseId;
+            #[Identifier]
+            private string $shelfId;
+            private bool $isEmpty = false;
+
+            #[CommandHandler('shelf.add')]
+            public static function add(#[Header('warehouseId')] string $warehouseId, #[Header('shelfId')] string $shelfId): self
+            {
+                $shelf = new self();
+                $shelf->warehouseId = $warehouseId;
+                $shelf->shelfId = $shelfId;
+
+                return $shelf;
+            }
+
+            #[CommandHandler('shelf.empty')]
+            public function empty(): void
+            {
+                $this->isEmpty = true;
+            }
+
+            #[QueryHandler('shelf.isEmpty')]
+            public function isEmpty(): bool
+            {
+                return $this->isEmpty;
+            }
+        };
+    }
+
+    private function bootstrapWithApplicationRepository(object $shelf, bool $takesTheModel): FlowTestSupport
+    {
+        $repository = new #[Repository] class ($shelf::class, $takesTheModel) implements StateStoredRepository {
+            private array $stored = [];
+
+            public function __construct(private string $shelfClass, private bool $takesTheModel)
+            {
+            }
+
+            public function canHandle(string $aggregateClassName): bool
+            {
+                return $this->takesTheModel && $aggregateClassName === $this->shelfClass;
+            }
+
+            public function findBy(string $aggregateClassName, array $identifiers): ?object
+            {
+                return $this->stored[$identifiers['warehouseId']][$identifiers['shelfId']] ?? null;
+            }
+
+            public function save(array $identifiers, object $aggregate, array $metadata, ?int $versionBeforeHandling): void
+            {
+                $this->stored[$identifiers['warehouseId']][$identifiers['shelfId']] = $aggregate;
+            }
+        };
+
+        return EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$shelf::class, $repository::class],
+            containerOrAvailableServices: [$repository],
+            extensionObjects: [new EloquentRepositoryBuilder()],
+            enabledModules: [],
+        );
+    }
+
     private function ticketVersionedByTheApplication(): Model
     {
         return new #[Aggregate] class () extends Model {
@@ -699,6 +846,20 @@ class EloquentRepositoryTest extends TestCase
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::LARAVEL_PACKAGE],
         );
+    }
+
+    private function assertRefusedForItsIdentifiers(Model $model, string $identifiers, Closure $action): void
+    {
+        try {
+            $action();
+            $this->fail('A model with several identifiers was not refused');
+        } catch (ConfigurationException $exception) {
+            $this->assertSame(LaravelErrorCode::EloquentModelWithSeveralIdentifiers, $exception->errorCode());
+            $this->assertSame(
+                $model::class . " is stored as an Eloquent model and has several identifiers: {$identifiers}. Eloquent finds a model by one primary key, so all but one of them would be ignored and another record could be loaded. Either keep one identifier, the primary key of the model, and leave the other values as plain attributes without #[Identifier] or #[IdentifierMethod], or store it with your own #[Repository] implementing StateStoredRepository, which is asked before Eloquent: its canHandle() has to return true for this class, or stop extending " . Model::class . ' and use the document store (DbalConfiguration::withDocumentStore(enableDocumentStoreStateStoredRepository: true)).',
+                $exception->getMessage(),
+            );
+        }
     }
 
     private function bootstrapWith(string ...$classes): FlowTestSupport

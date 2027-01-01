@@ -243,19 +243,14 @@ class SaveAggregateServiceBuilderTest extends TestCase
         $this->assertEquals('generated-title', $result['title']);
     }
 
-    public function test_returning_all_identifiers_when_factory_method_assigns_null_to_identifier()
+    public function test_an_aggregate_created_without_a_value_for_one_of_its_identifiers_is_refused()
     {
         $ecotoneLite = EcotoneLite::bootstrapFlowTesting(classesToResolve: [Article::class], enabledModules: []);
 
-        $result = $ecotoneLite
-            ->getGateway(CommandBus::class)
-            ->send(new CreateArticleWithFactoryAssignedNullCommand('johny', null, 'Some content'));
+        $this->expectException(NoCorrectIdentifierDefinedException::class);
+        $this->expectExceptionMessage('Aggregate ' . Article::class . ' has several identifiers (author, title), and title has no value.');
 
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('author', $result);
-        $this->assertArrayHasKey('title', $result);
-        $this->assertEquals('johny', $result['author']);
-        $this->assertNull($result['title']);
+        $ecotoneLite->sendCommand(new CreateArticleWithFactoryAssignedNullCommand('johny', null, 'Some content'));
     }
 
     public function test_calling_save_method_with_automatic_increasing_version()

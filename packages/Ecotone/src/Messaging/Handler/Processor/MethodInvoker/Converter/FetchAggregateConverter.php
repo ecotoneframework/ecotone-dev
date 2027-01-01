@@ -90,7 +90,7 @@ class FetchAggregateConverter implements ParameterConverter
         }
 
         if (is_array($resolvedIdentifiers)) {
-            return $resolvedIdentifiers;
+            return $aggregateDefinitionRegistry->getFor($aggregateClassName)->inDeclaredOrder($resolvedIdentifiers);
         }
 
         $identifierMapping = $aggregateDefinitionRegistry->getFor($aggregateClassName)->getAggregateIdentifierMapping();

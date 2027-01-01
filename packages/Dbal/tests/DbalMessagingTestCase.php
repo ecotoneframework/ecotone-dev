@@ -98,6 +98,7 @@ abstract class DbalMessagingTestCase extends TestCase
             \Ecotone\Dbal\Gathering\DbalGatheredGroupStore::PART_TABLE,
             'persons',
             'activities',
+            'warehouse_shelves',
         ]);
         foreach (self::getSchemaManager($connection)->listTableNames() as $existingTable) {
             if (in_array(strtolower(trim($existingTable, '"`')), $tablesToDrop, true)) {

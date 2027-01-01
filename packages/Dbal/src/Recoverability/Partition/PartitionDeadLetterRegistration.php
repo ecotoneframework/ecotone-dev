@@ -59,6 +59,7 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\PayloadConverter
 use Ecotone\Messaging\Handler\Recoverability\DeadLetterChannels;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\LicensingException;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 use Ecotone\Projecting\Config\ProjectingModule;
 
@@ -469,7 +470,7 @@ final class PartitionDeadLetterRegistration
             return new Definition(HeaderPartitionKey::class, [$partitionHeaderName]);
         }
         if ($handler->hasClassAnnotation(Aggregate::class)) {
-            return new Definition(HandlingAggregatePartitionKey::class, [$handler->getClassName()]);
+            return new Definition(HandlingAggregatePartitionKey::class, [$handler->getClassName(), Reference::to(AggregateDefinitionRegistry::class)]);
         }
         if ($handler->getAnnotationForMethod() instanceof EventHandler) {
             return new Definition(PublishingAggregatePartitionKey::class);

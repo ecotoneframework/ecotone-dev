@@ -46,4 +46,6 @@ enum EventSourcingErrorCode: int implements ErrorCode
     case TagValueTooLong = 40033;
     case TagValueTrailingWhitespace = 40034;
     case NoEventCarriesTag = 40035;
+    case EventCriteriaAggregateClassNotFound = 40036;
+    case EventCriteriaAggregateIdentifierNotDeclared = 40037;
 }

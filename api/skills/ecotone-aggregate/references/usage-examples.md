@@ -128,9 +128,10 @@ class Product
 }
 ```
 
-## Multiple Identifiers: ShelfItem
+## Several Identifiers (State-Stored Only): ShelfItem
 
-An aggregate with a composite identifier.
+A state-stored aggregate with several identifiers. All of them need a value. An event-sourced aggregate has exactly one
+identifier: give it one `#[Identifier]` made of all the values.
 
 ```php
 #[Aggregate]

@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver;
 
+use function array_fill_keys;
+use function array_keys;
+use function array_replace;
+use function count;
+
 use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 
@@ -77,6 +82,32 @@ final class AggregateClassDefinition implements DefinedObject
     public function getAggregateIdentifierMapping(): array
     {
         return $this->aggregateIdentifierMapping;
+    }
+
+    public function hasSeveralIdentifiers(): bool
+    {
+        return count($this->aggregateIdentifierMapping) > 1;
+    }
+
+    /**
+     * @return string[]
+     */
+    public function getIdentifierNames(): array
+    {
+        return array_keys($this->aggregateIdentifierMapping);
+    }
+
+    /**
+     * @param array<string|int, mixed> $identifiers
+     * @return array<string|int, mixed>
+     */
+    public function inDeclaredOrder(array $identifiers): array
+    {
+        if (! $this->hasSeveralIdentifiers()) {
+            return $identifiers;
+        }
+
+        return array_replace(array_fill_keys($this->getIdentifierNames(), null), $identifiers);
     }
 
     /**

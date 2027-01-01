@@ -211,7 +211,7 @@ final class IdentifierMappingTest extends TestCase
                     'title',
                     'content'
                 ))
-                ->getAggregate(Article::class, ['author', 'title'])
+                ->getAggregate(Article::class, ['author' => 'author', 'title' => 'title'])
                 ->getTitle()
         );
     }

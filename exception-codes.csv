@@ -544,6 +544,8 @@ code,case
 30086,ModellingErrorCode::ApplyReturningNextStateWithVersionProperty
 30087,ModellingErrorCode::InitialStateMethodInvalidSignature
 30088,ModellingErrorCode::RepositoryNotAvailableForAggregate
+30089,ModellingErrorCode::EventSourcedAggregateWithSeveralIdentifiers
+30090,ModellingErrorCode::OneOfSeveralAggregateIdentifiersMissing
 31001,DistributionErrorCode::CommandHandlerNotDistributed
 31002,DistributionErrorCode::MessageDistributedToWrongService
 31003,DistributionErrorCode::UnknownPayloadType
@@ -646,6 +648,8 @@ code,case
 40033,EventSourcingErrorCode::TagValueTooLong
 40034,EventSourcingErrorCode::TagValueTrailingWhitespace
 40035,EventSourcingErrorCode::NoEventCarriesTag
+40036,EventSourcingErrorCode::EventCriteriaAggregateClassNotFound
+40037,EventSourcingErrorCode::EventCriteriaAggregateIdentifierNotDeclared
 40501,DbalEventSourcingErrorCode::GapTrackingMaxPositionsBehindBelowOne
 40502,DbalEventSourcingErrorCode::GapTrackingCutOffNotPositive
 40503,DbalEventSourcingErrorCode::StreamWithoutName
@@ -841,6 +845,7 @@ code,case
 50056,DatabaseErrorCode::ObjectManagerIdentityCollision
 50057,DatabaseErrorCode::ObjectManagerConnectionNotManagerRegistry
 50058,DatabaseErrorCode::CurrentConnectionObjectManagerWithoutOrm
+50059,DatabaseErrorCode::DocumentStoreAggregateIdTooLong
 51001,DeduplicationErrorCode::DeduplicationRecordNotConfirmed
 51002,DeduplicationErrorCode::DeduplicationRemovalTimeNotPositive
 51003,DeduplicationErrorCode::DeduplicatedWithWithoutDeduplication
@@ -943,6 +948,7 @@ code,case
 70003,LaravelErrorCode::QueueDoesNotSupportMessageRelease
 70004,LaravelErrorCode::ConnectionWithoutDbalInstalled
 70006,LaravelErrorCode::QueueSyncModeNotSupported
+70007,LaravelErrorCode::EloquentModelWithSeveralIdentifiers
 71001,SymfonyErrorCode::ConnectionPoolSizeOnManagerRegistry
 71002,SymfonyErrorCode::ConnectionPoolSizeNotPositive
 71003,SymfonyErrorCode::ConnectionPoolWaitOnManagerRegistry
@@ -955,6 +961,7 @@ code,case
 71010,SymfonyErrorCode::ConnectionWithoutDbalInstalled
 72001,TempestErrorCode::ConnectionWithoutDbalInstalled
 72002,TempestErrorCode::VersionedModelNotSupported
+72004,TempestErrorCode::TempestModelWithSeveralIdentifiers
 80001,PulseErrorCode::FlowVersionLabelMissing
 80002,PulseErrorCode::FlowVersionsQueryIdMissing
 80003,PulseErrorCode::FlowVersionsNotConfigured

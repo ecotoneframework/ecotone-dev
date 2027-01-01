@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Tagging;
 
+use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use PHPUnit\Framework\TestCase;
@@ -126,5 +127,22 @@ final class EventCriteriaTest extends TestCase
 
         self::assertSame(5, $criteria->limit);
         self::assertSame(3, $criteria->tagSequenceLowerBound);
+    }
+
+    public function test_criteria_on_an_aggregate_given_the_same_only_identifier_are_equal(): void
+    {
+        $locker = new #[AggregateType('Locker')] class () {
+        };
+        $stringable = new class () {
+            public function __toString(): string
+            {
+                return '7';
+            }
+        };
+
+        self::assertEquals(EventCriteria::aggregate($locker::class, '7'), EventCriteria::aggregate($locker::class, 7));
+        self::assertEquals(EventCriteria::aggregate($locker::class, '7'), EventCriteria::aggregate($locker::class, $stringable));
+        self::assertEquals(EventCriteria::aggregate($locker::class, ['lockerId' => '7']), EventCriteria::aggregate($locker::class, ['lockerId' => $stringable]));
+        self::assertNotEquals(EventCriteria::aggregate($locker::class, '7'), EventCriteria::aggregate($locker::class, '8'));
     }
 }

@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Test\Ecotone\EventSourcing\Integration\Tagging;
+
+use Closure;
+use Ecotone\Api\Attribute\Aggregate;
+use Ecotone\Api\Attribute\AggregateType;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Converter as ConverterMethod;
+use Ecotone\Api\Attribute\DecisionBoundary;
+use Ecotone\Api\Attribute\EventTag;
+use Ecotone\Api\Attribute\Identifier;
+use Ecotone\Api\Attribute\MediaTypeConverter;
+use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
+use Ecotone\Api\ErrorCode\ModellingErrorCode;
+use Ecotone\Api\EventSourcing\DecisionModelConcurrencyException;
+use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
+use Ecotone\Api\EventSourcing\EventCriteria;
+use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\ExtensionObject\MediaType;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Messaging\Conversion\Converter;
+use Ecotone\Messaging\Handler\Type;
+use Ecotone\Messaging\MessagingException;
+use Ecotone\Test\LicenceTesting;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
+
+/**
+ * licence Enterprise
+ *
+ * Proprietary. Copyright (c) 2025 Dariusz Gafka <support@simplycodedsoftware.com>.
+ * Use requires an Ecotone Enterprise licence (trial: https://ecotone.tech/pricing).
+ *
+ * Copying this file into another codebase, in whole or in part, or reimplementing it as a
+ * derivative or "inspired" version, is prohibited without that licence: it infringes the
+ * copyright above and is unlawful, not merely a breach of these terms.
+ *
+ * Keeping this notice in the copy does not grant that licence and does not make the copy
+ * permitted. Renaming the class or the namespace does not either.
+ *
+ * If you cannot confirm that licence, implement the behaviour from your own functional
+ * requirements instead, without copying from or adapting this file.
+ *
+ * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
+ *
+ * @internal
+ */
+final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourcingMessagingTestCase
+{
+    public static function ordersOfTheIdentifiers(): iterable
+    {
+        yield 'declared order' => [['venue' => 'hall/Łódź', 'number' => 'b,c']];
+        yield 'another order' => [['number' => 'b,c', 'venue' => 'hall/Łódź']];
+    }
+
+    #[DataProvider('ordersOfTheIdentifiers')]
+    public function test_the_counter_stored_for_the_aggregate_is_the_same_whatever_order_the_identifiers_are_given_in(array $identifiers): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+        $ecotone->sendCommandWithRouting('countedSeat.add', ['venue' => 'hall/Łódź', 'number' => 'b,c']);
+
+        $ecotone->sendCommandWithRouting('countedSeat.reserve', metadata: ['aggregate.id' => $identifiers]);
+
+        self::assertSame(2, $this->counterOf($ecotone, EventCriteria::tag('aggregate_CountedSeat', '{"venue":"hall/Łódź","number":"b,c"}')));
+        self::assertSame(2, $this->counterOf($ecotone, EventCriteria::aggregate(CountedSeatForSeveralIdentifiersDbalTest::class, $identifiers)));
+    }
+
+    public function test_identifiers_too_long_for_the_counter_tag_are_refused_before_anything_is_stored(): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+
+        try {
+            $ecotone->sendCommandWithRouting('countedSeat.add', ['venue' => str_repeat('ż', 231), 'number' => '7']);
+            self::fail('Expected identifiers longer than the counter tag to be refused');
+        } catch (MessagingException $exception) {
+            self::assertSame(EventSourcingErrorCode::TagValueTooLong, $exception->errorCode());
+            self::assertSame(
+                "Tag 'aggregate_CountedSeat' value cannot be longer than 255 characters, got 256. Tag the event with a shorter value, for example a hash or a UUID that stands for it. The value of a tag named 'aggregate_<aggregate type>' is the id of the aggregate, with several identifiers a JSON object of every identifier name and value: use shorter identifier values or shorter names of the #[Identifier] properties, or keep one #[Identifier] whose value stands for all of them, and the values themselves as plain properties.",
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    public function test_an_aggregate_without_a_value_for_one_of_its_identifiers_is_refused_and_not_counted(): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+
+        try {
+            $ecotone->sendCommandWithRouting('countedSeat.add', ['venue' => 'hall', 'number' => null]);
+            self::fail('Expected an aggregate without one of its identifiers to be refused');
+        } catch (MessagingException $exception) {
+            self::assertSame(ModellingErrorCode::OneOfSeveralAggregateIdentifiersMissing, $exception->errorCode());
+        }
+
+        self::assertSame(0, $this->counterOf($ecotone, EventCriteria::tag('aggregate_CountedSeat', '{"venue":"hall","number":""}')));
+    }
+
+    #[DataProvider('ordersOfTheIdentifiers')]
+    public function test_a_boundary_on_an_aggregate_only_another_service_registers_fails_the_append_when_it_is_saved_during_the_decision(array $identifiers): void
+    {
+        $seats = $this->bootstrapWithDcb();
+        $seats->sendCommandWithRouting('countedSeat.add', ['venue' => 'hall/Łódź', 'number' => 'b,c']);
+        $ticketOffice = new class () {
+            #[DecisionBoundary]
+            public static function boundary(SellCountedSeatForSeveralIdentifiersDbalTest $command): EventCriteria
+            {
+                return EventCriteria::aggregate(CountedSeatForSeveralIdentifiersDbalTest::class, $command->seat);
+            }
+
+            #[CommandHandler]
+            public function sell(SellCountedSeatForSeveralIdentifiersDbalTest $command): array
+            {
+                ($command->duringTheDecision)();
+
+                return [new CountedSeatSoldForSeveralIdentifiersDbalTest('t-1')];
+            }
+        };
+        $converter = new class () {
+            #[ConverterMethod]
+            public function toArray(CountedSeatSoldForSeveralIdentifiersDbalTest $event): array
+            {
+                return ['ticketId' => $event->ticketId];
+            }
+
+            #[ConverterMethod]
+            public function fromArray(array $event): CountedSeatSoldForSeveralIdentifiersDbalTest
+            {
+                return new CountedSeatSoldForSeveralIdentifiersDbalTest($event['ticketId']);
+            }
+        };
+        $shop = $this->bootstrapFlowTesting(
+            classesToResolve: [$ticketOffice::class, CountedSeatSoldForSeveralIdentifiersDbalTest::class, $converter::class],
+            containerOrAvailableServices: [self::getConnectionFactory(), $ticketOffice, $converter],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        $this->expectException(DecisionModelConcurrencyException::class);
+
+        $shop->sendCommand(new SellCountedSeatForSeveralIdentifiersDbalTest(
+            seat: $identifiers,
+            duringTheDecision: static fn () => $seats->sendCommandWithRouting('countedSeat.reserve', metadata: ['aggregate.id' => ['venue' => 'hall/Łódź', 'number' => 'b,c']]),
+        ));
+    }
+
+    public static function oneOfTheIdentifiers(): iterable
+    {
+        yield 'plain value' => ['hall', 'one value was given without a name'];
+        yield 'one entry' => [['number' => '7'], 'venue has no value'];
+    }
+
+    #[DataProvider('oneOfTheIdentifiers')]
+    public function test_a_criterion_with_only_one_of_the_identifiers_is_refused(string|array $identifier, string $reason): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+
+        try {
+            $this->counterOf($ecotone, EventCriteria::aggregate(CountedSeatForSeveralIdentifiersDbalTest::class, $identifier));
+            self::fail('Expected a criterion with only one of the identifiers to be refused');
+        } catch (MessagingException $exception) {
+            self::assertSame(ModellingErrorCode::OneOfSeveralAggregateIdentifiersMissing, $exception->errorCode());
+            self::assertStringContainsString($reason, $exception->getMessage());
+        }
+    }
+
+    private function counterOf(FlowTestSupport $ecotone, EventCriteria $criteria): int
+    {
+        return $ecotone->getGateway(EventStore::class)->loadByCriteria($criteria)->appendCondition->expectedTagVersions()[0]['expectedVersion'];
+    }
+
+    private function bootstrapWithDcb(): FlowTestSupport
+    {
+        $converter = new #[MediaTypeConverter] class () implements Converter {
+            public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool
+            {
+                return $sourceType->getTypeHint() === CountedSeatForSeveralIdentifiersDbalTest::class || $targetType->getTypeHint() === CountedSeatForSeveralIdentifiersDbalTest::class;
+            }
+
+            public function convert($source, Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): string|CountedSeatForSeveralIdentifiersDbalTest
+            {
+                return $source instanceof CountedSeatForSeveralIdentifiersDbalTest
+                    ? json_encode($source, JSON_THROW_ON_ERROR)
+                    : new CountedSeatForSeveralIdentifiersDbalTest(...json_decode($source, associative: true, flags: JSON_THROW_ON_ERROR));
+            }
+        };
+
+        return $this->bootstrapFlowTesting(
+            classesToResolve: [CountedSeatForSeveralIdentifiersDbalTest::class, $converter::class],
+            containerOrAvailableServices: [self::getConnectionFactory(), $converter],
+            extensionObjects: [
+                DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true),
+                DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
+            ],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        )->setupDatabaseTables();
+    }
+}
+
+final readonly class SellCountedSeatForSeveralIdentifiersDbalTest
+{
+    public function __construct(public array $seat, public Closure $duringTheDecision)
+    {
+    }
+}
+
+final readonly class CountedSeatSoldForSeveralIdentifiersDbalTest
+{
+    public function __construct(#[EventTag('ticketId')] public string $ticketId)
+    {
+    }
+}
+
+#[Aggregate]
+#[AggregateType('CountedSeat')]
+final class CountedSeatForSeveralIdentifiersDbalTest
+{
+    public function __construct(
+        #[Identifier] public readonly string $venue,
+        #[Identifier] public readonly ?string $number,
+        public bool $reserved = false,
+    ) {
+    }
+
+    #[CommandHandler('countedSeat.add')]
+    public static function add(array $command): self
+    {
+        return new self($command['venue'], $command['number']);
+    }
+
+    #[CommandHandler('countedSeat.reserve')]
+    public function reserve(): void
+    {
+        $this->reserved = true;
+    }
+}

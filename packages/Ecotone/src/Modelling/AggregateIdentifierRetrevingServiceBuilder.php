@@ -19,6 +19,7 @@ use Ecotone\Messaging\Handler\ExpressionEvaluationService;
 use Ecotone\Messaging\Handler\InterfaceToCall;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Type;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 
 use function is_null;
 
@@ -74,6 +75,7 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
                 Reference::to(ExpressionEvaluationService::REFERENCE),
                 $this->perClassIdentifierMappings,
                 Reference::to(MessageBuilder::class),
+                Reference::to(AggregateDefinitionRegistry::class),
             ]
         );
     }

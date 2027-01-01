@@ -65,6 +65,14 @@ final class StreamTableRegistry implements DefinedObject
         return array_values(array_unique([$this->defaultConnectionReferenceName, ...array_column($this->streams, 'connection')]));
     }
 
+    /**
+     * @return string[]
+     */
+    public function streamNamesOn(string $connectionReferenceName): array
+    {
+        return array_keys(array_filter($this->streams, static fn (array $stream): bool => $stream['connection'] === $connectionReferenceName));
+    }
+
     public function isDefaultConnection(string $connectionReferenceName): bool
     {
         return $connectionReferenceName === $this->defaultConnectionReferenceName;

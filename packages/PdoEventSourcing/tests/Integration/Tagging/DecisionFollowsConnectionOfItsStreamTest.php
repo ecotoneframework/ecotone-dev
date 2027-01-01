@@ -1071,8 +1071,6 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             return $this->flowTestOf(handlers: $handlers, classes: $classes, connections: [], extensionObjects: $extensionObjects, setUpTables: false, withModel: $withModel, snapshots: $snapshots);
         }
 
-        $this->setUpTagTablesOnTheSecondConnection();
-
         return $this->flowTestOf(
             handlers: $handlers,
             classes: $classes,
@@ -1096,17 +1094,6 @@ final class DecisionFollowsConnectionOfItsStreamTest extends EventSourcingMessag
             extensionObjects: [EventSourcingConfiguration::createWithDefaults(), DynamicConsistencyBoundaryConfiguration::createWithDefaults(), $dbalConfiguration, ...$this->streamsOnTheSecondConnection()],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
-        );
-    }
-
-    private function setUpTagTablesOnTheSecondConnection(): void
-    {
-        $this->flowTestOf(
-            handlers: [],
-            classes: [],
-            connections: $this->bothConnections(),
-            extensionObjects: [StreamConfiguration::forDefault('second_connection'), $this->dbalConfiguration()],
-            setUpTables: true,
         );
     }
 

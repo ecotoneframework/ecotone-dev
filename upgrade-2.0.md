@@ -5382,6 +5382,18 @@ public function serviceConfiguration(): ServiceConfiguration
 }
 ```
 
+### Message errors no longer quote the message
+
+**Before:** a delivery, splitting, enrichment or message construction error could include the whole message.
+Pulse could repeat a rejected request body, and header validation could repeat the value.
+
+**Now:** these errors identify messages by ID, describe the expected request or name the offending header.
+Routing by payload type reports the type it received. The database channel reports a negative delay or time to
+live without its value. This applies even when `withPayloadInFailureLogs()` is enabled.
+
+**How to adapt:** use the message ID to locate the failed message. Match exceptions by their codes instead of
+parsing the old text.
+
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 
 **Before:** `#[Delayed]` and `#[TimeToLive]` took `shouldReplaceExistingHeader`, `true` by default, and `#[Priority]`

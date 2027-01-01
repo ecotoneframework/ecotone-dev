@@ -833,7 +833,7 @@ final class PulseDeadLettersTest extends DbalMessagingTestCase
         $deadLettersBefore = $this->deadLetterCount();
         $reply = $this->ask('ecotone.pulse.dead_letter.delete', 'nope');
 
-        self::assertStringContainsString('A Pulse dead letter action payload must be a JSON object such as {"messageIds": ["id-1"]} or {"filter": {"messageName": "order.place"}}, but `nope` was sent.', $reply['message']);
+        self::assertStringContainsString('A Pulse dead letter action payload must be a JSON object such as {"messageIds": ["id-1"]} or {"filter": {"messageName": "order.place"}}.', $reply['message']);
         self::assertSame($deadLettersBefore, $this->deadLetterCount());
     }
 

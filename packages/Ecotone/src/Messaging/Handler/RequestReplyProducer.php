@@ -10,7 +10,6 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Handler\Gathering\PartCompletion;
 use Ecotone\Messaging\MessageDeliveryException;
 use Ecotone\Messaging\MessageHandler;
-use Ecotone\Messaging\Support\MessageDescription;
 
 /**
  * licence Apache-2.0
@@ -67,7 +66,7 @@ class RequestReplyProducer implements MessageHandler
 
         if (! $replyChannel) {
             if ($this->isReplyRequired) {
-                throw MessageDeliveryException::createWithFailedMessage("Can't process " . MessageDescription::of($message) . ", no output channel during delivery in {$this}", code: HandlerErrorCode::HandlerOutputChannelMissing, failedMessage: $message);
+                throw MessageDeliveryException::createWithFailedMessage("Can't process Message with id `{$message->getHeaders()->getMessageId()}`, no output channel during delivery in {$this}", code: HandlerErrorCode::HandlerOutputChannelMissing, failedMessage: $message);
             }
             return;
         }

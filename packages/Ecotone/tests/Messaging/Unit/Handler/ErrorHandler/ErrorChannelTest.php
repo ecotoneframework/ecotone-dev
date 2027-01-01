@@ -595,7 +595,7 @@ final class ErrorChannelTest extends TestCase
         $ecotone->sendCommandWithRouting('order.place', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => $messageId]);
 
         $this->expectException(MessageDispatchingException::class);
-        $this->expectExceptionMessageMatches('/^There is no message handler registered for dispatching Message .*' . $messageId . '/');
+        $this->expectExceptionMessageMatches('/^There is no message handler registered for dispatching Message with id `' . $messageId . '`$/');
 
         $ecotone->run('orders', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, stopOnError: false));
     }

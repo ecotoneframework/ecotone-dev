@@ -879,7 +879,7 @@ final class PulseTracesTest extends DbalMessagingTestCase
 
         $reply = $this->ask('ecotone.pulse.traces.list', 'nope');
 
-        self::assertSame('A Pulse trace list query payload must be a JSON object such as {"flowType": "create.ticket", "page": 1, "perPage": 25}, but `nope` was sent.', $reply['message']);
+        self::assertSame('A Pulse trace list query payload must be a JSON object such as {"flowType": "create.ticket", "page": 1, "perPage": 25}.', $reply['message']);
     }
 
     #[DataProvider('implementations')]

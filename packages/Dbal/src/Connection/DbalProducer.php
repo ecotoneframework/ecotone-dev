@@ -170,7 +170,7 @@ class DbalProducer implements Producer
             }
 
             if ($delay <= 0) {
-                throw new LogicException(sprintf('Delay must be positive integer but got: "%s"', $delay));
+                throw new LogicException('Delay must be positive integer but got a negative one');
             }
 
             $record['delayed_until'] = $this->context->getClock()->now()->add(Duration::milliseconds($delay))->unixTime()->inSeconds();
@@ -183,7 +183,7 @@ class DbalProducer implements Producer
             }
 
             if ($timeToLive <= 0) {
-                throw new LogicException(sprintf('TimeToLive must be positive integer but got: "%s"', $timeToLive));
+                throw new LogicException('TimeToLive must be positive integer but got a negative one');
             }
 
             $record['time_to_live'] = $this->context->getClock()->now()->add(Duration::milliseconds($timeToLive))->unixTime()->inSeconds();

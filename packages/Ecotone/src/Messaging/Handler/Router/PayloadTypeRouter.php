@@ -58,7 +58,7 @@ final class PayloadTypeRouter implements RouteSelector
     public function route(Message $message): array
     {
         if (! is_object($message->getPayload())) {
-            throw new InvalidArgumentException("Can't route by payload type, when payload is not object. Got: {$message->getPayload()}", HandlerErrorCode::RouterPayloadNotObject);
+            throw new InvalidArgumentException('Routing by payload type requires an object. Send an object instead of ' . get_debug_type($message->getPayload()) . '.', HandlerErrorCode::RouterPayloadNotObject);
         }
 
         $classToRoute = get_class($message->getPayload());

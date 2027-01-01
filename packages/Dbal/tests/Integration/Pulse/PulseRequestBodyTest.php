@@ -70,6 +70,20 @@ final class PulseRequestBodyTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('converters')]
+    public function test_invalid_requests_explain_the_expected_object_without_echoing_the_body(array $enabledModules): void
+    {
+        $this->bootstrap($enabledModules);
+
+        $tracking = $this->query('ecotone.pulse.trackings.list', '["private"]');
+        self::assertSame('A Pulse trackings query payload must be a JSON object such as {"since": "2026-10-14T12:00:00+00:00", "category": "ecotone-pulse", "type": "projection-rebuild", "reference": "orders", "limit": 100}.', $tracking['message']);
+
+        foreach (['rebuild', 'backfill'] as $operation) {
+            $reply = $this->answer('ecotone.pulse.projections.' . $operation, '["private"]', metadata: [MessageHeaders::TRACING_ID => self::TRACE]);
+            self::assertSame('A Pulse projection ' . $operation . ' request payload must be a JSON object such as {"projection": "orders"}.', $reply['message']);
+        }
+    }
+
+    #[DataProvider('converters')]
     public function test_a_dead_letter_replay_sent_as_json_is_answered_with_the_replayed_count(array $enabledModules): void
     {
         $this->bootstrap($enabledModules);

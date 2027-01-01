@@ -8,7 +8,6 @@ use Ecotone\Messaging\Config\Container\DefinedObject;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\MessageHandler;
 use Ecotone\Messaging\SubscribableChannel;
-use Ecotone\Messaging\Support\MessageDescription;
 
 /**
  * Class DirectChannel
@@ -35,7 +34,7 @@ final class DirectChannel implements SubscribableChannel, DefinedObject
     public function send(Message $message): void
     {
         if (! $this->messageHandler) {
-            throw MessageDispatchingException::create('There is no message handler registered for dispatching Message ' . MessageDescription::of($message), MessagingErrorCode::ChannelWithoutHandler);
+            throw MessageDispatchingException::create("There is no message handler registered for dispatching Message with id `{$message->getHeaders()->getMessageId()}`", MessagingErrorCode::ChannelWithoutHandler);
         }
 
         $this->messageHandler->handle($message);

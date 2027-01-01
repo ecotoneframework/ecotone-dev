@@ -113,7 +113,7 @@ final class PulseProjectionActions
             $request = null;
         }
         if (! $request instanceof stdClass) {
-            throw InvalidArgumentException::create('A Pulse projection ' . $operation . ' request payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.", DbalPulseErrorCode::ProjectionRequestPayloadNotJsonObject);
+            throw InvalidArgumentException::create('A Pulse projection ' . $operation . ' request payload must be a JSON object such as ' . self::EXAMPLE . '.', DbalPulseErrorCode::ProjectionRequestPayloadNotJsonObject);
         }
 
         return $request;

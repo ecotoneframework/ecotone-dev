@@ -158,7 +158,7 @@ final class PulseFlowVersionsTest extends TestCase
         $this->ask($pulseService, $orderService, 'ecotone.pulse.flow_versions.version', '{}', 'query-6');
 
         self::assertSame(
-            'A Pulse flow version query needs a `label`, but `{}` was sent. Send {"label": "1.4.0"}, taking the label from the flow version list of the service.',
+            'A Pulse flow version query needs a `label`. Send {"label": "1.4.0"}, taking the label from the flow version list of the service.',
             json_decode($pulse->replies[0], true, flags: JSON_THROW_ON_ERROR)['message'],
         );
     }

@@ -509,7 +509,7 @@ final class PulseSnapshotResponderTest extends TestCase
         $failure = $this->snapshotAnsweredTo('{"known": ["flowGraph"]}', $pulseService, $orderService, $pulse);
 
         self::assertSame('ecotone.pulse.snapshot', $failure['requestKind']);
-        self::assertSame('A Pulse snapshot request names the sections Pulse already holds as `known`, a JSON object of section name to the digest of that section, but `{"known": ["flowGraph"]}` was sent. Send {"known": {"flowGraph": "<digest>"}}, taking each digest from `digests` of an earlier snapshot, or send {} to receive every section.', $failure['message']);
+        self::assertSame('A Pulse snapshot request names the sections Pulse already holds as `known`, a JSON object of section name to the digest of that section. Send {"known": {"flowGraph": "<digest>"}}, taking each digest from `digests` of an earlier snapshot, or send {} to receive every section.', $failure['message']);
     }
 
     private function snapshotAnsweredTo(string $request, FlowTestSupport $pulseService, FlowTestSupport $orderService, object $pulse): array

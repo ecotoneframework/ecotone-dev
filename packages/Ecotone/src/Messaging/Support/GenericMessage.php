@@ -36,7 +36,7 @@ final class GenericMessage implements Message
     private function __construct($payload, MessageHeaders $messageHeaders)
     {
         if ($payload instanceof Message) {
-            throw InvalidArgumentException::create("Payload of Generic Message can not be another message for {$payload}", MessagingErrorCode::GenericMessagePayloadIsAnotherMessage);
+            throw InvalidArgumentException::create("A message cannot contain another message as its payload. Pass the payload of Message with id `{$payload->getHeaders()->getMessageId()}` using getPayload().", MessagingErrorCode::GenericMessagePayloadIsAnotherMessage);
         }
         if (is_null($payload)) {
             throw InvalidArgumentException::create('Trying to create message with null payload. Message must always contain payload', MessagingErrorCode::GenericMessageWithNullPayload);

@@ -24,7 +24,7 @@ use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
-use Ecotone\Api\Projecting\ProjectionDelete;
+use Ecotone\Api\Projecting\ProjectionReset;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -61,12 +61,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'global, handled by name' => [fn (): object => new #[Projection('payments'), FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -76,12 +76,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'global, two classes in one handler' => [fn (): object => new #[Projection('payments'), FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -91,12 +91,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, -2, 7]];
+        }, ['ofWholeHistory' => [5, -2, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'global over a stream by its name, handled by class' => [fn (): object => new #[Projection('payments'), FromStream(stream: 'ecotone_event_stream', aggregateType: 'AccountOfLaterNamedEvents')] class () {
             public array $amounts = [];
 
@@ -106,12 +106,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'partitioned by aggregate, handled by class' => [fn (): object => new #[Projection('payments'), Partitioned, FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -121,12 +121,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'partitioned by aggregate, handled by name' => [fn (): object => new #[Projection('payments'), Partitioned, FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -136,12 +136,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [5, 7], 'afterTheNameWithAnEventNotProjectedBefore' => [5, 3, 7]]];
         yield 'partitioned by aggregate, two classes in one handler' => [fn (): object => new #[Projection('payments'), Partitioned, FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -151,12 +151,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, -2, 7]];
+        }, ['ofWholeHistory' => [5, -2, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'partitioned by tag, handled by class' => [fn (): object => new #[Projection('payments'), Partitioned, FromTaggedStream('account')] class () {
             public array $amounts = [];
 
@@ -166,12 +166,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [5, 7], 'afterTheNameWithAnEventNotProjectedBefore' => [5, 3, 7]]];
         yield 'partitioned by tag, handled by name' => [fn (): object => new #[Projection('payments'), Partitioned, FromTaggedStream('account')] class () {
             public array $amounts = [];
 
@@ -181,12 +181,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [5, 7], 'afterTheNameWithAnEventNotProjectedBefore' => [5, 3, 7]]];
         yield 'global, handled by parent class' => [fn (): object => new #[Projection('payments'), FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -196,12 +196,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'global, handled by interface' => [fn (): object => new #[Projection('payments'), FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -211,12 +211,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'partitioned by aggregate, handled by parent class' => [fn (): object => new #[Projection('payments'), Partitioned, FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -226,12 +226,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'partitioned by aggregate, handled by interface' => [fn (): object => new #[Projection('payments'), Partitioned, FromAggregateStream(AccountOfLaterNamedEvents::class)] class () {
             public array $amounts = [];
 
@@ -241,12 +241,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [7], 'afterTheNameWithAnEventNotProjectedBefore' => [3, 7]]];
         yield 'partitioned by tag, handled by parent class' => [fn (): object => new #[Projection('payments'), Partitioned, FromTaggedStream('account')] class () {
             public array $amounts = [];
 
@@ -256,12 +256,12 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [5, 7], 'afterTheNameWithAnEventNotProjectedBefore' => [5, 3, 7]]];
         yield 'partitioned by tag, handled by interface' => [fn (): object => new #[Projection('payments'), Partitioned, FromTaggedStream('account')] class () {
             public array $amounts = [];
 
@@ -271,16 +271,16 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
                 $this->amounts[] = $event->amount;
             }
 
-            #[ProjectionDelete]
-            public function delete(): void
+            #[ProjectionReset]
+            public function reset(): void
             {
                 $this->amounts = [];
             }
-        }, [5, 7]];
+        }, ['ofWholeHistory' => [5, 7], 'afterTheName' => [5, 7], 'afterTheNameWithAnEventNotProjectedBefore' => [5, 3, 7]]];
     }
 
     #[DataProvider('projections')]
-    public function test_a_projection_built_again_after_the_event_was_named_gets_the_events_stored_before(callable $createProjection, array $amountsOfWholeHistory): void
+    public function test_a_projection_built_again_after_the_event_was_named_gets_the_events_stored_before(callable $createProjection, array $amounts): void
     {
         $this->deploymentBeforeTheEventWasNamed([$createProjection()])
             ->sendCommandWithRouting('account.open', 'a-1')
@@ -289,13 +289,13 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
         $ecotone = $this->deployment([$projection])
             ->sendCommandWithRouting('account.pay', metadata: ['aggregate.id' => 'a-1']);
 
-        $ecotone->deleteProjection('payments')->initializeProjection('payments')->triggerProjection('payments');
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'payments']);
 
-        self::assertSame($amountsOfWholeHistory, $projection->amounts);
+        self::assertSame($amounts['ofWholeHistory'], $projection->amounts);
     }
 
     #[DataProvider('projections')]
-    public function test_a_projection_first_run_after_the_event_was_named_gets_the_events_stored_before(callable $createProjection, array $amountsOfWholeHistory): void
+    public function test_a_projection_first_run_after_the_event_was_named_gets_the_events_stored_before(callable $createProjection, array $amounts): void
     {
         $this->deploymentBeforeTheEventWasNamed([])
             ->sendCommandWithRouting('account.open', 'a-1')
@@ -304,7 +304,35 @@ final class ProjectionOfEventsStoredBeforeTheirNameTest extends ProjectingTestCa
 
         $this->deployment([$projection])->sendCommandWithRouting('account.pay', metadata: ['aggregate.id' => 'a-1']);
 
-        self::assertSame($amountsOfWholeHistory, $projection->amounts);
+        self::assertSame($amounts['ofWholeHistory'], $projection->amounts);
+    }
+
+    #[DataProvider('projections')]
+    public function test_a_projection_running_while_the_event_is_named_gets_each_event_once_and_is_rebuilt_with_the_whole_history(callable $createProjection, array $amounts): void
+    {
+        $this->deploymentBeforeTheEventWasNamed([$createProjection()])->sendCommandWithRouting('account.open', 'a-1');
+        $projection = $createProjection();
+        $ecotone = $this->deployment([$projection]);
+
+        $ecotone->sendCommandWithRouting('account.pay', metadata: ['aggregate.id' => 'a-1']);
+
+        self::assertSame($amounts['afterTheName'], $projection->amounts);
+
+        $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'payments']);
+
+        self::assertSame([5, 7], $projection->amounts);
+    }
+
+    #[DataProvider('projections')]
+    public function test_a_running_projection_gets_an_event_it_had_not_projected_when_the_event_was_named(callable $createProjection, array $amounts): void
+    {
+        $this->deploymentBeforeTheEventWasNamed([$createProjection()])->sendCommandWithRouting('account.open', 'a-1');
+        $this->deploymentBeforeTheEventWasNamed([])->sendCommandWithRouting('account.deposit', metadata: ['aggregate.id' => 'a-1']);
+        $projection = $createProjection();
+
+        $this->deployment([$projection])->sendCommandWithRouting('account.pay', metadata: ['aggregate.id' => 'a-1']);
+
+        self::assertSame($amounts['afterTheNameWithAnEventNotProjectedBefore'], $projection->amounts);
     }
 
     private function deploymentBeforeTheEventWasNamed(array $projections): FlowTestSupport
@@ -400,6 +428,12 @@ final class AccountOfLaterNamedEvents
     public function refund(): array
     {
         return [new RefundedWithoutName($this->accountId, -2)];
+    }
+
+    #[CommandHandler('account.deposit')]
+    public function deposit(): array
+    {
+        return [new PaidLaterNamed($this->accountId, 3)];
     }
 
     #[CommandHandler('account.pay')]

@@ -9,5 +9,7 @@ namespace Ecotone\Messaging\DataProtection;
  */
 interface ProtectedValues
 {
-    public function readable(mixed $value): mixed;
+    public function readable(mixed $value, string $headerName): mixed;
+
+    public function isSensitive(string $headerName): bool;
 }

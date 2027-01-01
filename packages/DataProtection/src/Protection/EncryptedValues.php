@@ -26,16 +26,24 @@ use Ecotone\Messaging\DataProtection\ProtectedValues;
  */
 final class EncryptedValues implements ProtectedValues
 {
-    public function __construct(private DataProtector $dataProtector, private ?string $backwardCompatibilityKeyFor1x)
+    /**
+     * @param list<string> $sensitiveHeaders
+     */
+    public function __construct(private DataProtector $dataProtector, private ?string $backwardCompatibilityKeyFor1x, private array $sensitiveHeaders)
     {
     }
 
-    public function readable(mixed $value): mixed
+    public function readable(mixed $value, string $headerName): mixed
     {
         while ($this->dataProtector->isEncrypted($value)) {
             $value = $this->dataProtector->decrypt($value, $this->backwardCompatibilityKeyFor1x);
         }
 
         return $value;
+    }
+
+    public function isSensitive(string $headerName): bool
+    {
+        return in_array($headerName, $this->sensitiveHeaders, true);
     }
 }

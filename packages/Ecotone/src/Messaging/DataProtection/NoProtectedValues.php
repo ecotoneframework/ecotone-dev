@@ -9,8 +9,13 @@ namespace Ecotone\Messaging\DataProtection;
  */
 final class NoProtectedValues implements ProtectedValues
 {
-    public function readable(mixed $value): mixed
+    public function readable(mixed $value, string $headerName): mixed
     {
         return $value;
+    }
+
+    public function isSensitive(string $headerName): bool
+    {
+        return false;
     }
 }

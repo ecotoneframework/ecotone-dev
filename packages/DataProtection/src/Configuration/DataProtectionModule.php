@@ -188,7 +188,14 @@ final class DataProtectionModule extends NoExternalConfigurationModule
         $messagingConfiguration->registerServiceDefinition(SubjectKeys::class, new Definition(SubjectKeys::class, [Reference::to(SubjectKeyStore::class), $encryptionKeys]));
         $messagingConfiguration->registerServiceDefinition(DataSubjects::class, Reference::to(SubjectKeys::class));
         $messagingConfiguration->registerServiceDefinition(DataProtector::class, new Definition(DataProtector::class, [$encryptionKeys, Reference::to(SubjectKeys::class)]));
-        $messagingConfiguration->registerServiceDefinition(ProtectedValues::class, new Definition(EncryptedValues::class, [Reference::to(DataProtector::class), $dataProtectionConfiguration->backwardCompatibilityKeyFor1x]));
+        $sensitiveHeaders = array_merge(...array_map(
+            static fn (ChannelProtectionConfiguration $channelProtection): array => array_values($channelProtection->sensitiveHeaders),
+            ExtensionObjectResolver::resolve(ChannelProtectionConfiguration::class, $extensionObjects),
+        ));
+        $messagingConfiguration->registerServiceDefinition(
+            ProtectedValues::class,
+            new Definition(EncryptedValues::class, [Reference::to(DataProtector::class), $dataProtectionConfiguration->backwardCompatibilityKeyFor1x, array_values(array_unique($sensitiveHeaders))])
+        );
     }
 
     private function registerForgetSubjectCommand(Configuration $messagingConfiguration, InterfaceToCallRegistry $interfaceToCallRegistry): void

@@ -94,6 +94,8 @@ final class TenantOfAMessagePassedOnTest extends DbalMessagingTestCase
         $refusal = $this->refusalOf(fn () => $this->registerTicket($sender, $insideHandler));
 
         $this->assertSame(DatabaseErrorCode::MultiTenantHeaderMissing->value, $refusal?->getCode());
+        $this->assertStringContainsString('was taken away', (string) $refusal?->getMessage());
+        $this->assertStringNotContainsString('createWithDefaultConnection', (string) $refusal?->getMessage());
         $this->assertSame([], $this->arrivedIn($tickets));
         $this->assertSame(0, $sender->getGateway(DeadLetterGateway::class)->count());
     }
@@ -276,7 +278,7 @@ final class TenantOfAMessagePassedOnTest extends DbalMessagingTestCase
     public static function messagesOfAnErrorHandlerToAnotherService(): iterable
     {
         yield 'a command' => [static fn (string $ticket, array $headers, DistributedBus $bus) => $bus->sendCommand(targetServiceName: 'mail_service', routingKey: 'ticket.register', command: $ticket, metadata: $headers, targetTenant: 'tenant_b')];
-        yield 'a batch' => [static fn (string $ticket, array $headers, DistributedBus $bus) => $bus->convertAndSendCommand(targetServiceName: 'mail_service', routingKey: 'ticket.register', command: BatchMessage::constructEmpty()->append($ticket, $headers), targetTenant: 'tenant_b')];
+        yield 'a batch' => [static fn (string $ticket, array $headers, DistributedBus $bus) => $bus->convertAndSendCommand(targetServiceName: 'mail_service', routingKey: 'ticket.register', command: BatchMessage::constructEmpty()->append($ticket, array_intersect_key($headers, array_flip(ErrorContext::WHOLE_ERROR_CONTEXT))), targetTenant: 'tenant_b')];
     }
 
     #[DataProvider('messagesOfAnErrorHandlerToAnotherService')]

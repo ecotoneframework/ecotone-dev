@@ -44,7 +44,7 @@ final class NamedTenantIsGiven extends AbstractChannelInterceptor
         ];
         foreach ($headersOfMessages as $headers) {
             if (in_array($this->tenantHeaderName, HeadersKeptInThisService::namesWithoutHeaderIn($headers), true)) {
-                throw $this->tenants->tenantIsMissing();
+                throw $this->tenants->tenantWasTakenAway();
             }
             $this->tenants->tenantNamedIn(HeadersKeptInThisService::namedWithTheirMarkIn($headers));
         }

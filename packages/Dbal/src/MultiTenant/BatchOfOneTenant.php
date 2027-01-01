@@ -48,7 +48,7 @@ final class BatchOfOneTenant extends AbstractChannelInterceptor
         foreach ($tenant === null ? [] : $payload->entries as $entry) {
             $tenantOfEntry = $this->tenants->tenantNamedIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)) ?? $tenant;
             if ($tenantOfEntry !== $tenant) {
-                throw new InvalidArgumentException("The batch is sent for tenant `{$tenant}`, but one of its entries names tenant `{$tenantOfEntry}`. A batch is stored in the database of one tenant. Send one batch for each tenant, or leave the `{$this->tenantHeaderName}` header out of the entries.", DatabaseErrorCode::MultiTenantAnotherTenantActive);
+                throw new InvalidArgumentException("The batch is sent for tenant {$this->tenants->shown($tenant)}, but one of its entries names tenant {$this->tenants->shown($tenantOfEntry)}. A batch is stored in the database of one tenant. Send one batch for each tenant, or leave the `{$this->tenantHeaderName}` header out of the entries.", DatabaseErrorCode::MultiTenantAnotherTenantActive);
             }
         }
 

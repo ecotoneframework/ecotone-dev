@@ -28,16 +28,22 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
  */
 final class EncryptedValuesWithoutKeys implements ProtectedValues
 {
-    public function readable(mixed $value): mixed
+    public function readable(mixed $value, string $headerName): mixed
     {
         if (SealedValue::isSealed($value)) {
             throw InvalidArgumentException::create(sprintf(
-                'A value was encrypted with the key `%s`, and this application configures no keys, so it cannot be read. Register a DataProtectionConfiguration that holds this key, for example DataProtectionConfiguration::create(\'%s\', $key).',
+                'The value of the `%s` header was encrypted with the key `%s`, and this application configures no keys, so it cannot be read. Register a DataProtectionConfiguration that holds this key, for example DataProtectionConfiguration::create(\'%s\', $key).',
+                $headerName,
                 SealedValue::keyNameOf($value),
                 SealedValue::keyNameOf($value),
             ), DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured);
         }
 
         return $value;
+    }
+
+    public function isSensitive(string $headerName): bool
+    {
+        return false;
     }
 }

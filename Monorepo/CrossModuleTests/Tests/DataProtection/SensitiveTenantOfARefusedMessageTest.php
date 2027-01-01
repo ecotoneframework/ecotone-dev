@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Monorepo\CrossModuleTests\Tests\DataProtection;
 
+use Closure;
 use DateTimeImmutable;
 use Ecotone\Api\Attribute\ChannelInterceptor;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -16,6 +17,7 @@ use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
 use Ecotone\Api\DataProtection\Key;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
+use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
@@ -33,6 +35,7 @@ use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\LicenceTesting;
@@ -141,7 +144,7 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
         $failed = $this->failedMessages();
 
         $this->registerTicket($this->sender($extensions), $insideHandler);
-        $this->serviceWithoutKeys($databaseOf, [DbalBackedMessageChannelBuilder::create('errors')], $stored)->run('failed_messages', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        $this->serviceWithoutKeys(databaseOf: $databaseOf, channels: [DbalBackedMessageChannelBuilder::create('errors')], handlers: [$stored])->run('failed_messages', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
         $this->registerTicket($this->sender($extensions), $insideHandler);
         $this->sender($extensions, [$failed])->run('failed_messages', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
@@ -155,29 +158,40 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
     {
         $tickets = DbalBackedMessageChannelBuilder::create('tickets');
         $refusal = $this->refusalOfTheFirstSend();
+        $queue = new class () {
+            public array $headers = [];
+
+            #[ChannelInterceptor('tickets', precedence: -2000000)]
+            public function see(#[Headers] array $headers): void
+            {
+                $this->headers[] = $headers;
+            }
+        };
         $sender = $this->sender([
             $tickets,
             ErrorHandlerConfiguration::create('errors', RetryTemplateBuilder::fixedBackOff(1000)->maxRetries(2)),
             PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('errors'),
-        ], [$refusal]);
+        ], [$refusal, $queue]);
 
         $this->registerTicket($sender, $insideHandler);
 
         $this->assertSame(0, $refusal->left);
+        $this->assertSame(['south'], array_column($queue->headers, DistributedBusHeader::DISTRIBUTED_TARGET_TENANT));
+        $this->assertSame([], array_intersect_key($queue->headers[0], ['tenant' => true, DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE => true]));
         $this->assertOnlyTheTargetTenantArrived($tickets);
     }
 
     public static function keysWithoutTheOneOfTheTenant(): iterable
     {
         foreach (['in a process without a tenant' => false, 'in a handler of another tenant' => true] as $place => $insideHandler) {
-            yield "another key, {$place}" => [DataProtectionConfiguration::create('secondary', Key::createNewRandomKey()), DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured, $insideHandler];
-            yield "another key of the same name, {$place}" => [DataProtectionConfiguration::create('primary', Key::createNewRandomKey()), DataProtectionErrorCode::WrongKeyOrModifiedCiphertext, $insideHandler];
-            yield "no keys, {$place}" => [null, DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured, $insideHandler];
+            yield "another key, {$place}" => [DataProtectionConfiguration::create('secondary', Key::createNewRandomKey()), DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured, '`primary`', $insideHandler];
+            yield "another key of the same name, {$place}" => [DataProtectionConfiguration::create('primary', Key::createNewRandomKey()), DataProtectionErrorCode::WrongKeyOrModifiedCiphertext, '', $insideHandler];
+            yield "no keys, {$place}" => [null, DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured, 'The value of the `tenant` header was encrypted with the key `primary`', $insideHandler];
         }
     }
 
     #[DataProvider('keysWithoutTheOneOfTheTenant')]
-    public function test_tenant_that_can_not_be_decrypted_is_refused_and_not_taken_for_a_tenant(?DataProtectionConfiguration $keys, DataProtectionErrorCode $expectedRefusal, bool $insideHandler): void
+    public function test_tenant_that_can_not_be_decrypted_is_refused_and_not_taken_for_a_tenant(?DataProtectionConfiguration $keys, DataProtectionErrorCode $expectedRefusal, string $expectedText, bool $insideHandler): void
     {
         $deadLetter = DbalConfiguration::createWithDefaults()->withDeadLetter(true, 'shared_connection');
         $this->registerTicket($this->sender([$this->refusingChannel(), $deadLetter, PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('dbal_dead_letter')]), insideHandler: false);
@@ -206,6 +220,7 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
 
         $this->assertSame([], $this->ticketsArrived($tickets));
         $this->assertSame($expectedRefusal, DataProtectionErrorCode::tryFrom((int) $refusal?->getCode()));
+        $this->assertStringContainsString($expectedText, (string) $refusal?->getMessage());
         $this->assertSame(1, $replaying->getGateway(DeadLetterGateway::class)->count());
     }
 
@@ -238,6 +253,98 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
 
         $this->assertCount(1, $application->seen);
         $this->assertStringNotContainsString('tenant_b', $application->seen[0]);
+    }
+
+    public static function connectionsOfTheSender(): iterable
+    {
+        yield 'without a default connection' => [false];
+        yield 'beside a default connection' => [true];
+    }
+
+    #[DataProvider('connectionsOfTheSender')]
+    public function test_encrypted_tenant_given_to_the_distributed_bus_chooses_the_outbox_of_its_tenant(bool $withDefaultConnection): void
+    {
+        $refused = $this->failedMessages();
+        $this->registerTicket($this->sender([$this->refusingChannel(), PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('refused')], [$refused]), insideHandler: false);
+        $tickets = DbalBackedMessageChannelBuilder::create('tickets');
+        $outbox = new class () {
+            public array $activeTenants = [];
+
+            #[ChannelInterceptor('outbox', precedence: -2000000)]
+            public function see(#[Reference] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->activeTenants[] = $tenants->currentActiveTenant();
+            }
+        };
+        $sender = $this->senderOverAnOutbox(extensionObjects: [$tickets], handlers: [$outbox], withDefaultConnection: $withDefaultConnection);
+
+        $this->sendFor(sender: $sender, tenant: $refused->headers[0]['tenant']);
+        $sender->run('outbox', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertSame(['tenant_b'], $outbox->activeTenants);
+        $this->assertOnlyTheTargetTenantArrived($tickets);
+    }
+
+    public function test_refusal_of_an_unknown_sensitive_tenant_does_not_show_it(): void
+    {
+        $refusal = $this->refusalOf(fn () => $this->sendFor(sender: $this->sender([DbalBackedMessageChannelBuilder::create('tickets')]), tenant: 'tenant_unknown'));
+
+        $this->assertSame(DatabaseErrorCode::MultiTenantMappingMissing->value, $refusal?->getCode());
+        $this->assertStringContainsString('`tenant`', (string) $refusal?->getMessage());
+        $this->assertStringNotContainsString('tenant_unknown', (string) $refusal?->getMessage());
+    }
+
+    public function test_refusal_of_a_batch_with_an_entry_of_another_sensitive_tenant_shows_neither(): void
+    {
+        $sender = $this->sender([DbalBackedMessageChannelBuilder::create('tickets')]);
+
+        $refusal = $this->refusalOf(static fn () => $sender->getDistributedBus()->convertAndSendCommand(
+            targetServiceName: 'ticket_service',
+            routingKey: 'ticket.register',
+            command: BatchMessage::constructEmpty()->append('printer', ['tenant' => 'tenant_a']),
+            metadata: ['tenant' => 'tenant_b'],
+            targetTenant: 'south',
+        ));
+
+        $this->assertSame(DatabaseErrorCode::MultiTenantAnotherTenantActive->value, $refusal?->getCode());
+        $this->assertStringNotContainsString('tenant_a', (string) $refusal?->getMessage());
+        $this->assertStringNotContainsString('tenant_b', (string) $refusal?->getMessage());
+    }
+
+    private function refusalOf(Closure $send): ?Exception
+    {
+        try {
+            $send();
+        } catch (Exception $exception) {
+            return $exception;
+        }
+
+        return null;
+    }
+
+    private function sendFor(FlowTestSupport $sender, string $tenant): void
+    {
+        $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: 'printer', metadata: ['tenant' => $tenant], targetTenant: 'south');
+    }
+
+    private function senderOverAnOutbox(array $extensionObjects, array $handlers, bool $withDefaultConnection): FlowTestSupport
+    {
+        $mapping = ['tenant_a' => 'connection_a', 'tenant_b' => 'connection_b'];
+
+        return $this->boot(
+            serviceName: 'billing',
+            handlers: $handlers,
+            extensionObjects: [
+                ...$extensionObjects,
+                DbalBackedMessageChannelBuilder::create('outbox'),
+                DataProtectionConfiguration::create('primary', $this->key),
+                DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'tickets')->withAsynchronousChannel('outbox'),
+                $withDefaultConnection
+                    ? MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: 'tenant', tenantToConnectionMapping: $mapping, defaultConnectionName: 'shared_connection')
+                    : MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: $mapping),
+            ],
+            services: ['connection_a' => $this->connectionForTenantA(), 'connection_b' => $this->connectionForTenantB(), 'shared_connection' => $this->connectionForTenantA()],
+        );
     }
 
     private function refusalOfTheFirstSend(): object
@@ -297,7 +404,7 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
                     $this->headers[] = [$ticket, ...array_intersect_key($headers, ['tenant' => true, DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE => true, DistributedBusHeader::DISTRIBUTED_TARGET_TENANT => true])];
                 }
             };
-            $service = $this->serviceWithoutKeys($tenant, [$tickets], $receiver);
+            $service = $this->serviceWithoutKeys(databaseOf: $tenant, channels: [$tickets], handlers: [$receiver]);
             $service->advanceTimeBy(Duration::seconds(10));
             $service->run('tickets', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
             foreach ($receiver->headers as $headers) {
@@ -318,7 +425,7 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
 
     private function deadLetterOf(string $tenant): DeadLetterGateway
     {
-        return $this->serviceWithoutKeys($tenant, [])->getGateway(DeadLetterGateway::class);
+        return $this->serviceWithoutKeys(databaseOf: $tenant)->getGateway(DeadLetterGateway::class);
     }
 
     private function refusingChannel(): MessageChannelBuilder
@@ -387,7 +494,7 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
         );
     }
 
-    private function serviceWithoutKeys(string $databaseOf, array $channels, object ...$handlers): FlowTestSupport
+    private function serviceWithoutKeys(string $databaseOf, array $channels = [], array $handlers = []): FlowTestSupport
     {
         return $this->boot(
             serviceName: 'ticket_service',

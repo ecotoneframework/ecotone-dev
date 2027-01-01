@@ -78,7 +78,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     {
         if ($tenant !== null) {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull($tenant);
-            Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
+            Assert::notNull($connectionReference, "Lack of mapping for tenant {$this->shown($tenant)}. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         } else {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull();
             Assert::notNull(valueToCheck: $connectionReference, exceptionMessage: $this->lackOfTenant(), code: DatabaseErrorCode::MultiTenantHeaderMissing);
@@ -97,7 +97,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     {
         if ($tenant !== null) {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull($tenant);
-            Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
+            Assert::notNull($connectionReference, "Lack of mapping for tenant {$this->shown($tenant)}. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         } else {
             $connectionReference = $this->getCurrentConnectionReferenceOrNull();
             Assert::notNull(valueToCheck: $connectionReference, exceptionMessage: $this->lackOfTenant(), code: DatabaseErrorCode::MultiTenantHeaderMissing);
@@ -120,7 +120,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
             if ($tenant === null) {
                 throw $this->tenantIsMissing();
             } else {
-                throw new InvalidArgumentException("Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", DatabaseErrorCode::MultiTenantMappingMissing);
+                throw new InvalidArgumentException("Lack of mapping for tenant {$this->shown($tenant)}. Please provide mapping for this tenant or default connection name.", DatabaseErrorCode::MultiTenantMappingMissing);
             }
         }
 
@@ -158,12 +158,12 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         }
 
         if ($this->activeTenants()->currentActiveTenant !== null) {
-            throw new InvalidArgumentException("Tenant `{$tenant}` is already active. Please deactivate it before activating another tenant.", DatabaseErrorCode::MultiTenantAnotherTenantActive);
+            throw new InvalidArgumentException("Tenant {$this->shown($tenant)} is already active. Please deactivate it before activating another tenant.", DatabaseErrorCode::MultiTenantAnotherTenantActive);
         }
 
         /** @var string|ConnectionReference $connectionReference */
         $connectionReference = $this->getCurrentConnectionReferenceOrNull($tenant);
-        Assert::notNull($connectionReference, "Lack of mapping for tenant `{$tenant}`. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
+        Assert::notNull($connectionReference, "Lack of mapping for tenant {$this->shown($tenant)}. Please provide mapping for this tenant or default connection name.", code: DatabaseErrorCode::MultiTenantMappingMissing);
         $this->activeTenants()->currentActiveTenant = $tenant;
 
         try {
@@ -182,7 +182,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
     public function useTenantOfDistributedSend(MethodInvocation $methodInvocation, Message $message): mixed
     {
-        $tenant = $message->getHeaders()->containsKey($this->tenantHeaderName) ? $message->getHeaders()->get($this->tenantHeaderName) : null;
+        $tenant = $this->readableTenantIn($message->getHeaders()->headers());
         if ($tenant === null || $this->hasActiveTenant()) {
             return $methodInvocation->proceed();
         }
@@ -217,7 +217,22 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         array_pop($this->activeTenants()->tenantsOfSends);
     }
 
-    public function tenantIsMissing(): InvalidArgumentException
+    public function tenantWasTakenAway(): InvalidArgumentException
+    {
+        return new InvalidArgumentException(
+            "The tenant of this message was taken away: it is stored in the database of a tenant, and its `{$this->tenantHeaderName}` header is gone. Code between its first send and this one removed the header, for example a #[ChannelInterceptor], a #[RemoveHeader] or an error handler. Keep the `{$this->tenantHeaderName}` header on the message, or set another tenant in it.",
+            DatabaseErrorCode::MultiTenantHeaderMissing,
+        );
+    }
+
+    public function shown(string $tenant): string
+    {
+        return $this->container->get(ProtectedValues::class)->isSensitive($this->tenantHeaderName)
+            ? "(not shown, because the `{$this->tenantHeaderName}` header is sensitive)"
+            : "`{$tenant}`";
+    }
+
+    private function tenantIsMissing(): InvalidArgumentException
     {
         return new InvalidArgumentException($this->lackOfTenant(), DatabaseErrorCode::MultiTenantHeaderMissing);
     }
@@ -263,7 +278,7 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     {
         $tenant = $headers[$this->tenantHeaderName] ?? null;
 
-        return $tenant === null ? null : $this->container->get(ProtectedValues::class)->readable($tenant);
+        return $tenant === null ? null : $this->container->get(ProtectedValues::class)->readable(value: $tenant, headerName: $this->tenantHeaderName);
     }
 
     private function tenantOfRunningSend(): ?string

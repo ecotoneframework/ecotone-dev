@@ -5795,7 +5795,8 @@ projection and keeps its state for each tenant (Ecotone Enterprise).
 2. Declare a stream under a new name on the other connection, and use that name in `#[FromStream]`, in the
    `EventStreamingChannelAdapter` and where the events are appended. For `#[FromAggregateStream]`, change the
    `#[Stream]` on the aggregate. A `#[FromTaggedStream]` projection reads the default stream of the event store,
-   so move the event store itself and follow the steps below for keeping the same name.
+   so point the event store at the shared connection with `EventSourcingConfiguration::create('shared_connection')`.
+   This moves every aggregate that uses the default stream. Follow the steps below for keeping the same name.
 3. Run `ecotone:migration:database:setup --initialize`. The new stream is read from its first event, and the read model stays.
 4. The events stored before stay in the databases of the tenants, where nothing reads them any more. When aggregates or a
    later rebuild need them, copy them into the new stream before its first event, and then run
@@ -5808,8 +5809,8 @@ If the name has to stay, first copy the historical events needed to recreate the
 databases into the new table. The `delete` command also runs your `#[ProjectionDelete]` method, which usually removes
 the read model. Run `ecotone:projection:delete <name>` and
 `ecotone:projection:init <name>` before the first event; the name for an adapter is
-`event_streaming_channel_adapter_<endpointId>`. A `rebuild` keeps the positions of a `#[Partitioned]` projection whose
-aggregates have no event in the new table yet.
+`event_streaming_channel_adapter_<endpointId>`. After initialization the adapter sends the copied events again.
+A `rebuild` keeps the positions of a `#[Partitioned]` projection whose aggregates have no event in the new table yet.
 
 #### A projection whose events a `#[StreamSource]` of the application reads
 

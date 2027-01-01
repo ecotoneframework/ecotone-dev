@@ -106,6 +106,11 @@ final class KafkaConsumerConfiguration implements DefinedObject
         return $this;
     }
 
+    public function getReceiveTimeoutInMilliseconds(): int
+    {
+        return $this->receiveTimeoutInMilliseconds;
+    }
+
     public function getAcknowledgeMode(): string
     {
         return $this->configuration['enable.auto.commit'] === 'false'

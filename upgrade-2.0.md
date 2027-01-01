@@ -3303,6 +3303,17 @@ group assigns its partitions, and a run on an idle topic lasts at least ten seco
 **How to adapt:** nothing. A run that relied on the floor to give a rebalance time after a consumer joined later keeps
 its execution time limit at or above ten seconds.
 
+### The receive timeout of `KafkaConsumerConfiguration` takes effect
+
+**Before:** `KafkaConsumerConfiguration::withReceiveTimeoutInMilliseconds()` was ignored. A consumer waited ten seconds
+for a message, or as long as `KafkaMessageChannelBuilder::withReceiveTimeout()` said.
+
+**Now:** the consumer of the endpoint the configuration names waits that long: a `#[KafkaConsumer]`, or a Kafka message
+channel, also one read through a dynamic channel. A receive timeout set on the message channel wins over it, and with
+neither it stays at ten seconds. While the consumer has no partition assigned yet, it still waits at least ten seconds.
+
+**How to adapt:** nothing when you did not call it. If you did and want the old wait, remove the call.
+
 ### A Kafka consumer reads every assigned partition before it counts a receive as empty
 
 **Before:** a Kafka consumer took the end of one partition (`enable.partition.eof`, which

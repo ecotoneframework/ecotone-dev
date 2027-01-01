@@ -116,23 +116,30 @@ handler, pass them through `#[Asynchronous('orders', asynchronousExecution: [new
 
 ## 6. A command that fails inside a transaction that is already open
 
-The command bus retries a failed command only when it can roll the failed attempt back. Inside a transaction that is
+The command bus retries a failed command only when it opened the transaction itself. Inside a transaction that is
 already open, the command is attempted once and its exception reaches the sender, whatever `InstantRetryConfiguration`
 or `#[InstantRetry]` says. The open transaction can be:
 
 - one of your own: `Connection::transactional()` of Doctrine, `DB::transaction()` of Laravel, the transaction of Tempest;
-- the one of an outer command;
+- the one of an outer command, or of a console command;
+- the one of an asynchronous handler that sends a command: its message fails, and the retries of its consumer handle it again;
 - the one of a projection that sends a command from its event handler: the projection fails, its batch is rolled back,
   and its next trigger or the retry of its asynchronous channel handles the batch again;
 - the one a test case opens around each test, as Laravel's `RefreshDatabase` and `DatabaseTransactions` do: a test that
   asserts the retry uses `DatabaseMigrations` or `DatabaseTruncation`.
+
+A transaction begun with raw SQL (`BEGIN`), or on a connection Ecotone does not use, is not recognised: there a failed
+command is still retried. With one database per tenant, only the connection of the command's tenant counts.
 
 The simplest way out is no transaction of your own: send one command whose handler does the work, and Ecotone wraps it
 in a transaction and retries it. When your own transaction has to stay, let the exception leave it and retry the whole
 of it:
 
 ```php
-// Laravel; the `attempts` argument of DB::transaction() covers deadlocks and serialization failures only
+// Laravel, deadlocks and serialization failures only
+DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId)), attempts: 3);
+
+// Laravel, every failure
 retry(3, fn () => DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId))));
 ```
 
@@ -142,7 +149,7 @@ for ($attempt = 1; ; $attempt++) {
     try {
         $connection->transactional(fn () => $commandBus->send(new PlaceOrder($orderId)));
         break;
-    } catch (Throwable $exception) {
+    } catch (\Throwable $exception) {
         if ($attempt === 3) {
             throw $exception;
         }
@@ -153,9 +160,15 @@ for ($attempt = 1; ; $attempt++) {
 `EntityManager::wrapInTransaction()` closes the entity manager when it fails, so call
 `ManagerRegistry::resetManager()` before the next attempt.
 
+Inside a transaction of Tempest the command bus cannot begin its own, so every command is refused, however often the whole
+is retried. Mark the handler with `#[WithoutDatabaseTransaction]`, or configure
+`DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)`.
+
 A `#[Deduplicated]` command that failed is not recorded as handled, also when its exception was caught and the open
-transaction committed: sent again with the same message id, it is handled. What its handler stored before failing is
-committed with the transaction, so catch the exception only when that is acceptable.
+transaction committed: sent again with the same message id, it is handled. With
+Doctrine, what its handler stored before failing is committed with the transaction, so catch the exception only when that
+is acceptable. In Laravel it is rolled back to a savepoint, unless the transaction of the command bus is switched off.
+A deadlock on MySQL or MariaDB ends the whole transaction, in Laravel too: never catch it inside.
 
 ## Rules
 

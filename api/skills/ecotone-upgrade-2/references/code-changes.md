@@ -162,7 +162,9 @@ A command sent inside a database transaction that is already open is attempted o
 that sent it. Look for these places:
 
 - a transaction of the application around the command bus (`DB::transaction()`, `Connection::transactional()`,
-  `beginTransaction()`): retry the whole transaction, or remove it and send one command;
+  `beginTransaction()`): retry the whole transaction, or remove it and send one command. In Laravel
+  `retry(3, fn () => DB::transaction(...))` retries every failure; the `attempts` argument of `DB::transaction()` retries
+  deadlocks and serialization failures only;
 - a command that a projection sends from its event handler: the projection fails, and its next trigger or the retry of
   its asynchronous channel handles the batch again;
 - a test inside a transaction of its test case (Laravel's `RefreshDatabase`, `DatabaseTransactions`) that asserts the

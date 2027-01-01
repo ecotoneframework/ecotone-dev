@@ -17,8 +17,6 @@ use Interop\Queue\ConnectionFactory;
 use Tempest\Container\GenericContainer;
 use Tempest\Database\Config\DatabaseConfig;
 use Tempest\Database\Config\DatabaseDialect;
-use Tempest\Database\Connection\Connection as TempestConnection;
-use Tempest\Database\Connection\PDOConnection;
 
 /**
  * licence Apache-2.0
@@ -38,16 +36,7 @@ final class TempestConnectionResolver
 
     private static function resolveFromTaggedConfig(string $configTag): ConnectionFactory
     {
-        $container = GenericContainer::instance();
-
-        if (! $container->has(TempestConnection::class, tag: $configTag)) {
-            $databaseConfig = $container->get(DatabaseConfig::class, tag: $configTag);
-            $connection = new PDOConnection($databaseConfig);
-            $connection->connect();
-            $container->singleton(TempestConnection::class, $connection, tag: $configTag);
-        }
-
-        $databaseConfig = $container->get(DatabaseConfig::class, tag: $configTag);
+        $databaseConfig = GenericContainer::instance()->get(DatabaseConfig::class, tag: $configTag);
         $doctrineConnection = new Connection([], new TransactionReconnectProtectionDriver(self::driverForDialect($databaseConfig->dialect, $configTag)));
 
         return DbalConnection::create($doctrineConnection);

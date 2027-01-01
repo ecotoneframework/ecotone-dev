@@ -4,8 +4,8 @@ namespace Ecotone\Dbal;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\EnqueueTableManager;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Enqueue\EnqueueHeader;
 use Ecotone\Enqueue\EnqueueInboundChannelAdapterBuilder;
 use Ecotone\Enqueue\InboundMessageConverter;
@@ -28,7 +28,7 @@ class DbalInboundChannelAdapterBuilder extends EnqueueInboundChannelAdapterBuild
 
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        $connectionFactory = CachedConnectionFactory::compileIn($builder, $this->connectionReferenceName, DbalReconnectableConnectionFactory::definitionFor($this->connectionReferenceName));
+        $connectionFactory = ConnectionUsedByEcotone::compileIn($builder, $this->connectionReferenceName);
         $inboundMessageConverter = new Definition(InboundMessageConverter::class, [
             $this->endpointId,
             $this->acknowledgeMode,

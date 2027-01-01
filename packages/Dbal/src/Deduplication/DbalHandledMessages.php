@@ -85,6 +85,20 @@ final class DbalHandledMessages implements HandledMessages
         }
     }
 
+    public function takeBackHandled(DeduplicationKey $key): void
+    {
+        $connection = $this->connection();
+        if (! $connection->isTransactionActive()) {
+            return;
+        }
+
+        $connection->delete($this->tableManager->getTableName(), [
+            'message_id' => $key->messageId,
+            'consumer_endpoint_id' => $key->consumerEndpointId,
+            'routing_slip' => $key->routingSlip,
+        ]);
+    }
+
     public function removeHandledBefore(int $thresholdInMilliseconds): void
     {
         if (! $this->tableManager->isUsed()) {

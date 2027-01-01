@@ -6,6 +6,7 @@ namespace Ecotone\Dbal;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Dbal\Connection\ConnectionPool;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Messaging\Execution\ExecutionScope;
@@ -14,7 +15,7 @@ use Interop\Queue\Context;
 /**
  * licence Apache-2.0
  */
-final class AlreadyConnectedDbalConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory
+final class AlreadyConnectedDbalConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory, ConnectionInUse
 {
     private ?ConnectionPool $copiesForConcurrentExecutions = null;
 
@@ -45,6 +46,15 @@ final class AlreadyConnectedDbalConnectionFactory implements \Ecotone\Enqueue\Co
     public function createContext(): Context
     {
         return new DbalContext($this->getConnection(), $this->config);
+    }
+
+    public function connectionInUse(): ?Connection
+    {
+        if ($this->copiesForConcurrentExecutions !== null && ExecutionScope::isConcurrent()) {
+            return $this->copiesForConcurrentExecutions->connectionInUse();
+        }
+
+        return $this->connection;
     }
 
     public function getConnection(): Connection

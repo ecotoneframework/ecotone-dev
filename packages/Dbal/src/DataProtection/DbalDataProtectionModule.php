@@ -30,9 +30,8 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
 use Ecotone\Messaging\Config\BootstrapConfiguration;
@@ -70,7 +69,7 @@ final class DbalDataProtectionModule extends NoExternalConfigurationModule
             $connectionReference,
         ]));
         $messagingConfiguration->registerServiceDefinition(DbalSubjectKeyStore::class, new Definition(DbalSubjectKeyStore::class, [
-            CachedConnectionFactory::registerIn(configuration: $messagingConfiguration, connectionKey: $connectionReference, reconnectableConnectionFactory: DbalReconnectableConnectionFactory::definitionFor($connectionReference)),
+            ConnectionUsedByEcotone::registerIn($messagingConfiguration, $connectionReference),
             new Reference(SubjectKeysTableManager::class),
         ]));
     }

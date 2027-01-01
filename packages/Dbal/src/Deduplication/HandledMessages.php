@@ -15,5 +15,7 @@ interface HandledMessages
 
     public function recordHandled(DeduplicationKey $key, int $handledAtInMilliseconds): void;
 
+    public function takeBackHandled(DeduplicationKey $key): void;
+
     public function removeHandledBefore(int $thresholdInMilliseconds): void;
 }

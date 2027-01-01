@@ -10,6 +10,7 @@ use Ecotone\Api\Dbal\DbalConnection;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Symfony\SymfonyConnectionReference;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -43,6 +44,7 @@ final class SymfonyConnectionModule extends NoExternalConfigurationModule implem
                     ? "SymfonyConnectionReference::createForManagerRegistry('{$connection->connectionName}')"
                     : "SymfonyConnectionReference::createForConnection('{$connection->connectionName}')"
             );
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $connection->getReferenceName());
         }
         $multiTenantConfigurations = ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects);
 

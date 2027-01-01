@@ -29,12 +29,11 @@ use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\Streaming;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Dbal\Recoverability\AnyDeadLetterReplayOrder;
 use Ecotone\Dbal\Recoverability\DeadLetterHandler;
 use Ecotone\Dbal\Recoverability\DeadLetterReplayOrder;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Attribute\EndpointAnnotation;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -131,7 +130,7 @@ final class PartitionDeadLetterRegistration
             StorageKeptInMemory::resolvedFrom($extensionObjects)->deadLetter
                 ? new Definition(InMemoryHeldPartitions::class)
                 : new Definition(DbalHeldPartitions::class, [
-                    CachedConnectionFactory::registerIn(configuration: $configuration, connectionKey: $connectionReference, reconnectableConnectionFactory: DbalReconnectableConnectionFactory::definitionFor($connectionReference)),
+                    ConnectionUsedByEcotone::registerIn($configuration, $connectionReference),
                     Reference::to(DeadLetterTableManager::class),
                 ])
         );
@@ -190,7 +189,7 @@ final class PartitionDeadLetterRegistration
                 ])
                 : new Definition(DbalPartitionKeyDeadLetterStore::class, [
                     Reference::to($storeReference . self::UNDIVIDED_STORE_SUFFIX),
-                    CachedConnectionFactory::registerIn(configuration: $configuration, connectionKey: $connectionFactoryReference, reconnectableConnectionFactory: DbalReconnectableConnectionFactory::definitionFor($connectionFactoryReference)),
+                    ConnectionUsedByEcotone::registerIn($configuration, $connectionFactoryReference),
                     Reference::to(DeadLetterTableManager::class),
                 ])
         );

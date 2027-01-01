@@ -42,10 +42,10 @@ use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionFlush;
 use Ecotone\Api\Pulse\PulseConfiguration;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\PulseTrackingTableManager;
 use Ecotone\Dbal\Database\SpansTableManager;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Dbal\Mcp\McpTracesTool;
 use Ecotone\Dbal\Pulse\Tracking\DbalTrackingStore;
 use Ecotone\Dbal\Pulse\Tracking\GatheredProjectionRunGroups;
@@ -60,7 +60,6 @@ use Ecotone\Dbal\Tracing\Pulse\PulseTraceQueries;
 use Ecotone\Dbal\Tracing\Pulse\PulseTracesNotConfigured;
 use Ecotone\Dbal\Tracing\Pulse\PulseTracing;
 use Ecotone\Dbal\Tracing\Pulse\PulseTracingStorage;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Mcp\McpToolRegistration;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -188,7 +187,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
         $messagingConfiguration->registerServiceDefinition(
             TraceStore::class,
             $storesOnDatabase
-                ? new Definition(DbalTraceStore::class, [CachedConnectionFactory::registerIn($messagingConfiguration, $connectionReference, DbalReconnectableConnectionFactory::definitionFor($connectionReference)), new Reference(SpansTableManager::class)])
+                ? new Definition(DbalTraceStore::class, [ConnectionUsedByEcotone::registerIn($messagingConfiguration, $connectionReference), new Reference(SpansTableManager::class)])
                 : new Definition(InMemoryTraceStore::class)
         );
         $messagingConfiguration->registerServiceDefinition(
@@ -282,7 +281,7 @@ final class DbalTracingModule extends NoExternalConfigurationModule implements A
         $messagingConfiguration->registerServiceDefinition(
             TrackingStore::class,
             $storesOnDatabase
-                ? new Definition(DbalTrackingStore::class, [CachedConnectionFactory::registerIn($messagingConfiguration, $connectionReference, DbalReconnectableConnectionFactory::definitionFor($connectionReference)), new Reference(PulseTrackingTableManager::class)])
+                ? new Definition(DbalTrackingStore::class, [ConnectionUsedByEcotone::registerIn($messagingConfiguration, $connectionReference), new Reference(PulseTrackingTableManager::class)])
                 : new Definition(InMemoryTrackingStore::class)
         );
         $deadLettersReference = PulseTrackings::class . '.dead_letters';

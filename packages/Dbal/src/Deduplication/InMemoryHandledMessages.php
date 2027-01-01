@@ -39,6 +39,11 @@ final class InMemoryHandledMessages implements HandledMessages
         $this->handledAt[$this->keyOf($key)] = $handledAtInMilliseconds;
     }
 
+    public function takeBackHandled(DeduplicationKey $key): void
+    {
+        unset($this->handledAt[$this->keyOf($key)]);
+    }
+
     public function removeHandledBefore(int $thresholdInMilliseconds): void
     {
         $this->handledAt = array_filter($this->handledAt, fn (int $handledAt): bool => $handledAt > $thresholdInMilliseconds);

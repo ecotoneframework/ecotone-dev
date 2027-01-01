@@ -14,9 +14,8 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Interceptor\Precedence;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Pulse\PulseSavepointIsolation;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Configuration;
@@ -29,6 +28,7 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\Recoverability\RetryRunner;
 use Ecotone\Modelling\Config\DatabaseTransaction\CommandsWithoutDatabaseTransaction;
 use Ecotone\Modelling\Config\DatabaseTransaction\DatabaseTransactionRegistration;
+use Ecotone\Modelling\Config\DatabaseTransaction\OpenTransactionsReference;
 use Ecotone\Modelling\Config\DatabaseTransaction\TransactionStatusTracker;
 use Ecotone\Projecting\Config\ProjectingConsoleCommands;
 
@@ -75,9 +75,11 @@ final class DbalTransactionModule implements AnnotationModule
         $this->refuseDbalTransactionOnUnconfiguredConnection($connectionFactories);
 
         $cachedConnectionFactories = array_map(
-            fn (string $id) => CachedConnectionFactory::registerIn($messagingConfiguration, $id, DbalReconnectableConnectionFactory::definitionFor($id)),
+            fn (string $id) => ConnectionUsedByEcotone::registerIn($messagingConfiguration, $id),
             $connectionFactories,
         );
+
+        $messagingConfiguration->addCompilerPass(new AskEveryConnectionForItsTransaction());
 
         $messagingConfiguration->registerServiceDefinition(PulseSavepointIsolation::class, [
             $cachedConnectionFactories,
@@ -148,6 +150,7 @@ final class DbalTransactionModule implements AnnotationModule
 
         return [
             $databaseTransactions,
+            new OpenTransactionsReference(TransactionsOnConnections::class),
             ...DbalTransactionPulseFeatures::sectionIsolationFor($serviceExtensions, $dbalConfiguration),
             ...DbalTransactionPulseFeatures::reportedFor(serviceExtensions: $serviceExtensions, dbalConfiguration: $dbalConfiguration, annotationFinder: $this->annotationFinder),
             ...DbalTransactionPulseFeatures::consumerFeaturesFor(serviceExtensions: $serviceExtensions, dbalConfiguration: $dbalConfiguration, annotationFinder: $this->annotationFinder),

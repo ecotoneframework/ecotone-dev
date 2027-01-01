@@ -18,10 +18,9 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DeduplicationTableManager;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Attribute\IdentifiedAnnotation;
 use Ecotone\Messaging\Attribute\MessageConsumer;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -100,7 +99,7 @@ final class DeduplicationModule implements AnnotationModule
             StorageKeptInMemory::resolvedFrom($extensionObjects)->deduplication
                 ? new Definition(InMemoryHandledMessages::class)
                 : new Definition(DbalHandledMessages::class, [
-                    CachedConnectionFactory::registerIn($messagingConfiguration, $connectionFactory, DbalReconnectableConnectionFactory::definitionFor($connectionFactory)),
+                    ConnectionUsedByEcotone::registerIn($messagingConfiguration, $connectionFactory),
                     $dbalConfiguration->deduplicationRemovalBatchSize,
                     new Reference(DeduplicationTableManager::class),
                 ])

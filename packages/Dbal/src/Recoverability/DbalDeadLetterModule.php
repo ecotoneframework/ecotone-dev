@@ -15,9 +15,9 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Pulse\PulseConfiguration;
 use Ecotone\Dbal\Configuration\CustomDeadLetterGateway;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\Dbal\Database\DeadLetterTableManager;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\Dbal\Mcp\McpDeadLettersOfTenant;
 use Ecotone\Dbal\Mcp\McpDeadLettersTool;
 use Ecotone\Dbal\Mcp\McpMultiTenantDeadLettersTool;
@@ -26,7 +26,6 @@ use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLetterActions;
 use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLetters;
 use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLettersNotConfigured;
 use Ecotone\Dbal\Recoverability\Pulse\PulseDeadLetterStatus;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Mcp\McpFlowGraph;
 use Ecotone\Mcp\McpFlowTool;
 use Ecotone\Mcp\McpToolRegistration;
@@ -294,7 +293,7 @@ final class DbalDeadLetterModule implements AnnotationModule
                 Reference::to(MessageBuilder::class),
             ])
             : new Definition(DbalDeadLetterStore::class, [
-                CachedConnectionFactory::registerIn($configuration, $connectionFactoryReference, DbalReconnectableConnectionFactory::definitionFor($connectionFactoryReference)),
+                ConnectionUsedByEcotone::registerIn($configuration, $connectionFactoryReference),
                 DefaultHeaderMapper::createAllHeadersMapping(),
                 Reference::to(ConversionService::REFERENCE_NAME),
                 Reference::to(RetryRunner::class),

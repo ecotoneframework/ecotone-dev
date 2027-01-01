@@ -6,6 +6,7 @@ use Doctrine\DBAL\Driver\AbstractSQLServerDriver;
 use Doctrine\DBAL\Driver\API\ExceptionConverter;
 use Doctrine\DBAL\Driver\Connection as DriverConnection;
 use Doctrine\DBAL\Driver\PDO\Exception;
+use Ecotone\Dbal\DbalTransaction\LaravelOrTempestTransactionAwareDriver;
 use Ecotone\Dbal\DbalTransaction\TransactionReconnectProtectionAwareDriver;
 use Illuminate\Support\Facades\DB;
 use PDOException;
@@ -13,7 +14,7 @@ use PDOException;
 /**
  * licence MIT
  */
-class SqlServerDriver extends AbstractSQLServerDriver implements TransactionReconnectProtectionAwareDriver
+class SqlServerDriver extends AbstractSQLServerDriver implements TransactionReconnectProtectionAwareDriver, LaravelOrTempestTransactionAwareDriver
 {
     private ?Connection $connection = null;
 
@@ -41,6 +42,11 @@ class SqlServerDriver extends AbstractSQLServerDriver implements TransactionReco
         } catch (PDOException $exception) {
             throw Exception::new($exception);
         }
+    }
+
+    public function isLaravelOrTempestTransactionOpen(): bool
+    {
+        return LaravelTransaction::isOpenOn($this->laravelConnectionName);
     }
 
     public function leaveTransactionBoundary(): void

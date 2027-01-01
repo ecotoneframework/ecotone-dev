@@ -8,6 +8,7 @@ use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
+use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Dbal\Connection\ConnectionPool;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -19,7 +20,7 @@ use LogicException;
  * licence MIT
  * code comes from https://github.com/php-enqueue/dbal
  */
-class DbalConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory
+class DbalConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory, ConnectionInUse
 {
     /**
      * @var array
@@ -107,6 +108,11 @@ class DbalConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory
     public function establishConnection(): Connection
     {
         return $this->connectionPool->connectionOfCurrentExecution();
+    }
+
+    public function connectionInUse(): ?Connection
+    {
+        return $this->connectionPool->connectionInUse();
     }
 
     private function connect(): Connection

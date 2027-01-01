@@ -132,6 +132,7 @@ final class InstantRetryPulseFeatures
         $exceptions = PulseFeature::exceptionsOf($this->configuration->commandBuExceptions);
         $isEnabled = $this->configuration->isEnabledForCommandBus ?? $defaults->forCommandBus();
         $override = ' A CommandBus interface with #[InstantRetry] uses its own count instead.';
+        $insideOpenTransaction = ' A command sent inside a database transaction that is already open (your own, an outer command\'s or a projection\'s) is attempted once: its exception reaches the code that opened the transaction, which can roll it back and retry it whole.';
 
         return new PulseFeature(
             package: ModulePackageList::CORE_PACKAGE,
@@ -140,14 +141,14 @@ final class InstantRetryPulseFeatures
             settings: $isEnabled ? [
                 'Retry times' => (string) $retryTimes,
                 'Retried on' => $exceptions,
-                ...($this->configuration->isEnabledForCommandBus === null ? ['Applied' => 'by default, to commands handled in a database transaction'] : []),
+                ...($this->configuration->isEnabledForCommandBus === null ? ['Applied' => 'by default, to commands handled in a database transaction of their own'] : []),
             ] : [],
             handlers: array_map(static fn (string $commandBus, InstantRetry $instantRetry): string => self::overrideOf(PulseFeature::shortNameOf($commandBus), $instantRetry), array_keys($this->commandBusOverrides), array_values($this->commandBusOverrides)),
             hint: match (true) {
-                $this->configuration->isEnabledForCommandBus === true => sprintf('A command sent through the command bus is handled once and, when that fails, tried again right away up to %d more times (%d attempts in total) on %s, before the exception reaches the caller.', $retryTimes, $retryTimes + 1, $exceptions) . $override,
+                $this->configuration->isEnabledForCommandBus === true => sprintf('A command sent through the command bus is handled once and, when that fails, tried again right away up to %d more times (%d attempts in total) on %s, before the exception reaches the caller.', $retryTimes, $retryTimes + 1, $exceptions) . $insideOpenTransaction . $override,
                 $this->configuration->isEnabledForCommandBus === false => 'A command sent through the command bus is sent once: when its handler fails, the exception reaches the caller with no immediate second attempt.' . $override,
                 ! $defaults->apply => 'Not configured, and TestConfiguration::withDefaultInstantRetries(false) switches the default off: when a command handler fails, the exception reaches the caller with no immediate second attempt.' . $override,
-                $isEnabled => sprintf('Not configured, so the default applies: a command sent through the command bus is handled once in a database transaction and, when that fails, its transaction is rolled back and it is tried again right away up to %d more times (%d attempts in total) on %s, before the exception reaches the caller. A command whose handler has #[WithoutDatabaseTransaction] is not retried.', $retryTimes, $retryTimes + 1, $exceptions) . $override,
+                $isEnabled => sprintf('Not configured, so the default applies: a command sent through the command bus is handled once in a database transaction and, when that fails, its transaction is rolled back and it is tried again right away up to %d more times (%d attempts in total) on %s, before the exception reaches the caller. A command whose handler has #[WithoutDatabaseTransaction] is not retried.', $retryTimes, $retryTimes + 1, $exceptions) . $insideOpenTransaction . $override,
                 default => 'Not configured, and the command bus runs without a database transaction, so the default does not retry: when a command handler fails, the exception reaches the caller with no immediate second attempt.' . $override,
             },
             configuration: sprintf('InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(isEnabled: true, retryTimes: %d, retryExceptions: %s)', $retryTimes, PulseFeature::exceptionClassesOf($this->configuration->commandBuExceptions)),

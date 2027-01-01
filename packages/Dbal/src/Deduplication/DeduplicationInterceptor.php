@@ -17,6 +17,7 @@ use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutor;
 use Ecotone\Messaging\Handler\ClosureExpression\ExecutorFor;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Support\InvalidArgumentException;
+use Throwable;
 
 /**
  * licence Apache-2.0
@@ -59,7 +60,13 @@ final class DeduplicationInterceptor
 
         if ($this->handledMessages->recordsBeforeHandling()) {
             $this->handledMessages->recordHandled($key, $this->clock->now()->unixTime()->inMilliseconds());
-            $result = $methodInvocation->proceed();
+            try {
+                $result = $methodInvocation->proceed();
+            } catch (Throwable $failure) {
+                $this->takeBackRecordOfFailedMessage($key);
+
+                throw $failure;
+            }
         } else {
             $result = $methodInvocation->proceed();
             $this->handledMessages->recordHandled($key, $this->clock->now()->unixTime()->inMilliseconds());
@@ -67,6 +74,18 @@ final class DeduplicationInterceptor
         $this->logger->info('Message was stored in deduplication table.', $this->logContextOf($key));
 
         return $result;
+    }
+
+    private function takeBackRecordOfFailedMessage(DeduplicationKey $key): void
+    {
+        try {
+            $this->handledMessages->takeBackHandled($key);
+        } catch (Throwable $refusal) {
+            $this->logger->info(
+                'Message failed and the database refused to take back its deduplication record. The record is removed when the transaction is rolled back.',
+                [...$this->logContextOf($key), 'exception' => $refusal],
+            );
+        }
     }
 
     public function removeExpiredMessages(): void

@@ -12,6 +12,7 @@ use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ExtensionObject\ConnectionReference;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\EcotoneManagerRegistryConnectionFactory;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollTurn;
@@ -28,7 +29,7 @@ use Psr\Container\ContainerInterface;
 /**
  * licence Apache-2.0
  */
-final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnectionFactory
+final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnectionFactory, ConnectionInUse
 {
     public const TENANT_ACTIVATED_CHANNEL_NAME = 'ecotone.multi_tenant_propagation_channel.activate';
     public const TENANT_DEACTIVATED_CHANNEL_NAME = 'ecotone.multi_tenant_propagation_channel.deactivate';
@@ -201,6 +202,18 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
     public function createContext(): Context
     {
         return $this->getConnectionFactory()->createContext();
+    }
+
+    public function connectionInUse(): ?Connection
+    {
+        $connectionReference = $this->getCurrentConnectionReferenceOrNull();
+        if ($connectionReference === null) {
+            return null;
+        }
+
+        $connectionFactory = $this->container->get($this->getConnectionReference($connectionReference));
+
+        return $connectionFactory instanceof ConnectionInUse ? $connectionFactory->connectionInUse() : null;
     }
 
     public function databaseConnectionsOfEveryTenant(): array

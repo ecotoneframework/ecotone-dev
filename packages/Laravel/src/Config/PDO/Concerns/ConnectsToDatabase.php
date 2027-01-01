@@ -6,6 +6,7 @@ use Doctrine\DBAL\Driver\API\ExceptionConverter;
 use Doctrine\DBAL\Driver\Connection as DriverConnection;
 use Doctrine\DBAL\Driver\PDO\Exception;
 use Ecotone\Laravel\Config\PDO\Connection;
+use Ecotone\Laravel\Config\PDO\LaravelTransaction;
 use Ecotone\Laravel\Config\PDO\LostLaravelConnectionExceptionConverter;
 use Illuminate\Support\Facades\DB;
 use PDOException;
@@ -42,6 +43,11 @@ trait ConnectsToDatabase
         } catch (PDOException $exception) {
             throw Exception::new($exception);
         }
+    }
+
+    public function isLaravelOrTempestTransactionOpen(): bool
+    {
+        return LaravelTransaction::isOpenOn($this->laravelConnectionName);
     }
 
     public function leaveTransactionBoundary(): void

@@ -17,9 +17,16 @@ const KEEPS_CONNECTIONS = [
     'packages/PdoEventSourcing/src/Projecting/PartitionState/DbalTransaction.php' => [1, 'lives for one projection batch, inside the method that resolved the connection'],
 ];
 
+const DEFINES_DBAL_CONNECTIONS = [
+    'packages/Dbal/src/Connection/ConnectionUsedByEcotone.php' => [1, 'names every connection it registers, which is how the instant retry learns whom to ask for an open transaction'],
+    'packages/Dbal/src/Database/DatabaseSetupModule.php' => [1, 'the setup of the database tables, which handles no message'],
+    'packages/Dbal/Api/ExtensionObject/DatabaseSetupManager.php' => [1, 'the setup of the database tables, which handles no message'],
+];
+
 $root = rtrim($argv[1] ?? dirname(__DIR__), '/');
 $built = [];
 $kept = [];
+$defined = [];
 foreach ([...glob($root . '/packages/*/src', GLOB_ONLYDIR), ...glob($root . '/packages/*/Api', GLOB_ONLYDIR)] as $directory) {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
         if ($file->getExtension() !== 'php') {
@@ -36,6 +43,11 @@ foreach ([...glob($root . '/packages/*/src', GLOB_ONLYDIR), ...glob($root . '/pa
         $count = propertiesKeepingAConnection($source);
         if ($count > 0) {
             $kept[$path] = $count;
+        }
+
+        $count = preg_match_all('/\bDefinition\s*(?:::\s*\w+\s*)?\(\s*(?:\w+\s*:\s*)?[\\\\\w]*\bDbalReconnectableConnectionFactory\s*::\s*class/', $source);
+        if ($count > 0) {
+            $defined[$path] = $count;
         }
     }
 }
@@ -65,7 +77,19 @@ foreach ($kept as $path => $count) {
         );
     }
 }
-foreach (['BUILDS_CONNECTIONS' => [BUILDS_CONNECTIONS, $built, 'DriverManager::getConnection call'], 'KEEPS_CONNECTIONS' => [KEEPS_CONNECTIONS, $kept, 'connection property']] as $listName => [$list, $found, $what]) {
+foreach ($defined as $path => $count) {
+    $allowed = DEFINES_DBAL_CONNECTIONS[$path][0] ?? 0;
+    if ($count > $allowed) {
+        $violations[] = sprintf(
+            "%s registers a DBAL connection factory without naming its connection (%d Definition%s of DbalReconnectableConnectionFactory, %d allowed).\nA command is retried instantly only when no database transaction is open, and Ecotone asks the connections it knows by name. A connection registered here is not among them, so a command sent inside a transaction the application opened on it is retried on top of what the failed attempt stored. Register it with Ecotone\\Dbal\\Connection\\ConnectionUsedByEcotone::registerIn(\$configuration, \$connectionReferenceName) in a module, or with ConnectionUsedByEcotone::compileIn(\$builder, \$connectionReferenceName) while the container is compiled. A feature that takes the connection factory of the application by its reference names it with ConnectionUsedByEcotone::declareIn().\nIf the connection never handles a message, add the file to DEFINES_DBAL_CONNECTIONS in bin/check-framework-connections.php with its reason.",
+            $path,
+            $count,
+            $count === 1 ? '' : 's',
+            $allowed,
+        );
+    }
+}
+foreach (['BUILDS_CONNECTIONS' => [BUILDS_CONNECTIONS, $built, 'DriverManager::getConnection call'], 'KEEPS_CONNECTIONS' => [KEEPS_CONNECTIONS, $kept, 'connection property'], 'DEFINES_DBAL_CONNECTIONS' => [DEFINES_DBAL_CONNECTIONS, $defined, 'definition of DbalReconnectableConnectionFactory']] as $listName => [$list, $found, $what]) {
     foreach ($list as $path => [$allowed]) {
         if (($found[$path] ?? 0) < $allowed) {
             $violations[] = sprintf('%s is listed in %s with %d %s(s) but has %d. Lower or remove its entry in bin/check-framework-connections.php so the list stays exact.', $path, $listName, $allowed, $what, $found[$path] ?? 0);
@@ -78,7 +102,7 @@ if ($violations !== []) {
     exit(1);
 }
 
-echo "Framework connections: only the connection pool opens one, and only the listed classes keep one.\n";
+echo "Framework connections: only the connection pool opens one, and only the listed classes keep one, and every cached DBAL connection factory names its connection.\n";
 
 function propertiesKeepingAConnection(string $source): int
 {

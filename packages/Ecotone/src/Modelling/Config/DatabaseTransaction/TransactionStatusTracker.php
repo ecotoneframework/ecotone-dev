@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\Config\DatabaseTransaction;
 
-use Ecotone\Messaging\Execution\ExecutionFlag;
+use Ecotone\Messaging\Execution\ExecutionCount;
 use Ecotone\Messaging\Execution\ExecutionScope;
 
 /**
@@ -12,28 +12,41 @@ use Ecotone\Messaging\Execution\ExecutionScope;
  */
 final class TransactionStatusTracker
 {
+    /**
+     * @param OpenTransactions[] $openTransactions
+     */
     public function __construct(
-        private readonly bool $isInsideTransaction
+        private readonly array $openTransactions
     ) {
     }
 
     public function markAsInsideTransaction(): void
     {
-        $this->flag()->isRaised = true;
+        $this->transactionsOfExecution()->count++;
     }
 
     public function markAsOutsideTransaction(): void
     {
-        $this->flag()->isRaised = false;
+        $this->transactionsOfExecution()->count--;
     }
 
     public function isInsideTransaction(): bool
     {
-        return $this->flag()->isRaised;
+        if ($this->transactionsOfExecution()->count > 0) {
+            return true;
+        }
+
+        foreach ($this->openTransactions as $openTransactions) {
+            if ($openTransactions->isAnyOpen()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private function flag(): ExecutionFlag
+    private function transactionsOfExecution(): ExecutionCount
     {
-        return ExecutionScope::stateOf($this, fn () => new ExecutionFlag($this->isInsideTransaction));
+        return ExecutionScope::stateOf($this, static fn () => new ExecutionCount());
     }
 }

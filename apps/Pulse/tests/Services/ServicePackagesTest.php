@@ -39,7 +39,7 @@ final class ServicePackagesTest extends ReleasingWebTestCase
         self::assertStringStartsWith('InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(', trim($retries->filter('[data-feature-configuration]')->text()));
         $commandBus = $crawler->filter('[data-package="core"] [data-feature="Instant retries on the command bus"]');
         self::assertSame('true', $commandBus->attr('data-feature-enabled'));
-        self::assertSame('by default, to commands handled in a database transaction', trim($commandBus->filter('[data-feature-setting="Applied"]')->text()));
+        self::assertSame('by default, to commands handled in a database transaction of their own', trim($commandBus->filter('[data-feature-setting="Applied"]')->text()));
         $repositories = $crawler->filter('[data-package="dbal"] [data-feature="Doctrine ORM repositories"]');
         self::assertSame('false', $repositories->attr('data-feature-enabled'));
         self::assertSame('Off', trim($repositories->filter('[data-feature-status]')->text()));

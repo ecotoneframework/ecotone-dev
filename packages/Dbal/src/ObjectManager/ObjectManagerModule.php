@@ -12,6 +12,7 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Projecting\ProjectionFlush;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Configuration;
@@ -44,6 +45,10 @@ final class ObjectManagerModule implements AnnotationModule
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
         $dbalConfiguration = ExtensionObjectResolver::resolveUnique(DbalConfiguration::class, $extensionObjects, DbalConfiguration::createWithDefaults());
+
+        if ($dbalConfiguration->enableDoctrineORMRepositories) {
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $dbalConfiguration->doctrineORMRepositoryConnectionReference);
+        }
 
         $pointcut = [];
         if ($dbalConfiguration->clearObjectManagerOnAsynchronousEndpoints) {

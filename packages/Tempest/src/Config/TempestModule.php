@@ -10,6 +10,7 @@ use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Tempest\TempestConnectionReference;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -51,6 +52,7 @@ final class TempestModule extends NoExternalConfigurationModule implements Annot
                     ? "TempestConnectionReference '{$connection->getReferenceName()}'"
                     : "TempestConnectionReference::create('{$connection->configTag}')"
             );
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $connection->getReferenceName());
             $messagingConfiguration->registerServiceDefinition(
                 $connection->getReferenceName(),
                 $this->buildConnectionFactoryDefinition($connection)

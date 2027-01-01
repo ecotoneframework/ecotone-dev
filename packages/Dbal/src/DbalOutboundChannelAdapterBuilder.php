@@ -5,8 +5,8 @@ namespace Ecotone\Dbal;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\EnqueueTableManager;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Enqueue\EnqueueOutboundChannelAdapterBuilder;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -61,7 +61,7 @@ class DbalOutboundChannelAdapterBuilder extends EnqueueOutboundChannelAdapterBui
             throw LicensingException::create('High Throughput Publishing is available only with Ecotone Enterprise licence. See https://docs.ecotone.tech/enterprise for details.', LicenceErrorCode::HighThroughputPublishing);
         }
 
-        $connectionFactory = CachedConnectionFactory::compileIn($builder, $this->connectionFactoryReferenceName, DbalReconnectableConnectionFactory::definitionFor($this->connectionFactoryReferenceName));
+        $connectionFactory = ConnectionUsedByEcotone::compileIn($builder, $this->connectionFactoryReferenceName);
 
         $outboundMessageConverter = new Definition(OutboundMessageConverter::class, [
             $this->headerMapper,

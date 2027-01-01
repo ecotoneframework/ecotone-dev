@@ -6,6 +6,7 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\ModuleAnnotation;
+use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
@@ -107,6 +108,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<class-string, Stream> $emittedStreams
      * @param array<string, string[]> $projectionSourceStreams
      * @param array<string, StreamFilter[]> $globalProjectionStreamFilters
+     * @param array<string, StreamFilter[]> $partitionedProjectionStreamFilters
+     * @param string[] $pollingProjectionNames
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param string[] $aggregateTableNames
      */
@@ -120,6 +123,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $emittedStreams,
         private array $projectionSourceStreams,
         private array $globalProjectionStreamFilters,
+        private array $partitionedProjectionStreamFilters,
+        private array $pollingProjectionNames,
         private bool $declaresStateStorage,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
@@ -177,10 +182,14 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
         $projectionSourceStreams = [];
         $partitionedProjections = [];
+        $pollingProjectionNames = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(Projection::class) as $projectionClassName) {
             $projectionAttribute = $annotationRegistrationService->getAttributeForClass($projectionClassName, Projection::class);
             if ($annotationRegistrationService->findAttributeForClass($projectionClassName, Partitioned::class) !== null) {
                 $partitionedProjections[$projectionAttribute->name] = $projectionClassName;
+            }
+            if ($annotationRegistrationService->findAttributeForClass($projectionClassName, Polling::class) !== null) {
+                $pollingProjectionNames[] = $projectionAttribute->name;
             }
             foreach ($annotationRegistrationService->getAnnotationsForClass($projectionClassName, FromStream::class) as $fromStream) {
                 if ($fromStream->eventStoreReferenceName === EventStore::class) {
@@ -192,6 +201,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $eventSourcedAggregateClasses = $annotationRegistrationService->findAnnotatedClasses(EventSourcingAggregate::class);
         $countedAggregateClasses = array_keys(AggregateCounterTags::declaredAggregateTypesOfCountedAggregatesIn($annotationRegistrationService));
 
+        $projectionStreamFilters = StreamFilterRegistryModule::collectStreamFilters($annotationRegistrationService);
+
         return new self(
             aggregateToStreamMapping: AggregateStreamMapping::createWith($aggregateToStreamMapping),
             aggregateTypeMapping: AggregateTypeMapping::createWith($aggregateTypeMapping),
@@ -201,7 +212,9 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             emitToStreamOutsideProjections: $emitToStreamOutsideProjections,
             emittedStreams: $emittedStreams,
             projectionSourceStreams: $projectionSourceStreams,
-            globalProjectionStreamFilters: array_diff_key(StreamFilterRegistryModule::collectStreamFilters($annotationRegistrationService), $partitionedProjections),
+            globalProjectionStreamFilters: array_diff_key($projectionStreamFilters, $partitionedProjections),
+            partitionedProjectionStreamFilters: array_intersect_key($projectionStreamFilters, $partitionedProjections),
+            pollingProjectionNames: $pollingProjectionNames,
             declaresStateStorage: $annotationRegistrationService->findAnnotatedClasses(StateStorage::class) !== [],
             declaresEventTagsOrCountedAggregates: EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             stateStoredCountedAggregateClasses: array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
@@ -303,6 +316,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
     {
         $projectionStateSharedByTenants = ProjectionStateSharedByTenants::resolvedFrom(
             globalProjectionStreamFilters: $this->globalProjectionStreamFilters,
+            partitionedProjectionStreamFilters: $this->partitionedProjectionStreamFilters,
+            pollingProjectionNames: $this->pollingProjectionNames,
             eventStreamingChannelAdapters: ExtensionObjectResolver::resolve(EventStreamingChannelAdapter::class, $extensionObjects),
             multiTenantConfigurations: ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects),
             streamTableRegistry: $streamTableRegistry,

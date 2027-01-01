@@ -16,6 +16,8 @@ use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Interceptor\Precedence;
+use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Messaging\Channel\Collector\BatchesOfCollectedMessages;
 use Ecotone\Messaging\Channel\Collector\CollectorSenderInterceptor;
 use Ecotone\Messaging\Channel\Collector\CollectorStorage;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
@@ -52,6 +54,8 @@ final class CollectorModule extends NoExternalConfigurationModule implements Ann
             $takenChannelNames[] = $pollableChannelConfiguration->channelName;
         }
 
+
+        $messagingConfiguration->registerServiceDefinition(BatchesOfCollectedMessages::class, new Definition(BatchesOfCollectedMessages::class, [Reference::to(MessageBuilder::class)]));
 
         foreach ($pollableMessageChannels as $pollableMessageChannel) {
             if (! $pollableMessageChannel->isPollable() || $pollableMessageChannel instanceof DynamicMessageChannelBuilder) {

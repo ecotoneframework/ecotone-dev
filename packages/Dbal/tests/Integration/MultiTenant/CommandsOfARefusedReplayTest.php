@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Payload;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
@@ -27,11 +28,14 @@ use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Gateway\CommandBus;
+use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Test\ChannelRefusingSends;
 use Ecotone\Test\LicenceTesting;
 use Fiber;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 
 /**
@@ -120,6 +124,72 @@ final class CommandsOfARefusedReplayTest extends DbalMessagingTestCase
 
         $this->assertSame([true, true], array_map(static fn (Fiber $replay): bool => $replay->isTerminated(), $replays));
         $this->assertSame([['scanner', 'tenant_a'], ['printer', 'tenant_b']], $this->storedIn(DbalBackedMessageChannelBuilder::create('tickets')));
+    }
+
+    public static function ticketsReplayedTogether(): iterable
+    {
+        yield 'of one other tenant' => [['printer' => 'tenant_b', 'scanner' => 'tenant_b'], [['copier', 'tenant_a'], ['printer', 'tenant_b'], ['scanner', 'tenant_b']]];
+        yield 'of two other tenants' => [['printer' => 'tenant_b', 'scanner' => 'tenant_c', 'plotter' => 'tenant_b'], [['copier', 'tenant_a'], ['printer', 'tenant_b'], ['plotter', 'tenant_b'], ['scanner', 'tenant_b']]];
+        yield 'of another tenant and the running one' => [['printer' => 'tenant_b', 'scanner' => 'tenant_a'], [['scanner', 'tenant_a'], ['copier', 'tenant_a'], ['printer', 'tenant_b']]];
+    }
+
+    #[DataProvider('ticketsReplayedTogether')]
+    public function test_messages_a_handler_replays_and_sends_are_each_stored_for_their_own_tenant_when_the_channel_sends_in_batches(array $tenantsOfTickets, array $stored): void
+    {
+        $this->storeRefused($tenantsOfTickets);
+        $process = $this->processSendingInBatches($this->handlerThatReplaysAndSends());
+
+        $process->sendCommandWithRouting(routingKey: 'replay', command: 'copier', metadata: ['tenant' => 'tenant_a']);
+
+        $this->assertEqualsCanonicalizing($stored, $this->storedIn(DbalBackedMessageChannelBuilder::create('tickets')));
+        $this->assertSame(0, $process->getGateway(DeadLetterGateway::class)->count());
+    }
+
+    public function test_no_message_is_lost_when_the_batch_of_one_tenant_is_refused(): void
+    {
+        $this->storeRefused(['printer' => 'tenant_b', 'scanner' => 'tenant_c']);
+        $refusal = new class () {
+            #[ChannelInterceptor('tickets', precedence: -10)]
+            public function refuse(#[Payload] mixed $batch): void
+            {
+                if ($batch instanceof BatchMessage && str_contains(serialize($batch->entries), 'scanner')) {
+                    throw new RuntimeException('Channel refused the batch');
+                }
+            }
+        };
+        $process = $this->processSendingInBatches($this->handlerThatReplaysAndSends(), $refusal);
+        $failure = null;
+
+        try {
+            $process->sendCommandWithRouting(routingKey: 'replay', command: 'copier', metadata: ['tenant' => 'tenant_a']);
+        } catch (RuntimeException $exception) {
+            $failure = $exception->getMessage();
+        }
+
+        $this->assertSame('Channel refused the batch', $failure);
+        $this->assertSame(2, $process->getGateway(DeadLetterGateway::class)->count());
+        $this->assertSame([['printer', 'tenant_b']], $this->storedIn(DbalBackedMessageChannelBuilder::create('tickets')));
+    }
+
+    private function handlerThatReplaysAndSends(): object
+    {
+        return new class () {
+            #[CommandHandler('replay')]
+            public function replay(string $ticket, #[Reference] DeadLetterGateway $deadLetter, DistributedBus $bus): void
+            {
+                $deadLetter->replayAll();
+                $bus->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: 'south');
+            }
+        };
+    }
+
+    private function processSendingInBatches(object ...$handlers): FlowTestSupport
+    {
+        return $this->service($handlers, [
+            DbalBackedMessageChannelBuilder::create('tickets')->withHighThroughputPublishing(),
+            PollableChannelConfiguration::neverRetry('tickets'),
+            DbalConfiguration::createWithDefaults()->withDeadLetter(true, 'shared_connection'),
+        ]);
     }
 
     /**
@@ -250,7 +320,7 @@ final class CommandsOfARefusedReplayTest extends DbalMessagingTestCase
             extensionObjects: [
                 ...$extensionObjects,
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'tickets'),
-                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'connection_a', 'tenant_b' => 'connection_b']),
+                MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'connection_a', 'tenant_b' => 'connection_b', 'tenant_c' => 'connection_b']),
             ],
             services: ['connection_a' => $this->connectionForTenantA(), 'connection_b' => $this->connectionForTenantB(), 'shared_connection' => $this->connectionForTenantA()],
         );

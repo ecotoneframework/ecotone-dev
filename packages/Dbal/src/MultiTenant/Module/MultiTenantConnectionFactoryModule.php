@@ -41,6 +41,7 @@ use Ecotone\Dbal\MultiTenant\TargetTenantOfReceivedMessage;
 use Ecotone\Dbal\MultiTenant\TenantOfSendingService;
 use Ecotone\Messaging\Attribute\ChannelAdapter;
 use Ecotone\Messaging\Attribute\MessageConsumer;
+use Ecotone\Messaging\Channel\Collector\BatchesOfCollectedMessages;
 use Ecotone\Messaging\Channel\SimpleChannelInterceptorBuilder;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -340,7 +341,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
     {
         $messagingConfiguration->registerServiceDefinition(
             BatchOfOneTenant::class,
-            new Definition(BatchOfOneTenant::class, [$multiTenantConfiguration->tenantHeaderName, Reference::to($multiTenantConfiguration->getReferenceName())])
+            new Definition(BatchOfOneTenant::class, [$multiTenantConfiguration->tenantHeaderName, Reference::to($multiTenantConfiguration->getReferenceName()), Reference::to(BatchesOfCollectedMessages::class)])
         );
 
         foreach (ExtensionObjectResolver::resolve(DbalBackedMessageChannelBuilder::class, $extensionObjects) as $channel) {

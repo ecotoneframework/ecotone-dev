@@ -9,6 +9,7 @@ use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
+use Ecotone\Messaging\Channel\Collector\BatchesOfCollectedMessages;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
@@ -32,14 +33,14 @@ use Ecotone\Messaging\Support\InvalidArgumentException;
  */
 final class BatchOfOneTenant extends AbstractChannelInterceptor
 {
-    public function __construct(private string $tenantHeaderName, private HeaderBasedMultiTenantConnectionFactory $tenants)
+    public function __construct(private string $tenantHeaderName, private HeaderBasedMultiTenantConnectionFactory $tenants, private BatchesOfCollectedMessages $batchesOfCollectedMessages)
     {
     }
 
     public function preSend(Message $message, MessageChannel $messageChannel): ?Message
     {
         $payload = $message->getPayload();
-        if (! $payload instanceof BatchMessage) {
+        if (! $payload instanceof BatchMessage || $this->batchesOfCollectedMessages->isCombined($message)) {
             return $message;
         }
 

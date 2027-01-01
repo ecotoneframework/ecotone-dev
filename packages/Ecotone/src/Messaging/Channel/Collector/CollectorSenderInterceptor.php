@@ -7,14 +7,11 @@ namespace Ecotone\Messaging\Channel\Collector;
 use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\WithoutMessageCollector;
 use Ecotone\Api\Interceptor\MethodInvocation;
-use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\Message;
-use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\BatchSupportingMessageChannel;
 use Ecotone\Messaging\Channel\MessageChannelInterceptorAdapter;
-use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
 /**
@@ -31,7 +28,7 @@ final class CollectorSenderInterceptor
         Message $message,
         #[Reference] ConfiguredMessagingSystem $configuredMessagingSystem,
         #[Reference] LoggingGateway $logger,
-        #[Reference] MessageBuilder $messageBuilder,
+        #[Reference] BatchesOfCollectedMessages $batchesOfCollectedMessages,
         ?WithoutMessageCollector $withoutMessageCollector = null,
     ): mixed {
         if ($withoutMessageCollector !== null) {
@@ -50,9 +47,7 @@ final class CollectorSenderInterceptor
                 $messageChannel = $this->getTargetChannel($configuredMessagingSystem);
 
                 if ($this->supportsBatchMessages($messageChannel)) {
-                    $messageChannel->send(
-                        $messageBuilder->withPayload($this->combineIntoBatch($collectedMessages))->build()
-                    );
+                    $batchesOfCollectedMessages->send($collectedMessages, $messageChannel);
                 } else {
                     foreach ($collectedMessages as $collectedMessage) {
                         $messageChannel->send($collectedMessage);
@@ -78,27 +73,5 @@ final class CollectorSenderInterceptor
         }
 
         return $messageChannel instanceof BatchSupportingMessageChannel && $messageChannel->supportsBatchMessages();
-    }
-
-    /**
-     * @param Message[] $collectedMessages
-     */
-    private function combineIntoBatch(array $collectedMessages): BatchMessage
-    {
-        $entries = [];
-        foreach ($collectedMessages as $collectedMessage) {
-            $payload = $collectedMessage->getPayload();
-            if ($payload instanceof BatchMessage) {
-                foreach ($payload->entries as $entry) {
-                    $entries[] = $entry;
-                }
-
-                continue;
-            }
-
-            $entries[] = MessageWithLeftOutHeaders::toBatchEntry($collectedMessage);
-        }
-
-        return BatchMessage::fromEntries($entries);
     }
 }

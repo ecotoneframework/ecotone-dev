@@ -196,13 +196,13 @@ final class TracingInterceptor
     {
         $headers = $message->getHeaders();
         $traceparent = SpanContext::fromTraceparent(
-            $headers->containsKey(MessageHeaders::TRACEPARENT) ? $headers->get(MessageHeaders::TRACEPARENT) : null,
-            $headers->containsKey(MessageHeaders::TRACESTATE) ? (string) $headers->get(MessageHeaders::TRACESTATE) : '',
+            HeaderText::in($message, MessageHeaders::TRACEPARENT),
+            HeaderText::in($message, MessageHeaders::TRACESTATE) ?? '',
         );
         if ($traceparent !== null || ! $headers->containsKey(MessageHeaders::TRACING_ID)) {
             return $traceparent;
         }
-        $tracingId = TracingId::normalizedOrNull((string) $headers->get(MessageHeaders::TRACING_ID));
+        $tracingId = TracingId::normalizedOrNull(HeaderText::in($message, MessageHeaders::TRACING_ID) ?? '');
 
         return $tracingId === null ? null : new SpanContext($tracingId, bin2hex(random_bytes(8)));
     }
@@ -217,7 +217,7 @@ final class TracingInterceptor
             throw InvalidArgumentException::create('The message carries both tracingId and traceparent, so it is not clear which trace it belongs to. Pass tracingId to track the flow with TracingGateway, or traceparent when the trace comes from OpenTelemetry instrumentation, not both.', TracingErrorCode::TracingIdAndTraceparentBothPresent);
         }
 
-        return new SpanContext(TracingId::normalize((string) $headers->get(MessageHeaders::TRACING_ID)), bin2hex(random_bytes(8)));
+        return new SpanContext(TracingId::fromHeader($headers->get(MessageHeaders::TRACING_ID)), bin2hex(random_bytes(8)));
     }
 
     private function traceHandler(MethodInvocation $methodInvocation, Message $message, string $endpointId): mixed
@@ -257,9 +257,9 @@ final class TracingInterceptor
 
     private static function busDestinationOf(Message $message, string $routingKeyHeader): string
     {
-        $headers = $message->getHeaders();
-        if ($headers->containsKey($routingKeyHeader)) {
-            return (string) $headers->get($routingKeyHeader);
+        $routingKey = HeaderText::in($message, $routingKeyHeader);
+        if ($routingKey !== null) {
+            return $routingKey;
         }
         $payload = $message->getPayload();
 
@@ -281,7 +281,7 @@ final class TracingInterceptor
     {
         $currentSpan = $this->tracer->currentApplicationSpan();
         $headers = $message->getHeaders();
-        if ($currentSpan !== null && $headers->containsKey(MessageHeaders::TRACING_ID) && TracingId::normalizedOrNull((string) $headers->get(MessageHeaders::TRACING_ID)) !== $currentSpan->context()->traceId) {
+        if ($currentSpan !== null && $headers->containsKey(MessageHeaders::TRACING_ID) && TracingId::normalizedOrNull(HeaderText::in($message, MessageHeaders::TRACING_ID) ?? '') !== $currentSpan->context()->traceId) {
             $flow = $currentSpan->context()->traceId;
 
             throw InvalidArgumentException::create("tracingId names the flow a message starts, but this message is sent from inside flow {$flow}, so it belongs to that flow already. Await {$flow} with TracingGateway, or send the message from outside a handler, where a flow starts.", TracingErrorCode::TracingIdSentInsideFlow);

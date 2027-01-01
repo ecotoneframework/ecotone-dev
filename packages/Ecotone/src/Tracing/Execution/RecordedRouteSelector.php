@@ -7,6 +7,7 @@ namespace Ecotone\Tracing\Execution;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\Router\RouteSelector;
+use Ecotone\Tracing\HeaderText;
 
 /**
  * licence Apache-2.0
@@ -31,8 +32,7 @@ final class RecordedRouteSelector implements RouteSelector
     private function reasonOf(Message $message): string
     {
         if ($this->routeHeader === self::SERVICE_MAP) {
-            $headers = $message->getHeaders();
-            $header = fn (string $name): string => $headers->containsKey($name) ? (string) $headers->get($name) : '?';
+            $header = fn (string $name): string => HeaderText::in($message, $name) ?? '?';
             $type = $header(DistributedBusHeader::DISTRIBUTED_PAYLOAD_TYPE);
 
             return self::SERVICE_MAP . ', ' . ($type === 'event' ? 'event ' . $header(DistributedBusHeader::DISTRIBUTED_ROUTING_KEY) : $type . ' to ' . $header(DistributedBusHeader::DISTRIBUTED_TARGET_SERVICE_NAME));

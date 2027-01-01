@@ -14,10 +14,19 @@ final class TracingId
 {
     private const TRACE_ID_PATTERN = '/^[0-9a-f]{32}$/';
 
+    public static function fromHeader(mixed $tracingId): string
+    {
+        $text = HeaderText::of($tracingId);
+
+        return $text === null
+            ? throw self::malformed(sprintf('(%s of type `%s`)', is_object($tracingId) ? 'an object' : 'a value', get_debug_type($tracingId)))
+            : self::normalize($text);
+    }
+
     public static function normalize(string $tracingId): string
     {
         return self::normalizedOrNull($tracingId)
-            ?? throw InvalidArgumentException::create(sprintf('tracingId `%s` is neither 32 hexadecimal characters nor a UUID. Pass a UUID such as Uuid::v7()->toRfc4122(), or a W3C trace id.', $tracingId), TracingErrorCode::TracingIdMalformed);
+            ?? throw self::malformed("`{$tracingId}`");
     }
 
     public static function normalizedOrNull(string $tracingId): ?string
@@ -28,5 +37,10 @@ final class TracingId
         }
 
         return $candidate;
+    }
+
+    private static function malformed(string $given): InvalidArgumentException
+    {
+        return InvalidArgumentException::create(sprintf('tracingId %s is neither 32 hexadecimal characters nor a UUID. Pass a UUID such as Uuid::v7()->toRfc4122(), or a W3C trace id.', $given), TracingErrorCode::TracingIdMalformed);
     }
 }

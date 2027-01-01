@@ -301,6 +301,7 @@ jobs:
         packages/Ecotone/tests/Messaging/Unit/Channel/DynamicChannel/FinishWhenNoMessagesOnDynamicChannelTest.php
         packages/Ecotone/tests/Messaging/Unit/Channel/ErrorChannel/ErrorChannelKeepsHeadersOfFailedSendTest.php
         packages/Ecotone/tests/Tracing/CoroutineExecutionRecordingTest.php
+        packages/Ecotone/tests/Tracing/CoroutineHeaderValueRecordingTest.php
         packages/Ecotone/tests/Tracing/TracingFlowConformanceTest.php
         packages/OpenTelemetry/tests/Integration/OpenTelemetryFlowConformanceTest.php
         packages/Dbal/tests/Integration/CoroutineExecutionsTest.php

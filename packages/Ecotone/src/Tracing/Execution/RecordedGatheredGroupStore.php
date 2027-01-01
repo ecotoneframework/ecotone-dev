@@ -10,6 +10,7 @@ use Ecotone\Api\Messaging\GatheredReleaseReason;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\Gathering\GatheredGroupStore;
 use Ecotone\Messaging\Handler\Gathering\GatheringHeaders;
+use Ecotone\Tracing\HeaderText;
 use Throwable;
 
 /**
@@ -33,7 +34,8 @@ final class RecordedGatheredGroupStore implements GatheredGroupStore
 
     public function completePart(string $groupId, int $partNumber, Message $report, callable $whenComplete): void
     {
-        $size = $report->getHeaders()->containsKey(GatheringHeaders::SIZE) ? ' of ' . $report->getHeaders()->get(GatheringHeaders::SIZE) : '';
+        $sizeOfReport = HeaderText::in($report, GatheringHeaders::SIZE);
+        $size = $sizeOfReport === null ? '' : ' of ' . $sizeOfReport;
         $step = $this->tracer->startStep('record part ' . $partNumber . $size . ' in ' . ExecutionRecordingTracer::shortClassOf($this->store::class), hints: [ExecutionHint::detail(ExecutionHint::GROUP, $groupId)]);
         $released = null;
         try {

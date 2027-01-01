@@ -7,6 +7,7 @@ namespace Ecotone\Tracing\Execution;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Handler\Gathering\GatheringHeaders;
 use Ecotone\Messaging\MessageHandler;
+use Ecotone\Tracing\HeaderText;
 
 /**
  * licence Apache-2.0
@@ -20,7 +21,7 @@ final class RecordedGatheringPart implements MessageHandler
     public function handle(Message $message): void
     {
         $headers = $message->getHeaders();
-        $header = fn (string $name): string => $headers->containsKey($name) ? (string) $headers->get($name) : '?';
+        $header = fn (string $name): string => HeaderText::in($message, $name) ?? '?';
         [$label, $readFrom] = match (true) {
             ! $headers->containsKey(GatheringHeaders::GROUP_ID) => ['read no gathering group', [GatheringHeaders::GROUP_ID]],
             $headers->containsKey(GatheringHeaders::MANUAL_RELEASE) => ['read manual release', [GatheringHeaders::GROUP_ID, GatheringHeaders::MANUAL_RELEASE]],

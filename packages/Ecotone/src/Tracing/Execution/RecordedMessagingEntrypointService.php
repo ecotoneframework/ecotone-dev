@@ -12,6 +12,7 @@ use Ecotone\Messaging\Gateway\MessagingEntrypointService;
 use Ecotone\Messaging\Handler\ChannelResolver;
 use Ecotone\Messaging\Handler\Gathering\GatheringHeaders;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
+use Ecotone\Tracing\HeaderText;
 use Ecotone\Tracing\Tracer;
 use Psr\Container\ContainerInterface;
 use Throwable;
@@ -57,9 +58,7 @@ final class RecordedMessagingEntrypointService extends MessagingEntrypointServic
 
     public function sendMessage(Message $message): mixed
     {
-        $headers = $message->getHeaders();
-
-        return $this->recorded(targetChannel: $headers->containsKey(self::ENTRYPOINT) ? (string) $headers->get(self::ENTRYPOINT) : 'the channel its message names', hints: [], send: fn () => parent::sendMessage($message));
+        return $this->recorded(targetChannel: HeaderText::in($message, self::ENTRYPOINT) ?? 'the channel its message names', hints: [], send: fn () => parent::sendMessage($message));
     }
 
     /**
@@ -80,7 +79,9 @@ final class RecordedMessagingEntrypointService extends MessagingEntrypointServic
             return [];
         }
 
-        return [ExecutionHint::shownInLines(ExecutionHint::GROUP, 'part ' . ($headers[GatheringHeaders::PART_NUMBER] ?? '?') . ' of ' . ($headers[GatheringHeaders::SIZE] ?? '?') . ' of ' . $headers[GatheringHeaders::GROUP_ID] . ', reports to ' . ($headers[GatheringHeaders::CHANNEL_NAME] ?? '?'))];
+        $header = fn (string $name): string => HeaderText::of($headers[$name] ?? null) ?? '?';
+
+        return [ExecutionHint::shownInLines(ExecutionHint::GROUP, 'part ' . $header(GatheringHeaders::PART_NUMBER) . ' of ' . $header(GatheringHeaders::SIZE) . ' of ' . $header(GatheringHeaders::GROUP_ID) . ', reports to ' . $header(GatheringHeaders::CHANNEL_NAME))];
     }
 
     /**

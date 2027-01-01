@@ -12,6 +12,7 @@ use Ecotone\Messaging\Handler\Gateway\GatewayReplyConverter;
 use Ecotone\Messaging\Handler\Gateway\MethodCallToMessageConverter;
 use Ecotone\Messaging\Handler\MessageProcessor;
 use Ecotone\Messaging\Handler\Type;
+use Ecotone\Tracing\HeaderText;
 use Throwable;
 
 /**
@@ -34,7 +35,7 @@ final class RecordedGateway extends Gateway
     public function execute(array $methodArgumentValues)
     {
         $handled = $methodArgumentValues[0] ?? null;
-        $step = $this->tracer->startGatewayEntry($this->entry, $handled instanceof Message ? (string) $handled->getHeaders()->get(MessageHeaders::MESSAGE_ID) : null);
+        $step = $this->tracer->startGatewayEntry($this->entry, $handled instanceof Message ? HeaderText::in($handled, MessageHeaders::MESSAGE_ID) : null);
         try {
             $result = parent::execute($methodArgumentValues);
         } catch (Throwable $failure) {

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Ecotone\Messaging\Channel\PollableChannel\Serialization;
 
 use DateTimeInterface;
+use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\DatePoint;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\Support\FrameworkHeaders;
 
 /**
@@ -43,10 +45,15 @@ final class BatchEntriesWithHeadersOfBatch
 
         return $this->messageBuilder->fromMessage($message)
             ->setPayload(BatchMessage::fromEntries(array_map(
-                static fn (array $entry): array => [...$entry, 'headers' => [...$givenHeaders, ...$entry['headers']]],
+                fn (array $entry): array => [...$entry, 'headers' => [MessageHeaders::CONTENT_TYPE => $this->contentTypeOf($entry['payload']), ...$givenHeaders, ...$entry['headers']]],
                 $batch->entries,
             )))
             ->build();
+    }
+
+    private function contentTypeOf(mixed $payload): string
+    {
+        return MediaType::createApplicationXPHPWithTypeParameter(Type::createFromVariable($payload)->getTypeHint())->toString();
     }
 
     /**

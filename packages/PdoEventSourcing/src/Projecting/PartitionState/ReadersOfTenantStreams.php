@@ -168,7 +168,8 @@ final class ReadersOfTenantStreams implements DefinedObject
         $kinds = array_column($refused, 'kind');
         throw ConfigurationException::create(
             implode(' ', [
-                "Refused, because they read events split by tenant on the multi-tenant connection '{$this->tenantsReferenceName}' while their state is kept on the default connection, which all tenants share: " . implode(', ', array_column($refused, 'description')) . '.',
+                'Refused: ' . implode(', ', array_column($refused, 'description')) . '.',
+                "Each reads events split by tenant on the multi-tenant connection '{$this->tenantsReferenceName}' while its state is kept on the default connection, which all tenants share.",
                 'The position reached for one tenant would be taken for another one, and events would be left out without an error.',
                 ...(in_array(self::PARTITIONED_PROJECTION, $kinds, true) || in_array(self::PROJECTION_PARTITIONED_BY_TENANT, $kinds, true) ? ['A partitioned projection is refused too, because Ecotone cannot check that no two tenants have the same partition, such as an aggregate id.'] : []),
                 'Before you change anything, read upgrade-2.0.md, "A projection over a multi-tenant connection that is not the default one is refused": it has the steps of every way out.',
@@ -194,7 +195,9 @@ final class ReadersOfTenantStreams implements DefinedObject
             'Keep the state per tenant in a #[StateStorage] class of the application that takes the projection (Ecotone Enterprise).',
             'Store the events on a connection that is not multi-tenant, when they belong to no tenant.',
         ];
-        if ($this->declaresStreamSource || in_array(self::PROJECTION_PARTITIONED_BY_TENANT, $kinds, true)) {
+        if (in_array(self::PROJECTION_PARTITIONED_BY_TENANT, $kinds, true)) {
+            $waysOut[] = "For #[Partitioned('{$this->tenantHeaderName}')]: a #[StreamSource] of the application that takes the projection and reads the events of one tenant for each partition.";
+        } elseif ($this->declaresStreamSource) {
             $waysOut[] = "Partition the projection by the tenant, #[Partitioned('{$this->tenantHeaderName}')], when a #[StreamSource] of the application reads its events, those of one tenant for each partition.";
         }
 

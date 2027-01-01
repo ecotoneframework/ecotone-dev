@@ -7,7 +7,8 @@ boot, removed methods fail only when called, and the rest is under
 ## Framework configuration
 
 `config/packages/ecotone.yaml` and `config/ecotone.php` keep only `namespaces`, `loadSrcNamespaces` / `loadAppNamespaces`,
-`enabledModulePackageNames`, `test` and `licenceKey`. Any other key is refused at boot.
+`enabledModulePackageNames`, `test` and `licenceKey`. Any other key is refused at boot. So is a name in
+`enabledModulePackageNames` that is no module package, such as the removed `asynchronous`: use the `ModulePackageList` constants.
 
 | 1.x key | 2.0 |
 |---|---|

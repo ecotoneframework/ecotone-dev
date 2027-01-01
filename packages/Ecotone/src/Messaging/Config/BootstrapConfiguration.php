@@ -59,6 +59,8 @@ final class BootstrapConfiguration
      */
     public function withEnabledModulePackageNames(array $enabledModulePackageNames): self
     {
+        ModuleClassList::refuseUnknownPackageNames($enabledModulePackageNames);
+
         return new self(...[...get_object_vars($this), 'enabledModulePackageNames' => array_values(array_unique([...$enabledModulePackageNames, ModulePackageList::CORE_PACKAGE]))]);
     }
 

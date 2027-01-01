@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Laravel\EnabledModulePackageNames;
 
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\ErrorCode\MessagingSystemErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Laravel\EcotoneCacheClear;
@@ -101,6 +102,15 @@ final class EnabledModulePackageNamesTest extends TestCase
         );
 
         self::bootWith(['enabledModulePackages' => [ModulePackageList::LARAVEL_PACKAGE]]);
+    }
+
+    public function test_names_that_are_no_module_packages_are_refused_at_bootstrap_in_one_refusal(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionCode(MessagingSystemErrorCode::UnknownPackageName->value);
+        $this->expectExceptionMessage('The module packages to load (`enabledModulePackageNames` in the framework configuration, `enabledModules:` of EcotoneLite) were given `nonsense`, `dbla`, which are not names of module packages, so they would load nothing. Correct the names or remove them. The packages that can be loaded are: `core`, `amqp`, `redis`, `sqs`, `kafka`, `dbal`, `eventSourcing`, `jmsConverter`, `tracing`, `laravel`, `symfony`, `tempest`, `dataProtection`. Take the name from ModulePackageList.');
+
+        self::bootWith(['enabledModulePackageNames' => ['nonsense', ModulePackageList::LARAVEL_PACKAGE, 'dbla']]);
     }
 
     private static function bootWith(array $ecotoneConfiguration): Application

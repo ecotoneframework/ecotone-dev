@@ -74,6 +74,14 @@ self::assertCount(1, $ecotone->sendQueryWithRouting('orders.all'));
   `ConfigurationException: Ecotone does not recognise the \`skippedModulePackageNames\` key in config/ecotone.php. Since
   Ecotone 2.0 it is \`enabledModulePackageNames\`, and its meaning is inverted: …` **How to adapt:** rename or remove
   the key the message names; for `skippedModulePackageNames`, list the packages to load instead of the ones to skip.
+- **A name that is no module package is refused at bootstrap.** **Before:** a name in the list of packages to load that is
+  not the name of a module package, such as a misspelled `'dbla'` or the removed `'asynchronous'`, was ignored: the
+  application started without the modules the name was meant for. **Now:** `enabledModulePackageNames` (Symfony, Laravel,
+  Tempest) and `enabledModules:` of `EcotoneLite` throw a `ConfigurationException` with the code `10070`, which names
+  every unknown name and lists the packages that can be loaded. Names are case-sensitive. The name of an Ecotone package
+  that is not installed is still accepted and loads nothing. **How to adapt:** correct the name, best by using the constants
+  of `ModulePackageList`, or remove it. Remove the package name of a module of your own too: such a module is
+  loaded without being listed.
 - A handler referencing an unregistered channel fails at bootstrap with
   `ConfigurationException: Registered asynchronous endpoint \`orderHandler\`, however channel configuration for \`orders\` was not
   provided. Register it with SimpleMessageChannelBuilder::createQueueChannel('orders') as a ServiceConfiguration extension object

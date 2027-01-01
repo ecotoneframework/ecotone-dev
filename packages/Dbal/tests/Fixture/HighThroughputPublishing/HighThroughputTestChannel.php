@@ -44,7 +44,7 @@ final class HighThroughputTestChannel implements PollableChannel, BatchSupportin
             $this->queue[] = $message;
         }
 
-        $pendingDelivery = new TestPendingDelivery($message, $this->channelName, $this->messageBuilder, $this->deliveryFailureReason);
+        $pendingDelivery = new TestPendingDelivery(message: $message, channelName: $this->channelName, messageBuilder: $this->messageBuilder, failureReason: $this->deliveryFailureReason);
 
         if (! $this->pendingDeliveryRegistry->isScopeActive()) {
             $deliveryResult = $pendingDelivery->awaitDelivery();

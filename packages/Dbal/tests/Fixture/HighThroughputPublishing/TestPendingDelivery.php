@@ -33,7 +33,7 @@ final class TestPendingDelivery implements PendingDelivery
 
         if ($this->failureReason !== null) {
             return DeliveryResult::withFailedDeliveries(array_map(
-                fn (Message $message): FailedDelivery => new FailedDelivery($message, $this->failureReason, $this->channelName),
+                fn (Message $message): FailedDelivery => new FailedDelivery(message: $message, failureReason: $this->failureReason, channelName: $this->channelName),
                 $this->deliveredMessages(),
             ));
         }

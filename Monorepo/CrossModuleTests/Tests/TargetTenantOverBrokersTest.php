@@ -10,6 +10,7 @@ use Ecotone\Api\Amqp\RabbitConsumer;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\Headers;
+use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Dbal\Attribute\WithTenantResolver;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
@@ -17,7 +18,9 @@ use Ecotone\Api\ExtensionObject\DistributedServiceMap;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\Gateway\DistributedBus;
 use Ecotone\Api\Gateway\DistributedBusHeader;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer;
@@ -30,6 +33,7 @@ use Ecotone\Api\Sqs\SqsConnectionFactory;
 use Ecotone\Kafka\Configuration\TopicConfiguration;
 use Ecotone\Test\LicenceTesting;
 use Interop\Amqp\AmqpContext;
+use Interop\Amqp\AmqpQueue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
@@ -115,6 +119,50 @@ final class TargetTenantOverBrokersTest extends TestCase
         $this->assertEqualsCanonicalizing([['printer', 'south', 'south', null], ['scanner', 'north', 'north', null]], $this->handledBy($channel, expected: 2));
     }
 
+    public static function brokersRefusingAfterTheSend(): iterable
+    {
+        foreach (['outside a handler' => false, 'inside a handler' => true] as $place => $insideHandler) {
+            yield "RabbitMQ, {$place}" => ['rabbit', $insideHandler];
+            yield "Kafka, {$place}" => ['kafka', $insideHandler];
+        }
+    }
+
+    #[DataProvider('brokersRefusingAfterTheSend')]
+    public function test_message_a_broker_refuses_after_the_send_has_the_tenant_of_the_sender_again(string $broker, bool $insideHandler): void
+    {
+        $tickets = new class () {
+            public array $refused = [];
+
+            #[CommandHandler('relay')]
+            public function relay(string $ticket, DistributedBus $bus): void
+            {
+                $bus->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, targetTenant: 'south');
+            }
+
+            #[InternalHandler('refused')]
+            public function refused(string $ticket, #[Headers] array $headers): void
+            {
+                $this->refused[$ticket] = [$headers['tenant'] ?? null, $headers[DistributedBusHeader::DISTRIBUTED_TARGET_TENANT] ?? null];
+            }
+        };
+        $sender = $this->sender(
+            channel: $broker === 'rabbit' ? $this->rabbitQueueKeepingOneMessage() : $this->channel($broker)->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: 1500),
+            handlers: [$tickets],
+            extensionObjects: [PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('refused')],
+            kafka: KafkaBrokerConfiguration::createWithDefaults(['localhost:1']),
+        );
+
+        foreach (['scanner', 'printer'] as $ticket) {
+            if ($insideHandler) {
+                $sender->sendCommandWithRouting(routingKey: 'relay', command: $ticket, metadata: ['tenant' => 'tenant_a']);
+            } else {
+                $sender->getDistributedBus()->sendCommand(targetServiceName: 'ticket_service', routingKey: 'ticket.register', command: $ticket, metadata: ['tenant' => 'tenant_a'], targetTenant: 'south');
+            }
+        }
+
+        $this->assertSame(['tenant_a', 'south'], $tickets->refused['printer'] ?? null);
+    }
+
     public function test_target_tenant_wins_over_the_tenant_resolver_of_a_rabbit_consumer(): void
     {
         $tickets = new class () {
@@ -191,13 +239,25 @@ final class TargetTenantOverBrokersTest extends TestCase
         return $tickets->handled;
     }
 
-    private function sender(MessageChannelBuilder $channel): FlowTestSupport
+    private function rabbitQueueKeepingOneMessage(): AmqpBackedMessageChannelBuilder
     {
-        return $this->service(serviceName: 'billing', handlers: [], extensionObjects: [
+        $context = AmqpMessagingTestCase::getRabbitConnectionFactory()->createContext();
+        $queue = $context->createQueue('target_tenant_' . Uuid::v7()->toBase58());
+        $queue->addFlag(AmqpQueue::FLAG_DURABLE);
+        $queue->setArguments(['x-max-length' => 1, 'x-overflow' => 'reject-publish']);
+        $context->declareQueue($queue);
+
+        return AmqpBackedMessageChannelBuilder::create(channelName: 'tickets', queueName: $queue->getQueueName())->withRequiredExistingDestination()->withHighThroughputPublishing();
+    }
+
+    private function sender(MessageChannelBuilder $channel, array $handlers = [], array $extensionObjects = [], ?KafkaBrokerConfiguration $kafka = null): FlowTestSupport
+    {
+        return $this->service(serviceName: 'billing', handlers: $handlers, extensionObjects: [
             $channel,
+            ...$extensionObjects,
             DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticket_service', channelName: $channel->getMessageChannelName()),
             MultiTenantConfiguration::create(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'connection']),
-        ]);
+        ], kafka: $kafka);
     }
 
     private function receiver(object $handler, array $extensionObjects): FlowTestSupport
@@ -208,14 +268,14 @@ final class TargetTenantOverBrokersTest extends TestCase
         ]);
     }
 
-    private function service(string $serviceName, array $handlers, array $extensionObjects): FlowTestSupport
+    private function service(string $serviceName, array $handlers, array $extensionObjects, ?KafkaBrokerConfiguration $kafka = null): FlowTestSupport
     {
         $service = EcotoneLite::bootstrapFlowTesting(
             classesToResolve: array_map(static fn (object $handler): string => $handler::class, $handlers),
             containerOrAvailableServices: [
                 ...$handlers,
                 AmqpConnectionFactory::class => AmqpMessagingTestCase::getRabbitConnectionFactory(),
-                KafkaBrokerConfiguration::class => KafkaConnectionTestCase::getConnection(),
+                KafkaBrokerConfiguration::class => $kafka ?? KafkaConnectionTestCase::getConnection(),
                 SqsConnectionFactory::class => SqsConnectionTestCase::getConnection(),
                 'connection' => DbalMessagingTestCase::prepareConnection(),
             ],

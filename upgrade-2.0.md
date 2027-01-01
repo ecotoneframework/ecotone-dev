@@ -4892,9 +4892,10 @@ and stops advancing that key. The message it already handled stays removed.
 
 **How to adapt** let the consumer finish before replaying the key again. A visible entry may already be queued.
 After a release error, check the channel and use `ecotone:deadletter:replay <messageId>` on the oldest remaining entry.
-Drain queued replays and restart consumers on the new version before starting new replays. An older consumer cannot
-remove an entry left for it by the new sender. Unpartitioned messages and `--ignorePartitionOrder` keep their previous
-behaviour. No new column is needed for replay.
+Drain queued replays, upgrade the console and restart all consumers on the new version before replaying again.
+An old console removes the entry as soon as it sends the message. An old consumer expects the sender to remove it,
+so it can select the same entry again after handling a replay sent by the new console. Unpartitioned messages and
+`--ignorePartitionOrder` keep their previous behaviour. No new column is needed for replay.
 
 ### The dead letter table gains three columns for held partition keys (Enterprise, `ecotone/dbal`)
 

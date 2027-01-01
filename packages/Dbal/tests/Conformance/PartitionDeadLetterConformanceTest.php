@@ -504,6 +504,41 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
+    public function test_a_repeated_failure_of_an_anonymous_handler_keeps_one_entry_at_its_original_position(string $implementation): void
+    {
+        $handler = new class () {
+            public string $failure = 'first failure';
+
+            #[PartitionDeadLetter(partitionHeaderName: 'orderId')]
+            #[Asynchronous('partitionDeadLetter.orders')]
+            #[CommandHandler('partitionDeadLetter.place', endpointId: 'partitionDeadLetter.place.endpoint')]
+            public function place(string $item): void
+            {
+                throw new RuntimeException($this->failure);
+            }
+        };
+        $ecotone = $this->bootstrapWithHandler(implementation: $implementation, handler: $handler);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->place(ecotone: $ecotone, item: 'coffee', orderId: '1', messageId: 'm-2');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $handler->failure = 'replay failed';
+        $deadLetter->replay('m-1');
+        $this->consume($ecotone);
+
+        self::assertSame(2, $deadLetter->count());
+        $positions = [];
+        foreach ($deadLetter->list(limit: 10, offset: 0) as $entry) {
+            $positions[$entry->getMessageId()] = $entry->partitionPosition;
+            if ($entry->getMessageId() === 'm-1') {
+                self::assertSame('replay failed', $entry->getMessage());
+            }
+        }
+        ksort($positions);
+        self::assertSame(['m-1' => 1, 'm-2' => 2], $positions);
+    }
+
+    #[DataProvider('implementations')]
     public function test_a_replayed_message_that_fails_again_keeps_its_partition_key_held_and_stays_the_oldest(string $implementation): void
     {
         $ecotone = $this->bootstrap($implementation);
@@ -683,9 +718,14 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     {
         $this->orders = new PartitionedOrders();
 
+        return $this->bootstrapWithHandler(implementation: $implementation, handler: $this->orders);
+    }
+
+    private function bootstrapWithHandler(string $implementation, object $handler): FlowTestSupport
+    {
         $ecotone = $this->bootstrapFlowTesting(
-            classesToResolve: [PartitionedOrders::class],
-            containerOrAvailableServices: [$this->orders, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: [$handler, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('dbal_dead_letter'),
                 DbalConfiguration::createWithDefaults()->withDeadLetter(true),

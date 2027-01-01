@@ -15,7 +15,10 @@ use function implode;
  */
 final class MissingEventStreamTable
 {
-    public function __construct(private ?string $consoleInvocationPrefix = null)
+    /**
+     * @param array<string, array{stream: string, configuration: string}> $streamsWithoutConnection
+     */
+    public function __construct(private ?string $consoleInvocationPrefix = null, private array $streamsWithoutConnection = [])
     {
     }
 
@@ -43,8 +46,11 @@ final class MissingEventStreamTable
 
     public function exceptionFor(string $tableName, ?string $connectionReferenceName = null): ConfigurationException
     {
+        $stream = $this->streamsWithoutConnection[$tableName] ?? null;
+
         return ConfigurationException::create(
-            MissingTableInstructions::build(EventStreamTableManager::FEATURE_NAME, $tableName, $this->consoleInvocationPrefix, $connectionReferenceName),
+            MissingTableInstructions::build(EventStreamTableManager::FEATURE_NAME, $tableName, $this->consoleInvocationPrefix, $connectionReferenceName)
+            . ($stream === null ? '' : "\n\nThe stream '{$stream['stream']}' names no connection, so it was looked for on '{$connectionReferenceName}', where the default stream is. If the events of the stream '{$stream['stream']}' are on another connection, name it: {$stream['configuration']}->withConnection('<connection>')."),
             DbalEventSourcingErrorCode::EventStreamTableMissing
         );
     }

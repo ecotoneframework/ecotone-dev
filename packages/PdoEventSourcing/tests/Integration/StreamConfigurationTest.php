@@ -11,9 +11,11 @@ use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
+use Ecotone\Test\StubLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
@@ -165,6 +167,90 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
         self::assertSame("StreamConfiguration::forDefault(name: '') names no table for the default stream. Pass the name of its table, or leave name out to keep 'ecotone_event_stream'.", $withoutTable->getMessage());
     }
 
+    public function test_the_set_up_makes_no_empty_table_for_a_stream_whose_table_is_on_the_default_connection(): void
+    {
+        $this->bootstrap([])->getGateway(EventStore::class)->appendTo('orders', [self::orderPlaced()]);
+        $moved = $this->bootstrap([StreamConfiguration::forDefault('second_connection')], setUpTables: false);
+
+        foreach ([['initialize' => true], ['sql' => true], ['sql' => true, 'missing' => true]] as $options) {
+            $exception = $this->refusalOf(fn () => $moved->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', $options));
+
+            self::assertSame(DbalEventSourcingErrorCode::StreamTableOnDefaultConnection->value, $exception->getCode());
+            self::assertSame(
+                "The table 'orders' of the stream 'orders' does not exist on connection 'second_connection', but a table of that name exists on the default connection '" . DbalConnectionFactory::class . "'. "
+                . "A stream without a connection of its own is on the connection of the default stream, StreamConfiguration::forDefault('second_connection'), so the set-up would create an empty table there and the events in the other one would not be read. "
+                . "If they are the events of this stream, say so: StreamConfiguration::create('orders')->withConnection('" . DbalConnectionFactory::class . "'). "
+                . "If they are not, or have been moved, use StreamConfiguration::create('orders')->withConnection('second_connection'), and the set-up creates the table.",
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    public function test_naming_the_connection_of_the_stream_ends_the_refusal_of_the_set_up_either_way(): void
+    {
+        $this->bootstrap([])->getGateway(EventStore::class)->appendTo('orders', [self::orderPlaced()]);
+        $moved = StreamConfiguration::forDefault('second_connection');
+
+        $whereItIs = $this->bootstrap([$moved, StreamConfiguration::create('orders')->withConnection(DbalConnectionFactory::class)]);
+        $whereItWasMoved = $this->bootstrap([$moved, StreamConfiguration::create('orders')->withConnection('second_connection')]);
+
+        self::assertCount(1, $whereItIs->getGateway(EventStore::class)->load('orders'));
+        self::assertCount(0, $whereItWasMoved->getGateway(EventStore::class)->load('orders'));
+    }
+
+    public function test_the_set_up_refusal_names_a_stream_created_by_ecotone_1_as_it_is_configured(): void
+    {
+        $stream = StreamConfiguration::createdByEcotone1('App\Order');
+        $this->bootstrap([$stream]);
+
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$stream, StreamConfiguration::forDefault('second_connection'), StreamConfiguration::create('orders')->withConnection('second_connection')]));
+
+        self::assertStringContainsString("StreamConfiguration::createdByEcotone1('App\Order')->withConnection('second_connection')", $exception->getMessage());
+    }
+
+    public function test_an_append_to_a_missing_table_names_the_connection_of_the_stream_as_a_way_out(): void
+    {
+        $ecotone = $this->bootstrap([StreamConfiguration::forDefault('second_connection')], setUpTables: false);
+
+        $exception = $this->refusalOf(fn () => $ecotone->getGateway(EventStore::class)->appendTo('orders', [self::orderPlaced()]));
+
+        self::assertSame(DbalEventSourcingErrorCode::EventStreamTableMissing->value, $exception->getCode());
+        self::assertStringContainsString("If the events of the stream 'orders' are on another connection, name it: StreamConfiguration::create('orders')->withConnection('<connection>').", $exception->getMessage());
+    }
+
+    public function test_the_set_up_command_lists_the_streams_that_follow_the_moved_default_stream(): void
+    {
+        $line = "These streams have no StreamConfiguration with a connection, so they are on connection 'second_connection', where the default stream is: 'orders'. Before, a #[Stream] without a connection was on the default connection '" . DbalConnectionFactory::class . "'. "
+            . "If the events of one are there, add StreamConfiguration::create('<stream>')->withConnection('" . DbalConnectionFactory::class . "'); otherwise StreamConfiguration::create('<stream>')->withConnection('second_connection') ends this line for it.";
+        $moved = StreamConfiguration::forDefault('second_connection');
+
+        foreach ([[], ['initialize' => true]] as $options) {
+            self::assertStringContainsString($line, $this->linesOfTheSetUp([$moved], $options));
+        }
+        self::assertSame('', $this->linesOfTheSetUp([], []));
+        self::assertSame('', $this->linesOfTheSetUp([$moved, StreamConfiguration::create('orders')->withConnection('second_connection')], []));
+    }
+
+    public function test_the_set_up_command_keeps_its_lines_out_of_the_sql_and_logs_them(): void
+    {
+        $logger = StubLogger::create();
+        $ecotone = $this->bootstrap([StreamConfiguration::forDefault('second_connection')], services: ['logger' => $logger]);
+
+        $statements = $this->setUpStatementsOf($ecotone);
+
+        self::assertStringNotContainsString('StreamConfiguration', $statements);
+        self::assertSame('', implode("\n", $ecotone->getInMemoryConsoleWriter()->getWarningLines()));
+        self::assertStringContainsString("where the default stream is: 'orders'", implode("\n", $logger->getWarning()));
+    }
+
+    private function linesOfTheSetUp(array $extensionObjects, array $options): string
+    {
+        $ecotone = $this->bootstrap($extensionObjects);
+        $ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', $options);
+
+        return implode("\n", $ecotone->getInMemoryConsoleWriter()->getWarningLines());
+    }
+
     private static function orderPlaced(): Event
     {
         return Event::createWithType('order.placed', ['orderId' => 'o-1']);
@@ -189,16 +275,17 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
     /**
      * @param object[] $extensionObjects
      */
-    private function bootstrap(array $extensionObjects): FlowTestSupport
+    private function bootstrap(array $extensionObjects, bool $setUpTables = true, array $services = []): FlowTestSupport
     {
         $stream = new #[Stream('orders')] class () {
         };
 
         return $this->bootstrapFlowTesting(
             classesToResolve: [$stream::class],
-            containerOrAvailableServices: [DbalConnectionFactory::class => self::getConnectionFactory(), 'second_connection' => $this->connectionForTenantB()],
+            containerOrAvailableServices: [...$services, DbalConnectionFactory::class => self::getConnectionFactory(), 'second_connection' => $this->connectionForTenantB()],
             extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
+            testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap($setUpTables),
         );
     }
 }

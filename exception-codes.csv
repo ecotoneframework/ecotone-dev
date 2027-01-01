@@ -694,6 +694,7 @@ code,case
 40539,DbalEventSourcingErrorCode::StreamSettingOnEventSourcingConfiguration
 40540,EventSourcingErrorCode::TaggedReadOfUnknownConnection
 40541,DbalEventSourcingErrorCode::StreamSettingOnAttribute
+40542,DbalEventSourcingErrorCode::StreamTableOnDefaultConnection
 41001,DecisionModelErrorCode::ConcurrentAppendConflictOnTag
 41002,DecisionModelErrorCode::AggregateChangedSinceLoaded
 41003,DecisionModelErrorCode::AggregateIdentifierNotResolvedFromMessage

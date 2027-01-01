@@ -230,6 +230,21 @@ final class TaggedReadNamesItsConnectionTest extends EventSourcingMessagingTestC
         self::assertSame(['called'], $this->notesOf($ecotone->getGateway(EventStore::class), EventCriteria::tag('customer', 'c-1')->onConnection('second_connection')));
     }
 
+    public function test_the_set_up_command_names_each_projection_that_reads_a_tag_without_naming_a_connection(): void
+    {
+        $ecotone = $this->bootstrap([$this->projectionOnTheConnectionOfTheDefaultStream(), $this->projectionOnTheSecondConnection()], false);
+
+        $ecotone->runConsoleCommand('ecotone:migration:database:setup', []);
+
+        $output = implode("\n", $ecotone->getInMemoryConsoleWriter()->getWarningLines());
+        self::assertStringContainsString(
+            "Projection 'customers' reads the tag 'customer' on connection '" . DbalConnectionFactory::class . "', where the default stream is, but streams are also on 'second_connection', and it does not see events with the tag there. "
+            . "If it is to read those instead, use #[FromTaggedStream('customer', connection: 'second_connection')]. If not, #[FromTaggedStream('customer', connection: '" . DbalConnectionFactory::class . "')] ends this line.",
+            $output,
+        );
+        self::assertStringNotContainsString('second_customers', $output);
+    }
+
     private function useOnBothConnections(FlowTestSupport $ecotone): void
     {
         $eventStore = $ecotone->getGateway(EventStore::class);

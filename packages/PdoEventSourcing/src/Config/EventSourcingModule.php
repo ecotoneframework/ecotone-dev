@@ -251,23 +251,25 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
         $messagingConfiguration->registerServiceDefinition(StreamTableRegistry::class, $streamTableRegistry->getDefinition());
 
+        $streamsWithoutConnection = $this->streamsWithoutConnection($extensionObjects, $streamTableRegistry);
         foreach ($streamTableRegistry->connectionReferenceNames() as $connectionReferenceName) {
             $tableNames = $streamTableRegistry->tablesFor($connectionReferenceName);
             $messagingConfiguration->registerServiceDefinition(
                 self::tableManagerReferenceName(EventStreamTableManager::class, $connectionReferenceName, $streamTableRegistry),
-                new Definition(EventStreamTableManager::class, [
-                    $tableNames,
-                    ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
-                    $consoleInvocationPrefix,
-                    $connectionReferenceName,
-                    array_values(array_intersect(array_map($streamTableRegistry->tableFor(...), $this->aggregateStreamNames), $tableNames)),
-                ])
+                (new EventStreamTableManager(
+                    tableNames: $tableNames,
+                    isUsed: ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
+                    consoleInvocationPrefix: $consoleInvocationPrefix,
+                    connectionReferenceName: $connectionReferenceName,
+                    aggregateTableNames: array_values(array_intersect(array_map($streamTableRegistry->tableFor(...), $this->aggregateStreamNames), $tableNames)),
+                    streamsWithoutConnection: array_intersect_key($streamsWithoutConnection, $streamTableRegistry->isDefaultConnection($connectionReferenceName) ? $streamsWithoutConnection : []),
+                ))->getDefinition(),
             );
         }
 
         $messagingConfiguration->registerServiceDefinition(
             MissingEventStreamTable::class,
-            new Definition(MissingEventStreamTable::class, [$consoleInvocationPrefix])
+            new Definition(MissingEventStreamTable::class, [$consoleInvocationPrefix, $streamsWithoutConnection])
         );
 
         foreach ($streamTableRegistry->connectionReferenceNames() as $connectionReferenceName) {
@@ -355,6 +357,32 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
 
         return StreamTableRegistry::createWith($streams, $defaultConnection);
+    }
+
+    /**
+     * @param object[] $extensionObjects
+     * @return array<string, array{stream: string, configuration: string}> by the name of the table
+     */
+    private function streamsWithoutConnection(array $extensionObjects, StreamTableRegistry $streamTableRegistry): array
+    {
+        if ($streamTableRegistry->isDefaultConnection(DbalConnectionReference::DEFAULT)) {
+            return [];
+        }
+
+        $configurations = [];
+        foreach (ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects) as $streamConfiguration) {
+            $configurations[$streamConfiguration->streamName] = $streamConfiguration;
+        }
+
+        $streams = [];
+        foreach (array_diff($streamTableRegistry->declaredStreamNames(), [StreamTableRegistry::DEFAULT_STREAM]) as $streamName) {
+            $configuration = $configurations[$streamName] ?? StreamConfiguration::create($streamName);
+            if ($configuration->connection === null) {
+                $streams[$configuration->tableName] = ['stream' => $streamName, 'configuration' => StreamConfigurationGuard::inPhp($configuration)];
+            }
+        }
+
+        return $streams;
     }
 
     private function registerEventStoreInstance(
@@ -567,6 +595,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             ...$this->buildEventSourcingRepositoryBuilder($serviceExtensions),
             ...$tableManagerReferences,
             $this->tagConnections($streamTableRegistry),
+            ...(EventStoreKeptInMemory::isDecidedBy($serviceExtensions) ? [] : StreamConnectionNotices::of($this->streamsWithoutConnection($serviceExtensions, $streamTableRegistry), $this->partitionedProjectionStreamFilters, $streamTableRegistry)),
             ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration, $streamTableRegistry),
         ];
     }

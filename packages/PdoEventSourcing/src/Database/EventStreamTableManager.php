@@ -5,12 +5,20 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Database;
 
 use Doctrine\DBAL\Connection;
+use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\Database\DbalTableManager;
 use Ecotone\Dbal\Database\MissingTableInstructions;
 use Ecotone\Dbal\Database\TableGainingColumns;
 use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
+use Ecotone\Messaging\Config\ConfigurationException;
+use Ecotone\Messaging\Config\Container\Compiler\ContainerImplementation;
 use Ecotone\Messaging\Config\Container\Definition;
+use Ecotone\Messaging\Config\Container\Reference;
+use Interop\Queue\ConnectionFactory;
 
 /**
  * licence Apache-2.0
@@ -22,6 +30,8 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
     /**
      * @param array<string> $tableNames
      * @param array<string> $aggregateTableNames
+     * @param array<string, array{stream: string, configuration: string}> $streamsWithoutConnection
+     * @param array<ConnectionFactory|null> $defaultConnectionFactories
      */
     public function __construct(
         private array $tableNames,
@@ -29,6 +39,8 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
         private ?string $consoleInvocationPrefix = null,
         private ?string $connectionReferenceName = null,
         private array $aggregateTableNames = [],
+        private array $streamsWithoutConnection = [],
+        private array $defaultConnectionFactories = [],
     ) {
     }
 
@@ -57,6 +69,8 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
 
     public function getCreateTableSql(Connection $connection): string|array
     {
+        $this->refuseAnEmptyTableBesideTheOneOnTheDefaultConnection($connection);
+
         $schema = EventStreamSchemaFactory::for($connection);
         $statements = [];
         foreach ($this->tableNames as $tableName) {
@@ -118,11 +132,52 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
 
     public function getDefinition(): Definition
     {
-        return new Definition(self::class, [$this->tableNames, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName, $this->aggregateTableNames]);
+        return new Definition(self::class, [$this->tableNames, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName, $this->aggregateTableNames, $this->streamsWithoutConnection, $this->streamsWithoutConnection === [] ? [] : [new Reference(DbalConnectionReference::DEFAULT, ContainerImplementation::NULL_ON_INVALID_REFERENCE)]]);
     }
 
     public function getMissingTableInstructions(): string
     {
         return MissingTableInstructions::build(self::FEATURE_NAME, implode(', ', $this->tableNames), $this->consoleInvocationPrefix, $this->connectionReferenceName);
+    }
+
+    private function refuseAnEmptyTableBesideTheOneOnTheDefaultConnection(Connection $connection): void
+    {
+        foreach ($this->streamsWithoutConnection as $tableName => $stream) {
+            if (EventStreamSchemaFactory::for($connection)->tableExists($connection, $tableName)) {
+                continue;
+            }
+
+            foreach ($this->defaultConnections() as $defaultConnection) {
+                if (EventStreamSchemaFactory::for($defaultConnection)->tableExists($defaultConnection, $tableName)) {
+                    $default = DbalConnectionReference::DEFAULT;
+                    throw ConfigurationException::create(
+                        "The table '{$tableName}' of the stream '{$stream['stream']}' does not exist on connection '{$this->connectionReferenceName}', but a table of that name exists on the default connection '{$default}'. "
+                        . "A stream without a connection of its own is on the connection of the default stream, StreamConfiguration::forDefault('{$this->connectionReferenceName}'), so the set-up would create an empty table there and the events in the other one would not be read. "
+                        . "If they are the events of this stream, say so: {$stream['configuration']}->withConnection('{$default}'). "
+                        . "If they are not, or have been moved, use {$stream['configuration']}->withConnection('{$this->connectionReferenceName}'), and the set-up creates the table.",
+                        DbalEventSourcingErrorCode::StreamTableOnDefaultConnection,
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * @return Connection[]
+     */
+    private function defaultConnections(): array
+    {
+        $connections = [];
+        foreach (array_filter($this->defaultConnectionFactories) as $connectionFactory) {
+            if ($connectionFactory instanceof MultiTenantConnectionFactory) {
+                return $connectionFactory->databaseConnectionsOfEveryTenant();
+            }
+
+            /** @var DbalContext $context */
+            $context = $connectionFactory->createContext();
+            $connections[] = $context->getDbalConnection();
+        }
+
+        return $connections;
     }
 }

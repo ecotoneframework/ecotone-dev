@@ -12,7 +12,7 @@ use Countable;
 final class BatchMessage implements Countable
 {
     /**
-     * @param array<int, array{payload: mixed, headers: array<string, mixed>}> $entries
+     * @param array<int, array{payload: mixed, headers: array<string, mixed>, leftOutHeaders?: array<string, mixed>}> $entries
      */
     private function __construct(public readonly array $entries = [])
     {
@@ -24,7 +24,7 @@ final class BatchMessage implements Countable
     }
 
     /**
-     * @param array<int, array{payload: mixed, headers: array<string, mixed>}> $entries
+     * @param array<int, array{payload: mixed, headers: array<string, mixed>, leftOutHeaders?: array<string, mixed>}> $entries
      */
     public static function fromEntries(array $entries): self
     {

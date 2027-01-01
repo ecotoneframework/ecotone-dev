@@ -16,6 +16,7 @@ use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\FailedDelivery;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PendingDeliveryRegistry;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PublishingFailedException;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Conversion\ConversionService;
@@ -87,7 +88,7 @@ class AmqpOutboundChannelAdapter implements MessageHandler
 
         $messagesToPublish = $payload instanceof BatchMessage
             ? array_map(
-                fn (array $entry): Message => $this->messageBuilder->withPayload($entry['payload'])->setMultipleHeaders($entry['headers'])->build(),
+                fn (array $entry): Message => MessageWithLeftOutHeaders::fromBatchEntry($entry, $this->messageBuilder),
                 $payload->entries,
             )
             : [$message];

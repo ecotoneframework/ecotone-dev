@@ -27,6 +27,7 @@ use Ecotone\Messaging\Channel\ChannelInterceptorBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\Config\Container\Reference;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\PrecedenceChannelInterceptor;
 
 readonly class OutboundEncryptionChannelBuilder implements ChannelInterceptorBuilder
@@ -59,6 +60,8 @@ readonly class OutboundEncryptionChannelBuilder implements ChannelInterceptorBui
                 $this->isPayloadSensitive,
                 $this->sensitiveHeaders,
                 Reference::to(MessageBuilder::class),
+                Reference::to(LoggingGateway::class),
+                $this->relatedChannel,
             ]
         );
     }

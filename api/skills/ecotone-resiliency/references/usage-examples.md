@@ -74,6 +74,48 @@ Consuming dead letters:
 bin/console ecotone:run dead_letter --handledMessageLimit=10
 ```
 
+### Keep a header out of the dead letter
+
+A message whose send fails is stored with all its headers, also those `withHeaderMapping()` leaves out of what the
+channel sends. This holds for the error channel set with `PollableChannelConfiguration` for one channel and for the one
+set with `GlobalPollableChannelConfiguration` for all others. A replay sends only the mapped ones again. Remove a header
+that must not be stored in front of the dead letter:
+
+```php
+use Ecotone\Api\Amqp\AmqpBackedMessageChannelBuilder;
+use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\RemoveHeader;
+use Ecotone\Api\Attribute\ServiceContext;
+use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
+use Ecotone\Api\ExtensionObject\PollableChannelConfiguration;
+use Ecotone\Api\Messaging\Message;
+
+final class FailedOrders
+{
+    #[ServiceContext]
+    public function ordersChannel(): array
+    {
+        return [
+            AmqpBackedMessageChannelBuilder::create('orders')->withHeaderMapping('tenant,routingSlip,contentType,__TypeId__,ecotone_retry_number'),
+            PollableChannelConfiguration::createWithDefaults('orders')->withErrorChannel('failed_orders'),
+        ];
+    }
+
+    #[InternalHandler('failed_orders', outputChannelName: DbalDeadLetterBuilder::STORE_CHANNEL)]
+    #[RemoveHeader('accessToken')]
+    public function withoutAccessToken(Message $message): Message
+    {
+        return $message;
+    }
+}
+```
+
+With one error channel for all channels, name the same handler's channel there:
+`GlobalPollableChannelConfiguration::createWithDefaults()->withErrorChannel('failed_orders')`.
+
+An outbox with a mapping of its own stores only the mapped headers, so let a header through on the outbox and leave it
+out on the target channel to have it in the error message.
+
 ## Outbox Pattern with DBAL
 
 Events are stored in the same database transaction as business data, ensuring atomicity:

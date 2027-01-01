@@ -9,6 +9,7 @@ use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\ConfiguredMessagingSystem;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Handler\Gateway\ErrorChannelService;
 
 /**
@@ -113,9 +114,7 @@ final class DeliveryConfirmationInterceptor
         }
 
         return array_map(
-            fn (array $entry): Message => $this->messageBuilder->withPayload($entry['payload'])
-                ->setMultipleHeaders($entry['headers'])
-                ->build(),
+            fn (array $entry): Message => MessageWithLeftOutHeaders::fromBatchEntry($entry, $this->messageBuilder),
             $payload->entries,
         );
     }

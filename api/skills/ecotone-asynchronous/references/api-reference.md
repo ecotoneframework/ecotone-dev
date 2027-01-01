@@ -172,6 +172,23 @@ use Ecotone\Api\Redis\RedisBackedMessageChannelBuilder;
 RedisBackedMessageChannelBuilder::create('orders');
 ```
 
+### Header mapping
+
+`withHeaderMapping()` on a channel builder names the headers the channel sends, separated by commas, `*` as a wildcard.
+The default is `*`, every header.
+
+```php
+AmqpBackedMessageChannelBuilder::create('orders')->withHeaderMapping('tenant,order_*,routingSlip,contentType,__TypeId__,ecotone_retry_number');
+```
+
+The consumer of a channel with asynchronous handlers needs `routingSlip`, `contentType`, `__TypeId__` and
+`ecotone_retry_number`, so keep these four headers in every mapping of such a channel.
+
+The mapping applies to what is sent, not to a failure: when the send fails, the message goes to the channel's error
+channel (`withErrorChannel()` on `PollableChannelConfiguration` or `GlobalPollableChannelConfiguration`) with the left-out headers as well, `correlationId` and `parentId` included, so they are stored in the dead letter. See
+*Keep a header out of the dead letter* in the `ecotone-resiliency` usage examples. On a Kafka error channel with a
+mapping, a partition key header has to be let through to be the partition key of an error message.
+
 ## Common Cron Expressions
 
 | Expression | Meaning |

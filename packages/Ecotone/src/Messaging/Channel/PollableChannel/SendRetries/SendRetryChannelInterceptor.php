@@ -15,6 +15,7 @@ use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
 use Ecotone\Messaging\Channel\ChannelInterceptor;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\FailedDelivery;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PublishingFailedException;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
 use Ecotone\Messaging\Handler\Gateway\ErrorChannelService;
 use Ecotone\Messaging\Handler\Recoverability\RetryTemplate;
 use Exception;
@@ -113,9 +114,7 @@ final class SendRetryChannelInterceptor extends AbstractChannelInterceptor imple
         }
 
         return array_map(
-            fn (array $entry): Message => $this->messageBuilder->withPayload($entry['payload'])
-                ->setMultipleHeaders($entry['headers'])
-                ->build(),
+            fn (array $entry): Message => MessageWithLeftOutHeaders::fromBatchEntry($entry, $this->messageBuilder),
             $payload->entries,
         );
     }
@@ -132,10 +131,7 @@ final class SendRetryChannelInterceptor extends AbstractChannelInterceptor imple
         }
 
         $batchOfFailedDeliveries = BatchMessage::fromEntries(array_map(
-            static fn (FailedDelivery $failedDelivery): array => [
-                'payload' => $failedDelivery->getMessage()->getPayload(),
-                'headers' => $failedDelivery->getMessage()->getHeaders()->headers(),
-            ],
+            static fn (FailedDelivery $failedDelivery): array => MessageWithLeftOutHeaders::toBatchEntry($failedDelivery->getMessage()),
             $failedDeliveries,
         ));
 

@@ -161,6 +161,25 @@ class OutboundMessageConverter
         );
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function headersLeftOutByMapping(Message $messageToConvert, OutboundMessage $outboundMessage, ConversionService $conversionService): array
+    {
+        $headers = FrameworkHeaders::unsetEnqueueMetadata(FrameworkHeaders::unsetAggregateKeys($messageToConvert->getHeaders()->headers()));
+        $mappedNames = $this->headerMapper->mapFromMessageHeaders(array_fill_keys(array_keys($headers), ''), $conversionService);
+
+        return array_diff_key($headers, $mappedNames, $outboundMessage->getHeaders());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function convertHeader(string $name, mixed $value, ConversionService $conversionService): array
+    {
+        return $this->headerMapper->mapFromMessageHeaders([$name => $value], $conversionService);
+    }
+
     private function normalizeDeliveryDelay(mixed $deliveryDelay, int $messageTimestamp): ?int
     {
         if ($deliveryDelay instanceof DateTimeInterface) {

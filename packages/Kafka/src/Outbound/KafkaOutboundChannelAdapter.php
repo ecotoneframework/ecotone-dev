@@ -11,18 +11,17 @@ use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\DestinationDoesNotExistException;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
-use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Kafka\Configuration\KafkaAdmin;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\FailedDelivery;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PendingDeliveryRegistry;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PublishingFailedException;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessage;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\MessageHandler;
 use Ecotone\Messaging\MessagingException;
-use Ecotone\Modelling\AggregateFlow\AggregateIdMetadata;
-use Ecotone\Modelling\AggregateMessage;
 use RdKafka\Exception as RdKafkaException;
 use RdKafka\Producer;
 use RdKafka\ProducerTopic;
@@ -58,6 +57,7 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
         private OutboundMessageConverter $outboundMessageConverter,
         private PendingDeliveryRegistry $pendingDeliveryRegistry,
         private MessageBuilder $messageBuilder,
+        private PartitionKey $partitionKey,
         private bool $requireExistingDestination = false,
     ) {
     }
@@ -149,9 +149,7 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
         try {
             $producedMessages = 0;
             foreach ($batchMessage->entries as $entry) {
-                $entryMessage = $this->messageBuilder->withPayload($entry['payload'])
-                    ->setMultipleHeaders($entry['headers'])
-                    ->build();
+                $entryMessage = MessageWithLeftOutHeaders::fromBatchEntry($entry, $this->messageBuilder);
 
                 $deliveryIds[] = $this->produce($entryMessage, $topic, trackDelivery: true);
                 if (++$producedMessages % self::POLL_EVERY_PRODUCED_MESSAGES === 0) {
@@ -180,15 +178,7 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
     {
         $outboundMessage = $this->outboundMessageConverter->prepare($message, $this->conversionService);
 
-        if ($message->getHeaders()->containsKey(KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME)) {
-            $partitionKey = $message->getHeaders()->get(KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME);
-        } elseif ($message->getHeaders()->containsKey(AggregateMessage::AGGREGATE_ID)) {
-            $partitionKey = implode(',', array_values(AggregateIdMetadata::createFrom($message->getHeaders()->get(AggregateMessage::AGGREGATE_ID))->getIdentifiers()));
-        } elseif ($message->getHeaders()->containsKey(MessageHeaders::EVENT_AGGREGATE_ID)) {
-            $partitionKey = $message->getHeaders()->get(MessageHeaders::EVENT_AGGREGATE_ID);
-        } else {
-            $partitionKey = $message->getHeaders()->getMessageId();
-        }
+        $partitionKey = $this->partitionKey->of($message, $outboundMessage);
 
         $headers = array_filter($outboundMessage->getHeaders(), fn (mixed $headerValue) => $headerValue !== null);
         unset($headers[KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME]);
@@ -223,7 +213,7 @@ final class KafkaOutboundChannelAdapter implements MessageHandler
         return $deliveryId;
     }
 
-    private function produceTracked(ProducerTopic $topic, \Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessage $outboundMessage, mixed $partitionKey, array $headers, ?string $deliveryId): void
+    private function produceTracked(ProducerTopic $topic, OutboundMessage $outboundMessage, mixed $partitionKey, array $headers, ?string $deliveryId): void
     {
         $topic->producev(
             RD_KAFKA_PARTITION_UA,

@@ -61,6 +61,9 @@ final class OutboundSerializationChannelInterceptor extends AbstractChannelInter
             );
         }
 
-        return $preparedMessage->build();
+        return MessageWithLeftOutHeaders::keepingBeside($preparedMessage->build(), array_replace(
+            $this->outboundMessageConverter->headersLeftOutByMapping(messageToConvert: $message, outboundMessage: $outboundMessage, conversionService: $this->conversionService),
+            MessageWithLeftOutHeaders::leftOutHeadersOf($message),
+        ));
     }
 }

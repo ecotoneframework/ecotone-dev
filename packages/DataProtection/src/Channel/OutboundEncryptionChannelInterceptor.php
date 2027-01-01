@@ -27,7 +27,10 @@ use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\DataProtection\Protection\DataProtector;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Support\Assert;
+use Stringable;
 
 class OutboundEncryptionChannelInterceptor extends AbstractChannelInterceptor
 {
@@ -37,6 +40,8 @@ class OutboundEncryptionChannelInterceptor extends AbstractChannelInterceptor
         private bool $isPayloadSensitive,
         private array $sensitiveHeaders,
         private MessageBuilder $messageBuilder,
+        private LoggingGateway $logger,
+        private string $channelName,
     ) {
         Assert::allStrings($this->sensitiveHeaders, 'Sensitive headers should be array of strings', code: DataProtectionErrorCode::SensitiveHeadersNotStrings);
     }
@@ -56,9 +61,29 @@ class OutboundEncryptionChannelInterceptor extends AbstractChannelInterceptor
             }
         }
 
-        return $this->messageBuilder->withPayload($payload)
-            ->setMultipleHeaders($headers)
-            ->build()
-        ;
+        return MessageWithLeftOutHeaders::keepingBeside(
+            $this->messageBuilder->withPayload($payload)->setMultipleHeaders($headers)->build(),
+            $this->encryptSensitiveHeadersLeftOutOf($message),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function encryptSensitiveHeadersLeftOutOf(Message $message): array
+    {
+        $leftOutHeaders = MessageWithLeftOutHeaders::leftOutHeadersOf($message);
+        foreach (array_intersect($this->sensitiveHeaders, array_keys($leftOutHeaders)) as $sensitiveHeader) {
+            $value = $leftOutHeaders[$sensitiveHeader];
+            unset($leftOutHeaders[$sensitiveHeader]);
+            if (! is_scalar($value) && ! $value instanceof Stringable) {
+                $this->logger->info("Sensitive header `{$sensitiveHeader}`, which the header mapping of the channel `{$this->channelName}` left out, is not a scalar and could not be encrypted. If sending fails, the Message is sent to the Error Channel without this header.");
+
+                continue;
+            }
+            $leftOutHeaders[$sensitiveHeader] = $this->dataProtector->encrypt((string) $value, $this->keyName);
+        }
+
+        return $leftOutHeaders;
     }
 }

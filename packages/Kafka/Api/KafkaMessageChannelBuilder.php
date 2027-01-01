@@ -66,7 +66,7 @@ final class KafkaMessageChannelBuilder implements MessageChannelWithSerializatio
     ) {
         $this->inboundChannelAdapterBuilder = KafkaInboundChannelAdapterBuilder::create($this->channelName)
             ->withReceiveTimeout($receiveTimeoutInMilliseconds);
-        $this->outboundChannelAdapterBuilder = KafkaOutboundChannelAdapterBuilder::create($channelName);
+        $this->outboundChannelAdapterBuilder = KafkaOutboundChannelAdapterBuilder::createForMessageChannel($channelName);
 
         $this->headerMapper = '*';
     }

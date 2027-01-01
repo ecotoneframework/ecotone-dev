@@ -213,7 +213,7 @@ final class ReadersOfTenantStreams implements DefinedObject
     {
         $calls = [
             ...($this->isEventStoreOnTheDefaultConnection ? ["EventSourcingConfiguration::create('shared_connection')"] : []),
-            ...array_map(static fn (string $streamName): string => "#[Stream('{$streamName}', connectionReferenceName: 'shared_connection')]", $this->declaredStreamsOnTheDefaultConnection),
+            ...($this->declaredStreamsOnTheDefaultConnection === [] ? [] : ["connectionReferenceName: 'shared_connection' in the #[Stream] or #[EmitToStream] of '" . implode("', '", $this->declaredStreamsOnTheDefaultConnection) . "'"]),
         ];
 
         return $calls === []

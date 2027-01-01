@@ -23,6 +23,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
+use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
@@ -125,10 +126,16 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         };
         $couriers = new #[Stream('courier_stream', connectionReferenceName: 'tenant_b_connection')] class () {
         };
+        $notices = new #[Projection('notices'), FromStream('depot_stream'), EmitToStream('notice_stream')] class () {
+            #[EventHandler('depot.opened')]
+            public function whenOpened(array $event): void
+            {
+            }
+        };
 
-        $exception = $this->refusalOf(fn () => $this->bootstrap([$this->parcelsProjection(), $depots, $couriers]));
+        $exception = $this->refusalOf(fn () => $this->bootstrap([$this->parcelsProjection(), $depots, $couriers, $notices]));
 
-        self::assertStringContainsString("name it: #[Stream('depot_stream', connectionReferenceName: 'shared_connection')]. (2)", $exception->getMessage());
+        self::assertStringContainsString("name it: connectionReferenceName: 'shared_connection' in the #[Stream] or #[EmitToStream] of 'depot_stream', 'notice_stream'. (2)", $exception->getMessage());
     }
 
     public function test_every_refused_projection_is_named(): void

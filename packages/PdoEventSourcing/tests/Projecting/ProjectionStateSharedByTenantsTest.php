@@ -11,6 +11,8 @@ use Ecotone\Api\Attribute\Converter;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\EventTag;
+use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\NamedEvent;
@@ -22,6 +24,7 @@ use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
+use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
@@ -44,6 +47,7 @@ use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionInitialization;
+use Ecotone\Api\Projecting\ProjectionReset;
 use Ecotone\Api\Projecting\StateStorage;
 use Ecotone\Api\Projecting\StreamSource as StreamSourceAttribute;
 use Ecotone\EventSourcing\Projecting\PartitionState\DbalProjectionStateStorage;
@@ -618,6 +622,48 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         self::assertSame(['parcel-1', 'parcel-1'], $projection->handled);
     }
 
+    #[TestWith([true, [['tenant_a', 'parcel-1'], ['tenant_b', 'parcel-1'], ['tenant_a', 'parcel-2']]])]
+    #[TestWith([false, [['tenant_b', 'parcel-1'], ['tenant_a', 'parcel-2']]])]
+    public function test_one_read_model_for_all_tenants_keeps_the_rows_of_each_when_its_reset_removes_those_of_the_active_tenant_only(bool $resetsTheActiveTenantOnly, array $expected): void
+    {
+        $projection = new #[Projection('parcels'), FromStream(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME)] class ($resetsTheActiveTenantOnly) {
+            public array $rows = [['tenant_a', 'parcel-1'], ['tenant_b', 'parcel-1']];
+
+            public function __construct(private bool $resetsTheActiveTenantOnly)
+            {
+            }
+
+            #[EventHandler('parcel.sent')]
+            public function whenSent(array $event, #[Header('tenant')] string $tenant): void
+            {
+                $this->rows[] = [$tenant, $event['parcelId']];
+            }
+
+            #[ProjectionReset]
+            public function reset(#[Reference('tenants')] MultiTenantConnectionFactory $tenants): void
+            {
+                $this->rows = array_values(array_filter($this->rows, fn (array $row): bool => $this->resetsTheActiveTenantOnly && $row[0] !== $tenants->currentActiveTenant()));
+            }
+        };
+        $history = $this->bootstrap([]);
+        foreach (['tenant_a', 'tenant_b'] as $tenant) {
+            $history->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-1', metadata: ['tenant' => $tenant]);
+        }
+
+        $stateStorage = $this->stateStorageKeptPerTenantFor('parcels');
+        $ecotone = $this->bootstrap([$projection, $stateStorage], setUpTables: false);
+        foreach (['tenant_a', 'tenant_b'] as $tenant) {
+            $stateStorage->tenant = $tenant;
+            $ecotone->runConsoleCommand('ecotone:projection:init', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
+            $ecotone->runConsoleCommand('ecotone:projection:rebuild', ['name' => 'parcels', 'header' => ["tenant:{$tenant}"]]);
+        }
+        $stateStorage->tenant = 'tenant_a';
+        $ecotone->sendCommandWithRouting(routingKey: 'parcel.send', command: 'parcel-2', metadata: ['tenant' => 'tenant_a']);
+        $ecotone->triggerProjection('parcels', ['tenant' => 'tenant_a']);
+
+        self::assertSame($expected, $projection->rows);
+    }
+
     public function test_the_poller_of_a_projection_whose_state_a_custom_storage_keeps_per_tenant_has_no_tenant_so_a_backfill_runs_it(): void
     {
         $projection = $this->pollingParcelsProjection();
@@ -983,12 +1029,13 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
     {
         $services[] = new class () {
             #[CommandHandler('parcel.send')]
-            public function send(string $parcelId, #[Reference] EventStore $eventStore): void
+            public function send(string $parcelId, #[Reference] EventStore $eventStore, #[Headers] array $headers): void
             {
                 $eventStore->appendTo(EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, [Event::createWithType(eventType: 'parcel.sent', event: ['parcelId' => $parcelId], metadata: [
                     '_aggregate_type' => 'parcel',
                     '_aggregate_id' => $parcelId,
                     '_aggregate_version' => 1,
+                    ...array_intersect_key($headers, ['tenant' => true]),
                 ])]);
             }
 

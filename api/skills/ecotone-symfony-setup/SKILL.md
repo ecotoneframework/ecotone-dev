@@ -171,10 +171,12 @@ The bundle class is `Ecotone\SymfonyBundle\EcotoneSymfonyBundle`, enabled for al
 `config/packages/ecotone.yaml` reads `loadSrcNamespaces`, `namespaces`, `enabledModulePackageNames`, `licenceKey` and
 `test`; any other key is refused at bootstrap. The service name, default error channel and serialization media type
 are a `ServiceConfiguration` returned from one `#[ServiceContext]` method.
+An unknown name in `enabledModulePackageNames` prevents bootstrap. Check spelling and case against the names in
+the exception or the constants of `ModulePackageList`.
 - **Expected:** `ecotone.yaml` contains no key outside those five; the service name and error channel are set with
   `ServiceConfiguration::createWithDefaults()->withServiceName(...)->withDefaultErrorChannel(...)` in a
-  `#[ServiceContext]` method.
-- **Verified by:** `eval:symfony-orders-setup`
+  `#[ServiceContext]` method. Each enabled module has a valid package name.
+- **Verified by:** `eval:symfony-orders-setup`, `eval:module-name-typo`
 
 ### 3. A `#[ServiceContext]` class has no constructor dependencies
 Ecotone instantiates the configuration class itself while it reads its configuration, so the class is never

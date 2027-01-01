@@ -238,6 +238,12 @@ changes in behaviour, the 1.x tables that can be dropped later, and what was not
   it starts 2.0 workers and traffic; the report ends by naming the next release and the condition for it.
 - **Verified by:** `eval:event-sourced-shop`
 
+### 11. Check the names of enabled module packages before deploying 2.0
+Bootstrap rejects unknown entries in `enabledModulePackageNames`. Compare each name with `ModulePackageList`.
+The old `asynchronous` package name is gone. Keep the module that supplies the channel, such as `dbal`.
+- **Expected:** remove `asynchronous` from the enabled list and keep the asynchronous handlers and their channel.
+- **Verified by:** `eval:obsolete-module-name`
+
 ## References
 
 - [references/data.md](references/data.md) - stored data: streams, projections, documents, snapshots, queues, the

@@ -56,8 +56,9 @@ Any other key is refused at bootstrap with a `ConfigurationException` naming the
 `skippedModulePackageNames` key and the earlier 2.0 `modulePackages` key are refused with their replacement:
 `skippedModulePackageNames` listed packages to skip, `enabledModulePackageNames` lists packages to load.
 
-A name in `enabledModulePackageNames` that is no module package is refused at bootstrap too, with the list of names that
-can be loaded; use the constants of `ModulePackageList`.
+Ecotone checks `enabledModulePackageNames` at bootstrap. An unknown name such as `dbla` prevents startup.
+The exception lists all unknown entries and the valid package names. Names are case sensitive. Check them against
+`ModulePackageList`. A known package that is absent from the installation still loads no modules.
 
 ## SymfonyConnectionReference API
 

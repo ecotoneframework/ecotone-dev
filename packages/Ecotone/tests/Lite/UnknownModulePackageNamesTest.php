@@ -59,8 +59,8 @@ final class UnknownModulePackageNamesTest extends TestCase
         };
 
         $ecotone = EcotoneLite::bootstrapFlowTesting(
-            [$handler::class],
-            [$handler],
+            classesToResolve: [$handler::class],
+            containerOrAvailableServices: [$handler],
             enabledModules: [ModulePackageList::CORE_PACKAGE, ModulePackageList::TEST_PACKAGE, ModulePackageList::REDIS_PACKAGE, ModulePackageList::SQS_PACKAGE],
         );
 

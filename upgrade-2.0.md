@@ -4330,7 +4330,8 @@ $distributedBus->convertAndSendCommand(
   `#[Header(DistributedBusHeader::DISTRIBUTED_TARGET_TENANT)] ?string $tenant`. Or the sender gives the value in `metadata`
   under a name that is not its own tenant header, which passes as before.
 - A class of your own that implements `DistributedBus` adds the parameter to all five methods.
-- A channel that lists its headers by name (`withHeaderMapping()`) lists `ecotone.distributed.*`.
+- A channel that lists its headers by name (`withHeaderMapping()`) lists `routingSlip` and
+  `ecotone.distributed.*`: without the routing slip the receiving service does not handle a distributed message.
 
 Which service to upgrade first depends on the sender:
 

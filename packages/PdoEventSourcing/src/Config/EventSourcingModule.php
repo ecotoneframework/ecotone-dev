@@ -6,7 +6,6 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\ModuleAnnotation;
-use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\Attribute\PropagateHeaders;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
@@ -54,6 +53,7 @@ use Ecotone\EventSourcing\EventStore\RecordedEventFormat;
 use Ecotone\EventSourcing\EventStore\Tag\InMemoryTagCollaborator;
 use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\EventSourcing\Projecting\PartitionState\ProjectionStateSharedByTenants;
+use Ecotone\EventSourcing\Projecting\PartitionState\ReadersOfTenantStreams;
 use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
 use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenceNames;
 use Ecotone\EventSourcing\StreamTableRegistry;
@@ -66,7 +66,6 @@ use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
 use Ecotone\Lite\Test\Configuration\ResolvesExtensionObjectsForFlowTesting;
-use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ConsoleCommandModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -97,6 +96,7 @@ use Ecotone\Modelling\Config\MessageBusChannel;
 use Ecotone\Projecting\Config\StreamFilterRegistryModule;
 use Ecotone\Projecting\ProjectingHeaders;
 use Ecotone\Projecting\StreamFilter;
+use Psr\Container\ContainerInterface;
 use Symfony\Component\Uid\Uuid;
 
 #[ModuleAnnotation]
@@ -115,8 +115,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      * @param array<string, StreamFilter[]> $globalProjectionStreamFilters
      * @param array<string, StreamFilter[]> $partitionedProjectionStreamFilters
      * @param array<string, string> $partitionHeaderNames
-     * @param string[] $pollingProjectionNames
-     * @param string[] $stateStorageReferenceNames
      * @param class-string[] $stateStoredCountedAggregateClasses
      * @param class-string[] $eventSourcedAggregateClasses
      * @param string[] $aggregateTableNames
@@ -133,9 +131,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         private array $globalProjectionStreamFilters,
         private array $partitionedProjectionStreamFilters,
         private array $partitionHeaderNames,
-        private array $pollingProjectionNames,
         private bool $declaresStreamSource,
-        private array $stateStorageReferenceNames,
+        private bool $declaresStateStorage,
         private bool $declaresEventTagsOrCountedAggregates,
         private array $stateStoredCountedAggregateClasses,
         private array $eventSourcedAggregateClasses,
@@ -194,7 +191,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $projectionSourceStreams = [];
         $partitionedProjections = [];
         $partitionHeaderNames = [];
-        $pollingProjectionNames = [];
         foreach ($annotationRegistrationService->findAnnotatedClasses(Projection::class) as $projectionClassName) {
             $projectionAttribute = $annotationRegistrationService->getAttributeForClass($projectionClassName, Projection::class);
             $partitioned = $annotationRegistrationService->findAttributeForClass($projectionClassName, Partitioned::class);
@@ -203,9 +199,6 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             }
             if ($partitioned?->partitionHeaderName !== null) {
                 $partitionHeaderNames[$projectionAttribute->name] = $partitioned->partitionHeaderName;
-            }
-            if ($annotationRegistrationService->findAttributeForClass($projectionClassName, Polling::class) !== null) {
-                $pollingProjectionNames[] = $projectionAttribute->name;
             }
             foreach ($annotationRegistrationService->getAnnotationsForClass($projectionClassName, FromStream::class) as $fromStream) {
                 if ($fromStream->eventStoreReferenceName === EventStore::class) {
@@ -231,12 +224,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             globalProjectionStreamFilters: array_diff_key($projectionStreamFilters, $partitionedProjections),
             partitionedProjectionStreamFilters: array_intersect_key($projectionStreamFilters, $partitionedProjections),
             partitionHeaderNames: $partitionHeaderNames,
-            pollingProjectionNames: $pollingProjectionNames,
             declaresStreamSource: $annotationRegistrationService->findAnnotatedClasses(StreamSource::class) !== [],
-            stateStorageReferenceNames: array_map(
-                static fn (string $stateStorageClass): string => AnnotatedDefinitionReference::getReferenceForClassName($annotationRegistrationService, $stateStorageClass),
-                $annotationRegistrationService->findAnnotatedClasses(StateStorage::class),
-            ),
+            declaresStateStorage: $annotationRegistrationService->findAnnotatedClasses(StateStorage::class) !== [],
             declaresEventTagsOrCountedAggregates: EventTagRegistryBuilder::buildRawDefinitions($annotationRegistrationService) !== [] || $countedAggregateClasses !== [],
             stateStoredCountedAggregateClasses: array_values(array_diff($countedAggregateClasses, $eventSourcedAggregateClasses)),
             eventSourcedAggregateClasses: $eventSourcedAggregateClasses,
@@ -336,26 +325,22 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      */
     private function refuseProjectionStateSharedByTenants(Configuration $messagingConfiguration, array $extensionObjects, StreamTableRegistry $streamTableRegistry): void
     {
-        $projectionStateSharedByTenants = ProjectionStateSharedByTenants::resolvedFrom(
+        $readersOfTenantStreams = ReadersOfTenantStreams::resolvedFrom(
             globalProjectionStreamFilters: $this->globalProjectionStreamFilters,
             partitionedProjectionStreamFilters: $this->partitionedProjectionStreamFilters,
             partitionHeaderNames: $this->partitionHeaderNames,
-            pollingProjectionNames: $this->pollingProjectionNames,
             declaresStreamSource: $this->declaresStreamSource,
             eventStreamingChannelAdapters: ExtensionObjectResolver::resolve(EventStreamingChannelAdapter::class, $extensionObjects),
             multiTenantConfigurations: ExtensionObjectResolver::resolve(MultiTenantConfiguration::class, $extensionObjects),
             streamTableRegistry: $streamTableRegistry,
         );
-        if ($this->stateStorageReferenceNames === []) {
-            $projectionStateSharedByTenants->refuseAny();
+        if (! $this->declaresStateStorage) {
+            $readersOfTenantStreams->refuseThoseNoStreamSourceCanSeparate();
         }
 
         $messagingConfiguration->registerServiceDefinition(
             ProjectionStateSharedByTenants::class,
-            $projectionStateSharedByTenants->definitionWithStateStoragesOfTheApplication(array_map(
-                static fn (string $referenceName): Reference => new Reference($referenceName),
-                $this->stateStorageReferenceNames,
-            )),
+            new Definition(ProjectionStateSharedByTenants::class, [$readersOfTenantStreams, Reference::to(ContainerInterface::class)]),
         );
     }
 

@@ -197,29 +197,6 @@ final class KafkaChannelAdapterTest extends TestCase
             'metadata' => [MessageHeaders::MESSAGE_ID => $messageId, KafkaHeader::KAFKA_TARGET_PARTITION_KEY_HEADER_NAME => $intKey],
             'expectedKey' => (string)$intKey,
         ];
-        yield 'with several identifiers given in alphabetical order' => [
-            'metadata' => [AggregateMessage::AGGREGATE_ID => ['lineId' => '2', 'orderId' => '1']],
-            'expectedKey' => '2,1',
-        ];
-        yield 'with several identifiers given in another order' => [
-            'metadata' => [AggregateMessage::AGGREGATE_ID => ['orderId' => '1', 'lineId' => '2']],
-            'expectedKey' => '2,1',
-        ];
-        foreach ([
-            ['ida', 'idB'],
-            ['ida', 'id_b'],
-            ['orderId', 'orders'],
-            ['order_id', 'orders'],
-            ['order', 'orderId'],
-            ['order1', 'order10', 'order2'],
-            ['orderId', 'order_id'],
-            ['id_a', 'ida'],
-        ] as $namesInOrder) {
-            yield 'with the identifiers ' . implode(', ', $namesInOrder) => [
-                'metadata' => [AggregateMessage::AGGREGATE_ID => array_reverse(array_combine($namesInOrder, $namesInOrder))],
-                'expectedKey' => implode(',', $namesInOrder),
-            ];
-        }
     }
 
     public function test_throwing_exception_on_failure_during_sending(): void

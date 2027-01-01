@@ -24,7 +24,7 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Api\Modelling\WithEvents;
-use Ecotone\Messaging\MessagingException;
+use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -155,12 +155,12 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         try {
             $ecotone->sendCommandWithRouting("ticket.close.{$mapping}", 'closed', metadata: ['aggregate.id' => '7', ...$metadata]);
-            self::fail('Expected a next step without an identifier of its own to be refused');
-        } catch (MessagingException $exception) {
+            self::fail();
+        } catch (Exception $exception) {
             $order = self::orderClass($aggregate);
             $ticket = self::ticketClass();
             [$method, $mappingName] = $mapping === 'expression' ? ['noteByExpression', 'identifierMapping'] : ['noteByHeader', 'identifierMetadataMapping'];
-            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier, $exception->errorCode());
+            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier->value, $exception->getCode());
             self::assertSame(
                 "Handler {$order}::{$method} declares {$mappingName}, and for this message `id` has no value. The step before called aggregate {$ticket}, and its identifier is not taken for {$order}. "
                 . "Let {$mappingName} give a value, for example from a header, or remove it from the handler to take the identifier of {$ticket} on purpose.",
@@ -201,9 +201,9 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         try {
             $ecotone->sendCommandWithRouting('ticket.close.command', '42', metadata: ['aggregate.id' => '7']);
-            self::fail('Expected a next step named only by a field of its message to be refused');
-        } catch (MessagingException $exception) {
-            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier, $exception->errorCode());
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier->value, $exception->getCode());
         }
         self::assertSame([], $this->notesOf($ecotone, '42'));
     }
@@ -227,7 +227,7 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         try {
             $ecotone->sendCommandWithRouting('order.pass.failing', 'passed', metadata: ['aggregate.id' => '7']);
-            self::fail('Expected the failure of the mapping to be reported');
+            self::fail();
         } catch (RuntimeException $exception) {
             self::assertSame('the order book is closed', $exception->getMessage());
         }
@@ -262,9 +262,9 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         try {
             $ecotone->sendCommandWithRouting("ticket.close.{$mapping}", 'closed', metadata: ['aggregate.id' => '7']);
-            self::fail('Expected a next step without an identifier of its own to be refused');
-        } catch (MessagingException $exception) {
-            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier, $exception->errorCode());
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier->value, $exception->getCode());
         }
         self::assertSame([], $this->notesOf($ecotone, '7'));
     }
@@ -276,9 +276,9 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         try {
             $ecotone->sendCommandWithRouting("order.pass.{$mapping}", 'passed', metadata: ['aggregate.id' => '7', 'orderId' => '']);
-            self::fail('Expected an aggregate with an empty identifier not to be found');
-        } catch (MessagingException $exception) {
-            self::assertSame(ModellingErrorCode::AggregateNotFound, $exception->errorCode());
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame(ModellingErrorCode::AggregateNotFound->value, $exception->getCode());
         }
         self::assertSame([], $this->notesOf($ecotone, '7'));
     }
@@ -433,9 +433,9 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         try {
             $ecotone->sendQueryWithRouting('ticket.subject.placeOrNote', metadata: ['aggregate.id' => '7']);
-            self::fail('Expected a next step without an identifier of its own to be refused');
-        } catch (MessagingException $exception) {
-            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier, $exception->errorCode());
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier->value, $exception->getCode());
         }
         self::assertSame([], $this->notesOf($ecotone, '7'));
     }
@@ -477,9 +477,9 @@ final class IdentifierOfTheNextStepTest extends TestCase
     {
         try {
             $this->bootstrap('stateStored')->sendCommandWithRouting($routingKey, 'sent', metadata: $metadata);
-            self::fail('Expected a command without an identifier to be refused');
-        } catch (MessagingException $exception) {
-            self::assertSame($errorCode, $exception->errorCode());
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame($errorCode->value, $exception->getCode());
             self::assertStringEndsWith('Have you forgot to add #[TargetIdentifier] in your Command or `aggregate.id` in metadata?', $exception->getMessage());
         }
     }
@@ -497,8 +497,8 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         $ecotone->sendCommandWithRouting("stand.close.{$mapping}", 'closed', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], 'toVenue' => 'b', 'toNumber' => '2']);
 
-        self::assertSame(['closed'], $this->notesOfSeat($ecotone, 'b', '2'));
-        self::assertSame([], $this->notesOfSeat($ecotone, 'a', '1'));
+        self::assertSame(['closed'], $this->notesOfSeat(ecotone: $ecotone, venue: 'b', number: '2'));
+        self::assertSame([], $this->notesOfSeat(ecotone: $ecotone, venue: 'a', number: '1'));
     }
 
     public function test_a_field_of_the_message_completes_the_identifiers_the_mapping_gives(): void
@@ -507,8 +507,8 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         $ecotone->sendCommandWithRouting('stand.close.command', '2', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], 'toVenue' => 'b']);
 
-        self::assertSame(['by command'], $this->notesOfSeat($ecotone, 'b', '2'));
-        self::assertSame([], $this->notesOfSeat($ecotone, 'a', '1'));
+        self::assertSame(['by command'], $this->notesOfSeat(ecotone: $ecotone, venue: 'b', number: '2'));
+        self::assertSame([], $this->notesOfSeat(ecotone: $ecotone, venue: 'a', number: '1'));
     }
 
     #[DataProvider('mappingsOfSeveralIdentifiers')]
@@ -519,7 +519,7 @@ final class IdentifierOfTheNextStepTest extends TestCase
         try {
             $ecotone->sendCommandWithRouting("stand.close.mapped.{$mapping}", '2', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], 'toVenue' => 'b']);
             self::fail();
-        } catch (\Exception $exception) {
+        } catch (Exception $exception) {
             self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier->value, $exception->getCode());
             self::assertStringContainsString('`number` has no value', $exception->getMessage());
         }
@@ -553,12 +553,12 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         try {
             $ecotone->sendCommandWithRouting("stand.close.{$mapping}", 'closed', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], ...$metadata]);
-            self::fail('Expected a next step without every identifier to be refused');
-        } catch (MessagingException $exception) {
-            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier, $exception->errorCode());
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame(ModellingErrorCode::NextStepMappingGivesNoIdentifier->value, $exception->getCode());
             self::assertStringContainsString("declares {$mappingName}, and for this message {$missing}.", $exception->getMessage());
         }
-        self::assertSame([], $this->notesOfSeat($ecotone, 'a', '1'));
+        self::assertSame([], $this->notesOfSeat(ecotone: $ecotone, venue: 'a', number: '1'));
     }
 
     public static function metadataGivingNotEveryIdentifier(): iterable
@@ -575,7 +575,7 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         $ecotone->sendCommandWithRouting("seat.pass.{$mapping}", 'passed', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], ...$metadata]);
 
-        self::assertSame(['passed'], $this->notesOfSeat($ecotone, 'a', '1'));
+        self::assertSame(['passed'], $this->notesOfSeat(ecotone: $ecotone, venue: 'a', number: '1'));
     }
 
     public function test_a_mapping_of_one_header_keeps_the_whole_carried_identifier_after_the_same_aggregate(): void
@@ -584,7 +584,7 @@ final class IdentifierOfTheNextStepTest extends TestCase
 
         $ecotone->sendCommandWithRouting('seat.pass.oneHeader', 'passed', metadata: ['aggregate.id' => ['venue' => 'a', 'number' => '1'], 'toVenue' => 'b']);
 
-        self::assertSame(['passed'], $this->notesOfSeat($ecotone, 'a', '1'));
+        self::assertSame(['passed'], $this->notesOfSeat(ecotone: $ecotone, venue: 'a', number: '1'));
     }
 
     private function notesOf(FlowTestSupport $ecotone, string $orderId): array

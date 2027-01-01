@@ -90,7 +90,7 @@ final class AggregateIdString
 
     private static function withoutUnderscoresAndCase(string $name): string
     {
-        return strtolower(str_replace('_', '', $name));
+        return strtolower(str_replace(search: '_', replace: '', subject: $name));
     }
 
     /**

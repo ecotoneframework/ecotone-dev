@@ -10,6 +10,7 @@ use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Distributed;
 use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\InternalHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\DataProtection\ChannelProtectionConfiguration;
 use Ecotone\Api\DataProtection\DataProtectionConfiguration;
 use Ecotone\Api\DataProtection\ErrorCode\DataProtectionErrorCode;
@@ -153,19 +154,7 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
     public function test_delayed_retry_stores_the_message_for_its_tenant(bool $insideHandler): void
     {
         $tickets = DbalBackedMessageChannelBuilder::create('tickets');
-        $refusal = new class () {
-            public int $left = 1;
-
-            #[ChannelInterceptor('tickets', precedence: -10)]
-            public function refuse(): void
-            {
-                if ($this->left > 0) {
-                    $this->left--;
-
-                    throw new RuntimeException('Channel refused the message');
-                }
-            }
-        };
+        $refusal = $this->refusalOfTheFirstSend();
         $sender = $this->sender([
             $tickets,
             ErrorHandlerConfiguration::create('errors', RetryTemplateBuilder::fixedBackOff(1000)->maxRetries(2)),
@@ -180,40 +169,57 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
 
     public static function keysWithoutTheOneOfTheTenant(): iterable
     {
-        yield 'another key' => [DataProtectionConfiguration::create('secondary', Key::createNewRandomKey())];
-        yield 'another key of the same name' => [DataProtectionConfiguration::create('primary', Key::createNewRandomKey())];
-        yield 'no keys' => [null];
+        foreach (['in a process without a tenant' => false, 'in a handler of another tenant' => true] as $place => $insideHandler) {
+            yield "another key, {$place}" => [DataProtectionConfiguration::create('secondary', Key::createNewRandomKey()), DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured, $insideHandler];
+            yield "another key of the same name, {$place}" => [DataProtectionConfiguration::create('primary', Key::createNewRandomKey()), DataProtectionErrorCode::WrongKeyOrModifiedCiphertext, $insideHandler];
+            yield "no keys, {$place}" => [null, DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured, $insideHandler];
+        }
     }
 
     #[DataProvider('keysWithoutTheOneOfTheTenant')]
-    public function test_tenant_that_can_not_be_decrypted_is_refused_and_not_taken_for_a_tenant(?DataProtectionConfiguration $keys): void
+    public function test_tenant_that_can_not_be_decrypted_is_refused_and_not_taken_for_a_tenant(?DataProtectionConfiguration $keys, DataProtectionErrorCode $expectedRefusal, bool $insideHandler): void
     {
         $deadLetter = DbalConfiguration::createWithDefaults()->withDeadLetter(true, 'shared_connection');
         $this->registerTicket($this->sender([$this->refusingChannel(), $deadLetter, PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('dbal_dead_letter')]), insideHandler: false);
         $tickets = DbalBackedMessageChannelBuilder::create('tickets');
         $replaying = $this->boot(
             serviceName: 'billing',
-            handlers: [],
+            handlers: [$this->replayingHandler()],
             extensionObjects: [
                 $tickets,
                 $deadLetter,
                 ...($keys === null ? [] : [$keys]),
                 DistributedServiceMap::initialize()->withCommandMapping(targetServiceName: 'ticket_service', channelName: 'tickets'),
-                MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_b' => 'connection_b'], defaultConnectionName: 'shared_connection'),
+                MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'shared_connection', 'tenant_b' => 'connection_b'], defaultConnectionName: 'shared_connection'),
             ],
             services: ['connection_b' => $this->connectionForTenantB(), 'shared_connection' => $this->connectionForTenantA()],
         );
         $refusal = null;
 
         try {
-            $replaying->getGateway(DeadLetterGateway::class)->replayAll();
+            $insideHandler
+                ? $replaying->sendCommandWithRouting(routingKey: 'replay', metadata: ['tenant' => 'tenant_a'])
+                : $replaying->getGateway(DeadLetterGateway::class)->replayAll();
         } catch (Exception $exception) {
-            $refusal = DataProtectionErrorCode::tryFrom($exception->getCode());
+            $refusal = $exception;
         }
 
-        $this->assertContains($refusal, [DataProtectionErrorCode::KeyOfEncryptedValueNotConfigured, DataProtectionErrorCode::WrongKeyOrModifiedCiphertext]);
         $this->assertSame([], $this->ticketsArrived($tickets));
+        $this->assertSame($expectedRefusal, DataProtectionErrorCode::tryFrom((int) $refusal?->getCode()));
         $this->assertSame(1, $replaying->getGateway(DeadLetterGateway::class)->count());
+    }
+
+    public function test_replay_in_a_handler_of_another_tenant_that_an_interceptor_stops_once_is_stored_for_its_own_tenant(): void
+    {
+        $deadLetter = DbalConfiguration::createWithDefaults()->withDeadLetter(true, 'shared_connection');
+        $this->registerTicket($this->sender([$this->refusingChannel(), $deadLetter, PollableChannelConfiguration::neverRetry('tickets')->withErrorChannel('dbal_dead_letter')]), insideHandler: false);
+        $tickets = DbalBackedMessageChannelBuilder::create('tickets');
+        $refusal = $this->refusalOfTheFirstSend();
+
+        $this->sender([$tickets, $deadLetter], [$this->replayingHandler(), $refusal])->sendCommandWithRouting(routingKey: 'replay', metadata: ['tenant' => 'tenant_a']);
+
+        $this->assertSame(0, $refusal->left);
+        $this->assertOnlyTheTargetTenantArrived($tickets);
     }
 
     public function test_tenant_is_unreadable_to_an_interceptor_of_the_application_right_after_the_protection(): void
@@ -232,6 +238,34 @@ final class SensitiveTenantOfARefusedMessageTest extends DbalMessagingTestCase
 
         $this->assertCount(1, $application->seen);
         $this->assertStringNotContainsString('tenant_b', $application->seen[0]);
+    }
+
+    private function refusalOfTheFirstSend(): object
+    {
+        return new class () {
+            public int $left = 1;
+
+            #[ChannelInterceptor('tickets', precedence: -10)]
+            public function refuse(): void
+            {
+                if ($this->left > 0) {
+                    $this->left--;
+
+                    throw new RuntimeException('Channel refused the message');
+                }
+            }
+        };
+    }
+
+    private function replayingHandler(): object
+    {
+        return new class () {
+            #[CommandHandler('replay')]
+            public function replay(#[Reference] DeadLetterGateway $deadLetter): void
+            {
+                $deadLetter->replayAll();
+            }
+        };
     }
 
     private function assertTenantIsProtectedIn(array $headersOfMessages): void

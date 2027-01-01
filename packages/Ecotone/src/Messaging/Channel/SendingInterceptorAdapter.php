@@ -100,7 +100,14 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
             foreach ($executedInterceptors as $channelInterceptor) {
                 try {
                     if ($reportedFailure !== null && $channelInterceptor instanceof SendRetryChannelInterceptor) {
-                        $recovery = $channelInterceptor->recover($messageToSend, $sendingChannel, $reportedFailure);
+                        $recovery = $this->recoverPrepared(
+                            sendRetry: $channelInterceptor,
+                            notExecutedPreparations: array_filter($channelInterceptors, static fn (ChannelInterceptor $preparation): bool => $preparation instanceof SendRetryPreparingChannelInterceptor && ! in_array($preparation, $executedInterceptors, true)),
+                            message: $messageToSend,
+                            target: $target,
+                            sendingChannel: $sendingChannel,
+                            failure: $reportedFailure,
+                        );
                         $shouldThrow = $shouldThrow && $recovery === SendRecovery::Failed;
                         $reportedFailure = $recovery === SendRecovery::Delivered ? null : $reportedFailure;
 
@@ -133,6 +140,26 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
         }
 
         $this->executePostSend(messageToSend: $messageToSend, executedInterceptors: $executedInterceptors, firstCleanupFailure: $firstCleanupFailure, target: $target);
+    }
+
+    /**
+     * @param ChannelInterceptor[] $notExecutedPreparations
+     */
+    private function recoverPrepared(SendRetryChannelInterceptor $sendRetry, array $notExecutedPreparations, Message $message, MessageChannel $target, MessageChannel $sendingChannel, Throwable $failure): SendRecovery
+    {
+        $executedPreparations = [];
+        try {
+            foreach ($notExecutedPreparations as $preparation) {
+                $preparation->preSend($message, $target);
+                $executedPreparations[] = $preparation;
+            }
+
+            return $sendRetry->recover($message, $sendingChannel, $failure);
+        } finally {
+            foreach (array_reverse($executedPreparations) as $preparation) {
+                $preparation->afterSendCompletion($message, $target, null);
+            }
+        }
     }
 
     /**

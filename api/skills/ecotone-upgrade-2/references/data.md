@@ -185,7 +185,9 @@ These are the changes of release 3. The releases before it are below.
 - the result of `getDocumentVersion($collection, $id)`, read before the document, where two writers can meet.
 
 An aggregate or saga with several `#[Identifier]` properties was kept under the last one and is not found there any more: write
-each document of its collection `aggregates_<class name>` again under the JSON object of all its identifiers, in declared order.
+each document of its collection `aggregates_<class name>` again under the JSON object of all its identifiers, in alphabetical
+order of their names. Ignore underscores and ASCII case when sorting, breaking ties by the original names. Write the values
+as strings. For example, venue B and number 7 give `{"number":"7","venue":"B"}`.
 The other aggregates and sagas kept in the document store load and save without a change, with one difference: creating one under an id that
 is already stored replaced it in 1.x and throws `ConcurrencyException` now. Look for factory methods that rely on it, for
 example a message handled twice, and give them a non-static handler for the existing one. Adding `#[Version]` turns on a check for concurrent

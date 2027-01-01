@@ -114,15 +114,6 @@ public function finishOrder(PaymentWasDoneEvent $event): void
 }
 ```
 
-## The Next Step of Another Handler
-
-When a handler is the next step of another one (`outputChannelName`), its own mapping decides which aggregate is called.
-To call the aggregate with the identifier of the step before, declare no mapping on that handler. A mapping that gives no
-value after a step of another aggregate is refused. With an asynchronous service step between two aggregates the
-identifier of the first one is used, whatever the mapping gives: give their identifiers different names there.
-A header the mapping reads is given by the sender or by an `#[After(changeHeaders: true)]` interceptor of the step before; one
-from a `#[Before]` or `#[Presend]` interceptor of the next handler comes too late.
-
 ## Rules
 
 ### 1. Name the property like the identifier and add nothing else
@@ -168,6 +159,17 @@ When the aggregate keeps its identity in a property of another name, a public me
 - **Expected:** the aggregate has no `#[Identifier]` property for that id and exposes it through a public method
   carrying `#[IdentifierMethod('<identifier name>')]`; messages then carry a property of that identifier name.
 - **Verified by:** `eval:order-and-shipping`
+
+### 7. A synchronous next handler uses its own mapping
+
+When a handler is the next step of another one (`outputChannelName`), its own mapping decides which aggregate is called.
+When the identifier names match, omit the mapping to reuse the previous identifier. A mapping that gives no
+value after a step of another aggregate is refused. With an asynchronous service step between two aggregates the
+identifier of the first one is used, whatever the mapping gives: give their identifiers different names there.
+A header the mapping reads is given by the sender or by an `#[After(changeHeaders: true)]` interceptor of the step before; one
+from a `#[Before]` or `#[Presend]` interceptor of the next handler comes too late.
+- **Expected:** map the next handler to its own identifier before it runs, explain missing values and distinguish a queued service step.
+- **Verified by:** `eval:ticket-to-order-next-step`
 
 ## Additional resources
 

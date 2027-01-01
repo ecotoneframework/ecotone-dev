@@ -8,9 +8,11 @@ use Ecotone\Api\Attribute\LogAfter;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Logging\LoggingLevel;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Conversion\ArrayToJson\ArrayToJsonConverter;
 use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
 use Ecotone\Messaging\Conversion\ObjectToSerialized\SerializingConverter;
+use Ecotone\Messaging\Handler\Logger\FailedMessageDescription;
 use Ecotone\Messaging\Handler\Logger\LoggingInterceptor;
 use Ecotone\Messaging\Handler\Logger\StubLoggingGateway;
 use Ecotone\Messaging\Support\InvalidArgumentException;
@@ -47,7 +49,7 @@ class LoggingInterceptorTest extends TestCase
         $loggingService = new StubLoggingGateway();
         $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
             new SerializingConverter(),
-        ]));
+        ]), new FailedMessageDescription(EventMapper::createEmpty()), false);
 
         $payload = ['some'];
         $message = StaticMessageBuilder::withPayload($payload)->build();
@@ -65,7 +67,7 @@ class LoggingInterceptorTest extends TestCase
         $loggingService = new StubLoggingGateway();
         $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
             new SerializingConverter(),
-        ]));
+        ]), new FailedMessageDescription(EventMapper::createEmpty()), false);
 
         $payload = Uuid::uuid4();
         $message = StaticMessageBuilder::withPayload($payload)->build();
@@ -82,7 +84,7 @@ class LoggingInterceptorTest extends TestCase
         $loggingService = new StubLoggingGateway();
         $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
             new ArrayToJsonConverter(),
-        ]));
+        ]), new FailedMessageDescription(EventMapper::createEmpty()), false);
 
         $payload = ['some'];
         $message = StaticMessageBuilder::withPayload($payload)
@@ -101,7 +103,7 @@ class LoggingInterceptorTest extends TestCase
         $loggingService = new StubLoggingGateway();
         $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
             new ArrayToJsonConverter(),
-        ]));
+        ]), new FailedMessageDescription(EventMapper::createEmpty()), false);
 
         $payload = 'some';
         $message = StaticMessageBuilder::withPayload($payload)->build();

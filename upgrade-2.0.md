@@ -1878,14 +1878,14 @@ serialization media type and default error channel survived the merge; every oth
 
 **Now:** `ServiceConfiguration` is an extension object like `DbalConfiguration`: it holds the application settings
 only - `withServiceName()`, `withDefaultSerializationMediaType()`, `withDefaultErrorChannel()`,
-`withConsumerMemoryLimit()`, `withConnectionRetryTemplate()`, `withHeadersInLogContext()` - and is returned from exactly
-one `#[ServiceContext]` method (or passed once in `EcotoneLite`'s `extensionObjects:`). Nothing is merged: a second
-one is refused at bootstrap, naming both origins:
+`withConsumerMemoryLimit()`, `withConnectionRetryTemplate()`, `withHeadersInLogContext()`,
+`withPayloadInFailureLogs()` - and is returned from exactly one `#[ServiceContext]` method (or passed once in
+`EcotoneLite`'s `extensionObjects:`). Nothing is merged: a second one is refused at bootstrap, naming both origins:
 `ConfigurationException: Ecotone was given more than one ServiceConfiguration: App\Billing::first() and
 App\Shipping::second() each return one. Ecotone reads exactly one ServiceConfiguration, so it cannot tell which
-serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate or
-headersInLogContext to apply. Keep one #[ServiceContext] method returning ServiceConfiguration::createWithDefaults()
-and move every with*() call onto it.`
+serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate,
+headersInLogContext or withPayloadInFailureLogs to apply. Keep one #[ServiceContext] method returning
+ServiceConfiguration::createWithDefaults() and move every with*() call onto it.`
 
 The framework configuration keeps only what has to be known before the `#[ServiceContext]` methods can be found:
 `namespaces`, `loadSrcNamespaces` / `loadAppNamespaces`, `enabledModulePackageNames`, `test` and `licenceKey`. The
@@ -5327,6 +5327,36 @@ context key of its own, here `tenant`:
 
 ```php
 ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])
+```
+
+### The failure log of a message consumer names the message and leaves its payload out
+
+**Before:** when a message failed in a consumer, the critical log line had the whole payload under the context key `payload`,
+beside `exception`. It did not say which message failed, or where.
+
+**Now:** the line has the same level and the same text, and these context keys in place of `payload`:
+
+| Key | Value |
+|---|---|
+| `exception` | the exception, as before |
+| `message_id`, `correlation_id`, `parent_id` | the ids of the message |
+| the headers of `withHeadersInLogContext()` | each under its own name |
+| `channel` | the message channel the message was consumed from |
+| `endpoint_id` | the endpoint id of the consumer |
+| `message_type` | the type the message was stored with, or the class of its payload; left out when there is none |
+| `routing_key` | the routing key it was sent with, when `message_type` is missing or is not a class |
+
+What `#[LogBefore]`, `#[LogAfter]` and `#[LogError]` log is unchanged: they keep the payload.
+
+**How to adapt:** if you read payloads in the failure log, switch them on. The key `payload` is then there as before, next to
+the new ones:
+
+```php
+#[ServiceContext]
+public function serviceConfiguration(): ServiceConfiguration
+{
+    return ServiceConfiguration::createWithDefaults()->withPayloadInFailureLogs();
+}
 ```
 
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute

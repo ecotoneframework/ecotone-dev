@@ -25,6 +25,7 @@ final class ServiceConfiguration
         public readonly ?int $defaultMemoryLimitInMegabytes = PollingMetadata::DEFAULT_MEMORY_LIMIT_MEGABYTES,
         public readonly ?RetryTemplateBuilder $connectionRetryTemplate = null,
         public readonly array $headersInLogContext = [],
+        public readonly bool $withPayloadInFailureLogs = false,
     ) {
     }
 
@@ -74,5 +75,10 @@ final class ServiceConfiguration
         }
 
         return new self(...[...get_object_vars($this), 'headersInLogContext' => array_values(array_unique($headerNames))]);
+    }
+
+    public function withPayloadInFailureLogs(bool $withPayloadInFailureLogs = true): self
+    {
+        return new self(...[...get_object_vars($this), 'withPayloadInFailureLogs' => $withPayloadInFailureLogs]);
     }
 }

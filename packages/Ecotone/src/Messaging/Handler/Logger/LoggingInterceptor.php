@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ecotone\Messaging\Handler\Logger;
 
+use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\LogAfter;
 use Ecotone\Api\Attribute\LogBefore;
 use Ecotone\Api\Attribute\LogError;
@@ -11,8 +12,8 @@ use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Messaging\Conversion\ConversionService;
+use Ecotone\Messaging\Endpoint\ConsumedChannelName;
 use Ecotone\Messaging\Handler\Type;
-use Psr\Log\LogLevel;
 use Throwable;
 
 /**
@@ -25,8 +26,12 @@ use Throwable;
  */
 class LoggingInterceptor
 {
-    public function __construct(private LoggingGateway $loggingGateway, private ConversionService $conversionService)
-    {
+    public function __construct(
+        private LoggingGateway $loggingGateway,
+        private ConversionService $conversionService,
+        private FailedMessageDescription $failedMessageDescription,
+        private bool $withPayloadInFailureLogs,
+    ) {
     }
 
     public function logBefore(Message $message, LogBefore $logAnnotation): void
@@ -46,23 +51,38 @@ class LoggingInterceptor
         $this->loggingGateway->log($logAnnotation->logLevel, $payload, $logAnnotation->logFullMessage ? ['headers' => (string)$message->getHeaders()] : []);
     }
 
-    public function logException(MethodInvocation $methodInvocation, Message $message, ?LogError $logAnnotation)
+    public function logError(MethodInvocation $methodInvocation, Message $message, LogError $logAnnotation): mixed
     {
         try {
-            $returnValue = $methodInvocation->proceed();
+            return $methodInvocation->proceed();
         } catch (Throwable $exception) {
             $context = ['payload' => $this->convertPayloadToScalarType($message), 'exception' => $exception];
 
-            if ($logAnnotation?->isLogFullMessage()) {
+            if ($logAnnotation->isLogFullMessage()) {
                 $context['headers'] = (string)$message->getHeaders();
             }
 
-            $this->loggingGateway->log($logAnnotation?->logLevel ?? LogLevel::CRITICAL, $exception->getMessage(), $context);
+            $this->loggingGateway->log($logAnnotation->logLevel, $exception->getMessage(), $context);
 
             throw $exception;
         }
+    }
 
-        return $returnValue;
+    public function logException(MethodInvocation $methodInvocation, Message $message, AsynchronousRunningEndpoint $asynchronousRunningEndpoint): mixed
+    {
+        try {
+            return $methodInvocation->proceed();
+        } catch (Throwable $exception) {
+            $this->loggingGateway->critical($exception->getMessage(), $message, [
+                'exception' => $exception,
+                'channel' => ConsumedChannelName::of($message),
+                'endpoint_id' => $asynchronousRunningEndpoint->getEndpointId(),
+                ...$this->failedMessageDescription->of($message),
+                ...($this->withPayloadInFailureLogs ? ['payload' => $this->convertPayloadToScalarType($message)] : []),
+            ]);
+
+            throw $exception;
+        }
     }
 
     private function convertPayloadToScalarType(Message $message): string

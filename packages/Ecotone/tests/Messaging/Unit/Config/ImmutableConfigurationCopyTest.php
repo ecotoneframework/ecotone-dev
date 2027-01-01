@@ -185,7 +185,7 @@ final class ImmutableConfigurationCopyTest extends TestCase
             ->withHeadersInLogContext(['userId']);
 
         self::assertSame(
-            ['serviceName', 'defaultSerializationMediaType', 'defaultErrorChannel', 'defaultMemoryLimitInMegabytes', 'connectionRetryTemplate', 'headersInLogContext'],
+            ['serviceName', 'defaultSerializationMediaType', 'defaultErrorChannel', 'defaultMemoryLimitInMegabytes', 'connectionRetryTemplate', 'headersInLogContext', 'withPayloadInFailureLogs'],
             array_keys(get_object_vars($original)),
         );
         self::assertCopyChangesOnly($original, fn (ServiceConfiguration $configuration) => $configuration->withServiceName('shipping'), ['serviceName' => 'shipping']);
@@ -194,6 +194,7 @@ final class ImmutableConfigurationCopyTest extends TestCase
         self::assertCopyChangesOnly($original, fn (ServiceConfiguration $configuration) => $configuration->withConsumerMemoryLimit(512), ['defaultMemoryLimitInMegabytes' => 512]);
         self::assertCopyChangesOnly($original, fn (ServiceConfiguration $configuration) => $configuration->withConnectionRetryTemplate($otherRetryTemplate), ['connectionRetryTemplate' => $otherRetryTemplate]);
         self::assertCopyChangesOnly($original, fn (ServiceConfiguration $configuration) => $configuration->withHeadersInLogContext(['region']), ['headersInLogContext' => ['region']]);
+        self::assertCopyChangesOnly($original, fn (ServiceConfiguration $configuration) => $configuration->withPayloadInFailureLogs(), ['withPayloadInFailureLogs' => true]);
     }
 
     public function test_bootstrap_configuration_copy_changes_only_the_named_fields(): void

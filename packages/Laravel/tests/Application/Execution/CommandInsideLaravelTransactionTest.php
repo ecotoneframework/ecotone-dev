@@ -9,12 +9,14 @@ use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
+use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Laravel\LaravelConnectionReference;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Test\LicenceTesting;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -60,7 +62,7 @@ final class CommandInsideLaravelTransactionTest extends TestCase
     {
         $ecotone = $this->bootstrap($transactionOnCommandBus);
 
-        $failure = DB::transaction(fn () => $this->failureOf($ecotone, $routingKey, 'always fails'));
+        $failure = DB::transaction(fn () => $this->failureOf($ecotone, routingKey: $routingKey, failure: 'always fails'));
 
         self::assertSame('the order failed', $failure);
         self::assertSame(1, $ecotone->sendQueryWithRouting('order.attempts'));
@@ -73,8 +75,8 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         $ecotone = $this->bootstrap($transactionOnCommandBus);
 
         DB::beginTransaction();
-        $failure = $this->failureOf($ecotone, $routingKey, 'fails once');
-        $failureWhenSentAgain = $this->failureOf($ecotone, $routingKey, 'fails once');
+        $failure = $this->failureOf($ecotone, routingKey: $routingKey, failure: 'fails once');
+        $failureWhenSentAgain = $this->failureOf($ecotone, routingKey: $routingKey, failure: 'fails once');
         DB::commit();
 
         self::assertSame('the order failed', $failure);
@@ -87,10 +89,10 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         $ecotone = $this->bootstrap(transactionOnCommandBus: true);
 
         DB::beginTransaction();
-        $failure = $this->failureOf($ecotone, 'order.store.deduplicated.without.transaction', 'fails once');
+        $failure = $this->failureOf($ecotone, routingKey: 'order.store.deduplicated.without.transaction', failure: 'fails once');
         $attemptsOfFirstCommand = $ecotone->sendQueryWithRouting('order.attempts');
-        $this->failureOf($ecotone, 'order.store.deduplicated.without.transaction', 'fails once');
-        $this->failureOf($ecotone, 'order.store.deduplicated.without.transaction', 'fails once');
+        $this->failureOf($ecotone, routingKey: 'order.store.deduplicated.without.transaction', failure: 'fails once');
+        $this->failureOf($ecotone, routingKey: 'order.store.deduplicated.without.transaction', failure: 'fails once');
         DB::commit();
 
         self::assertSame('the order failed', $failure);
@@ -103,10 +105,53 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         config(['database.connections.beside' => config('database.connections.' . config('database.default'))]);
         $ecotone = $this->bootstrap(transactionOnCommandBus: false, connections: [LaravelConnectionReference::create('beside', 'beside')]);
 
-        $failure = DB::connection('beside')->transaction(fn () => $this->failureOf($ecotone, 'order.store', 'fails once'));
+        $failure = DB::connection('beside')->transaction(fn () => $this->failureOf($ecotone, routingKey: 'order.store', failure: 'fails once'));
 
         self::assertSame('the order failed', $failure);
         self::assertSame(1, $ecotone->sendQueryWithRouting('order.attempts'));
+    }
+
+    public function test_a_registered_laravel_connection_that_is_not_configured_does_not_stop_commands_that_do_not_use_it(): void
+    {
+        $ecotone = $this->bootstrap(transactionOnCommandBus: true, connections: [LaravelConnectionReference::create('other', 'other')]);
+
+        $failure = $this->failureOf($ecotone, routingKey: 'order.store', failure: 'fails once');
+
+        self::assertNull($failure);
+        self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
+    }
+
+    public function test_a_command_is_not_retried_inside_a_laravel_transaction_beside_a_registered_connection_that_is_not_configured(): void
+    {
+        $ecotone = $this->bootstrap(transactionOnCommandBus: true, connections: [LaravelConnectionReference::create('other', 'other')]);
+
+        $failure = DB::transaction(fn () => $this->failureOf($ecotone, routingKey: 'order.store', failure: 'fails once'));
+
+        self::assertSame('the order failed', $failure);
+        self::assertSame(1, $ecotone->sendQueryWithRouting('order.attempts'));
+    }
+
+    #[DataProvider('commands')]
+    public function test_a_command_of_a_tenant_is_retried_in_its_own_transaction_and_attempted_once_inside_a_laravel_transaction_of_that_tenant(string $routingKey, bool $transactionOnCommandBus): void
+    {
+        $connection = config('database.connections.' . config('database.default'));
+        config(['database.connections.first_tenant' => $connection, 'database.connections.second_tenant' => $connection]);
+        $ecotone = $this->bootstrap(
+            transactionOnCommandBus: $transactionOnCommandBus,
+            connections: [MultiTenantConfiguration::create('tenant', ['first' => LaravelConnectionReference::create('first_tenant'), 'second' => LaravelConnectionReference::create('second_tenant')])],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+            withDefaultConnection: false,
+        );
+        $sendOfSecondTenant = fn (): ?string => $this->failureOf($ecotone, routingKey: $routingKey, failure: 'fails once', metadata: ['tenant' => 'second']);
+
+        $failure = DB::connection('second_tenant')->transaction($sendOfSecondTenant);
+        $attemptsInsideTransaction = $ecotone->sendQueryWithRouting('order.attempts', metadata: ['tenant' => 'second']);
+        $failureWhenSentAgain = $sendOfSecondTenant();
+
+        self::assertSame('the order failed', $failure);
+        self::assertSame(1, $attemptsInsideTransaction);
+        self::assertNull($failureWhenSentAgain);
+        self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts', metadata: ['tenant' => 'second']));
     }
 
     #[DataProvider('commands')]
@@ -115,16 +160,16 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         $ecotone = $this->bootstrap($transactionOnCommandBus);
 
         DB::transaction(static fn () => DB::table('laravel_transaction_orders')->count());
-        $failure = $this->failureOf($ecotone, $routingKey, 'fails once');
+        $failure = $this->failureOf($ecotone, routingKey: $routingKey, failure: 'fails once');
 
         self::assertNull($failure);
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
     }
 
-    private function failureOf(FlowTestSupport $ecotone, string $routingKey, string $failure): ?string
+    private function failureOf(FlowTestSupport $ecotone, string $routingKey, string $failure, array $metadata = []): ?string
     {
         try {
-            $ecotone->sendCommandWithRouting($routingKey, $failure, metadata: [MessageHeaders::MESSAGE_ID => $this->commandId]);
+            $ecotone->sendCommandWithRouting($routingKey, $failure, metadata: [MessageHeaders::MESSAGE_ID => $this->commandId, ...$metadata]);
         } catch (RuntimeException $exception) {
             return $exception->getMessage();
         }
@@ -132,7 +177,7 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         return null;
     }
 
-    private function bootstrap(bool $transactionOnCommandBus, array $connections = []): FlowTestSupport
+    private function bootstrap(bool $transactionOnCommandBus, array $connections = [], ?string $licenceKey = null, bool $withDefaultConnection = true): FlowTestSupport
     {
         $handlers = new class () {
             private int $attempts = 0;
@@ -172,13 +217,14 @@ final class CommandInsideLaravelTransactionTest extends TestCase
             classesToResolve: [],
             containerOrAvailableServices: [$handlers],
             extensionObjects: [
-                LaravelConnectionReference::defaultConnection((string) config('database.default')),
+                ...($withDefaultConnection ? [LaravelConnectionReference::defaultConnection((string) config('database.default'))] : []),
                 ...$connections,
                 DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus($transactionOnCommandBus),
                 InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3),
             ],
             enabledModules: [ModulePackageList::LARAVEL_PACKAGE, ModulePackageList::DBAL_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../../',
+            licenceKey: $licenceKey,
         );
     }
 }

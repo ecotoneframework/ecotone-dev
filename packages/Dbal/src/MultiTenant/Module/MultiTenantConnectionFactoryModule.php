@@ -14,6 +14,7 @@ use Ecotone\Api\Dbal\Attribute\OnTenantActivation;
 use Ecotone\Api\Dbal\Attribute\OnTenantDeactivation;
 use Ecotone\Api\Dbal\Attribute\WithTenantResolver;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
+use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
@@ -33,6 +34,7 @@ use Ecotone\Dbal\DbalInboundChannelAdapterBuilder;
 use Ecotone\Dbal\MultiTenant\DatabaseOfSendingTenant;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Dbal\MultiTenant\MultiTenantHeaderResolver;
+use Ecotone\Dbal\MultiTenant\NamedTenantIsGiven;
 use Ecotone\Dbal\MultiTenant\RoundRobinOfTenants;
 use Ecotone\Dbal\MultiTenant\TargetTenantOfReceivedMessage;
 use Ecotone\Dbal\MultiTenant\TenantOfSendingService;
@@ -349,6 +351,10 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
             DatabaseOfSendingTenant::class,
             new Definition(DatabaseOfSendingTenant::class, [Reference::to($multiTenantConfiguration->getReferenceName())])
         );
+        $messagingConfiguration->registerServiceDefinition(
+            NamedTenantIsGiven::class,
+            new Definition(NamedTenantIsGiven::class, [$multiTenantConfiguration->tenantHeaderName, Reference::to($multiTenantConfiguration->getReferenceName())])
+        );
 
         foreach (ExtensionObjectResolver::resolve(MessageChannelBuilder::class, $extensionObjects) as $channel) {
             if ($channel instanceof DynamicMessageChannelBuilder && $channel->internalMessageChannels === []) {
@@ -362,6 +368,12 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                 )
                     ->withPrecedence(PrecedenceChannelInterceptor::KEPT_IN_THIS_SERVICE_PRECEDENCE)
             );
+            if ($this->storesInDatabasesOfTenants($channel, $multiTenantConfiguration)) {
+                $messagingConfiguration->registerChannelInterceptor(
+                    SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: NamedTenantIsGiven::class)
+                        ->withPrecedence(PrecedenceChannelInterceptor::KEPT_IN_THIS_SERVICE_PRECEDENCE - 1)
+                );
+            }
             if ($channel->isPollable()) {
                 $messagingConfiguration->registerChannelInterceptor(
                     SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: DatabaseOfSendingTenant::class)
@@ -369,6 +381,15 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                 );
             }
         }
+    }
+
+    private function storesInDatabasesOfTenants(MessageChannelBuilder $channel, MultiTenantConfiguration $multiTenantConfiguration): bool
+    {
+        if ($channel instanceof DynamicMessageChannelBuilder) {
+            return array_filter($channel->internalMessageChannels, fn (MessageChannelBuilder $internalChannel): bool => $this->storesInDatabasesOfTenants($internalChannel, $multiTenantConfiguration)) !== [];
+        }
+
+        return $channel instanceof DbalBackedMessageChannelBuilder && $channel->connectionReferenceName === $multiTenantConfiguration->getReferenceName();
     }
 
     public function getModuleExtensions(ServiceConfiguration $serviceConfiguration, array $serviceExtensions): array

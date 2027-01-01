@@ -11,6 +11,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Modelling\AggregateNotFoundException;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Support\FrameworkHeaders;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisService;
 use WeakMap;
 
 /**
@@ -80,7 +81,7 @@ class MessageHeadersPropagatorInterceptor
 
     public function propagateHeaders(array $headers): array
     {
-        $context = $this->getLastHeaders();
+        $context = array_diff_key($this->getLastHeaders(), array_flip(HeadersKeptInThisService::namesWithoutHeaderIn($headers)));
 
         return $context === [] ? $headers : FrameworkHeaders::propagateContextHeaders($context, $headers);
     }

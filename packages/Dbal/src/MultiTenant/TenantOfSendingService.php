@@ -43,6 +43,10 @@ final class TenantOfSendingService extends AbstractChannelInterceptor
 
     public function nameOnDistributedMessage(Message $message): Message
     {
+        if (in_array($this->tenantHeaderName, HeadersKeptInThisService::namesWithoutHeaderIn($message->getHeaders()->headers()), true)) {
+            return $message;
+        }
+
         $isTenantRunning = $this->tenants->hasActiveTenant();
         $tenant = $isTenantRunning ? $this->tenants->currentActiveTenant() : $this->tenantIn($message->getHeaders()->headers());
         if ($tenant === null) {

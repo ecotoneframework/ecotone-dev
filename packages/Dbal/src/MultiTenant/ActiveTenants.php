@@ -12,6 +12,11 @@ final class ActiveTenants
     public ?string $currentActiveTenant = null;
     public mixed $tenantOfDistributedSend = null;
 
+    /**
+     * @var array<int, string|null>
+     */
+    public array $tenantsOfSends = [];
+
     public function __construct(public ?string $pollingConsumerTenant)
     {
     }

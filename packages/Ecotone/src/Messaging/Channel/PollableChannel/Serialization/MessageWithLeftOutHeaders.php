@@ -40,6 +40,48 @@ final class MessageWithLeftOutHeaders implements Message
         return $message instanceof self ? $message->leftOutHeaders : [];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public static function everyHeaderOf(Message $message): array
+    {
+        return array_replace(self::leftOutHeadersOf($message), $message->getHeaders()->headers());
+    }
+
+    /**
+     * @param array{payload: mixed, headers: array<string, mixed>, leftOutHeaders?: array<string, mixed>} $entry
+     * @return array<string, mixed>
+     */
+    public static function everyHeaderOfBatchEntry(array $entry): array
+    {
+        return array_replace($entry[self::LEFT_OUT_HEADERS] ?? [], $entry['headers']);
+    }
+
+    /**
+     * @param array<string, mixed> $headers
+     */
+    public static function movingBeside(Message $message, array $headers, MessageBuilder $messageBuilder): Message
+    {
+        return self::keepingBeside(
+            $messageBuilder->fromMessage(self::withoutLeftOutHeaders($message))->removeHeaders(array_keys($headers))->build(),
+            array_replace(self::leftOutHeadersOf($message), $headers),
+        );
+    }
+
+    /**
+     * @param array{payload: mixed, headers: array<string, mixed>, leftOutHeaders?: array<string, mixed>} $entry
+     * @param array<string, mixed> $headers
+     * @return array{payload: mixed, headers: array<string, mixed>, leftOutHeaders?: array<string, mixed>}
+     */
+    public static function movingBesideOfBatchEntry(array $entry, array $headers): array
+    {
+        return $headers === [] ? $entry : [
+            ...$entry,
+            'headers' => array_diff_key($entry['headers'], $headers),
+            self::LEFT_OUT_HEADERS => array_replace($entry[self::LEFT_OUT_HEADERS] ?? [], $headers),
+        ];
+    }
+
     public static function withoutLeftOutHeaders(Message $message): Message
     {
         return $message instanceof self ? $message->sentMessage : $message;

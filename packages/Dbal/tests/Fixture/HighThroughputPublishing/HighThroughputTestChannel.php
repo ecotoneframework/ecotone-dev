@@ -7,6 +7,7 @@ namespace Test\Ecotone\Dbal\Fixture\HighThroughputPublishing;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\PollableChannel;
 use Ecotone\Messaging\Channel\BatchSupportingMessageChannel;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PendingDeliveryRegistry;
@@ -24,6 +25,7 @@ final class HighThroughputTestChannel implements PollableChannel, BatchSupportin
     public function __construct(
         private string $channelName,
         private PendingDeliveryRegistry $pendingDeliveryRegistry,
+        private MessageBuilder $messageBuilder,
         private ?string $deliveryFailureReason = null,
     ) {
     }
@@ -42,7 +44,7 @@ final class HighThroughputTestChannel implements PollableChannel, BatchSupportin
             $this->queue[] = $message;
         }
 
-        $pendingDelivery = new TestPendingDelivery($message, $this->channelName, $this->deliveryFailureReason);
+        $pendingDelivery = new TestPendingDelivery($message, $this->channelName, $this->messageBuilder, $this->deliveryFailureReason);
 
         if (! $this->pendingDeliveryRegistry->isScopeActive()) {
             $deliveryResult = $pendingDelivery->awaitDelivery();

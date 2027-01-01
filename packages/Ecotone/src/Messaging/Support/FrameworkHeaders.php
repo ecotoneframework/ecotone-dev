@@ -159,6 +159,7 @@ final class FrameworkHeaders
             $metadata[DistributedBusHeader::DISTRIBUTED_SOURCE_SERVICE_NAME],
             $metadata[DistributedBusHeader::DISTRIBUTED_TARGET_SERVICE_NAME],
             $metadata[DistributedBusHeader::DISTRIBUTED_TARGET_TENANT],
+            $metadata[DistributedBusHeader::DISTRIBUTED_KEPT_IN_THIS_SERVICE],
             $metadata[DistributedBusHeader::DISTRIBUTED_REPLY_ROUTING_KEY],
         );
 

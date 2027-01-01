@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Dbal\Fixture\HighThroughputPublishing;
 
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
+use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Messaging\Channel\DeliveryConfirmation\PendingDeliveryRegistry;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
@@ -44,6 +45,7 @@ final class HighThroughputTestChannelBuilder implements MessageChannelBuilder
         return new Definition(HighThroughputTestChannel::class, [
             $this->channelName,
             new Reference(PendingDeliveryRegistry::class),
+            new Reference(MessageBuilder::class),
             $this->deliveryFailureReason,
         ]);
     }

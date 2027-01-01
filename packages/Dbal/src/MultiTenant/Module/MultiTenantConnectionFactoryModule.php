@@ -18,6 +18,8 @@ use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\DistributedServiceMap;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -28,6 +30,7 @@ use Ecotone\Api\Gateway\QueryBus;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Dbal\DbalInboundChannelAdapterBuilder;
+use Ecotone\Dbal\MultiTenant\DatabaseOfSendingTenant;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Dbal\MultiTenant\MultiTenantHeaderResolver;
 use Ecotone\Dbal\MultiTenant\RoundRobinOfTenants;
@@ -51,8 +54,10 @@ use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInterceptorBuilder;
+use Ecotone\Messaging\PrecedenceChannelInterceptor;
 use Ecotone\Messaging\Support\LicensingException;
 use Ecotone\Modelling\MessageHandling\Distribution\DistributionEntrypoint;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisServiceChannelInterceptor;
 use Ecotone\Modelling\MessageHandling\Distribution\Module\DistributedBusWithServiceMapModule;
 use Ecotone\Modelling\MessageHandling\MetadataPropagator\MessageHeadersPropagatorInterceptor;
 use Psr\Container\ContainerInterface;
@@ -244,6 +249,7 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                     referenceName: TenantOfSendingService::class,
                 ));
             }
+            $this->registerHeadersKeptInThisService($messagingConfiguration, $extensionObjects, $multiTenantConfig);
 
             $messagingConfiguration->registerServiceDefinition(
                 TargetTenantOfReceivedMessage::class,
@@ -301,6 +307,33 @@ final class MultiTenantConnectionFactoryModule extends NoExternalConfigurationMo
                     WithTenantResolver::class,
                     true
                 )
+            );
+        }
+    }
+
+    private function registerHeadersKeptInThisService(Configuration $messagingConfiguration, array $extensionObjects, MultiTenantConfiguration $multiTenantConfiguration): void
+    {
+        $messagingConfiguration->registerServiceDefinition(
+            HeadersKeptInThisServiceChannelInterceptor::class,
+            new Definition(HeadersKeptInThisServiceChannelInterceptor::class, [Reference::to(MessageBuilder::class)])
+        );
+        $messagingConfiguration->registerServiceDefinition(
+            DatabaseOfSendingTenant::class,
+            new Definition(DatabaseOfSendingTenant::class, [$multiTenantConfiguration->tenantHeaderName, Reference::to($multiTenantConfiguration->getReferenceName())])
+        );
+
+        foreach (ExtensionObjectResolver::resolve(MessageChannelBuilder::class, $extensionObjects) as $channel) {
+            if (! $channel->isPollable() || ($channel instanceof DynamicMessageChannelBuilder && $channel->internalMessageChannels === [])) {
+                continue;
+            }
+
+            $messagingConfiguration->registerChannelInterceptor(
+                SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: HeadersKeptInThisServiceChannelInterceptor::class)
+                    ->withPrecedence(PrecedenceChannelInterceptor::KEPT_IN_THIS_SERVICE_PRECEDENCE)
+            );
+            $messagingConfiguration->registerChannelInterceptor(
+                SimpleChannelInterceptorBuilder::create(channelName: $channel->getMessageChannelName(), referenceName: DatabaseOfSendingTenant::class)
+                    ->withPrecedence(PrecedenceChannelInterceptor::DATABASE_OF_SEND_PRECEDENCE)
             );
         }
     }

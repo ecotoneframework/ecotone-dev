@@ -4299,6 +4299,10 @@ message names the tenant of the receiving service with a parameter of its own, `
 - The tenant header of the sender's own `MultiTenantConfiguration` is taken out before the message leaves, **without an
   error or a log**, wherever it was given: in `metadata` or in the headers of a batch entry. Outside a handler it still
   chooses the database the message is stored in. In a handler that runs for a tenant, the running tenant chooses it.
+- When the channel to the other service refuses the message, the failed message in the error channel, the dead letter
+  and the delayed retry has the sender's tenant header again, together with the header
+  `ecotone.distributed.keptInThisService` that names it; a retry and a replay store the message for that tenant and take
+  both out again.
 - A receiving service without `MultiTenantConfiguration` that reads the sender's tenant header, for example with
   `#[Header('tenant')] ?string $tenant`, now gets `null`. See below for its two ways out.
 - A message that had already left an older sender, with only a tenant header, is handled for that tenant as before. When

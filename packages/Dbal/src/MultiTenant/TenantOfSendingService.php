@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\MultiTenant;
 
+use Closure;
 use Ecotone\Api\Dbal\MultiTenantConnectionFactory;
 use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Messaging\Channel\AbstractChannelInterceptor;
+use Ecotone\Messaging\Channel\PollableChannel\Serialization\MessageWithLeftOutHeaders;
+use Ecotone\Modelling\MessageHandling\Distribution\HeadersKeptInThisService;
 
 /**
  * licence Enterprise
@@ -40,37 +43,76 @@ final class TenantOfSendingService extends AbstractChannelInterceptor
 
     public function nameOnDistributedMessage(Message $message): Message
     {
-        $tenant = $this->tenants->hasActiveTenant()
-            ? $this->tenants->currentActiveTenant()
-            : $this->tenantGivenWith($message);
+        $isTenantRunning = $this->tenants->hasActiveTenant();
+        $tenant = $isTenantRunning ? $this->tenants->currentActiveTenant() : $this->tenantIn($message->getHeaders()->headers());
         if ($tenant === null) {
             return $message;
         }
 
-        return $this->withoutTenant($message)->setHeader($this->tenantHeaderName, $tenant)->build();
+        return $this->withEntries(
+            $message,
+            $this->messageBuilder->fromMessage($message)->setHeader($this->tenantHeaderName, $tenant),
+            fn (array $entry): array => $isTenantRunning ? $this->withoutTenant($entry) : $this->withTenantBeside($entry),
+        );
     }
 
     public function preSend(Message $message, MessageChannel $messageChannel): ?Message
     {
-        return $this->withoutTenant($message)->build();
+        $markOfMessage = $this->markFor($this->tenantIn($message->getHeaders()->headers()));
+
+        return $this->withEntries(
+            $message,
+            $this->messageBuilder->fromMessage($message)->removeHeader($this->tenantHeaderName)->setMultipleHeaders($markOfMessage),
+            function (array $entry) use ($markOfMessage): array {
+                $markOfEntry = $this->markFor($this->tenantIn(MessageWithLeftOutHeaders::everyHeaderOfBatchEntry($entry)));
+                $sentEntry = $this->withoutTenant($entry);
+
+                return [...$sentEntry, 'headers' => array_replace($sentEntry['headers'], $markOfEntry === [] ? $markOfMessage : $markOfEntry)];
+            },
+        );
     }
 
-    private function tenantGivenWith(Message $message): mixed
+    /**
+     * @param Closure(array<string, mixed>): array<string, mixed> $changeEntry
+     */
+    private function withEntries(Message $message, MessageBuilder $changedMessage, Closure $changeEntry): Message
     {
-        return $message->getHeaders()->containsKey($this->tenantHeaderName) ? $message->getHeaders()->get($this->tenantHeaderName) : null;
-    }
-
-    private function withoutTenant(Message $message): MessageBuilder
-    {
-        $withoutTenant = $this->messageBuilder->fromMessage($message)->removeHeader($this->tenantHeaderName);
         $payload = $message->getPayload();
-        if (! $payload instanceof BatchMessage) {
-            return $withoutTenant;
-        }
 
-        return $withoutTenant->setPayload(BatchMessage::fromEntries(array_map(
-            fn (array $entry): array => [...$entry, 'headers' => array_diff_key($entry['headers'], [$this->tenantHeaderName => true])],
-            $payload->entries,
-        )));
+        return ($payload instanceof BatchMessage ? $changedMessage->setPayload(BatchMessage::fromEntries(array_map($changeEntry, $payload->entries))) : $changedMessage)->build();
+    }
+
+    /**
+     * @param array<string, mixed> $entry
+     * @return array<string, mixed>
+     */
+    private function withoutTenant(array $entry): array
+    {
+        return [...$entry, 'headers' => array_diff_key($entry['headers'], [$this->tenantHeaderName => true])];
+    }
+
+    /**
+     * @param array<string, mixed> $entry
+     * @return array<string, mixed>
+     */
+    private function withTenantBeside(array $entry): array
+    {
+        return MessageWithLeftOutHeaders::movingBesideOfBatchEntry($entry, array_intersect_key($entry['headers'], [$this->tenantHeaderName => true]));
+    }
+
+    /**
+     * @param array<string, mixed> $headers
+     */
+    private function tenantIn(array $headers): mixed
+    {
+        return $headers[$this->tenantHeaderName] ?? null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function markFor(mixed $tenant): array
+    {
+        return is_string($tenant) || is_int($tenant) ? HeadersKeptInThisService::markFor([$this->tenantHeaderName => $tenant]) : [];
     }
 }

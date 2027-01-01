@@ -195,6 +195,19 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
         }
     }
 
+    public function beginSendOfTenant(string|int|null $tenant): void
+    {
+        $activeTenants = $this->activeTenants();
+        $tenantOfOuterSend = $activeTenants->tenantsOfSends === [] ? null : end($activeTenants->tenantsOfSends);
+        $isAnotherTenant = $tenant !== null && (string) $tenant !== $this->getCurrentTenantOrNull();
+        $activeTenants->tenantsOfSends[] = $isAnotherTenant ? (string) $tenant : $tenantOfOuterSend;
+    }
+
+    public function endSendOfTenant(): void
+    {
+        array_pop($this->activeTenants()->tenantsOfSends);
+    }
+
     private function lackOfTenant(): string
     {
         return "Lack of context about tenant in Message Headers. Please add `{$this->tenantHeaderName}` header metadata to your message. "
@@ -212,6 +225,12 @@ final class HeaderBasedMultiTenantConnectionFactory implements MultiTenantConnec
 
     private function givenTenant(): mixed
     {
+        $tenantsOfSends = $this->activeTenants()->tenantsOfSends;
+        $tenantOfSend = $tenantsOfSends === [] ? null : end($tenantsOfSends);
+        if ($tenantOfSend !== null) {
+            return $tenantOfSend;
+        }
+
         $pollingConsumerTenant = $this->activeTenants()->pollingConsumerTenant;
         if ($pollingConsumerTenant !== null) {
             return $pollingConsumerTenant;

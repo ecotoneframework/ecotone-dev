@@ -45,6 +45,11 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
     ) {
     }
 
+    public function updateFailure(string $deadLetterId, Message $message): void
+    {
+        $this->deadLetterStore->updateFailure($deadLetterId, $message);
+    }
+
     public function storeUnderPartitionKey(Message $message, DeadLetterPartition $partition, ?int $position): string
     {
         return $this->deadLetterStore->storeInsertedBy($message, fn (array $row, array $types): int|string => $position === null

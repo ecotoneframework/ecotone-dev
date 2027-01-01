@@ -30,4 +30,9 @@ final class AnyDeadLetterReplayOrder implements DeadLetterReplayOrder
     {
         return $message;
     }
+
+    public function afterSending(string $deadLetterId, Message $message, DeadLetterStore $store): void
+    {
+        $store->delete($deadLetterId);
+    }
 }

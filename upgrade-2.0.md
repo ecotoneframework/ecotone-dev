@@ -4880,6 +4880,22 @@ for the life of the container. `PULSE_RUNTIME=swoole` runs on the Swoole extensi
 - An image built from your own Dockerfile with OpenSwoole is refused at start with `PULSE_RUNTIME=swoole`: use the
   published image, or build Swoole with `--enable-swoole-pgsql` as `apps/Pulse/Dockerfile` does.
 
+### Replaying a held partition key keeps the entry until its handler succeeds (Enterprise, `ecotone/dbal`)
+
+**Before** an ordered replay removed the entry as soon as the queue accepted the message. A consumer that finished
+before the send returned could replay the same entry again. On a coroutine channel this could repeat indefinitely.
+
+**Now** the message stays in the dead letter while queued. Even the last message holds its key until its handler
+succeeds. The consumer removes that entry before releasing the next message. If the handler fails, the new failure
+replaces the previous one at the same position. If releasing the next message fails, the consumer logs the failure
+and stops advancing that key. The message it already handled stays removed.
+
+**How to adapt** let the consumer finish before replaying the key again. A visible entry may already be queued.
+After a release error, check the channel and use `ecotone:deadletter:replay <messageId>` on the oldest remaining entry.
+Drain queued replays and restart consumers on the new version before starting new replays. An older consumer cannot
+remove an entry left for it by the new sender. Unpartitioned messages and `--ignorePartitionOrder` keep their previous
+behaviour. No new column is needed for replay.
+
 ### The dead letter table gains three columns for held partition keys (Enterprise, `ecotone/dbal`)
 
 **Before:** `ecotone_error_messages` had four columns: `message_id`, `failed_at`, `payload` and `headers`.

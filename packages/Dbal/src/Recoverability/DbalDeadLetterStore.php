@@ -58,6 +58,13 @@ final class DbalDeadLetterStore implements DeadLetterStore
         return $this->storeInsertedBy($message, fn (array $row, array $types): int|string => $this->getConnection()->insert(table: $this->getTableName(), data: $row, types: $types));
     }
 
+    public function updateFailure(string $deadLetterId, Message $message): void
+    {
+        $row = $this->rowOf(messageId: $deadLetterId, headers: $message->getHeaders()->headers(), payload: $message->getPayload());
+        unset($row['message_id']);
+        $this->onTable(fn () => $this->getConnection()->update(table: $this->getTableName(), data: $row, criteria: ['message_id' => $deadLetterId], types: self::ROW_TYPES));
+    }
+
     public function storeInsertedBy(Message $message, callable $insert): string
     {
         $retryStrategy = RetryTemplateBuilder::exponentialBackOffWithMaxDelay(10, 3, 1000)

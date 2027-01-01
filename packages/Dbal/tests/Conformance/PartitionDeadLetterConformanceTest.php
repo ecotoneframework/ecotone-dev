@@ -427,7 +427,7 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
-    public function test_a_partition_key_stays_held_by_the_messages_still_in_the_dead_letter_while_its_oldest_one_is_on_its_way_back(string $implementation): void
+    public function test_the_oldest_message_stays_in_the_dead_letter_until_its_replay_is_handled(string $implementation): void
     {
         $ecotone = $this->bootstrap($implementation);
         $this->place($ecotone, 'broken', orderId: '1', messageId: 'm-1');
@@ -436,7 +436,7 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
 
         $ecotone->getGateway(DeadLetterGateway::class)->replay('m-1');
 
-        self::assertSame(['1' => ['m-2']], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame(['1' => ['m-1', 'm-2']], $this->heldMessageIdsByPartitionKey($ecotone));
     }
 
     #[DataProvider('implementations')]
@@ -518,14 +518,14 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
-    public function test_a_partition_key_is_not_held_while_its_last_message_is_on_its_way_back_and_is_held_again_when_that_message_fails(string $implementation): void
+    public function test_the_last_message_holds_its_key_during_replay_and_after_another_failure(string $implementation): void
     {
         $ecotone = $this->bootstrap($implementation);
         $this->place($ecotone, 'broken', orderId: '1', messageId: 'm-1');
         $this->consume($ecotone);
 
         $ecotone->getGateway(DeadLetterGateway::class)->replay('m-1');
-        self::assertSame([], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame(['1' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));
 
         $this->consume($ecotone);
         self::assertSame(['1' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));

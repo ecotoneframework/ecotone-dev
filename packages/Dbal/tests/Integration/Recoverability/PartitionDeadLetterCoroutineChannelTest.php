@@ -46,6 +46,52 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
 {
     private object $orders;
 
+    #[DataProvider('databases')]
+    public function test_a_queued_replay_keeps_the_failed_message_until_its_handler_succeeds(?string $databaseDsn): void
+    {
+        $ecotone = $this->bootstrap($databaseDsn, isQueue: true);
+        $this->orders->failing = [1];
+        $this->send($ecotone, [1, 2]);
+        $this->orders->failing = [];
+        $ecotone->getGateway(DeadLetterGateway::class)->replayAll();
+
+        self::assertSame([1 => 1, 2 => 2], $this->held($ecotone));
+        $this->consumeQueue($ecotone);
+        self::assertSame([[1, 2], []], [$this->orders->handled, $this->held($ecotone)]);
+    }
+
+    #[DataProvider('databases')]
+    public function test_when_sending_the_next_message_fails_the_handled_message_stays_removed_and_replay_can_resume(?string $databaseDsn): void
+    {
+        $logger = new class () extends AbstractLogger {
+            public array $errors = [];
+
+            public function log($level, Stringable|string $message, array $context = []): void
+            {
+                if ($level === 'error') {
+                    $this->errors[] = (string) $message;
+                }
+            }
+        };
+        $ecotone = $this->bootstrap(databaseDsn: $databaseDsn, isQueue: true, services: ['logger' => $logger]);
+        $this->orders->failing = [1];
+        $this->send($ecotone, [1, 2, 3]);
+        $this->orders->failing = [];
+        $this->orders->refused = [2];
+        $logger->errors = [];
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $deadLetter->replayAll();
+        $this->consumeQueue($ecotone);
+
+        self::assertSame([[1], [2 => 2, 3 => 3]], [$this->orders->handled, $this->held($ecotone)]);
+        self::assertStringContainsString('ecotone:deadletter:replay', implode(' ', $logger->errors));
+
+        $this->orders->refused = [];
+        $deadLetter->replayAll();
+        $this->consumeQueue($ecotone);
+        self::assertSame([[1, 2, 3], []], [$this->orders->handled, $this->held($ecotone)]);
+    }
+
     #[DataProvider('channels')]
     public function test_a_replay_of_two_held_messages_of_one_key_handles_each_once_and_in_order(?string $databaseDsn, bool $isQueue): void
     {
@@ -100,6 +146,7 @@ final class PartitionDeadLetterCoroutineChannelTest extends TestCase
         $ecotone->getGateway(DeadLetterGateway::class)->replayAll();
         $this->consumeQueue($ecotone);
         $this->assertSame([[1], [2, 3]], [$this->orders->handled, array_values($this->held($ecotone))]);
+        self::assertContains('order 2 failed', $this->failures($ecotone));
         $this->orders->failing = [];
         $ecotone->getGateway(DeadLetterGateway::class)->replayAll();
         $this->consumeQueue($ecotone);

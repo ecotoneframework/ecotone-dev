@@ -64,7 +64,7 @@ final class PartitionDeadLetterInterceptor
             }
 
             $result = $methodInvocation->proceed();
-            $this->headersPropagator->storeHeaders(fn (): bool => $this->partitionReplay->continueBehind(handledMessage: $message, partition: $partition), $message);
+            $this->headersPropagator->storeHeaders(fn () => $this->partitionReplay->complete($message, $partition), $message);
 
             return $result;
         }

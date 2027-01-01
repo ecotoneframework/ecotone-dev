@@ -22,4 +22,6 @@ interface DeadLetterReplayOrder
     public function releasing(string $deadLetterId, Message $message): Message;
 
     public function ignoringPartitionOrder(string $deadLetterId, Message $message): Message;
+
+    public function afterSending(string $deadLetterId, Message $message, DeadLetterStore $store): void;
 }

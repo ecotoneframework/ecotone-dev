@@ -8,6 +8,7 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterReplayOrder;
+use Ecotone\Dbal\Recoverability\DeadLetterStore;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
 /**
@@ -86,5 +87,12 @@ final class PartitionDeadLetterReplayOrder implements DeadLetterReplayOrder
             ->removeHeaders([MessageHeaders::DEAD_LETTER_PARTITION_TRACKING_NAME, MessageHeaders::DEAD_LETTER_PARTITION_KEY, MessageHeaders::DEAD_LETTER_PARTITION_POSITION])
             ->setMultipleHeaders([$positionHeader => (string) $position, ...$otherHeaders])
             ->build();
+    }
+
+    public function afterSending(string $deadLetterId, Message $message, DeadLetterStore $store): void
+    {
+        if (! $message->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
+            $store->delete($deadLetterId);
+        }
     }
 }

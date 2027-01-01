@@ -47,4 +47,6 @@ enum DbalEventSourcingErrorCode: int implements ErrorCode
     case EmittedStreamDeclaredInTwoPlaces = 40532;
     case EmitToDefaultStreamStoredElsewhere = 40534;
     case TaggedEventOnOtherConnectionThanEventStore = 40535;
+    case StreamConfiguredTwice = 40537;
+    case DefaultStreamConfiguredByName = 40538;
 }

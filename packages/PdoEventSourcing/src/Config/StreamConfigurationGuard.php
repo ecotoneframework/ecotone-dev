@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ecotone\EventSourcing\Config;
+
+use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
+use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
+use Ecotone\EventSourcing\StreamTableRegistry;
+use Ecotone\Messaging\Config\ConfigurationException;
+
+/**
+ * licence Apache-2.0
+ */
+final class StreamConfigurationGuard
+{
+    /**
+     * @param StreamConfiguration[] $streamConfigurations
+     */
+    public static function assertEveryStreamIsConfiguredOnce(array $streamConfigurations): void
+    {
+        $configured = [];
+        foreach ($streamConfigurations as $streamConfiguration) {
+            self::assertDefaultStreamIsNotConfiguredByName($streamConfiguration);
+
+            $first = $configured[$streamConfiguration->streamName] ?? null;
+            if ($first !== null) {
+                throw ConfigurationException::create(
+                    ($streamConfiguration->isForDefault ? 'The default stream' : 'The stream') . " '{$streamConfiguration->streamName}' is configured twice: " . self::inPhp($first) . ' and ' . self::inPhp($streamConfiguration) . '. '
+                    . 'A stream is in one table of one database, so one configuration says where, also when both say the same. Keep the one that names where its events are and remove the other.',
+                    DbalEventSourcingErrorCode::StreamConfiguredTwice
+                );
+            }
+            $configured[$streamConfiguration->streamName] = $streamConfiguration;
+        }
+    }
+
+    public static function connectionInPhp(string $connection): string
+    {
+        return $connection === DbalConnectionReference::DEFAULT ? 'DbalConnectionFactory::class' : "'{$connection}'";
+    }
+
+    private static function assertDefaultStreamIsNotConfiguredByName(StreamConfiguration $streamConfiguration): void
+    {
+        if ($streamConfiguration->isForDefault || $streamConfiguration->streamName !== StreamTableRegistry::DEFAULT_STREAM) {
+            return;
+        }
+
+        $forDefault = StreamConfiguration::forDefault(connection: $streamConfiguration->connection, name: $streamConfiguration->tableName);
+
+        throw ConfigurationException::create(
+            self::inPhp($streamConfiguration) . ' names the default stream. It holds the events of every aggregate without #[Stream], and every stream without a configuration of its own is on its connection, so it is configured with ' . self::inPhp($forDefault)
+            . ($streamConfiguration->isCreatedByEcotone1 ? '; ' : ". If its table has another name, add name: '<table>'; ")
+            . "the stream keeps the name '{$streamConfiguration->streamName}'.",
+            DbalEventSourcingErrorCode::DefaultStreamConfiguredByName
+        );
+    }
+
+    private static function inPhp(StreamConfiguration $streamConfiguration): string
+    {
+        $connection = $streamConfiguration->connection === null ? null : self::connectionInPhp($streamConfiguration->connection);
+        if ($streamConfiguration->isForDefault) {
+            $name = $streamConfiguration->tableName === StreamTableRegistry::DEFAULT_STREAM ? null : "name: '{$streamConfiguration->tableName}'";
+
+            return 'StreamConfiguration::forDefault(' . implode(', ', array_filter([$connection, $name])) . ')';
+        }
+
+        return 'StreamConfiguration::' . ($streamConfiguration->isCreatedByEcotone1 ? 'createdByEcotone1' : 'create') . "('{$streamConfiguration->streamName}')"
+            . ($connection === null ? '' : "->withConnection({$connection})");
+    }
+}

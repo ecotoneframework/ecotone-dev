@@ -121,13 +121,14 @@ final class KafkaInboundChannelAdapter implements MessagePoller
     public function onConsumerStop(): void
     {
         $consumption = ExecutionScope::existingStateOf($this, KafkaConsumptionOfExecution::class);
-        if ($consumption === null) {
+        $stoppingConsumer = $consumption?->takeConsumerThatPolledLast();
+        if ($stoppingConsumer === null) {
             return;
         }
 
-        foreach ($consumption->consumed() as [$endpointId, $channelName]) {
+        foreach ($stoppingConsumer['channelNames'] as $channelName) {
             $this->kafkaAdmin->closeConsumer(
-                endpointId: $endpointId,
+                endpointId: $stoppingConsumer['endpointId'],
                 channelName: $channelName,
                 groupMember: $consumption->groupMember,
                 servingTheGroup: $consumption->sharesTheProcessWithOtherCoroutines

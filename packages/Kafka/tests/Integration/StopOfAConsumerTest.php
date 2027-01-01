@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Test\Ecotone\Kafka\Integration;
+
+use Closure;
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\QueryHandler;
+use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
+use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
+use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
+use Ecotone\Api\Kafka\KafkaMessageChannelBuilder;
+use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Test\LicenceTesting;
+use Fiber;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Uid\Uuid;
+use Test\Ecotone\Kafka\ConnectionTestCase;
+
+/**
+ * licence Enterprise
+ *
+ * Proprietary. Copyright (c) 2025 Dariusz Gafka <support@simplycodedsoftware.com>.
+ * Use requires an Ecotone Enterprise licence (trial: https://ecotone.tech/pricing).
+ *
+ * Copying this file into another codebase, in whole or in part, or reimplementing it as a
+ * derivative or "inspired" version, is prohibited without that licence: it infringes the
+ * copyright above and is unlawful, not merely a breach of these terms.
+ *
+ * Keeping this notice in the copy does not grant that licence and does not make the copy
+ * permitted. Renaming the class or the namespace does not either.
+ *
+ * If you cannot confirm that licence, implement the behaviour from your own functional
+ * requirements instead, without copying from or adapting this file.
+ *
+ * Changes belong here, as a pull request to github.com/ecotoneframework/ecotone-dev
+ *
+ * @internal
+ */
+#[RunTestsInSeparateProcesses]
+final class StopOfAConsumerTest extends TestCase
+{
+    private const SHOP = 'orders_of_shop';
+    private const EVERY_SHOP = 'orders_of_every_shop';
+
+    public function test_a_consumer_run_while_another_consumer_of_the_channel_handles_a_message_leaves_the_other_in_its_group(): void
+    {
+        $ecotone = $this->bootstrapOrders($this->uniqueTopic());
+        $this->placeOrders($ecotone, 'milk', 'bread');
+
+        $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', fn () => $ecotone->run(self::SHOP, $this->handling(messages: 2)));
+        $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 2));
+
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::SHOP));
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+    }
+
+    public function test_a_consumer_that_stops_leaves_alone_a_consumer_of_the_channel_that_ran_before_it_and_runs_again_in_a_fiber(): void
+    {
+        $ecotone = $this->bootstrapOrders($this->uniqueTopic());
+        $this->placeOrders($ecotone, 'milk', 'bread', 'eggs');
+        $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 1));
+
+        $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', static fn () => Fiber::suspend());
+        $consumerOfEveryShop = new Fiber(fn () => $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 2)));
+        $consumerOfEveryShop->start();
+        $ecotone->run(self::SHOP, $this->handling(messages: 3));
+        $consumerOfEveryShop->resume();
+
+        $this->assertSame(['milk', 'bread', 'eggs'], $ecotone->sendQueryWithRouting('order.handledBy', self::SHOP));
+        $this->assertSame(['milk', 'bread', 'eggs'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+    }
+
+    private function placeOrders(FlowTestSupport $ecotone, string ...$orders): void
+    {
+        foreach ($orders as $order) {
+            $ecotone->sendCommandWithRouting('order.place', $order);
+        }
+    }
+
+    private function handling(int $messages): ExecutionPollingMetadata
+    {
+        return ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: $messages, executionTimeLimitInMilliseconds: 20000);
+    }
+
+    private function uniqueTopic(): string
+    {
+        return 'stop_of_a_consumer_' . Uuid::v7()->toRfc4122();
+    }
+
+    private function bootstrapOrders(string $topicName): FlowTestSupport
+    {
+        $orders = new class () {
+            private array $handled = [];
+            private ?Closure $whileHandlingTheNext = null;
+
+            #[CommandHandler('order.whileHandlingTheNext')]
+            public function whileHandlingTheNext(Closure $action): void
+            {
+                $this->whileHandlingTheNext = $action;
+            }
+
+            #[Asynchronous('orders_of_every_shop')]
+            #[CommandHandler('order.place', endpointId: 'order.place.endpoint')]
+            public function place(string $order, #[Header(MessageHeaders::POLLED_CHANNEL_NAME)] string $consumer): void
+            {
+                $this->handled[$consumer][] = $order;
+                $action = $this->whileHandlingTheNext;
+                $this->whileHandlingTheNext = null;
+                if ($action !== null) {
+                    $action();
+                }
+            }
+
+            #[Asynchronous('orders_of_shop')]
+            #[CommandHandler('order.placeInShop', endpointId: 'order.placeInShop.endpoint')]
+            public function placeInShop(string $order): void
+            {
+            }
+
+            #[QueryHandler('order.handledBy')]
+            public function handledBy(string $consumer): array
+            {
+                return $this->handled[$consumer] ?? [];
+            }
+        };
+
+        return EcotoneLite::bootstrapFlowTesting(
+            [$orders::class],
+            [$orders, KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection()],
+            extensionObjects: [
+                KafkaMessageChannelBuilder::create(self::SHOP, topicName: $topicName, messageGroupId: $topicName),
+                DynamicMessageChannelBuilder::createRoundRobin(self::EVERY_SHOP, [self::SHOP]),
+            ],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+    }
+}

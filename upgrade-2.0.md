@@ -3314,6 +3314,15 @@ neither it stays at ten seconds. While the consumer has no partition assigned ye
 
 **How to adapt:** nothing when you did not call it. If you did and want the old wait, remove the call.
 
+### Stopping one Kafka consumer leaves other endpoints running
+
+**Before:** when two endpoints polled the same Kafka channel in one process, stopping one closed both consumers.
+If the other endpoint was still handling a message, it could receive that message again.
+
+**Now:** when an endpoint finishes polling, it closes only its own Kafka consumers.
+
+**How to adapt:** no configuration change is needed. Stop each endpoint when it finishes its work.
+
 ### A Kafka consumer reads every assigned partition before it counts a receive as empty
 
 **Before:** a Kafka consumer took the end of one partition (`enable.partition.eof`, which

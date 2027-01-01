@@ -286,6 +286,8 @@ holds it with `#[TargetIdentifier]`.
 `#[EventSourcingAggregate]` command handlers return events and assign nothing; `#[Apply]` methods rebuild the state,
 including the identifier from the creation event — otherwise saving fails with "has no identifier assigned".
 `#[Apply]` methods have no side effects, because they run again on every load.
+Check the requested business rules in the command handler before returning events. Keep examples to the specified
+rejections. If a further restriction on a value seems useful, ask about it before adding it.
 - **Expected:** event-sourced command handlers return an `array` of event objects without writing properties, and
   the `#[Apply]` for the creation event assigns the `#[Identifier]` property.
 - **Verified by:** `eval:order-and-wallet`

@@ -5548,7 +5548,8 @@ handler whose mapping names order 42 changed order 7, or failed when there was n
 public function note(string $note): void
 ```
 
-If the mapping gives no value, or only some of several identifiers, the command is refused with code 30091 after a step of
+A message property can complete an identifier only if the mapping does not name it. A missing mapped value cannot be
+replaced by a property of the same name. An incomplete identifier is refused with code 30091 after a step of
 another aggregate. After a step of the same aggregate, that aggregate is called again, as before. An empty text is a value:
 after a step of the same aggregate the command now fails as not found, where that aggregate was called before. A mapping that
 fails, for example because a service it asks throws, returns its error in both cases, where it was not evaluated before. An
@@ -5565,6 +5566,18 @@ Changes made to a wrong aggregate before the upgrade are not undone.
 
 Nothing changes with an asynchronous service step between the two aggregates: behind a queue the message no longer tells
 which aggregate was called before, and the mapping is not used. Give their identifiers different names there.
+
+### A handler output now connects to the command handler with that explicit input in the message flow graph
+
+**Before:** `getMessageFlowGraph()` showed the output channel of the first handler and the command route of the next
+handler separately. The graph stopped at the channel even when the next handler ran.
+
+**Now:** when `outputChannelName` matches the explicit routing key of a command handler, the graph includes an
+`INPUT` edge from that channel to the handler. Two producers using the same output channel still give one input edge
+per matching endpoint. Runtime routing is unchanged.
+
+**How to adapt:** update exact graph assertions and stored graph comparisons to include the new edge. No handler
+configuration needs to change.
 
 ### `#[WithoutDatabaseTransaction]` no longer switches deduplication off; `#[WithoutDeduplication]` does
 

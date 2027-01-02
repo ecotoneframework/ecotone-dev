@@ -10,6 +10,7 @@ use function enum_exists;
 
 use JMS\Serializer\DeserializationContext;
 use JMS\Serializer\EventDispatcher\PreDeserializeEvent;
+use JMS\Serializer\Exception\RuntimeException as SerializerFailure;
 use JMS\Serializer\GraphNavigatorInterface;
 use JMS\Serializer\Handler\EnumHandler;
 use JMS\Serializer\SerializationContext;
@@ -17,6 +18,7 @@ use JMS\Serializer\Visitor\DeserializationVisitorInterface;
 use JMS\Serializer\Visitor\SerializationVisitorInterface;
 use SimpleXMLElement;
 use UnitEnum;
+use ValueError;
 
 /**
  * licence Apache-2.0
@@ -89,7 +91,7 @@ final class ConverterAwareEnumHandler
         $converter = $this->deserializers[$this->enumClassOf($type)] ?? null;
 
         return $converter === null
-            ? $this->defaultEnumHandler->deserializeEnum(visitor: $visitor, data: $data, type: $type)
+            ? $this->deserializeDefault(visitor: $visitor, data: $data, type: $type)
             : $converter($visitor, $data);
     }
 
@@ -98,8 +100,17 @@ final class ConverterAwareEnumHandler
         $converter = $this->deserializers[$this->enumClassOf($type)] ?? null;
 
         return $converter === null
-            ? $this->defaultEnumHandler->deserializeEnum(visitor: $visitor, data: $data, type: $type)
+            ? $this->deserializeDefault(visitor: $visitor, data: $data, type: $type)
             : $converter($visitor, $data->count() === 0 ? (string) $data : $data);
+    }
+
+    private function deserializeDefault(DeserializationVisitorInterface $visitor, mixed $data, array $type): ?UnitEnum
+    {
+        try {
+            return $this->defaultEnumHandler->deserializeEnum(visitor: $visitor, data: $data, type: $type);
+        } catch (ValueError) {
+            throw new SerializerFailure('Invalid enum backing value');
+        }
     }
 
     private function enumClassOf(array $type): string

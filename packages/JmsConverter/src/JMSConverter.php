@@ -54,7 +54,7 @@ class JMSConverter implements Converter
                 } elseif ($targetType->isIterable()) {
                     return $this->serializer->toArray($source, $context);
                 } else {
-                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JMSConverterErrorCode::UnsupportedConversion);
+                    throw $this->unsupportedConversion("Can't convert from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType}");
                 }
             }
 
@@ -65,7 +65,7 @@ class JMSConverter implements Converter
                 } elseif ($sourceMediaType->isCompatibleWithParsed(MediaType::APPLICATION_XML)) {
                     return $this->serializer->deserialize($source, $targetType->toString(), 'xml', $context);
                 } else {
-                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JMSConverterErrorCode::UnsupportedConversion);
+                    throw $this->unsupportedConversion("Can't convert from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType}");
                 }
             } else {
                 if ($targetMediaType->isCompatibleWithParsed(MediaType::APPLICATION_JSON)) {
@@ -73,13 +73,22 @@ class JMSConverter implements Converter
                 } elseif ($targetMediaType->isCompatibleWithParsed(MediaType::APPLICATION_XML)) {
                     return $this->serializer->serialize($source, 'xml', $context);
                 } else {
-                    throw EcotoneInvalidArgumentException::create("Can't convert from {$sourceMediaType->toString()}:{$sourceType->toString()} to {$targetMediaType->toString()}:{$targetMediaType->toString()}", JMSConverterErrorCode::UnsupportedConversion);
+                    throw $this->unsupportedConversion("Can't convert from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType}");
                 }
             }
         } catch (SerializerException|InstantiationException $exception) {
             $reason = $this->failureDescription($exception, $context);
             throw ConversionException::create("Can't convert from {$sourceMediaType}:{$sourceType} to {$targetMediaType}:{$targetType}. {$reason}", JMSConverterErrorCode::ConversionFailed);
         }
+    }
+
+    private function unsupportedConversion(string $message): ConversionException
+    {
+        return ConversionException::createFromPreviousException(
+            message: $message . '. Use JSON or XML to serialize or deserialize PHP data.',
+            code: JMSConverterErrorCode::ConversionFailed,
+            throwable: EcotoneInvalidArgumentException::create($message, JMSConverterErrorCode::UnsupportedConversion),
+        );
     }
 
     private function failureDescription(SerializerException|InstantiationException $exception, Context $context): string
@@ -94,6 +103,9 @@ class JMSConverter implements Converter
         foreach ($context->getMetadataStack() as $metadata) {
             if ($metadata instanceof PropertyMetadata) {
                 $expected = $metadata->type['name'] ?? 'the declared property type';
+                if ($expected === 'enum') {
+                    $expected = $metadata->type['params'][0]['name'] ?? $metadata->type['params'][0] ?? $expected;
+                }
                 if ($exception instanceof NonCastableTypeException) {
                     return 'Cannot convert ' . get_debug_type($exception->getValue()) . " at {$path} to {$expected}";
                 }

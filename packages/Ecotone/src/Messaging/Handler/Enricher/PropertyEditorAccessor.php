@@ -81,7 +81,7 @@ class PropertyEditorAccessor
                 }
 
                 if (! $enriched) {
-                    throw InvalidArgumentException::createWithFailedMessage("Can't enrich message with id `{$requestMessage->getHeaders()->getMessageId()}`. Can't find mapped data for {$propertyKey} in the reply.", code: HandlerErrorCode::EnricherMappedDataNotFound, failedMessage: $requestMessage);
+                    throw InvalidArgumentException::createWithFailedMessage("Can't enrich message with id `{$requestMessage->getHeaders()->getMessageId()}`. Can't find mapped data for {$propertyKey} in the reply. Return a matching entry for that key or correct the mapping expression.", code: HandlerErrorCode::EnricherMappedDataNotFound, failedMessage: $requestMessage);
                 }
             }
 
@@ -100,7 +100,7 @@ class PropertyEditorAccessor
                 if ($extractedPropertyName->getPath() === '[]') {
                     $dataToEnrichWithAsArray = $dataToEnrich[$propertyName];
                     if (! is_array($dataToEnrichWithAsArray)) {
-                        throw EnrichException::createWithFailedMessage("Can't enrich message with id `{$requestMessage->getHeaders()->getMessageId()}`. Enriched element {$accessPropertyName} should be array.", code: HandlerErrorCode::EnricherElementNotArray, failedMessage: $requestMessage);
+                        throw EnrichException::createWithFailedMessage("Can't enrich message with id `{$requestMessage->getHeaders()->getMessageId()}`. Cannot append to {$accessPropertyName}. Supply an array at that key.", code: HandlerErrorCode::EnricherElementNotArray, failedMessage: $requestMessage);
                     }
 
                     $dataToEnrichWithAsArray[] = $dataToEnrichWith;

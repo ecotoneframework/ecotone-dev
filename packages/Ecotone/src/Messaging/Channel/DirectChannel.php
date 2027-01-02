@@ -34,7 +34,7 @@ final class DirectChannel implements SubscribableChannel, DefinedObject
     public function send(Message $message): void
     {
         if (! $this->messageHandler) {
-            throw MessageDispatchingException::create("There is no message handler registered for dispatching Message with id `{$message->getHeaders()->getMessageId()}`", MessagingErrorCode::ChannelWithoutHandler);
+            throw MessageDispatchingException::create("There is no message handler registered for dispatching Message with id `{$message->getHeaders()->getMessageId()}`. Register a handler for channel `{$this->messageChannelName}` or correct the destination.", MessagingErrorCode::ChannelWithoutHandler);
         }
 
         $this->messageHandler->handle($message);

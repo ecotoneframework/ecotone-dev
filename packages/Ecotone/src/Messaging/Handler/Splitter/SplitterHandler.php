@@ -49,7 +49,7 @@ class SplitterHandler implements MessageHandler
         $replyData = $replyMessage->getPayload();
 
         if (! is_iterable($replyData)) {
-            throw MessageDeliveryException::createWithFailedMessage("Can't split message with id `{$message->getHeaders()->getMessageId()}`, payload to split is not iterable in {$this}", code: HandlerErrorCode::SplitterPayloadNotIterable, failedMessage: $message);
+            throw MessageDeliveryException::createWithFailedMessage("Cannot split message `{$message->getHeaders()->getMessageId()}` in {$this}. Return an iterable such as an array of items from the splitter and its interceptors.", code: HandlerErrorCode::SplitterPayloadNotIterable, failedMessage: $message);
         }
 
         $sequenceSize = count($replyData);

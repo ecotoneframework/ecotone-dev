@@ -66,7 +66,7 @@ class RequestReplyProducer implements MessageHandler
 
         if (! $replyChannel) {
             if ($this->isReplyRequired) {
-                throw MessageDeliveryException::createWithFailedMessage("Can't process Message with id `{$message->getHeaders()->getMessageId()}`, no output channel during delivery in {$this}", code: HandlerErrorCode::HandlerOutputChannelMissing, failedMessage: $message);
+                throw MessageDeliveryException::createWithFailedMessage("Cannot deliver the reply for message `{$message->getHeaders()->getMessageId()}` from {$this}. Set outputChannelName on #[InternalHandler] or use a gateway with a return value.", code: HandlerErrorCode::HandlerOutputChannelMissing, failedMessage: $message);
             }
             return;
         }

@@ -466,7 +466,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             $messagingConfiguration->registerServiceDefinition(
                 MigrateAggregateCounters::class,
                 new Definition(MigrateAggregateCounters::class, [
-                    new Reference($eventSourcingConfiguration->getConnectionReferenceName()),
+                    new Reference($streamTableRegistry->connectionReferenceFor(StreamTableRegistry::DEFAULT_STREAM)),
                     new Reference(AggregateCounterTags::class),
                     new Reference(AggregateDefinitionRegistry::class),
                     new Definition(DbalAggregateCounterMigration::class, [

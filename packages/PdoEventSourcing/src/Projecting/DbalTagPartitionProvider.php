@@ -5,12 +5,8 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Projecting;
 
 use Doctrine\DBAL\Exception\TableNotFoundException;
-use Ecotone\Api\EventSourcing\ErrorCode\DbalProjectingErrorCode;
-use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagIndex;
-use Ecotone\EventSourcing\StreamTableRegistry;
-use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Projecting\PartitionProvider;
 use Ecotone\Projecting\StreamFilter;
 
@@ -37,13 +33,14 @@ use function in_array;
 final class DbalTagPartitionProvider implements PartitionProvider
 {
     /**
+     * @param array<string, TagPartitionSource> $sources
      * @param string[] $tagPartitionedProjectionNames
      */
     public function __construct(
         private DbalEventStore $eventStore,
         private DbalTagIndex $tagIndex,
-        private TagTableManager $tagTableManager,
-        private StreamTableRegistry $streamTableRegistry,
+        private array $sources,
+        private string $defaultConnection,
         private array $tagPartitionedProjectionNames,
     ) {
     }
@@ -55,29 +52,21 @@ final class DbalTagPartitionProvider implements PartitionProvider
 
     public function count(StreamFilter $filter): int
     {
+        $source = $this->sources[$filter->connection ?? $this->defaultConnection];
         try {
-            return $this->tagIndex->countValuesOfTag($this->eventStore->getConnectionForStream($this->streamReadBy($filter)), $filter->tag);
+            return $this->tagIndex->countValuesOfTag($this->eventStore->getConnectionForStream($source->streamName), $filter->tag);
         } catch (TableNotFoundException) {
-            throw $this->missingTagTables($filter);
+            throw $source->missingTagTables();
         }
     }
 
     public function partitions(StreamFilter $filter, ?int $limit = null, int $offset = 0): iterable
     {
+        $source = $this->sources[$filter->connection ?? $this->defaultConnection];
         try {
-            return $this->tagIndex->valuesOfTag(connection: $this->eventStore->getConnectionForStream($this->streamReadBy($filter)), tagName: $filter->tag, limit: $limit, offset: $offset);
+            return $this->tagIndex->valuesOfTag(connection: $this->eventStore->getConnectionForStream($source->streamName), tagName: $filter->tag, limit: $limit, offset: $offset);
         } catch (TableNotFoundException) {
-            throw $this->missingTagTables($filter);
+            throw $source->missingTagTables();
         }
-    }
-
-    private function missingTagTables(StreamFilter $filter): ConfigurationException
-    {
-        return ConfigurationException::create($this->tagTableManager->getMissingTableInstructionsOn($this->streamTableRegistry->connectionReferenceFor($this->streamReadBy($filter))), DbalProjectingErrorCode::TagTableMissing);
-    }
-
-    private function streamReadBy(StreamFilter $filter): string
-    {
-        return $filter->connection === null ? StreamTableRegistry::DEFAULT_STREAM : $this->streamTableRegistry->streamNamesOn($filter->connection)[0];
     }
 }

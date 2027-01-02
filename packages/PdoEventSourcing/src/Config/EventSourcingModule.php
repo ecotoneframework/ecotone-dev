@@ -37,6 +37,7 @@ use Ecotone\EventSourcing\Console\TagVerifySchemaConsoleCommand;
 use Ecotone\EventSourcing\Database\EventStreamTableManager;
 use Ecotone\EventSourcing\Database\MissingEventStreamTable;
 use Ecotone\EventSourcing\Database\TagTableManager;
+use Ecotone\EventSourcing\Database\StreamTablePlacementCheck;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\EnterpriseDbalTagCollaborator;
@@ -249,37 +250,14 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         }
         $messagingConfiguration->registerServiceDefinition(StreamTableRegistry::class, $streamTableRegistry->getDefinition());
 
-        $streamsWithoutConnection = $this->streamsWithoutConnection($extensionObjects, $streamTableRegistry);
-        foreach ($streamTableRegistry->connectionReferenceNames() as $connectionReferenceName) {
-            $tableNames = $streamTableRegistry->tablesFor($connectionReferenceName);
-            $messagingConfiguration->registerServiceDefinition(
-                self::tableManagerReferenceName(EventStreamTableManager::class, $connectionReferenceName, $streamTableRegistry),
-                (new EventStreamTableManager(
-                    tableNames: $tableNames,
-                    isUsed: ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
-                    consoleInvocationPrefix: $consoleInvocationPrefix,
-                    connectionReferenceName: $connectionReferenceName,
-                    aggregateTableNames: array_values(array_intersect(array_map($streamTableRegistry->tableFor(...), $this->aggregateStreamNames), $tableNames)),
-                    streamsWithoutConnection: $streamTableRegistry->isDefaultConnection($connectionReferenceName) ? $streamsWithoutConnection : [],
-                ))->getDefinition(),
-            );
-        }
-
-        $messagingConfiguration->registerServiceDefinition(
-            MissingEventStreamTable::class,
-            new Definition(MissingEventStreamTable::class, [$consoleInvocationPrefix, $streamsWithoutConnection])
+        $this->registerStreamTables(
+            messagingConfiguration: $messagingConfiguration,
+            registry: $streamTableRegistry,
+            streamsWithoutConnection: $this->streamsWithoutConnection($extensionObjects, $streamTableRegistry),
+            consoleInvocationPrefix: $consoleInvocationPrefix,
+            isStoredInDatabase: ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
+            withTags: $this->declaresEventTagsOrCountedAggregates && $dynamicConsistencyBoundary->isEnabled(),
         );
-
-        foreach ($streamTableRegistry->connectionReferenceNames() as $connectionReferenceName) {
-            $messagingConfiguration->registerServiceDefinition(
-                self::tableManagerReferenceName(TagTableManager::class, $connectionReferenceName, $streamTableRegistry),
-                new Definition(TagTableManager::class, [
-                    $this->declaresEventTagsOrCountedAggregates && $dynamicConsistencyBoundary->isEnabled() && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects),
-                    $connectionReferenceName,
-                    $consoleInvocationPrefix,
-                ])
-            );
-        }
 
         $moduleReferenceSearchService->store(AggregateStreamMapping::class, $this->aggregateToStreamMapping);
         $moduleReferenceSearchService->store(AggregateTypeMapping::class, $this->aggregateTypeMapping);
@@ -288,6 +266,37 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $this->registerDbalTagCollaborator(messagingConfiguration: $messagingConfiguration, dynamicConsistencyBoundary: $dynamicConsistencyBoundary, dbalConfiguration: $dbalConfiguration, bootstrapConfiguration: ExtensionObjectResolver::resolveUnique(BootstrapConfiguration::class, $extensionObjects, BootstrapConfiguration::createWithDefaults()));
         $this->registerEventStore($messagingConfiguration);
         $this->registerEventStreamEmitter($messagingConfiguration);
+    }
+
+    /**
+     * @param array<string, array{stream: string, configuration: string, configured: bool}> $streamsWithoutConnection
+     */
+    private function registerStreamTables(Configuration $messagingConfiguration, StreamTableRegistry $registry, array $streamsWithoutConnection, ?string $consoleInvocationPrefix, bool $isStoredInDatabase, bool $withTags): void
+    {
+        $messagingConfiguration->registerServiceDefinition(
+            MissingEventStreamTable::class,
+            new Definition(MissingEventStreamTable::class, [$consoleInvocationPrefix, $streamsWithoutConnection])
+        );
+
+        $aggregateTables = array_map($registry->tableFor(...), $this->aggregateStreamNames);
+        foreach ($registry->connectionReferenceNames() as $connection) {
+            $tables = $registry->tablesFor($connection);
+            $checks = [];
+            if ($registry->isDefaultConnection($connection)) {
+                foreach ($streamsWithoutConnection as $table => $stream) {
+                    $checks[] = StreamTablePlacementCheck::definitionFor(tableName: $table, connectionReferenceName: $connection, stream: $stream);
+                }
+            }
+
+            $messagingConfiguration->registerServiceDefinition(
+                self::tableManagerReferenceName(tableManager: EventStreamTableManager::class, connectionReferenceName: $connection, streamTableRegistry: $registry),
+                new Definition(EventStreamTableManager::class, [$tables, $isStoredInDatabase, $consoleInvocationPrefix, $connection, array_values(array_intersect($aggregateTables, $tables)), $checks]),
+            );
+            $messagingConfiguration->registerServiceDefinition(
+                self::tableManagerReferenceName(tableManager: TagTableManager::class, connectionReferenceName: $connection, streamTableRegistry: $registry),
+                new Definition(TagTableManager::class, [$withTags && $isStoredInDatabase, $connection, $consoleInvocationPrefix])
+            );
+        }
     }
 
     private function refuseProjectionsReadingUndeclaredStreams(StreamTableRegistry $streamTableRegistry, MissingEventStreamTable $missingEventStreamTable): void
@@ -576,7 +585,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $tableManagerReferences = [];
         foreach ($streamTableRegistry->connectionReferenceNames() as $connectionReferenceName) {
             foreach ([EventStreamTableManager::class, TagTableManager::class] as $tableManager) {
-                $tableManagerReferences[] = new DbalTableManagerReference(self::tableManagerReferenceName($tableManager, $connectionReferenceName, $streamTableRegistry), $connectionReferenceName);
+                $tableManagerReferences[] = new DbalTableManagerReference(self::tableManagerReferenceName(tableManager: $tableManager, connectionReferenceName: $connectionReferenceName, streamTableRegistry: $streamTableRegistry), $connectionReferenceName);
             }
         }
 
@@ -584,8 +593,8 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             ...$this->buildEventSourcingRepositoryBuilder($serviceExtensions),
             ...$tableManagerReferences,
             $this->tagConnections($streamTableRegistry),
-            ...(EventStoreKeptInMemory::isDecidedBy($serviceExtensions) ? [] : StreamConnectionNotices::of($this->streamsWithoutConnection($serviceExtensions, $streamTableRegistry), $this->partitionedProjectionStreamFilters, $streamTableRegistry)),
-            ...EventStorePulseFeatures::reportedFor($serviceExtensions, $eventSourcingConfiguration, $streamTableRegistry),
+            ...(EventStoreKeptInMemory::isDecidedBy($serviceExtensions) ? [] : StreamConnectionNotices::of(streamsWithoutConnection: $this->streamsWithoutConnection($serviceExtensions, $streamTableRegistry), projectionStreamFilters: $this->partitionedProjectionStreamFilters, streamTableRegistry: $streamTableRegistry)),
+            ...EventStorePulseFeatures::reportedFor(serviceExtensions: $serviceExtensions, configuration: $eventSourcingConfiguration, streamTableRegistry: $streamTableRegistry),
         ];
     }
 
@@ -687,7 +696,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
     private function registerEventStoreAction(string $methodName, array $endpointConverters, array $gatewayConverters, Configuration $configuration): void
     {
-        $messageHandlerBuilder = EventStoreBuilder::create($methodName, $endpointConverters, new Reference(EventStoreReference::EVENT_STORE_INSTANCE));
+        $messageHandlerBuilder = EventStoreBuilder::create(methodName: $methodName, parameterConverters: $endpointConverters, eventStoreReference: new Reference(EventStoreReference::EVENT_STORE_INSTANCE));
         $configuration->registerMessageHandler($messageHandlerBuilder);
 
         $configuration->registerGatewayBuilder(

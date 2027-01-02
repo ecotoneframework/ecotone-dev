@@ -24,7 +24,8 @@ use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionStateGateway;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\EventSourcing\Database\ProjectionStateTableManager;
-use Ecotone\EventSourcing\Database\TagTableManager;
+use Ecotone\EventSourcing\Projecting\TagPartitionSource;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagIndex;
 use Ecotone\EventSourcing\EventSerializer;
@@ -316,13 +317,14 @@ final class EventSourcingProjectingModule implements AnnotationModule
         }
 
         if ($this->tagPartitionedProjectionNames !== [] && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
+            $tagConnections = TagConnections::resolveFrom($extensionObjects);
             $messagingConfiguration->registerServiceDefinition(
                 DbalTagPartitionProvider::class,
                 new Definition(DbalTagPartitionProvider::class, [
                     new Reference(DbalEventStore::class),
                     new Definition(DbalTagIndex::class),
-                    new Reference(TagTableManager::class),
-                    new Reference(StreamTableRegistry::class),
+                    TagPartitionSource::definitionsFor($tagConnections, $consoleInvocationPrefix),
+                    $tagConnections->connectionOfStream(StreamTableRegistry::DEFAULT_STREAM),
                     $this->tagPartitionedProjectionNames,
                 ])
             );

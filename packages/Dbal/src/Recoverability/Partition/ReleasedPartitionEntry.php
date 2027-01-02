@@ -7,6 +7,7 @@ namespace Ecotone\Dbal\Recoverability\Partition;
 use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Messaging\Support\FrameworkHeaders;
+use ReflectionReference;
 
 /**
  * licence Enterprise
@@ -53,15 +54,38 @@ final class ReleasedPartitionEntry
         $headers = $stored->getHeaders();
         $metadata = FrameworkHeaders::unsetAllFrameworkHeaders($headers->headers());
         ksort($metadata);
-        $payload = $stored->getPayload();
 
         return hash('sha256', serialize([
             $headers->getMessageId(),
             $headers->getTimestamp(),
             $headers->getCorrelationId(),
-            $metadata,
-            is_object($payload) ? spl_object_id($payload) : $payload,
+            self::comparableValue($metadata),
+            self::comparableValue($stored->getPayload()),
         ]));
+    }
+
+    private static function comparableValue(mixed $value, array $parents = []): mixed
+    {
+        if (is_object($value)) {
+            return (object) ['objectId' => spl_object_id($value)];
+        }
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        $items = [];
+        foreach ($value as $key => $item) {
+            $reference = is_array($item) ? ReflectionReference::fromArrayElement($value, $key)?->getId() : null;
+            if ($reference === null) {
+                $items[$key] = self::comparableValue($item, $parents);
+            } elseif (isset($parents[$reference])) {
+                $items[$key] = (object) ['recursiveReference' => $reference];
+            } else {
+                $items[$key] = self::comparableValue($item, $parents + [$reference => true]);
+            }
+        }
+
+        return $items;
     }
 
     public function matches(Message $stored): bool

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Kafka\Integration;
 
+use DateTimeImmutable;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Gateway\MessagePublisher;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaConsumer;
@@ -57,7 +59,7 @@ final class ReceiveTimeoutTest extends TestCase
             $this->consumerConfiguration('orders')->withReceiveTimeoutInMilliseconds(self::SHORT_TIMEOUT_IN_MILLISECONDS),
         ]);
 
-        $this->assertLessThan(self::DEFAULT_TIMEOUT_IN_MILLISECONDS / 2, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
+        $this->assertWaited(self::SHORT_TIMEOUT_IN_MILLISECONDS, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
     }
 
     public function test_a_channel_read_through_a_dynamic_channel_waits_for_the_receive_timeout_of_its_consumer_configuration(): void
@@ -68,7 +70,46 @@ final class ReceiveTimeoutTest extends TestCase
             $this->consumerConfiguration('orders_of_shop')->withReceiveTimeoutInMilliseconds(self::SHORT_TIMEOUT_IN_MILLISECONDS),
         ]);
 
-        $this->assertLessThan(self::DEFAULT_TIMEOUT_IN_MILLISECONDS / 2, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
+        $this->assertWaited(self::SHORT_TIMEOUT_IN_MILLISECONDS, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
+    }
+
+    public function test_a_zero_fixed_rate_does_not_override_the_dynamic_consumers_configured_wait(): void
+    {
+        $ecotone = $this->bootstrapOrders([
+            $this->ordersChannel('orders_of_shop'),
+            DynamicMessageChannelBuilder::createRoundRobin('orders', ['orders_of_shop']),
+            PollingMetadata::create('orders')->withFixedRateInMilliseconds(0),
+            $this->consumerConfiguration('orders_of_shop')->withReceiveTimeoutInMilliseconds(2500),
+        ]);
+
+        $this->assertWaited(2500, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
+    }
+
+    public function test_the_execution_time_limit_caps_the_wait_after_assignment(): void
+    {
+        $ecotone = $this->bootstrapOrders([
+            $this->ordersChannel('orders'),
+            $this->consumerConfiguration('orders')->withReceiveTimeoutInMilliseconds(8000),
+        ]);
+        $ecotone->sendCommandWithRouting('order.place', 'milk');
+        $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages()->withExecutionTimeLimitInMilliseconds(1500));
+
+        $this->assertWaited(1500, $this->millisecondsSinceLastMessage($ecotone));
+    }
+
+    public function test_the_first_poll_of_an_idle_consumer_allows_ten_seconds_for_assignment(): void
+    {
+        $ecotone = $this->bootstrapOrders([
+            $this->ordersChannel('orders'),
+            $this->consumerConfiguration('orders')->withReceiveTimeoutInMilliseconds(self::SHORT_TIMEOUT_IN_MILLISECONDS),
+        ]);
+        $ecotone->sendCommandWithRouting('order.place', 'milk');
+        $ecotone->run('orders', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1));
+
+        $startedAt = hrtime(true);
+        $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+
+        $this->assertWaited(self::DEFAULT_TIMEOUT_IN_MILLISECONDS, (hrtime(true) - $startedAt) / 1e6);
     }
 
     public function test_the_receive_timeout_of_the_channel_wins_over_that_of_its_consumer_configuration_even_when_it_equals_the_default(): void
@@ -78,14 +119,14 @@ final class ReceiveTimeoutTest extends TestCase
             $this->consumerConfiguration('orders')->withReceiveTimeoutInMilliseconds(self::SHORT_TIMEOUT_IN_MILLISECONDS),
         ]);
 
-        $this->assertGreaterThan(self::DEFAULT_TIMEOUT_IN_MILLISECONDS * 0.9, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
+        $this->assertWaited(self::DEFAULT_TIMEOUT_IN_MILLISECONDS, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
     }
 
     public function test_a_channel_without_a_receive_timeout_waits_for_the_default_one(): void
     {
         $ecotone = $this->bootstrapOrders([$this->ordersChannel('orders'), $this->consumerConfiguration('orders')]);
 
-        $this->assertGreaterThan(self::DEFAULT_TIMEOUT_IN_MILLISECONDS * 0.9, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
+        $this->assertWaited(self::DEFAULT_TIMEOUT_IN_MILLISECONDS, $this->millisecondsWaitedAfterTheLastOrder($ecotone));
     }
 
     public function test_a_kafka_consumer_waits_for_the_receive_timeout_of_its_consumer_configuration(): void
@@ -125,10 +166,11 @@ final class ReceiveTimeoutTest extends TestCase
             ],
             enabledModules: [ModulePackageList::KAFKA_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00 UTC'),
         );
         $ecotone->getGateway(MessagePublisher::class)->send('milk');
 
-        $this->assertLessThan(self::DEFAULT_TIMEOUT_IN_MILLISECONDS / 2, $this->millisecondsWaitedAfterTheLastMessage($ecotone, 'orders_consumer'));
+        $this->assertWaited(self::SHORT_TIMEOUT_IN_MILLISECONDS, $this->millisecondsWaitedAfterTheLastMessage($ecotone, 'orders_consumer'));
     }
 
     private function millisecondsWaitedAfterTheLastOrder(FlowTestSupport $ecotone): float
@@ -141,6 +183,17 @@ final class ReceiveTimeoutTest extends TestCase
     private function millisecondsWaitedAfterTheLastMessage(FlowTestSupport $ecotone, string $consumerName): float
     {
         $ecotone->run($consumerName, ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        return $this->millisecondsSinceLastMessage($ecotone);
+    }
+
+    private function assertWaited(int $expectedMilliseconds, float $actualMilliseconds): void
+    {
+        $this->assertGreaterThanOrEqual($expectedMilliseconds - 50, $actualMilliseconds);
+        $this->assertLessThan($expectedMilliseconds + 1500, $actualMilliseconds);
+    }
+
+    private function millisecondsSinceLastMessage(FlowTestSupport $ecotone): float
+    {
         $finishedAt = hrtime(true);
         $handledAt = $ecotone->sendQueryWithRouting('order.handledAt');
         $this->assertGreaterThan(0, $handledAt);
@@ -150,7 +203,9 @@ final class ReceiveTimeoutTest extends TestCase
 
     private function ordersChannel(string $channelName): KafkaMessageChannelBuilder
     {
-        return KafkaMessageChannelBuilder::create($channelName, topicName: 'receive_timeout_' . Uuid::v7()->toRfc4122());
+        $topic = 'receive_timeout_' . Uuid::v7()->toRfc4122();
+
+        return KafkaMessageChannelBuilder::create(channelName: $channelName, topicName: $topic, messageGroupId: $topic);
     }
 
     private function consumerConfiguration(string $endpointId): KafkaConsumerConfiguration
@@ -183,6 +238,7 @@ final class ReceiveTimeoutTest extends TestCase
             extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::KAFKA_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00 UTC'),
         );
     }
 }

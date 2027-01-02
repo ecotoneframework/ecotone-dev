@@ -64,7 +64,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         $consumer = $this->kafkaAdmin->getConsumer(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, consumersInTheProcess: $consumption->coroutines);
         $batchCommitCoordinator = $this->kafkaAdmin->getBatchCommitCoordinator(consumer: $consumer, endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, commitIntervalInMessages: $this->commitIntervalInMessages, intervalCommit: $consumption->intervalCommit);
 
-        $receiveTimeoutInMilliseconds = $this->receiveTimeoutInMilliseconds ?? $this->kafkaAdmin->getRdKafkaConfiguration($channelName)->getReceiveTimeoutInMilliseconds();
+        $receiveTimeoutInMilliseconds = $this->kafkaAdmin->getRdKafkaConfiguration($channelName)->resolveReceiveTimeoutInMilliseconds($this->receiveTimeoutInMilliseconds);
         $timeoutInMilliseconds = $pollingMetadata->executionTimeLimitInMilliseconds > 0
             ? min($pollingMetadata->executionTimeLimitInMilliseconds, $receiveTimeoutInMilliseconds)
             : $receiveTimeoutInMilliseconds;

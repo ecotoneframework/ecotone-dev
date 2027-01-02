@@ -144,7 +144,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             /** @var Stream $attribute */
             $attribute = $annotationRegistrationService->getAttributeForClass($classWithCustomStream, Stream::class);
 
-            $aggregateToStreamMapping[$classWithCustomStream] = $attribute->getName();
+            $aggregateToStreamMapping[$classWithCustomStream] = $attribute->name;
             $streamAttributes[$classWithCustomStream] = $attribute;
         }
         foreach ($annotationRegistrationService->findAnnotatedMethods(Stream::class) as $methodWithCustomStream) {
@@ -337,7 +337,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         ];
 
         foreach ($this->streamAttributes as $attribute) {
-            $streams[$attribute->getName()] ??= ['table' => $attribute->getName(), 'connection' => $defaultConnection];
+            $streams[$attribute->name] ??= ['table' => $attribute->name, 'connection' => $defaultConnection];
         }
 
         foreach ($streamConfigurations as $streamConfiguration) {

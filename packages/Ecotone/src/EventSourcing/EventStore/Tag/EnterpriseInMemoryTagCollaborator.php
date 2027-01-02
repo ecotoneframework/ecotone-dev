@@ -48,10 +48,14 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
 
     public function __construct(
         private readonly TagResolver $tagResolver,
-        private readonly LoggingGateway $logger,
+        LoggingGateway $logger,
         private readonly TagConnections $tagConnections,
         private readonly CriteriaConnection $criteriaConnection,
     ) {
+        foreach ($tagConnections->connectionNames() as $connection) {
+            $this->versionsByConnection[$connection] = new InMemoryTagVersionRegister($logger);
+            $this->indexesByConnection[$connection] = new InMemoryTagIndex();
+        }
     }
 
     public function loadByCriteria(InMemoryEventStore $eventStore, EventCriteria $criteria): LoadedEvents
@@ -70,8 +74,8 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
     {
         $criteria = $this->tagResolver->withIdentifiersInDeclaredOrder($criteria);
         $connection = $this->tagConnections->connectionOfStream($streamName);
-        $captured = $this->versionsOn($connection)->capture($this->tagResolver->countedTagsOfCriteria($criteria));
-        $events = $this->indexOn($connection)->eventsMatching($eventStore, $criteria, $this->tagResolver);
+        $captured = $this->versionsByConnection[$connection]->capture($this->tagResolver->countedTagsOfCriteria($criteria));
+        $events = $this->indexesByConnection[$connection]->eventsMatching(eventStore: $eventStore, criteria: $criteria, tagResolver: $this->tagResolver);
 
         return new LoadedEvents($events, AppendCondition::fromCapturedVersions(array_values($captured))->readOn($connection));
     }
@@ -79,7 +83,7 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
     public function appendEventsWithTagCondition(InMemoryEventStore $eventStore, string $streamName, array $events, ?AppendCondition $appendCondition): void
     {
         $connection = $this->tagConnections->connectionOfStream($streamName);
-        $versions = $this->versionsOn($connection);
+        $versions = $this->versionsByConnection[$connection];
         $appendCondition?->assertGuardsAppendTo($streamName, $connection);
 
         $appended = $this->tagResolver->resolveAppend($events, $appendCondition);
@@ -90,22 +94,22 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
         $firstEventNo = $eventStore->nextEventNumber($streamName);
         $eventStore->appendEventsUnconditionally($streamName, $events);
         $versions->bump($expected);
-        $this->indexOn($connection)->record($streamName, $firstEventNo, $appended->sequencedAfterBump($expected, $versions->currentVersions($appended->incremented())));
+        $this->indexesByConnection[$connection]->record(streamName: $streamName, firstEventNo: $firstEventNo, sequencedTagsPerEvent: $appended->sequencedAfterBump($expected, $versions->currentVersions($appended->incremented())));
     }
 
     public function deleteTagIndexFor(string $streamName): void
     {
-        $this->indexOn($this->tagConnections->connectionOfStream($streamName))->deleteStream($streamName);
+        $this->indexesByConnection[$this->tagConnections->connectionOfStream($streamName)]->deleteStream($streamName);
     }
 
     public function valuesOfTag(string $tagName, ?string $connection): array
     {
-        return $this->indexOn($connection ?? $this->connectionOfTheDefaultStream())->valuesOf($tagName);
+        return $this->indexesByConnection[$connection ?? $this->connectionOfTheDefaultStream()]->valuesOf($tagName);
     }
 
     public function bumpTagsGuarded(AppendCondition $appendCondition): void
     {
-        $versions = $this->versionsOn($this->connectionOfTheDefaultStream());
+        $versions = $this->versionsByConnection[$this->connectionOfTheDefaultStream()];
         $appended = $this->tagResolver->resolveGuardedBump($appendCondition);
         $expected = $appended->expectedVersions($versions->capture($appended->needingCapture()));
 
@@ -116,15 +120,5 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
     private function connectionOfTheDefaultStream(): string
     {
         return $this->tagConnections->connectionOfStream(AggregateDefinitionResolver::DEFAULT_STREAM);
-    }
-
-    private function versionsOn(string $connection): InMemoryTagVersionRegister
-    {
-        return $this->versionsByConnection[$connection] ??= new InMemoryTagVersionRegister($this->logger);
-    }
-
-    private function indexOn(string $connection): InMemoryTagIndex
-    {
-        return $this->indexesByConnection[$connection] ??= new InMemoryTagIndex();
     }
 }

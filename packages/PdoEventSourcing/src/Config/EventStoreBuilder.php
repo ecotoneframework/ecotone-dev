@@ -28,7 +28,7 @@ final class EventStoreBuilder extends InputOutputMessageHandlerBuilder
      */
     public static function create(string $methodName, array $parameterConverters, Reference $eventStoreReference): static
     {
-        return new self($methodName, $parameterConverters, $eventStoreReference);
+        return new self(methodName: $methodName, parameterConverters: $parameterConverters, eventStoreReference: $eventStoreReference);
     }
 
     public function getInterceptedInterface(InterfaceToCallRegistry $interfaceToCallRegistry): InterfaceToCall

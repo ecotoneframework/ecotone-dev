@@ -47,11 +47,12 @@ final class CrossConnectionDecisionModelGuard
         InterfaceToCallRegistry $interfaceToCallRegistry,
         TagConnections $tagConnections,
         array $rawDefinitions,
+        DecisionModelHandlers $handlers,
     ): void {
         [$aggregateConnections, $eventRecordingAggregates] = self::buildAggregateConnectionsAndEvents($annotationFinder, $interfaceToCallRegistry, $tagConnections);
 
         foreach (self::findModelInjectingHandlers($annotationFinder, $interfaceToCallRegistry, $rawDefinitions) as $handler) {
-            $handlerConnection = $aggregateConnections[$handler['class']] ?? $tagConnections->connectionOfStream(DecisionModelStreamResolver::resolveFor($handler['class'], $handler['method']));
+            $handlerConnection = $aggregateConnections[$handler['class']] ?? $tagConnections->connectionOfStream($handlers->streamOf($handler['class'], $handler['method']));
 
             foreach ($handler['models'] as $modelClass) {
                 $backingAggregate = $rawDefinitions[$modelClass]['aggregate'] ?? null;

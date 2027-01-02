@@ -16,7 +16,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 final class Stream
 {
     public function __construct(
-        private ?string $name = null,
+        public readonly ?string $name = null,
         ?string $legacyStreamName = null,
         ?string $connectionReferenceName = null,
     ) {

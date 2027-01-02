@@ -127,7 +127,7 @@ final class EventCriteria
     public function onConnection(string $connection): self
     {
         if ($this->branches !== []) {
-            return new self([], [], array_map(static fn (self $branch): self => $branch->onConnection($connection), $this->branches));
+            return new self(tags: [], eventTypes: [], branches: array_map(static fn (self $branch): self => $branch->onConnection($connection), $this->branches));
         }
 
         return $this->with(['connection' => $connection]);

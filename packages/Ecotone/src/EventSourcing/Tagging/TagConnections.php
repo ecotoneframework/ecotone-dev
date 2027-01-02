@@ -70,6 +70,14 @@ final class TagConnections implements DefinedObject
         );
     }
 
+    /**
+     * @return string[]
+     */
+    public function connectionNames(): array
+    {
+        return array_values(array_unique([$this->eventStoreConnection, ...array_values($this->connectionsByStreamName)]));
+    }
+
     public function connectionOfStream(string $streamName): string
     {
         return $this->connectionsByStreamName[$streamName] ?? $this->eventStoreConnection;
@@ -87,7 +95,7 @@ final class TagConnections implements DefinedObject
 
     public function describeWaysToReadWhereAStreamIs(string $connection, string $settingName, string $connectionReadWithoutIt, string $streamReadWithoutIt): string
     {
-        $connections = implode("', '", array_unique([$this->eventStoreConnection, ...array_values($this->connectionsByStreamName)]));
+        $connections = implode("', '", $this->connectionNames());
 
         return "but no stream is on that connection, so no event there carries the tag. Streams are on: '{$connections}'. Name one of these, or leave {$settingName} out to read on '{$connectionReadWithoutIt}', where {$streamReadWithoutIt} is. "
             . "If a stream is on '{$connection}', configure it: StreamConfiguration::create('<stream>')->withConnection('{$connection}').";

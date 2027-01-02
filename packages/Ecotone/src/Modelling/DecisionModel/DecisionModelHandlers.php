@@ -144,6 +144,11 @@ final class DecisionModelHandlers
         return array_values(array_filter($this->handlers, static fn (DecisionModelHandler $handler): bool => $handler->appendsItsResult()));
     }
 
+    public function streamOf(string $className, string $methodName): string
+    {
+        return $this->handlers[DecisionModelHandler::keyFor($className, $methodName)]->streamName();
+    }
+
     public function anyTakesPartInDecisionMaking(): bool
     {
         return $this->handlers !== [];

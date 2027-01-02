@@ -20,7 +20,7 @@ final class EmitToStreamPlacementGuard
     public static function assertNoProjectionDeclaresAStream(array $streamsDeclaredOnProjections): void
     {
         foreach ($streamsDeclaredOnProjections as $projectionClass => $stream) {
-            $streamName = $stream->getName();
+            $streamName = $stream->name;
 
             throw ConfigurationException::create(
                 "#[Stream] is declared on the projection {$projectionClass}, where it could be read as the stream the projection reads or as the stream it emits to. "

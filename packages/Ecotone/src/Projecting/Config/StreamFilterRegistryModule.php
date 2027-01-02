@@ -256,7 +256,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
         $streamName = AggregateDefinitionResolver::resolveStreamNameFromFinder($annotationFinder, $aggregateClass);
         $aggregateType = AggregateDefinitionResolver::resolveAggregateTypeFromFinder($annotationFinder, $aggregateClass);
 
-        return new StreamFilter($streamName, $aggregateType, $eventNames);
+        return new StreamFilter(streamName: $streamName, aggregateType: $aggregateType, eventNames: $eventNames);
     }
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void

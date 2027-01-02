@@ -83,6 +83,17 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
         self::assertCount(0, $store->load('ecotone_event_stream'));
     }
 
+    public function test_a_numeric_legacy_name_keeps_its_identity_on_the_moved_default_connection(): void
+    {
+        $ecotone = $this->bootstrap([StreamConfiguration::forDefault('second_connection'), StreamConfiguration::createdByEcotone1('0')]);
+        $store = $ecotone->getGateway(EventStore::class);
+        $store->appendTo('0', [self::orderPlaced()]);
+
+        self::assertCount(1, $store->load('0'));
+        self::assertSame('0', (new Stream('0'))->name);
+        self::assertSame('0', (new Stream('0'))->getName());
+    }
+
     public function test_a_stream_is_stored_on_the_connection_of_its_configuration(): void
     {
         $this->bootstrap([StreamConfiguration::create('orders')->withConnection('second_connection')])

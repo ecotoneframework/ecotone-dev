@@ -49,6 +49,11 @@ final class StreamConfigurationGuard
         foreach ($streams as $name => ['table' => $table, 'connection' => $connection]) {
             $first = $owners[$connection][$table] ?? null;
             if ($first !== null) {
+                $legacyName = $first === $table ? $name : $first;
+                if (! isset($configurations[$table]) && ($configurations[$legacyName]->isCreatedByEcotone1 ?? false)) {
+                    continue;
+                }
+
                 $firstSetting = isset($configurations[$first]) ? self::inPhp($configurations[$first]) : "#[Stream('{$first}')]";
                 $secondSetting = isset($configurations[$name]) ? self::inPhp($configurations[$name]) : "#[Stream('{$name}')]";
                 throw ConfigurationException::create(

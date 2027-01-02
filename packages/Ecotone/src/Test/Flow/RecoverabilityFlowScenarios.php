@@ -152,7 +152,7 @@ final class RecoverabilityFlowScenarios
         ]);
     }
 
-    public static function commandSentAgainAfterFailure(): FlowScenario
+    private static function commandSentAgainAfterFailure(): FlowScenario
     {
         $orders = self::ordersFailingOnce();
         $caller = SpanContext::newTrace();

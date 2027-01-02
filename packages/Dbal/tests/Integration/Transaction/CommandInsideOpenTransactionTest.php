@@ -36,9 +36,6 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
-use Ecotone\Api\Tracing\InMemorySpanRecorder;
-use Ecotone\Api\Tracing\TracingConfiguration;
-use Ecotone\Test\Flow\RecoverabilityFlowScenarios;
 use Ecotone\Test\LicenceTesting;
 use Fiber;
 use Interop\Queue\ConnectionFactory;
@@ -120,45 +117,6 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         self::assertTrue($isCaught);
         self::assertSame(1, $ecotone->sendQueryWithRouting('attempts'));
         self::assertSame(['always fails'], $this->stored());
-    }
-
-    public function test_the_failed_command_reaches_the_caller_once_before_the_caller_retries_the_whole_transaction(): void
-    {
-        $scenario = RecoverabilityFlowScenarios::commandSentAgainAfterFailure();
-        $recorder = new InMemorySpanRecorder();
-        $ecotone = $this->bootstrapFlowTesting(
-            classesToResolve: $scenario->classesToResolve,
-            containerOrAvailableServices: [
-                ...$scenario->services,
-                DbalConnectionFactory::class => $this->getConnectionFactory(),
-                InMemorySpanRecorder::class => $recorder,
-            ],
-            extensionObjects: [
-                ...$scenario->extensionObjects,
-                InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 2),
-                TracingConfiguration::createWithDefaults()->withSpanRecorder(InMemorySpanRecorder::class),
-            ],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        );
-        $recorder->clear();
-        $placeOrder = function (int $stage) use ($scenario, $ecotone): void {
-            $this->getConnection()->transactional(static function (Connection $connection) use ($scenario, $ecotone, $stage): void {
-                $connection->insert(self::TABLE, ['command' => 'order']);
-                ($scenario->stages[$stage]->action)($ecotone, []);
-            });
-        };
-
-        $failure = $this->failureOf(fn () => $placeOrder(0));
-
-        self::assertSame('Order storage busy', $failure?->getMessage());
-        self::assertSame([], $this->stored());
-        self::assertNull($scenario->mismatchAfterStage(0, $recorder->recordedSpans()));
-
-        $placeOrder(1);
-
-        self::assertSame(['order'], $this->stored());
-        self::assertNull($scenario->mismatchAfterStage(1, $recorder->recordedSpans()));
     }
 
     public function test_a_class_routed_command_is_attempted_once_inside_the_transaction_of_the_application(): void

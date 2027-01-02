@@ -13,7 +13,6 @@ use Ecotone\Api\Attribute\EventSourcingAggregate;
 use Ecotone\Api\Attribute\EventSourcingSaga;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
-use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -110,26 +109,6 @@ final class AggregateBackedDecisionModelValidationTest extends TestCase
             $this->assertStringContainsString(WalletBalanceForAggregateBackedValidationTest::class, $exception->getMessage());
             $this->assertStringContainsString("'walletId'", $exception->getMessage());
             $this->assertStringContainsString('#[Fetch]', $exception->getMessage());
-        }
-    }
-
-    public function test_backing_aggregate_stream_on_another_connection_is_rejected_naming_both_connections(): void
-    {
-        if (! class_exists(Stream::class)) {
-            $this->markTestSkipped('Ecotone\Api\EventSourcing\Stream is not autoloadable outside a monorepo context that includes ecotone/pdo-event-sourcing.');
-        }
-
-        $handler = new HandlerOnDefaultConnectionForAggregateBackedValidationTest();
-
-        try {
-            $this->bootstrapWith(
-                [$handler::class, ArchivedWalletBalanceForAggregateBackedValidationTest::class, ArchivedWalletForAggregateBackedValidationTest::class],
-                [$handler],
-            );
-            $this->fail('Expected a ConfigurationException');
-        } catch (ConfigurationException $exception) {
-            $this->assertStringContainsString(ArchivedWalletBalanceForAggregateBackedValidationTest::class, $exception->getMessage());
-            $this->assertStringContainsString('reporting', $exception->getMessage());
         }
     }
 
@@ -347,49 +326,6 @@ final class HandlerWithoutWalletIdentifierForAggregateBackedValidationTest
 {
     #[CommandHandler]
     public function payOut(RequestPayoutWithoutWalletIdentifierForAggregateBackedValidationTest $command, WalletBalanceForAggregateBackedValidationTest $wallet): array
-    {
-        return [];
-    }
-}
-
-#[EventSourcingAggregate]
-#[AggregateType('ArchivedWalletForAggregateBackedValidation')]
-#[Stream('archived_wallet_stream', connectionReferenceName: 'reporting')]
-final class ArchivedWalletForAggregateBackedValidationTest
-{
-    use WithAggregateVersioning;
-
-    #[Identifier]
-    private string $walletId;
-
-    #[Apply]
-    public function credited(WalletCreditedForAggregateBackedValidationTest $event): void
-    {
-        $this->walletId = $event->walletId;
-    }
-}
-
-#[DecisionModel(aggregate: ArchivedWalletForAggregateBackedValidationTest::class)]
-final class ArchivedWalletBalanceForAggregateBackedValidationTest
-{
-    private int $balance = 0;
-
-    #[Apply]
-    public function credited(WalletCreditedForAggregateBackedValidationTest $event): void
-    {
-        $this->balance += $event->amount;
-    }
-
-    public function balance(): int
-    {
-        return $this->balance;
-    }
-}
-
-final class HandlerOnDefaultConnectionForAggregateBackedValidationTest
-{
-    #[CommandHandler]
-    public function payOut(RequestPayoutForAggregateBackedValidationTest $command, ArchivedWalletBalanceForAggregateBackedValidationTest $wallet): array
     {
         return [];
     }

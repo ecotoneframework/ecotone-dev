@@ -21,6 +21,7 @@ use Ecotone\Api\Projecting\ProjectionBackfill;
 use Ecotone\Api\Projecting\ProjectionRebuild;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
+use Ecotone\EventSourcing\Test\Flow\EmittedTagBackfillScenario;
 use Ecotone\Projecting\ProjectionOperationEndpoint;
 use Ecotone\Test\Flow\Fixture\FlowCourseDefined;
 
@@ -47,6 +48,7 @@ final class ProjectionFlowScenarios
             self::projectionBackfilledAsynchronously(),
             self::projectionRebuiltAsynchronously(),
             self::tagPartitionedProjectionBackfilledAsynchronouslyInTwoBatches(),
+            ...(class_exists(EmittedTagBackfillScenario::class) ? [EmittedTagBackfillScenario::create(self::processTwoTagBatches())] : []),
             self::projectionInitializedAndDeleted(),
         ];
     }
@@ -100,20 +102,12 @@ final class ProjectionFlowScenarios
 
     private static function tagPartitionedProjectionBackfilledAsynchronouslyInTwoBatches(): FlowScenario
     {
-        $projection = new #[Projection('course_seats'), FromTaggedStream('course'), Partitioned, ProjectionBackfill(backfillPartitionBatchSize: 1, asyncChannelName: 'backfill')] class () {
+        $projection = new #[Projection('course_seats'), FromTaggedStream('course', connection: 'event store'), Partitioned, ProjectionBackfill(backfillPartitionBatchSize: 1, asyncChannelName: 'backfill')] class () {
             #[EventHandler(endpointId: 'course_seats.defined')]
             public function whenDefined(FlowCourseDefined $event): void
             {
             }
         };
-        $batchHandledAndReported = fn (): array => [
-            ExpectedSpan::named('process partition batch course_seats')->ofKind(SpanKind::Internal)->withAttributes([SpanAttribute::PROJECTION_NAME => 'course_seats'])->containing(
-                ExpectedSpan::named('process class@anonymous::whenDefined'),
-            ),
-            ExpectedSpan::named('send backfill')->ofKind(SpanKind::Producer)->containing(
-                ExpectedSpan::named('receive backfill')->ofKind(SpanKind::Consumer),
-            ),
-        ];
 
         return new FlowScenario(
             name: 'tag-partitioned projection backfilled asynchronously in two batches',
@@ -133,14 +127,28 @@ final class ProjectionFlowScenarios
                     )
                     ->expectNoSpanNamed('process class@anonymous::whenDefined')
                     ->withNoOtherSpans(),
-                FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->run('backfill', ExecutionPollingMetadata::createWithFinishWhenNoMessages()))
-                    ->expect(
-                        ExpectedSpan::named('receive backfill')->ofKind(SpanKind::Consumer)->containing(...$batchHandledAndReported()),
-                        ExpectedSpan::named('receive backfill')->ofKind(SpanKind::Consumer)->containing(...$batchHandledAndReported()),
-                    )
-                    ->withNoOtherSpans(),
+                self::processTwoTagBatches(),
             ],
         );
+    }
+
+    private static function processTwoTagBatches(): FlowStage
+    {
+        $batchHandledAndReported = fn (): array => [
+            ExpectedSpan::named('process partition batch course_seats')->ofKind(SpanKind::Internal)->withAttributes([SpanAttribute::PROJECTION_NAME => 'course_seats'])->containing(
+                ExpectedSpan::named('process class@anonymous::whenDefined'),
+            ),
+            ExpectedSpan::named('send backfill')->ofKind(SpanKind::Producer)->containing(
+                ExpectedSpan::named('receive backfill')->ofKind(SpanKind::Consumer),
+            ),
+        ];
+
+        return FlowStage::when(fn (FlowTestSupport $ecotone) => $ecotone->run('backfill', ExecutionPollingMetadata::createWithFinishWhenNoMessages()))
+            ->expect(
+                ExpectedSpan::named('receive backfill')->ofKind(SpanKind::Consumer)->containing(...$batchHandledAndReported()),
+                ExpectedSpan::named('receive backfill')->ofKind(SpanKind::Consumer)->containing(...$batchHandledAndReported()),
+            )
+            ->withNoOtherSpans();
     }
 
     private static function projectionReplayedAsynchronously(string $name, string $operation, object $projection): FlowScenario

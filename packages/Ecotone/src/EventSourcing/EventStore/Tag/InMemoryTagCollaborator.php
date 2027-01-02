@@ -29,7 +29,7 @@ interface InMemoryTagCollaborator
     /**
      * @return string[]
      */
-    public function valuesOfTag(string $tagName): array;
+    public function valuesOfTag(string $tagName, ?string $connection): array;
 
     public function bumpTagsGuarded(AppendCondition $appendCondition): void;
 }

@@ -8,6 +8,7 @@ use Ecotone\AnnotationFinder\AnnotationFinder;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
+use Ecotone\Api\Console\ConsoleWriter;
 use Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManager;
 use Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManagerRegistry;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
@@ -33,6 +34,7 @@ use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Modelling\MessageHandling\Distribution\Pulse\PulseSnapshotSectionRegistration;
 use Ecotone\Projecting\ProjectionOperations;
 
@@ -133,6 +135,9 @@ final class DatabaseSetupModule implements AnnotationModule
             DatabaseSetupCommand::class,
             new Definition(DatabaseSetupCommand::class, [
                 new Reference(DatabaseSetupManagerRegistry::class),
+                new Reference(ConsoleWriter::class),
+                new Reference(LoggingGateway::class),
+                array_map(static fn (DatabaseSetupNotice $notice): string => $notice->message, ExtensionObjectResolver::resolve(DatabaseSetupNotice::class, $extensionObjects)),
             ])
         );
 

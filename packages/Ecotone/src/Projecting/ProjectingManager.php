@@ -279,7 +279,6 @@ class ProjectingManager
                     'partitionBatch.offset' => $batch * $partitionBatchSize,
                     'partitionBatch.streamName' => $streamFilter->streamName,
                     'partitionBatch.aggregateType' => $streamFilter->aggregateType,
-                    'partitionBatch.eventStoreReferenceName' => $streamFilter->eventStoreReferenceName,
                     'partitionBatch.tag' => $streamFilter->tag,
                     'partitionBatch.shouldReset' => $shouldReset,
                 ];

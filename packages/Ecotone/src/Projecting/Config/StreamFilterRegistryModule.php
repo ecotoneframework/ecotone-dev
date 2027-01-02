@@ -23,6 +23,7 @@ use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\Streaming;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Configuration;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -36,6 +37,7 @@ use Ecotone\Modelling\Config\Routing\BusRoutingMapBuilder;
 use Ecotone\Projecting\StreamFilter;
 use Ecotone\Projecting\StreamFilterRegistry;
 use Ecotone\Projecting\StreamSourceReference;
+use Ecotone\Projecting\TaggedStream\TaggedStreamProjectionGuard;
 use Ecotone\Projecting\TaggedStream\TagStreamSource;
 
 #[ModuleAnnotation]
@@ -74,7 +76,6 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 $streamFilters[$projectionName][] = new StreamFilter(
                     $streamAttribute->stream,
                     $streamAttribute->aggregateType,
-                    $streamAttribute->eventStoreReferenceName,
                     $eventNames,
                 );
             }
@@ -87,9 +88,9 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 $streamFilters[$projectionName][] = new StreamFilter(
                     streamName: '',
                     aggregateType: null,
-                    eventStoreReferenceName: $taggedStreamAttribute->eventStoreReferenceName,
                     eventNames: array_values(array_unique(array_map(static fn (string $eventName): string => $eventClassesByName[$eventName] ?? $eventName, $eventNames))),
                     tag: $taggedStreamAttribute->tag,
+                    connection: $taggedStreamAttribute->connection,
                 );
             }
 
@@ -255,11 +256,13 @@ final class StreamFilterRegistryModule implements AnnotationModule
         $streamName = AggregateDefinitionResolver::resolveStreamNameFromFinder($annotationFinder, $aggregateClass);
         $aggregateType = AggregateDefinitionResolver::resolveAggregateTypeFromFinder($annotationFinder, $aggregateClass);
 
-        return new StreamFilter($streamName, $aggregateType, $attribute->eventStoreReferenceName, $eventNames);
+        return new StreamFilter(streamName: $streamName, aggregateType: $aggregateType, eventNames: $eventNames);
     }
 
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
+        TaggedStreamProjectionGuard::assertEveryNamedConnectionHasAStream($this->streamFilters, TagConnections::resolveFrom($extensionObjects));
+
         $filtersDefinition = [];
         foreach ($this->streamFilters as $projectionName => $filters) {
             $filtersDefinition[$projectionName] = [];
@@ -267,9 +270,9 @@ final class StreamFilterRegistryModule implements AnnotationModule
                 $filtersDefinition[$projectionName][] = new Definition(StreamFilter::class, [
                     $filter->streamName,
                     $filter->aggregateType,
-                    $filter->eventStoreReferenceName,
                     $filter->eventNames,
                     $filter->tag,
+                    $filter->connection,
                 ]);
             }
         }
@@ -281,7 +284,6 @@ final class StreamFilterRegistryModule implements AnnotationModule
                     new Definition(StreamFilter::class, [
                         $extensionObject->fromStream,
                         $extensionObject->aggregateType,
-                        EventStore::class,
                         $extensionObject->eventNames,
                     ]),
                 ];

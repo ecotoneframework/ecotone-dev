@@ -80,9 +80,9 @@ final class InMemoryEventStore implements EventStore, AppendableStore, GuardedTa
     /**
      * @return string[]
      */
-    public function valuesOfTag(string $tagName): array
+    public function valuesOfTag(string $tagName, ?string $connection): array
     {
-        return $this->tagCollaborator->valuesOfTag($tagName);
+        return $this->tagCollaborator->valuesOfTag($tagName, $connection);
     }
 
     public function delete(string $streamName): void

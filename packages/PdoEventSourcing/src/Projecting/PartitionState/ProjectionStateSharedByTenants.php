@@ -25,9 +25,9 @@ use function sprintf;
  */
 final class ProjectionStateSharedByTenants implements DefinedObject
 {
-    private const ONE_POSITION_TAKEN_FOR_THE_NEXT_TENANT = "%s reads the stream '%s' on the multi-tenant connection '%s' with one position for the whole stream, but its state, with that position, is kept on the default connection, which all tenants share. "
+    private const ONE_POSITION_TAKEN_FOR_THE_NEXT_TENANT = "%s reads the %s on the multi-tenant connection '%s' with one position for the whole stream, but its state, with that position, is kept on the default connection, which all tenants share. "
         . 'The position of one tenant would be taken for the next one, and events of that tenant would be left out. ';
-    private const POSITION_OF_A_PARTITION_TAKEN_FOR_THE_OTHER_TENANT = "%s reads the stream '%s' on the multi-tenant connection '%s', but its state, with the position of each partition, is kept on the default connection, which all tenants share. "
+    private const POSITION_OF_A_PARTITION_TAKEN_FOR_THE_OTHER_TENANT = "%s reads the %s on the multi-tenant connection '%s', but its state, with the position of each partition, is kept on the default connection, which all tenants share. "
         . 'Where two tenants have the same partition, such as an aggregate id or a tag value, the position of one would be taken for the other, and events would be left out. ';
 
     /**
@@ -59,7 +59,7 @@ final class ProjectionStateSharedByTenants implements DefinedObject
                 $refusals[$adapter->getProjectionName()] = self::refusalOf(
                     consequence: self::ONE_POSITION_TAKEN_FOR_THE_NEXT_TENANT,
                     reader: "EventStreamingChannelAdapter '{$adapter->endpointId}'",
-                    streamName: $adapter->fromStream,
+                    source: "stream '{$adapter->fromStream}'",
                     tenants: $tenants,
                     waysOut: 'An EventStreamingChannelAdapter runs for no tenant, so it cannot read events that are split by tenant: store the events it is to send on a connection that is not multi-tenant.',
                 );
@@ -99,14 +99,15 @@ final class ProjectionStateSharedByTenants implements DefinedObject
         foreach ($projectionStreamFilters as $projectionName => $filters) {
             foreach ($filters as $filter) {
                 $streamName = $filter->tag === null ? $filter->streamName : StreamTableRegistry::DEFAULT_STREAM;
-                if ($streamTableRegistry->connectionReferenceFor($streamName) !== $tenants->getReferenceName()) {
+                $connection = $filter->connection ?? $streamTableRegistry->connectionReferenceFor($streamName);
+                if ($connection !== $tenants->getReferenceName()) {
                     continue;
                 }
 
                 $refusals[$projectionName] = self::refusalOf(
                     consequence: $consequence,
                     reader: "Projection '{$projectionName}'",
-                    streamName: $streamName,
+                    source: $filter->tag === null ? "stream '{$streamName}'" : "tag '{$filter->tag}'",
                     tenants: $tenants,
                     waysOut: self::tenantsBecomeTheDefaultConnection(projectionName: $projectionName, isPolling: in_array($projectionName, $pollingProjectionNames, true), tenants: $tenants)
                         . 'If the events are not split by tenant, store them on a connection that is not multi-tenant. '
@@ -119,16 +120,17 @@ final class ProjectionStateSharedByTenants implements DefinedObject
         return $refusals;
     }
 
-    private static function refusalOf(string $consequence, string $reader, string $streamName, MultiTenantConfiguration $tenants, string $waysOut): string
+    private static function refusalOf(string $consequence, string $reader, string $source, MultiTenantConfiguration $tenants, string $waysOut): string
     {
-        return sprintf($consequence, $reader, $streamName, $tenants->getReferenceName()) . $waysOut;
+        return sprintf($consequence, $reader, $source, $tenants->getReferenceName()) . $waysOut;
     }
 
     private static function tenantsBecomeTheDefaultConnection(string $projectionName, bool $isPolling, MultiTenantConfiguration $tenants): string
     {
         return 'Register the tenants as the default connection, so that events and state are both kept per tenant: leave the reference name out of MultiTenantConfiguration, '
-            . "and remove '{$tenants->getReferenceName()}' from EventSourcingConfiguration::create() and from every #[Stream] that names it. "
+            . "and remove '{$tenants->getReferenceName()}' from every StreamConfiguration and #[FromTaggedStream] that names it. "
             . ($isPolling ? self::pollerHasNoTenant($projectionName, $tenants) : '')
+            . "If the default stream stays on another connection, use DbalConnectionFactory::class instead of '{$tenants->getReferenceName()}' in those settings. "
             . "Register the connection that is the default one now under a name of its own instead, such as 'shared_connection': a service 'shared_connection' with new DbalConnectionFactory(\$dsn), "
             . "SymfonyConnectionReference::createForConnection(\$connectionName, 'shared_connection') or, with Doctrine ORM, SymfonyConnectionReference::createForManagerRegistry(\$connectionName, referenceName: 'shared_connection'), "
             . "LaravelConnectionReference::create(\$connectionName, 'shared_connection') or TempestConnectionReference::create(\$configTag, 'shared_connection'). "

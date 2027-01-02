@@ -43,10 +43,10 @@ final class DecisionModelStreamResolver
         }
 
         if ($isDeclaredOnAggregate) {
-            return $interfaceToCall->findSingleClassAnnotation(Stream::class)?->getName() ?? AggregateDefinitionResolver::DEFAULT_STREAM;
+            return $interfaceToCall->findSingleClassAnnotation(Stream::class)?->name ?? AggregateDefinitionResolver::DEFAULT_STREAM;
         }
 
-        return $interfaceToCall->findSingleMethodAnnotation(Stream::class)?->getName() ?? self::resolveFor($interfaceToCall->getInterfaceName(), $interfaceToCall->getMethodName());
+        return $interfaceToCall->findSingleMethodAnnotation(Stream::class)?->name ?? self::resolveFor($interfaceToCall->getInterfaceName(), $interfaceToCall->getMethodName());
     }
 
     public static function resolveFor(string|object $objectToInvokeOn, string $methodName): string
@@ -59,12 +59,12 @@ final class DecisionModelStreamResolver
 
         $methodReflection = new ReflectionMethod($className, $methodName);
         foreach ($methodReflection->getAttributes(Stream::class) as $attribute) {
-            return $attribute->newInstance()->getName();
+            return $attribute->newInstance()->name;
         }
 
         $classReflection = new ReflectionClass($className);
         foreach ($classReflection->getAttributes(Stream::class) as $attribute) {
-            return $attribute->newInstance()->getName();
+            return $attribute->newInstance()->name;
         }
 
         return AggregateDefinitionResolver::DEFAULT_STREAM;

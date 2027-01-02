@@ -146,10 +146,11 @@ final class DecisionModelModule extends NoExternalConfigurationModule implements
         if ($this->decisionModelClasses !== []) {
             self::assertNoModelScopedOnlyByFilterOnlyTags($this->rawDefinitions, DynamicConsistencyBoundary::resolveFrom($extensionObjects)->filterOnlyTagNames());
             CrossConnectionDecisionModelGuard::assertNoCrossConnectionInjection(
-                $this->annotationFinder,
-                $interfaceToCallRegistry,
-                $extensionObjects,
-                $this->rawDefinitions,
+                annotationFinder: $this->annotationFinder,
+                interfaceToCallRegistry: $interfaceToCallRegistry,
+                tagConnections: TagConnections::resolveFrom($extensionObjects),
+                rawDefinitions: $this->rawDefinitions,
+                handlers: $this->handlers,
             );
             self::assertNoAmbiguousDuplicateModelInjection($this->handlers);
             DecisionModelTagResolvabilityGuard::assertEveryModelTagResolvableFromItsMessage($this->annotationFinder, $interfaceToCallRegistry, $this->rawDefinitions);

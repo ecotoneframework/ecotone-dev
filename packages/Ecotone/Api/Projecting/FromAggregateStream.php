@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace Ecotone\Api\Projecting;
 
 use Attribute;
-use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Projecting\EventStoreNameGuard;
 
 /**
  * @link https://docs.ecotone.tech/modelling/event-sourcing/setting-up-projections/event-streams-and-handlers#from-aggregate-stream-recommended
@@ -22,7 +22,8 @@ readonly class FromAggregateStream
      */
     public function __construct(
         public string $aggregateClass,
-        public string $eventStoreReferenceName = EventStore::class
+        ?string $eventStoreReferenceName = null,
     ) {
+        EventStoreNameGuard::assertNamesNoEventStore(attribute: 'FromAggregateStream', source: $aggregateClass, arguments: [], eventStoreReferenceName: $eventStoreReferenceName);
     }
 }

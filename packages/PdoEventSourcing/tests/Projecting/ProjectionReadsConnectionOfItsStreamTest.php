@@ -25,6 +25,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -191,12 +192,13 @@ final class ProjectionReadsConnectionOfItsStreamTest extends ProjectingTestCase
     public function test_a_global_projection_keeps_two_streams_with_one_table_name_on_two_connections_apart(string $run): void
     {
         $projection = $this->globalProjectionOverStreamsOfTwoConnections();
-        $stream = new #[Stream('parcel_stream', connectionReferenceName: 'second_connection')] class () {
+        $stream = new #[Stream('parcel_stream')] class () {
         };
         $ecotone = $this->bootstrap(
             services: [$projection, $stream],
-            configuration: EventSourcingConfiguration::createWithDefaults()->withDefaultEventStreamTableName('parcel_stream'),
+            configuration: StreamConfiguration::forDefault(tableName: 'parcel_stream'),
             connections: [self::SECOND_CONNECTION => $this->connectionForTenantB()],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults(), StreamConfiguration::create('parcel_stream')->withConnection(self::SECOND_CONNECTION)],
         );
         $this->append(ecotone: $ecotone, stream: self::DEFAULT_STREAM, parcels: ['parcel-1' => 1, 'parcel-3' => 3]);
         $this->append(ecotone: $ecotone, stream: 'parcel_stream', parcels: ['parcel-2' => 2, 'parcel-4' => 4]);
@@ -583,22 +585,23 @@ final class ProjectionReadsConnectionOfItsStreamTest extends ProjectingTestCase
 
         return $this->bootstrap(
             services: [...$services, $converter],
-            configuration: EventSourcingConfiguration::createWithDefaults(),
+            configuration: StreamConfiguration::forDefault(),
             connections: [self::SECOND_CONNECTION => $this->connectionForTenantB()],
             classes: [ParcelForConnectionOfStreamTest::class, ParcelWasRegisteredForConnectionOfStreamTest::class],
-            extensionObjects: $extensionObjects,
+            extensionObjects: [StreamConfiguration::create('registered_parcel_stream')->withConnection(self::SECOND_CONNECTION), ...$extensionObjects],
         );
     }
 
     private function withParcelStreamOnTheSecondConnection(object $projection, bool $setUpTables = true): FlowTestSupport
     {
-        $stream = new #[Stream('parcel_stream', connectionReferenceName: 'second_connection')] class () {
+        $stream = new #[Stream('parcel_stream')] class () {
         };
 
         return $this->bootstrap(
             services: [$projection, $stream],
-            configuration: EventSourcingConfiguration::createWithDefaults(),
+            configuration: StreamConfiguration::forDefault(),
             connections: [self::SECOND_CONNECTION => $this->connectionForTenantB()],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults(), StreamConfiguration::create('parcel_stream')->withConnection(self::SECOND_CONNECTION)],
             setUpTables: $setUpTables,
         );
     }
@@ -608,26 +611,26 @@ final class ProjectionReadsConnectionOfItsStreamTest extends ProjectingTestCase
         $stream = new #[Stream('parcel_stream')] class () {
         };
 
-        return $this->bootstrap(services: [...$services, $stream], configuration: EventSourcingConfiguration::createWithDefaults(), connections: []);
+        return $this->bootstrap(services: [...$services, $stream], configuration: StreamConfiguration::forDefault(), connections: []);
     }
 
     private function withEverythingOnTheDefaultConnection(array $services = [], array $classes = []): FlowTestSupport
     {
-        return $this->bootstrap(services: $services, configuration: EventSourcingConfiguration::createWithDefaults(), connections: [], classes: $classes);
+        return $this->bootstrap(services: $services, configuration: StreamConfiguration::forDefault(), connections: [], classes: $classes);
     }
 
     private function withEventStoreOnTheSecondConnection(array $services, array $classes = [], bool $setUpTables = true): FlowTestSupport
     {
         return $this->bootstrap(
             services: $services,
-            configuration: EventSourcingConfiguration::create(self::SECOND_CONNECTION),
+            configuration: StreamConfiguration::forDefault(self::SECOND_CONNECTION),
             connections: [self::SECOND_CONNECTION => $this->connectionForTenantB()],
             classes: $classes,
             setUpTables: $setUpTables,
         );
     }
 
-    private function bootstrap(array $services, EventSourcingConfiguration $configuration, array $connections, array $classes = [], ?array $extensionObjects = null, bool $setUpTables = true): FlowTestSupport
+    private function bootstrap(array $services, StreamConfiguration $configuration, array $connections, array $classes = [], ?array $extensionObjects = null, bool $setUpTables = true): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [...array_map(get_class(...), $services), ...$classes],
@@ -719,7 +722,7 @@ final readonly class ParcelWasRegisteredForConnectionOfStreamTest
  */
 #[EventSourcingAggregate]
 #[AggregateType('registered_parcel')]
-#[Stream('registered_parcel_stream', connectionReferenceName: 'second_connection')]
+#[Stream('registered_parcel_stream')]
 final class ParcelForConnectionOfStreamTest
 {
     use WithAggregateVersioning;

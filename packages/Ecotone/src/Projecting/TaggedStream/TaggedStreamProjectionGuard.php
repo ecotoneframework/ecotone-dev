@@ -8,10 +8,14 @@ use function array_map;
 use function array_unique;
 use function count;
 
+use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
 use Ecotone\Api\ErrorCode\ProjectingErrorCode;
 use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Partitioned;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\Messaging\Config\ConfigurationException;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
+use Ecotone\Projecting\StreamFilter;
 
 use function implode;
 use function in_array;
@@ -92,6 +96,30 @@ final class TaggedStreamProjectionGuard
         foreach ($tagsByProjectionName as $projectionName => $tag) {
             if (in_array($tag, $filterOnlyTagNames, true)) {
                 throw ConfigurationException::create("Projection '{$projectionName}' reads #[FromTaggedStream('{$tag}')], but '{$tag}' is a filter-only tag: its events carry no tag sequence (it is always 0), so a partition of it has no position to resume from. Either remove '{$tag}' from DynamicConsistencyBoundaryConfiguration::withFilterOnlyTags(), or partition the projection by a counted tag.", ProjectingErrorCode::TaggedStreamOnFilterOnlyTag);
+            }
+        }
+    }
+
+    /**
+     * @param array<string, StreamFilter[]> $streamFilters
+     */
+    public static function assertEveryNamedConnectionHasAStream(array $streamFilters, TagConnections $tagConnections): void
+    {
+        foreach ($streamFilters as $projectionName => $filters) {
+            foreach ($filters as $filter) {
+                if ($filter->connection === null || $tagConnections->streamOn($filter->connection) !== null) {
+                    continue;
+                }
+
+                throw ConfigurationException::create(
+                    "Projection '{$projectionName}' reads the tag '{$filter->tag}' on connection '{$filter->connection}', with #[FromTaggedStream('{$filter->tag}', connection: '{$filter->connection}')], " . $tagConnections->describeWaysToReadWhereAStreamIs(
+                        connection: $filter->connection,
+                        settingName: 'connection',
+                        connectionReadWithoutIt: $tagConnections->connectionOfStream(AggregateDefinitionResolver::DEFAULT_STREAM),
+                        streamReadWithoutIt: 'the default stream',
+                    ),
+                    EventSourcingErrorCode::TaggedReadOfUnknownConnection,
+                );
             }
         }
     }

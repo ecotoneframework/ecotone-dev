@@ -15,7 +15,10 @@ use function implode;
  */
 final class MissingEventStreamTable
 {
-    public function __construct(private ?string $consoleInvocationPrefix = null)
+    /**
+     * @param array<string, array{stream: string, configuration: string, configured: bool}> $streamsWithoutConnection
+     */
+    public function __construct(private ?string $consoleInvocationPrefix = null, private array $streamsWithoutConnection = [])
     {
     }
 
@@ -43,8 +46,11 @@ final class MissingEventStreamTable
 
     public function exceptionFor(string $tableName, ?string $connectionReferenceName = null): ConfigurationException
     {
+        $stream = $this->streamsWithoutConnection[$tableName] ?? null;
+
         return ConfigurationException::create(
-            MissingTableInstructions::build(EventStreamTableManager::FEATURE_NAME, $tableName, $this->consoleInvocationPrefix, $connectionReferenceName),
+            MissingTableInstructions::build(EventStreamTableManager::FEATURE_NAME, $tableName, $this->consoleInvocationPrefix, $connectionReferenceName)
+            . ($stream === null ? '' : "\n\nThe stream '{$stream['stream']}' names no connection, so it was looked for on '{$connectionReferenceName}', where the default stream is. If the events of the stream '{$stream['stream']}' are on another connection, name it: {$stream['configuration']}->withConnection('<connection>')."),
             DbalEventSourcingErrorCode::EventStreamTableMissing
         );
     }
@@ -56,8 +62,8 @@ final class MissingEventStreamTable
     {
         $setupCommand = ($this->consoleInvocationPrefix === null ? '' : $this->consoleInvocationPrefix . ' ') . 'ecotone:migration:database:setup --initialize';
 
-        return 'but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream] or #[EmitToStream] attribute declares. '
-            . "Declare it with #[Stream('{$streamName}')] on the class that owns its events - an event-sourced aggregate or any class Ecotone scans - or with #[EmitToStream('{$streamName}')] on the projection that emits to it, "
+        return 'but nothing declares that stream, so no migration will ever create its table: ecotone:migration:database:setup creates the tables of the default stream and of every stream a #[Stream], a #[EmitToStream] or a StreamConfiguration declares. '
+            . "Declare it with #[Stream('{$streamName}')] on the class that owns its events - an event-sourced aggregate or any class Ecotone scans - or with #[EmitToStream('{$streamName}')] on the projection that emits to it, or with StreamConfiguration::create('{$streamName}') in a #[ServiceContext] method, "
             . "and create its table with {$setupCommand} (in an EcotoneLite flow test, \$ecotone->setupDatabaseTables()). "
             . 'Or use a declared stream: ' . implode(', ', $declaredStreamNames) . '.';
     }

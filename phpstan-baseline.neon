@@ -346,12 +346,6 @@ parameters:
 			message: '#^Call to an undefined method Interop\\Queue\\Context\:\:getDbalConnection\(\)\.$#'
 			identifier: method.notFound
 			count: 1
-			path: packages/PdoEventSourcing/src/Console/TagVerifySchemaConsoleCommand.php
-
-		-
-			message: '#^Call to an undefined method Interop\\Queue\\Context\:\:getDbalConnection\(\)\.$#'
-			identifier: method.notFound
-			count: 1
 			path: packages/PdoEventSourcing/src/Projecting/PartitionState/DbalProjectionStateStorage.php
 
 		-

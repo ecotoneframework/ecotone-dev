@@ -7,6 +7,7 @@ namespace Test\Ecotone\EventSourcing\Integration;
 use Ecotone\Api\Console\ConsoleCommandResultSet;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -109,7 +110,7 @@ final class EventStreamMigrationMultiConnectionTest extends EventSourcingMessagi
                 DbalConnectionFactory::class => $this->connectionForTenantA(),
                 SecondaryOrder::CONNECTION_REFERENCE => $this->connectionForTenantB(),
             ],
-            extensionObjects: [DbalConfiguration::createWithDefaults()],
+            extensionObjects: [DbalConfiguration::createWithDefaults(), StreamConfiguration::create(SecondaryOrder::STREAM)->withConnection(SecondaryOrder::CONNECTION_REFERENCE)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
             testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false)->withDefaultInstantRetries(false),

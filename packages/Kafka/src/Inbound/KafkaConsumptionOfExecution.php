@@ -28,9 +28,9 @@ use Symfony\Component\Uid\Uuid;
 final class KafkaConsumptionOfExecution
 {
     /**
-     * @var array<string, array{string, string}>
+     * @var array<string, array{endpointId: string, channelNames: array<string, string>}>
      */
-    private array $consumed = [];
+    private array $consumersByLastPoll = [];
 
     public readonly bool $sharesTheProcessWithOtherCoroutines;
 
@@ -53,14 +53,17 @@ final class KafkaConsumptionOfExecution
 
     public function consumes(string $endpointId, string $channelName): void
     {
-        $this->consumed[$endpointId . "\0" . $channelName] = [$endpointId, $channelName];
+        $consumer = $this->consumersByLastPoll[$endpointId] ?? ['endpointId' => $endpointId, 'channelNames' => []];
+        $consumer['channelNames'][$channelName] = $channelName;
+        unset($this->consumersByLastPoll[$endpointId]);
+        $this->consumersByLastPoll[$endpointId] = $consumer;
     }
 
     /**
-     * @return list<array{string, string}>
+     * @return array{endpointId: string, channelNames: array<string, string>}|null
      */
-    public function consumed(): array
+    public function takeConsumerThatPolledLast(): ?array
     {
-        return array_values($this->consumed);
+        return array_pop($this->consumersByLastPoll);
     }
 }

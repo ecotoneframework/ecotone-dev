@@ -7,8 +7,8 @@ namespace Ecotone\Messaging\Channel\DynamicChannel;
 use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Messaging\Message;
-use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Api\Messaging\PollableChannel;
+use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Support\Assert;
 
@@ -54,10 +54,7 @@ final class DynamicMessageChannel implements PollableChannel
 
     public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
     {
-        $channelName = $this->receivingStrategy->decide();
-        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
-
-        $channel = $this->resolveMessageChannel($channelName);
+        [$channelName, $channel] = $this->resolveForPolling($pollingMetadata->getEndpointId());
         $message = $channel->receiveWithTimeout(
             $pollingMetadata->withPolledChannelName($channelName)
         );
@@ -68,10 +65,7 @@ final class DynamicMessageChannel implements PollableChannel
 
     public function receive(): ?Message
     {
-        $channelName = $this->receivingStrategy->decide();
-        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
-
-        $channel = $this->resolveMessageChannel($channelName);
+        [$channelName, $channel] = $this->resolveForPolling($this->channelName);
 
         $message = $channel->receive();
         $this->loggingGateway->info("Decided to received message from `{$channelName}` for `{$this->channelName}`", $message, ['channel_name' => $this->channelName, 'chosen_channel_name' => $channelName]);
@@ -81,12 +75,21 @@ final class DynamicMessageChannel implements PollableChannel
 
     public function onConsumerStop(): void
     {
-        // No cleanup needed for dynamic channels
+        ExecutionScope::existingStateOf($this->channelResolver, PolledChannels::class)?->stopLastConsumer($this->channelName);
     }
 
-    private function resolveMessageChannel(string $channelName): MessageChannel
+    /** @return array{string, PollableChannel} */
+    private function resolveForPolling(string $endpointId): array
     {
-        return $this->channelResolver->resolve($channelName);
+        $polledChannels = ExecutionScope::stateOf($this->channelResolver, static fn () => new PolledChannels());
+        $polledChannels->beginPoll($endpointId, $this->channelName);
+        $channelName = $this->receivingStrategy->decide();
+        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
+
+        $channel = $this->channelResolver->resolve($channelName);
+        $polledChannels->record(endpointId: $endpointId, dynamicChannel: $this->channelName, channel: $channel);
+
+        return [$channelName, $channel];
     }
 
     public function __toString(): string

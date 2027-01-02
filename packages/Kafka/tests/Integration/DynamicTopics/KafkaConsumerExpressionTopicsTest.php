@@ -13,6 +13,7 @@ use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use RdKafka\Conf;
+use RdKafka\Message;
 use RdKafka\Producer;
 use Symfony\Component\Uid\Uuid;
 use Test\Ecotone\Kafka\ConnectionTestCase;
@@ -148,15 +149,15 @@ final class KafkaConsumerExpressionTopicsTest extends TestCase
 
         $conf = new Conf();
         $conf->set('metadata.broker.list', $brokerList);
-        $conf->set('socket.timeout.ms', '50');
+        $deliveryError = null;
+        $conf->setDrMsgCb(static function (Producer $producer, Message $message) use (&$deliveryError): void {
+            $deliveryError = $message->err;
+        });
         $producer = new Producer($conf);
 
         $kafkaTopic = $producer->newTopic($topic);
         $kafkaTopic->produce(RD_KAFKA_PARTITION_UA, 0, $payload);
-        $producer->poll(0);
-
-        for ($i = 0; $i < 50 && $producer->getOutQLen() > 0; $i++) {
-            $producer->poll(50);
-        }
+        $this->assertSame(RD_KAFKA_RESP_ERR_NO_ERROR, $producer->flush(30000));
+        $this->assertSame(RD_KAFKA_RESP_ERR_NO_ERROR, $deliveryError);
     }
 }

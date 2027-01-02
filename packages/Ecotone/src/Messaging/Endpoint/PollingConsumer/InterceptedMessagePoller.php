@@ -14,15 +14,18 @@ use Ecotone\Messaging\Endpoint\ConsumerInterceptor;
  */
 final class InterceptedMessagePoller implements MessagePoller
 {
+    private bool $hasPolled = false;
+
     /**
      * @param ConsumerInterceptor[] $interceptors
      */
-    public function __construct(private MessagePoller $messagePoller, private array $interceptors, private bool $drainsAQueue)
+    public function __construct(private MessagePoller $messagePoller, private array $interceptors, private bool $drainsAQueue, private PollerShutdown $shutdown)
     {
     }
 
     public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
     {
+        $this->hasPolled = true;
         $message = $this->messagePoller->receiveWithTimeout($pollingMetadata);
         foreach ($this->interceptors as $consumerInterceptor) {
             $consumerInterceptor->postReceive($this->drainsAQueue && $message !== null);
@@ -33,6 +36,6 @@ final class InterceptedMessagePoller implements MessagePoller
 
     public function onConsumerStop(): void
     {
-        $this->messagePoller->onConsumerStop();
+        $this->shutdown->stop($this->messagePoller, $this->hasPolled);
     }
 }

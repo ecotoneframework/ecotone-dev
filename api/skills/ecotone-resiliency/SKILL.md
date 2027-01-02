@@ -182,8 +182,11 @@ is retried. Mark the handler with `#[WithoutDatabaseTransaction]`, or configure
 `DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)`.
 
 Roll back before resending a failed `#[Deduplicated]` command. With Doctrine DBAL, catching an exception inside
-the transaction can leave the handler’s first write in place. Resending can repeat it. Laravel normally rolls
-a failed command back to a savepoint when the command bus manages its own transaction. A deadlock on MySQL or
+the transaction and committing can preserve partial writes and the deduplication record. A resend with the
+same key skips the handler while the record exists. Laravel normally rolls
+a failed command back to a savepoint when the command bus manages its own transaction. When Laravel or
+Tempest owns the transaction and the bus runs without one, a manual resend before rollback can repeat a
+partial write because the key may only be recorded after success. A deadlock on MySQL or
 MariaDB ends the whole transaction, even in Laravel.
 
 ## Rules

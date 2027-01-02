@@ -5671,17 +5671,21 @@ your startup check. Otherwise, handle connection failures when the application f
 
 ### Resending a failed `#[Deduplicated]` command inside a transaction
 
-**Before:** if the application caught the failure and committed the transaction, the command's deduplication
-record remained. Sending the same command again skipped the handler.
+**Let the exception leave the transaction.** Retry the whole operation after rollback only for transient failures.
+In a shared Doctrine DBAL transaction, the database rolls back the deduplication record with the handler's writes. If you catch the failure
+and commit instead, you can commit an incomplete order and its deduplication record. A resend with the same key skips the handler
+while that record exists. Check for partial writes before replaying a command whose failure you caught and committed.
 
-**Now:** the failed attempt removes its record when the database permits it. The handler's earlier writes can
-remain in the open transaction. A resend can repeat those writes. Laravel normally rolls the failed command
-back to a savepoint. A failed SQL statement on PostgreSQL requires rollback. A MySQL or MariaDB deadlock ends
-the whole transaction.
+Laravel normally rolls a failed command back to a savepoint when the command bus manages its own transaction.
+When Laravel or Tempest owns the transaction and the bus runs without one, the key may only be recorded
+after success. Resending before rollback can repeat a partial write even with `#[Deduplicated]`.
+A failed SQL statement on PostgreSQL requires rollback. A MySQL or MariaDB deadlock ends the whole transaction.
 
-**How to adapt:** let the failure leave the transaction. Roll back before resending and retry the whole
-operation only for transient failures. Check for earlier writes before replaying a command whose failure you
-previously caught and committed.
+**Rolling upgrades.** Both versions read the same deduplication records. Older processes can still retry inside
+an open transaction. To prevent that during deployment, pause affected traffic, drain in-flight transactions,
+update every command sender and restart long-running workers before resuming traffic. If you used an intermediate
+build that deletes records on failure, stop those writers before sharing the table. They can delete another
+writer's record after a rollback. Reconcile affected payments with your payment provider before replaying them.
 
 ### A converter declared for a more specific type wins over one declared for a type it implements
 

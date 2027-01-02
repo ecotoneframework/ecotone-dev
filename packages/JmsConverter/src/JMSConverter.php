@@ -107,7 +107,7 @@ class JMSConverter implements Converter
                     $expected = $metadata->type['params'][0]['name'] ?? $metadata->type['params'][0] ?? $expected;
                 }
                 if ($exception instanceof NonCastableTypeException) {
-                    return 'Cannot convert ' . get_debug_type($exception->getValue()) . " at {$path} to {$expected}";
+                    return 'Cannot convert ' . get_debug_type($exception->getValue()) . " at {$path} to {$expected}. Check that {$path} matches {$expected}";
                 }
 
                 return $exception::class . " at {$path}. Check that {$path} matches {$expected}";

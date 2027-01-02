@@ -119,6 +119,22 @@ final class ConversionFailureTest extends TestCase
         }
     }
 
+    public function test_a_non_castable_property_names_the_expected_input_without_quoting_the_value(): void
+    {
+        $serializer = EcotoneLite::bootstrapFlowTesting(enabledModules: [ModulePackageList::JMS_CONVERTER_PACKAGE])->getGateway(SerializerGateway::class);
+
+        try {
+            $serializer->convertToPHP(data: '{"name":{"private-name":"private-value"}}', sourceMediaType: MediaType::APPLICATION_JSON, targetType: RecipientForConversionFailure::class);
+            self::fail();
+        } catch (Exception $failure) {
+            self::assertSame(JMSConverterErrorCode::ConversionFailed->value, $failure->getCode());
+            self::assertStringContainsString('Cannot convert array at name to string. Check that name matches string', $failure->getMessage());
+            self::assertStringNotContainsString('private-name', $failure->getMessage());
+            self::assertStringNotContainsString('private-value', $failure->getMessage());
+            self::assertNull($failure->getPrevious());
+        }
+    }
+
     public function test_malformed_xml_keeps_the_line_and_column_without_the_element_name(): void
     {
         $serializer = EcotoneLite::bootstrapFlowTesting(enabledModules: [ModulePackageList::JMS_CONVERTER_PACKAGE])->getGateway(SerializerGateway::class);
@@ -172,6 +188,11 @@ final class ConversionFailureTest extends TestCase
         $this->expectExceptionMessage('Delivery unavailable');
         $serializer->convertToPHP(data: '{"delivery":"tomorrow"}', sourceMediaType: MediaType::APPLICATION_JSON, targetType: OrderForConversionFailure::class);
     }
+}
+
+final class RecipientForConversionFailure
+{
+    public string $name;
 }
 
 final class OrderForConversionFailure

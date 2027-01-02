@@ -6,6 +6,8 @@ namespace Test\Ecotone\OpenTelemetry\Integration;
 
 use ArrayObject;
 use DateTimeImmutable;
+use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -15,6 +17,8 @@ use Ecotone\Api\OpenTelemetry\OTelTracer;
 use InvalidArgumentException;
 use Monolog\Handler\StreamHandler;
 use Monolog\Logger;
+use OpenTelemetry\API\Trace\SpanInterface;
+use OpenTelemetry\API\Trace\TracerInterface;
 use OpenTelemetry\API\Trace\TracerProviderInterface;
 use OpenTelemetry\SDK\Common\Log\LoggerHolder;
 use OpenTelemetry\SDK\Common\Time\ClockFactory;
@@ -36,11 +40,13 @@ use Test\Ecotone\OpenTelemetry\Fixture\CommandEventFlow\User;
  */
 final class TracingTreeTest extends TracingTestCase
 {
-    #[TestWith(['0e00000000000001', '0e00000000000002'])]
-    #[TestWith(['1e00000000000001', '0000000000000010'])]
-    public function test_distinct_sibling_span_ids_that_compare_as_equal_numbers_both_stay_under_their_parent(string $first, string $second): void
+    #[TestWith(['1234567890123456', 'aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'])]
+    #[TestWith(['0123456789012345', 'aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'])]
+    #[TestWith(['fffffffffffffff1', '0e00000000000001', '0e00000000000002'])]
+    #[TestWith(['fffffffffffffff1', '1e00000000000001', '0000000000000010'])]
+    public function test_notifications_keep_their_parent_and_distinct_span_ids_when_the_ids_look_numeric(string $parentId, string $first, string $second): void
     {
-        $ids = new class (['fffffffffffffff1', $first, $second]) extends RandomIdGenerator {
+        $ids = new class ([$parentId, $first, $second]) extends RandomIdGenerator {
             public function __construct(private array $ids)
             {
             }
@@ -53,18 +59,37 @@ final class TracingTreeTest extends TracingTestCase
         $exporter = new InMemoryExporter();
         $tracer = self::prepareTracer($exporter, $ids)->getTracer('orders');
         $parent = $tracer->spanBuilder('send notifications')->startSpan();
-        $scope = $parent->activate();
-        try {
-            $parent->end();
-            $tracer->spanBuilder('receive email')->startSpan()->end();
-            $tracer->spanBuilder('receive sms')->startSpan()->end();
-        } finally {
-            $scope->detach();
-        }
+        $notifications = new class ($tracer, $parent) {
+            public function __construct(private TracerInterface $tracer, private SpanInterface $parent)
+            {
+            }
+
+            #[Asynchronous('notifications')]
+            #[CommandHandler('notify', endpointId: 'notify.order')]
+            public function notify(string $recipient): void
+            {
+                $scope = $this->parent->activate();
+                try {
+                    $this->tracer->spanBuilder('receive ' . $recipient)->startSpan()->end();
+                } finally {
+                    $scope->detach();
+                }
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$notifications::class],
+            containerOrAvailableServices: [$notifications],
+            extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('notifications')],
+            enabledModules: [],
+        );
+        $ecotone->sendCommandWithRouting('notify', 'email');
+        $ecotone->sendCommandWithRouting('notify', 'sms');
+        $parent->end();
+        $ecotone->run('notifications', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
 
         $tree = self::buildTree($exporter);
         self::assertCount(1, $tree);
-        self::assertSame([$first, $second], array_keys($tree['fffffffffffffff1']['children']));
+        self::assertSame([$first, $second], array_keys($tree[$parentId]['children']));
     }
 
     public function test_disabling_force_flushing_traces()

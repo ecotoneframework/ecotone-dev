@@ -14,9 +14,7 @@ use Monorepo\ExampleApp\Common\Domain\Order\Command\PlaceOrder;
 use Monorepo\ExampleApp\Common\Domain\Order\ShippingAddress;
 use Monorepo\ExampleApp\Common\Infrastructure\Configuration;
 use Monorepo\ExampleApp\ExampleAppCaseTrait;
-use OpenTelemetry\SDK\Trace\RandomIdGenerator;
 use OpenTelemetry\SDK\Trace\SpanExporter\InMemoryExporter;
-use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Container\ContainerInterface;
 use Test\Ecotone\OpenTelemetry\Integration\TracingTestCase;
 
@@ -32,33 +30,6 @@ final class TracingStackTest extends FullAppTestCase
         return [
             ModulePackageList::TRACING_PACKAGE,
         ];
-    }
-
-    #[TestWith(['12345678901234'])]
-    #[TestWith(['01234567890123'])]
-    public function test_lite_links_received_notifications_to_digit_only_send_span_ids(string $prefix): void
-    {
-        $ids = new class ($prefix) extends RandomIdGenerator {
-            private int $next = 1;
-
-            public function __construct(private string $prefix)
-            {
-            }
-
-            public function generateSpanId(): string
-            {
-                return $this->prefix . sprintf('%02d', $this->next++);
-            }
-        };
-        self::clearLiteCache();
-        $bootstrap = require self::getProjectDir() . '/Lite/app.php';
-        $previous = getenv('APP_ENABLED_MODULE_PACKAGE_NAMES');
-        putenv('APP_ENABLED_MODULE_PACKAGE_NAMES=' . json_encode(self::enabledModulePackageNames(), JSON_THROW_ON_ERROR));
-        try {
-            $this->executeForLite($bootstrap(useCachedVersion: true, idGenerator: $ids));
-        } finally {
-            putenv($previous === false ? 'APP_ENABLED_MODULE_PACKAGE_NAMES' : 'APP_ENABLED_MODULE_PACKAGE_NAMES=' . $previous);
-        }
     }
 
     public function executeForSymfony(ContainerInterface $container, \Symfony\Component\HttpKernel\Kernel $kernel): void

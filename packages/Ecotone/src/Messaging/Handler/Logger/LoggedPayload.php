@@ -33,10 +33,10 @@ final class LoggedPayload implements FailureLogPayload
         if (is_object($data) && method_exists($data, '__toString')) {
             $data = (string)$data;
         } elseif (! Type::createFromVariable($data)->isScalar()) {
-            if ($this->conversionService->canConvert(sourceType: $sourceTypeDescriptor, sourceMediaType: $sourceMediaType, targetType: Type::string(), targetMediaType: MediaType::createApplicationJson())) {
-                $data = $this->conversionService->convert(source: $data, sourcePHPType: $sourceTypeDescriptor, sourceMediaType: $sourceMediaType, targetPHPType: Type::string(), targetMediaType: MediaType::createApplicationJson());
+            if ($this->conversionService->canConvert($sourceTypeDescriptor, $sourceMediaType, Type::string(), MediaType::createApplicationJson())) {
+                $data = $this->conversionService->convert($data, $sourceTypeDescriptor, $sourceMediaType, Type::string(), MediaType::createApplicationJson());
             } else {
-                $data = $this->conversionService->convert(source: $data, sourcePHPType: $sourceTypeDescriptor, sourceMediaType: $sourceMediaType, targetPHPType: Type::string(), targetMediaType: MediaType::createApplicationXPHPSerialized());
+                $data = $this->conversionService->convert($data, $sourceTypeDescriptor, $sourceMediaType, Type::string(), MediaType::createApplicationXPHPSerialized());
             }
         }
 

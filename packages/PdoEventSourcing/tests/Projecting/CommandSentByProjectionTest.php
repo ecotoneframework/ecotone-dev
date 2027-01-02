@@ -16,6 +16,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\CommandBus;
@@ -114,15 +115,18 @@ final class CommandSentByProjectionTest extends EventSourcingMessagingTestCase
 
     public function test_a_command_is_not_retried_inside_a_transaction_on_the_connection_of_its_event_store(): void
     {
-        $this->assertOneAttemptOnStreamConnection(extensionObjects: [EventSourcingConfiguration::create('of_streams')]);
+        $this->assertOneAttemptOnStreamConnection(extensionObjects: [StreamConfiguration::forDefault('of_streams')]);
     }
 
     public function test_a_command_is_not_retried_inside_a_transaction_on_the_connection_of_one_stream(): void
     {
-        $stream = new #[Stream('orders_of_other_connection', connectionReferenceName: 'of_streams')] class () {
+        $stream = new #[Stream('orders_of_other_connection')] class () {
         };
 
-        $this->assertOneAttemptOnStreamConnection(classes: [$stream::class]);
+        $this->assertOneAttemptOnStreamConnection(
+            extensionObjects: [StreamConfiguration::create('orders_of_other_connection')->withConnection('of_streams')],
+            classes: [$stream::class],
+        );
     }
 
     private function assertOneAttemptOnStreamConnection(array $extensionObjects = [], array $classes = []): void

@@ -101,7 +101,11 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
         self::createTableTheOldWay($connection, $legacyTable);
 
         if ($orderId !== null) {
-            self::insertTheOldWay($connection, $legacyTable, $orderId);
+            self::insertTheOldWay(
+                connection: $connection,
+                tableName: $legacyTable,
+                orderId: $orderId,
+            );
         }
     }
 

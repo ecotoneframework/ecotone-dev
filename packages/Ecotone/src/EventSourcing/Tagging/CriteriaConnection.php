@@ -39,7 +39,12 @@ final class CriteriaConnection
 
     public function streamToReadBeside(EventCriteria $criteria): string
     {
-        $this->assertEveryNamedConnectionHasAStream($criteria, 'The criteria given to EventStore::loadByCriteria() read', AggregateDefinitionResolver::DEFAULT_STREAM, 'the default stream');
+        $this->assertEveryNamedConnectionHasAStream(
+            criteria: $criteria,
+            reader: 'The criteria given to EventStore::loadByCriteria() read',
+            streamReadWithoutIt: AggregateDefinitionResolver::DEFAULT_STREAM,
+            describedStreamReadWithoutIt: 'the default stream',
+        );
         $places = $this->placesOf($criteria, AggregateDefinitionResolver::DEFAULT_STREAM);
 
         if ($this->reachesOverSeveralConnections(array_values($places))) {
@@ -61,7 +66,12 @@ final class CriteriaConnection
 
     public function assertReadableBeside(string $streamName, EventCriteria $criteria, string $handlerName): void
     {
-        $this->assertEveryNamedConnectionHasAStream($criteria, "The criteria {$handlerName} decides on read", $streamName, 'the stream it appends to');
+        $this->assertEveryNamedConnectionHasAStream(
+            criteria: $criteria,
+            reader: "The criteria {$handlerName} decides on read",
+            streamReadWithoutIt: $streamName,
+            describedStreamReadWithoutIt: 'the stream it appends to',
+        );
         $places = $this->placesOf($criteria, $streamName);
 
         if ($this->reachesOverSeveralConnections([$streamName, ...array_values($places)])) {

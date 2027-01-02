@@ -700,7 +700,12 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
         $configuration->registerMessageHandler($messageHandlerBuilder);
 
         $configuration->registerGatewayBuilder(
-            GatewayProxyBuilder::create(EventStore::class, EventStore::class, $methodName, $messageHandlerBuilder->getInputMessageChannelName())
+            GatewayProxyBuilder::create(
+                referenceName: EventStore::class,
+                interfaceName: EventStore::class,
+                methodName: $methodName,
+                requestChannelName: $messageHandlerBuilder->getInputMessageChannelName(),
+            )
                 ->withParameterConverters($gatewayConverters)
         );
     }

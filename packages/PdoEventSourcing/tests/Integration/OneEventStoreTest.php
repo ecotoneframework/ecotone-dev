@@ -22,7 +22,7 @@ use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionBackfill;
-use Ecotone\Messaging\Config\ConfigurationException;
+use Throwable;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
@@ -135,14 +135,14 @@ final class OneEventStoreTest extends EventSourcingMessagingTestCase
         self::assertSame(['p-1'], $projection->handled);
     }
 
-    private static function refusalOf(callable $operation): ConfigurationException
+    private static function refusalOf(callable $operation): Throwable
     {
         try {
             $operation();
-        } catch (ConfigurationException $exception) {
+        } catch (Throwable $exception) {
             return $exception;
         }
 
-        self::fail('The name of an event store was accepted');
+        self::fail();
     }
 }

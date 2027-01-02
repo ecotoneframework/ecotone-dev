@@ -8,7 +8,6 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
-use Ecotone\EventSourcing\Dbal\EventStreamSchemaFactory;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 use Test\Ecotone\EventSourcing\Fixture\SecondaryConnectionStream\CancelSecondaryOrder;
 use Test\Ecotone\EventSourcing\Fixture\SecondaryConnectionStream\PlaceSecondaryOrder;
@@ -24,13 +23,8 @@ use Test\Ecotone\EventSourcing\Fixture\SecondaryConnectionStream\SecondaryOrderC
  */
 final class SecondaryConnectionStreamTest extends EventSourcingMessagingTestCase
 {
-    public function test_aggregate_stream_lives_on_the_connection_its_attribute_points_at(): void
+    public function test_aggregate_stream_lives_on_its_configured_connection(): void
     {
-        $secondaryConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
-        foreach (EventStreamSchemaFactory::for($secondaryConnection)->createTableSql(SecondaryOrder::STREAM) as $statement) {
-            $secondaryConnection->executeStatement($statement);
-        }
-
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [SecondaryOrder::class, SecondaryOrderConverter::class],
             containerOrAvailableServices: [
@@ -46,10 +40,14 @@ final class SecondaryConnectionStreamTest extends EventSourcingMessagingTestCase
 
         $ecotone->sendCommandWithRouting('secondaryOrder.place', new PlaceSecondaryOrder('order-1'));
 
-        $primaryConnection = $this->connectionForTenantA()->createContext()->getDbalConnection();
-
-        self::assertFalse(self::tableExists($primaryConnection, SecondaryOrder::STREAM));
-        self::assertCount(1, $ecotone->getGateway(EventStore::class)->load(SecondaryOrder::STREAM));
+        foreach ([[$this->connectionForTenantA(), 0], [$this->connectionForTenantB(), 1]] as [$connection, $expected]) {
+            $reader = $this->bootstrapFlowTesting(
+                containerOrAvailableServices: [new SecondaryOrderConverter(), DbalConnectionFactory::class => $connection],
+                extensionObjects: [StreamConfiguration::create(SecondaryOrder::STREAM)],
+                enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+            );
+            self::assertCount($expected, $reader->getGateway(EventStore::class)->load(SecondaryOrder::STREAM, deserialize: false));
+        }
 
         $ecotone->sendCommandWithRouting('secondaryOrder.cancel', new CancelSecondaryOrder('order-1'), metadata: ['aggregate.id' => 'order-1']);
 

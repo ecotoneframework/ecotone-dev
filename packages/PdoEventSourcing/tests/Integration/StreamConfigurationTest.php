@@ -14,9 +14,8 @@ use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
-use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
-use Ecotone\Test\StubLogger;
+use Throwable;
+use Psr\Log\AbstractLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
@@ -148,9 +147,6 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
         self::assertCount(1, $this->bootstrap([StreamConfiguration::create('invoices')->withConnection('second_connection')])->getGateway(EventStore::class)->load('invoices'));
     }
 
-    /**
-     * @param StreamConfiguration[] $configurations
-     */
     #[DataProvider('streamsConfiguredTwice')]
     public function test_two_configurations_of_one_stream_are_refused(array $configurations, string $message): void
     {
@@ -232,7 +228,7 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
         $moved = $this->bootstrap([StreamConfiguration::forDefault('second_connection')], setUpTables: false);
 
         foreach ([['initialize' => true], ['sql' => true], ['sql' => true, 'missing' => true]] as $options) {
-            $exception = $this->refusalOf(fn () => $moved->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', $options));
+            $exception = $this->refusalOf(fn () => $moved->resultOfConsoleCommand('ecotone:migration:database:setup', $options));
 
             self::assertSame(DbalEventSourcingErrorCode::StreamTableOnDefaultConnection->value, $exception->getCode());
             self::assertSame(
@@ -304,20 +300,29 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
 
     public function test_the_set_up_command_keeps_its_lines_out_of_the_sql_and_logs_them(): void
     {
-        $logger = StubLogger::create();
+        $logger = new class () extends AbstractLogger {
+            public array $warnings = [];
+
+            public function log($level, $message, array $context = []): void
+            {
+                if ($level === 'warning') {
+                    $this->warnings[] = (string) $message;
+                }
+            }
+        };
         $ecotone = $this->bootstrap([StreamConfiguration::forDefault('second_connection')], services: ['logger' => $logger]);
 
         $statements = $this->setUpStatementsOf($ecotone);
 
         self::assertStringNotContainsString('StreamConfiguration', $statements);
         self::assertSame('', implode("\n", $ecotone->getInMemoryConsoleWriter()->getWarningLines()));
-        self::assertStringContainsString("where the default stream is: 'orders'", implode("\n", $logger->getWarning()));
+        self::assertStringContainsString("where the default stream is: 'orders'", implode("\n", $logger->warnings));
     }
 
     private function linesOfTheSetUp(array $extensionObjects, array $options): string
     {
         $ecotone = $this->bootstrap($extensionObjects);
-        $ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', $options);
+        $ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', $options);
 
         return implode("\n", $ecotone->getInMemoryConsoleWriter()->getWarningLines());
     }
@@ -329,23 +334,20 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
 
     private function setUpStatementsOf(FlowTestSupport $ecotone): string
     {
-        return implode("\n", array_column($ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:migration:database:setup', ['sql' => true])->rows, 0));
+        return implode("\n", array_column($ecotone->resultOfConsoleCommand('ecotone:migration:database:setup', ['sql' => true])->rows, 0));
     }
 
-    private function refusalOf(callable $operation): ConfigurationException
+    private function refusalOf(callable $operation): Throwable
     {
         try {
             $operation();
-        } catch (ConfigurationException $exception) {
+        } catch (Throwable $exception) {
             return $exception;
         }
 
-        self::fail('The stream was accepted');
+        self::fail();
     }
 
-    /**
-     * @param object[] $extensionObjects
-     */
     private function bootstrap(array $extensionObjects, bool $setUpTables = true, array $services = []): FlowTestSupport
     {
         $stream = new #[Stream('orders')] class () {

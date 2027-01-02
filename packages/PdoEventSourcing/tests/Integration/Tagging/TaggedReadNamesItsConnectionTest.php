@@ -28,7 +28,7 @@ use Ecotone\Api\Projecting\FromTaggedStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionBackfill;
-use Ecotone\Messaging\MessagingException;
+use Throwable;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
@@ -283,15 +283,15 @@ final class TaggedReadNamesItsConnectionTest extends EventSourcingMessagingTestC
         };
     }
 
-    private function refusalOf(callable $operation): MessagingException
+    private function refusalOf(callable $operation): Throwable
     {
         try {
             $operation();
-        } catch (MessagingException $exception) {
+        } catch (Throwable $exception) {
             return $exception;
         }
 
-        self::fail('A read on another connection was accepted');
+        self::fail();
     }
 
     private function bootstrap(array $services, bool $inMemory, array $extensionObjects = []): FlowTestSupport

@@ -28,8 +28,7 @@ use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
-use Ecotone\Messaging\Config\ConfigurationException;
-use Ecotone\Messaging\Gateway\ConsoleCommandRunner;
+use Throwable;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\TestWith;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
@@ -177,7 +176,7 @@ final class TagTablesOnConnectionsOfStreamsTest extends EventSourcingMessagingTe
 
     public function test_the_schema_check_looks_at_the_tag_tables_of_every_connection_with_a_stream(): void
     {
-        $verify = fn (FlowTestSupport $ecotone): string => implode("\n", array_merge(...$ecotone->getGateway(ConsoleCommandRunner::class)->execute('ecotone:event-store:verify-schema', [])->rows));
+        $verify = fn (FlowTestSupport $ecotone): string => implode("\n", array_merge(...$ecotone->resultOfConsoleCommand('ecotone:event-store:verify-schema', [])->rows));
         $this->bootstrapWithTheDefaultStreamOnly();
 
         self::assertStringContainsString("On connection 'second_connection': Table 'ecotone_tagged_events' does not exist", $verify($this->bootstrap(StreamConfiguration::forDefault(), setUpTables: false)));
@@ -185,11 +184,11 @@ final class TagTablesOnConnectionsOfStreamsTest extends EventSourcingMessagingTe
         self::assertSame('Schema is consistent with the DCB tag-table requirements.', $verify($this->bootstrap(StreamConfiguration::forDefault(), setUpTables: true)));
     }
 
-    private function refusalOf(callable $operation): ConfigurationException
+    private function refusalOf(callable $operation): Throwable
     {
         try {
             $operation();
-        } catch (ConfigurationException $exception) {
+        } catch (Throwable $exception) {
             return $exception;
         }
 

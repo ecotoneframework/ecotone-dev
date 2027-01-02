@@ -18,7 +18,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
-use Ecotone\Messaging\Config\ConfigurationException;
+use Throwable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
@@ -146,20 +146,17 @@ final class StreamAttributeCarriesTheNameOnlyTest extends EventSourcingMessaging
         self::assertCount(1, $this->bootstrap($stream, [StreamConfiguration::create('orders')->withConnection('second_connection')])->getGateway(EventStore::class)->load('orders'));
     }
 
-    private function refusalOf(object $declaring): ConfigurationException
+    private function refusalOf(object $declaring): Throwable
     {
         try {
             $this->bootstrap($declaring, []);
-        } catch (ConfigurationException $exception) {
+        } catch (Throwable $exception) {
             return $exception;
         }
 
-        self::fail('The attribute was accepted');
+        self::fail();
     }
 
-    /**
-     * @param object[] $extensionObjects
-     */
     private function bootstrap(object $declaring, array $extensionObjects): FlowTestSupport
     {
         return $this->bootstrapFlowTesting(

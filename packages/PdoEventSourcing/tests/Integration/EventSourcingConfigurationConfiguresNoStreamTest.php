@@ -13,7 +13,7 @@ use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
-use Ecotone\Messaging\Config\ConfigurationException;
+use Throwable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
@@ -34,14 +34,14 @@ final class EventSourcingConfigurationConfiguresNoStreamTest extends EventSourci
                 containerOrAvailableServices: [$configuration, DbalConnectionFactory::class => $this->getConnectionFactory()],
                 enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             );
-        } catch (ConfigurationException $exception) {
+        } catch (Throwable $exception) {
             self::assertSame($code->value, $exception->getCode());
             self::assertSame($message, $exception->getMessage());
 
             return;
         }
 
-        self::fail('A setting of a stream was accepted');
+        self::fail();
     }
 
     public static function settingsOfAStream(): iterable

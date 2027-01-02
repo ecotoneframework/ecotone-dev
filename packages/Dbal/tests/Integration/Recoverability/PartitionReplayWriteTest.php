@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\Dbal\Integration\Recoverability;
 
 use Closure;
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\ChannelInterceptor;
@@ -15,16 +16,22 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
+use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\RetryTemplateBuilder;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
+use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Test\LicenceTesting;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\AbstractLogger;
 use RuntimeException;
+use Stringable;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 use Throwable;
 
@@ -114,6 +121,9 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         }
 
         self::assertSame(51025, $caught?->getCode());
+        if ($operation === 'UPDATE') {
+            self::assertSame(ConcurrencyException::class, $caught::class);
+        }
         self::assertSame('Another replay changed dead letter `a` while its outcome was being recorded. Check ecotone:deadletter:list and verify whether the handler committed. Replaying can repeat its effects. When safe, replay the oldest remaining message of this key with ecotone:deadletter:replay <messageId>.', $caught->getMessage());
         self::assertSame(['coffee'], $this->orders->attempts);
         self::assertSame('competing failure', $deadLetter->show('a')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
@@ -145,6 +155,86 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
 
         self::assertSame($succeeds ? ['coffee', 'tea'] : [...$attempts, 'coffee', 'tea'], $this->orders->attempts);
         self::assertSame(0, $deadLetter->count());
+    }
+
+    public function test_a_cleanup_conflict_inside_an_open_transaction_keeps_the_ordinary_concurrency_exception(): void
+    {
+        $ecotone = $this->bootstrap();
+        $this->orders->succeeds = true;
+        $ecotone->getGateway(DeadLetterGateway::class)->replay('a');
+        ReplayWriteConnection::$beforeWrite = $this->replacement($ecotone, 'failure');
+        $connection = $this->orders->factory->establishConnection();
+        $connection->beginTransaction();
+        try {
+            $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages());
+        } catch (ConcurrencyException $conflict) {
+            self::assertSame(ConcurrencyException::class, $conflict::class);
+            self::assertSame(51025, $conflict->getCode());
+
+            return;
+        } finally {
+            $connection->rollBack();
+        }
+        self::fail();
+    }
+
+    public function test_a_handler_that_fails_during_replay_still_gets_its_delayed_retry(): void
+    {
+        $ecotone = $this->bootstrap(delayedRetry: true);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $deadLetter->replay('a');
+        $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false)->withHandledMessageLimit(1));
+        self::assertSame(array_fill(start_index: 0, count: 4, value: 'coffee'), $this->orders->attempts);
+
+        $this->orders->succeeds = true;
+        $ecotone->advanceTimeBy(Duration::seconds(1));
+        $this->consume($ecotone);
+
+        self::assertSame(['coffee', 'coffee', 'coffee', 'coffee', 'coffee', 'tea'], $this->orders->attempts);
+        self::assertSame(0, $deadLetter->count());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_cleanup_conflict_is_logged_without_delivering_a_committed_order_again(bool $deduplicate): void
+    {
+        $logger = new class () extends AbstractLogger {
+            public array $errors = [];
+
+            public function log($level, Stringable|string $message, array $context = []): void
+            {
+                if ($level === 'error' && isset($context['exception'])) {
+                    $this->errors[] = $context['exception']->getCode();
+                }
+            }
+        };
+        $ecotone = $this->bootstrap(deduplicate: $deduplicate, delayedRetry: true, services: ['logger' => $logger]);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $reader = $this->getConnection();
+        $reader->executeStatement('CREATE TABLE replay_orders (item VARCHAR(32) NOT NULL)');
+        try {
+            $this->orders->succeeds = true;
+            $this->orders->onSuccess = static function (Connection $connection, string $item): void {
+                self::assertTrue($connection->isTransactionActive());
+                $connection->insert('replay_orders', ['item' => $item]);
+            };
+            $deadLetter->replay('a');
+            ReplayWriteConnection::$beforeWrite = $this->replacement($ecotone, 'failure');
+            $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false)->withHandledMessageLimit(1));
+            self::assertSame(['coffee'], $reader->fetchFirstColumn('SELECT item FROM replay_orders'));
+
+            $ecotone->advanceTimeBy(Duration::seconds(1));
+            $this->consume($ecotone);
+
+            self::assertSame(['coffee'], $reader->fetchFirstColumn('SELECT item FROM replay_orders'));
+            self::assertSame(['coffee'], $this->orders->attempts);
+            self::assertContains(51025, $logger->errors);
+            self::assertSame(2, $deadLetter->count());
+            self::assertSame('competing failure', $deadLetter->show('a')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+            self::assertSame('tea', $deadLetter->show('b')->getPayload());
+        } finally {
+            $reader->executeStatement('DROP TABLE replay_orders');
+        }
     }
 
     public function test_manual_replay_can_repeat_a_committed_handler_without_deduplication(): void
@@ -193,9 +283,19 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         $ecotone->run('orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
     }
 
-    private function bootstrap(bool $deduplicate = DbalConfiguration::DEFAULT_DEDUPLICATION_ENABLED): FlowTestSupport
+    private function bootstrap(bool $deduplicate = DbalConfiguration::DEFAULT_DEDUPLICATION_ENABLED, bool $delayedRetry = false, array $services = []): FlowTestSupport
     {
-        $this->orders = new class () {
+        $factory = new DbalConnectionFactory([
+            'dsn' => self::databaseDsn(),
+            'connection' => ['wrapperClass' => ReplayWriteConnection::class],
+        ]);
+        $this->orders = new class ($factory) {
+            public ?Closure $onSuccess = null;
+
+            public function __construct(public readonly DbalConnectionFactory $factory)
+            {
+            }
+
             public bool $succeeds = false;
             public array $attempts = [];
             public array $sent = [];
@@ -221,16 +321,18 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
                 if (! $this->succeeds) {
                     throw new RuntimeException('original failure');
                 }
+                if ($this->onSuccess) {
+                    ($this->onSuccess)($this->factory->establishConnection(), $item);
+                }
             }
         };
         $ecotone = $this->bootstrapFlowTesting(
             classesToResolve: [$this->orders::class],
-            containerOrAvailableServices: [$this->orders, DbalConnectionFactory::class => new DbalConnectionFactory([
-                'dsn' => self::databaseDsn(),
-                'connection' => ['wrapperClass' => ReplayWriteConnection::class],
-            ])],
+            containerOrAvailableServices: [$this->orders, ...$services, DbalConnectionFactory::class => $factory],
+            initialTime: new DateTimeImmutable('2026-01-01 12:00:00 UTC'),
             extensionObjects: [
-                ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel(DbalDeadLetterBuilder::STORE_CHANNEL),
+                ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel($delayedRetry ? 'retried' : DbalDeadLetterBuilder::STORE_CHANNEL),
+                ...($delayedRetry ? [ErrorHandlerConfiguration::createWithDeadLetterChannel(errorChannelName: 'retried', delayedRetryTemplate: RetryTemplateBuilder::fixedBackOff(1)->maxRetries(1), deadLetterChannel: DbalDeadLetterBuilder::STORE_CHANNEL)] : []),
                 DbalConfiguration::createWithDefaults()->withDeadLetter(true)->withDeduplication($deduplicate),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE],
@@ -238,6 +340,11 @@ final class PartitionReplayWriteTest extends DbalMessagingTestCase
         )->setupDatabaseTables();
 
         $ecotone->sendCommandWithRouting(routingKey: 'place', command: 'coffee', metadata: ['key' => 'order', 'id' => 'a', 'tier' => 'gold']);
+        if ($delayedRetry) {
+            $this->consume($ecotone);
+            $ecotone->advanceTimeBy(Duration::seconds(1));
+            $this->consume($ecotone);
+        }
         $ecotone->sendCommandWithRouting(routingKey: 'place', command: 'tea', metadata: ['key' => 'order', 'id' => 'b']);
         $this->consume($ecotone);
         $this->orders->attempts = [];

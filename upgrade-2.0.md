@@ -4992,7 +4992,10 @@ Previously a late replay could overwrite a newer failure or remove a replacement
 The consumer now ignores stale outcomes. If another replay changes the failure during the write, the newer
 failure and later messages stay held. With `stopOnError` enabled, the consumer reports `ConcurrencyException`
 (code `51025`). With the default dead letter error channel and `stopOnError` disabled, the consumer can
-finish without reporting the conflict to the caller.
+finish without reporting the conflict to the caller. Check the exception context in the error log.
+If the handler committed and deletion lost a race with a newer failure, Ecotone treats that cleanup
+conflict as permanent so delayed retries cannot repeat the committed work. Failures inside the transaction
+and conflicts while recording a handler failure keep their existing recovery behavior.
 
 **How to adapt** let the consumer finish before replaying the key again. A visible entry may already be queued.
 After a conflict, inspect `ecotone:deadletter:list` and check whether the handler already committed.

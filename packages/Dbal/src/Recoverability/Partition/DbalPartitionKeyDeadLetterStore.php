@@ -98,7 +98,11 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
 
         $current = $this->sameMessageAfterWrite($entry, $expected);
         if ($current !== null && $current !== $expected) {
-            throw $this->replayConflict($entry);
+            if ($connection->isTransactionActive()) {
+                throw $this->replayConflict($entry);
+            }
+
+            throw new CommittedReplayCleanupConflict($this->conflictMessage($entry), DeadLetterErrorCode::PartitionReplayConflict);
         }
 
         return false;
@@ -124,10 +128,12 @@ final class DbalPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterSto
 
     private function replayConflict(ReleasedPartitionEntry $entry): ConcurrencyException
     {
-        return new ConcurrencyException(
-            "Another replay changed dead letter `{$entry->id}` while its outcome was being recorded. Check ecotone:deadletter:list and verify whether the handler committed. Replaying can repeat its effects. When safe, replay the oldest remaining message of this key with ecotone:deadletter:replay <messageId>.",
-            DeadLetterErrorCode::PartitionReplayConflict,
-        );
+        return new ConcurrencyException($this->conflictMessage($entry), DeadLetterErrorCode::PartitionReplayConflict);
+    }
+
+    private function conflictMessage(ReleasedPartitionEntry $entry): string
+    {
+        return "Another replay changed dead letter `{$entry->id}` while its outcome was being recorded. Check ecotone:deadletter:list and verify whether the handler committed. Replaying can repeat its effects. When safe, replay the oldest remaining message of this key with ecotone:deadletter:replay <messageId>.";
     }
 
     private function expectedRow(ReleasedPartitionEntry $entry): ?array

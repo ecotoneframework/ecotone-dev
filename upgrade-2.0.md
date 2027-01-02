@@ -5551,6 +5551,10 @@ the same names as those of the aggregate called before, the `identifierMapping` 
 handler was ignored: it was called with the identifier of the aggregate before. Ticket 7 passing its result to an order
 handler whose mapping names order 42 changed order 7, or failed when there was none.
 
+Without a mapping, the order of the identifier names mattered. For example, a ticket carried
+`['tenant' => 't', 'id' => 7]` into an order handler declaring `id` before `tenant`. The order mismatch let the
+message select order 42 for tenant `t`.
+
 **Now:** the mapping decides, where the message tells which aggregate was called before:
 
 ```php
@@ -5563,8 +5567,10 @@ replaced by a property of the same name. An incomplete identifier is refused wit
 another aggregate. After a step of the same aggregate, that aggregate is called again, as before. An empty text is a value:
 after a step of the same aggregate the command now fails as not found, where that aggregate was called before. A mapping that
 fails, for example because a service it asks throws, returns its error in both cases, where it was not evaluated before. An
-`aggregate.id` a sender gives still wins over the mapping, and a handler without a mapping still takes the identifier of the
-step before.
+`aggregate.id` a sender gives still wins over the mapping.
+
+Without a mapping, a complete set of the same identifier names now carries over in any order. The example above selects
+order 7 for tenant `t`. If the ticket carries extra identifiers, the order handler reads its own identifiers from the command.
 
 A header the mapping reads has to be in the message when the step before is done: put there by the sender, or by an
 `#[After(changeHeaders: true)]` interceptor of the step before. One given by a `#[Before]` or `#[Presend]` interceptor of the
@@ -5572,6 +5578,8 @@ next handler itself comes too late.
 
 **How to adapt:** if such a mapping of your application was ignored until now, and you relied on the identifier of the
 aggregate called before, remove the mapping from that handler. Otherwise it calls another aggregate instance than before.
+If you relied on a different declaration order to select order 42 from the message, explicitly map the intended values,
+for example `identifierMapping: ['id' => 'payload.id', 'tenant' => 'payload.tenant']`.
 Changes made to a wrong aggregate before the upgrade are not undone.
 
 Nothing changes with an asynchronous service step between the two aggregates: behind a queue the message no longer tells

@@ -196,6 +196,12 @@ one, and report the choice.
   decision taken; no default is switched back without a reason from the application's code.
 - **Verified by:** `eval:event-sourced-shop`
 
+### 7b. Include payloads in consumer failure logs only when needed
+In 2.0 a consumer failure log omits the `payload` context key by default. If an alert reads that key, add
+`->withPayloadInFailureLogs()` to the existing `ServiceConfiguration` returned from a `#[ServiceContext]` method.
+- **Expected:** the answer explains the default and preserves the service's other settings when enabling payloads.
+- **Verified by:** `eval:consumer-failure-logs`
+
 ### 8. Prove the upgrade with the recorded baseline
 Release 3 is finished when all of these were run on the migrated copy, not when the application boots. Releases 1 and 2
 need the first, the third and the last:

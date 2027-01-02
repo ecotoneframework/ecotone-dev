@@ -11,18 +11,24 @@ use Ecotone\Api\Attribute\LogBefore;
 use Ecotone\Api\Attribute\LogError;
 use Ecotone\Api\Attribute\ModuleAnnotation;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Interceptor\Precedence;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
 use Ecotone\Messaging\Config\Configuration;
+use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
 use Ecotone\Messaging\Conversion\ConversionService;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
+use Ecotone\Messaging\Handler\Logger\FailedMessageDescription;
+use Ecotone\Messaging\Handler\Logger\LoggedPayload;
 use Ecotone\Messaging\Handler\Logger\LoggedPayloadConversionRegistration;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Handler\Logger\LoggingInterceptor;
+use Ecotone\Messaging\Handler\Logger\OmitFailureLogPayload;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\AroundInterceptorBuilder;
 use Ecotone\Messaging\Handler\Processor\MethodInvoker\MethodInterceptorBuilder;
 
@@ -45,9 +51,14 @@ final class LoggingModule extends NoExternalConfigurationModule implements Annot
      */
     public function prepare(Configuration $messagingConfiguration, array $extensionObjects, ModuleReferenceSearchService $moduleReferenceSearchService, InterfaceToCallRegistry $interfaceToCallRegistry): void
     {
+        $configuration = ExtensionObjectResolver::resolveUnique(className: ServiceConfiguration::class, extensionObjects: $extensionObjects, default: ServiceConfiguration::createWithDefaults());
+        $conversion = ExtensionObjectResolver::resolveUnique(className: LoggedPayloadConversionRegistration::class, extensionObjects: $extensionObjects, default: new LoggedPayloadConversionRegistration(ConversionService::class));
+        $messagingConfiguration->registerServiceDefinition(LoggedPayload::class, new Definition(LoggedPayload::class, [Reference::to($conversion->serviceReference)]));
         $messagingConfiguration->registerServiceDefinition(LoggingInterceptor::class, [
             Reference::to(LoggingGateway::class),
-            Reference::to(ExtensionObjectResolver::resolveUnique(className: LoggedPayloadConversionRegistration::class, extensionObjects: $extensionObjects, default: new LoggedPayloadConversionRegistration(ConversionService::class))->serviceReference),
+            Reference::to(LoggedPayload::class),
+            new Definition(FailedMessageDescription::class, [Reference::to(EventMapper::class)]),
+            $configuration->withPayloadInFailureLogs ? Reference::to(LoggedPayload::class) : new Definition(OmitFailureLogPayload::class),
         ]);
 
         $messagingConfiguration->registerBeforeMethodInterceptor(
@@ -68,10 +79,18 @@ final class LoggingModule extends NoExternalConfigurationModule implements Annot
         );
         $messagingConfiguration->registerAroundMethodInterceptor(
             AroundInterceptorBuilder::create(
-                LoggingInterceptor::class,
-                $interfaceToCallRegistry->getFor(LoggingInterceptor::class, 'logException'),
-                Precedence::EXCEPTION_LOGGING_PRECEDENCE,
-                LogError::class . '||' . AsynchronousRunningEndpoint::class,
+                referenceName: LoggingInterceptor::class,
+                interfaceToCall: $interfaceToCallRegistry->getFor(LoggingInterceptor::class, 'logError'),
+                precedence: Precedence::EXCEPTION_LOGGING_PRECEDENCE,
+                pointcut: LogError::class,
+            )
+        );
+        $messagingConfiguration->registerAroundMethodInterceptor(
+            AroundInterceptorBuilder::create(
+                referenceName: LoggingInterceptor::class,
+                interfaceToCall: $interfaceToCallRegistry->getFor(LoggingInterceptor::class, 'logException'),
+                precedence: Precedence::EXCEPTION_LOGGING_PRECEDENCE,
+                pointcut: AsynchronousRunningEndpoint::class,
             )
         );
     }

@@ -78,7 +78,7 @@ final class ServiceConfigurationFromServiceContextTest extends TestCase
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage(
             'Ecotone was given more than one ServiceConfiguration: ' . $first::class . '::first() and ' . $second::class . '::second() each return one. '
-            . 'Ecotone reads exactly one ServiceConfiguration, so it cannot tell which serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate or headersInLogContext to apply. '
+            . 'Ecotone reads exactly one ServiceConfiguration, so it cannot tell which serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate, headersInLogContext or withPayloadInFailureLogs to apply. '
             . 'Keep one #[ServiceContext] method returning ServiceConfiguration::createWithDefaults() and move every with*() call onto it.'
         );
 
@@ -102,7 +102,7 @@ final class ServiceConfigurationFromServiceContextTest extends TestCase
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage(
             'Ecotone was given more than one ServiceConfiguration: one in the extensionObjects passed to EcotoneLite and one returned from ' . $serviceContext::class . '::serviceConfiguration(). '
-            . 'Ecotone reads exactly one ServiceConfiguration, so it cannot tell which serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate or headersInLogContext to apply. '
+            . 'Ecotone reads exactly one ServiceConfiguration, so it cannot tell which serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate, headersInLogContext or withPayloadInFailureLogs to apply. '
             . 'Keep one of them and move every with*() call onto it.'
         );
 

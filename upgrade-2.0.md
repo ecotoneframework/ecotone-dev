@@ -1878,14 +1878,14 @@ serialization media type and default error channel survived the merge; every oth
 
 **Now:** `ServiceConfiguration` is an extension object like `DbalConfiguration`: it holds the application settings
 only - `withServiceName()`, `withDefaultSerializationMediaType()`, `withDefaultErrorChannel()`,
-`withConsumerMemoryLimit()`, `withConnectionRetryTemplate()`, `withHeadersInLogContext()` - and is returned from exactly
-one `#[ServiceContext]` method (or passed once in `EcotoneLite`'s `extensionObjects:`). Nothing is merged: a second
-one is refused at bootstrap, naming both origins:
+`withConsumerMemoryLimit()`, `withConnectionRetryTemplate()`, `withHeadersInLogContext()`,
+`withPayloadInFailureLogs()` - and is returned from exactly one `#[ServiceContext]` method (or passed once in
+`EcotoneLite`'s `extensionObjects:`). Nothing is merged: a second one is refused at bootstrap, naming both origins:
 `ConfigurationException: Ecotone was given more than one ServiceConfiguration: App\Billing::first() and
 App\Shipping::second() each return one. Ecotone reads exactly one ServiceConfiguration, so it cannot tell which
-serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate or
-headersInLogContext to apply. Keep one #[ServiceContext] method returning ServiceConfiguration::createWithDefaults()
-and move every with*() call onto it.`
+serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate,
+headersInLogContext or withPayloadInFailureLogs to apply. Keep one #[ServiceContext] method returning
+ServiceConfiguration::createWithDefaults() and move every with*() call onto it.`
 
 The framework configuration keeps only what has to be known before the `#[ServiceContext]` methods can be found:
 `namespaces`, `loadSrcNamespaces` / `loadAppNamespaces`, `enabledModulePackageNames`, `test` and `licenceKey`. The
@@ -5426,6 +5426,65 @@ context key of its own, here `tenant`:
 ```php
 ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])
 ```
+
+### The failure log of a message consumer names the message and leaves its payload out
+
+**Before:** when a message failed in a consumer, the critical log line had the whole payload under the context key `payload`,
+beside `exception`. It did not say which message failed, or where.
+
+**Now:** the line has the same level and the same text, and these context keys in place of `payload`:
+
+| Key | Value |
+|---|---|
+| `exception` | the exception, as before |
+| `message_id`, `correlation_id`, `parent_id` | the ids of the message |
+| the headers of `withHeadersInLogContext()` | each under its own name |
+| `channel` | the message channel the message was consumed from |
+| `endpoint_id` | the endpoint id of the consumer |
+| `message_type` | the type the message was stored with, or the class of its payload; left out when there is none |
+| `routing_key` | the routing key it was sent with, when `message_type` is missing or is not a class |
+
+What `#[LogBefore]`, `#[LogAfter]` and `#[LogError]` log is unchanged: they keep the payload.
+
+**How to adapt:** rebuild the compiled container when deploying. If you read payloads in the failure log, switch them on. The key `payload` is then there as before, next to
+the new ones:
+
+```php
+#[ServiceContext]
+public function serviceConfiguration(): ServiceConfiguration
+{
+    return ServiceConfiguration::createWithDefaults()->withPayloadInFailureLogs();
+}
+```
+
+### Message errors no longer quote the message
+
+**Before:** a delivery, splitting or message construction error could include the whole message.
+Pulse could repeat a rejected request body, and header validation could repeat the value.
+
+**Now:** these errors identify messages by ID, describe the expected request or name the offending header.
+The database channel reports a negative time to
+live without its value. This applies even when `withPayloadInFailureLogs()` is enabled.
+
+**How to adapt:** use the message ID to locate the failed message. Match exceptions by their codes instead of
+parsing the old text.
+
+### JMS conversion errors describe the failure without quoting the rejected value
+
+**Before:** the exception text and the previous exception could both include the value JMS rejected.
+A runtime or invalid argument exception thrown by an application converter was wrapped as a conversion failure.
+An unknown backing value for an enum could escape the default JMS handler as a `ValueError`.
+
+**Now:** the JMS converter reports the source and target types and the kind of failure. It includes the property
+path and expected type when JMS supplies them, or the line and column of malformed XML. The original JMS exception
+is left out of the chain. Exceptions from application converters pass through the JMS converter unchanged.
+The default enum handler now reports an unknown backing value as a `ConversionException` with code
+`JMSConverterErrorCode::ConversionFailed` (22506).
+
+**How to adapt:** use the reported position to check the input against the target type. If you catch conversion
+errors around a serializer gateway, also handle exceptions your own converters throw. Keep sensitive values out of
+those exceptions. If you caught `ValueError` for invalid enum input, catch
+`Ecotone\Messaging\Conversion\ConversionException` and check for code 22506. Other conversion failures share this code.
 
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 

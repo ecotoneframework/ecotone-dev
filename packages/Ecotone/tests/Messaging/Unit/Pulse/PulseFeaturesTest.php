@@ -495,7 +495,8 @@ final class PulseFeaturesTest extends TestCase
         $service = $this->coreFeatures($this->orders(), serviceConfiguration: ServiceConfiguration::createWithDefaults()
             ->withServiceName('order_service')
             ->withConsumerMemoryLimit(256)
-            ->withHeadersInLogContext(['tenant']))['Service configuration'];
+            ->withHeadersInLogContext(['tenant'])
+            ->withPayloadInFailureLogs())['Service configuration'];
 
         self::assertTrue($service['enabled']);
         self::assertSame([
@@ -503,6 +504,7 @@ final class PulseFeaturesTest extends TestCase
             'Consumer memory limit' => '256 MB',
             'Connection retries' => '3 retries: after 100 ms, 300 ms and 900 ms',
             'Headers in log context' => 'tenant',
+            'Payload in failure logs' => 'yes',
         ], $service['settings']);
         self::assertStringContainsString('stops after the message it is handling once it uses more than 256 MB', $service['hint']);
     }

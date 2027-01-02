@@ -6,6 +6,7 @@ namespace Test\Ecotone\Messaging\Unit\Handler\ErrorHandler;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\ExtensionObject\ErrorHandlerConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
@@ -15,9 +16,9 @@ use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Messaging\PollableChannel;
-use Ecotone\Messaging\Channel\MessageDispatchingException;
 use Ecotone\Test\ChannelTestSupport;
 use Ecotone\Test\LicenceTesting;
+use Exception;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -594,8 +595,9 @@ final class ErrorChannelTest extends TestCase
         $messageId = Uuid::v7()->toRfc4122();
         $ecotone->sendCommandWithRouting('order.place', 'coffee', metadata: [MessageHeaders::MESSAGE_ID => $messageId]);
 
-        $this->expectException(MessageDispatchingException::class);
-        $this->expectExceptionMessageMatches('/^There is no message handler registered for dispatching Message .*' . $messageId . '/');
+        $this->expectException(Exception::class);
+        $this->expectExceptionCode(MessagingErrorCode::ChannelWithoutHandler->value);
+        $this->expectExceptionMessageMatches('/^There is no message handler registered for dispatching Message with id `' . $messageId . '`. Register a handler for channel `unhandledOrderFailures` or correct the destination\.$/');
 
         $ecotone->run('orders', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, stopOnError: false));
     }

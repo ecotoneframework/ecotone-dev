@@ -61,7 +61,7 @@ final class PulseFlowVersions
         $query = json_decode($payload, true);
         $label = is_array($query) ? $query['label'] ?? null : null;
         if (! is_string($label) || $label === '') {
-            throw InvalidArgumentException::create("A Pulse flow version query needs a `label`, but `{$payload}` was sent. Send {\"label\": \"1.4.0\"}, taking the label from the flow version list of the service.", PulseErrorCode::FlowVersionLabelMissing);
+            throw InvalidArgumentException::create('A Pulse flow version query needs a `label`. Send {"label": "1.4.0"}, taking the label from the flow version list of the service.', PulseErrorCode::FlowVersionLabelMissing);
         }
         $version = $this->versions->of($label);
 

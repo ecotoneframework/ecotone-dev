@@ -11,7 +11,7 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
  */
 final class ServiceConfigurationFromServiceContext
 {
-    public const ONLY_ONE_IS_READ = 'Ecotone reads exactly one ServiceConfiguration, so it cannot tell which serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate or headersInLogContext to apply. ';
+    public const ONLY_ONE_IS_READ = 'Ecotone reads exactly one ServiceConfiguration, so it cannot tell which serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate, headersInLogContext or withPayloadInFailureLogs to apply. ';
 
     public function __construct(
         public readonly ServiceConfiguration $serviceConfiguration,

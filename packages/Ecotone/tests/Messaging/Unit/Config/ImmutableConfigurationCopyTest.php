@@ -185,7 +185,7 @@ final class ImmutableConfigurationCopyTest extends TestCase
             ->withHeadersInLogContext(['userId']);
 
         self::assertSame(
-            ['serviceName', 'defaultSerializationMediaType', 'defaultErrorChannel', 'defaultMemoryLimitInMegabytes', 'connectionRetryTemplate', 'headersInLogContext'],
+            ['serviceName', 'defaultSerializationMediaType', 'defaultErrorChannel', 'defaultMemoryLimitInMegabytes', 'connectionRetryTemplate', 'headersInLogContext', 'withPayloadInFailureLogs'],
             array_keys(get_object_vars($original)),
         );
         self::assertCopyChangesOnly($original, fn (ServiceConfiguration $configuration) => $configuration->withServiceName('shipping'), ['serviceName' => 'shipping']);

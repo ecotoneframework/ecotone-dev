@@ -246,6 +246,7 @@ final class PulseModule implements AnnotationModule
                 'Consumer memory limit' => $memoryLimit === null || $memoryLimit === 0 ? 'none' : $memoryLimit . ' MB',
                 'Connection retries' => $connectionRetries,
                 'Headers in log context' => implode(', ', $serviceConfiguration->headersInLogContext) ?: 'none',
+                'Payload in failure logs' => $serviceConfiguration->withPayloadInFailureLogs ? 'yes' : 'no',
             ],
             handlers: [],
             hint: sprintf('Messages sent to asynchronous channels and across services are serialized as %s unless a channel names its own media type.', $serviceConfiguration->defaultSerializationMediaType)

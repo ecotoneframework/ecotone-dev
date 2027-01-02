@@ -31,6 +31,14 @@ final class ExpiredMessageOnDbalChannelTest extends DbalMessagingTestCase
 {
     private const EXPIRING = [MessageHeaders::TIME_TO_LIVE => 1000];
 
+    public function test_a_negative_time_to_live_is_refused_without_quoting_the_header_value(): void
+    {
+        $ecotone = $this->bootstrap();
+
+        $this->expectExceptionMessageMatches('/^TimeToLive must be positive integer but got a negative one$/');
+        $ecotone->sendCommandWithRouting('order.place', 'coffee', metadata: [MessageHeaders::TIME_TO_LIVE => -123]);
+    }
+
     public static function positionsOfExpiredMessages(): iterable
     {
         yield 'one in front of valid ones' => [['expired', 'valid-1', 'valid-2', 'valid-3']];

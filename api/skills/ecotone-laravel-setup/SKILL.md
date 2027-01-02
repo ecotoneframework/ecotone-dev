@@ -172,6 +172,12 @@ is refused at bootstrap. The service name, default error channel, serialization 
   `#[ServiceContext]` method.
 - **Verified by:** `eval:laravel-orders-setup`
 
+### 2b. Include payloads in consumer failure logs only when needed
+In 2.0 a consumer failure log omits the `payload` context key by default. If an alert reads that key, add
+`->withPayloadInFailureLogs()` to the existing `ServiceConfiguration` returned from a `#[ServiceContext]` method.
+- **Expected:** the answer explains the default and preserves the service's other settings when enabling payloads.
+- **Verified by:** `eval:consumer-failure-logs`
+
 ### 3. Point DBAL at a Laravel connection with `LaravelConnectionReference`
 `LaravelConnectionReference::defaultConnection('mysql')` takes a key of the `connections` array in
 `config/database.php`, returned from a `#[ServiceContext]` method in a class with no constructor parameters.

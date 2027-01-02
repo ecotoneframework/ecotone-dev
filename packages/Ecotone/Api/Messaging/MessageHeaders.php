@@ -241,7 +241,7 @@ final class MessageHeaders
                 throw InvalidMessageHeaderException::create('Passed empty header name', MessagingErrorCode::HeaderNameEmpty);
             }
             if (! is_string($headerName)) {
-                throw InvalidMessageHeaderException::create(sprintf('Passed header name must be string `%s` given, with value `%s`', $headerName, $headerValue), MessagingErrorCode::HeaderNameNotString);
+                throw InvalidMessageHeaderException::create("Header name `{$headerName}` is an integer. Use a string as the header name.", MessagingErrorCode::HeaderNameNotString);
             }
         }
 

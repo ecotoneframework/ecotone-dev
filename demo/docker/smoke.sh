@@ -46,7 +46,8 @@ budget_note() {
 }
 trap cleanup EXIT
 
-"${compose[@]}" up -d --build --wait --wait-timeout 420 || fail "Compose startup failed or exceeded its 420-second health timeout"
+bin/ci-compose-pull.sh -f demo/docker-compose.yml -- || fail "Compose image pull failed"
+"${compose[@]}" up -d --build --pull never --wait --wait-timeout 420 || fail "Compose startup failed or exceeded its 420-second health timeout"
 step "every container is healthy"
 
 service_connected() {

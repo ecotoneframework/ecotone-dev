@@ -33,7 +33,7 @@ ecotone:
 | `test` | `false` | Enable test mode |
 
 The service name, default serialization media type, default error channel, consumer memory limit, connection retry
-template and headers in log context are not bundle keys. They are set on `ServiceConfiguration`, returned from exactly
+template, headers in log context and payload in failure logs are not bundle keys. They are set on `ServiceConfiguration`, returned from exactly
 one `#[ServiceContext]` method:
 
 ```php
@@ -49,6 +49,9 @@ public function serviceConfiguration(): ServiceConfiguration
         ->withHeadersInLogContext(['userId']);
 }
 ```
+
+When a message fails in a consumer, the log line has the exception, the ids of the message, its type or routing key, the
+channel and the consumer, and not the payload. Add `->withPayloadInFailureLogs()` to log the payload too.
 
 The container cache is owned by the Symfony kernel: `cache:clear` rebuilds it.
 

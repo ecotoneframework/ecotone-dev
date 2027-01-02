@@ -66,6 +66,71 @@ final class IdentifierOfTheNextStepTest extends TestCase
         }
     }
 
+    public function test_an_unmapped_order_keeps_the_ticket_identifiers_when_the_names_are_declared_in_reverse_order(): void
+    {
+        $ticket = new #[Aggregate] class () {
+            #[Identifier]
+            private string $tenant;
+            #[Identifier]
+            private string $id;
+
+            #[CommandHandler('ticket.open')]
+            public static function open(array $command): self
+            {
+                $ticket = new self();
+                $ticket->tenant = $command['tenant'];
+                $ticket->id = $command['id'];
+
+                return $ticket;
+            }
+
+            #[CommandHandler('ticket.close', outputChannelName: 'order.note')]
+            public function close(string $orderId): NoteTenantOrderForNextStep
+            {
+                return new NoteTenantOrderForNextStep($orderId, $this->tenant);
+            }
+        };
+        $order = new #[Aggregate] class () {
+            #[Identifier]
+            private string $id;
+            #[Identifier]
+            private string $tenant;
+            private bool $noted = false;
+
+            #[CommandHandler('order.place')]
+            public static function place(array $command): self
+            {
+                $order = new self();
+                $order->id = $command['id'];
+                $order->tenant = $command['tenant'];
+
+                return $order;
+            }
+
+            #[CommandHandler('order.note')]
+            public function note(NoteTenantOrderForNextStep $command): void
+            {
+                $this->noted = true;
+            }
+
+            #[QueryHandler('order.noted')]
+            public function noted(): bool
+            {
+                return $this->noted;
+            }
+        };
+        $ticketId = ['tenant' => 't', 'id' => '7'];
+        $ecotone = EcotoneLite::bootstrapFlowTesting(classesToResolve: [$ticket::class, $order::class], enabledModules: [])
+            ->sendCommandWithRouting('order.place', ['id' => '7', 'tenant' => 't'])
+            ->sendCommandWithRouting('order.place', ['id' => '42', 'tenant' => 't'])
+            ->sendCommandWithRouting('ticket.open', $ticketId);
+
+        $ecotone->sendCommandWithRouting('ticket.close', '42', metadata: ['aggregate.id' => $ticketId]);
+
+        self::assertTrue($ecotone->sendQueryWithRouting('order.noted', metadata: ['aggregate.id' => ['id' => '7', 'tenant' => 't']]));
+        self::assertFalse($ecotone->sendQueryWithRouting('order.noted', metadata: ['aggregate.id' => ['id' => '42', 'tenant' => 't']]));
+    }
+
     #[DataProvider('aggregates')]
     public function test_the_message_identifies_the_next_aggregate_when_the_previous_one_has_more_identifiers(string $aggregate): void
     {
@@ -1217,5 +1282,12 @@ trait OrderOfNextStep
     public function notes(): array
     {
         return $this->notes;
+    }
+}
+
+final readonly class NoteTenantOrderForNextStep
+{
+    public function __construct(public string $id, public string $tenant)
+    {
     }
 }

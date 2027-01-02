@@ -54,6 +54,17 @@ final class StopOfAConsumerTest extends TestCase
     private const SHOP = 'orders_of_shop';
     private const EVERY_SHOP = 'orders_of_every_shop';
 
+    public function test_a_nested_consumer_stopping_before_its_first_poll_leaves_the_outer_consumer_in_its_group(): void
+    {
+        $ecotone = $this->bootstrapOrders($this->uniqueTopic());
+        $this->placeOrders($ecotone, ['milk', 'bread']);
+        $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', fn () => $ecotone->run(self::SHOP, $this->handling(messages: 1)->withMemoryLimitInMegabytes(1)));
+        $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 2));
+
+        $this->assertSame([], $ecotone->sendQueryWithRouting('order.handledBy', self::SHOP));
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+    }
+
     public function test_a_consumer_run_while_another_consumer_of_the_channel_handles_a_message_leaves_the_other_in_its_group(): void
     {
         $ecotone = $this->bootstrapOrders($this->uniqueTopic());

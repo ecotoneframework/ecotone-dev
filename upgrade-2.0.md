@@ -3418,6 +3418,8 @@ neither it stays at ten seconds. While the consumer has no partition assigned ye
 If the other endpoint was still handling a message, it could receive that message again.
 
 **Now:** when an endpoint finishes polling, it closes only its own Kafka consumers.
+For all transports, a run that ends before its first poll leaves the channel alone. Custom channels should
+release resources allocated during polling in `onConsumerStop()`. The endpoint still emits `OnConsumerStop`.
 
 **How to adapt:** no configuration change is needed. Stop each endpoint when it finishes its work.
 

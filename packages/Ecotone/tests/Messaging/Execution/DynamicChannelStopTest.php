@@ -77,6 +77,18 @@ final class DynamicChannelStopTest extends TestCase
         $this->assertSame([], $log->stops);
     }
 
+    public function test_a_nested_run_without_a_poll_leaves_the_outer_channel_running(): void
+    {
+        [$ecotone, $log] = $this->bootstrapOrders();
+        $log->duringNextPoll = function () use ($ecotone, $log): void {
+            $ecotone->run('a', $this->polls(1)->withMemoryLimitInMegabytes(1));
+            $this->assertSame([], $log->stops);
+        };
+        $ecotone->run('orders', $this->polls(1));
+        $this->assertSame(['a'], $log->polls);
+        $this->assertSame(['a'], $log->stops);
+    }
+
     public function test_a_nested_run_stops_only_its_own_channels(): void
     {
         [$ecotone, $log] = $this->bootstrapOrders();
@@ -122,6 +134,12 @@ final class DynamicChannelStopTest extends TestCase
     private function bootstrapOrders(int $rate = 1, array $routes = ['shops']): array
     {
         $handler = new class () {
+            #[Asynchronous('a')]
+            #[CommandHandler('direct', endpointId: 'direct.order')]
+            public function direct(string $order): void
+            {
+            }
+
             #[Asynchronous('shops')]
             #[CommandHandler('shop.place', endpointId: 'shop.place.order')]
             public function placeInShop(string $order): void

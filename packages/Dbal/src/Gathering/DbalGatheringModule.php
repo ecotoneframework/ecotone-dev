@@ -16,9 +16,8 @@ use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Channel\PollableChannel\Serialization\OutboundMessageConverter;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\NoExternalConfigurationModule;
@@ -89,7 +88,7 @@ final class DbalGatheringModule extends NoExternalConfigurationModule
             new Reference(MessageBuilder::class),
         ]));
         $messagingConfiguration->registerServiceDefinition(DbalGatheredGroupStore::class, new Definition(DbalGatheredGroupStore::class, [
-            CachedConnectionFactory::registerIn(configuration: $messagingConfiguration, connectionKey: $connectionReference, reconnectableConnectionFactory: DbalReconnectableConnectionFactory::definitionFor($connectionReference)),
+            ConnectionUsedByEcotone::registerIn($messagingConfiguration, $connectionReference),
             new Reference(GatheringTableManager::class),
             new Reference(StoredGatheringMessages::class),
             new Reference(EcotoneClockInterface::class),

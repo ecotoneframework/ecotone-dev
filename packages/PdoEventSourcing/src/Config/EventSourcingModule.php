@@ -29,6 +29,7 @@ use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\StateStorage;
 use Ecotone\Dbal\Configuration\FlowTestingDbalConnections;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\EventSourcing\AggregateStreamMapping;
 use Ecotone\EventSourcing\AggregateTypeMapping;
@@ -428,6 +429,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
 
         $connectionFactories = [];
         foreach ($streamTableRegistry->connectionReferenceNames() as $connectionReferenceName) {
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $connectionReferenceName);
             $connectionFactories[$connectionReferenceName] = new Reference($connectionReferenceName, ContainerImplementation::NULL_ON_INVALID_REFERENCE);
         }
 

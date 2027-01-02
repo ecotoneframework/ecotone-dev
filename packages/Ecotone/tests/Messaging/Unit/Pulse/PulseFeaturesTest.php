@@ -65,6 +65,9 @@ use RuntimeException;
  */
 final class PulseFeaturesTest extends TestCase
 {
+    private const COMMAND_RETRY_LIMIT = 'Outside an existing transaction, #[InstantRetry] on a CommandBus interface sets its own retry count. If Ecotone detects an open database transaction, it attempts the command once. Let the exception reach the code that opened the transaction. Roll back before retrying the whole operation.';
+    private const ENDPOINT_RETRY_LIMIT = 'Outside an existing transaction, #[InstantRetry] on an endpoint sets its own retry count. If Ecotone detects an open database transaction, it attempts the message once. The consumer handles the failure.';
+
     public function test_without_database_transactions_the_instant_retry_defaults_leave_asynchronous_endpoints_and_the_command_bus_alone(): void
     {
         $features = $this->coreFeatures($this->orders());
@@ -72,11 +75,13 @@ final class PulseFeaturesTest extends TestCase
         $asynchronous = $features['Instant retries on asynchronous endpoints'];
         self::assertFalse($asynchronous['enabled']);
         self::assertSame([], $asynchronous['settings']);
+        self::assertStringEndsWith(self::ENDPOINT_RETRY_LIMIT, $asynchronous['hint']);
         self::assertStringContainsString('Not configured, and asynchronous endpoints run without a database transaction, so the default retries only asynchronous projections', $asynchronous['hint']);
         self::assertSame('InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(isEnabled: true, retryTimes: 3, retryExceptions: [])', $asynchronous['configuration']);
         $commandBus = $features['Instant retries on the command bus'];
         self::assertFalse($commandBus['enabled']);
         self::assertStringContainsString('Not configured, and the command bus runs without a database transaction', $commandBus['hint']);
+        self::assertStringEndsWith(self::COMMAND_RETRY_LIMIT, $commandBus['hint']);
         self::assertSame('InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(isEnabled: true, retryTimes: 3, retryExceptions: [])', $commandBus['configuration']);
     }
 
@@ -119,6 +124,7 @@ final class PulseFeaturesTest extends TestCase
         self::assertTrue($asynchronous['enabled']);
         self::assertSame(['Retry times' => '3', 'Retried on' => 'any exception'], $asynchronous['settings']);
         self::assertStringContainsString('handled once and, when that fails, tried again right away up to 3 more times (4 attempts in total) on any exception', $asynchronous['hint']);
+        self::assertStringEndsWith(self::ENDPOINT_RETRY_LIMIT, $asynchronous['hint']);
     }
 
     public function test_configured_instant_retries_report_their_count_and_exceptions_and_the_endpoints_overriding_them(): void
@@ -143,6 +149,8 @@ final class PulseFeaturesTest extends TestCase
         self::assertSame(['Retry times' => '2', 'Retried on' => 'RuntimeException'], $commandBus['settings']);
         self::assertSame(['PulseInstantRetryCommandBus: 5 retry times on InvalidArgumentException'], $commandBus['handlers']);
         self::assertStringContainsString('up to 2 more times (3 attempts in total) on RuntimeException', $commandBus['hint']);
+        self::assertStringEndsWith(self::COMMAND_RETRY_LIMIT, $commandBus['hint']);
+        self::assertStringEndsWith(self::ENDPOINT_RETRY_LIMIT, $features['Instant retries on asynchronous endpoints']['hint']);
         self::assertFalse($features['Instant retries on asynchronous endpoints']['enabled']);
         self::assertStringContainsString('with no immediate second attempt', $features['Instant retries on asynchronous endpoints']['hint']);
     }

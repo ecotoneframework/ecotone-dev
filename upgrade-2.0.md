@@ -1816,8 +1816,8 @@ test needs nothing: its bootstrap sets the table up.
 | `ExecutionPollingMetadata::createWithTestingSetup()` messages handled | 1 | 100 | `createWithTestingSetup(handledMessageLimit: 1)` |
 | `ExecutionPollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
 | `PollingMetadata::withTestingSetup()` messages handled | 1 | 100 | `withTestingSetup(handledMessageLimit: 1)` |
-| Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; a `#[Polling]` projection, whose endpoint is an asynchronous endpoint, on the same condition as any other; anything else not | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
-| Instant retries on the command bus | disabled | enabled (3 retries, every exception except the two never retried, see below) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]`; without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
+| Instant retries on asynchronous endpoints | disabled | enabled (3 retries, so up to 4 handler invocations per delivery) when `DbalConfiguration` runs asynchronous endpoints in a database transaction (its default), except an endpoint in `withoutTransactionOnAsynchronousEndpoints()` or a handler with `#[WithoutDatabaseTransaction]`; an asynchronous projection, which manages its own transaction, always; a `#[Polling]` projection, whose endpoint is an asynchronous endpoint, on the same condition as any other; anything else not, and not a consumer started inside a transaction already open (§14) | `InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)`, or `(true)` to retry without a transaction |
+| Instant retries on the command bus | disabled | enabled (3 retries, every exception except the two never retried, see below) when `DbalConfiguration` runs the command bus in a database transaction (its default), except a command whose handler has `#[WithoutDatabaseTransaction]` or that is sent inside a transaction already open (§14); without one not | `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(false)`, or `(true)` to retry without a transaction |
 | Kafka publisher: how long librdkafka tries to deliver a message (`message.timeout.ms`) | 8000 configured, 300000 applied (see §14) | 20000 | `KafkaPublisherConfiguration::createWithDefaults()->setConfiguration('message.timeout.ms', '...')` |
 | Kafka publisher: how long librdkafka waits for a request (`request.timeout.ms`) | 15000 configured, 30000 applied (see §14) | 10000 | `->setConfiguration('request.timeout.ms', '...')` |
 | Kafka publisher: how long a publish waits for delivery confirmation | 12000 fixed | `message.timeout.ms` + `request.timeout.ms` + 1000, 31000 by default | `->withHighThroughputPublishing(confirmationTimeoutInMilliseconds: ...)` |
@@ -4160,7 +4160,8 @@ repository of a flow test, is now checked against the version it was loaded at:
 A conflict is a technical failure, not a business answer. Retry it by reloading: the command bus and asynchronous
 endpoints retry by default when `DbalConfiguration` runs them in a database transaction ([§9](#9-changed-defaults));
 without one, send the command again or configure
-`InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3, [ConcurrencyException::class])`. A save made earlier in the same transaction — a command sent from inside the
+`InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3, [ConcurrencyException::class])`. A command
+sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction. A save made earlier in the same transaction — a command sent from inside the
 handler whose own handler saves the same aggregate — fails on every retry; decide both in one handler instead.
 
 **The document store table gains a `version` column.** A table created by Ecotone 1.x is refused on the first write
@@ -5690,6 +5691,101 @@ asynchronous handler, and on a method that handles no message.
 **How to adapt:** add `#[WithoutDeduplication]` beside `#[WithoutDatabaseTransaction]` on an asynchronous handler that
 must handle a message every time it is delivered. Without it, such a handler starts writing to
 `ecotone_deduplication`, so the table has to exist (`ecotone:migration:database:setup --initialize`, §8).
+
+### A command sent inside a transaction your application opened is not retried instantly
+
+**Before:** inside a transaction Ecotone had opened, a failed command was not retried by the command bus. Inside one
+your application opened, or inside the transaction of a projection's batch, it was:
+
+- **Doctrine** (`Connection::transactional()`, `beginTransaction()`), **a command sent by a projection**, and Laravel
+  with the transaction of the command bus switched off: the command was run again on top of what the failed attempt had
+  stored. A command that failed once reported success with its rows and messages stored twice, and a `#[Deduplicated]`
+  command was skipped by the retry and reported success without having been handled.
+- **Laravel** (`DB::transaction()`) with the transaction of the command bus, the default: the command ran in a savepoint
+  of your transaction, and a failed attempt was rolled back to it. The retry was right for an ordinary exception and for
+  a deadlock on PostgreSQL: everything was stored once. A deadlock on MySQL or MariaDB ends the whole transaction, so what your
+  application had stored before the command was lost while the command reported success. A serialization failure on
+  PostgreSQL failed again on every attempt.
+- **Tempest**: with the transaction of the command bus, the default, the command was refused when Ecotone began its own
+  transaction (`There is already an active transaction`), and still is. Without it, as with Doctrine.
+
+**Now:** when Ecotone detects a transaction that is already open, the command runs once and its exception
+reaches the caller. This applies to the default retry policy, explicit `InstantRetryConfiguration::withCommandBusRetry(true)`
+and `#[InstantRetry]` on a custom command bus. Ecotone checks the connections it uses, including connections other
+than the one the handler writes to. A consumer started inside a recognised transaction also attempts its message
+once. A consumer started outside one keeps its retry policy.
+
+With one database per tenant, a direct command checks its tenant's connection, or the default connection if the
+command has no tenant. An open transaction on a different tenant's connection still lets the bus retry that command.
+
+An outer command that sees an open transaction keeps that context for its nested calls. Suppose an application
+opens a transaction on the default connection and sends a command without a tenant. Its handler uses
+`#[WithoutDatabaseTransaction]` and sends a command for a tenant. Previously the bus could retry the inner command
+on the tenant's connection. Now the inner command runs once. If it throws, let the exception leave the outer
+transaction before retrying the operation. In this example the failed tenant write rolls back and the exception
+also rolls back the outer write. The two connections still commit independently.
+
+A command that a projection sends from its event handler runs inside the transaction of the projection's batch, so it is
+attempted once too. When it fails, the projection fails and its batch is rolled back; the next trigger of the projection,
+or the retry of its asynchronous channel, handles the batch again.
+
+When a command fails that would have been retried without the open transaction, Ecotone logs it once, at the level
+`info`, with its exception and the way out.
+
+Use the registered connection to open the transaction. Raw SQL (`BEGIN`), a transaction started directly on
+the PDO object below Doctrine or Laravel, a custom connection factory or a connection Ecotone does not use can
+leave Ecotone unaware of the transaction. A failed command can still be retried in that case.
+
+Ecotone ignores a registration it cannot resolve. If a resolved connection factory fails to report transaction
+status, Ecotone logs an error and disables instant retries for that dispatch. Check the factory or Doctrine
+registry. The next dispatch checks transaction status again.
+
+**How to adapt:** if one command does all the work, let Ecotone manage its transaction and retries. When the
+application owns the transaction, let the exception escape. Retry the entire transaction after rollback for
+transient failures.
+
+- In Laravel, `DB::transaction($callback, attempts: 3)` retries deadlocks and serialization failures. For other
+  transient failures, put the retry around `DB::transaction($callback)` and limit it to those failures.
+- In Symfony and Doctrine, catch the exception outside `$connection->transactional($callback)`. Rethrow it
+  after the last attempt. If `EntityManager::wrapInTransaction()` closes the entity manager on failure, call
+  `ManagerRegistry::resetManager()` before retrying.
+- In Tempest, disable the nested command bus transaction with `#[WithoutDatabaseTransaction]` on the handler
+  or `DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)`. Tempest refuses a second
+  transaction even if you retry the outer one.
+
+A test that runs inside a transaction of its test case, such as Laravel's `RefreshDatabase` or `DatabaseTransactions`,
+sees a failing command attempted once; a test that asserts the retry uses `DatabaseMigrations` or `DatabaseTruncation`.
+A Symfony test with `dama/doctrine-test-bundle` keeps the retry: the bundle opens its transaction below the Doctrine
+connection, and the transaction of the command becomes a savepoint that is rolled back before the next attempt.
+
+### A tagged Tempest connection opens on first use
+
+**Before:** resolving the connection factory opened a database connection for a tagged configuration if the
+container had no connection for that tag. Invalid credentials could fail at that point.
+
+**Now:** checking for an open transaction leaves an unused connection closed. Ecotone opens it when it first
+needs the database. A connection error can therefore surface on first use.
+
+**How to adapt:** if you depend on startup validation, call `connect()` on the tagged Tempest connection during
+your startup check. Otherwise, handle connection failures when the application first uses that database.
+
+### Resending a failed `#[Deduplicated]` command inside a transaction
+
+**Let the exception leave the transaction.** Retry the whole operation after rollback only for transient failures.
+In a shared Doctrine DBAL transaction, the database rolls back the deduplication record with the handler's writes. If you catch the failure
+and commit instead, you can commit an incomplete order and its deduplication record. A resend with the same key skips the handler
+while that record exists. Check for partial writes before replaying a command whose failure you caught and committed.
+
+Laravel normally rolls a failed command back to a savepoint when the command bus manages its own transaction.
+When Laravel or Tempest owns the transaction and the bus runs without one, the key may only be recorded
+after success. Resending before rollback can repeat a partial write even with `#[Deduplicated]`.
+A failed SQL statement on PostgreSQL requires rollback. A MySQL or MariaDB deadlock ends the whole transaction.
+
+**Rolling upgrades.** Both versions read the same deduplication records. Older processes can still retry inside
+an open transaction. To prevent that during deployment, pause affected traffic, drain in-flight transactions,
+update every command sender and restart long-running workers before resuming traffic. If you used an intermediate
+build that deletes records on failure, stop those writers before sharing the table. They can delete another
+writer's record after a rollback. Reconcile affected payments with your payment provider before replaying them.
 
 ### A converter declared for a more specific type wins over one declared for a type it implements
 

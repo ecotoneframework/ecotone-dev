@@ -35,7 +35,7 @@ final class DatabaseTransactionLost extends MessagingException
             . 'The message is rolled back and retried as a whole: the consumer redelivers an asynchronous endpoint\'s message, and the command bus instant retries, on by default when DbalConfiguration runs the command bus in a transaction, retry a command. '
             . 'If they were turned off, turn them back on with InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true), and if they list their retry exceptions, include DatabaseTransactionLost::class. '
             . 'If the connection failure was first caught and ignored — for example by a middleware in your codebase, or a library that retries automatically — let it reach Ecotone instead. '
-            . 'A console command run in a transaction (DbalConfiguration::withTransactionOnConsoleCommands) is not retried by Ecotone: run the command again. '
+            . 'A console command run in a transaction (DbalConfiguration::withTransactionOnConsoleCommands) and a transaction the application opened itself are not retried by Ecotone: run the command again, or retry the work that opened the transaction. '
             . 'To allow the reconnect instead, turn the protection off with DbalConfiguration::createWithDefaults()->withTransactionReconnectProtection(TransactionReconnectProtection::IGNORE) (Ecotone\\Api\\Dbal\\ExtensionObject\\TransactionReconnectProtection), or run the handler without a database transaction: #[WithoutDatabaseTransaction] (Ecotone\\Api\\Attribute\\WithoutDatabaseTransaction), or ->withTransactionOnCommandBus(false), ->withTransactionOnAsynchronousEndpoints(false) or ->withTransactionOnConsoleCommands(false).',
             MessagingErrorCode::DatabaseTransactionLostOnReconnect,
         );

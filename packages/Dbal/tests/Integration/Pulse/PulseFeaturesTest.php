@@ -77,8 +77,10 @@ final class PulseFeaturesTest extends DbalMessagingTestCase
         self::assertStringContainsString('Not configured, so the default applies: a message an asynchronous endpoint consumes in a database transaction is handled once and, when that fails, its transaction is rolled back and it is tried again right away up to 3 more times (4 attempts in total)', $asynchronous['hint']);
         $commandBus = $features['Instant retries on the command bus'];
         self::assertTrue($commandBus['enabled']);
-        self::assertSame('by default, to commands handled in a database transaction', $commandBus['settings']['Applied']);
+        self::assertSame('by default, to commands handled in a database transaction of their own', $commandBus['settings']['Applied']);
         self::assertStringContainsString('A command whose handler has #[WithoutDatabaseTransaction] is not retried.', $commandBus['hint']);
+        self::assertStringEndsWith('If Ecotone detects an open database transaction, it attempts the command once. Let the exception reach the code that opened the transaction. Roll back before retrying the whole operation.', $commandBus['hint']);
+        self::assertStringEndsWith('If Ecotone detects an open database transaction, it attempts the message once. The consumer handles the failure.', $asynchronous['hint']);
     }
 
     public function test_an_asynchronous_endpoint_without_a_transaction_is_named_where_the_default_instant_retries_do_not_apply(): void

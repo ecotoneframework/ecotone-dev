@@ -8,7 +8,9 @@ use PDO;
 use PDOException;
 use ReflectionProperty;
 use Tempest\Container\GenericContainer;
+use Tempest\Database\Config\DatabaseConfig;
 use Tempest\Database\Connection\Connection as TempestConnection;
+use Tempest\Database\Connection\PDOConnection;
 
 /**
  * licence Apache-2.0
@@ -21,6 +23,14 @@ final class TempestConnectionPdo
         $tempestConnection->connect();
 
         return (new ReflectionProperty($tempestConnection, 'pdo'))->getValue($tempestConnection);
+    }
+
+    public static function isTransactionOpen(?string $configTag): bool
+    {
+        $container = GenericContainer::instance();
+
+        return $container->has(TempestConnection::class, tag: $configTag)
+            && $container->get(TempestConnection::class, tag: $configTag)->inTransaction();
     }
 
     public static function beginTransaction(PDO $pdo): void
@@ -50,6 +60,13 @@ final class TempestConnectionPdo
 
     private static function tempestConnection(?string $configTag): TempestConnection
     {
-        return GenericContainer::instance()->get(TempestConnection::class, tag: $configTag);
+        $container = GenericContainer::instance();
+        if ($configTag !== null && ! $container->has(TempestConnection::class, tag: $configTag)) {
+            $connection = new PDOConnection($container->get(DatabaseConfig::class, tag: $configTag));
+            $connection->connect();
+            $container->singleton(TempestConnection::class, $connection, tag: $configTag);
+        }
+
+        return $container->get(TempestConnection::class, tag: $configTag);
     }
 }

@@ -10,6 +10,7 @@ use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Laravel\LaravelConnectionReference;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\MultiTenant\HeaderBasedMultiTenantConnectionFactory;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -38,6 +39,7 @@ final class LaravelConnectionModule extends NoExternalConfigurationModule implem
         $laravelConnections = ExtensionObjectResolver::resolve(LaravelConnectionReference::class, $extensionObjects);
         foreach ($laravelConnections as $connection) {
             LaravelConnectionDbalGuard::assertDbalInstalledFor("LaravelConnectionReference::create('{$connection->laravelConnectionName}')");
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $connection->getReferenceName());
         }
 
         if (! class_exists(HeaderBasedMultiTenantConnectionFactory::class)) {

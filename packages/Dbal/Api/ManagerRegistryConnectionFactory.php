@@ -6,15 +6,17 @@ namespace Ecotone\Api\Dbal;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ManagerRegistry;
+use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Dbal\Connection\DbalContext;
 use Exception;
 use Interop\Queue\Context;
+use InvalidArgumentException;
 
 /**
  * licence MIT
  * code comes from https://github.com/php-enqueue/dbal
  */
-class ManagerRegistryConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory
+class ManagerRegistryConnectionFactory implements \Ecotone\Enqueue\ConnectionFactory, ConnectionInUse
 {
     /**
      * @var ManagerRegistry
@@ -62,6 +64,24 @@ class ManagerRegistryConnectionFactory implements \Ecotone\Enqueue\ConnectionFac
     {
         // Nothing to do here, as the connection is managed by the registry
         // The connection will be closed when the registry is destroyed
+    }
+
+    public function connectionInUse(): ?Connection
+    {
+        if ($this->registry instanceof ConnectionInUse) {
+            return $this->registry->connectionInUse();
+        }
+
+        $name = $this->config['connection_name'];
+        try {
+            return $this->registry->getConnection($name);
+        } catch (InvalidArgumentException $failure) {
+            if ($name !== null && ! isset($this->registry->getConnectionNames()[$name])) {
+                return null;
+            }
+
+            throw $failure;
+        }
     }
 
     public function establishConnection(): Connection

@@ -14,20 +14,23 @@ use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Doctrine\Persistence\ObjectRepository;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
+use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Messaging\Execution\ExecutionScope;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
  */
-final class ManagerRegistryEmulator implements ManagerRegistry
+final class ManagerRegistryEmulator implements ManagerRegistry, ConnectionInUse
 {
     /**
      * @param Closure(): Connection $connectionOfCurrentExecution
+     * @param Closure(): ?Connection $connectionInUse
      * @param string[] $pathsToMapping
      */
     public function __construct(
         private Closure $connectionOfCurrentExecution,
+        private Closure $connectionInUse,
         private array $pathsToMapping = [],
     ) {
     }
@@ -40,6 +43,11 @@ final class ManagerRegistryEmulator implements ManagerRegistry
     public function getConnection($name = null): object
     {
         return ($this->connectionOfCurrentExecution)();
+    }
+
+    public function connectionInUse(): ?Connection
+    {
+        return ($this->connectionInUse)();
     }
 
     public function getConnections(): array

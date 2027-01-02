@@ -61,10 +61,15 @@ final class ConnectionPool
         )->connection;
     }
 
+    public function connectionInUse(): ?Connection
+    {
+        return ExecutionScope::existingStateOf($this, PooledConnection::class)?->connection;
+    }
+
     public function closeConnectionOfCurrentExecution(): void
     {
         try {
-            ExecutionScope::existingStateOf($this, PooledConnection::class)?->connection->close();
+            $this->connectionInUse()?->close();
         } catch (Throwable) {
         }
     }

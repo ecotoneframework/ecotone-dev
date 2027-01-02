@@ -14,9 +14,8 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Interceptor\Precedence;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Pulse\PulseSavepointIsolation;
-use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
 use Ecotone\Messaging\Config\Configuration;
@@ -75,8 +74,22 @@ final class DbalTransactionModule implements AnnotationModule
         $this->refuseDbalTransactionOnUnconfiguredConnection($connectionFactories);
 
         $cachedConnectionFactories = array_map(
-            fn (string $id) => CachedConnectionFactory::registerIn($messagingConfiguration, $id, DbalReconnectableConnectionFactory::definitionFor($id)),
+            fn (string $id) => ConnectionUsedByEcotone::registerIn($messagingConfiguration, $id),
             $connectionFactories,
+        );
+
+        $messagingConfiguration->addCompilerPass(new AskEveryConnectionForItsTransaction());
+        $messagingConfiguration->registerServiceDefinition(AlreadyOpenTransactionInterceptor::class, [
+            new Reference(TransactionsOnConnections::class),
+            new Reference(TransactionStatusTracker::class),
+        ]);
+        $messagingConfiguration->registerAroundMethodInterceptor(
+            AroundInterceptorBuilder::create(
+                referenceName: AlreadyOpenTransactionInterceptor::class,
+                interfaceToCall: $interfaceToCallRegistry->getFor(AlreadyOpenTransactionInterceptor::class, 'markWhenOpen'),
+                precedence: Precedence::CUSTOM_INSTANT_RETRY_PRECEDENCE - 1,
+                pointcut: '(' . CommandBus::class . ')||(' . AsynchronousRunningEndpoint::class . ')',
+            )
         );
 
         $messagingConfiguration->registerServiceDefinition(PulseSavepointIsolation::class, [

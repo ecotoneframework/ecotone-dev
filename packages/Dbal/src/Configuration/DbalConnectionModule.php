@@ -21,6 +21,7 @@ use Ecotone\Api\ErrorCode\LicenceErrorCode;
 use Ecotone\Api\ExtensionObject\ConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\ObjectManager\ObjectManagerOfCurrentConnection;
 use Ecotone\Lite\Test\Configuration\ProvidedReferences;
 use Ecotone\Lite\Test\Configuration\ResolvesExtensionObjectsForFlowTesting;
@@ -177,6 +178,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                 continue;
             }
 
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $connectionReferenceName);
             $messagingConfiguration->requireReference(
                 $connectionReferenceName,
                 sprintf(
@@ -197,6 +199,7 @@ final class DbalConnectionModule implements AnnotationModule, ResolvesExtensionO
                 continue;
             }
 
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $connectionReferenceName);
             $messagingConfiguration->requireReference(
                 $connectionReferenceName,
                 sprintf(

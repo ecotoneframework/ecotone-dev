@@ -89,6 +89,7 @@ final class StateStoredRepositoryConformanceTest extends DbalMessagingTestCase
             } catch (ConcurrencyException $exception) {
                 self::assertStringContainsString('Aggregate ' . TicketForRepositoryConformance::class . ' t-1 was loaded at version 1, but it is at version 2 now', $exception->getMessage());
                 self::assertStringContainsString('Load it again and retry the command', $exception->getMessage());
+                self::assertStringContainsString('A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction.', $exception->getMessage());
             }
 
             self::assertSame(2, $ecotone->sendQueryWithRouting('repositoryConformance.version', metadata: ['aggregate.id' => 't-1']));

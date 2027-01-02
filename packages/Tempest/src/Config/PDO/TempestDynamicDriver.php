@@ -7,6 +7,7 @@ namespace Ecotone\Tempest\Config\PDO;
 use Doctrine\DBAL\Driver\AbstractPostgreSQLDriver;
 use Doctrine\DBAL\Driver\API\ExceptionConverter;
 use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Ecotone\Dbal\DbalTransaction\LaravelOrTempestTransactionAwareDriver;
 
 /**
  * A Doctrine driver whose connect() returns TempestDynamicDriverConnection.
@@ -16,11 +17,16 @@ use Doctrine\DBAL\Driver\Connection as DriverConnection;
  *
  * licence Apache-2.0
  */
-final class TempestDynamicDriver extends AbstractPostgreSQLDriver
+final class TempestDynamicDriver extends AbstractPostgreSQLDriver implements LaravelOrTempestTransactionAwareDriver
 {
     public function connect(array $params): DriverConnection
     {
         return new TempestDynamicDriverConnection();
+    }
+
+    public function isLaravelOrTempestTransactionOpen(): bool
+    {
+        return TempestConnectionPdo::isTransactionOpen(null);
     }
 
     public function getExceptionConverter(): ExceptionConverter

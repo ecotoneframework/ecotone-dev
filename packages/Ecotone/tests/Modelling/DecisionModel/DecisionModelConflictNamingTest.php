@@ -62,6 +62,7 @@ final class DecisionModelConflictNamingTest extends TestCase
             $this->assertStringContainsString('on tag course:course-1 (expected version 0, moved since it was read) while deciding ' . SeatCountForConflictNaming::class, $exception->getMessage());
             $this->assertStringContainsString('retry the command: InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3, [DecisionModelConcurrencyException::class])', $exception->getMessage());
             $this->assertStringContainsString('The command bus retries by default when DbalConfiguration runs it in a database transaction', $exception->getMessage());
+            $this->assertStringContainsString('A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction.', $exception->getMessage());
         }
     }
 

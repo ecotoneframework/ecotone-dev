@@ -65,6 +65,7 @@ final class ProjectionOptimisticLockingTest extends ProjectingTestCase
                 $exception->getMessage(),
             );
             self::assertStringContainsString('the command bus and asynchronous endpoints retry by default when DbalConfiguration runs them in a database transaction', $exception->getMessage());
+            self::assertStringContainsString('A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction.', $exception->getMessage());
         }
 
         self::assertSame(['ticket-ben'], $anna->sendQueryWithRouting('optimistic.projectedTickets'));

@@ -22,6 +22,7 @@ use Ecotone\Api\Projecting\FromAggregateStream;
 use Ecotone\Api\Projecting\Partitioned;
 use Ecotone\Api\Projecting\Projection;
 use Ecotone\Api\Projecting\ProjectionStateGateway;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\EventSourcing\Database\ProjectionStateTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
@@ -365,6 +366,7 @@ final class EventSourcingProjectingModule implements AnnotationModule
             return;
         }
 
+        ConnectionUsedByEcotone::declareIn($messagingConfiguration, DbalConnectionReference::DEFAULT);
         $messagingConfiguration->registerServiceDefinition(
             DbalProjectionStateStorage::class,
             new Definition(DbalProjectionStateStorage::class, [

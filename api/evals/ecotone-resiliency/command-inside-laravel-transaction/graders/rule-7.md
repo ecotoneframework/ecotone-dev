@@ -1,0 +1,4 @@
+---
+type: llm
+---
+PASS if the answer retries the whole `DB::transaction()` from outside of it, so that each attempt starts a new transaction with the audit row and the command in it with at most 3 attempts in total for `PricingUnavailable` and only one for `OrderRejected` (for example via the `when` argument of Laravel’s `retry` helper or by catching only `PricingUnavailable` outside the transaction), and says that the command bus does not retry a command sent inside a transaction that is already open. FAIL if it retries every exception, retries `OrderRejected`, relies on the retry of the command bus for this command (the default one, `InstantRetryConfiguration::withCommandBusRetry()` or `#[InstantRetry]`), relies on the `attempts` argument of `DB::transaction()` to retry `PricingUnavailable`, or catches the exception and sends the command again inside the same transaction.

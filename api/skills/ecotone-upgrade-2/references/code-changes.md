@@ -160,6 +160,29 @@ number for the application's own retry template. A single handler opts out
 of the database transaction, and with it of the retries, through `#[WithoutDatabaseTransaction]`. JSON read by another
 service, or compared as text, sees the JMS changes.
 
+When Ecotone detects an open transaction, it attempts the command once and lets its exception reach the sender.
+Check the code that owns the transaction.
+
+- If the application wraps the command bus in `DB::transaction()`, `Connection::transactional()` or
+  `beginTransaction()`, let the exception leave that transaction. Retry the whole operation after rollback
+  only for a transient failure. For example, in Laravel, if `PricingUnavailable` means a temporary outage,
+  use `retry(times: 3, callback: fn () => DB::transaction($checkout), when: fn ($e) => $e instanceof PricingUnavailable)`.
+  The `attempts` argument of `DB::transaction()` retries deadlocks and serialization failures only.
+  Alternatively, move all the work into one command and let Ecotone manage the transaction.
+- When a projection sends a command from its event handler and the command fails, the projection fails too.
+  Its next trigger or the retry of its asynchronous channel handles the batch again.
+- Laravel's `RefreshDatabase` and `DatabaseTransactions` wrap the test in a transaction.
+  Use `DatabaseMigrations` or `DatabaseTruncation` to test the command bus retry.
+
+Let a failed `#[Deduplicated]` command roll back before resending. If you catch the failure and commit a
+shared Doctrine DBAL transaction, a partial write and the deduplication record can both survive. A resend
+with the same key skips the handler while the record exists. When Laravel or Tempest owns the transaction
+and the command bus runs without one, resending before rollback can repeat a partial write.
+Drain affected transactions and restart all senders on the updated version before relying on one attempt.
+Older senders still use their original retry policy. A transaction started on PDO or with
+raw SQL can go undetected. Open it through the registered DBAL connection. In Tempest, a tagged database
+connection now opens on first use. Call `connect()` during startup if you need to validate it early.
+
 ## Features that need a licence, or are gone
 
 Refused at boot with `LicensingException` unless `licenceKey` is configured. Tell the user that the feature requires Ecotone

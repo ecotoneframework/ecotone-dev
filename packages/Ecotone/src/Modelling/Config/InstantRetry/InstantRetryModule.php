@@ -51,7 +51,7 @@ final class InstantRetryModule implements AnnotationModule
         $configuration = ExtensionObjectResolver::resolveUnique(InstantRetryConfiguration::class, $extensionObjects, InstantRetryConfiguration::createWithDefaults());
         $defaults = InstantRetryDefaults::from($extensionObjects);
         $messagingConfiguration->registerServiceDefinition(RetryStatusTracker::class, Definition::createFor(RetryStatusTracker::class, [false]));
-        $messagingConfiguration->registerServiceDefinition(TransactionStatusTracker::class, Definition::createFor(TransactionStatusTracker::class, [false]));
+        $messagingConfiguration->registerServiceDefinition(TransactionStatusTracker::class, Definition::createFor(TransactionStatusTracker::class, []));
         $messagingConfiguration->registerServiceDefinition(CommandsWithoutDatabaseTransaction::class, $this->commandsWithoutDatabaseTransaction->getDefinition());
 
         if ($configuration->isEnabledForCommandBus === true) {

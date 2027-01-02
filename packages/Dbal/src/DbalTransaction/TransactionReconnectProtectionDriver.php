@@ -12,7 +12,7 @@ use Ecotone\Api\Messaging\DatabaseTransactionLost;
 /**
  * licence Apache-2.0
  */
-final class TransactionReconnectProtectionDriver extends AbstractDriverMiddleware
+final class TransactionReconnectProtectionDriver extends AbstractDriverMiddleware implements LaravelOrTempestTransactionAwareDriver
 {
     private bool $insideTransactionBoundary = false;
 
@@ -28,6 +28,11 @@ final class TransactionReconnectProtectionDriver extends AbstractDriverMiddlewar
         }
 
         return parent::connect($params);
+    }
+
+    public function isLaravelOrTempestTransactionOpen(): bool
+    {
+        return $this->driver instanceof LaravelOrTempestTransactionAwareDriver && $this->driver->isLaravelOrTempestTransactionOpen();
     }
 
     public function enterTransactionBoundary(): void

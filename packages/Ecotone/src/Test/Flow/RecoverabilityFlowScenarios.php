@@ -18,6 +18,7 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Scheduling\Duration;
 use Ecotone\Api\Tracing\SpanAttribute;
+use Ecotone\Api\Tracing\SpanContext;
 use Ecotone\Api\Tracing\SpanKind;
 use Ecotone\Api\Tracing\SpanStatus;
 use RuntimeException;
@@ -37,6 +38,7 @@ final class RecoverabilityFlowScenarios
             self::delayPassedInMetadataWinsOverDelayedAttribute(),
             self::failureRetriedWithDelayThenSentToDeadLetter(),
             self::commandBusRetriesInstantlyUntilTheHandlerSucceeds(),
+            self::commandSentAgainAfterFailure(),
             self::failedMessageIgnoredByItsChannel(),
         ];
     }
@@ -134,17 +136,7 @@ final class RecoverabilityFlowScenarios
 
     private static function commandBusRetriesInstantlyUntilTheHandlerSucceeds(): FlowScenario
     {
-        $orders = new class () {
-            private int $attempts = 0;
-
-            #[CommandHandler('order.place', endpointId: 'order.placing')]
-            public function place(string $orderId): void
-            {
-                if (++$this->attempts < 2) {
-                    throw new RuntimeException('Order storage busy');
-                }
-            }
-        };
+        $orders = self::ordersFailingOnce();
 
         return new FlowScenario('command bus retries instantly until the handler succeeds', [$orders::class], [$orders], [
             InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 2),
@@ -158,6 +150,56 @@ final class RecoverabilityFlowScenarios
                 )
                 ->withNoOtherSpans(),
         ]);
+    }
+
+    private static function commandSentAgainAfterFailure(): FlowScenario
+    {
+        $orders = self::ordersFailingOnce();
+        $caller = SpanContext::newTrace();
+        $sendOrder = static fn (FlowTestSupport $ecotone, array $metadata) => $ecotone->sendCommandWithRouting(
+            routingKey: 'order.place',
+            command: '1',
+            metadata: [...$metadata, MessageHeaders::TRACEPARENT => $caller->toTraceparent()],
+        );
+
+        return new FlowScenario(
+            name: 'caller sends a command again after the first attempt fails',
+            classesToResolve: [$orders::class],
+            services: [$orders],
+            extensionObjects: [],
+            stages: [
+                FlowStage::when($sendOrder)
+                    ->failingWith('Order storage busy')
+                    ->expect(
+                        ExpectedSpan::named('send command')->inTrace($caller->traceId)->withStatus(SpanStatus::Error, 'Order storage busy')->containing(
+                            ExpectedSpan::named('process class@anonymous::place')->withStatus(SpanStatus::Error, 'Order storage busy'),
+                        ),
+                    )
+                    ->withNoOtherSpans(),
+                FlowStage::when($sendOrder)
+                    ->expect(
+                        ExpectedSpan::named('send command')->inTrace($caller->traceId)->withStatus(SpanStatus::Ok)->containing(
+                            ExpectedSpan::named('process class@anonymous::place')->withStatus(SpanStatus::Ok),
+                        ),
+                    )
+                    ->withNoOtherSpans(),
+            ],
+        );
+    }
+
+    private static function ordersFailingOnce(): object
+    {
+        return new class () {
+            private int $attempts = 0;
+
+            #[CommandHandler('order.place', endpointId: 'order.placing')]
+            public function place(string $orderId): void
+            {
+                if (++$this->attempts < 2) {
+                    throw new RuntimeException('Order storage busy');
+                }
+            }
+        };
     }
 
     private static function failedMessageIgnoredByItsChannel(): FlowScenario

@@ -346,6 +346,12 @@ connection, the adapter around a connection the application built, an object tha
 method that resolved the connection. The second needs a reader, because an untyped or lazily assigned property
 looks like any other, which is why the eval grades it.
 
+The same check refuses a `Definition` of `DbalReconnectableConnectionFactory` outside `ConnectionUsedByEcotone`. That
+class names every connection it registers, and the instant retry asks the named connections whether a transaction is
+open. A feature that takes the connection factory of the application by its reference, without the cached factory, names
+it with `ConnectionUsedByEcotone::declareIn()`; no check sees that one, so it needs a test with a transaction open on a
+connection only that feature uses.
+
 Application code gets the same connection declaratively: `#[CurrentConnection] Connection $connection` on a handler
 parameter injects the connection of the message being handled, the one its transaction runs on.
 A handler or console command parameter typed `Connection` without it is refused at bootstrap, so a handler cannot

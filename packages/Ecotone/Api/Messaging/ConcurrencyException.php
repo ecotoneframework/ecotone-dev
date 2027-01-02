@@ -34,6 +34,7 @@ class ConcurrencyException extends MessagingException
             'The key of data subject %s was created by another process at the same moment, so this one cannot record its own. '
             . 'The command bus and an asynchronous endpoint running in the DbalConfiguration database transaction retry by default, each attempt in a new transaction that reads the key the other process created; '
             . 'raise those attempts with InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 5) and ->withAsynchronousEndpointsRetry(true, 5). '
+            . 'A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction. '
             . 'Where the message is sent without a database transaction it is not retried by default: send it again, or configure delayed retries with ErrorHandlerConfiguration.',
             $subjectId,
         ), MessagingErrorCode::ConcurrencyDataSubjectKeyCreatedElsewhere);
@@ -47,6 +48,7 @@ class ConcurrencyException extends MessagingException
             . 'Load it again and retry the command against its current version: send the command again, '
             . 'or let Ecotone retry it: the command bus and asynchronous endpoints retry by default when DbalConfiguration runs them in a database transaction, '
             . 'and without one InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3, [ConcurrencyException::class]) enables it. '
+            . 'A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction. '
             . 'A save made earlier in the same transaction fails on every retry, so decide both in one handler instead.',
             $aggregateType,
             $aggregateId,
@@ -77,6 +79,7 @@ class ConcurrencyException extends MessagingException
             . 'Another save of the same aggregate recorded that version first. Load the aggregate again and retry the command against its current version: '
             . 'send the command again, or let Ecotone retry it: the command bus retries by default when DbalConfiguration runs it in a database transaction, '
             . 'and without one InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3, [ConcurrencyException::class]) enables it. '
+            . 'A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction. '
             . 'When appending through EventStore::appendTo() directly, give each event of the aggregate the next free MessageHeaders::EVENT_AGGREGATE_VERSION.',
             $aggregateType,
             $aggregateId,
@@ -115,7 +118,8 @@ class ConcurrencyException extends MessagingException
             . 'Nothing this run projected was saved: its transaction is rolled back, and the events are projected from the position the other run stored when it runs again. '
             . 'For a synchronous projection that run is the command, for an asynchronous one the message: the command bus and asynchronous endpoints retry by default when DbalConfiguration runs them in a database transaction, '
             . 'and an asynchronous projection is always retried. Without one, enable InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true, 3, [ConcurrencyException::class]), '
-            . 'or send the command again.',
+            . 'or send the command again. '
+            . 'A command sent inside a transaction that is already open is not retried by Ecotone: retry the work that opened the transaction.',
             $projectionName,
             $partitionKey ?? 'global',
             $loadedVersion,

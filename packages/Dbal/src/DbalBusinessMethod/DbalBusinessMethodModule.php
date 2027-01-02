@@ -14,6 +14,7 @@ use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
 use Ecotone\Api\Messaging\MessageBuilder;
+use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Messaging\Config\Annotation\AnnotatedDefinitionReference;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Configuration;
@@ -132,6 +133,7 @@ final class DbalBusinessMethodModule implements AnnotationModule
         }
 
         foreach ($this->connectionReferences as $connectionReference) {
+            ConnectionUsedByEcotone::declareIn($messagingConfiguration, $connectionReference);
             $referenceName = DbalBusinessMethodHandler::class . '_' . $connectionReference;
             $messagingConfiguration->registerServiceDefinition(
                 Reference::to($referenceName),

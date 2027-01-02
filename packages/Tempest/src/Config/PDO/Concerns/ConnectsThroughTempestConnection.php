@@ -29,6 +29,11 @@ trait ConnectsThroughTempestConnection
         }
     }
 
+    public function isLaravelOrTempestTransactionOpen(): bool
+    {
+        return TempestConnectionPdo::isTransactionOpen($this->configTag);
+    }
+
     public function getExceptionConverter(): ExceptionConverter
     {
         return new LostTempestConnectionExceptionConverter(parent::getExceptionConverter(), $this->configTag);

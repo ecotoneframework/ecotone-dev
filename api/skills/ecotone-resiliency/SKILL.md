@@ -114,6 +114,81 @@ interface is refused at bootstrap; `#[ErrorChannel]` on a `#[CommandHandler]` ha
 handler, pass them through `#[Asynchronous('orders', asynchronousExecution: [new ErrorChannel('orders_errors')])]`
 (or `new DelayedRetry(...)`) -- placed directly on the handler method they are refused at bootstrap.
 
+## 6. A command that fails inside a transaction that is already open
+
+By default, the command bus retries a failed command when it manages the transaction. You can explicitly
+enable retries with `InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(true)` even when
+the bus runs without a transaction.
+
+When Ecotone detects an existing transaction, it attempts the command once. The exception reaches the sender
+even with explicit retries or `#[InstantRetry]` on a custom bus. The same limit applies when you start a consumer
+inside a recognised transaction. Ecotone recognises transactions such as these.
+
+- one of your own: `Connection::transactional()` of Doctrine, `DB::transaction()` of Laravel, the transaction of Tempest;
+- the one of an outer command, or of a console command;
+- the one of an asynchronous handler that sends a command: its message fails, and the retries of its consumer handle it again;
+- the one of a projection that sends a command from its event handler: the projection fails, its batch is rolled back,
+  and its next trigger or the retry of its asynchronous channel handles the batch again;
+- the one a test case opens around each test, as Laravel's `RefreshDatabase` and `DatabaseTransactions` do: a test that
+  asserts the retry uses `DatabaseMigrations` or `DatabaseTruncation`.
+
+Use the registered Doctrine DBAL connection to open the transaction. Starting it with raw SQL (`BEGIN`) or
+directly on the underlying PDO object leaves DBAL unaware of it. Ecotone can still retry inside that transaction.
+A custom connection factory or a connection Ecotone does not use can also hide the transaction.
+
+With one database per tenant, a direct command checks its tenant's connection, or the
+default connection for a command without a tenant. An open transaction detected on the outer command stays visible
+to nested commands. For example, the application opens a transaction on the default connection and sends a command
+without a tenant. Its `#[WithoutDatabaseTransaction]` handler sends a command for a tenant. The bus attempts that
+inner command once. Let a transient failure escape the outer transaction before retrying the whole operation.
+The two connections commit independently.
+
+If one handler can do all the work, let Ecotone wrap its command in a transaction. If the application owns the
+transaction, let the exception leave it. Retry the whole operation after rollback only for failures that
+can clear on another attempt. The examples below assume the application throws `PricingUnavailable` for
+a temporary outage. A rejected order reaches the caller immediately.
+
+```php
+// Laravel, deadlocks and serialization failures only
+DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId)), attempts: 3);
+
+// Laravel, up to three attempts for a temporary pricing outage
+retry(
+    times: 3,
+    callback: fn () => DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId))),
+    when: static fn (\Throwable $failure): bool => $failure instanceof PricingUnavailable,
+);
+```
+
+```php
+// Symfony and Doctrine: $connection is the Doctrine\DBAL\Connection of the application
+for ($attempt = 1; ; $attempt++) {
+    try {
+        $connection->transactional(fn () => $commandBus->send(new PlaceOrder($orderId)));
+        break;
+    } catch (PricingUnavailable|\Doctrine\DBAL\Exception\RetryableException $failure) {
+        if ($attempt === 3) {
+            throw $failure;
+        }
+    }
+}
+```
+
+`EntityManager::wrapInTransaction()` closes the entity manager when it fails, so call
+`ManagerRegistry::resetManager()` before the next attempt.
+
+Inside a transaction of Tempest the command bus cannot begin its own, so every command is refused, however often the whole
+is retried. Mark the handler with `#[WithoutDatabaseTransaction]`, or configure
+`DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)`.
+
+Roll back before resending a failed `#[Deduplicated]` command. With Doctrine DBAL, catching an exception inside
+the transaction and committing can preserve partial writes and the deduplication record. A resend with the
+same key skips the handler while the record exists. Laravel normally rolls
+a failed command back to a savepoint when the command bus manages its own transaction. When Laravel or
+Tempest owns the transaction and the bus runs without one, a manual resend before rollback can repeat a
+partial write because the key may only be recorded after success. A deadlock on MySQL or
+MariaDB ends the whole transaction, even in Laravel.
+
 ## Rules
 
 ### 1. Point consumers at the error channel that `ErrorHandlerConfiguration` handles
@@ -158,6 +233,13 @@ command on the default command bus; to retry only some commands, put `#[InstantR
 a handler-level `#[ErrorChannel]` is ignored.
 - **Expected:** in-process retries for a synchronous command come from `InstantRetryConfiguration::withCommandBusRetry()` or from `#[InstantRetry(...)]` on an interface extending `CommandBus` that the caller injects (noted as Enterprise); no `#[InstantRetry]` or `#[ErrorChannel]` sits on a handler class or method.
 - **Verified by:** `eval:flaky-payment-provider`
+
+### 7. A command sent inside an open transaction is retried with the whole transaction
+When Ecotone detects an existing transaction, the command bus attempts the command once, including nested
+commands for a tenant whose caller detected a transaction on the default connection. Explicit retries also work
+without a transaction. A transaction started below DBAL with raw SQL or PDO can go undetected.
+- **Expected:** use the registered connection to open a transaction, let the exception propagate and retry transient failures around the whole transaction. Alternatively, let one command do all the work in its own transaction. In Laravel, the `attempts` argument of `DB::transaction()` retries concurrency errors. Wrap the call for other transient exceptions.
+- **Verified by:** `eval:command-inside-laravel-transaction`, `eval:nested-stock-reservation`, `eval:invoice-payment-through-pdo`
 
 ## Enterprise Upgrade Paths
 

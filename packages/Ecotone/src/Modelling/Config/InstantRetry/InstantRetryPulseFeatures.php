@@ -103,7 +103,7 @@ final class InstantRetryPulseFeatures
         $exceptions = PulseFeature::exceptionsOf($this->configuration->asynchronousExceptions);
         $excluded = array_values(array_diff($defaults->databaseTransactions->asynchronousEndpointsWithoutTransaction, $projectionChannels));
         $isEnabled = $this->configuration->isEnabledForAsynchronousEndpoints ?? $defaults->forAsynchronousEndpoints();
-        $override = ' An endpoint with #[InstantRetry] uses its own count instead.';
+        $attempts = $retryTimes + 1;
 
         return new PulseFeature(
             package: ModulePackageList::CORE_PACKAGE,
@@ -116,12 +116,12 @@ final class InstantRetryPulseFeatures
             ] : [],
             handlers: array_map(static fn (array $override): string => self::overrideOf($override[0], $override[1]), $this->endpointOverrides),
             hint: match (true) {
-                $this->configuration->isEnabledForAsynchronousEndpoints === true => sprintf('A message an asynchronous endpoint fails on is handled once and, when that fails, tried again right away up to %d more times (%d attempts in total) on %s, before the failure is handed on to the error channel, when one is set.', $retryTimes, $retryTimes + 1, $exceptions) . $override,
-                $this->configuration->isEnabledForAsynchronousEndpoints === false => 'A message an asynchronous endpoint fails on is handed straight on to the error channel, when one is set, with no immediate second attempt.' . $override,
-                ! $defaults->apply => 'Not configured, and TestConfiguration::withDefaultInstantRetries(false) switches the default off: a message an asynchronous endpoint fails on is handed straight on to the error channel, when one is set, with no immediate second attempt.' . $override,
-                $isEnabled => sprintf('Not configured, so the default applies: a message an asynchronous endpoint consumes in a database transaction is handled once and, when that fails, its transaction is rolled back and it is tried again right away up to %d more times (%d attempts in total) on %s, before the failure is handed on to the error channel, when one is set. An endpoint that runs without a transaction (#[WithoutDatabaseTransaction] or withoutTransactionOnAsynchronousEndpoints) is not retried, except an asynchronous projection, which manages its own transaction.', $retryTimes, $retryTimes + 1, $exceptions) . $override,
-                default => 'Not configured, and asynchronous endpoints run without a database transaction, so the default retries only asynchronous projections, which manage their own transaction: a message any other endpoint fails on is handed straight on to the error channel, when one is set.' . $override,
-            },
+                $this->configuration->isEnabledForAsynchronousEndpoints === true => "A message an asynchronous endpoint fails on is handled once and, when that fails, tried again right away up to {$retryTimes} more times ({$attempts} attempts in total) on {$exceptions}, before the failure is handed on to the error channel, when one is set.",
+                $this->configuration->isEnabledForAsynchronousEndpoints === false => 'A message an asynchronous endpoint fails on is handed straight on to the error channel, when one is set, with no immediate second attempt.',
+                ! $defaults->apply => 'Not configured, and TestConfiguration::withDefaultInstantRetries(false) switches the default off: a message an asynchronous endpoint fails on is handed straight on to the error channel, when one is set, with no immediate second attempt.',
+                $isEnabled => "Not configured, so the default applies: a message an asynchronous endpoint consumes in a database transaction is handled once and, when that fails, its transaction is rolled back and it is tried again right away up to {$retryTimes} more times ({$attempts} attempts in total) on {$exceptions}, before the failure is handed on to the error channel, when one is set. An endpoint that runs without a transaction (#[WithoutDatabaseTransaction] or withoutTransactionOnAsynchronousEndpoints) is not retried, except an asynchronous projection, which manages its own transaction.",
+                default => 'Not configured, and asynchronous endpoints run without a database transaction, so the default retries only asynchronous projections, which manage their own transaction: a message any other endpoint fails on is handed straight on to the error channel, when one is set.',
+            } . ' Outside an existing transaction, #[InstantRetry] on an endpoint sets its own retry count. If Ecotone detects an open database transaction, it attempts the message once. The consumer handles the failure.',
             configuration: sprintf('InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(isEnabled: true, retryTimes: %d, retryExceptions: %s)', $retryTimes, PulseFeature::exceptionClassesOf($this->configuration->asynchronousExceptions)),
         );
     }
@@ -131,8 +131,7 @@ final class InstantRetryPulseFeatures
         $retryTimes = $this->configuration->commandBusRetryTimes;
         $exceptions = PulseFeature::exceptionsOf($this->configuration->commandBuExceptions);
         $isEnabled = $this->configuration->isEnabledForCommandBus ?? $defaults->forCommandBus();
-        $override = ' A CommandBus interface with #[InstantRetry] uses its own count instead.';
-        $insideOpenTransaction = ' A command sent inside a database transaction that is already open (your own, or the one of an outer command, a console command, an asynchronous message handler or a projection) is attempted once: its exception reaches the code that opened the transaction, which can roll it back and retry it whole.';
+        $attempts = $retryTimes + 1;
 
         return new PulseFeature(
             package: ModulePackageList::CORE_PACKAGE,
@@ -145,12 +144,12 @@ final class InstantRetryPulseFeatures
             ] : [],
             handlers: array_map(static fn (string $commandBus, InstantRetry $instantRetry): string => self::overrideOf(PulseFeature::shortNameOf($commandBus), $instantRetry), array_keys($this->commandBusOverrides), array_values($this->commandBusOverrides)),
             hint: match (true) {
-                $this->configuration->isEnabledForCommandBus === true => sprintf('A command sent through the command bus is handled once and, when that fails, tried again right away up to %d more times (%d attempts in total) on %s, before the exception reaches the caller.', $retryTimes, $retryTimes + 1, $exceptions) . $insideOpenTransaction . $override,
-                $this->configuration->isEnabledForCommandBus === false => 'A command sent through the command bus is sent once: when its handler fails, the exception reaches the caller with no immediate second attempt.' . $override,
-                ! $defaults->apply => 'Not configured, and TestConfiguration::withDefaultInstantRetries(false) switches the default off: when a command handler fails, the exception reaches the caller with no immediate second attempt.' . $override,
-                $isEnabled => sprintf('Not configured, so the default applies: a command sent through the command bus is handled once in a database transaction and, when that fails, its transaction is rolled back and it is tried again right away up to %d more times (%d attempts in total) on %s, before the exception reaches the caller. A command whose handler has #[WithoutDatabaseTransaction] is not retried.', $retryTimes, $retryTimes + 1, $exceptions) . $insideOpenTransaction . $override,
-                default => 'Not configured, and the command bus runs without a database transaction, so the default does not retry: when a command handler fails, the exception reaches the caller with no immediate second attempt.' . $override,
-            },
+                $this->configuration->isEnabledForCommandBus === true => "A command sent through the command bus is handled once and, when that fails, tried again right away up to {$retryTimes} more times ({$attempts} attempts in total) on {$exceptions}, before the exception reaches the caller.",
+                $this->configuration->isEnabledForCommandBus === false => 'A command sent through the command bus is sent once: when its handler fails, the exception reaches the caller with no immediate second attempt.',
+                ! $defaults->apply => 'Not configured, and TestConfiguration::withDefaultInstantRetries(false) switches the default off: when a command handler fails, the exception reaches the caller with no immediate second attempt.',
+                $isEnabled => "Not configured, so the default applies: a command sent through the command bus is handled once in a database transaction and, when that fails, its transaction is rolled back and it is tried again right away up to {$retryTimes} more times ({$attempts} attempts in total) on {$exceptions}, before the exception reaches the caller. A command whose handler has #[WithoutDatabaseTransaction] is not retried.",
+                default => 'Not configured, and the command bus runs without a database transaction, so the default does not retry: when a command handler fails, the exception reaches the caller with no immediate second attempt.',
+            } . ' Outside an existing transaction, #[InstantRetry] on a CommandBus interface sets its own retry count. If Ecotone detects an open database transaction, it attempts the command once. Let the exception reach the code that opened the transaction. Roll back before retrying the whole operation.',
             configuration: sprintf('InstantRetryConfiguration::createWithDefaults()->withCommandBusRetry(isEnabled: true, retryTimes: %d, retryExceptions: %s)', $retryTimes, PulseFeature::exceptionClassesOf($this->configuration->commandBuExceptions)),
         );
     }

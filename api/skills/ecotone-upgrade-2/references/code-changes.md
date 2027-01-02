@@ -170,8 +170,10 @@ that sent it. Look for these places:
 - a test inside a transaction of its test case (Laravel's `RefreshDatabase`, `DatabaseTransactions`) that asserts the
   retry: use `DatabaseMigrations` or `DatabaseTruncation`.
 
-A `#[Deduplicated]` command that failed inside such a transaction is handled when it is sent again, also when the
-transaction was committed; 1.x skipped it. Code that relied on the skip has to check for the earlier attempt itself.
+Let a failed `#[Deduplicated]` command roll back before resending. Catching the failure inside the
+transaction and resending can repeat the first attempt’s writes. A transaction started on PDO or with
+raw SQL can go undetected. Open it through the registered DBAL connection. In Tempest, a tagged database
+connection now opens on first use. Call `connect()` during startup if you need to validate it early.
 
 ## Features that need a licence, or are gone
 

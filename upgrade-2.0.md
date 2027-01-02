@@ -5538,12 +5538,11 @@ your application opened, or inside the transaction of a projection's batch, it w
 - **Tempest**: with the transaction of the command bus, the default, the command was refused when Ecotone began its own
   transaction (`There is already an active transaction`), and still is. Without it, as with Doctrine.
 
-**Now:** a command sent while a database transaction is open, whoever opened it, is attempted once and its exception
-reaches the code that sent it. This holds for the retry `DbalConfiguration` switches on by default, for
-`InstantRetryConfiguration::withCommandBusRetry(true)` and for `#[InstantRetry]` on a command bus of your own. It
-holds for a transaction on any database connection Ecotone uses, not only the one the command writes to. A consumer
-started inside such a transaction (`ecotone:run` called from code that opened one) does not retry either; one started
-outside retries as before.
+**Now:** when Ecotone detects a transaction that is already open, the command runs once and its exception
+reaches the caller. This applies to the default retry policy, explicit `InstantRetryConfiguration::withCommandBusRetry(true)`
+and `#[InstantRetry]` on a custom command bus. Ecotone checks the connections it uses, including connections other
+than the one the handler writes to. A consumer started inside a recognised transaction also attempts its message
+once. A consumer started outside one keeps its retry policy.
 
 With one database per tenant, a direct command checks its tenant's connection, or the default connection if the
 command has no tenant. An open transaction on a different tenant's connection still lets the bus retry that command.
@@ -5562,42 +5561,52 @@ or the retry of its asynchronous channel, handles the batch again.
 When a command fails that would have been retried without the open transaction, Ecotone logs it once, at the level
 `info`, with its exception and the way out.
 
-Not recognised, so a failed command is still retried inside it: a transaction begun with raw SQL (`BEGIN`) or directly on
-the PDO object below Doctrine or Laravel, one on a connection Ecotone does not use, and one on a connection
-factory class of your own.
+Use the registered connection to open the transaction. Raw SQL (`BEGIN`), a transaction started directly on
+the PDO object below Doctrine or Laravel, a custom connection factory or a connection Ecotone does not use can
+leave Ecotone unaware of the transaction. A failed command can still be retried in that case.
 
-**How to adapt:** remove your transaction and send one command whose handler does the work: Ecotone wraps it in a
-transaction and retries it. Or let the exception leave your transaction and retry the whole of it:
+**How to adapt:** if one command does all the work, let Ecotone manage its transaction and retries. When the
+application owns the transaction, let the exception escape. Retry the entire transaction after rollback for
+transient failures.
 
-- Laravel, where a command that failed for a moment used to succeed inside `DB::transaction()` and now throws:
-  `DB::transaction($callback, attempts: 3)` retries deadlocks and serialization failures, and
-  `retry(3, fn () => DB::transaction($callback))` retries every failure.
-- Symfony and Doctrine: call `$connection->transactional($callback)` in a loop that catches the exception outside of the
-  transaction and throws it after the last attempt. `EntityManager::wrapInTransaction()` closes the entity manager when
-  it fails, so call `ManagerRegistry::resetManager()` before the next attempt.
-- Tempest: a command is handled inside your transaction only without the transaction of the command bus: mark its handler
-  with `#[WithoutDatabaseTransaction]`, or switch it off with
-  `DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)`. Otherwise every attempt is refused at
-  the begin, also when you retry the whole transaction.
+- In Laravel, `DB::transaction($callback, attempts: 3)` retries deadlocks and serialization failures. For other
+  transient failures, put the retry around `DB::transaction($callback)` and limit it to those failures.
+- In Symfony and Doctrine, catch the exception outside `$connection->transactional($callback)`. Rethrow it
+  after the last attempt. If `EntityManager::wrapInTransaction()` closes the entity manager on failure, call
+  `ManagerRegistry::resetManager()` before retrying.
+- In Tempest, disable the nested command bus transaction with `#[WithoutDatabaseTransaction]` on the handler
+  or `DbalConfiguration::createWithDefaults()->withTransactionOnCommandBus(false)`. Tempest refuses a second
+  transaction even if you retry the outer one.
 
 A test that runs inside a transaction of its test case, such as Laravel's `RefreshDatabase` or `DatabaseTransactions`,
 sees a failing command attempted once; a test that asserts the retry uses `DatabaseMigrations` or `DatabaseTruncation`.
 A Symfony test with `dama/doctrine-test-bundle` keeps the retry: the bundle opens its transaction below the Doctrine
 connection, and the transaction of the command becomes a savepoint that is rolled back before the next attempt.
 
-### A `#[Deduplicated]` command that failed inside an open transaction can be sent again
+### A tagged Tempest connection opens on first use
 
-**Before:** a deduplicated message is recorded as handled before its handler runs when a transaction is open. When
-the handler failed, the exception was caught and the transaction was committed, by your application or by an outer
-command, the record stayed: the command sent again was skipped and reported success.
+**Before:** resolving the connection factory opened a database connection for a tagged configuration if the
+container had no connection for that tag. Invalid credentials could fail at that point.
 
-**Now:** the record is taken back when the handler fails, so the command sent again is handled. What the failed handler
-itself stored or sent before it failed is still committed with the transaction, as before, and is stored or sent again by
-the command sent again. In Laravel with the transaction of the command bus, the default, it is rolled back to the savepoint
-of the command instead. After a failed SQL statement PostgreSQL accepts nothing but a rollback, so the record goes with the
-rollback; so it does with a deadlock on MySQL and MariaDB, which ends the whole transaction.
+**Now:** checking for an open transaction leaves an unused connection closed. Ecotone opens it when it first
+needs the database. A connection error can therefore surface on first use.
 
-**How to adapt:** nothing, unless your application relied on a failed command being skipped the second time.
+**How to adapt:** if you depend on startup validation, call `connect()` on the tagged Tempest connection during
+your startup check. Otherwise, handle connection failures when the application first uses that database.
+
+### Resending a failed `#[Deduplicated]` command inside a transaction
+
+**Before:** if the application caught the failure and committed the transaction, the command's deduplication
+record remained. Sending the same command again skipped the handler.
+
+**Now:** the failed attempt removes its record when the database permits it. The handler's earlier writes can
+remain in the open transaction. A resend can repeat those writes. Laravel normally rolls the failed command
+back to a savepoint. A failed SQL statement on PostgreSQL requires rollback. A MySQL or MariaDB deadlock ends
+the whole transaction.
+
+**How to adapt:** let the failure leave the transaction. Roll back before resending and retry the whole
+operation only for transient failures. Check for earlier writes before replaying a command whose failure you
+previously caught and committed.
 
 ### A converter declared for a more specific type wins over one declared for a type it implements
 

@@ -8,12 +8,8 @@ use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\Attribute\Polling;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
-use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\Event;
-use Ecotone\Api\EventSourcing\EventStreamEmitter;
-use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
-use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -25,7 +21,7 @@ use Ecotone\Api\Projecting\ProjectionBackfill;
 use Ecotone\Api\Projecting\ProjectionRebuild;
 use Ecotone\Api\Tracing\SpanAttribute;
 use Ecotone\Api\Tracing\SpanKind;
-use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
+use Ecotone\EventSourcing\Test\Flow\EmittedTagBackfillScenario;
 use Ecotone\Projecting\ProjectionOperationEndpoint;
 use Ecotone\Test\Flow\Fixture\FlowCourseDefined;
 
@@ -52,7 +48,7 @@ final class ProjectionFlowScenarios
             self::projectionBackfilledAsynchronously(),
             self::projectionRebuiltAsynchronously(),
             self::tagPartitionedProjectionBackfilledAsynchronouslyInTwoBatches(),
-            ...(class_exists(StreamConfiguration::class) ? [self::emittedTagsOnAnotherConnection(StreamConfiguration::create('published_courses')->withConnection('catalogue'))] : []),
+            ...(class_exists(EmittedTagBackfillScenario::class) ? [EmittedTagBackfillScenario::create(self::processTwoTagBatches())] : []),
             self::projectionInitializedAndDeleted(),
         ];
     }
@@ -153,55 +149,6 @@ final class ProjectionFlowScenarios
                 ExpectedSpan::named('receive backfill')->ofKind(SpanKind::Consumer)->containing(...$batchHandledAndReported()),
             )
             ->withNoOtherSpans();
-    }
-
-    private static function emittedTagsOnAnotherConnection(StreamConfiguration $stream): FlowScenario
-    {
-        $publisher = new #[Projection('publish_courses'), FromStream('ecotone_event_stream'), EmitToStream('published_courses')] class () {
-            #[EventHandler(endpointId: 'publisher.defined')]
-            public function publish(Fixture\FlowStudentEnrolled $event, EventStreamEmitter $emitter): void
-            {
-                $courses = [new FlowCourseDefined($event->courseId, 10), new FlowCourseDefined('course-2', 20)];
-                $emitter->emit($courses);
-            }
-        };
-        $liveDelivery = fn () => ExpectedSpan::named('route course_seats')->containing(
-            ExpectedSpan::named('process course_seats')->containing(ExpectedSpan::named('process class@anonymous::whenDefined')),
-        );
-        $reader = new #[Projection('course_seats'), FromTaggedStream('course', connection: 'catalogue'), Partitioned, ProjectionBackfill(backfillPartitionBatchSize: 1, asyncChannelName: 'backfill')] class () {
-            #[EventHandler(endpointId: 'course_seats.defined')]
-            public function whenDefined(FlowCourseDefined $event): void
-            {
-            }
-        };
-
-        return new FlowScenario(
-            name: 'emitted tags backfilled on a named connection',
-            classesToResolve: [$publisher::class, $reader::class, Fixture\FlowStudentEnrolled::class, FlowCourseDefined::class],
-            services: [$publisher, $reader],
-            extensionObjects: [$stream, new EventStoreKeptInMemory(), SimpleMessageChannelBuilder::createQueueChannel('backfill'), DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
-            stages: [
-                FlowStage::when(function (FlowTestSupport $ecotone): void {
-                    $ecotone->withEvents([new FlowCourseDefined('course-1', 5), new Fixture\FlowStudentEnrolled('course-1', 'alice')]);
-                    $ecotone->triggerProjection('publish_courses');
-                })->expect(ExpectedSpan::named('trigger publish_courses')->containing(ExpectedSpan::named('process class@anonymous::publish')->containing(
-                    $liveDelivery(),
-                    $liveDelivery(),
-                ))),
-                FlowStage::when(function (FlowTestSupport $ecotone): void {
-                    $ecotone->deleteProjection('course_seats');
-                    $ecotone->initializeProjection('course_seats');
-                    $ecotone->runConsoleCommand('ecotone:projection:backfill', ['name' => 'course_seats']);
-                })->leavingWorkPending()
-                    ->expect(ExpectedSpan::named('delete course_seats'), ExpectedSpan::named('initialize course_seats'))
-                    ->expect(ExpectedSpan::named('backfill course_seats')->asRoot()->ofKind(SpanKind::Server)->containing(
-                        ExpectedSpan::named('send backfill')->ofKind(SpanKind::Producer),
-                        ExpectedSpan::named('send backfill')->ofKind(SpanKind::Producer),
-                    ))->withNoOtherSpans(),
-                self::processTwoTagBatches(),
-            ],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
-        );
     }
 
     private static function projectionReplayedAsynchronously(string $name, string $operation, object $projection): FlowScenario

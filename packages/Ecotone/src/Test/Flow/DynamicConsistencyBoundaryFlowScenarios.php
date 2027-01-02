@@ -23,7 +23,12 @@ use Ecotone\Test\Flow\Fixture\FlowDefineCourse;
 use Ecotone\Test\Flow\Fixture\FlowEnrolStudent;
 use Ecotone\Test\Flow\Fixture\FlowEnrolStudentTwice;
 use Ecotone\Test\Flow\Fixture\FlowReadonlyCourseCapacity;
+use Ecotone\Test\Flow\Fixture\FlowReviewWallet;
 use Ecotone\Test\Flow\Fixture\FlowStudentEnrolled;
+use Ecotone\Test\Flow\Fixture\FlowWallet;
+use Ecotone\Test\Flow\Fixture\FlowWalletBalance;
+use Ecotone\Test\Flow\Fixture\FlowWalletCredited;
+use Ecotone\Test\Flow\Fixture\FlowWalletReviewed;
 use Ecotone\Tracing\DynamicConsistencyBoundarySpanAttributes;
 
 /**
@@ -39,6 +44,7 @@ final class DynamicConsistencyBoundaryFlowScenarios
         return [
             self::decisionLoadedBeforeTheHandlerAndAppendedConditionally(),
             self::readonlyDecisionModelFoldedByTheStateEachApplyReturns(),
+            self::decisionModelOverAnAggregateFoldingItsNamedEvent(),
             self::eventSourcedAggregateSavedAsAConditionalAppend(),
             self::conflictingAppendFailsWithTheConflictRecorded(),
             self::handlerOutsideTheBoundaryRecordsNoBoundarySpans(),
@@ -103,6 +109,43 @@ final class DynamicConsistencyBoundaryFlowScenarios
                 )
                 ->withNoOtherSpans(),
         ]);
+    }
+
+    private static function decisionModelOverAnAggregateFoldingItsNamedEvent(): FlowScenario
+    {
+        $reviews = new class () {
+            #[CommandHandler]
+            public function review(FlowReviewWallet $command, FlowWalletBalance $wallet): array
+            {
+                return [new FlowWalletReviewed($command->walletId, $wallet->balance)];
+            }
+        };
+
+        return new FlowScenario(
+            name: 'decision model over an aggregate folding its named event',
+            classesToResolve: [$reviews::class, FlowReviewWallet::class, FlowWallet::class, FlowWalletBalance::class, FlowWalletCredited::class, FlowWalletReviewed::class],
+            services: [$reviews],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            stages: [
+                FlowStage::when(function (FlowTestSupport $ecotone, array $metadata): void {
+                    $ecotone->withEventsFor(identifiers: 'wallet-1', aggregateClass: FlowWallet::class, events: [new FlowWalletCredited('wallet-1', 100)]);
+                    $ecotone->sendCommand(new FlowReviewWallet('wallet-1'), $metadata);
+                })
+                    ->expect(
+                        ExpectedSpan::named('send command')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => FlowReviewWallet::class])->containing(
+                            ExpectedSpan::named('Decision Models: class@anonymous::review')->ofKind(SpanKind::Internal)->withAttributes([
+                                DynamicConsistencyBoundarySpanAttributes::MODELS => FlowWalletBalance::class,
+                                DynamicConsistencyBoundarySpanAttributes::AGGREGATES => 'aggregate_FlowWallet:wallet-1',
+                                DynamicConsistencyBoundarySpanAttributes::EVENTS_FOLDED => 1,
+                            ]),
+                            ExpectedSpan::named('process class@anonymous::review'),
+                            ExpectedSpan::named('Conditional Append: ecotone_event_stream')->ofKind(SpanKind::Internal)->withStatus(SpanStatus::Ok),
+                            ExpectedSpan::named('send event')->withAttributes([SpanAttribute::MESSAGING_DESTINATION_NAME => FlowWalletReviewed::class]),
+                        ),
+                    )
+                    ->withNoOtherSpans(),
+            ],
+        );
     }
 
     private static function eventSourcedAggregateSavedAsAConditionalAppend(): FlowScenario

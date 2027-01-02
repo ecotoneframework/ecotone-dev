@@ -11,6 +11,7 @@ use Ecotone\Api\Console\ConsoleCommandResultSet;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\Gateway\EcotoneClockInterface;
 use Ecotone\Api\Messaging\ConcurrencyException;
+use Ecotone\Dbal\Connection\DbalContext;
 use Ecotone\Dbal\DbalReconnectableConnectionFactory;
 use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\Tag\TagConcurrencyGuard;
@@ -62,7 +63,9 @@ final class MigrateAggregateCounters
             );
         }
 
-        $connection = (new DbalReconnectableConnectionFactory($this->connectionFactory, $this->clock))->createContext()->getDbalConnection();
+        /** @var DbalContext $context */
+        $context = (new DbalReconnectableConnectionFactory($this->connectionFactory, $this->clock))->createContext();
+        $connection = $context->getDbalConnection();
         if (! $connection->isTransactionActive()) {
             throw ConfigurationException::create(
                 "Moving counters for '{$aggregateType}' requires a transaction on the event store connection. Include it in DbalConfiguration::withDefaultConnectionReferenceNames() and enable withTransactionOnConsoleCommands(true).",

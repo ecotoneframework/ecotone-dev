@@ -12,6 +12,7 @@ use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\PollingMetadata;
 use Ecotone\Api\Kafka\KafkaBrokerConfiguration;
 use Ecotone\Api\Kafka\KafkaMessageChannelBuilder;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -56,7 +57,25 @@ final class StopOfAConsumerTest extends TestCase
     public function test_a_consumer_run_while_another_consumer_of_the_channel_handles_a_message_leaves_the_other_in_its_group(): void
     {
         $ecotone = $this->bootstrapOrders($this->uniqueTopic());
-        $this->placeOrders($ecotone, 'milk', 'bread');
+        $this->placeOrders($ecotone, ['milk', 'bread']);
+
+        $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', fn () => $ecotone->run(self::SHOP, $this->handling(messages: 2)));
+        $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 2));
+
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::SHOP));
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+    }
+
+    public function test_a_nested_consumer_at_zero_fixed_rate_keeps_its_own_position(): void
+    {
+        $ecotone = $this->bootstrapOrders(
+            $this->uniqueTopic(),
+            [
+                PollingMetadata::create(self::SHOP)->withFixedRateInMilliseconds(0),
+                PollingMetadata::create(self::EVERY_SHOP)->withFixedRateInMilliseconds(0),
+            ]
+        );
+        $this->placeOrders($ecotone, ['milk', 'bread']);
 
         $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', fn () => $ecotone->run(self::SHOP, $this->handling(messages: 2)));
         $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 2));
@@ -68,7 +87,7 @@ final class StopOfAConsumerTest extends TestCase
     public function test_a_consumer_that_stops_leaves_alone_a_consumer_of_the_channel_that_ran_before_it_and_runs_again_in_a_fiber(): void
     {
         $ecotone = $this->bootstrapOrders($this->uniqueTopic());
-        $this->placeOrders($ecotone, 'milk', 'bread', 'eggs');
+        $this->placeOrders($ecotone, ['milk', 'bread', 'eggs']);
         $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 1));
 
         $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', static fn () => Fiber::suspend());
@@ -84,7 +103,7 @@ final class StopOfAConsumerTest extends TestCase
     public function test_a_consumer_that_stops_leaves_the_consumer_of_another_fiber_in_its_group(): void
     {
         $ecotone = $this->bootstrapOrders($this->uniqueTopic());
-        $this->placeOrders($ecotone, 'milk', 'bread');
+        $this->placeOrders($ecotone, ['milk', 'bread']);
 
         $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', static fn () => Fiber::suspend());
         $consumerOfTheShop = new Fiber(fn () => $ecotone->run(self::SHOP, $this->handling(messages: 2)));
@@ -98,12 +117,11 @@ final class StopOfAConsumerTest extends TestCase
         $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
     }
 
-
     public function test_the_next_application_in_the_group_can_take_over_when_a_dynamic_channel_stops(): void
     {
         $topic = $this->uniqueTopic();
         $first = $this->bootstrapOrders($topic);
-        $this->placeOrders($first, 'milk', 'bread');
+        $this->placeOrders($first, ['milk', 'bread']);
         $first->run(self::EVERY_SHOP, $this->handling(messages: 1));
 
         $second = $this->bootstrapOrders($topic);
@@ -117,7 +135,7 @@ final class StopOfAConsumerTest extends TestCase
     public function test_a_dynamic_consumer_leaves_the_consumer_of_another_coroutine_in_its_group(): void
     {
         $ecotone = $this->bootstrapOrders($this->uniqueTopic());
-        $this->placeOrders($ecotone, 'milk', 'bread');
+        $this->placeOrders($ecotone, ['milk', 'bread']);
 
         $scheduler = new Coroutine\Scheduler();
         $scheduler->add(function () use ($ecotone): void {
@@ -141,7 +159,7 @@ final class StopOfAConsumerTest extends TestCase
         $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
     }
 
-    private function placeOrders(FlowTestSupport $ecotone, string ...$orders): void
+    private function placeOrders(FlowTestSupport $ecotone, array $orders): void
     {
         foreach ($orders as $order) {
             $ecotone->sendCommandWithRouting('order.place', $order);
@@ -158,7 +176,7 @@ final class StopOfAConsumerTest extends TestCase
         return 'stop_of_a_consumer_' . Uuid::v7()->toRfc4122();
     }
 
-    private function bootstrapOrders(string $topicName): FlowTestSupport
+    private function bootstrapOrders(string $topicName, array $polling = []): FlowTestSupport
     {
         $orders = new class () {
             private array $handled = [];
@@ -199,6 +217,7 @@ final class StopOfAConsumerTest extends TestCase
             [$orders::class],
             [$orders, KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection()],
             extensionObjects: [
+                ...$polling,
                 KafkaMessageChannelBuilder::create(self::SHOP, topicName: $topicName, messageGroupId: $topicName),
                 DynamicMessageChannelBuilder::createRoundRobin(self::EVERY_SHOP, [self::SHOP]),
             ],

@@ -81,13 +81,17 @@ final class DynamicMessageChannel implements PollableChannel
 
     public function onConsumerStop(): void
     {
-        ExecutionScope::existingStateOf($this, PolledChannels::class)?->stopLastConsumer();
+        ExecutionScope::existingStateOf($this->channelResolver, PolledChannels::class)?->stopLastConsumer($this->channelName);
     }
 
     private function resolveForPolling(string $channelName, string $endpointId): PollableChannel
     {
         $channel = $this->channelResolver->resolve($channelName);
-        ExecutionScope::stateOf($this, static fn () => new PolledChannels())->record($endpointId, $channel);
+        ExecutionScope::stateOf($this->channelResolver, static fn () => new PolledChannels())->record(
+            endpointId: $endpointId,
+            dynamicChannel: $this->channelName,
+            channel: $channel,
+        );
 
         return $channel;
     }

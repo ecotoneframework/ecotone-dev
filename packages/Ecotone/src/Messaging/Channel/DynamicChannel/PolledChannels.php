@@ -27,21 +27,21 @@ use Throwable;
  */
 final class PolledChannels
 {
-    /** @var array<string, array<int, PollableChannel>> */
+    /** @var array<string, array<string, array<int, PollableChannel>>> */
     private array $byEndpoint = [];
 
-    public function record(string $endpointId, PollableChannel $channel): void
+    public function record(string $endpointId, string $dynamicChannel, PollableChannel $channel): void
     {
-        $channels = $this->byEndpoint[$endpointId] ?? [];
+        $polled = $this->byEndpoint[$endpointId] ?? [];
         unset($this->byEndpoint[$endpointId]);
-        $channels[spl_object_id($channel)] = $channel;
-        $this->byEndpoint[$endpointId] = $channels;
+        $polled[$dynamicChannel][spl_object_id($channel)] = $channel;
+        $this->byEndpoint[$endpointId] = $polled;
     }
 
-    public function stopLastConsumer(): void
+    public function stopLastConsumer(string $dynamicChannel): void
     {
         $failure = null;
-        foreach (array_pop($this->byEndpoint) ?? [] as $channel) {
+        foreach ($this->takeChannels($dynamicChannel) as $channel) {
             try {
                 $channel->onConsumerStop();
             } catch (Throwable $exception) {
@@ -52,5 +52,28 @@ final class PolledChannels
         if ($failure !== null) {
             throw $failure;
         }
+    }
+
+    /** @return array<int, PollableChannel> */
+    private function takeChannels(string $dynamicChannel): array
+    {
+        foreach (array_reverse($this->byEndpoint, preserve_keys: true) as $endpointId => $polled) {
+            if (! isset($polled[$dynamicChannel])) {
+                continue;
+            }
+
+            $channels = $polled[$dynamicChannel];
+            unset($this->byEndpoint[$endpointId][$dynamicChannel]);
+            foreach ($this->byEndpoint[$endpointId] as $name => $remaining) {
+                $this->byEndpoint[$endpointId][$name] = array_diff_key($remaining, $channels);
+            }
+            if ($this->byEndpoint[$endpointId] === []) {
+                unset($this->byEndpoint[$endpointId]);
+            }
+
+            return $channels;
+        }
+
+        return [];
     }
 }

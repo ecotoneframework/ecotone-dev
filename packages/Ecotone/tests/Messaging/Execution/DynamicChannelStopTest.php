@@ -36,10 +36,19 @@ final class DynamicChannelStopTest extends TestCase
         $this->assertSame([$log->polls[4]], $log->stops);
     }
 
-    public function test_a_poll_without_a_timeout_also_stops_the_chosen_channel(): void
+    public function test_a_channel_polled_directly_and_through_another_dynamic_channel_is_stopped_once(): void
+    {
+        [$ecotone, $log] = $this->bootstrapOrders(routes: ['a', 'shops']);
+        $ecotone->run('orders', $this->polls(2));
+        $this->assertSame(['a', 'a'], $log->polls);
+        $this->assertSame(['a'], $log->stops);
+    }
+
+    public function test_a_continuous_consumer_configured_with_zero_fixed_rate_keeps_its_endpoint_when_polling(): void
     {
         [$ecotone, $log] = $this->bootstrapOrders(rate: 0);
         $ecotone->run('orders', $this->polls(1));
+        $this->assertSame([['orders', 1]], $log->endpoints);
         $this->assertSame(['a'], $log->stops);
     }
 
@@ -110,7 +119,7 @@ final class DynamicChannelStopTest extends TestCase
         return ExecutionPollingMetadata::createWithDefaults()->withExecutionAmountLimit($count)->withStopOnError(true);
     }
 
-    private function bootstrapOrders(int $rate = 1): array
+    private function bootstrapOrders(int $rate = 1, array $routes = ['shops']): array
     {
         $handler = new class () {
             #[Asynchronous('shops')]
@@ -125,7 +134,7 @@ final class DynamicChannelStopTest extends TestCase
             {
             }
         };
-        $log = (object) ['polls' => [], 'stops' => [], 'failures' => [], 'duringNextPoll' => null];
+        $log = (object) ['endpoints' => [], 'polls' => [], 'stops' => [], 'failures' => [], 'duringNextPoll' => null];
         $channels = [];
         $services = [$handler, 'recording.log' => $log];
         foreach (['a', 'b', 'c'] as $name) {
@@ -138,7 +147,7 @@ final class DynamicChannelStopTest extends TestCase
             extensionObjects: [
                 ...$channels,
                 DynamicMessageChannelBuilder::createRoundRobin('shops', ['a', 'b', 'c']),
-                DynamicMessageChannelBuilder::createRoundRobin('orders', ['shops']),
+                DynamicMessageChannelBuilder::createRoundRobin('orders', $routes),
                 PollingMetadata::create('orders')->withFixedRateInMilliseconds($rate),
             ],
             licenceKey: LicenceTesting::VALID_LICENCE,
@@ -185,6 +194,8 @@ final class RecordingShopChannel implements PollableChannel
 
     public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
     {
+        $this->log->endpoints[] = [$pollingMetadata->getEndpointId(), $pollingMetadata->fixedRateInMilliseconds];
+
         return $this->receive();
     }
 
@@ -203,7 +214,7 @@ final class RecordingShopChannel implements PollableChannel
     public function onConsumerStop(): void
     {
         $this->log->stops[] = $this->name;
-        if (in_array($this->name, $this->log->failures, true)) {
+        if (in_array(needle: $this->name, haystack: $this->log->failures, strict: true)) {
             throw new RuntimeException($this->name);
         }
     }

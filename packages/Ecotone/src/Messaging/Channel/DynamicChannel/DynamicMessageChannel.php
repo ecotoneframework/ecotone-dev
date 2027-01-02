@@ -87,7 +87,7 @@ final class DynamicMessageChannel implements PollableChannel
         Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
 
         $channel = $this->channelResolver->resolve($channelName);
-        $polledChannels->record($endpointId, $this->channelName, $channel);
+        $polledChannels->record(endpointId: $endpointId, dynamicChannel: $this->channelName, channel: $channel);
 
         return [$channelName, $channel];
     }

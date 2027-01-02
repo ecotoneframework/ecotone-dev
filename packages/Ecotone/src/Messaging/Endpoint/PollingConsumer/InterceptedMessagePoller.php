@@ -36,8 +36,6 @@ final class InterceptedMessagePoller implements MessagePoller
 
     public function onConsumerStop(): void
     {
-        if ($this->hasPolled || $this->shutdown === PollerShutdown::Always) {
-            $this->messagePoller->onConsumerStop();
-        }
+        $this->shutdown->stop($this->messagePoller, $this->hasPolled);
     }
 }

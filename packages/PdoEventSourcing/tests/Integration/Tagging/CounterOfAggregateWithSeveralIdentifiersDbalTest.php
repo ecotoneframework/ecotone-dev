@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\Ecotone\EventSourcing\Integration\Tagging;
 
 use Closure;
+use Doctrine\DBAL\Connection;
 use Ecotone\Api\Attribute\Aggregate;
 use Ecotone\Api\Attribute\AggregateType;
 use Ecotone\Api\Attribute\Apply;
@@ -16,6 +17,8 @@ use Ecotone\Api\Attribute\EventTag;
 use Ecotone\Api\Attribute\Fetch;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\Attribute\MediaTypeConverter;
+use Ecotone\Api\Dbal\DbalConnection;
+use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
 use Ecotone\Api\ErrorCode\EventSourcingErrorCode;
@@ -29,12 +32,14 @@ use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\ExtensionObject\MediaType;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
+use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ConcurrencyException;
 use Ecotone\Messaging\Conversion\Converter;
 use Ecotone\Messaging\Handler\Type;
 use Ecotone\Messaging\MessagingException;
 use Ecotone\Test\LicenceTesting;
+use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
@@ -93,8 +98,8 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
         try {
             $ecotone->runConsoleCommand('ecotone:event-store:migrate-aggregate-counters', ['aggregateType' => 'CountedSeat']);
             self::fail();
-        } catch (MessagingException $exception) {
-            self::assertSame(DbalEventSourcingErrorCode::ConflictingAggregateCounters, $exception->errorCode());
+        } catch (Exception $exception) {
+            self::assertSame(DbalEventSourcingErrorCode::ConflictingAggregateCounters->value, $exception->getCode());
             self::assertStringContainsString('Reconcile', $exception->getMessage());
             self::assertStringContainsString('aggregate_CountedSeat', $exception->getMessage());
         }
@@ -139,25 +144,13 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
     public function test_the_migration_changes_only_the_selected_tenant(): void
     {
         $first = $this->bootstrapWithDcb();
-        $second = $this->bootstrapFlowTesting(
-            classesToResolve: [CountedSeatForSeveralIdentifiersDbalTest::class],
-            containerOrAvailableServices: [$this->connectionForTenantB()],
-            extensionObjects: [DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true), DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
-        )->setupDatabaseTables();
+        $second = $this->bootstrapWithDcb(connections: [$this->connectionForTenantB()]);
         $this->storeCounters(ecotone: $first, old: 7, ordered: null);
         $this->storeCounters(ecotone: $second, old: 9, ordered: null);
-        $ecotone = $this->bootstrapFlowTesting(
-            classesToResolve: [CountedSeatForSeveralIdentifiersDbalTest::class],
-            containerOrAvailableServices: ['first' => $this->connectionForTenantA(), 'second' => $this->connectionForTenantB()],
-            extensionObjects: [
-                DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
-                MultiTenantConfiguration::create('tenant', ['a' => 'first', 'b' => 'second']),
-                DbalConfiguration::createWithDefaults()->withDocumentStore(enableDocumentStoreStateStoredRepository: true),
-            ],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
-            licenceKey: LicenceTesting::VALID_LICENCE,
+        $ecotone = $this->bootstrapWithDcb(
+            connections: ['first' => $this->connectionForTenantA(), 'second' => $this->connectionForTenantB()],
+            extensions: [MultiTenantConfiguration::create('tenant', ['a' => 'first', 'b' => 'second'])],
+            setup: false,
         );
 
         $ecotone->runConsoleCommand('ecotone:event-store:migrate-aggregate-counters', ['aggregateType' => 'CountedSeat', 'header' => ['tenant:b']]);
@@ -167,21 +160,116 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
         self::assertSame(9, $this->counterOf($second, $criteria));
     }
 
+    public function test_migrating_an_empty_tenant_leaves_the_first_save_at_one(): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+        $result = $ecotone->resultOfConsoleCommand('ecotone:event-store:migrate-aggregate-counters', ['aggregateType' => 'CountedSeat']);
+        self::assertSame([['CountedSeat', '0']], $result->rows);
+
+        $seat = ['venue' => 'hall', 'number' => '1'];
+        $ecotone->sendCommandWithRouting('countedSeat.add', $seat);
+        self::assertSame(1, $this->counterOf($ecotone, EventCriteria::aggregate(CountedSeatForSeveralIdentifiersDbalTest::class, $seat)));
+    }
+
+    public function test_migration_explains_how_to_install_missing_counter_storage(): void
+    {
+        $ecotone = $this->bootstrapWithDcb(setup: false);
+
+        $this->expectExceptionCode(DbalEventSourcingErrorCode::TagTablesMissing->value);
+        $this->expectExceptionMessage("initialize('event_tags')");
+        $ecotone->runConsoleCommand('ecotone:event-store:migrate-aggregate-counters', ['aggregateType' => 'CountedSeat']);
+    }
+
+    public function test_a_malformed_counter_leaves_the_other_counters_unchanged(): void
+    {
+        $ecotone = $this->bootstrapWithDcb();
+        $this->storeCounters(ecotone: $ecotone, old: 7, ordered: null);
+        $this->appendSeatCheck(ecotone: $ecotone, value: 'unknown', expected: 0);
+
+        try {
+            $ecotone->runConsoleCommand('ecotone:event-store:migrate-aggregate-counters', ['aggregateType' => 'CountedSeat']);
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame(DbalEventSourcingErrorCode::InvalidCompositeCounter->value, $exception->getCode());
+            self::assertStringContainsString('aggregate_CountedSeat=unknown', $exception->getMessage());
+            self::assertStringContainsString('Restore its identifier names', $exception->getMessage());
+        }
+
+        $reader = $this->bootstrapWithDcb(registerSeat: false);
+        self::assertSame(7, $this->counterOf($reader, EventCriteria::tag('aggregate_CountedSeat', '{"venue":"hall/Łódź","number":"b,c"}')));
+        self::assertSame(1, $this->counterOf($reader, EventCriteria::tag('aggregate_CountedSeat', 'unknown')));
+    }
+
+    public function test_a_competing_write_rolls_back_earlier_moves_and_a_rerun_migrates_each_counter_once(): void
+    {
+        $database = self::getConnection();
+        $connection = new class ($database->getParams(), $database->getDriver()) extends Connection {
+            public ?Closure $beforeMovingLastSeat = null;
+
+            public function executeStatement(string $sql, array $params = [], array $types = []): int|string
+            {
+                if ($this->beforeMovingLastSeat && in_array('{"venue":"z","number":"2"}', $params, true)) {
+                    $write = $this->beforeMovingLastSeat;
+                    $this->beforeMovingLastSeat = null;
+                    $write();
+                }
+
+                return parent::executeStatement($sql, $params, $types);
+            }
+        };
+        $factory = DbalConnection::create($connection);
+        $ecotone = $this->bootstrapWithDcb(connections: [DbalConnectionFactory::class => $factory]);
+        $reader = $this->bootstrapWithDcb(registerSeat: false, connections: [DbalConnectionFactory::class => $factory]);
+        $this->storeCounters(ecotone: $ecotone, old: 7, ordered: 0);
+        $this->appendSeatCheck(ecotone: $ecotone, value: '{"venue":"z","number":"2"}', expected: 0);
+        $first = EventCriteria::tag('aggregate_CountedSeat', '{"number":"b,c","venue":"hall/Łódź"}');
+        $connection->beforeMovingLastSeat = function () use ($reader, $first): void {
+            self::assertSame(7, $this->counterOf($reader, $first));
+            $this->appendSeatCheck(ecotone: $reader, value: '{"venue":"z","number":"2"}', expected: 1);
+        };
+
+        try {
+            $ecotone->runConsoleCommand('ecotone:event-store:migrate-aggregate-counters', ['aggregateType' => 'CountedSeat']);
+            self::fail();
+        } catch (ConcurrencyException $exception) {
+            self::assertSame(DbalEventSourcingErrorCode::AggregateCounterChangedDuringMigration->value, $exception->getCode());
+            self::assertStringContainsString('Stop all writers and rerun ecotone:event-store:migrate-aggregate-counters CountedSeat', $exception->getMessage());
+        }
+
+        self::assertSame(0, $this->counterOf($reader, $first));
+        self::assertSame(7, $this->counterOf($reader, EventCriteria::tag('aggregate_CountedSeat', '{"venue":"hall/Łódź","number":"b,c"}')));
+        self::assertSame(1, $this->counterOf($reader, EventCriteria::tag('aggregate_CountedSeat', '{"venue":"z","number":"2"}')));
+        foreach (['2', '0'] as $expected) {
+            $result = $ecotone->resultOfConsoleCommand('ecotone:event-store:migrate-aggregate-counters', ['aggregateType' => 'CountedSeat']);
+            self::assertSame([['CountedSeat', $expected]], $result->rows);
+        }
+        $ecotone->sendCommandWithRouting('countedSeat.add', ['venue' => 'hall/Łódź', 'number' => 'b,c']);
+        self::assertSame(8, $this->counterOf($reader, $first));
+    }
+
+    private function appendSeatCheck(FlowTestSupport $ecotone, string $value, int $expected, bool $bump = true): void
+    {
+        $ecotone->getGateway(EventStore::class)->appendTo(
+            streamName: 'ecotone_event_stream',
+            streamEvents: [Event::createWithType('seat.checked', ['seat' => $value])],
+            appendCondition: AppendCondition::fromCapturedVersions([[
+                'name' => 'aggregate_CountedSeat',
+                'value' => $value,
+                'expectedVersion' => $expected,
+                'bumpedOnAppend' => $bump,
+            ]]),
+        );
+    }
+
     private function storeCounters(FlowTestSupport $ecotone, ?int $old, ?int $ordered): void
     {
-        $store = $ecotone->getGateway(EventStore::class);
         foreach (['{"venue":"hall/Łódź","number":"b,c"}' => $old, '{"number":"b,c","venue":"hall/Łódź"}' => $ordered] as $value => $version) {
             if ($version === null) {
                 continue;
             }
 
             for ($expected = 0; $expected < max(1, $version); ++$expected) {
-                $store->appendTo(streamName: 'ecotone_event_stream', streamEvents: [Event::createWithType('seat.checked', ['seat' => $value])], appendCondition: AppendCondition::fromCapturedVersions([[
-                    'name' => 'aggregate_CountedSeat',
-                    'value' => $value,
-                    'expectedVersion' => $expected,
-                    'bumpedOnAppend' => $version > 0,
-                ]]));
+                $this->appendSeatCheck(ecotone: $ecotone, value: $value, expected: $expected, bump: $version > 0);
             }
         }
     }
@@ -363,7 +451,7 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
         return $ecotone->getGateway(EventStore::class)->loadByCriteria($criteria)->appendCondition->expectedTagVersions()[0]['expectedVersion'];
     }
 
-    private function bootstrapWithDcb(array $classes = [], array $services = [], bool $registerSeat = true, bool $consoleTransaction = true): FlowTestSupport
+    private function bootstrapWithDcb(array $classes = [], array $services = [], bool $registerSeat = true, bool $consoleTransaction = true, array $connections = [], array $extensions = [], bool $setup = true): FlowTestSupport
     {
         $converter = new #[MediaTypeConverter] class () implements Converter {
             public function matches(Type $sourceType, MediaType $sourceMediaType, Type $targetType, MediaType $targetMediaType): bool
@@ -381,14 +469,16 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
 
         return $this->bootstrapFlowTesting(
             classesToResolve: $registerSeat ? [CountedSeatForSeveralIdentifiersDbalTest::class, $converter::class, ...$classes] : [],
-            containerOrAvailableServices: [self::getConnectionFactory(), $converter, ...$services],
+            containerOrAvailableServices: [...($connections ?: [self::getConnectionFactory()]), $converter, ...$services],
             extensionObjects: [
                 DbalConfiguration::createWithDefaults()->withTransactionOnConsoleCommands($consoleTransaction)->withDocumentStore(enableDocumentStoreStateStoredRepository: true),
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
+                ...$extensions,
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
-        )->setupDatabaseTables();
+            testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap($setup),
+        );
     }
 }
 

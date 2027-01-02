@@ -38,7 +38,9 @@ use Ecotone\EventSourcing\Database\EventStreamTableManager;
 use Ecotone\EventSourcing\Database\MissingEventStreamTable;
 use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
+use Ecotone\EventSourcing\Dbal\Tag\DbalAggregateCounterMigration;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagCollaborator;
+use Ecotone\EventSourcing\Dbal\Tag\DbalTagTables;
 use Ecotone\EventSourcing\Dbal\Tag\EnterpriseDbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\OpenCoreDbalTagCollaborator;
 use Ecotone\EventSourcing\Dbal\Tag\TagSchemaVerifier;
@@ -439,9 +441,11 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
                 MigrateAggregateCounters::class,
                 new Definition(MigrateAggregateCounters::class, [
                     new Reference($eventSourcingConfiguration->getConnectionReferenceName()),
-                    new Reference(EcotoneClockInterface::class),
                     new Reference(AggregateCounterTags::class),
                     new Reference(AggregateDefinitionRegistry::class),
+                    new Definition(DbalAggregateCounterMigration::class, [
+                        new Definition(DbalTagTables::class, [new Reference(TagTableManager::class), new Reference(StreamTableRegistry::class)]),
+                    ]),
                 ])
             );
             $this->registerConsoleCommand(

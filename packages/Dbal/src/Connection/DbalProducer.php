@@ -170,7 +170,7 @@ class DbalProducer implements Producer
             }
 
             if ($delay <= 0) {
-                throw new LogicException('Delay must be positive integer but got a negative one');
+                throw new LogicException(sprintf('Delay must be positive integer but got: "%s"', $delay));
             }
 
             $record['delayed_until'] = $this->context->getClock()->now()->add(Duration::milliseconds($delay))->unixTime()->inSeconds();

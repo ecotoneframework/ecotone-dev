@@ -548,6 +548,7 @@ code,case
 30088,ModellingErrorCode::RepositoryNotAvailableForAggregate
 30089,ModellingErrorCode::EventSourcedAggregateWithSeveralIdentifiers
 30090,ModellingErrorCode::OneOfSeveralAggregateIdentifiersMissing
+30091,ModellingErrorCode::NextStepMappingGivesNoIdentifier
 31001,DistributionErrorCode::CommandHandlerNotDistributed
 31002,DistributionErrorCode::MessageDistributedToWrongService
 31003,DistributionErrorCode::UnknownPayloadType

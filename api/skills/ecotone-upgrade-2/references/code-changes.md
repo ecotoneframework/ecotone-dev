@@ -158,17 +158,19 @@ number for the application's own retry template. A single handler opts out
 of the database transaction, and with it of the retries, through `#[WithoutDatabaseTransaction]`. JSON read by another
 service, or compared as text, sees the JMS changes.
 
-A command sent inside a database transaction that is already open is attempted once and its exception reaches the code
-that sent it. Look for these places:
+When Ecotone detects an open transaction, it attempts the command once and lets its exception reach the sender.
+Check the code that owns the transaction.
 
-- a transaction of the application around the command bus (`DB::transaction()`, `Connection::transactional()`,
-  `beginTransaction()`): retry the whole transaction, or remove it and send one command. In Laravel
-  `retry(3, fn () => DB::transaction(...))` retries every failure; the `attempts` argument of `DB::transaction()` retries
-  deadlocks and serialization failures only;
-- a command that a projection sends from its event handler: the projection fails, and its next trigger or the retry of
-  its asynchronous channel handles the batch again;
-- a test inside a transaction of its test case (Laravel's `RefreshDatabase`, `DatabaseTransactions`) that asserts the
-  retry: use `DatabaseMigrations` or `DatabaseTruncation`.
+- If the application wraps the command bus in `DB::transaction()`, `Connection::transactional()` or
+  `beginTransaction()`, let the exception leave that transaction. Retry the whole operation after rollback
+  only for a transient failure. For example, in Laravel, if `PricingUnavailable` means a temporary outage,
+  use `retry(times: 3, callback: fn () => DB::transaction($checkout), when: fn ($e) => $e instanceof PricingUnavailable)`.
+  The `attempts` argument of `DB::transaction()` retries deadlocks and serialization failures only.
+  Alternatively, move all the work into one command and let Ecotone manage the transaction.
+- When a projection sends a command from its event handler and the command fails, the projection fails too.
+  Its next trigger or the retry of its asynchronous channel handles the batch again.
+- Laravel's `RefreshDatabase` and `DatabaseTransactions` wrap the test in a transaction.
+  Use `DatabaseMigrations` or `DatabaseTruncation` to test the command bus retry.
 
 Let a failed `#[Deduplicated]` command roll back before resending. Catching the failure inside the
 transaction and resending can repeat the first attempt’s writes. A transaction started on PDO or with

@@ -36,4 +36,6 @@ final class CheckoutController extends Controller
 
 The `PlaceOrder` handler reads the current price from our pricing service over HTTP and saves the order. A few times a day the pricing service answers with a 503 for a moment, the handler throws `PricingUnavailable`, and the customer sees an error page. A second try right after that would work.
 
+The handler also throws `OrderRejected` for an invalid cart. That rejection must reach the controller after just one attempt.
+
 The audit row and the order have to be saved together or not at all, and the audit row must stay in the controller, because it is also written by code that does not use Ecotone. Make the checkout survive such a short failure, up to 3 attempts in total. Show the code I have to change and explain how the attempts happen. Don't ask questions.

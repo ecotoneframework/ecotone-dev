@@ -144,14 +144,20 @@ inner command once. Let a transient failure escape the outer transaction before 
 The two connections commit independently.
 
 If one handler can do all the work, let Ecotone wrap its command in a transaction. If the application owns the
-transaction, let a transient exception leave it. Retry the whole operation after rollback.
+transaction, let the exception leave it. Retry the whole operation after rollback only for failures that
+can clear on another attempt. The examples below assume the application throws `PricingUnavailable` for
+a temporary outage. A rejected order reaches the caller immediately.
 
 ```php
 // Laravel, deadlocks and serialization failures only
 DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId)), attempts: 3);
 
-// Laravel, every failure
-retry(3, fn () => DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId))));
+// Laravel, up to three attempts for a temporary pricing outage
+retry(
+    times: 3,
+    callback: fn () => DB::transaction(fn () => $commandBus->send(new PlaceOrder($orderId))),
+    when: static fn (\Throwable $failure): bool => $failure instanceof PricingUnavailable,
+);
 ```
 
 ```php
@@ -160,9 +166,9 @@ for ($attempt = 1; ; $attempt++) {
     try {
         $connection->transactional(fn () => $commandBus->send(new PlaceOrder($orderId)));
         break;
-    } catch (\Throwable $exception) {
+    } catch (PricingUnavailable|\Doctrine\DBAL\Exception\RetryableException $failure) {
         if ($attempt === 3) {
-            throw $exception;
+            throw $failure;
         }
     }
 }

@@ -30,12 +30,17 @@ final class PolledChannels
     /** @var array<string, array<string, array<int, PollableChannel>>> */
     private array $byEndpoint = [];
 
-    public function record(string $endpointId, string $dynamicChannel, PollableChannel $channel): void
+    public function beginPoll(string $endpointId, string $dynamicChannel): void
     {
         $polled = $this->byEndpoint[$endpointId] ?? [];
         unset($this->byEndpoint[$endpointId]);
-        $polled[$dynamicChannel][spl_object_id($channel)] = $channel;
+        $polled[$dynamicChannel] ??= [];
         $this->byEndpoint[$endpointId] = $polled;
+    }
+
+    public function record(string $endpointId, string $dynamicChannel, PollableChannel $channel): void
+    {
+        $this->byEndpoint[$endpointId][$dynamicChannel][spl_object_id($channel)] = $channel;
     }
 
     public function stopLastConsumer(string $dynamicChannel): void

@@ -54,10 +54,7 @@ final class DynamicMessageChannel implements PollableChannel
 
     public function receiveWithTimeout(PollingMetadata $pollingMetadata): ?Message
     {
-        $channelName = $this->receivingStrategy->decide();
-        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
-
-        $channel = $this->resolveForPolling($channelName, $pollingMetadata->getEndpointId());
+        [$channelName, $channel] = $this->resolveForPolling($pollingMetadata->getEndpointId());
         $message = $channel->receiveWithTimeout(
             $pollingMetadata->withPolledChannelName($channelName)
         );
@@ -68,10 +65,7 @@ final class DynamicMessageChannel implements PollableChannel
 
     public function receive(): ?Message
     {
-        $channelName = $this->receivingStrategy->decide();
-        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
-
-        $channel = $this->resolveForPolling($channelName, $this->channelName);
+        [$channelName, $channel] = $this->resolveForPolling($this->channelName);
 
         $message = $channel->receive();
         $this->loggingGateway->info("Decided to received message from `{$channelName}` for `{$this->channelName}`", $message, ['channel_name' => $this->channelName, 'chosen_channel_name' => $channelName]);
@@ -84,16 +78,18 @@ final class DynamicMessageChannel implements PollableChannel
         ExecutionScope::existingStateOf($this->channelResolver, PolledChannels::class)?->stopLastConsumer($this->channelName);
     }
 
-    private function resolveForPolling(string $channelName, string $endpointId): PollableChannel
+    /** @return array{string, PollableChannel} */
+    private function resolveForPolling(string $endpointId): array
     {
-        $channel = $this->channelResolver->resolve($channelName);
-        ExecutionScope::stateOf($this->channelResolver, static fn () => new PolledChannels())->record(
-            endpointId: $endpointId,
-            dynamicChannel: $this->channelName,
-            channel: $channel,
-        );
+        $polledChannels = ExecutionScope::stateOf($this->channelResolver, static fn () => new PolledChannels());
+        $polledChannels->beginPoll($endpointId, $this->channelName);
+        $channelName = $this->receivingStrategy->decide();
+        Assert::notNullAndEmpty($channelName, "Channel name to poll message from cannot be null. If you want to skip message receiving, return 'nullChannel' instead.", code: MessagingErrorCode::DynamicChannelNoChannelToPollFrom);
 
-        return $channel;
+        $channel = $this->channelResolver->resolve($channelName);
+        $polledChannels->record($endpointId, $this->channelName, $channel);
+
+        return [$channelName, $channel];
     }
 
     public function __toString(): string

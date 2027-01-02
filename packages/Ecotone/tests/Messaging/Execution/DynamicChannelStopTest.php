@@ -6,6 +6,7 @@ namespace Test\Ecotone\Messaging\Execution;
 
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -89,6 +90,23 @@ final class DynamicChannelStopTest extends TestCase
         $this->assertSame(['a'], $log->stops);
     }
 
+    public function test_a_nested_run_that_fails_to_choose_a_channel_leaves_the_outer_channel_running(): void
+    {
+        [$ecotone, $log] = $this->bootstrapOrders(shops: DynamicMessageChannelBuilder::createRoundRobin('shops', ['a'])->withCustomReceivingStrategy('shop.choose'));
+        $log->duringNextPoll = function () use ($ecotone, $log): void {
+            try {
+                $ecotone->run('shops', $this->polls(1));
+                self::fail();
+            } catch (RuntimeException $exception) {
+                $this->assertSame('selection failed', $exception->getMessage());
+            }
+            $this->assertSame([], $log->stops);
+        };
+        $ecotone->run('orders', $this->polls(1));
+        $this->assertSame(['a'], $log->polls);
+        $this->assertSame(['a'], $log->stops);
+    }
+
     public function test_a_nested_run_stops_only_its_own_channels(): void
     {
         [$ecotone, $log] = $this->bootstrapOrders();
@@ -131,9 +149,17 @@ final class DynamicChannelStopTest extends TestCase
         return ExecutionPollingMetadata::createWithDefaults()->withExecutionAmountLimit($count)->withStopOnError(true);
     }
 
-    private function bootstrapOrders(int $rate = 1, array $routes = ['shops']): array
+    private function bootstrapOrders(int $rate = 1, array $routes = ['shops'], ?DynamicMessageChannelBuilder $shops = null): array
     {
         $handler = new class () {
+            private int $selections = 0;
+
+            #[InternalHandler('shop.choose')]
+            public function choose(): string
+            {
+                return ++$this->selections === 1 ? 'a' : throw new RuntimeException('selection failed');
+            }
+
             #[Asynchronous('a')]
             #[CommandHandler('direct', endpointId: 'direct.order')]
             public function direct(string $order): void
@@ -164,7 +190,7 @@ final class DynamicChannelStopTest extends TestCase
             containerOrAvailableServices: $services,
             extensionObjects: [
                 ...$channels,
-                DynamicMessageChannelBuilder::createRoundRobin('shops', ['a', 'b', 'c']),
+                $shops ?? DynamicMessageChannelBuilder::createRoundRobin('shops', ['a', 'b', 'c']),
                 DynamicMessageChannelBuilder::createRoundRobin('orders', $routes),
                 PollingMetadata::create('orders')->withFixedRateInMilliseconds($rate),
             ],

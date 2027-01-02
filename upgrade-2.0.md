@@ -3346,6 +3346,18 @@ If the other endpoint was still handling a message, it could receive that messag
 
 **How to adapt:** no configuration change is needed. Stop each endpoint when it finishes its work.
 
+### A dynamic message channel stops the channels it polled
+
+**Before:** a Kafka consumer behind a dynamic channel could keep its partitions until the process ended.
+Another application in the same group could then wait for messages that the stopped consumer still held.
+
+**Now:** when the run ends, the dynamic channel calls `onConsumerStop()` once on each channel it polled,
+including channels that returned no message. If a callback fails, the other callbacks still run and the first
+failure reaches the caller.
+
+**How to adapt:** Kafka consumers leave their groups automatically. If you supply a custom `PollableChannel`,
+make sure its `onConsumerStop()` releases the resources used by that run and allows the next run to poll again.
+
 ### A Kafka consumer reads every assigned partition before it counts a receive as empty
 
 **Before:** a Kafka consumer took the end of one partition (`enable.partition.eof`, which

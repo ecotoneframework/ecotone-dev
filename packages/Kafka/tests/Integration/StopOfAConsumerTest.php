@@ -19,8 +19,11 @@ use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Test\LicenceTesting;
 use Fiber;
+use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
+use Swoole\Coroutine;
+use Swoole\Coroutine\Channel;
 use Symfony\Component\Uid\Uuid;
 use Test\Ecotone\Kafka\ConnectionTestCase;
 
@@ -76,6 +79,66 @@ final class StopOfAConsumerTest extends TestCase
 
         $this->assertSame(['milk', 'bread', 'eggs'], $ecotone->sendQueryWithRouting('order.handledBy', self::SHOP));
         $this->assertSame(['milk', 'bread', 'eggs'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+    }
+
+    public function test_a_consumer_that_stops_leaves_the_consumer_of_another_fiber_in_its_group(): void
+    {
+        $ecotone = $this->bootstrapOrders($this->uniqueTopic());
+        $this->placeOrders($ecotone, 'milk', 'bread');
+
+        $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', static fn () => Fiber::suspend());
+        $consumerOfTheShop = new Fiber(fn () => $ecotone->run(self::SHOP, $this->handling(messages: 2)));
+        $consumerOfTheShop->start();
+        $consumerOfEveryShop = new Fiber(fn () => $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 2)));
+        $consumerOfEveryShop->start();
+        $this->assertTrue($consumerOfEveryShop->isTerminated());
+        $consumerOfTheShop->resume();
+
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::SHOP));
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+    }
+
+
+    public function test_the_next_application_in_the_group_can_take_over_when_a_dynamic_channel_stops(): void
+    {
+        $topic = $this->uniqueTopic();
+        $first = $this->bootstrapOrders($topic);
+        $this->placeOrders($first, 'milk', 'bread');
+        $first->run(self::EVERY_SHOP, $this->handling(messages: 1));
+
+        $second = $this->bootstrapOrders($topic);
+        $second->run(self::EVERY_SHOP, $this->handling(messages: 1));
+
+        $this->assertSame(['milk'], $first->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+        $this->assertSame(['bread'], $second->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
+    }
+
+    #[RequiresMethod(Coroutine::class, 'create')]
+    public function test_a_dynamic_consumer_leaves_the_consumer_of_another_coroutine_in_its_group(): void
+    {
+        $ecotone = $this->bootstrapOrders($this->uniqueTopic());
+        $this->placeOrders($ecotone, 'milk', 'bread');
+
+        $scheduler = new Coroutine\Scheduler();
+        $scheduler->add(function () use ($ecotone): void {
+            $handling = new Channel(1);
+            $resume = new Channel(1);
+            $ecotone->sendCommandWithRouting('order.whileHandlingTheNext', static function () use ($handling, $resume): void {
+                $handling->push(true);
+                $resume->pop();
+            });
+            Coroutine::create(fn () => $ecotone->run(self::SHOP, $this->handling(messages: 2)));
+            $handling->pop();
+            try {
+                $ecotone->run(self::EVERY_SHOP, $this->handling(messages: 2));
+            } finally {
+                $resume->push(true);
+            }
+        });
+        $scheduler->start();
+
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::SHOP));
+        $this->assertSame(['milk', 'bread'], $ecotone->sendQueryWithRouting('order.handledBy', self::EVERY_SHOP));
     }
 
     private function placeOrders(FlowTestSupport $ecotone, string ...$orders): void

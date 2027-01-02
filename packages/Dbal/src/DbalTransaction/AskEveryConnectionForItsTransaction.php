@@ -9,6 +9,7 @@ use Ecotone\Messaging\Config\Container\Compiler\CompilerPass;
 use Ecotone\Messaging\Config\Container\ContainerBuilder;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Psr\Container\ContainerInterface;
 
 /**
@@ -28,6 +29,7 @@ final class AskEveryConnectionForItsTransaction implements CompilerPass
         $builder->replace(TransactionsOnConnections::class, new Definition(TransactionsOnConnections::class, [
             $connectionsUsedByEcotone,
             new Reference(ContainerInterface::class),
+            new Reference(LoggingGateway::class),
         ]));
     }
 }

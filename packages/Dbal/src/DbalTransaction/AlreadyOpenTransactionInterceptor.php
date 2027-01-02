@@ -20,7 +20,7 @@ final class AlreadyOpenTransactionInterceptor
 
     public function markWhenOpen(MethodInvocation $methodInvocation): mixed
     {
-        if (! $this->transactionsOnConnections->isAnyOpen()) {
+        if (! $this->transactionsOnConnections->mayHaveOpenTransaction()) {
             return $methodInvocation->proceed();
         }
 

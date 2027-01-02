@@ -5640,6 +5640,10 @@ Use the registered connection to open the transaction. Raw SQL (`BEGIN`), a tran
 the PDO object below Doctrine or Laravel, a custom connection factory or a connection Ecotone does not use can
 leave Ecotone unaware of the transaction. A failed command can still be retried in that case.
 
+Ecotone ignores a registration it cannot resolve. If a resolved connection factory fails to report transaction
+status, Ecotone logs an error and disables instant retries for that dispatch. Check the factory or Doctrine
+registry. The next dispatch checks transaction status again.
+
 **How to adapt:** if one command does all the work, let Ecotone manage its transaction and retries. When the
 application owns the transaction, let the exception escape. Retry the entire transaction after rollback for
 transient failures.

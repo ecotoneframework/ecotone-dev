@@ -11,6 +11,7 @@ use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\BusinessMethod;
 use Ecotone\Api\Attribute\CommandHandler;
@@ -30,6 +31,7 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\DbalMessagePublisherConfiguration;
 use Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration;
+use Ecotone\Api\Dbal\ManagerRegistryConnectionFactory;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
@@ -476,6 +478,50 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
     public function test_a_command_is_not_retried_inside_a_transaction_on_a_doctrine_connection_with_copies_for_concurrent_executions(): void
     {
         $this->assertOneAttemptOnApplicationConnection(DbalConnection::createWithCopiesForConcurrentExecutions($this->getConnection()));
+    }
+
+    #[TestWith(['second', 'second'])]
+    #[TestWith(['mysql://private:secret@orders', '[redacted]'])]
+    public function test_a_failed_registry_lookup_prevents_repeating_a_write_only_for_the_affected_dispatch(string $reference, string $loggedName): void
+    {
+        $connection = self::connectionOf($this->connectionForTenantB());
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getConnection')->willReturnCallback(static function () use ($connection): Connection {
+            if ($connection->isTransactionActive()) {
+                throw new RuntimeException('mysql://private:secret@orders');
+            }
+
+            return $connection;
+        });
+        $handler = new class ($connection) {
+            public function __construct(private Connection $connection)
+            {
+            }
+
+            #[CommandHandler('writeOnRegistryConnection')]
+            public function write(): void
+            {
+                $this->connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'order']);
+                throw new RuntimeException('order failed');
+            }
+        };
+        $entries = new ArrayObject();
+        $ecotone = $this->bootstrap(
+            dbalConfiguration: $this->withoutTransactionOnCommandBus()->withDeduplication(connectionReference: $reference),
+            classes: [$handler::class],
+            services: [$handler, $reference => new ManagerRegistryConnectionFactory($registry), 'logger' => $this->logger($entries)],
+        );
+
+        $failure = $connection->transactional(fn () => $this->failureOf(fn () => $ecotone->sendCommandWithRouting('writeOnRegistryConnection')));
+
+        self::assertSame('order failed', $failure?->getMessage());
+        self::assertSame(['order'], $this->stored($this->connectionForTenantB()));
+        self::assertContains('Could not inspect the transaction on connection "' . $loggedName . '" (RuntimeException). Instant retries are disabled for this dispatch. Check the connection factory and roll back before retrying.', array_column($entries->getArrayCopy(), 'message'));
+        self::assertStringNotContainsString('secret', json_encode($entries->getArrayCopy(), JSON_THROW_ON_ERROR));
+
+        $ecotone->sendCommandWithRouting('withoutDatabase');
+
+        self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
     }
 
     public function test_a_command_is_not_retried_inside_a_transaction_on_the_applications_manager_registry(): void

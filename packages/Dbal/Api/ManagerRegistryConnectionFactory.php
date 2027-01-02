@@ -10,6 +10,7 @@ use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Dbal\Connection\DbalContext;
 use Exception;
 use Interop\Queue\Context;
+use InvalidArgumentException;
 
 /**
  * licence MIT
@@ -67,9 +68,20 @@ class ManagerRegistryConnectionFactory implements \Ecotone\Enqueue\ConnectionFac
 
     public function connectionInUse(): ?Connection
     {
-        return $this->registry instanceof ConnectionInUse
-            ? $this->registry->connectionInUse()
-            : $this->registry->getConnection($this->config['connection_name']);
+        if ($this->registry instanceof ConnectionInUse) {
+            return $this->registry->connectionInUse();
+        }
+
+        $name = $this->config['connection_name'];
+        try {
+            return $this->registry->getConnection($name);
+        } catch (InvalidArgumentException $failure) {
+            if ($name !== null && ! isset($this->registry->getConnectionNames()[$name])) {
+                return null;
+            }
+
+            throw $failure;
+        }
     }
 
     public function establishConnection(): Connection

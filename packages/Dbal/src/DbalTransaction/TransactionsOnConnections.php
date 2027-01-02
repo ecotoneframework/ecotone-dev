@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\DbalTransaction;
 
-use Doctrine\DBAL\Connection;
 use Ecotone\Dbal\Connection\ConnectionInUse;
 use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Psr\Container\ContainerInterface;
 use Throwable;
 
@@ -18,14 +18,24 @@ final class TransactionsOnConnections
     /**
      * @param ConnectionUsedByEcotone[] $connectionsUsedByEcotone
      */
-    public function __construct(private readonly array $connectionsUsedByEcotone, private readonly ContainerInterface $container)
-    {
+    public function __construct(
+        private readonly array $connectionsUsedByEcotone,
+        private readonly ContainerInterface $container,
+        private readonly LoggingGateway $logger,
+    ) {
     }
 
-    public function isAnyOpen(): bool
+    public function mayHaveOpenTransaction(): bool
     {
         foreach ($this->connectionsUsedByEcotone as $connectionUsedByEcotone) {
-            if ($this->isOpenOn($connectionUsedByEcotone->connectionReferenceName)) {
+            $reference = $connectionUsedByEcotone->connectionReferenceName;
+            try {
+                if ($this->isOpenOn($reference)) {
+                    return true;
+                }
+            } catch (Throwable $failure) {
+                $this->logInspectionFailure($reference, $failure);
+
                 return true;
             }
         }
@@ -33,9 +43,15 @@ final class TransactionsOnConnections
         return false;
     }
 
-    private function isOpenOn(string $connectionReferenceName): bool
+    private function isOpenOn(string $reference): bool
     {
-        $connection = $this->connectionInUseOf($connectionReferenceName);
+        try {
+            $factory = $this->container->get($reference);
+        } catch (Throwable) {
+            return false;
+        }
+
+        $connection = $factory instanceof ConnectionInUse ? $factory->connectionInUse() : null;
         if ($connection === null) {
             return false;
         }
@@ -46,14 +62,10 @@ final class TransactionsOnConnections
             || ($driver instanceof LaravelOrTempestTransactionAwareDriver && $driver->isLaravelOrTempestTransactionOpen());
     }
 
-    private function connectionInUseOf(string $connectionReferenceName): ?Connection
+    private function logInspectionFailure(string $reference, Throwable $failure): void
     {
-        try {
-            $connectionFactory = $this->container->get($connectionReferenceName);
-
-            return $connectionFactory instanceof ConnectionInUse ? $connectionFactory->connectionInUse() : null;
-        } catch (Throwable) {
-            return null;
-        }
+        $name = preg_match('/^[a-zA-Z0-9_.\\\\-]+$/D', $reference) ? $reference : '[redacted]';
+        $cause = get_debug_type($failure);
+        $this->logger->error("Could not inspect the transaction on connection \"{$name}\" ({$cause}). Instant retries are disabled for this dispatch. Check the connection factory and roll back before retrying.");
     }
 }

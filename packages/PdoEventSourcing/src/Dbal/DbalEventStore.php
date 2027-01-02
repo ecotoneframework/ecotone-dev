@@ -620,11 +620,18 @@ final class DbalEventStore implements EventStore, AppendableStore, GuardedTagBum
                     continue;
                 }
 
-                $placeholders = implode(', ', array_fill(0, count($value), '?'));
+                $listedValues = implode(', ', array_map(
+                    static fn (mixed $singleValue): string => is_bool($singleValue) ? $schema->booleanLiteral($singleValue) : '?',
+                    $value,
+                ));
                 $where[] = $operator === Operator::IN
-                    ? "{$field} IN ({$placeholders})"
-                    : "({$field} IS NULL OR {$field} NOT IN ({$placeholders}))";
+                    ? "{$field} IN ({$listedValues})"
+                    : "({$field} IS NULL OR {$field} NOT IN ({$listedValues}))";
                 foreach ($value as $singleValue) {
+                    if (is_bool($singleValue)) {
+                        continue;
+                    }
+
                     $parameters[] = $singleValue;
                     $types[] = is_int($singleValue) ? ParameterType::INTEGER : ParameterType::STRING;
                 }

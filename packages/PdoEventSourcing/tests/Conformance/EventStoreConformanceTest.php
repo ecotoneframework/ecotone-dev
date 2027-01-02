@@ -49,6 +49,10 @@ final class EventStoreConformanceTest extends EventSourcingMessagingTestCase
             'sides' => 'appendTo() on a stream no setup created - every DBAL engine refuses with the missing-table ConfigurationException, as no table is created while a message is handled; in-memory has no tables and materialises the stream on its first append',
             'cases' => ['test_appending_events_to_a_stream_no_setup_created_is_refused' => ['in-memory', 'in-memory-without-event-sourcing-module']],
         ],
+        'E12' => [
+            'sides' => 'a metadata match of the boolean true and a recorded value that only looks like it - in-memory matches the boolean alone; PostgreSQL, MySQL and MariaDB compare the text of the value, so the text "true" matches as well; SQLite reads a recorded true as the number 1, so the number 1 and the text "1" match as well',
+            'cases' => ['test_a_text_or_a_number_that_looks_like_true_matches_no_boolean' => ['dbal']],
+        ],
     ];
 
     private const STREAM = 'ecotone_event_stream';
@@ -321,6 +325,80 @@ final class EventStoreConformanceTest extends EventSourcingMessagingTestCase
                 self::STREAM,
                 metadataMatcher: (new MetadataMatcher())->withMetadataMatch('priority', Operator::EQUALS, '2'),
             )));
+        });
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_boolean_metadata_match_tells_true_false_missing_and_other_values_apart(string $implementation): void
+    {
+        $this->conformanceCase($implementation, function (EventStore $eventStore): void {
+            $eventStore->appendTo(self::STREAM, $this->ticketsWithUrgency());
+
+            $matched = fn (Operator $operator, bool|array $value): array => $this->ticketIdsOf($eventStore->load(
+                self::STREAM,
+                metadataMatcher: (new MetadataMatcher())->withMetadataMatch(field: 'urgent', operator: $operator, value: $value),
+            ));
+
+            self::assertSame(['true'], $matched(Operator::EQUALS, true));
+            self::assertSame(['false'], $matched(Operator::EQUALS, false));
+            self::assertSame(['false', 'missing', 'text'], $matched(Operator::NOT_EQUALS, true));
+            self::assertSame(['true', 'missing', 'text'], $matched(Operator::NOT_EQUALS, false));
+
+            self::assertSame(['true'], $matched(Operator::IN, [true]));
+            self::assertSame(['false'], $matched(Operator::IN, [false]));
+            self::assertSame(['true', 'false'], $matched(Operator::IN, [true, false]));
+            self::assertSame(['true', 'text'], $matched(Operator::IN, ['phone', true]));
+            self::assertSame(['false', 'text'], $matched(Operator::IN, [false, 'phone']));
+            self::assertSame(['false', 'missing', 'text'], $matched(Operator::NOT_IN, [true]));
+            self::assertSame(['true', 'missing', 'text'], $matched(Operator::NOT_IN, [false]));
+            self::assertSame(['missing', 'text'], $matched(Operator::NOT_IN, [true, false]));
+            self::assertSame(['false', 'missing'], $matched(Operator::NOT_IN, ['phone', true]));
+        });
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_text_or_a_number_that_looks_like_true_matches_no_boolean(string $implementation): void
+    {
+        $this->conformanceCase($implementation, function (EventStore $eventStore): void {
+            $eventStore->appendTo(self::STREAM, [
+                Event::create(new TicketOpenedForEventStoreConformance('true', 'One'), ['urgent' => true]),
+                Event::create(new TicketOpenedForEventStoreConformance('number one', 'Two'), ['urgent' => 1]),
+                Event::create(new TicketOpenedForEventStoreConformance('text true', 'Three'), ['urgent' => 'true']),
+            ]);
+
+            $matched = fn (Operator $operator, bool|array $value): array => $this->ticketIdsOf($eventStore->load(
+                self::STREAM,
+                metadataMatcher: (new MetadataMatcher())->withMetadataMatch(field: 'urgent', operator: $operator, value: $value),
+            ));
+
+            self::assertSame(['true'], $matched(Operator::EQUALS, true));
+            self::assertSame(['true'], $matched(Operator::IN, [true]));
+            self::assertSame(['number one', 'text true'], $matched(Operator::NOT_EQUALS, true));
+            self::assertSame(['number one', 'text true'], $matched(Operator::NOT_IN, [true]));
+        });
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_flag_recorded_as_a_boolean_a_number_or_the_text_of_it_is_matched_by_a_list_of_the_boolean_and_that_text(string $implementation): void
+    {
+        $this->conformanceCase($implementation, function (EventStore $eventStore): void {
+            $eventStore->appendTo(self::STREAM, [
+                ...$this->ticketsWithUrgency(),
+                Event::create(new TicketOpenedForEventStoreConformance('number one', 'Five'), ['urgent' => 1]),
+                Event::create(new TicketOpenedForEventStoreConformance('number zero', 'Six'), ['urgent' => 0]),
+                Event::create(new TicketOpenedForEventStoreConformance('text one', 'Seven'), ['urgent' => '1']),
+                Event::create(new TicketOpenedForEventStoreConformance('text zero', 'Eight'), ['urgent' => '0']),
+            ]);
+
+            $matched = fn (Operator $operator, array $value): array => $this->ticketIdsOf($eventStore->load(
+                self::STREAM,
+                metadataMatcher: (new MetadataMatcher())->withMetadataMatch(field: 'urgent', operator: $operator, value: $value),
+            ));
+
+            self::assertSame(['true', 'number one', 'text one'], $matched(Operator::IN, [true, '1']));
+            self::assertSame(['false', 'number zero', 'text zero'], $matched(Operator::IN, [false, '0']));
+            self::assertSame(['false', 'missing', 'text', 'number zero', 'text zero'], $matched(Operator::NOT_IN, [true, '1']));
+            self::assertSame(['true', 'missing', 'text', 'number one', 'text one'], $matched(Operator::NOT_IN, [false, '0']));
         });
     }
 
@@ -636,6 +714,16 @@ final class EventStoreConformanceTest extends EventSourcingMessagingTestCase
 
             self::assertEquals(['t-1'], $this->ticketIdsOf($eventStore->load(self::STREAM)));
         });
+    }
+
+    private function ticketsWithUrgency(): array
+    {
+        return [
+            Event::create(new TicketOpenedForEventStoreConformance('true', 'One'), ['urgent' => true]),
+            Event::create(new TicketOpenedForEventStoreConformance('false', 'Two'), ['urgent' => false]),
+            Event::create(new TicketOpenedForEventStoreConformance('missing', 'Three')),
+            Event::create(new TicketOpenedForEventStoreConformance('text', 'Four'), ['urgent' => 'phone']),
+        ];
     }
 
     private function conformanceCase(string $implementation, Closure $case): void

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Test\Ecotone\Dbal\Conformance;
 
 use Ecotone\Api\Attribute\Asynchronous;
+use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
+use Ecotone\Api\Attribute\Before;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\PartitionDeadLetter;
@@ -15,6 +17,7 @@ use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ErrorContext;
 use Ecotone\Api\Messaging\MessageHeaders;
@@ -49,6 +52,30 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
 
         self::assertNotContains('coffee', $this->orders->attempted);
         self::assertSame(2, $ecotone->getGateway(DeadLetterGateway::class)->count());
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_message_whose_priority_cannot_be_read_follows_its_partition_key_and_is_replayed(string $implementation): void
+    {
+        $interceptor = new class () {
+            #[Before(precedence: Precedence::ERROR_CHANNEL_PRECEDENCE, pointcut: AsynchronousRunningEndpoint::class, changeHeaders: true)]
+            public function setPriority(): array
+            {
+                return [MessageHeaders::PRIORITY => 'high'];
+            }
+        };
+        $ecotone = $this->bootstrap($implementation, [$interceptor]);
+        $this->place($ecotone, 'broken', orderId: '1', messageId: 'm-1');
+        $this->place($ecotone, 'coffee', orderId: '1', messageId: 'm-2');
+        $this->consume($ecotone);
+        self::assertSame(['1' => ['m-1', 'm-2']], $this->heldMessageIdsByPartitionKey($ecotone));
+
+        $this->orders->broken = [];
+        $ecotone->getGateway(DeadLetterGateway::class)->replay('m-1');
+        $this->consume($ecotone);
+
+        self::assertSame(['1:broken', '1:coffee'], $this->orders->placed);
+        self::assertSame(0, $ecotone->getGateway(DeadLetterGateway::class)->count());
     }
 
     #[DataProvider('implementations')]
@@ -653,13 +680,13 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
         $ecotone->run('partitionDeadLetter.orders', ExecutionPollingMetadata::createWithFinishWhenNoMessages(stopOnError: false));
     }
 
-    private function bootstrap(string $implementation): FlowTestSupport
+    private function bootstrap(string $implementation, array $interceptors = []): FlowTestSupport
     {
         $this->orders = new PartitionedOrders();
 
         $ecotone = $this->bootstrapFlowTesting(
-            classesToResolve: [PartitionedOrders::class],
-            containerOrAvailableServices: [$this->orders, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
+            classesToResolve: [PartitionedOrders::class, ...array_map(static fn (object $interceptor): string => $interceptor::class, $interceptors)],
+            containerOrAvailableServices: [$this->orders, ...$interceptors, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('dbal_dead_letter'),
                 DbalConfiguration::createWithDefaults()->withDeadLetter(true),

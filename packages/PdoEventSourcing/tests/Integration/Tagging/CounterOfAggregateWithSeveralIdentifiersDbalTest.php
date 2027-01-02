@@ -208,13 +208,13 @@ final class CounterOfAggregateWithSeveralIdentifiersDbalTest extends EventSourci
 
             public function executeStatement(string $sql, array $params = [], array $types = []): int|string
             {
-                if ($this->beforeMovingLastSeat && in_array('{"venue":"z","number":"2"}', $params, true)) {
+                if ($this->beforeMovingLastSeat && in_array(needle: '{"venue":"z","number":"2"}', haystack: $params, strict: true)) {
                     $write = $this->beforeMovingLastSeat;
                     $this->beforeMovingLastSeat = null;
                     $write();
                 }
 
-                return parent::executeStatement($sql, $params, $types);
+                return parent::executeStatement(sql: $sql, params: $params, types: $types);
             }
         };
         $factory = DbalConnection::create($connection);

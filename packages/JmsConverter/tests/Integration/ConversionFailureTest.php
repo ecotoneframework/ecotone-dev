@@ -122,9 +122,8 @@ final class ConversionFailureTest extends TestCase
     public function test_a_non_castable_property_names_the_expected_input_without_quoting_the_value(): void
     {
         $serializer = EcotoneLite::bootstrapFlowTesting(enabledModules: [ModulePackageList::JMS_CONVERTER_PACKAGE])->getGateway(SerializerGateway::class);
-
         try {
-            $serializer->convertToPHP(data: '{"name":{"private-name":"private-value"}}', sourceMediaType: MediaType::APPLICATION_JSON, targetType: RecipientForConversionFailure::class);
+            $serializer->convertToPHP(data: '{"name":{"private-name":"private-value"}}', sourceMediaType: MediaType::APPLICATION_JSON, targetType: DeliveryForConversionFailure::class);
             self::fail();
         } catch (Exception $failure) {
             self::assertSame(JMSConverterErrorCode::ConversionFailed->value, $failure->getCode());
@@ -190,11 +189,6 @@ final class ConversionFailureTest extends TestCase
     }
 }
 
-final class RecipientForConversionFailure
-{
-    public string $name;
-}
-
 final class OrderForConversionFailure
 {
     public DeliveryForConversionFailure $delivery;
@@ -202,6 +196,7 @@ final class OrderForConversionFailure
 
 final class DeliveryForConversionFailure
 {
+    public string $name;
     public DateTimeImmutable $due;
     public StatusForConversionFailure $status;
 }

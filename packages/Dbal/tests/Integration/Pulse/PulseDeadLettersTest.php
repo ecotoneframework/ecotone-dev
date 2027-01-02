@@ -838,7 +838,7 @@ final class PulseDeadLettersTest extends DbalMessagingTestCase
     public function test_a_payload_that_is_not_a_json_object_is_refused(string $implementation, string $routingKey): void
     {
         $this->bootstrap($implementation);
-        $this->deadLetter('m-1', 'order.place', 'RuntimeException', 'boom', self::FAILED_AT);
+        $this->deadLetter(messageId: 'm-1', messageName: 'order.place', exceptionClass: 'RuntimeException', exceptionMessage: 'boom', failedAt: self::FAILED_AT);
 
         $deadLettersBefore = $this->deadLetterCount();
         $reply = $this->ask($routingKey, 'private-dead-letter-request');

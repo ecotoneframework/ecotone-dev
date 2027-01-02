@@ -21,10 +21,11 @@ use Monorepo\ExampleApp\Common\Infrastructure\StubNotificationSender;
 use Monorepo\ExampleApp\Common\Infrastructure\StubShippingService;
 use Monorepo\ExampleApp\Common\Infrastructure\SystemClock;
 use OpenTelemetry\API\Trace\TracerProviderInterface;
+use OpenTelemetry\SDK\Trace\IdGeneratorInterface;
 use OpenTelemetry\SDK\Trace\SpanExporter\InMemoryExporter;
 use Test\Ecotone\OpenTelemetry\Integration\TracingTestCase;
 
-return function (bool $useCachedVersion = true): ConfiguredMessagingSystem {
+return function (bool $useCachedVersion = true, ?IdGeneratorInterface $idGenerator = null): ConfiguredMessagingSystem {
     $output = new Output();
 
     $configuration = new Configuration();
@@ -49,14 +50,14 @@ return function (bool $useCachedVersion = true): ConfiguredMessagingSystem {
         InMemoryProductRepository::class => $configuration->productRepository(),
         InMemoryUserRepository::class => $configuration->userRepository(),
         InMemoryExporter::class => $exporter,
-        TracerProviderInterface::class => TracingTestCase::prepareTracer($exporter)
+        TracerProviderInterface::class => TracingTestCase::prepareTracer($exporter, $idGenerator),
     ];
     return EcotoneLite::bootstrap(
         containerOrAvailableServices: $services,
-        enabledModules: \json_decode(\getenv('APP_ENABLED_MODULE_PACKAGE_NAMES'),true)??[],
+        enabledModules: \json_decode(\getenv('APP_ENABLED_MODULE_PACKAGE_NAMES'), true) ?? [],
         useCachedVersion: $useCachedVersion,
         pathToRootCatalog: __DIR__.'/../Common',
         namespaces: ['Monorepo\\ExampleApp\\Common\\'],
-        cacheDirectoryPath: __DIR__."/var/cache",
+        cacheDirectoryPath: __DIR__.'/var/cache',
     );
 };

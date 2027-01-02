@@ -2779,6 +2779,81 @@ use Ecotone\Api\Scheduling\Duration;
   the comparisons) still never return an event lacking the field. **How to adapt:** if you used a negative match to
   load only the events that *carry* a field, there is no operator for that any more: add an `EQUALS`/`IN` on the
   values you expect, or filter the loaded events yourself.
+- **A decision model over an aggregate sees the aggregate's `#[NamedEvent]` events.** **Before (2.0 betas up to
+  2.0.0-beta.18; 1.x has no decision models):** a `#[DecisionModel(aggregate: Wallet::class)]` asked the event store for
+  its events by their class names, so an event stored under the name its `#[NamedEvent]` gives was not read. The model was
+  folded without it, on an empty history when every event is named, and the decision was made on that state without an
+  error. **Now:** the events are read by the name they are stored under, and also by their class name, so events recorded
+  before the class was given a name are read too, as the aggregate and a model scoped by tags read them. Snapshots of
+  models that fold no named event, and of models scoped by tags, stay valid. **What to expect on upgrade:** a stored
+  snapshot of a model that folds a named event may hold the wrong state, so it is not continued: the whole history is
+  folded and this warning is logged:
+
+  ```
+  Snapshot of DecisionModel App\WalletBalance for Wallet|w-1 ignored to self-heal system, folding the whole history instead. Reason: the model reads a different set of stored events than when the snapshot was taken, because the model was changed, an event it folds was given a #[NamedEvent], or Ecotone was upgraded
+  ```
+
+  It repeats at each read of that instance until a handler that appends writes the new snapshot, so an instance that
+  only query handlers read keeps logging it. While processes of the previous version still run, each version ignores the
+  snapshots of the other, and the warning repeats until the last of them has stopped. Giving an event its
+  `#[NamedEvent]` later has the same effect once more, on the snapshots of every `#[DecisionModel(aggregate: ...)]` that
+  folds it. **How to adapt:** nothing in the code. Decisions already recorded are not repaired: look for the handlers
+  that take a `#[DecisionModel(aggregate: ...)]` with an `#[Apply]` method for an event with `#[NamedEvent]`, check what
+  they recorded while that model was in use, and correct it with new events.
+- **A projection gets the events stored before their class was given a `#[NamedEvent]`.** **Before (2.0 betas up to
+  2.0.0-beta.18, and a `#[Partitioned]` projection on 1.x):** once a class had a `#[NamedEvent]`, a projection on a
+  database read its events under that name only. The events stored earlier, under the class name, were skipped without
+  an error, also when the projection was built again. **Now:** a handler of the class or of a parent class of it, and a
+  handler that listens to the name, such as `#[EventHandler('order.placed')]`, get the events stored under either. A
+  projection with `#[FromTaggedStream]` already did, and the patterns you give
+  `EventStreamingChannelAdapter::withEventNames()` match as you write them. **How to adapt:** a projection built or run
+  since the class got its name does not go back for what it missed: build it again with
+  `ecotone:projection:rebuild <name>` once no process of the previous version handles the projection any more. The
+  command rebuilds the projection itself, unless `#[ProjectionRebuild(asyncChannelName: ...)]` names a channel: then a
+  worker of that channel does, and a worker of the previous version would skip the older events again and mark the
+  rebuild as done. The projection then shows more rows than before. Without a rebuild a handler can also be called for
+  old events for the first time: a new projection starts with them, and a `#[Partitioned]` projection reads those of an
+  aggregate for which it has handled no later event yet. If such a handler does more than write the projection, such as
+  sending a message, check that this is safe for old events first. When you give a class its name, stop the processes
+  that run the code without it before new events are stored under the name: a global projection run by such a process
+  moves past them without an error. If that happened, rebuild the projection. If you give
+  `EventStreamingChannelAdapter::withEventNames()` the name of such an event, or a pattern that matches it such as
+  `order.*`, list its class too, for example `withEventNames(['order.placed', OrderPlaced::class])`: otherwise the
+  events stored before the name do not reach the channel. An adapter that already ran past those events does not go back
+  for them.
+- **A boolean in a metadata match finds the events that carry that boolean.** **Before (2.0 betas up to
+  2.0.0-beta.18):** on MySQL and MariaDB, `withMetadataMatch('urgent', Operator::EQUALS, true)` did not find the events
+  with `true`, and with `false` it also found the events with `true` and with a text such as `phone`;
+  `Operator::NOT_EQUALS` was wrong in the same way. A boolean in the list of `Operator::IN` or `Operator::NOT_IN` was
+  compared as `1` or as an empty text, on PostgreSQL and SQLite too: `IN [false]` found nothing on any database, and
+  `NOT_IN [true]` kept the events with `true` on PostgreSQL, MySQL and MariaDB. An event recorded with the number `1` or
+  the text `"1"` was found by `EQUALS` with `true` on MySQL and MariaDB, and by `IN [true]` on every database; one
+  recorded with `0` or `"0"` was found by `EQUALS` with `false` on MySQL and MariaDB. The operators `<`, `<=`, `>` and
+  `>=` given a boolean compared the value as a number with `1` or `0` on MySQL and MariaDB. **Before (1.x):** a single
+  boolean was matched correctly on PostgreSQL and MySQL; on MariaDB `false` also found the events with a text such as
+  `phone`, and `NOT_EQUALS` was wrong in the same way. A boolean in a list was compared as `1` or as an empty text on
+  all three. **Now:** `true`, `false`, a missing key and any other text are told apart on every database as in memory,
+  and a boolean in a list compares as it does with `EQUALS` and `NOT_EQUALS`. One difference between the stores remains:
+  the text `"true"` counts as `true` on PostgreSQL, MySQL and MariaDB, `1` and `"1"` count as `true`, and `0` and `"0"`
+  as `false`, on SQLite, and in memory none of them does. On PostgreSQL, MySQL and MariaDB a boolean therefore no longer
+  finds an event recorded with `1` or `0`, and `NOT_EQUALS` and `NOT_IN` return it. The operators `<`, `<=`, `>` and
+  `>=` given a boolean compare it as text on MySQL and MariaDB too, as PostgreSQL does. **How to adapt:** pass the
+  boolean where you matched the text `'true'` or `'false'` as a workaround: that text matches no boolean on SQLite and
+  in memory. Record the metadata as a boolean, not as the text `"true"` or the number `1`, the values the stores read
+  differently. To find the events already recorded with `1` or `0` as well, match both forms: `Operator::IN` with
+  `[true, '1']` or `[false, '0']`, and `Operator::NOT_IN` with the same list for the opposite. Write the text `'0'`, not
+  the number: on MySQL and MariaDB the number `0` in a list also finds `true` and any text such as `phone`. Check a read
+  that relied on the old result, such as `NOT_IN [true]` returning the events with `true`: it now returns other events.
+- **A failed message with a delay, time to live or priority that cannot be read reaches the error channel.** **Before:**
+  a bus or gateway with `#[ErrorChannel]` that was given a delay, a time to live or a priority that is no number, such
+  as `[MessageHeaders::DELIVERY_DELAY => 'tomorrow']`, failed with a `TypeError` about that header while it passed the
+  failure on: the caller never saw the exception of the handler, and the error channel and the dead letter got nothing.
+  **Now:** the failed message reaches the error channel with the exception of the handler, and it can be listed in the
+  dead letter and replayed. The delay and the time to live are not on a failed message, as before; a priority that
+  cannot be read is left out too, and one that can be read stays. When an asynchronous channel refuses the message
+  because of such a header, that refusal is the failure the error channel gets: a `TypeError`, or an
+  `InvalidMessageHeaderException` from a coroutine channel. **How to adapt:** nothing, unless the caller caught this
+  `TypeError`: a bus with an error channel no longer throws it.
 - **A missing dead-letter table fails fast.** **Before:** `DbalDeadLetterStore` treated a missing table as a transient
   failure and retried storing the failed message three times on an exponential backoff, closing the connection each
   time, before raising the setup instructions. **Now:** the `ConfigurationException` naming the

@@ -480,9 +480,12 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         $this->assertOneAttemptOnApplicationConnection(DbalConnection::createWithCopiesForConcurrentExecutions($this->getConnection()));
     }
 
-    #[TestWith(['second', 'second'])]
-    #[TestWith(['mysql://private:secret@orders', '[redacted]'])]
-    public function test_a_failed_registry_lookup_prevents_repeating_a_write_only_for_the_affected_dispatch(string $reference, string $loggedName): void
+    #[TestWith(['routed', 'second', 'second'])]
+    #[TestWith(['routed', 'mysql://private:secret@orders', '[redacted]'])]
+    #[TestWith(['class', 'second', 'second'])]
+    #[TestWith(['custom', 'second', 'second'])]
+    #[TestWith(['consumer', 'second', 'second'])]
+    public function test_a_failed_registry_lookup_prevents_repeating_a_write_only_for_the_affected_dispatch(string $path, string $reference, string $loggedName): void
     {
         $connection = self::connectionOf($this->connectionForTenantB());
         $registry = $this->createStub(ManagerRegistry::class);
@@ -504,22 +507,53 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
                 $this->connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'order']);
                 throw new RuntimeException('order failed');
             }
+
+            #[CommandHandler]
+            public function writeByClass(WriteOnRegistryConnection $command): void
+            {
+                $this->write();
+            }
+
+            #[Asynchronous('notifications')]
+            #[CommandHandler('writeAsynchronously', endpointId: 'writeAsynchronously.endpoint')]
+            public function writeAsynchronously(): void
+            {
+                if ($this->connection->isTransactionActive()) {
+                    $this->write();
+                }
+            }
         };
         $entries = new ArrayObject();
         $ecotone = $this->bootstrap(
-            dbalConfiguration: $this->withoutTransactionOnCommandBus()->withDeduplication(connectionReference: $reference),
-            classes: [$handler::class],
+            dbalConfiguration: $this->withoutTransactionOnCommandBus()->withDocumentStore(connectionReference: $reference),
+            classes: [$handler::class, CommandBusRetryingInsideOpenTransaction::class],
             services: [$handler, $reference => new ManagerRegistryConnectionFactory($registry), 'logger' => $this->logger($entries)],
+            licenceKey: LicenceTesting::VALID_LICENCE,
         );
-
-        $failure = $connection->transactional(fn () => $this->failureOf(fn () => $ecotone->sendCommandWithRouting('writeOnRegistryConnection')));
+        if ($path === 'consumer') {
+            $ecotone->sendCommandWithRouting('writeAsynchronously');
+        }
+        $dispatch = match ($path) {
+            'routed' => fn () => $ecotone->sendCommandWithRouting('writeOnRegistryConnection'),
+            'class' => fn () => $ecotone->sendCommand(new WriteOnRegistryConnection()),
+            'custom' => fn () => $ecotone->getGateway(CommandBusRetryingInsideOpenTransaction::class)->sendWithRouting('writeOnRegistryConnection'),
+            'consumer' => fn () => $ecotone->run('notifications', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1)),
+        };
+        $failure = $connection->transactional(fn () => $this->failureOf($dispatch));
 
         self::assertSame('order failed', $failure?->getMessage());
         self::assertSame(['order'], $this->stored($this->connectionForTenantB()));
         self::assertContains('Could not inspect the transaction on connection "' . $loggedName . '" (RuntimeException). Instant retries are disabled for this dispatch. Check the connection factory and roll back before retrying.', array_column($entries->getArrayCopy(), 'message'));
         self::assertStringNotContainsString('secret', json_encode($entries->getArrayCopy(), JSON_THROW_ON_ERROR));
 
-        $ecotone->sendCommandWithRouting('withoutDatabase');
+        if ($path === 'consumer') {
+            $ecotone->sendCommandWithRouting('fail.once.asynchronously');
+            $ecotone->run('notifications');
+        } elseif ($path === 'custom') {
+            $ecotone->getGateway(CommandBusRetryingInsideOpenTransaction::class)->sendWithRouting('withoutDatabase');
+        } else {
+            $ecotone->sendCommandWithRouting('withoutDatabase');
+        }
 
         self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
     }
@@ -1052,6 +1086,10 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             licenceKey: $licenceKey,
         );
     }
+}
+
+final class WriteOnRegistryConnection
+{
 }
 
 final class StoreInsideOpenTransaction

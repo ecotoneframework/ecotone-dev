@@ -5398,14 +5398,18 @@ parsing the old text.
 
 **Before:** the exception text and the previous exception could both include the value JMS rejected.
 A runtime or invalid argument exception thrown by an application converter was wrapped as a conversion failure.
+An unknown backing value for an enum could escape the default JMS handler as a `ValueError`.
 
 **Now:** the JMS converter reports the source and target types and the kind of failure. It includes the property
 path and expected type when JMS supplies them, or the line and column of malformed XML. The original JMS exception
 is left out of the chain. Exceptions from application converters pass through the JMS converter unchanged.
+The default enum handler now reports an unknown backing value as a `ConversionException` with code
+`JMSConverterErrorCode::ConversionFailed` (22506).
 
 **How to adapt:** use the reported position to check the input against the target type. If you catch conversion
 errors around a serializer gateway, also handle exceptions your own converters throw. Keep sensitive values out of
-those exceptions.
+those exceptions. If you caught `ValueError` for invalid enum input, catch
+`Ecotone\Messaging\Conversion\ConversionException` and check for code 22506. Other conversion failures share this code.
 
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 

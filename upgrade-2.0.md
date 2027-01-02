@@ -5699,16 +5699,18 @@ for the next one, and events of that tenant were left out without an error: alwa
 `#[Partitioned]`, and for a partitioned one where two tenants had the same partition, such as an equal aggregate id or
 tag value. A partitioned projection whose ids are unique over all tenants handled every event.
 **Now:** Ecotone refuses every such projection at bootstrap (error code 42517), also a `#[Partitioned]` one whose ids
-are unique over all tenants. The message names the projection, the stream and the connection of the tenants. One of
+are unique over all tenants. The message names the projection, the stream or tag and the connection of the tenants. One of
 several streams on that connection is enough, and it is the stream named in the attribute that counts, also when a
-`#[StreamSource]` of the application reads the events or the event store has another reference name. The same holds for
+`#[StreamSource]` of the application reads the events. For `#[FromTaggedStream]`, the named connection counts.
+Without one, the tag is read on the connection of the default stream. The same guard applies to
 an `EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run
 of a projection that no such class takes; a projection it takes is not refused. Neither is a projection over a
 connection that is not multi-tenant, nor anything when the tenants are registered as the default connection.
 **How to adapt:** make the tenants the default connection, so that events and state are both kept per tenant:
 
-1. Leave the reference name out of `MultiTenantConfiguration`, and remove it from `EventSourcingConfiguration::create()`
-   and from every `#[Stream]` that names it.
+1. Leave the reference name out of `MultiTenantConfiguration`, and remove it from every `StreamConfiguration`
+   and `#[FromTaggedStream]` that names it. If the default stream is on a different connection, explicitly name
+   `DbalConnectionFactory::class` on the streams and tag reads that should use the tenant connection.
 2. Register the connection that is the default one now under a name of its own instead, and name it in everything that
    is to stay there (the table below):
 

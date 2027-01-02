@@ -80,7 +80,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
         self::assertStringContainsString("Projection 'parcels' reads the stream 'ecotone_event_stream' on the multi-tenant connection 'tenants' with one position for the whole stream, but its state, with that position, is kept on the default connection, which all tenants share", $exception->getMessage());
         self::assertStringContainsString('Register the tenants as the default connection, so that events and state are both kept per tenant: leave the reference name out of MultiTenantConfiguration', $exception->getMessage());
-        self::assertStringContainsString("remove 'tenants' from EventSourcingConfiguration::create() and from every #[Stream] that names it", $exception->getMessage());
+        self::assertStringContainsString("remove 'tenants' from every StreamConfiguration and #[FromTaggedStream] that names it", $exception->getMessage());
         self::assertStringContainsString("Register the connection that is the default one now under a name of its own instead, such as 'shared_connection': a service 'shared_connection' with new DbalConnectionFactory(\$dsn), SymfonyConnectionReference::createForConnection(\$connectionName, 'shared_connection') or, with Doctrine ORM, SymfonyConnectionReference::createForManagerRegistry(\$connectionName, referenceName: 'shared_connection'), LaravelConnectionReference::create(\$connectionName, 'shared_connection') or TempestConnectionReference::create(\$configTag, 'shared_connection')", $exception->getMessage());
         self::assertStringContainsString("such as DbalConfiguration::createWithDefaults()->withDocumentStore(connectionReference: 'shared_connection') and DbalBackedMessageChannelBuilder::create(\$channelName, 'shared_connection')", $exception->getMessage());
         self::assertStringContainsString('Then run ecotone:migration:database:setup --initialize once, and ecotone:projection:init parcels and ecotone:projection:rebuild parcels once for each tenant, with --header=tenant:<tenant>.', $exception->getMessage());
@@ -96,7 +96,7 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         $exception = $this->refusalOf(fn () => $this->bootstrap([$this->pollingParcelsProjection()]));
 
         self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
-        self::assertStringContainsString("from every #[Stream] that names it. Projection 'parcels' is #[Polling], and its poller has no tenant: with the tenants as the default connection it runs only when it is triggered with a tenant, such as by ecotone:projection:backfill parcels --header=tenant:<tenant>. Without #[Polling] it is run by the events of each tenant.", $exception->getMessage());
+        self::assertStringContainsString("from every StreamConfiguration and #[FromTaggedStream] that names it. Projection 'parcels' is #[Polling], and its poller has no tenant: with the tenants as the default connection it runs only when it is triggered with a tenant, such as by ecotone:projection:backfill parcels --header=tenant:<tenant>. Without #[Polling] it is run by the events of each tenant.", $exception->getMessage());
     }
 
     public function test_a_polling_projection_over_tenants_as_the_default_connection_runs_only_when_triggered_with_a_tenant(): void
@@ -164,7 +164,52 @@ final class ProjectionStateSharedByTenantsTest extends ProjectingTestCase
         $exception = $this->refusalOf(fn () => $this->bootstrap([$this->parcelsProjectionPartitionedByTag(), $this->parcelConverter()], classes: [ParcelWasSealedForStateSharedByTenantsTest::class]));
 
         self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
-        self::assertStringContainsString("Projection 'parcels' reads the stream 'ecotone_event_stream' on the multi-tenant connection 'tenants', but its state, with the position of each partition, is kept on the default connection, which all tenants share. Where two tenants have the same partition, such as an aggregate id or a tag value, the position of one would be taken for the other, and events would be left out.", $exception->getMessage());
+        self::assertStringContainsString("Projection 'parcels' reads the tag 'parcel' on the multi-tenant connection 'tenants', but its state, with the position of each partition, is kept on the default connection, which all tenants share. Where two tenants have the same partition, such as an aggregate id or a tag value, the position of one would be taken for the other, and events would be left out.", $exception->getMessage());
+    }
+
+    public function test_a_tag_read_on_the_tenant_connection_is_refused_when_the_default_stream_is_shared(): void
+    {
+        $projection = new #[Projection('parcels'), Partitioned, FromTaggedStream('parcel', connection: 'tenants')] class () {
+            #[EventHandler]
+            public function whenSealed(ParcelWasSealedForStateSharedByTenantsTest $event): void
+            {
+            }
+        };
+
+        $exception = $this->refusalOf(fn () => $this->bootstrap(
+            [$projection, $this->parcelConverter()],
+            StreamConfiguration::forDefault(),
+            [StreamConfiguration::create('parcel_stream')->withConnection('tenants')],
+            classes: [ParcelWasSealedForStateSharedByTenantsTest::class],
+        ));
+
+        self::assertSame(DbalProjectingErrorCode::ProjectionStateSharedByTenants->value, $exception->getCode());
+        self::assertStringContainsString("Projection 'parcels' reads the tag 'parcel' on the multi-tenant connection 'tenants'", $exception->getMessage());
+        self::assertStringContainsString("If the default stream stays on another connection, use DbalConnectionFactory::class instead of 'tenants' in those settings.", $exception->getMessage());
+    }
+
+    public function test_a_tag_read_on_a_shared_connection_is_allowed_when_the_default_stream_is_per_tenant(): void
+    {
+        $projection = new #[Projection('parcels'), Partitioned, FromTaggedStream('parcel', connection: DbalConnectionFactory::class)] class () {
+            public array $handled = [];
+
+            #[EventHandler]
+            public function whenSealed(ParcelWasSealedForStateSharedByTenantsTest $event): void
+            {
+                $this->handled[] = $event->parcelId;
+            }
+        };
+
+        $ecotone = $this->bootstrap(
+            [$projection, $this->parcelConverter()],
+            extensionObjects: [StreamConfiguration::create('parcel_stream')->withConnection(DbalConnectionFactory::class)],
+            classes: [ParcelWasSealedForStateSharedByTenantsTest::class],
+        );
+
+        $ecotone->getGateway(EventStore::class)->appendTo('parcel_stream', [new ParcelWasSealedForStateSharedByTenantsTest('parcel-1')]);
+        $ecotone->triggerProjection('parcels');
+
+        self::assertSame(['parcel-1'], $projection->handled);
     }
 
     public function test_a_projection_partitioned_by_a_header_is_refused_by_the_stream_it_names_although_the_application_reads_it(): void

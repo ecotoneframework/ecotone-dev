@@ -14,10 +14,10 @@ use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
-use Throwable;
-use Psr\Log\AbstractLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\AbstractLogger;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
+use Throwable;
 
 /**
  * licence Apache-2.0

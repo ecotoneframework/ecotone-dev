@@ -18,6 +18,7 @@ use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\InstantRetry;
 use Ecotone\Api\Attribute\QueryHandler;
 use Ecotone\Api\Attribute\Reference;
+use Ecotone\Api\Attribute\WithoutDatabaseTransaction;
 use Ecotone\Api\Dbal\Attribute\CurrentConnection;
 use Ecotone\Api\Dbal\Attribute\CurrentConnectionObjectManager;
 use Ecotone\Api\Dbal\Attribute\DbalTransaction;
@@ -531,6 +532,58 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
 
         self::assertSame(['of tenant b'], $this->stored($this->connectionForTenantB()));
         self::assertSame([], $this->stored($this->connectionForTenantA()));
+    }
+
+    public function test_a_command_for_a_tenant_is_attempted_once_when_its_caller_runs_inside_the_default_connection_transaction(): void
+    {
+        $handler = new class () {
+            private int $calls = 0;
+
+            #[WithoutDatabaseTransaction]
+            #[CommandHandler('placeOrder')]
+            public function placeOrder(#[Reference] CommandBus $commandBus): void
+            {
+                $commandBus->sendWithRouting('reserveStock', metadata: ['tenant' => 'tenant_a']);
+            }
+
+            #[CommandHandler('reserveStock')]
+            public function reserveStock(#[CurrentConnection] Connection $connection): void
+            {
+                $connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'reserved']);
+                if (++$this->calls === 1) {
+                    throw new RuntimeException('tenant inventory unavailable');
+                }
+            }
+
+            #[QueryHandler('reservation.attempts')]
+            public function attempts(): int
+            {
+                return $this->calls;
+            }
+        };
+        $ecotone = $this->bootstrapWithTenants(
+            dbalConfiguration: DbalConfiguration::createWithDefaults(),
+            handlers: [$handler],
+            multiTenantConfiguration: MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'tenant_a_connection'], defaultConnectionName: 'tenant_b_connection'),
+        );
+        $defaultConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $order = static function () use ($ecotone, $defaultConnection): void {
+            $defaultConnection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'order']);
+            $ecotone->sendCommandWithRouting('placeOrder');
+        };
+
+        $failure = $this->failureOf(static fn () => $defaultConnection->transactional($order));
+
+        self::assertSame('tenant inventory unavailable', $failure?->getMessage());
+        self::assertSame(1, $ecotone->sendQueryWithRouting('reservation.attempts'));
+        self::assertSame([], $this->stored($this->connectionForTenantA()));
+        self::assertSame([], $this->stored($this->connectionForTenantB()));
+
+        $defaultConnection->transactional($order);
+
+        self::assertSame(2, $ecotone->sendQueryWithRouting('reservation.attempts'));
+        self::assertSame(['reserved'], $this->stored($this->connectionForTenantA()));
+        self::assertSame(['order'], $this->stored($this->connectionForTenantB()));
     }
 
     public function test_a_command_without_a_tenant_is_not_retried_inside_a_transaction_on_the_default_connection_of_the_tenants(): void

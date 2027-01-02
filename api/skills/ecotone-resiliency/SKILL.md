@@ -129,7 +129,12 @@ or `#[InstantRetry]` says. The open transaction can be:
   asserts the retry uses `DatabaseMigrations` or `DatabaseTruncation`.
 
 A transaction begun with raw SQL (`BEGIN`), or on a connection Ecotone does not use, is not recognised: there a failed
-command is still retried. With one database per tenant, only the connection of the command's tenant counts.
+command is still retried. With one database per tenant, a direct command checks its tenant's connection, or the
+default connection for a command without a tenant. An open transaction detected on the outer command stays visible
+to nested commands. For example, the application opens a transaction on the default connection and sends a command
+without a tenant. Its `#[WithoutDatabaseTransaction]` handler sends a command for a tenant. The bus attempts that
+inner command once. Let a transient failure escape the outer transaction before retrying the whole operation.
+The two connections commit independently.
 
 The simplest way out is no transaction of your own: send one command whose handler does the work, and Ecotone wraps it
 in a transaction and retries it. When your own transaction has to stay, let the exception leave it and retry the whole
@@ -217,9 +222,10 @@ a handler-level `#[ErrorChannel]` is ignored.
 
 ### 7. A command sent inside an open transaction is retried with the whole transaction
 The retry of the command bus does not run inside a transaction that is already open (section 6), so configuring it
-changes nothing there.
+changes nothing there. An inner command for a tenant also runs once when its caller detected an open transaction
+on the default connection.
 - **Expected:** a command that is sent inside a transaction of the application and has to survive a short failure is retried by code around the whole transaction (in Laravel `retry(3, fn () => DB::transaction(...))`), or the transaction of the application is removed and one command does the work; the answer does not rely on `InstantRetryConfiguration::withCommandBusRetry()`, `#[InstantRetry]` or the `attempts` argument of `DB::transaction()` for it, and does not catch the exception inside the transaction.
-- **Verified by:** `eval:command-inside-laravel-transaction`
+- **Verified by:** `eval:command-inside-laravel-transaction`, `eval:nested-stock-reservation`
 
 ## Enterprise Upgrade Paths
 

@@ -5541,12 +5541,19 @@ your application opened, or inside the transaction of a projection's batch, it w
 **Now:** a command sent while a database transaction is open, whoever opened it, is attempted once and its exception
 reaches the code that sent it. This holds for the retry `DbalConfiguration` switches on by default, for
 `InstantRetryConfiguration::withCommandBusRetry(true)` and for `#[InstantRetry]` on a command bus of your own. It
-holds for a transaction on any database connection Ecotone uses, not only the one the command writes to. With one
-database per tenant, only the connection of the tenant of the command is asked, or the default connection when the
-command names no tenant: a command for one tenant, sent while a transaction is open on the database of another, is
-retried, because its own transaction is rolled back before the next attempt. A consumer
+holds for a transaction on any database connection Ecotone uses, not only the one the command writes to. A consumer
 started inside such a transaction (`ecotone:run` called from code that opened one) does not retry either; one started
 outside retries as before.
+
+With one database per tenant, a direct command checks its tenant's connection, or the default connection if the
+command has no tenant. An open transaction on a different tenant's connection still lets the bus retry that command.
+
+An outer command that sees an open transaction keeps that context for its nested calls. Suppose an application
+opens a transaction on the default connection and sends a command without a tenant. Its handler uses
+`#[WithoutDatabaseTransaction]` and sends a command for a tenant. Previously the bus could retry the inner command
+on the tenant's connection. Now the inner command runs once. If it throws, let the exception leave the outer
+transaction before retrying the operation. In this example the failed tenant write rolls back and the exception
+also rolls back the outer write. The two connections still commit independently.
 
 A command that a projection sends from its event handler runs inside the transaction of the projection's batch, so it is
 attempted once too. When it fails, the projection fails and its batch is rolled back; the next trigger of the projection,

@@ -47,4 +47,9 @@ enum DbalEventSourcingErrorCode: int implements ErrorCode
     case EmittedStreamDeclaredInTwoPlaces = 40532;
     case EmitToDefaultStreamStoredElsewhere = 40534;
     case TaggedEventOnOtherConnectionThanEventStore = 40535;
+    case CounterMigrationWithoutTransaction = 40543;
+    case CounterMigrationWithoutCompositeAggregate = 40544;
+    case ConflictingAggregateCounters = 40545;
+    case AggregateCounterChangedDuringMigration = 40546;
+    case InvalidCompositeCounter = 40547;
 }

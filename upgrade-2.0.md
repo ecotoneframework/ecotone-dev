@@ -4098,12 +4098,22 @@ hand-built `AppendCondition::forAggregate()` may now see the refusal it was alwa
 
 ### An aggregate with several identifiers is stored under all of them, and an event-sourced one is refused
 
-**Stop all old processes first.** With the Dynamic Consistency Boundary enabled, stop every process of the previous version
-before the first one of this version starts, if a state-stored aggregate has several identifiers that its class does not
-declare in alphabetical order. The two versions count such an aggregate in different rows, so neither notices what the other
-saves: a save can be lost and a decision can be appended on an old state. An `AppendCondition` kept from before the upgrade
-does not guard either; read it again. The counter starts again once, and the old row in `ecotone_tag_versions` is no longer
-read.
+**Stop writers before migrating Dynamic Consistency Boundary counters.** Old and new processes can count the same
+state-stored aggregate in different rows of `ecotone_tag_versions`. When this happens, a save can be lost or a decision
+can be appended against stale state. A rolling upgrade is unsafe for these aggregates.
+
+1. Stop all applications, consumers and scheduled jobs that can write those counters. Back up the table.
+2. With the new code and console transactions enabled on the event store connection, run
+   `ecotone:event-store:migrate-aggregate-counters CountedSeat` for each counted composite aggregate, replacing
+   `CountedSeat` with its `#[AggregateType]`. For a tenant database, add the configured tenant header,
+   for example `--header=tenant:tenant_a`. Repeat for every tenant before restarting any writers.
+   The command groups rows by the alphabetical key, keeps the nonzero version and removes redundant zero placeholders.
+   Running it again leaves migrated rows unchanged.
+3. If two rows for one key have nonzero versions, even equal ones, the command refuses the migration (40545). Keep writers stopped.
+   Check the aggregate and its save history against your backup. Reconcile any conflicting saves and keep one authoritative
+   row with the verified version in a transaction. Never assume the versions can be added. Run the command again.
+4. Discard old `AppendCondition` instances and read the aggregates again before writing. Run only upgraded writers.
+   Before rolling back, stop writers again and restore the old key order with the current versions.
 
 **An installation of the main branch between 1 January 2027 and this change** stored such an aggregate under all its
 identifiers already, but in the order the class declares them. Where that is not the alphabetical order, its document id, the

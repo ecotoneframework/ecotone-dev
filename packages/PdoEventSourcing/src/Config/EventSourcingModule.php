@@ -31,6 +31,7 @@ use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\EventSourcing\AggregateStreamMapping;
 use Ecotone\EventSourcing\AggregateTypeMapping;
+use Ecotone\EventSourcing\Console\MigrateAggregateCounters;
 use Ecotone\EventSourcing\Console\TagBackfillConsoleCommand;
 use Ecotone\EventSourcing\Console\TagVerifySchemaConsoleCommand;
 use Ecotone\EventSourcing\Database\EventStreamTableManager;
@@ -91,6 +92,7 @@ use Ecotone\Messaging\Handler\Processor\MethodInvoker\Converter\PayloadBuilder;
 use Ecotone\Messaging\Handler\Router\RouterProcessorBuilder;
 use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
 use Ecotone\Messaging\Handler\Splitter\SplitterBuilder;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionRegistry;
 use Ecotone\Modelling\Config\MessageBusChannel;
 use Ecotone\Projecting\Config\StreamFilterRegistryModule;
 use Ecotone\Projecting\ProjectingHeaders;
@@ -431,6 +433,26 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             DecisionLoad::class,
             new Reference(DbalEventStore::class)
         );
+
+        if ($dynamicConsistencyBoundary->isEnabled()) {
+            $messagingConfiguration->registerServiceDefinition(
+                MigrateAggregateCounters::class,
+                new Definition(MigrateAggregateCounters::class, [
+                    new Reference($eventSourcingConfiguration->getConnectionReferenceName()),
+                    new Reference(EcotoneClockInterface::class),
+                    new Reference(AggregateCounterTags::class),
+                    new Reference(AggregateDefinitionRegistry::class),
+                ])
+            );
+            $this->registerConsoleCommand(
+                methodName: 'migrate',
+                commandName: 'ecotone:event-store:migrate-aggregate-counters',
+                className: MigrateAggregateCounters::class,
+                configuration: $messagingConfiguration,
+                interfaceToCallRegistry: $interfaceToCallRegistry,
+                description: 'After stopping all writers, move the counters of a composite aggregate type to alphabetical identifier order'
+            );
+        }
 
         $messagingConfiguration->registerServiceDefinition(
             TagBackfillConsoleCommand::class,

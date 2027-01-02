@@ -84,13 +84,30 @@ use Ecotone\Api\EventSourcing\Stream;
 final class Order { /* ... */ }
 
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: 'App\Domain\Order')]  // keeps reading/writing Ecotone 1.x's _<sha1(...)> table
+#[Stream('App\Domain\Order')]
 final class LegacyOrder { /* ... */ }
 ```
 
-`#[Stream]` also takes `connectionReferenceName:` to put one aggregate on a different DBAL connection. There is no
-`event_streams` catalogue table and no persistence-strategy choice -- `EventSourcingConfiguration` only configures the
-default table name, batch size, write locks and startup initialisation.
+`#[Stream]` carries the name only. A stream is stored in one place, so where it is stored is configured once:
+
+```php
+use Ecotone\Api\EventSourcing\StreamConfiguration;
+
+#[ServiceContext]
+public function streams(): array
+{
+    return [
+        StreamConfiguration::create('orders_stream')->withConnection('orders_connection'),
+        StreamConfiguration::createdByEcotone1('App\Domain\Order'),  // keeps Ecotone 1.x's _<sha1(...)> table
+        StreamConfiguration::forDefault('events_connection'),        // the default stream; also takes tableName: '<table>'
+    ];
+}
+```
+
+A stream without a connection of its own is on the connection of the default stream. Two configurations of one stream, or
+a connection on `#[Stream]`, `#[EmitToStream]` or `EventSourcingConfiguration`, are refused at bootstrap. There is no
+`event_streams` catalogue table and no persistence-strategy choice -- `EventSourcingConfiguration` only configures
+the load batch size and the gap tracking.
 
 ## 2. Projection
 
@@ -182,16 +199,15 @@ final class OrderList
 final class OrderListNotifier { /* ... */ }
 ```
 
-- `#[EmitToStream(legacyStreamName: 'projection_order_list')]` keeps appending to the stream Ecotone 1.x emitted to
-  (1.x named it `projection_<projection name>`). Name a stream or a `legacyStreamName`, never both.
+- `#[EmitToStream('projection_order_list')]` with `StreamConfiguration::createdByEcotone1('projection_order_list')` keeps
+  appending to the stream Ecotone 1.x emitted to (1.x named it `projection_<projection name>`).
 - Never put `#[Stream]` on a projection: it is refused at bootstrap, because it reads as either the stream the
   projection consumes or the one it emits to. `#[FromStream]` / `#[FromAggregateStream]` name what it reads,
   `#[EmitToStream]` where it emits. `#[EmitToStream]` on a class that is not a projection is refused as well.
-- Several projections may emit to one stream. A stream declared twice (`#[EmitToStream]`, `#[Stream]`) is declared
-  the same way in both places: the same name or `legacyStreamName` and the same `connectionReferenceName`.
-- A projection may emit to a stream it reads. `#[EmitToStream('ecotone_event_stream')]` means the default stream as
-  `EventSourcingConfiguration` stores it (its table and connection), so it behaves as leaving the attribute out;
-  with a `legacyStreamName` or another `connectionReferenceName` it is refused at bootstrap.
+- Several projections may emit to one stream. `#[EmitToStream]` carries the name only; its connection is in the
+  `StreamConfiguration` of the stream.
+- A projection may emit to a stream it reads. `#[EmitToStream('ecotone_event_stream')]` means the default stream, so it
+  behaves as leaving the attribute out.
 - **A projection must not handle an event it emits or links itself**, whichever stream the event goes to. The event is
   published at once and starts the projection inside its own run, again and again, until the process dies at its memory
   limit with a fatal error no `catch` sees. A handler typed `object`, an interface or a parent class takes the written
@@ -236,6 +252,9 @@ final class ConcertSeats
 }
 ```
 
+With streams on several connections, `#[FromTaggedStream('concert', connection: 'orders_connection')]` names the one to
+read; without it the connection of the default stream is read, and the tag on another one is not seen.
+
 One partition per value of the `concert` tag (`#[EventTag('concert')]` on the events), read in tag-sequence order from
 any stream; an array-valued tag reaches each value's partition once. Rebuild, backfill, `#[ProjectionState]`,
 `#[ProjectionStateGateway]` (argument = the tag value) and Pulse work as for aggregate partitions. Refused at bootstrap:
@@ -262,6 +281,10 @@ class PersonWasRegistered
 
 - Default revision is 1 when no attribute present
 - `#[NamedEvent]` decouples class name from stored event type -- allows renaming classes safely
+- Events stored before the class got its name keep the class name as their type. A projection handler of the class, or
+  of the name (`#[EventHandler('person.was_registered')]`), gets both, as long as the class is not renamed or moved
+- Give a class its name while no process without the name runs: a global projection run by one moves past the events
+  stored under the name without an error. If that happened, run `ecotone:projection:rebuild <name>`
 
 ## 4. Event Store
 
@@ -353,9 +376,10 @@ final class OrderService {
   no condition) keeps guarding the tags its events carry.
 - **One connection per decision:** models, boundaries and `#[Fetch]`ed aggregates are read on the connection of the
   `#[Stream]` the handler appends to; a query handler reads beside the `#[Stream]` of its method or class, else on the
-  event store's connection. A decision over two connections is refused -- use one stream connection for both, or two
-  separate handlers. The setup creates the tag tables on the event store's connection only, so keep streams with tagged
-  events there: `loadByCriteria()` by a tag and `#[FromTaggedStream]` miss events on another connection without an error.
+  connection of the default stream. A decision over two connections is refused -- use one stream connection for both, or two
+  separate handlers. The setup creates the tag tables on the connection of every stream. A read by tag reads one
+  connection: `EventCriteria::tag(...)->onConnection('orders_connection')` and `#[FromTaggedStream(connection: ...)]` name
+  it, else it is the one of the default stream, and events with the tag on another connection are missed without an error.
 - **Nothing retries automatically.** Configure `InstantRetryConfiguration::createWithDefaults()
   ->withCommandBusRetry(true, 3, [DecisionModelConcurrencyException::class])` (or Enterprise `#[InstantRetry]`) --
   without it, a real conflict surfaces to the caller as a technical exception instead of the business answer the

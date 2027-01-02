@@ -207,7 +207,7 @@ final class NotificationStream
 ```
 
 `#[EmitToStream]` is open source. An application upgraded from Ecotone 1.x keeps the stream 1.x emitted to with
-`#[EmitToStream(legacyStreamName: 'projection_order_list')]`.
+`#[EmitToStream('projection_order_list')]` and `StreamConfiguration::createdByEcotone1('projection_order_list')`.
 
 **Emit suppression during rebuild:** When a projection is rebuilt with the `ecotone:projection:rebuild` console command, emitted events via `EventStreamEmitter` are automatically suppressed. The projection state is replayed from events, but `linkTo()` and `emit()` calls do not publish to downstream streams. This prevents duplicate events in linked streams during rebuild.
 

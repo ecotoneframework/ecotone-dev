@@ -33,7 +33,7 @@ return [
 | `licenceKey` | `null` | Enterprise licence key |
 
 The service name, default serialization media type, default error channel, consumer memory limit, connection retry
-template and headers in log context are not config keys. They are set on `ServiceConfiguration`, returned from exactly
+template, headers in log context and payload in failure logs are not config keys. They are set on `ServiceConfiguration`, returned from exactly
 one `#[ServiceContext]` method:
 
 ```php
@@ -48,6 +48,9 @@ public function serviceConfiguration(): ServiceConfiguration
         ->withHeadersInLogContext(['userId']);
 }
 ```
+
+When a message fails in a consumer, the log line has the exception, the ids of the message, its type or routing key, the
+channel and the consumer, and not the payload. Add `->withPayloadInFailureLogs()` to log the payload too.
 
 The container cache mode is derived: in `production` or once `config:cache` has run, the dumped container is reused
 as is until `optimize:clear`, `cache:clear` or `config:clear`; otherwise it is rebuilt whenever a scanned file changes.

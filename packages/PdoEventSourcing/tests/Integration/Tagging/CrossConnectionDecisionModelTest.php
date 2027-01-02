@@ -13,6 +13,7 @@ use Ecotone\Api\Attribute\EventTag;
 use Ecotone\Api\Attribute\Identifier;
 use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 use Ecotone\Messaging\Config\ConfigurationException;
@@ -51,7 +52,7 @@ final class CrossConnectionDecisionModelTest extends TestCase
                 WidgetCountForCrossConnectionDecisionModelTest::class,
                 HandlerInjectingWidgetCountForCrossConnectionDecisionModelTest::class,
             ],
-            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+            extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults(), StreamConfiguration::create('cross_connection_widget_stream')->withConnection('secondaryConnectionForCrossConnectionDecisionModelTest')],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
     }
@@ -65,7 +66,7 @@ final class CrossConnectionDecisionModelTest extends TestCase
                     ArchivedWidgetCountForCrossConnectionDecisionModelTest::class,
                     HandlerInjectingArchivedWidgetCountForCrossConnectionDecisionModelTest::class,
                 ],
-                extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults()],
+                extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults(), StreamConfiguration::create('archived_widget_stream')->withConnection('archiveConnectionForCrossConnectionDecisionModelTest')],
                 licenceKey: LicenceTesting::VALID_LICENCE,
             );
             $this->fail('Expected a ConfigurationException');
@@ -117,7 +118,7 @@ final readonly class WidgetDefinedForCrossConnectionDecisionModelTest
 }
 
 #[EventSourcingAggregate]
-#[Stream('cross_connection_widget_stream', connectionReferenceName: 'secondaryConnectionForCrossConnectionDecisionModelTest')]
+#[Stream('cross_connection_widget_stream')]
 final class WidgetAggregateForCrossConnectionDecisionModelTest
 {
     use WithAggregateVersioning;
@@ -240,7 +241,7 @@ final readonly class ArchivedWidgetDefinedForCrossConnectionDecisionModelTest
 
 #[EventSourcingAggregate]
 #[AggregateType('ArchivedWidget')]
-#[Stream('archived_widget_stream', connectionReferenceName: 'archiveConnectionForCrossConnectionDecisionModelTest')]
+#[Stream('archived_widget_stream')]
 final class ArchivedWidgetForCrossConnectionDecisionModelTest
 {
     use WithAggregateVersioning;

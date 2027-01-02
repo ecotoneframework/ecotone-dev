@@ -14,6 +14,7 @@ use Ecotone\EventSourcing\Tagging\CriteriaConnection;
 use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\EventSourcing\Tagging\TagResolver;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
 
 /**
  * licence Enterprise
@@ -35,9 +36,15 @@ use Ecotone\Messaging\Handler\Logger\LoggingGateway;
  */
 final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
 {
-    private InMemoryTagVersionRegister $versions;
+    /**
+     * @var array<string, InMemoryTagVersionRegister>
+     */
+    private array $versionsByConnection = [];
 
-    private InMemoryTagIndex $index;
+    /**
+     * @var array<string, InMemoryTagIndex>
+     */
+    private array $indexesByConnection = [];
 
     public function __construct(
         private readonly TagResolver $tagResolver,
@@ -45,8 +52,10 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
         private readonly TagConnections $tagConnections,
         private readonly CriteriaConnection $criteriaConnection,
     ) {
-        $this->versions = new InMemoryTagVersionRegister($logger);
-        $this->index = new InMemoryTagIndex();
+        foreach ($tagConnections->connectionNames() as $connection) {
+            $this->versionsByConnection[$connection] = new InMemoryTagVersionRegister($logger);
+            $this->indexesByConnection[$connection] = new InMemoryTagIndex();
+        }
     }
 
     public function loadByCriteria(InMemoryEventStore $eventStore, EventCriteria $criteria): LoadedEvents
@@ -64,43 +73,52 @@ final class EnterpriseInMemoryTagCollaborator implements InMemoryTagCollaborator
     private function loadBeside(InMemoryEventStore $eventStore, string $streamName, EventCriteria $criteria): LoadedEvents
     {
         $criteria = $this->tagResolver->withIdentifiersInAlphabeticalOrder($criteria);
-        $captured = $this->versions->capture($this->tagResolver->countedTagsOfCriteria($criteria));
-        $events = $this->index->eventsMatching($eventStore, $criteria, $this->tagResolver);
+        $connection = $this->tagConnections->connectionOfStream($streamName);
+        $captured = $this->versionsByConnection[$connection]->capture($this->tagResolver->countedTagsOfCriteria($criteria));
+        $events = $this->indexesByConnection[$connection]->eventsMatching(eventStore: $eventStore, criteria: $criteria, tagResolver: $this->tagResolver);
 
-        return new LoadedEvents($events, AppendCondition::fromCapturedVersions(array_values($captured))->readOn($this->tagConnections->connectionOfStream($streamName)));
+        return new LoadedEvents($events, AppendCondition::fromCapturedVersions(array_values($captured))->readOn($connection));
     }
 
     public function appendEventsWithTagCondition(InMemoryEventStore $eventStore, string $streamName, array $events, ?AppendCondition $appendCondition): void
     {
-        $appendCondition?->assertGuardsAppendTo($streamName, $this->tagConnections->connectionOfStream($streamName));
+        $connection = $this->tagConnections->connectionOfStream($streamName);
+        $versions = $this->versionsByConnection[$connection];
+        $appendCondition?->assertGuardsAppendTo($streamName, $connection);
 
         $appended = $this->tagResolver->resolveAppend($events, $appendCondition);
-        $expected = $appended->expectedVersions($this->versions->capture($appended->needingCapture()));
+        $expected = $appended->expectedVersions($versions->capture($appended->needingCapture()));
 
-        $this->versions->assertUnchanged($expected);
+        $versions->assertUnchanged($expected);
 
         $firstEventNo = $eventStore->nextEventNumber($streamName);
         $eventStore->appendEventsUnconditionally($streamName, $events);
-        $this->versions->bump($expected);
-        $this->index->record($streamName, $firstEventNo, $appended->sequencedAfterBump($expected, $this->versions->currentVersions($appended->incremented())));
+        $versions->bump($expected);
+        $this->indexesByConnection[$connection]->record(streamName: $streamName, firstEventNo: $firstEventNo, sequencedTagsPerEvent: $appended->sequencedAfterBump($expected, $versions->currentVersions($appended->incremented())));
     }
 
     public function deleteTagIndexFor(string $streamName): void
     {
-        $this->index->deleteStream($streamName);
+        $this->indexesByConnection[$this->tagConnections->connectionOfStream($streamName)]->deleteStream($streamName);
     }
 
-    public function valuesOfTag(string $tagName): array
+    public function valuesOfTag(string $tagName, ?string $connection): array
     {
-        return $this->index->valuesOf($tagName);
+        return $this->indexesByConnection[$connection ?? $this->connectionOfTheDefaultStream()]->valuesOf($tagName);
     }
 
     public function bumpTagsGuarded(AppendCondition $appendCondition): void
     {
+        $versions = $this->versionsByConnection[$this->connectionOfTheDefaultStream()];
         $appended = $this->tagResolver->resolveGuardedBump($appendCondition);
-        $expected = $appended->expectedVersions($this->versions->capture($appended->needingCapture()));
+        $expected = $appended->expectedVersions($versions->capture($appended->needingCapture()));
 
-        $this->versions->assertUnchanged($expected);
-        $this->versions->bump($expected);
+        $versions->assertUnchanged($expected);
+        $versions->bump($expected);
+    }
+
+    private function connectionOfTheDefaultStream(): string
+    {
+        return $this->tagConnections->connectionOfStream(AggregateDefinitionResolver::DEFAULT_STREAM);
     }
 }

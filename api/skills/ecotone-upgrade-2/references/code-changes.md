@@ -139,6 +139,8 @@ No error points at these. Search for each.
 - `#[Splitter]` on a method that also has a handler attribute splits that handler's result.
 - `MetadataMatcher` with `NOT_IN` / `NOT_EQUALS` also returns events without the field.
 - Log alerts matching the old retry texts (`retried maximum number of`) no longer match.
+- The log line of a message that failed in a consumer no longer has the context key `payload`. Where logs are read for
+  payloads, add `ServiceConfiguration::createWithDefaults()->withPayloadInFailureLogs()`.
 
 ## Defaults that changed
 

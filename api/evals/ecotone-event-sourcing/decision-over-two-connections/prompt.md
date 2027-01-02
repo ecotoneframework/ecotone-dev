@@ -25,10 +25,18 @@ final class Campaign
 Vouchers were put in a second database, registered as `voucher_connection`:
 
 ```php
+#[ServiceContext]
+public function vouchers(): StreamConfiguration
+{
+    return StreamConfiguration::create('vouchers')->withConnection('voucher_connection');
+}
+```
+
+```php
 final class RedeemVoucherHandler
 {
     #[CommandHandler]
-    #[Stream('vouchers', connectionReferenceName: 'voucher_connection')]
+    #[Stream('vouchers')]
     public function redeem(RedeemVoucher $command, VoucherRedemptions $redemptions): array
     {
         if ($redemptions->count >= 3) {

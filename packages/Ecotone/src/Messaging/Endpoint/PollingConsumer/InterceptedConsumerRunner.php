@@ -48,6 +48,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         private bool $pollsContinuously,
         private ScheduledRun $scheduledRun,
         private PollsInCycle $pollsInCycle,
+        private PollerShutdown $pollerShutdown,
     ) {
     }
 
@@ -102,12 +103,14 @@ class InterceptedConsumerRunner implements EndpointRunner
         $interceptedGateway = new InterceptedGateway($this->gateway, $interceptors);
 
         $pollsContinuously = $this->pollsContinuously($pollingMetadata);
+        $poller = new InterceptedMessagePoller(
+            messagePoller: $pollsContinuously ? $this->waitingAfterEmptyReceives($pollingMetadata) : $this->messagePoller,
+            interceptors: $interceptors,
+            shutdown: $this->pollerShutdown,
+            drainsAQueue: $this->drainsAQueue,
+        );
         $taskExecutor = new PollToGatewayTaskExecutor(
-            messagePoller: new InterceptedMessagePoller(
-                messagePoller: $pollsContinuously ? $this->waitingAfterEmptyReceives($pollingMetadata) : $this->messagePoller,
-                interceptors: $interceptors,
-                drainsAQueue: $this->drainsAQueue,
-            ),
+            messagePoller: $poller,
             gateway: $interceptedGateway,
             messagingEntrypoint: $this->messagingEntrypoint,
             asyncHandlerAnnotationRegistry: $this->asyncHandlerAnnotationRegistry,
@@ -130,7 +133,7 @@ class InterceptedConsumerRunner implements EndpointRunner
                 $interceptors,
                 $this->messagingEntrypoint,
                 $pollingMetadata->getEndpointId(),
-                $this->messagePoller
+                $poller
             );
         } else {
             return $interceptedConsumer;

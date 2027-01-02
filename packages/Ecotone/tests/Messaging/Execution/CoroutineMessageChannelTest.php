@@ -321,7 +321,7 @@ final class CoroutineMessageChannelTest extends TestCase
             #[CommandHandler('handle', endpointId: 'handle.endpoint')]
             public function handle(string $payload): void
             {
-                if ($payload === 'failed') {
+                if ($payload === 'private-failed-payload') {
                     throw new RuntimeException('handling failed');
                 }
                 $this->handled[] = $payload;
@@ -330,18 +330,25 @@ final class CoroutineMessageChannelTest extends TestCase
         $ecotone = EcotoneLite::bootstrapFlowTesting([], [$handler, 'logger' => $logger], extensionObjects: [ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['region']), CoroutineMessageChannelBuilder::create('async')->withCoroutines(1), InstantRetryConfiguration::createWithDefaults()->withAsynchronousEndpointsRetry(false)], licenceKey: LicenceTesting::VALID_LICENCE);
 
         CoroutineTesting::runAtOnce(static function () use ($ecotone): void {
-            $ecotone->sendCommandWithRouting('handle', 'failed', metadata: [MessageHeaders::MESSAGE_ID => 'failed-id', MessageHeaders::MESSAGE_CORRELATION_ID => 'failed-correlation', 'token' => 'secret-token', 'region' => 'eu']);
+            $ecotone->sendCommandWithRouting('handle', 'private-failed-payload', metadata: [MessageHeaders::MESSAGE_ID => 'failed-id', MessageHeaders::MESSAGE_CORRELATION_ID => 'failed-correlation', 'token' => 'secret-token', 'region' => 'eu']);
             $ecotone->sendCommandWithRouting('handle', 'accepted');
         });
 
         $this->assertContains("Coroutine message channel `async` lost a message after endpoint `handle.endpoint` failed. Configure #[Asynchronous('async', asynchronousExecution: [new ErrorChannel('failures')])] or PollingMetadata::create('async')->withErrorChannelName('failures') to route failed messages to an error channel; connect that error channel to a durable queue or dead letter to keep them.", $logger->messages);
         $this->assertSame(['accepted'], $handler->handled);
-        $this->assertCount(1, $logger->errors);
-        $context = $logger->errors[0];
+        $this->assertCount(2, $logger->errors);
+        $this->assertStringNotContainsString('private-failed-payload', implode("\n", $logger->messages));
+        foreach ($logger->errors as $context) {
+            $this->assertArrayNotHasKey('payload', $context);
+            $this->assertArrayNotHasKey('headers', $context);
+            $this->assertStringNotContainsString('secret-token', json_encode($context));
+            $this->assertStringNotContainsString('private-failed-payload', json_encode($context));
+        }
+        $losses = array_values(array_filter($logger->errors, static fn (array $context): bool => isset($context['header_names'])));
+        $this->assertCount(1, $losses);
+        $context = $losses[0];
         $this->assertSame(['failed-id', 'failed-correlation', 'eu', 'async', 'handle.endpoint', 'handling failed'], [$context['message_id'], $context['correlation_id'], $context['region'], $context['channel'], $context['endpoint_id'], $context['exception']->getMessage()]);
         $this->assertContains('token', $context['header_names']);
-        $this->assertArrayNotHasKey('headers', $context);
-        $this->assertStringNotContainsString('secret-token', json_encode($context));
     }
 
     public function test_message_a_handler_rejects_is_logged_as_lost_at_error_level_and_not_handled_again(): void
@@ -626,6 +633,38 @@ final class CoroutineMessageChannelTest extends TestCase
         CoroutineTesting::runAtOnce(static fn () => $ecotone->sendCommandWithRouting('handle', 'payload', metadata: ['tenant' => 'failed-tenant']));
 
         $this->assertSame([['payload', 'handling failed', 'failed-tenant']], $handler->failures);
+    }
+
+    #[DataProvider('headers_the_channel_refuses')]
+    public function test_a_message_the_channel_refuses_for_its_header_reaches_the_error_channel_of_the_bus_with_that_refusal(string $header, mixed $value): void
+    {
+        $handler = new class () {
+            public array $failures = [];
+
+            #[Asynchronous('async')]
+            #[CommandHandler('handle', endpointId: 'handle.endpoint')]
+            public function handle(string $payload): void
+            {
+            }
+
+            #[InternalHandler('failures')]
+            public function failed(string $payload, #[Header(ErrorContext::EXCEPTION_MESSAGE)] string $exception, #[Header(ErrorContext::EXCEPTION_CODE)] int $code, #[Header('tenant')] string $tenant): void
+            {
+                $this->failures[] = [$payload, strtok($exception, '.'), $code, $tenant];
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([CoroutineChannelCommandBusWithErrorChannel::class], [$handler], extensionObjects: [CoroutineMessageChannelBuilder::create('async')], licenceKey: LicenceTesting::VALID_LICENCE);
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->getGateway(CoroutineChannelCommandBusWithErrorChannel::class)->sendWithRouting('handle', 'payload', metadata: [$header => $value, 'tenant' => 'acme']));
+
+        $given = is_string($value) ? 'text that is not a number' : 'a value of type ' . $value::class;
+        $this->assertSame([['payload', "Coroutine message channel `async` cannot take a message whose `{$header}` header is {$given}", MessagingErrorCode::HeaderValueOfWrongType->value, 'acme']], $handler->failures);
+    }
+
+    public static function headers_the_channel_refuses(): iterable
+    {
+        yield 'delay' => [MessageHeaders::DELIVERY_DELAY, 'tomorrow'];
+        yield 'priority' => [MessageHeaders::PRIORITY, Duration::seconds(1)];
     }
 
     public function test_console_consumer_start_is_refused(): void
@@ -1699,7 +1738,7 @@ final class CoroutineMessageChannelTest extends TestCase
     {
         $logger = new class () extends AbstractLogger {
             public array $records = [];
-            private int $failures = 0;
+            public int $failures = 0;
             private Coroutine\Channel $release;
 
             public function __construct()
@@ -1709,15 +1748,16 @@ final class CoroutineMessageChannelTest extends TestCase
 
             public function log($level, Stringable|string $message, array $context = []): void
             {
-                if (isset($context['endpoint_id'])) {
-                    $this->records[$context['message_id']] = $context['endpoint_id'];
-                } elseif ($level === 'critical' && isset($context['exception'])) {
+                if ($level === 'critical' && isset($context['exception'])) {
                     $this->failures++;
                     if ($this->failures === 2) {
                         $this->release->close();
                     } else {
                         $this->release->pop();
                     }
+                }
+                if (isset($context['endpoint_id'])) {
+                    $this->records[$context['message_id']] = $context['endpoint_id'];
                 }
             }
         };
@@ -1744,6 +1784,7 @@ final class CoroutineMessageChannelTest extends TestCase
         });
 
         ksort($logger->records);
+        $this->assertSame(2, $logger->failures);
         $this->assertSame(['a' => 'first.endpoint', 'b' => 'second.endpoint'], $logger->records);
     }
 
@@ -2340,6 +2381,11 @@ final class CoroutineChannelCommand
     public function __construct(public readonly Closure $callback)
     {
     }
+}
+
+#[ErrorChannel('failures')]
+interface CoroutineChannelCommandBusWithErrorChannel extends CommandBus
+{
 }
 
 interface CoroutineChannelGateway

@@ -16,6 +16,7 @@ use Ecotone\Api\EventSourcing\EmitToStream;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\EventStreamEmitter;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
@@ -183,8 +184,9 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
     public function test_emitting_to_a_stream_of_ecotone_1x_appends_to_the_events_already_in_it(?string $licenceKey): void
     {
         $downstream = $this->projectionReadingTheStreamOfEcotone1x();
-        $applicationBeforeTheUpgrade = $this->bootstrap(
-            new #[Stream(legacyStreamName: 'projection_ticket_list')] class () {
+        $applicationBeforeTheUpgrade = $this->bootstrapWith(
+            [StreamConfiguration::createdByEcotone1('projection_ticket_list')],
+            new #[Stream('projection_ticket_list')] class () {
                 #[CommandHandler('recordTicketListUpdate')]
                 public function record(string $ticketId, EventStreamEmitter $eventStreamEmitter): void
                 {
@@ -197,14 +199,14 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
         $applicationBeforeTheUpgrade->sendCommandWithRouting('recordTicketListUpdate', '100');
         self::assertSame(['100'], $applicationBeforeTheUpgrade->sendQueryWithRouting('getUpdatedTickets'));
 
-        $projection = new #[Projection('ticket_list'), FromAggregateStream(Ticket::class), EmitToStream(legacyStreamName: 'projection_ticket_list')] class () {
+        $projection = new #[Projection('ticket_list'), FromAggregateStream(Ticket::class), EmitToStream('projection_ticket_list')] class () {
             #[EventHandler(endpointId: 'ticketList.addTicket')]
             public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
             {
                 $eventStreamEmitter->emit([new TicketListUpdated($event->getTicketId())]);
             }
         };
-        $ecotone = $this->bootstrap($projection, $licenceKey, $downstream);
+        $ecotone = $this->bootstrapWith([StreamConfiguration::createdByEcotone1('projection_ticket_list')], $projection, $licenceKey, $downstream);
         $ecotone->sendCommand(new RegisterTicket('123', 'Johnny', 'alert'));
 
         self::assertEquals(
@@ -217,7 +219,7 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
     #[DataProvider('licences')]
     public function test_emitting_to_a_stream_on_another_connection_stores_the_event_on_that_connection(?string $licenceKey): void
     {
-        $projection = new #[Projection('emitting_to_the_reporting_connection'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] class () {
+        $projection = new #[Projection('emitting_to_the_reporting_connection'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
             #[EventHandler(endpointId: 'emittingToTheReportingConnection.addTicket')]
             public function addTicket(TicketWasRegistered $event, EventStreamEmitter $eventStreamEmitter): void
             {
@@ -233,6 +235,7 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
                 DbalConnectionFactory::class => $this->connectionForTenantA(),
                 'reporting_connection' => $this->connectionForTenantB(),
             ],
+            extensionObjects: [StreamConfiguration::create('emitted_notifications')->withConnection('reporting_connection')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
             licenceKey: $licenceKey,
@@ -375,58 +378,6 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
         );
     }
 
-    public function test_emitting_to_a_stream_another_class_declares_as_a_stream_of_ecotone_1x_is_refused(): void
-    {
-        $projection = new #[Projection('emitting_to_a_new_table'), FromAggregateStream(Ticket::class), EmitToStream('projection_ticket_list')] class () {
-            #[EventHandler(endpointId: 'emittingToANewTable.addTicket')]
-            public function addTicket(TicketWasRegistered $event): void
-            {
-            }
-        };
-        $legacyStream = new #[Stream(legacyStreamName: 'projection_ticket_list')] class () {
-        };
-
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(
-            "The stream 'projection_ticket_list' is declared in two ways that store it in different places: "
-            . "#[EmitToStream('projection_ticket_list')] on " . $projection::class . " in the table 'projection_ticket_list' on the connection '" . DbalConnectionFactory::class . "', and "
-            . "#[Stream(legacyStreamName: 'projection_ticket_list')] on " . $legacyStream::class . " in the table '_" . sha1('projection_ticket_list') . "' on the connection '" . DbalConnectionFactory::class . "'. "
-            . 'A stream has one table on one connection, so the events written through one declaration would never be read through the other. '
-            . "Declare it the same way in both places: #[EmitToStream(legacyStreamName: 'projection_ticket_list')] on the first or #[Stream('projection_ticket_list')] on the second. "
-            . 'Or name another stream in one of them.'
-        );
-
-        $this->bootstrap($projection, LicenceTesting::VALID_LICENCE, $legacyStream);
-    }
-
-    public function test_two_projections_emitting_to_one_stream_on_different_connections_are_refused(): void
-    {
-        $onDefaultConnection = new #[Projection('emitting_on_the_default_connection'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications')] class () {
-            #[EventHandler(endpointId: 'emittingOnTheDefaultConnection.addTicket')]
-            public function addTicket(TicketWasRegistered $event): void
-            {
-            }
-        };
-        $onReportingConnection = new #[Projection('emitting_on_the_reporting_connection'), FromAggregateStream(Ticket::class), EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] class () {
-            #[EventHandler(endpointId: 'emittingOnTheReportingConnection.addTicket')]
-            public function addTicket(TicketWasRegistered $event): void
-            {
-            }
-        };
-
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(
-            "The stream 'emitted_notifications' is declared in two ways that store it in different places: "
-            . "#[EmitToStream('emitted_notifications')] on " . $onDefaultConnection::class . " in the table 'emitted_notifications' on the connection '" . DbalConnectionFactory::class . "', and "
-            . "#[EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] on " . $onReportingConnection::class . " in the table 'emitted_notifications' on the connection 'reporting_connection'. "
-            . 'A stream has one table on one connection, so the events written through one declaration would never be read through the other. '
-            . "Declare it the same way in both places: #[EmitToStream('emitted_notifications', connectionReferenceName: 'reporting_connection')] on the first or #[EmitToStream('emitted_notifications')] on the second. "
-            . 'Or name another stream in one of them.'
-        );
-
-        $this->bootstrap($onDefaultConnection, LicenceTesting::VALID_LICENCE, $onReportingConnection);
-    }
-
     #[DataProvider('licences')]
     public function test_emitting_explicitly_to_the_default_stream_of_the_aggregate_the_projection_reads(?string $licenceKey): void
     {
@@ -494,25 +445,6 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
         self::assertSame(1, $ecotone->sendQueryWithRouting('getHandledCount'));
     }
 
-    public function test_emit_to_stream_naming_both_a_stream_and_a_stream_of_ecotone_1x_is_refused(): void
-    {
-        $projection = new #[Projection('naming_both'), FromAggregateStream(Ticket::class), EmitToStream('ticket_list_updates', legacyStreamName: 'projection_ticket_list')] class () {
-            #[EventHandler(endpointId: 'namingBoth.addTicket')]
-            public function addTicket(TicketWasRegistered $event): void
-            {
-            }
-        };
-
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(
-            "#[EmitToStream] names both the stream 'ticket_list_updates' and the Ecotone 1.x stream 'projection_ticket_list', and EventStreamEmitter::emit() writes to one stream. "
-            . "A stream Ecotone 1.x created keeps its name, because the projections reading it store their position under it: use #[EmitToStream(legacyStreamName: 'projection_ticket_list')]. "
-            . "For a new, empty stream use #[EmitToStream('ticket_list_updates')]."
-        );
-
-        $this->bootstrap($projection);
-    }
-
     public function test_emit_to_stream_naming_no_stream_is_refused(): void
     {
         $projection = new #[Projection('naming_none'), FromAggregateStream(Ticket::class), EmitToStream] class () {
@@ -525,7 +457,7 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage(
             '#[EmitToStream] names no stream, so EventStreamEmitter::emit() has nowhere to write. '
-            . "Name the stream: #[EmitToStream('order_list_updates')], or for a stream Ecotone 1.x created, #[EmitToStream(legacyStreamName: 'projection_order_list')]. "
+            . "Name the stream: #[EmitToStream('order_list_updates')]. "
             . 'To emit to the default stream ecotone_event_stream, remove the attribute.'
         );
 
@@ -546,25 +478,6 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
             '#[Stream] is declared on the projection ' . $projection::class . ', where it could be read as the stream the projection reads or as the stream it emits to. '
             . "Replace it with #[EmitToStream('emitted_notifications')] to make EventStreamEmitter::emit() write there, which also declares the stream for EventStreamEmitter::linkTo(). "
             . "The streams the projection reads are named with #[FromStream] or #[FromAggregateStream]; to declare a stream it reads, move #[Stream('emitted_notifications')] to the class that owns the stream's events, or to any other class Ecotone scans."
-        );
-
-        $this->bootstrap($projection);
-    }
-
-    public function test_a_stream_of_ecotone_1x_declared_on_a_projection_is_refused(): void
-    {
-        $projection = new #[Projection('declaring_a_legacy_stream'), FromAggregateStream(Ticket::class), Stream(legacyStreamName: 'projection_ticket_list', connectionReferenceName: 'reporting_connection')] class () {
-            #[EventHandler(endpointId: 'declaringALegacyStream.addTicket')]
-            public function addTicket(TicketWasRegistered $event): void
-            {
-            }
-        };
-
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage(
-            '#[Stream] is declared on the projection ' . $projection::class . ', where it could be read as the stream the projection reads or as the stream it emits to. '
-            . "Replace it with #[EmitToStream(legacyStreamName: 'projection_ticket_list', connectionReferenceName: 'reporting_connection')] to make EventStreamEmitter::emit() write there, which also declares the stream for EventStreamEmitter::linkTo(). "
-            . "The streams the projection reads are named with #[FromStream] or #[FromAggregateStream]; to declare a stream it reads, move #[Stream(legacyStreamName: 'projection_ticket_list', connectionReferenceName: 'reporting_connection')] to the class that owns the stream's events, or to any other class Ecotone scans."
         );
 
         $this->bootstrap($projection);
@@ -771,6 +684,11 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
 
     private function bootstrap(object $projection, ?string $licenceKey = LicenceTesting::VALID_LICENCE, object ...$collaborators): FlowTestSupport
     {
+        return $this->bootstrapWith([], $projection, $licenceKey, ...$collaborators);
+    }
+
+    private function bootstrapWith(array $extensionObjects, object $projection, ?string $licenceKey, object ...$collaborators): FlowTestSupport
+    {
         return $this->bootstrapFlowTesting(
             classesToResolve: [Ticket::class, TicketEventConverter::class, TicketListUpdatedConverter::class, TicketListUpdated::class, $projection::class, ...array_map(fn (object $collaborator) => $collaborator::class, $collaborators)],
             containerOrAvailableServices: [
@@ -780,6 +698,7 @@ final class EventStreamEmitterStreamTest extends EventSourcingMessagingTestCase
                 new TicketListUpdatedConverter(),
                 DbalConnectionFactory::class => $this->getConnectionFactory(),
             ],
+            extensionObjects: $extensionObjects,
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
             licenceKey: $licenceKey,

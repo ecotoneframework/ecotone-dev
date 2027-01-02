@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Ecotone\Api\EventSourcing;
 
 use Attribute;
-use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
+use Ecotone\EventSourcing\Config\StreamSettingOnAttributeGuard;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 #[Attribute(Attribute::TARGET_CLASS)]
@@ -19,21 +19,14 @@ final class EmitToStream
 {
     public function __construct(
         public readonly ?string $stream = null,
-        public readonly ?string $legacyStreamName = null,
-        public readonly string $connectionReferenceName = DbalConnectionReference::DEFAULT,
+        ?string $legacyStreamName = null,
+        ?string $connectionReferenceName = null,
     ) {
-        if ($stream !== null && $legacyStreamName !== null) {
-            throw ConfigurationException::create(
-                "#[EmitToStream] names both the stream '{$stream}' and the Ecotone 1.x stream '{$legacyStreamName}', and EventStreamEmitter::emit() writes to one stream. "
-                . "A stream Ecotone 1.x created keeps its name, because the projections reading it store their position under it: use #[EmitToStream(legacyStreamName: '{$legacyStreamName}')]. "
-                . "For a new, empty stream use #[EmitToStream('{$stream}')].",
-                DbalEventSourcingErrorCode::EmitToStreamNamingTwoStreams
-            );
-        }
-        if (($stream ?? $legacyStreamName ?? '') === '') {
+        StreamSettingOnAttributeGuard::assertCarriesTheNameOnly(attribute: 'EmitToStream', streamName: $stream, legacyStreamName: $legacyStreamName, connectionReferenceName: $connectionReferenceName);
+        if (($stream ?? '') === '') {
             throw ConfigurationException::create(
                 '#[EmitToStream] names no stream, so EventStreamEmitter::emit() has nowhere to write. '
-                . "Name the stream: #[EmitToStream('order_list_updates')], or for a stream Ecotone 1.x created, #[EmitToStream(legacyStreamName: 'projection_order_list')]. "
+                . "Name the stream: #[EmitToStream('order_list_updates')]. "
                 . 'To emit to the default stream ecotone_event_stream, remove the attribute.',
                 DbalEventSourcingErrorCode::EmitToStreamWithoutStream
             );

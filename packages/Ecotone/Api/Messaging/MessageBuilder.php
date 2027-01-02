@@ -48,7 +48,7 @@ final class MessageBuilder
     {
         Assert::notNull($payload, 'Trying to configure message with null payload', code: MessagingErrorCode::MessageWithNullPayload);
         if ($payload instanceof Message) {
-            throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}", MessagingErrorCode::MessagePayloadIsAnotherMessage);
+            throw InvalidArgumentException::create("A message cannot contain another message as its payload. Pass the payload of Message with id `{$payload->getHeaders()->getMessageId()}` using getPayload().", MessagingErrorCode::MessagePayloadIsAnotherMessage);
         }
 
         $draft = clone $this;
@@ -67,7 +67,7 @@ final class MessageBuilder
     {
         Assert::notNull($payload, 'Trying to configure message with null payload', code: MessagingErrorCode::MessageWithNullPayload);
         if ($payload instanceof Message) {
-            throw InvalidArgumentException::create("Payload for building message can not be another message for {$payload}", MessagingErrorCode::MessagePayloadIsAnotherMessage);
+            throw InvalidArgumentException::create("A message cannot contain another message as its payload. Pass the payload of Message with id `{$payload->getHeaders()->getMessageId()}` using getPayload().", MessagingErrorCode::MessagePayloadIsAnotherMessage);
         }
 
         $this->payload = $payload;

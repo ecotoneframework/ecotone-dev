@@ -2,7 +2,6 @@
 
 namespace Ecotone\EventSourcing\Config;
 
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\InterfaceToCallReference;
@@ -19,17 +18,17 @@ use Ecotone\Messaging\Handler\ServiceActivator\MessageProcessorActivatorBuilder;
  */
 final class EventStoreBuilder extends InputOutputMessageHandlerBuilder
 {
-    private function __construct(private string $methodName, private array $parameterConverters, EventSourcingConfiguration $eventSourcingConfiguration, private Reference $eventStoreReference)
+    private function __construct(private string $methodName, private array $parameterConverters, private Reference $eventStoreReference)
     {
-        $this->inputMessageChannelName = $eventSourcingConfiguration->eventStoreReferenceName . $methodName;
+        $this->inputMessageChannelName = EventStore::class . $methodName;
     }
 
     /**
      * @param ParameterConverterBuilder[] $parameterConverters
      */
-    public static function create(string $methodName, array $parameterConverters, EventSourcingConfiguration $eventSourcingConfiguration, Reference $eventStoreReference): static
+    public static function create(string $methodName, array $parameterConverters, Reference $eventStoreReference): static
     {
-        return new self($methodName, $parameterConverters, $eventSourcingConfiguration, $eventStoreReference);
+        return new self(methodName: $methodName, parameterConverters: $parameterConverters, eventStoreReference: $eventStoreReference);
     }
 
     public function getInterceptedInterface(InterfaceToCallRegistry $interfaceToCallRegistry): InterfaceToCall

@@ -22,7 +22,6 @@ enum DbalEventSourcingErrorCode: int implements ErrorCode
     case DbalModuleNotEnabled = 40507;
     case StreamNotDeclared = 40508;
     case FlowTestWithoutEventStoreConnection = 40509;
-    case LegacyStreamRenamed = 40510;
     case EmitOutsideProjection = 40511;
     case UndeclaredStreamReadByProjection = 40512;
     case UndeclaredStreamAppendedTo = 40513;
@@ -40,16 +39,20 @@ enum DbalEventSourcingErrorCode: int implements ErrorCode
     case AggregateIdentifierMissing = 40525;
     case ConcurrentAppendUniqueConstraintViolated = 40526;
     case TagVersionLockedByConcurrentTransaction = 40527;
-    case EmitToStreamNamingTwoStreams = 40528;
     case EmitToStreamWithoutStream = 40529;
     case StreamDeclaredOnProjection = 40530;
     case EmitToStreamOutsideProjection = 40531;
-    case EmittedStreamDeclaredInTwoPlaces = 40532;
-    case EmitToDefaultStreamStoredElsewhere = 40534;
-    case TaggedEventOnOtherConnectionThanEventStore = 40535;
+    case StreamConfiguredTwice = 40537;
+    case DefaultStreamConfiguredByName = 40538;
+    case StreamSettingOnEventSourcingConfiguration = 40539;
+    case StreamTableOnDefaultConnection = 40542;
     case CounterMigrationWithoutTransaction = 40543;
     case CounterMigrationWithoutCompositeAggregate = 40544;
     case ConflictingAggregateCounters = 40545;
     case AggregateCounterChangedDuringMigration = 40546;
     case InvalidCompositeCounter = 40547;
+    case StreamTableConfiguredTwice = 40548;
+    case DefaultStreamTableNameEmpty = 40549;
+    case EventStoreNameOnEventSourcingConfiguration = 40551;
+    case DefaultStreamTableOnEventSourcingConfiguration = 40552;
 }

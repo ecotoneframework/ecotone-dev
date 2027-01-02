@@ -7,11 +7,10 @@ namespace Ecotone\EventSourcing\Console;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ConsoleParameterOption;
 use Ecotone\Api\Console\ConsoleCommandResultSet;
-use Ecotone\Api\Gateway\EcotoneClockInterface;
-use Ecotone\Dbal\DbalReconnectableConnectionFactory;
+use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\Tag\TagSchemaVerifier;
+use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\EventSourcing\Tagging\DynamicConsistencyBoundaryDisabled;
-use Interop\Queue\ConnectionFactory;
 
 /**
  * licence Enterprise
@@ -34,10 +33,10 @@ use Interop\Queue\ConnectionFactory;
 final class TagVerifySchemaConsoleCommand
 {
     public function __construct(
-        private ConnectionFactory $connectionFactory,
+        private DbalEventStore $eventStore,
+        private StreamTableRegistry $streamTableRegistry,
         private TagSchemaVerifier $verifier,
         private bool $dynamicConsistencyBoundaryEnabled,
-        private EcotoneClockInterface $clock,
     ) {
     }
 
@@ -49,17 +48,38 @@ final class TagVerifySchemaConsoleCommand
             throw DynamicConsistencyBoundaryDisabled::exception();
         }
 
-        $connection = (new DbalReconnectableConnectionFactory($this->connectionFactory, $this->clock))->createContext()->getDbalConnection();
-
-        $problems = [
-            ...$this->verifier->verifyTagTables($connection),
-            ...$this->verifier->verifyLegacyStreamTables($connection, $legacyStream),
-        ];
+        $problems = [];
+        $connectionReferenceNames = $this->streamTableRegistry->connectionReferenceNames();
+        foreach ($connectionReferenceNames as $connectionReferenceName) {
+            $connection = $this->eventStore->getConnectionForStream($this->streamTableRegistry->streamNamesOn($connectionReferenceName)[0]);
+            $found = [
+                ...$this->verifier->verifyTagTables($connection),
+                ...$this->verifier->verifyLegacyStreamTables($connection, $this->tablesOn($connectionReferenceName, $legacyStream)),
+            ];
+            $place = count($connectionReferenceNames) === 1 ? '' : "On connection '{$connectionReferenceName}': ";
+            $problems = [...$problems, ...array_map(static fn (string $problem): string => $place . $problem, $found)];
+        }
 
         if ($problems === []) {
             return ConsoleCommandResultSet::create(['Status'], [['Schema is consistent with the DCB tag-table requirements.']]);
         }
 
         return ConsoleCommandResultSet::create(['Problem and fix'], array_map(static fn (string $problem) => [$problem], $problems));
+    }
+
+    /**
+     * @param string[] $tableNames
+     * @return string[]
+     */
+    private function tablesOn(string $connectionReferenceName, array $tableNames): array
+    {
+        $tablesOfStreams = $this->streamTableRegistry->tablesFor($connectionReferenceName);
+        if (! $this->streamTableRegistry->isDefaultConnection($connectionReferenceName)) {
+            return array_values(array_intersect($tableNames, $tablesOfStreams));
+        }
+
+        $tablesElsewhere = array_merge(...array_map($this->streamTableRegistry->tablesFor(...), $this->streamTableRegistry->connectionReferenceNames()));
+
+        return array_values(array_filter($tableNames, static fn (string $tableName): bool => in_array($tableName, $tablesOfStreams, true) || ! in_array($tableName, $tablesElsewhere, true)));
     }
 }

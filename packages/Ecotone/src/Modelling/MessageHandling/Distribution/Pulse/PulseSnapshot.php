@@ -142,7 +142,7 @@ final class PulseSnapshot
 
         $known = $request['known'];
         if (! is_array($known) || ($known !== [] && array_is_list($known)) || array_filter($known, static fn (mixed $digest): bool => ! is_string($digest)) !== []) {
-            throw InvalidArgumentException::create("A Pulse snapshot request names the sections Pulse already holds as `known`, a JSON object of section name to the digest of that section, but `{$payload}` was sent. Send {\"known\": {\"flowGraph\": \"<digest>\"}}, taking each digest from `digests` of an earlier snapshot, or send {} to receive every section.", PulseErrorCode::SnapshotKnownSectionsInvalid);
+            throw InvalidArgumentException::create('A Pulse snapshot request names the sections Pulse already holds as `known`, a JSON object of section name to the digest of that section. Send {"known": {"flowGraph": "<digest>"}}, taking each digest from `digests` of an earlier snapshot, or send {} to receive every section.', PulseErrorCode::SnapshotKnownSectionsInvalid);
         }
 
         return $known;

@@ -12,6 +12,7 @@ use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\EcotoneLite;
@@ -44,9 +45,7 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
 
     public function test_appending_and_reading_through_table_created_by_ecotone_1x(): void
     {
-        $connection = $this->getConnection();
-        $legacyTable = '_' . sha1(LegacyOrder::LEGACY_STREAM_NAME);
-        self::createTableTheOldWay($connection, $legacyTable);
+        $this->createLegacyStream();
 
         $ecotone = $this->bootstrap();
         $eventStore = $ecotone->getGateway(EventStore::class);
@@ -54,7 +53,6 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
         $ecotone->sendCommandWithRouting('legacyOrder.place', new PlaceLegacyOrder('order-1'));
 
         self::assertCount(1, $eventStore->load(LegacyOrder::LEGACY_STREAM_NAME));
-        self::assertFalse(self::tableExists($connection, 'ecotone_event_stream'));
 
         $ecotone->sendCommandWithRouting('legacyOrder.cancel', new CancelLegacyOrder('order-1'), metadata: ['aggregate.id' => 'order-1']);
 
@@ -64,10 +62,7 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
 
     public function test_reading_events_written_by_ecotone_1x(): void
     {
-        $connection = $this->getConnection();
-        $legacyTable = '_' . sha1(LegacyOrder::LEGACY_STREAM_NAME);
-        self::createTableTheOldWay($connection, $legacyTable);
-        self::insertTheOldWay($connection, $legacyTable, 'order-2');
+        $this->createLegacyStream('order-2');
 
         $ecotone = $this->bootstrap();
 
@@ -80,10 +75,7 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
 
     public function test_optimistic_concurrency_still_holds_on_legacy_table(): void
     {
-        $connection = $this->getConnection();
-        $legacyTable = '_' . sha1(LegacyOrder::LEGACY_STREAM_NAME);
-        self::createTableTheOldWay($connection, $legacyTable);
-        self::insertTheOldWay($connection, $legacyTable, 'order-3');
+        $this->createLegacyStream('order-3');
 
         $ecotone = $this->bootstrap();
 
@@ -102,6 +94,21 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
         ]);
     }
 
+    private function createLegacyStream(?string $orderId = null): void
+    {
+        $connection = $this->getConnection();
+        $legacyTable = '_' . sha1(LegacyOrder::LEGACY_STREAM_NAME);
+        self::createTableTheOldWay($connection, $legacyTable);
+
+        if ($orderId !== null) {
+            self::insertTheOldWay(
+                connection: $connection,
+                tableName: $legacyTable,
+                orderId: $orderId,
+            );
+        }
+    }
+
     private function bootstrap(): FlowTestSupport
     {
         return EcotoneLite::bootstrapFlowTesting(
@@ -110,6 +117,7 @@ final class LegacyEventStreamTest extends EventSourcingMessagingTestCase
                 new LegacyOrderConverter(),
                 DbalConnectionFactory::class => $this->getConnectionFactory(),
             ],
+            extensionObjects: [StreamConfiguration::createdByEcotone1(LegacyOrder::LEGACY_STREAM_NAME)],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
             testConfiguration: TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false),

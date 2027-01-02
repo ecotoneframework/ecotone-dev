@@ -5803,9 +5803,15 @@ by hand and has a table of that name on both connections: it reads the other tab
 Two different streams targeting one table on the same connection are refused at startup (40548), because either would
 read the other's events. Give the default stream a distinct table with `StreamConfiguration::forDefault(tableName: 'shop_events')`
 or choose another connection for the named stream. The same table name on two different connections is supported.
-A 1.x stream can still be read by its original name and its hashed table name. Declare the original name with
-`StreamConfiguration::createdByEcotone1()` and leave the hashed name without a separate configuration. Both names
-then refer to the same history on that connection.
+A 1.x stream on the default stream connection can still be read by its original name and its hashed table name.
+Declare the original name with `StreamConfiguration::createdByEcotone1()` and leave the hashed name without a
+separate configuration.
+
+If the 1.x stream lives on another connection, such as `sales`, use its original name for every reader and writer
+and configure it with `StreamConfiguration::createdByEcotone1('App\Order')->withConnection('sales')`. A bare hash
+would read from the default stream connection, and configuring the hash on `sales` as a second stream triggers 40548.
+Before resuming projections, check both databases for events and check the stream names in stored projection positions.
+If a position under the hash cannot be reused under the original name, rebuild that projection from the verified history.
 
 Each refusal shows the configuration to write, with the values found. Two configurations of one stream are refused
 (40537), and so is the default stream configured by its name (40538). A configuration declares its stream, so a stream that

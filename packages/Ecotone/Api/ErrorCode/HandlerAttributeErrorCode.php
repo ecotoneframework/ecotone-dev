@@ -102,4 +102,5 @@ enum HandlerAttributeErrorCode: int implements ErrorCode
     case SplitterWithoutIterableReturnType = 11090;
     case SplitterGatheringHandlerWithoutEndpointId = 11091;
     case SplitterHandlerWithoutOutputChannel = 11092;
+    case DefaultTimeToLiveOnChannelThatDoesNotExpire = 11093;
 }

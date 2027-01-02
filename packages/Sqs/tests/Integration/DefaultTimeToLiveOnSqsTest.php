@@ -7,7 +7,6 @@ namespace Test\Ecotone\Sqs\Integration;
 use Ecotone\Api\Attribute\Asynchronous;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\QueryHandler;
-use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\DynamicMessageChannelBuilder;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\MessageChannelBuilder;
@@ -83,7 +82,7 @@ final class DefaultTimeToLiveOnSqsTest extends ConnectionTestCase
     private function expectRefusalOf(string $channelName): void
     {
         $this->expectException(Exception::class);
-        $this->expectExceptionCode(HandlerAttributeErrorCode::TimeToLiveOnChannelThatDoesNotExpire->value);
+        $this->expectExceptionCode(11093);
         $this->expectExceptionMessage("Message channel `{$channelName}` has a default time to live, set with withDefaultTimeToLive(), but it does not expire messages, so a message would stay in the channel until it is handled. Remove withDefaultTimeToLive() from the channel, or use a message channel that expires messages. To have old messages dropped anyway, limit at the broker how long it keeps them.");
     }
 

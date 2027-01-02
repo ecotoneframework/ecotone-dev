@@ -37,6 +37,7 @@ final class DeliveryAttributesOnAmqpStreamTest extends AmqpMessagingTestCase
         };
 
         $this->expectException(ConfigurationException::class);
+        $this->expectExceptionCode(11044);
         $this->expectExceptionMessage('Handler ' . $handler::class . '::place (endpoint `place_order_handler`) has #[TimeToLive], but message channel `delivery_orders_stream` does not expire messages, so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or send it through a message channel that expires messages.');
 
         $this->bootstrap($handler);
@@ -81,6 +82,7 @@ final class DeliveryAttributesOnAmqpStreamTest extends AmqpMessagingTestCase
         };
 
         $this->expectException(ConfigurationException::class);
+        $this->expectExceptionCode(11044);
         $this->expectExceptionMessage('Handler ' . $handler::class . '::place (endpoint `place_order_handler`) has #[TimeToLive], but message channel `delivery_orders_stream` does not expire messages, and it is the first of the combined message channels `delivery_orders_stream`, `delivery_orders_queue`, the only one a message is expired in, so the message would stay in the channel until it is handled. Remove #[TimeToLive] from this handler, or put a message channel that expires messages first.');
 
         $this->bootstrap($handler);

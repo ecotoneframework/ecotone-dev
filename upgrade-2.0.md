@@ -5489,9 +5489,9 @@ channel that delays or expires messages (DBAL, AMQP, Redis).
 **Before:** `SqsBackedMessageChannelBuilder` and `AmqpStreamChannelBuilder` accepted `withDefaultTimeToLive()` and
 ignored it: a message older than the time to live was still handled.
 
-**Now:** a default time to live other than `0` is a `ConfigurationException` at bootstrap with the code `11044`, the one
-of `#[TimeToLive]` on such a channel, also when the channel is an internal channel of a dynamic channel. The message names
-the channel. `0` is still accepted and has no effect, and the DBAL, RabbitMQ queue and Redis channels expire messages as before.
+**Now:** a default time to live other than `0` is a `ConfigurationException` at bootstrap with the code `11093`,
+also when the channel is an internal channel of a dynamic channel. The existing `#[TimeToLive]` refusal keeps code `11044`.
+The message names the channel. `0` is still accepted and has no effect, and the DBAL, RabbitMQ queue and Redis channels expire messages as before.
 
 **How to adapt:** remove `withDefaultTimeToLive()`: the application behaves as it did. To have old messages dropped,
 use a channel that expires them, or limit at the broker how long it keeps them: the message retention period of the SQS

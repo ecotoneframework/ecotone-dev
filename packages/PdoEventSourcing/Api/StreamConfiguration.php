@@ -41,13 +41,13 @@ final class StreamConfiguration
         return new self(streamName: $streamName, tableName: '_' . sha1($streamName), isCreatedByEcotone1: true);
     }
 
-    public static function forDefault(?string $connection = null, string $name = EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME): self
+    public static function forDefault(?string $connection = null, string $tableName = EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME): self
     {
-        if ($name === '') {
-            throw ConfigurationException::create("StreamConfiguration::forDefault(name: '') names no table for the default stream. Pass the name of its table, or leave name out to keep '" . EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME . "'.", DbalEventSourcingErrorCode::StreamNameEmpty);
+        if ($tableName === '') {
+            throw ConfigurationException::create("StreamConfiguration::forDefault(tableName: '') names no table for the default stream. Pass the name of its table, or leave tableName out to keep '" . EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME . "'.", DbalEventSourcingErrorCode::DefaultStreamTableNameEmpty);
         }
 
-        return new self(streamName: EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, tableName: $name, isForDefault: true, connection: $connection);
+        return new self(streamName: EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME, tableName: $tableName, isForDefault: true, connection: $connection);
     }
 
     public function withConnection(string $connection): self

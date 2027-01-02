@@ -64,7 +64,7 @@ final class StreamConfiguration
 {
     public static function create(string $streamName): self;
     public static function createdByEcotone1(string $streamName): self;
-    public static function forDefault(?string $connection = null, string $name = 'ecotone_event_stream'): self;
+    public static function forDefault(?string $connection = null, string $tableName = 'ecotone_event_stream'): self;
     public function withConnection(string $connection): self;
 }
 ```
@@ -73,7 +73,7 @@ final class StreamConfiguration
   declares it: no `#[Stream]` is needed for a stream only `EventStore::appendTo()` names
 - `createdByEcotone1('App\Order')` addresses the table Ecotone 1.x created (`_<sha1(streamName)>`), so 1.x data is read and
   appended to without migrating it
-- `forDefault('events_connection', 'shop_events')` moves the default stream; `name` is its table, the stream stays
+- `forDefault('events_connection', 'shop_events')` moves the default stream; `tableName` selects its table, the stream stays
   `ecotone_event_stream`. Every stream without a connection of its own follows it
 - refused at bootstrap: two configurations of one stream, and the default stream configured by its name
 - the database setup creates the table of each stream, and with Dynamic Consistency Boundary its tag tables, on its

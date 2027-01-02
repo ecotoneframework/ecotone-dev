@@ -43,7 +43,7 @@ final class OneEventStoreTest extends EventSourcingMessagingTestCase
             licenceKey: LicenceTesting::VALID_LICENCE,
         ));
 
-        self::assertSame(EventSourcingErrorCode::StreamSettingOnAttribute->value, $exception->getCode());
+        self::assertSame(EventSourcingErrorCode::EventStoreNameOnAttribute->value, $exception->getCode());
         self::assertSame(
             "{$found} names an event store, but there is one event store, always injected as " . EventStore::class . ", and every projection reads it. Write {$toWrite}. "
             . "If your application injects the event store as '{$name}', inject " . EventStore::class . " there, or make '{$name}' an alias of it in your own container.",
@@ -94,7 +94,7 @@ final class OneEventStoreTest extends EventSourcingMessagingTestCase
     {
         $exception = self::refusalOf(static fn () => EventSourcingConfiguration::create(eventStoreReferenceName: 'parcel_store'));
 
-        self::assertSame(DbalEventSourcingErrorCode::StreamSettingOnEventSourcingConfiguration->value, $exception->getCode());
+        self::assertSame(DbalEventSourcingErrorCode::EventStoreNameOnEventSourcingConfiguration->value, $exception->getCode());
         self::assertSame(
             "EventSourcingConfiguration::create(eventStoreReferenceName: 'parcel_store') names the event store, but there is one event store, always injected as " . EventStore::class . ', and every projection reads it. Write EventSourcingConfiguration::createWithDefaults(). '
             . "If your application injects the event store as 'parcel_store', inject " . EventStore::class . " there, or make 'parcel_store' an alias of it in your own container.",

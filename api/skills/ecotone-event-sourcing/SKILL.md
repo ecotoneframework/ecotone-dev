@@ -99,7 +99,7 @@ public function streams(): array
     return [
         StreamConfiguration::create('orders_stream')->withConnection('orders_connection'),
         StreamConfiguration::createdByEcotone1('App\Domain\Order'),  // keeps Ecotone 1.x's _<sha1(...)> table
-        StreamConfiguration::forDefault('events_connection'),        // the default stream; also takes name: '<table>'
+        StreamConfiguration::forDefault('events_connection'),        // the default stream; also takes tableName: '<table>'
     ];
 }
 ```

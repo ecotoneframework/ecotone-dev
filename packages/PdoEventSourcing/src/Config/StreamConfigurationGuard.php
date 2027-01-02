@@ -47,11 +47,11 @@ final class StreamConfigurationGuard
             return;
         }
 
-        $forDefault = StreamConfiguration::forDefault(connection: $streamConfiguration->connection, name: $streamConfiguration->tableName);
+        $forDefault = StreamConfiguration::forDefault(connection: $streamConfiguration->connection, tableName: $streamConfiguration->tableName);
 
         throw ConfigurationException::create(
             self::inPhp($streamConfiguration) . ' names the default stream. It holds the events of every aggregate without #[Stream], and every stream without a configuration of its own is on its connection, so it is configured with ' . self::inPhp($forDefault)
-            . ($streamConfiguration->isCreatedByEcotone1 ? '; ' : ". If its table has another name, add name: '<table>'; ")
+            . ($streamConfiguration->isCreatedByEcotone1 ? '; ' : ". If its table has another name, add tableName: '<table>'; ")
             . "the stream keeps the name '{$streamConfiguration->streamName}'.",
             DbalEventSourcingErrorCode::DefaultStreamConfiguredByName
         );
@@ -61,7 +61,7 @@ final class StreamConfigurationGuard
     {
         $connection = $streamConfiguration->connection === null ? null : self::connectionInPhp($streamConfiguration->connection);
         if ($streamConfiguration->isForDefault) {
-            $name = $streamConfiguration->tableName === StreamTableRegistry::DEFAULT_STREAM ? null : "name: '{$streamConfiguration->tableName}'";
+            $name = $streamConfiguration->tableName === StreamTableRegistry::DEFAULT_STREAM ? null : "tableName: '{$streamConfiguration->tableName}'";
 
             return 'StreamConfiguration::forDefault(' . implode(', ', array_filter([$connection, $name])) . ')';
         }

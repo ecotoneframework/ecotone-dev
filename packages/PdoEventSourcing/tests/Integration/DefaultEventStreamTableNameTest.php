@@ -151,7 +151,7 @@ final class DefaultEventStreamTableNameTest extends EventSourcingMessagingTestCa
             #[ServiceContext]
             public function defaultStream(): StreamConfiguration
             {
-                return StreamConfiguration::forDefault(name: 'ledger_events');
+                return StreamConfiguration::forDefault(tableName: 'ledger_events');
             }
         };
     }

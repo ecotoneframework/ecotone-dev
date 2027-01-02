@@ -196,7 +196,7 @@ final class ProjectionReadsConnectionOfItsStreamTest extends ProjectingTestCase
         };
         $ecotone = $this->bootstrap(
             services: [$projection, $stream],
-            configuration: StreamConfiguration::forDefault(name: 'parcel_stream'),
+            configuration: StreamConfiguration::forDefault(tableName: 'parcel_stream'),
             connections: [self::SECOND_CONNECTION => $this->connectionForTenantB()],
             extensionObjects: [DynamicConsistencyBoundaryConfiguration::createWithDefaults(), StreamConfiguration::create('parcel_stream')->withConnection(self::SECOND_CONNECTION)],
         );

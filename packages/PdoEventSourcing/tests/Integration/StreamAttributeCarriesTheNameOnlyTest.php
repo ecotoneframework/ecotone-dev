@@ -67,6 +67,23 @@ final class StreamAttributeCarriesTheNameOnlyTest extends EventSourcingMessaging
             "#[Stream('ecotone_event_stream', connectionReferenceName: 'second_connection')]: #[Stream]" . self::ONE_DATABASE
             . "#[Stream('ecotone_event_stream')] and give Ecotone StreamConfiguration::forDefault('second_connection')" . self::SERVICE_CONTEXT,
         ];
+        yield 'legacy stream zero' => [
+            new #[Stream('orders', legacyStreamName: '0')] class () {
+            },
+            "#[Stream('orders', legacyStreamName: '0')]: #[Stream]" . self::ONE_DATABASE
+            . "#[Stream('0')] and give Ecotone StreamConfiguration::createdByEcotone1('0')" . self::SERVICE_CONTEXT
+            . " Keep the name '0' wherever the stream is named, in #[FromStream] for example: projections keep their position under it.",
+        ];
+        yield 'legacy emitted stream zero' => [
+            new #[Projection('order_list'), FromStream('ecotone_event_stream'), EmitToStream(legacyStreamName: '0')] class () {
+                #[EventHandler]
+                public function when(stdClass $event): void
+                {
+                }
+            },
+            "#[EmitToStream(legacyStreamName: '0')]: #[EmitToStream]" . self::ONE_DATABASE
+            . "#[EmitToStream('0')] and give Ecotone StreamConfiguration::createdByEcotone1('0')" . self::SERVICE_CONTEXT,
+        ];
         yield 'a stream of Ecotone 1.x' => [
             new #[Stream(legacyStreamName: 'App\Order')] class () {
             },

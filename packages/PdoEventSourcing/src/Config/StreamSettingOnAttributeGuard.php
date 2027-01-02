@@ -16,14 +16,15 @@ final class StreamSettingOnAttributeGuard
 {
     public static function assertCarriesTheNameOnly(string $attribute, ?string $streamName, ?string $legacyStreamName, ?string $connectionReferenceName): void
     {
-        $storedUnder = $legacyStreamName ?: $streamName;
+        $isLegacy = $legacyStreamName !== null && $legacyStreamName !== '';
+        $storedUnder = $isLegacy ? $legacyStreamName : $streamName;
         if (($legacyStreamName === null && $connectionReferenceName === null) || $storedUnder === null || $storedUnder === '') {
             return;
         }
 
         throw ConfigurationException::create(
-            "#[{$attribute}(" . self::argumentsFound($streamName, $legacyStreamName, $connectionReferenceName) . ")]: #[{$attribute}] carries the name of the stream only: a stream is in one database, so it is configured once. "
-            . "Write #[{$attribute}('{$storedUnder}')] and give Ecotone " . StreamConfigurationGuard::inPhp(self::configurationOf($storedUnder, (bool) $legacyStreamName, $connectionReferenceName)) . ', returned from a #[ServiceContext] method.'
+            "#[{$attribute}(" . self::argumentsFound(streamName: $streamName, legacyStreamName: $legacyStreamName, connectionReferenceName: $connectionReferenceName) . ")]: #[{$attribute}] carries the name of the stream only: a stream is in one database, so it is configured once. "
+            . "Write #[{$attribute}('{$storedUnder}')] and give Ecotone " . StreamConfigurationGuard::inPhp(self::configurationOf(streamName: $storedUnder, isCreatedByEcotone1: $isLegacy, connectionReferenceName: $connectionReferenceName)) . ', returned from a #[ServiceContext] method.'
             . ($streamName !== null && $streamName !== $storedUnder ? " Keep the name '{$storedUnder}' wherever the stream is named, in #[FromStream] for example: projections keep their position under it." : ''),
             EventSourcingErrorCode::StreamSettingOnAttribute
         );
@@ -42,7 +43,7 @@ final class StreamSettingOnAttributeGuard
     {
         $streamConfiguration = $isCreatedByEcotone1 ? StreamConfiguration::createdByEcotone1($streamName) : StreamConfiguration::create($streamName);
         if ($streamName === StreamTableRegistry::DEFAULT_STREAM) {
-            return StreamConfiguration::forDefault(connection: $connectionReferenceName, name: $streamConfiguration->tableName);
+            return StreamConfiguration::forDefault(connection: $connectionReferenceName, tableName: $streamConfiguration->tableName);
         }
 
         return $connectionReferenceName === null ? $streamConfiguration : $streamConfiguration->withConnection($connectionReferenceName);

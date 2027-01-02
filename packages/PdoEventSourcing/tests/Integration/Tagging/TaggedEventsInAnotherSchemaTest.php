@@ -223,7 +223,7 @@ final class TaggedEventsInAnotherSchemaTest extends EventSourcingMessagingTestCa
             classesToResolve: [$converters::class, SeatReservedInAnotherSchema::class, ...($withTags ? [ReservedSeatsInAnotherSchema::class] : []), ...array_map(static fn (object $handler): string => $handler::class, $handlers)],
             containerOrAvailableServices: [$converters, DbalConnectionFactory::class => self::getConnectionFactory(), ...$handlers],
             extensionObjects: [
-                StreamConfiguration::forDefault(name: 'ticket_office.ecotone_orders'),
+                StreamConfiguration::forDefault(tableName: 'ticket_office.ecotone_orders'),
                 ...($withTags ? [DynamicConsistencyBoundaryConfiguration::createWithDefaults()] : []),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],

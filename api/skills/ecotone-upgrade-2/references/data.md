@@ -57,7 +57,7 @@ Every stream below also gets `StreamConfiguration::createdByEcotone1('<real_stre
 
 Remove from `EventSourcingConfiguration`: every `with...PersistenceStrategy...()` call, `withWriteLockStrategy()`,
 `withInitializeEventStoreOnStart()`, `withEventStreamTableName()`, `withProjectionsTableName()`. Do not pass the name of
-`withEventStreamTableName()` to `StreamConfiguration::forDefault(name: ...)`: the first named the catalogue, the second
+`withEventStreamTableName()` to `StreamConfiguration::forDefault(tableName: ...)`: the first named the catalogue, the second
 names the table events are stored in. Replace `EventStore::create($stream, $events)` with `appendTo($stream, $events)`.
 
 ### Streams of the `simple` strategy on MySQL and MariaDB

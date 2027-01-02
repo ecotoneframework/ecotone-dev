@@ -29,7 +29,7 @@ final class EventStoreNameGuard
 
         throw ConfigurationException::create(
             "#[{$attribute}({$written}, eventStoreReferenceName: '{$eventStoreReferenceName}')] names an event store" . self::oneEventStore("#[{$attribute}({$written})]", $eventStoreReferenceName),
-            EventSourcingErrorCode::StreamSettingOnAttribute,
+            EventSourcingErrorCode::EventStoreNameOnAttribute,
         );
     }
 

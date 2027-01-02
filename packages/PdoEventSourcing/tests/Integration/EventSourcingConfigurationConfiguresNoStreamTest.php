@@ -26,7 +26,7 @@ final class EventSourcingConfigurationConfiguresNoStreamTest extends EventSourci
     private const ONE_DATABASE = ', but EventSourcingConfiguration configures no stream: a stream is in one database, so it is configured once, with StreamConfiguration. ';
 
     #[DataProvider('settingsOfAStream')]
-    public function test_a_setting_of_a_stream_on_event_sourcing_configuration_is_refused_at_start(object $configuration, string $message): void
+    public function test_a_setting_of_a_stream_on_event_sourcing_configuration_is_refused_at_start(object $configuration, string $message, DbalEventSourcingErrorCode $code = DbalEventSourcingErrorCode::StreamSettingOnEventSourcingConfiguration): void
     {
         try {
             $this->bootstrapFlowTesting(
@@ -35,7 +35,7 @@ final class EventSourcingConfigurationConfiguresNoStreamTest extends EventSourci
                 enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             );
         } catch (ConfigurationException $exception) {
-            self::assertSame(DbalEventSourcingErrorCode::StreamSettingOnEventSourcingConfiguration->value, $exception->getCode());
+            self::assertSame($code->value, $exception->getCode());
             self::assertSame($message, $exception->getMessage());
 
             return;
@@ -56,7 +56,7 @@ final class EventSourcingConfigurationConfiguresNoStreamTest extends EventSourci
             },
             "EventSourcingConfiguration::create('second_connection') names a connection" . self::ONE_DATABASE
             . "Leave the connection out and give Ecotone StreamConfiguration::forDefault('second_connection'), returned from a #[ServiceContext] method: the default stream and every stream without a configuration of its own are on that connection. "
-            . "If the table of the default stream has another name, add name: '<table>'.",
+            . "If the table of the default stream has another name, add tableName: '<table>'.",
         ];
         yield 'the default connection' => [
             new class () {
@@ -78,8 +78,9 @@ final class EventSourcingConfigurationConfiguresNoStreamTest extends EventSourci
                 }
             },
             "EventSourcingConfiguration::withDefaultEventStreamTableName('shop_events') names a table" . self::ONE_DATABASE
-            . "Remove the call and give Ecotone StreamConfiguration::forDefault(name: 'shop_events'), returned from a #[ServiceContext] method. "
+            . "Remove the call and give Ecotone StreamConfiguration::forDefault(tableName: 'shop_events'), returned from a #[ServiceContext] method. "
             . "If the default stream is on another connection than the default one, name it there too: StreamConfiguration::forDefault('<connection>', 'shop_events').",
+            DbalEventSourcingErrorCode::DefaultStreamTableOnEventSourcingConfiguration,
         ];
     }
 

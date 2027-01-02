@@ -75,7 +75,7 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
 
     public function test_the_default_stream_given_only_a_table_stays_on_the_default_connection(): void
     {
-        $statements = $this->setUpStatementsOf($this->bootstrap([StreamConfiguration::forDefault(name: 'shop_events')]));
+        $statements = $this->setUpStatementsOf($this->bootstrap([StreamConfiguration::forDefault(tableName: 'shop_events')]));
 
         self::assertStringContainsString('shop_events', $statements);
         self::assertStringNotContainsString('ecotone_event_stream', $statements);
@@ -118,8 +118,8 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
             "The stream 'orders' is configured twice: StreamConfiguration::create('orders')->withConnection(DbalConnectionFactory::class) and StreamConfiguration::createdByEcotone1('orders')." . $why,
         ];
         yield 'the default stream' => [
-            [StreamConfiguration::forDefault('second_connection'), StreamConfiguration::forDefault(name: 'shop_events')],
-            "The default stream 'ecotone_event_stream' is configured twice: StreamConfiguration::forDefault('second_connection') and StreamConfiguration::forDefault(name: 'shop_events')." . $why,
+            [StreamConfiguration::forDefault('second_connection'), StreamConfiguration::forDefault(tableName: 'shop_events')],
+            "The default stream 'ecotone_event_stream' is configured twice: StreamConfiguration::forDefault('second_connection') and StreamConfiguration::forDefault(tableName: 'shop_events')." . $why,
         ];
     }
 
@@ -139,17 +139,17 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
         yield 'with a connection' => [
             StreamConfiguration::create('ecotone_event_stream')->withConnection('second_connection'),
             "StreamConfiguration::create('ecotone_event_stream')->withConnection('second_connection')" . $why
-            . "StreamConfiguration::forDefault('second_connection'). If its table has another name, add name: '<table>'; the stream keeps the name 'ecotone_event_stream'.",
+            . "StreamConfiguration::forDefault('second_connection'). If its table has another name, add tableName: '<table>'; the stream keeps the name 'ecotone_event_stream'.",
         ];
         yield 'without a connection' => [
             StreamConfiguration::create('ecotone_event_stream'),
             "StreamConfiguration::create('ecotone_event_stream')" . $why
-            . "StreamConfiguration::forDefault(). If its table has another name, add name: '<table>'; the stream keeps the name 'ecotone_event_stream'.",
+            . "StreamConfiguration::forDefault(). If its table has another name, add tableName: '<table>'; the stream keeps the name 'ecotone_event_stream'.",
         ];
         yield 'as created by Ecotone 1.x' => [
             StreamConfiguration::createdByEcotone1('ecotone_event_stream')->withConnection('second_connection'),
             "StreamConfiguration::createdByEcotone1('ecotone_event_stream')->withConnection('second_connection')" . $why
-            . "StreamConfiguration::forDefault('second_connection', name: '_" . sha1('ecotone_event_stream') . "'); the stream keeps the name 'ecotone_event_stream'.",
+            . "StreamConfiguration::forDefault('second_connection', tableName: '_" . sha1('ecotone_event_stream') . "'); the stream keeps the name 'ecotone_event_stream'.",
         ];
     }
 
@@ -157,14 +157,14 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
     {
         $withoutName = $this->refusalOf(static fn () => StreamConfiguration::create(''));
         $withoutLegacyName = $this->refusalOf(static fn () => StreamConfiguration::createdByEcotone1(''));
-        $withoutTable = $this->refusalOf(static fn () => StreamConfiguration::forDefault(name: ''));
+        $withoutTable = $this->refusalOf(static fn () => StreamConfiguration::forDefault(tableName: ''));
 
         self::assertSame(DbalEventSourcingErrorCode::StreamNameEmpty->value, $withoutName->getCode());
         self::assertSame("StreamConfiguration::create('') names no stream. Pass the name the stream has in #[Stream], such as StreamConfiguration::create('orders'); the default stream is configured with StreamConfiguration::forDefault().", $withoutName->getMessage());
         self::assertSame(DbalEventSourcingErrorCode::LegacyStreamNameEmpty->value, $withoutLegacyName->getCode());
         self::assertSame("StreamConfiguration::createdByEcotone1('') names no stream. Pass the name the stream had in Ecotone 1.x, such as StreamConfiguration::createdByEcotone1('App\\Order'); its table is found by it.", $withoutLegacyName->getMessage());
-        self::assertSame(DbalEventSourcingErrorCode::StreamNameEmpty->value, $withoutTable->getCode());
-        self::assertSame("StreamConfiguration::forDefault(name: '') names no table for the default stream. Pass the name of its table, or leave name out to keep 'ecotone_event_stream'.", $withoutTable->getMessage());
+        self::assertSame(DbalEventSourcingErrorCode::DefaultStreamTableNameEmpty->value, $withoutTable->getCode());
+        self::assertSame("StreamConfiguration::forDefault(tableName: '') names no table for the default stream. Pass the name of its table, or leave tableName out to keep 'ecotone_event_stream'.", $withoutTable->getMessage());
     }
 
     public function test_the_set_up_makes_no_empty_table_for_a_stream_whose_table_is_on_the_default_connection(): void

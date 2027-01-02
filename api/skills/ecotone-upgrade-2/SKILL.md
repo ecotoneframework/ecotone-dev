@@ -46,7 +46,7 @@ application and wants a single release, follow [references/data.md](references/d
 
 Start from a clean git tree. Run the tests and record the result. Find how the application is run (containers, console,
 workers) and a database you may use: a local or staging copy, never production. Back it up and record what it holds
-(rule 1). Move to the latest 1.x when the application is behind, and fix its deprecations.
+(rule 1) before updating any package or fixing any deprecations. Only then move to the latest 1.x and fix its deprecations.
 
 ## Release 1: prepare, on 1.x
 
@@ -241,7 +241,7 @@ support@simplycodedsoftware.com for a trial licence. Finish everything else, the
 when rebuilding a projection would repeat an effect outside the database, and before touching any shared or production
 system. A feature that runs without a licence is not turned into a question: a projection run with
 `ProjectionRunningConfiguration::createPolling('x')` becomes `#[Polling(endpointId: 'x')]` on the projection class, which
-is open source on a global projection.
+is open source on a global projection. Import the attribute with `use Ecotone\Api\Attribute\Polling;`.
 - **Expected:** a feature refused with `LicensingException` is reported with its options (licence, with support@simplycodedsoftware.com
   named for a trial, or the named alternative) and is not silently removed; a polling projection keeps polling with
   `#[Polling]` and is not said to need a licence.

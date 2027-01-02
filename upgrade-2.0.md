@@ -413,7 +413,7 @@ subsection below.
 
   The name of the stream is also the name of its table. A stream without a configuration is on the connection of the
   default stream, and needs none. Aggregates with no `#[Stream]` use the default stream, `ecotone_event_stream`, which
-  `StreamConfiguration::forDefault(connection, name)` moves to another connection or table.
+  `StreamConfiguration::forDefault(connection, tableName)` moves to another connection or table.
 - **Keeping your 1.x data where it is.** A 1.x stream lives in `_<sha1(streamName)>`, where the stream name was your
   `#[Stream]` value or, if you had none, the aggregate class name. Keep that name and say that 1.x created the stream, and
   nothing has to move:
@@ -558,7 +558,7 @@ subsection below.
   catalogue. **How to adapt:** delete the call; the catalogue is no longer read and can be dropped by hand. The table of
   the default stream — every aggregate with no `#[Stream]`, `FlowTestSupport::withEvents()`, projections of the default
   stream — is `ecotone_event_stream`. Only to store its events in another table, return
-  `StreamConfiguration::forDefault(name: '<table>')` from a `#[ServiceContext]` method. Do not pass the name of the
+  `StreamConfiguration::forDefault(tableName: '<table>')` from a `#[ServiceContext]` method. Do not pass the name of the
   catalogue there: every aggregate's events would go into the catalogue's table.
 - **`EventStore::create()` is removed.** **Before:** `create(string $streamName, array $streamEvents = [], array $streamMetadata = [])`
   opened a stream, created its table if it was missing, and appended any events given. **Now:** the method is gone from
@@ -5798,7 +5798,7 @@ by hand and has a table of that name on both connections: it reads the other tab
 | `#[Stream('orders', connectionReferenceName: 'orders_connection')]`, the same on `#[EmitToStream]` | `#[Stream('orders')]` and `StreamConfiguration::create('orders')->withConnection('orders_connection')` | is refused at bootstrap (40541) |
 | `#[Stream(legacyStreamName: 'App\Order')]`, the same on `#[EmitToStream]` | `#[Stream('App\Order')]` and `StreamConfiguration::createdByEcotone1('App\Order')` | is refused at bootstrap (40541) |
 | `EventSourcingConfiguration::create('events_connection')` | `StreamConfiguration::forDefault('events_connection')` | is refused at bootstrap (40539) |
-| `EventSourcingConfiguration::withDefaultEventStreamTableName('shop_events')` | `StreamConfiguration::forDefault(name: 'shop_events')` | is refused at bootstrap (40539) |
+| `EventSourcingConfiguration::withDefaultEventStreamTableName('shop_events')` | `StreamConfiguration::forDefault(tableName: 'shop_events')` | is refused at bootstrap (40552) |
 
 Each refusal shows the configuration to write, with the values found. Two configurations of one stream are refused
 (40537), and so is the default stream configured by its name (40538). A configuration declares its stream, so a stream that
@@ -5807,6 +5807,16 @@ only `EventStore::appendTo()` names needs no `#[Stream]` beside it.
 `StreamConfiguration::forDefault()`: every stream without a connection of its own, and the counters of state-based
 aggregates. An application with every stream on the default connection, in its own table, changes nothing.
 
+**Update error handlers and monitoring.** An empty default table name is refused with 40549.
+For `#[Stream]` without a name (40503) or with an empty name (40504), catch `ConfigurationException` in place of
+`InvalidArgumentException`. Remove references to these retired cases of `DbalEventSourcingErrorCode`:
+
+- `LegacyStreamRenamed` (40510) and `EmitToStreamNamingTwoStreams` (40528). An obsolete attribute setting now gives
+  40541. Keep the 1.x stream name and use `StreamConfiguration::createdByEcotone1()` for its table.
+- `EmittedStreamDeclaredInTwoPlaces` (40532) and `EmitToDefaultStreamStoredElsewhere` (40534). Several writers can
+  name the same stream. A duplicate configuration gives 40537. Configuring the reserved default name with
+  `create()` gives 40538. Use `forDefault()` instead.
+
 ### The event store has one name
 
 **Before:** `EventSourcingConfiguration::create(eventStoreReferenceName: 'orders_store')` registered the event store under a
@@ -5814,7 +5824,7 @@ name of its own, and `#[FromStream]`, `#[FromAggregateStream]` and `#[FromTagged
 The attributes did not follow it: a projection naming another event store read the events of the default one, or none,
 without an error.
 **Now:** there is one event store, always injected as `Ecotone\Api\EventSourcing\EventStore`, and every projection reads it.
-Naming one is refused at bootstrap, also by position: with error code 40541 on an attribute, 40539 on the configuration.
+Naming one is refused at bootstrap, also by position: with error code 40550 on an attribute, 40551 on the configuration.
 **How to adapt:** remove the argument. An application that injects its event store under its own name injects `EventStore`,
 or gives it an alias in its own container. A stream that is to be stored elsewhere gets a `StreamConfiguration` (above).
 Batches of a backfill or a rebuild queued before the upgrade run as before.
@@ -5829,6 +5839,13 @@ missing-table error names the connection, and `ecotone:event-store:verify-schema
 nothing changes.
 **How to adapt:** with streams on several connections, run `ecotone:migration:database:setup --initialize` after the
 upgrade; tables that already exist are kept. Ecotone does not drop tag tables on a connection no stream is on.
+
+For missing tag tables on a secondary connection, replace checks for `TaggedEventOnOtherConnectionThanEventStore`
+(40535) with `TagTablesMissing` (40521). Run setup on the connection the error names.
+
+**Review deletion scripts before running them.** `ecotone:migration:database:delete --feature=event_tags --force`
+now drops both tag tables on every registered stream connection, including tables created manually. Preview the
+command without `--force` and restrict it with `--connection=<connection>` before deleting anything.
 
 ### A read by tag names the connection it reads
 

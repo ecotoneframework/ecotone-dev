@@ -7,6 +7,7 @@ namespace Ecotone\Modelling\DecisionModel;
 use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\Messaging\Message;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutor;
 use Ecotone\Messaging\Handler\ExpressionEvaluationException;
@@ -51,6 +52,7 @@ final class AggregateBackedDecisionModelLoader
         private readonly ParameterConverter $payloadConverter,
         private readonly AttributeExpressionExecutor $expressionExecutor,
         private readonly AggregateDefinitionRegistry $aggregateDefinitionRegistry,
+        private readonly EventMapper $eventMapper,
     ) {
     }
 
@@ -67,7 +69,7 @@ final class AggregateBackedDecisionModelLoader
             ? $this->identifiersFromExpression($definition, $message)
             : $this->identifiersFromPayload($definition, $this->payloadConverter->getArgumentFrom($message));
 
-        return $identifiers === null ? null : $definition->instanceFor($identifiers);
+        return $identifiers === null ? null : $definition->instanceFor($identifiers, $this->eventMapper);
     }
 
     /**

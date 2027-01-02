@@ -19,7 +19,7 @@ final class InterceptedMessagePoller implements MessagePoller
     /**
      * @param ConsumerInterceptor[] $interceptors
      */
-    public function __construct(private MessagePoller $messagePoller, private array $interceptors, private bool $drainsAQueue)
+    public function __construct(private MessagePoller $messagePoller, private array $interceptors, private bool $drainsAQueue, private PollerShutdown $shutdown)
     {
     }
 
@@ -36,7 +36,7 @@ final class InterceptedMessagePoller implements MessagePoller
 
     public function onConsumerStop(): void
     {
-        if ($this->hasPolled) {
+        if ($this->hasPolled || $this->shutdown === PollerShutdown::Always) {
             $this->messagePoller->onConsumerStop();
         }
     }

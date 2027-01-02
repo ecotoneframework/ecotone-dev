@@ -11,7 +11,6 @@ use Ecotone\Api\Messaging\MessagePoller;
 use Ecotone\Messaging\Endpoint\ConsumerLifecycle;
 use Ecotone\Messaging\Endpoint\EndpointRunner;
 use Ecotone\Messaging\Endpoint\Interceptor\PcntlTerminationListener;
-use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\PollableChannelPollerAdapter;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\ReceivedMessage;
 use Ecotone\Messaging\Endpoint\PollingConsumer\MessagePoller\WaitingAfterEmptyReceives;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
@@ -49,6 +48,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         private bool $pollsContinuously,
         private ScheduledRun $scheduledRun,
         private PollsInCycle $pollsInCycle,
+        private PollerShutdown $pollerShutdown,
     ) {
     }
 
@@ -106,6 +106,7 @@ class InterceptedConsumerRunner implements EndpointRunner
         $poller = new InterceptedMessagePoller(
             messagePoller: $pollsContinuously ? $this->waitingAfterEmptyReceives($pollingMetadata) : $this->messagePoller,
             interceptors: $interceptors,
+            shutdown: $this->pollerShutdown,
             drainsAQueue: $this->drainsAQueue,
         );
         $taskExecutor = new PollToGatewayTaskExecutor(
@@ -132,7 +133,7 @@ class InterceptedConsumerRunner implements EndpointRunner
                 $interceptors,
                 $this->messagingEntrypoint,
                 $pollingMetadata->getEndpointId(),
-                $this->messagePoller instanceof PollableChannelPollerAdapter ? $poller : $this->messagePoller
+                $poller
             );
         } else {
             return $interceptedConsumer;

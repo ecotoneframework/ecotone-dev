@@ -13,7 +13,7 @@ use Ecotone\Api\EventSourcing\Stream;
 use Ecotone\Api\Modelling\WithAggregateVersioning;
 
 #[EventSourcingAggregate]
-#[Stream(self::STREAM, connectionReferenceName: self::CONNECTION_REFERENCE)]
+#[Stream(self::STREAM)]
 /**
  * licence Apache-2.0
  */

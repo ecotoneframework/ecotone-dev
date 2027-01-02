@@ -100,7 +100,7 @@ final class PulseDelayedMessages
             $query = null;
         }
         if (! $query instanceof stdClass) {
-            throw InvalidArgumentException::create('A Pulse delayed messages query payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.", DbalPulseErrorCode::DelayedMessagesPayloadNotJsonObject);
+            throw InvalidArgumentException::create('A Pulse delayed messages query payload must be a JSON object such as ' . self::EXAMPLE . '.', DbalPulseErrorCode::DelayedMessagesPayloadNotJsonObject);
         }
 
         return $query;

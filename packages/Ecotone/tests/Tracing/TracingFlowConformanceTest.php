@@ -25,7 +25,7 @@ final class TracingFlowConformanceTest extends TracingTestCase
             $scenario->classesToResolve,
             [...$scenario->services, ...self::recordingSpansInto($recorder)],
             [...$scenario->extensionObjects, self::tracingConfiguration()],
-            enabledModules: [],
+            enabledModules: $scenario->enabledModules,
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
         $recorder->clear();

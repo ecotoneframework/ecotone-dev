@@ -10,12 +10,10 @@ use Ecotone\Api\Attribute\Apply;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\EventHandler;
 use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
-use Ecotone\Api\EventSourcing\Stream;
-use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Handler\InterfaceToCallRegistry;
-use Ecotone\Messaging\Handler\Type;
+use Ecotone\Modelling\AggregateFlow\SaveAggregate\AggregateResolver\AggregateDefinitionResolver;
 use ReflectionAttribute;
 use ReflectionClass;
 
@@ -43,39 +41,37 @@ final class CrossConnectionDecisionModelGuard
 {
     /**
      * @param array<class-string, array{tagNames: string[], literalTagValues: array<string, string>, handledEventClasses: class-string[], aggregate?: array{className: class-string, aggregateType: string, streamName: string, identifierNames: string[]}}> $rawDefinitions
-     * @param array<object> $extensionObjects
      */
     public static function assertNoCrossConnectionInjection(
         AnnotationFinder $annotationFinder,
         InterfaceToCallRegistry $interfaceToCallRegistry,
-        array $extensionObjects,
+        TagConnections $tagConnections,
         array $rawDefinitions,
+        DecisionModelHandlers $handlers,
     ): void {
-        if (! class_exists(EventSourcingConfiguration::class) || ! class_exists(Stream::class)) {
-            return;
-        }
+        [$aggregateConnections, $eventRecordingAggregates] = self::buildAggregateConnectionsAndEvents(
+            annotationFinder: $annotationFinder,
+            interfaceToCallRegistry: $interfaceToCallRegistry,
+            tagConnections: $tagConnections,
+        );
 
-        $defaultConnection = ExtensionObjectResolver::resolveUnique(
-            EventSourcingConfiguration::class,
-            $extensionObjects,
-            EventSourcingConfiguration::createWithDefaults()
-        )->getConnectionReferenceName();
-
-        [$aggregateConnections, $eventRecordingAggregates] = self::buildAggregateConnectionsAndEvents($annotationFinder, $interfaceToCallRegistry, $defaultConnection);
-
-        foreach (self::findModelInjectingHandlers($annotationFinder, $interfaceToCallRegistry, $rawDefinitions) as $handler) {
-            $handlerConnection = self::connectionForHandler($annotationFinder, $interfaceToCallRegistry, $handler['class'], $handler['method'], $aggregateConnections, $defaultConnection);
+        foreach (self::findModelInjectingHandlers(
+            annotationFinder: $annotationFinder,
+            interfaceToCallRegistry: $interfaceToCallRegistry,
+            rawDefinitions: $rawDefinitions,
+        ) as $handler) {
+            $handlerConnection = $aggregateConnections[$handler['class']] ?? $tagConnections->connectionOfStream($handlers->streamOf($handler['class'], $handler['method']));
 
             foreach ($handler['models'] as $modelClass) {
                 $backingAggregate = $rawDefinitions[$modelClass]['aggregate'] ?? null;
 
                 if ($backingAggregate !== null) {
-                    $aggregateConnection = self::classConnection($backingAggregate['className'], $defaultConnection);
+                    $aggregateConnection = $tagConnections->connectionOfStream($backingAggregate['streamName']);
 
                     if ($aggregateConnection !== $handlerConnection) {
                         throw ConfigurationException::create(sprintf(
                             "DecisionModel %s is injected into %s::%s, which appends to connection '%s', but it is backed by aggregate %s, whose stream '%s' is on connection '%s' -- a model folded from one connection cannot be guarded by an append on another. "
-                            . 'Move the handler and the aggregate onto the same connection.',
+                            . "Move the handler and the aggregate onto the same connection, with StreamConfiguration::create('<stream>')->withConnection('<connection>') for their streams.",
                             $modelClass,
                             $handler['class'],
                             $handler['method'],
@@ -97,7 +93,7 @@ final class CrossConnectionDecisionModelGuard
                             throw ConfigurationException::create(sprintf(
                                 "DecisionModel %s is injected into %s::%s, which appends to connection '%s', but its handled event %s "
                                 . "is recorded by %s on connection '%s' -- a model loaded from one connection cannot see events committed "
-                                . 'on another. Move the handler and its models onto the same connection.',
+                                . "on another. Move the handler and its models onto the same connection, with StreamConfiguration::create('<stream>')->withConnection('<connection>') for their streams.",
                                 $modelClass,
                                 $handler['class'],
                                 $handler['method'],
@@ -116,7 +112,7 @@ final class CrossConnectionDecisionModelGuard
     /**
      * @return array{0: array<class-string, string>, 1: array<class-string, class-string[]>}
      */
-    private static function buildAggregateConnectionsAndEvents(AnnotationFinder $annotationFinder, InterfaceToCallRegistry $interfaceToCallRegistry, string $defaultConnection): array
+    private static function buildAggregateConnectionsAndEvents(AnnotationFinder $annotationFinder, InterfaceToCallRegistry $interfaceToCallRegistry, TagConnections $tagConnections): array
     {
         $aggregateConnections = [];
         $eventRecordingAggregates = [];
@@ -129,7 +125,7 @@ final class CrossConnectionDecisionModelGuard
                     continue;
                 }
 
-                $aggregateConnections[$className] = self::classConnection($className, $defaultConnection);
+                $aggregateConnections[$className] = $tagConnections->connectionOfStream(AggregateDefinitionResolver::resolveStreamNameFromFinder($annotationFinder, $className));
             }
 
             $interfaceToCall = $interfaceToCallRegistry->getFor($className, $annotatedMethod->getMethodName());
@@ -144,19 +140,6 @@ final class CrossConnectionDecisionModelGuard
         }
 
         return [$aggregateConnections, $eventRecordingAggregates];
-    }
-
-    private static function classConnection(string $className, string $defaultConnection): string
-    {
-        $attributes = (new ReflectionClass($className))->getAttributes(Stream::class);
-        if ($attributes === []) {
-            return $defaultConnection;
-        }
-
-        /** @var Stream $stream */
-        $stream = $attributes[0]->newInstance();
-
-        return $stream->getConnectionReferenceName();
     }
 
     /**
@@ -193,29 +176,5 @@ final class CrossConnectionDecisionModelGuard
         }
 
         return $handlers;
-    }
-
-    /**
-     * @param array<class-string, string> $aggregateConnections
-     */
-    private static function connectionForHandler(
-        AnnotationFinder $annotationFinder,
-        InterfaceToCallRegistry $interfaceToCallRegistry,
-        string $className,
-        string $methodName,
-        array $aggregateConnections,
-        string $defaultConnection,
-    ): string {
-        if (isset($aggregateConnections[$className])) {
-            return $aggregateConnections[$className];
-        }
-
-        $interfaceToCall = $interfaceToCallRegistry->getFor($className, $methodName);
-        $methodStream = $interfaceToCall->findSingleMethodAnnotation(Type::create(Stream::class));
-        if ($methodStream instanceof Stream) {
-            return $methodStream->getConnectionReferenceName();
-        }
-
-        return self::classConnection($className, $defaultConnection);
     }
 }

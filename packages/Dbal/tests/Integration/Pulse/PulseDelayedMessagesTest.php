@@ -249,7 +249,7 @@ final class PulseDelayedMessagesTest extends DbalMessagingTestCase
 
         $reply = $this->ask('[]');
 
-        self::assertSame('A Pulse delayed messages query payload must be a JSON object such as {"channel": "orders", "search": "order-123", "page": 1, "perPage": 25}, but `[]` was sent.', $reply['message']);
+        self::assertSame('A Pulse delayed messages query payload must be a JSON object such as {"channel": "orders", "search": "order-123", "page": 1, "perPage": 25}.', $reply['message']);
     }
 
     public function test_a_query_without_a_channel_is_refused(): void

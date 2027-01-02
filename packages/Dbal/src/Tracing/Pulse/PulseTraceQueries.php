@@ -134,7 +134,7 @@ final class PulseTraceQueries
             $query = null;
         }
         if (! $query instanceof stdClass) {
-            throw InvalidArgumentException::create($expectation . ", but `{$payload}` was sent.", DbalPulseErrorCode::TracePayloadNotJsonObject);
+            throw InvalidArgumentException::create($expectation . '.', DbalPulseErrorCode::TracePayloadNotJsonObject);
         }
 
         return $query;

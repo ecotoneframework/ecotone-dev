@@ -93,7 +93,7 @@ final class FlowScenarioRecorder
             classesToResolve: $scenario->classesToResolve,
             containerOrAvailableServices: [...$scenario->services, InMemorySpanRecorder::class => $spanRecorder],
             extensionObjects: [...$scenario->extensionObjects, $tracing],
-            enabledModules: [],
+            enabledModules: $scenario->enabledModules,
             licenceKey: LicenceTesting::VALID_LICENCE,
             initialTime: new DateTimeImmutable(self::RECORDED_AT),
         );

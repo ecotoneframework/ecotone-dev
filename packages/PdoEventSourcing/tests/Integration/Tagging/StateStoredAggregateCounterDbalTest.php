@@ -244,6 +244,7 @@ final class StateStoredAggregateCounterDbalTest extends EventSourcingMessagingTe
             self::assertStringContainsString(PurseForCounterDbalTest::class, $exception->getMessage());
             self::assertStringContainsString("'reporting_connection'", $exception->getMessage());
             self::assertStringContainsString("'" . DbalConnectionFactory::class . "'", $exception->getMessage());
+            self::assertStringContainsString("move the event store onto the repository connection with StreamConfiguration::forDefault('reporting_connection'), once its events are there.", $exception->getMessage());
         }
     }
 

@@ -6,6 +6,8 @@ on:
       - 'apps/Pulse/**'
       - 'packages/**'
       - '.github/workflows/pulse.yml'
+      - 'bin/ci-compose-pull.sh'
+      - 'bin/test-ci-compose-pull.py'
   push:
     branches:
       - '**'
@@ -15,6 +17,8 @@ on:
       - 'apps/Pulse/**'
       - 'packages/**'
       - '.github/workflows/pulse.yml'
+      - 'bin/ci-compose-pull.sh'
+      - 'bin/test-ci-compose-pull.py'
 
 concurrency:
   group: pulse-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
@@ -147,6 +151,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test transient registry pull handling
+        run: python3 bin/test-ci-compose-pull.py
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Build the Pulse image
@@ -245,7 +252,8 @@ jobs:
             sqs) services="localstack" ;;
             kafka) services="kafka" ;;
           esac
-          docker compose up -d --wait $services
+          bin/ci-compose-pull.sh -- "$services"
+          docker compose up -d --wait --pull never "$services"
           if [ "${{ matrix.transport }}" = "pgsql" ]; then
             docker compose exec -T database psql -U ecotone -d ecotone -c "CREATE DATABASE pulse_smoke"
           fi

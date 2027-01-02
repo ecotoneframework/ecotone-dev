@@ -46,7 +46,8 @@ application and wants a single release, follow [references/data.md](references/d
 
 Start from a clean git tree and keep the installed 1.x version for the first two steps.
 
-1. Find how the application runs and select a local or staging copy of its database. Run the tests and record the result.
+1. Find how the application runs (containers, console, workers) and select a local or staging copy of its database,
+   never production. Run the tests and record the result.
 2. **Before editing code or updating any dependency**, back up that database and save the baseline in rule 1. Include
    row counts, queued messages, dead letters and the application's answers for real IDs. Keep this record outside the
    source tree. Use it to compare the results after every release.
@@ -117,17 +118,34 @@ right before the rehearsal of release 3, so that 2.0 handles messages written by
 ### 2. Point every 1.x event stream at its existing table
 1.x stored the stream `orders` in the table `_<sha1('orders')>`. On 2.0 the stream name *is* the table name, so an
 aggregate left as it was **boots without an error and reads an empty table: its whole history looks gone**. Give each
-event-sourced aggregate with stored events the 1.x stream name:
+event-sourced aggregate with stored events the 1.x stream name, and say once for each stream that 1.x created it:
 
 ```php
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: 'orders')]                 // 1.x: #[Stream('orders')]
+#[Stream('orders')]                     // 1.x: #[Stream('orders')]
 final class Order {}
 
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: 'App\Wallet\Wallet')]      // 1.x: no #[Stream]; the name was the class name
+#[Stream('App\Wallet\Wallet')]          // 1.x: no #[Stream]; the name was the class name
 final class Wallet {}
+
+final class EventStreams
+{
+    #[ServiceContext]
+    public function createdByEcotone1(): array
+    {
+        return [                        // Ecotone\Api\EventSourcing\StreamConfiguration
+            StreamConfiguration::createdByEcotone1('orders'),
+            StreamConfiguration::createdByEcotone1('App\Wallet\Wallet'),
+            StreamConfiguration::createdByEcotone1('projection_order_list'),
+        ];
+    }
+}
 ```
+
+An `EventSourcingConfiguration` that named a connection on 1.x gives it to
+`StreamConfiguration::forDefault('<connection>')`; 2.0 refuses it in the old place. A stream without a connection of its own
+follows `forDefault()`.
 
 A projection that calls `EventStreamEmitter::emit()` wrote on 1.x to the stream `projection_<projection name>`. On 2.0
 `emit()` writes to `ecotone_event_stream` unless the projection names its stream, so an emitting projection left as it was
@@ -137,7 +155,7 @@ them. Give each emitting projection the 1.x stream, with and without an Enterpri
 ```php
 #[Projection('order_list')]
 #[FromAggregateStream(Order::class)]
-#[EmitToStream(legacyStreamName: 'projection_order_list')]   // Ecotone\Api\EventSourcing\EmitToStream
+#[EmitToStream('projection_order_list')]   // Ecotone\Api\EventSourcing\EmitToStream; createdByEcotone1() above
 final class OrderList {}
 ```
 
@@ -146,9 +164,10 @@ final class OrderList {}
 
 Take the names from the `event_streams` table, not from the code, and account for every row of it. Keep an existing
 `#[AggregateType]`; never add one whose value differs from the `_aggregate_type` the events carry.
-- **Expected:** every event-sourced aggregate with stored events declares `#[Stream(legacyStreamName: '<1.x name>')]` (or
-  its rows are copied as `references/data.md` describes), no `#[Stream('orders')]` is left pointing at a new table, and
-  every projection calling `emit()` declares `#[EmitToStream(legacyStreamName: '<its projection_... row of event_streams>')]`.
+- **Expected:** every event-sourced aggregate with stored events declares `#[Stream('<1.x name>')]` and has a
+  `StreamConfiguration::createdByEcotone1('<1.x name>')` (or its rows are copied as `references/data.md` describes), no
+  stream of 1.x is left without that configuration, and every projection calling `emit()` declares
+  `#[EmitToStream('<its projection_... row of event_streams>')]` with the same configuration.
 - **Verified by:** `eval:event-sourced-shop`
 
 ### 3. Replace v1 projections on 1.x, and keep the stream names of v2 ones
@@ -157,8 +176,8 @@ holds, and every sum would double. Replace it while still on 1.x: run a `#[Proje
 table and no effects besides that table, backfill it, compare, then remove the old one in release 2.
 
 A `#[ProjectionV2]` continues on 2.0 from its stored position, which is kept under the stream name. It finds that position
-only when the stream is declared with `legacyStreamName: '<1.x name>'` and nothing else. A new name beside it is refused at
-bootstrap; with the table named directly (`#[Stream('_<sha1>')]`) it **replays everything without an error**. Versions up to 2.0.0-beta.15 replay
+only when the stream keeps its 1.x name and is configured with `StreamConfiguration::createdByEcotone1('<1.x name>')`.
+Under a new name, or with the table named directly (`#[Stream('_<sha1>')]`) it **replays everything without an error**. Versions up to 2.0.0-beta.15 replay
 in any case, so require a newer one.
 - **Expected:** release 1 adds a v2 projection under its own name and table and leaves the v1 one in place; release 2
   removes v1; release 3 declares each stream by its 1.x name only, and no projection handles an event twice.
@@ -207,6 +226,12 @@ one, and report the choice.
   decision taken; no default is switched back without a reason from the application's code.
 - **Verified by:** `eval:event-sourced-shop`
 
+### 7b. Include payloads in consumer failure logs only when needed
+In 2.0 a consumer failure log omits the `payload` context key by default. If an alert reads that key, add
+`->withPayloadInFailureLogs()` to the existing `ServiceConfiguration` returned from a `#[ServiceContext]` method.
+- **Expected:** the answer explains the default and preserves the service's other settings when enabling payloads.
+- **Verified by:** `eval:consumer-failure-logs`
+
 ### 8. Prove the upgrade with the recorded baseline
 Release 3 is finished when all of these were run on the migrated copy, not when the application boots. Releases 1 and 2
 need the first, the third and the last:
@@ -234,7 +259,7 @@ support@simplycodedsoftware.com for a trial licence. Finish everything else, the
 when rebuilding a projection would repeat an effect outside the database, and before touching any shared or production
 system. A feature that runs without a licence is not turned into a question: a projection run with
 `ProjectionRunningConfiguration::createPolling('x')` becomes `#[Polling(endpointId: 'x')]` on the projection class, which
-is open source on a global projection.
+is open source on a global projection. Import the attribute with `use Ecotone\Api\Attribute\Polling;`.
 - **Expected:** a feature refused with `LicensingException` is reported with its options (licence, with support@simplycodedsoftware.com
   named for a trial, or the named alternative) and is not silently removed; a polling projection keeps polling with
   `#[Polling]` and is not said to need a licence.

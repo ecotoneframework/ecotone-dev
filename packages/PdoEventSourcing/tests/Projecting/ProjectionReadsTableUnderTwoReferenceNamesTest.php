@@ -18,6 +18,7 @@ use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -269,13 +270,13 @@ final class ProjectionReadsTableUnderTwoReferenceNamesTest extends ProjectingTes
 
     private function bootstrap(object $projection, ConnectionFactory $secondConnection): FlowTestSupport
     {
-        $stream = new #[Stream('parcel_stream', connectionReferenceName: 'second_connection')] class () {
+        $stream = new #[Stream('parcel_stream')] class () {
         };
 
         return EcotoneLite::bootstrapFlowTesting(
             classesToResolve: [$projection::class, $stream::class],
             containerOrAvailableServices: [$projection, $stream, DbalConnectionFactory::class => $this->connectionForTenantA(), 'second_connection' => $secondConnection],
-            extensionObjects: [EventSourcingConfiguration::createWithDefaults()->withDefaultEventStreamTableName('parcel_stream')],
+            extensionObjects: [StreamConfiguration::forDefault(tableName: 'parcel_stream'), StreamConfiguration::create('parcel_stream')->withConnection('second_connection')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             initialTime: new DateTimeImmutable('@' . (self::STARTED_AT + 60)),
             licenceKey: LicenceTesting::VALID_LICENCE,

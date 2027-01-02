@@ -276,6 +276,7 @@ final class ProjectingModule implements AnnotationModule
             PartitionBatchExecutorHandler::class,
             new Definition(PartitionBatchExecutorHandler::class, [
                 new Reference(ProjectionRegistry::class),
+                new Reference(StreamFilterRegistry::class),
             ])
         );
 
@@ -291,7 +292,6 @@ final class ProjectingModule implements AnnotationModule
                             HeaderBuilder::createOptional('offset', 'partitionBatch.offset'),
                             HeaderBuilder::createOptional('streamName', 'partitionBatch.streamName'),
                             HeaderBuilder::createOptional('aggregateType', 'partitionBatch.aggregateType'),
-                            HeaderBuilder::createOptional('eventStoreReferenceName', 'partitionBatch.eventStoreReferenceName'),
                             HeaderBuilder::createOptional('shouldReset', 'partitionBatch.shouldReset'),
                             HeaderBuilder::createOptional('tag', 'partitionBatch.tag'),
                         ],

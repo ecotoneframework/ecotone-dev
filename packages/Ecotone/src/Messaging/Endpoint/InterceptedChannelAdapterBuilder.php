@@ -18,6 +18,7 @@ use Ecotone\Messaging\Endpoint\Interceptor\PcntlTerminationListener;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncEndpointAnnotationContext;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
 use Ecotone\Messaging\Endpoint\PollingConsumer\ConsumerCoroutines;
+use Ecotone\Messaging\Endpoint\PollingConsumer\InboundAdapterShutdown;
 use Ecotone\Messaging\Endpoint\PollingConsumer\InterceptedConsumerRunner;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PolledMessageFailureAnswer;
 use Ecotone\Messaging\Endpoint\PollingConsumer\PollingConsumerErrorChannelInterceptor;
@@ -117,6 +118,7 @@ abstract class InterceptedChannelAdapterBuilder implements ChannelAdapterConsume
             $this->withContinuesPolling(),
             $this->scheduledRun(),
             new Definition(PollsInCycle::class, factory: 'ofInboundAdapter'),
+            new Definition(InboundAdapterShutdown::class),
         ]);
         $builder->registerPollingEndpoint(
             endpointId: $this->endpointId,

@@ -7,8 +7,10 @@ namespace Ecotone\Dbal\Database;
 use Ecotone\Api\Attribute\ConsoleCommand;
 use Ecotone\Api\Attribute\ConsoleParameterOption;
 use Ecotone\Api\Console\ConsoleCommandResultSet;
+use Ecotone\Api\Console\ConsoleWriter;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManagerRegistry;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 
 use function is_bool;
@@ -20,8 +22,14 @@ use function is_bool;
  */
 class DatabaseSetupCommand
 {
+    /**
+     * @param string[] $notices
+     */
     public function __construct(
         private DatabaseSetupManagerRegistry $databaseSetupManagerRegistry,
+        private ConsoleWriter $consoleWriter,
+        private LoggingGateway $logger,
+        private array $notices,
     ) {
     }
 
@@ -40,6 +48,7 @@ class DatabaseSetupCommand
         $missing = $this->normalizeBoolean($missing);
 
         $connectionReferenceNames = $this->resolveConnectionScope($connection);
+        array_map($sql ? $this->logger->warning(...) : $this->consoleWriter->warning(...), $this->notices);
 
         if (count($feature) > 0) {
             return $this->setupForFeatures($feature, $connectionReferenceNames, $initialize, $sql, $missing);

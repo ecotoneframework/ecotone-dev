@@ -99,7 +99,7 @@ final class PulseDeadLetterSelection
             $selection = null;
         }
         if (! $selection instanceof stdClass) {
-            throw InvalidArgumentException::create("A Pulse dead letter action payload must be a JSON object such as {\"messageIds\": [\"id-1\"]} or {\"filter\": {\"messageName\": \"order.place\"}}, but `{$payload}` was sent.", DbalPulseErrorCode::DeadLetterPayloadNotJsonObject);
+            throw InvalidArgumentException::create('A Pulse dead letter action payload must be a JSON object such as {"messageIds": ["id-1"]} or {"filter": {"messageName": "order.place"}}.', DbalPulseErrorCode::DeadLetterPayloadNotJsonObject);
         }
         $selection = (array) $selection;
 

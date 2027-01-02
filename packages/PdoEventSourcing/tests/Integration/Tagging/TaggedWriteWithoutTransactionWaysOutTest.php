@@ -25,8 +25,8 @@ use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventCriteria;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
@@ -75,12 +75,12 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
 
     public static function appendsWithTransactionsSwitchedOff(): iterable
     {
-        yield 'default connection' => [EventSourcingConfiguration::createWithDefaults(), DbalConfiguration::createWithDefaults(), self::APPEND_ON_DEFAULT_CONNECTION];
-        yield 'second connection Ecotone opens transactions on' => [EventSourcingConfiguration::create('second_connection'), self::transactionsOnBothConnections(), self::APPEND_ON_SECOND_CONNECTION];
+        yield 'default connection' => [StreamConfiguration::forDefault(), DbalConfiguration::createWithDefaults(), self::APPEND_ON_DEFAULT_CONNECTION];
+        yield 'second connection Ecotone opens transactions on' => [StreamConfiguration::forDefault('second_connection'), self::transactionsOnBothConnections(), self::APPEND_ON_SECOND_CONNECTION];
     }
 
     #[DataProvider('appendsWithTransactionsSwitchedOff')]
-    public function test_a_command_handler_appends_after_transactions_on_the_command_bus_are_enabled(EventSourcingConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
+    public function test_a_command_handler_appends_after_transactions_on_the_command_bus_are_enabled(StreamConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
     {
         $refused = $this->application($eventStore, $dbal->withTransactionOnCommandBus(false));
         $this->assertAppendRefused($text, fn () => $refused->getCommandBus()->sendWithRouting('voucher.use', 'voucher-1'));
@@ -92,7 +92,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     }
 
     #[DataProvider('appendsWithTransactionsSwitchedOff')]
-    public function test_an_asynchronous_handler_appends_after_transactions_on_asynchronous_endpoints_are_enabled(EventSourcingConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
+    public function test_an_asynchronous_handler_appends_after_transactions_on_asynchronous_endpoints_are_enabled(StreamConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
     {
         $refused = $this->application($eventStore, $dbal->withTransactionOnAsynchronousEndpoints(false));
         $this->assertAppendRefused($text, fn () => $this->useLater($refused));
@@ -106,17 +106,17 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     public static function appendsWithTransactionsSwitchedOn(): iterable
     {
         yield from self::appendsWithTransactionsSwitchedOff();
-        yield 'second connection Ecotone opens no transaction on' => [EventSourcingConfiguration::create('second_connection'), DbalConfiguration::createWithDefaults(), self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS];
+        yield 'second connection Ecotone opens no transaction on' => [StreamConfiguration::forDefault('second_connection'), DbalConfiguration::createWithDefaults(), self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS];
     }
 
     #[DataProvider('appendsWithTransactionsSwitchedOn')]
-    public function test_a_handler_without_a_database_transaction_appends_in_a_transaction_it_begins_itself(EventSourcingConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
+    public function test_a_handler_without_a_database_transaction_appends_in_a_transaction_it_begins_itself(StreamConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
     {
         $ecotone = $this->application($eventStore, $dbal);
         $this->assertAppendRefused($text, fn () => $ecotone->getCommandBus()->sendWithRouting('voucher.use_without_transaction', 'voucher-1'));
 
         $ecotone->getCommandBus()->sendWithRouting(
-            $eventStore->getConnectionReferenceName() === 'second_connection' ? 'voucher.use_in_own_transaction_on_second_connection' : 'voucher.use_in_own_transaction',
+            $eventStore->connection === 'second_connection' ? 'voucher.use_in_own_transaction_on_second_connection' : 'voucher.use_in_own_transaction',
             'voucher-1',
         );
 
@@ -124,7 +124,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     }
 
     #[DataProvider('appendsWithTransactionsSwitchedOff')]
-    public function test_a_handler_appends_after_the_attribute_opting_out_of_the_transaction_is_removed(EventSourcingConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
+    public function test_a_handler_appends_after_the_attribute_opting_out_of_the_transaction_is_removed(StreamConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
     {
         $ecotone = $this->application($eventStore, $dbal);
         $this->assertAppendRefused($text, fn () => $ecotone->getCommandBus()->sendWithRouting('voucher.use_without_transaction', 'voucher-1'));
@@ -143,7 +143,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     #[DataProvider('settingsWithoutTransactionOnTheSecondConnection')]
     public function test_a_command_handler_appends_after_transactions_are_opened_on_the_second_connection_too(DbalConfiguration $dbal): void
     {
-        $eventStore = EventSourcingConfiguration::create('second_connection');
+        $eventStore = StreamConfiguration::forDefault('second_connection');
         $refused = $this->application($eventStore, $dbal);
         $this->assertAppendRefused(self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS, fn () => $refused->getCommandBus()->sendWithRouting('voucher.use', 'voucher-1'));
 
@@ -156,7 +156,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     #[DataProvider('settingsWithoutTransactionOnTheSecondConnection')]
     public function test_an_asynchronous_handler_appends_after_transactions_are_opened_on_the_second_connection_too(DbalConfiguration $dbal): void
     {
-        $eventStore = EventSourcingConfiguration::create('second_connection');
+        $eventStore = StreamConfiguration::forDefault('second_connection');
         $refused = $this->application($eventStore, $dbal);
         $this->assertAppendRefused(self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS, fn () => $this->useLater($refused));
 
@@ -208,7 +208,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
                 $this->cards[$identifiers['cardId']] = $aggregate;
             }
         };
-        $eventStore = EventSourcingConfiguration::create('second_connection');
+        $eventStore = StreamConfiguration::forDefault('second_connection');
         $refused = $this->application($eventStore, $dbal, $card, clone $cards);
         $this->assertAppendRefused(self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS, fn () => $refused->getCommandBus()->sendWithRouting('voucher_card.open', 'card-1'));
 
@@ -219,7 +219,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     }
 
     #[DataProvider('appendsWithTransactionsSwitchedOff')]
-    public function test_a_console_command_appends_after_transactions_on_console_commands_are_enabled(EventSourcingConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
+    public function test_a_console_command_appends_after_transactions_on_console_commands_are_enabled(StreamConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
     {
         $refused = $this->application($eventStore, $dbal->withTransactionOnConsoleCommands(false));
         $this->assertAppendRefused($text, fn () => $refused->runConsoleCommand('voucher:use', ['voucherId' => 'voucher-1']));
@@ -233,7 +233,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     #[DataProvider('settingsWithoutTransactionOnTheSecondConnection')]
     public function test_a_console_command_appends_after_transactions_are_opened_on_the_second_connection_too(DbalConfiguration $dbal): void
     {
-        $eventStore = EventSourcingConfiguration::create('second_connection');
+        $eventStore = StreamConfiguration::forDefault('second_connection');
         $refused = $this->application($eventStore, $dbal);
         $this->assertAppendRefused(self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS, fn () => $refused->runConsoleCommand('voucher:use', ['voucherId' => 'voucher-1']));
 
@@ -248,11 +248,11 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
         foreach (self::appendsWithTransactionsSwitchedOff() as $name => [$eventStore, $dbal, $text]) {
             yield $name => [$eventStore, $dbal, $dbal, $text];
         }
-        yield 'second connection Ecotone opens no transaction on' => [EventSourcingConfiguration::create('second_connection'), DbalConfiguration::createWithDefaults(), self::transactionsOnBothConnections(), self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS];
+        yield 'second connection Ecotone opens no transaction on' => [StreamConfiguration::forDefault('second_connection'), DbalConfiguration::createWithDefaults(), self::transactionsOnBothConnections(), self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS];
     }
 
     #[DataProvider('appendsOfAnEndpointWithoutTransaction')]
-    public function test_an_asynchronous_handler_appends_after_its_channel_is_taken_out_of_the_ones_without_transaction(EventSourcingConfiguration $eventStore, DbalConfiguration $refusedDbal, DbalConfiguration $dbal, string $text): void
+    public function test_an_asynchronous_handler_appends_after_its_channel_is_taken_out_of_the_ones_without_transaction(StreamConfiguration $eventStore, DbalConfiguration $refusedDbal, DbalConfiguration $dbal, string $text): void
     {
         $refused = $this->application($eventStore, $refusedDbal->withoutTransactionOnAsynchronousEndpoints(['vouchers']));
         $this->assertAppendRefused($text, fn () => $this->useLater($refused));
@@ -284,13 +284,13 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
             }
         };
 
-        yield 'default connection' => [EventSourcingConfiguration::createWithDefaults(), self::transactionsOnBothConnections(), $onSecondConnection, self::APPEND_ON_DEFAULT_CONNECTION];
-        yield 'second connection Ecotone opens transactions on' => [EventSourcingConfiguration::create('second_connection'), self::transactionsOnBothConnections(), $onDefaultConnection, self::APPEND_ON_SECOND_CONNECTION];
-        yield 'second connection Ecotone opens no transaction on' => [EventSourcingConfiguration::create('second_connection'), DbalConfiguration::createWithDefaults(), $onDefaultConnection, self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS];
+        yield 'default connection' => [StreamConfiguration::forDefault(), self::transactionsOnBothConnections(), $onSecondConnection, self::APPEND_ON_DEFAULT_CONNECTION];
+        yield 'second connection Ecotone opens transactions on' => [StreamConfiguration::forDefault('second_connection'), self::transactionsOnBothConnections(), $onDefaultConnection, self::APPEND_ON_SECOND_CONNECTION];
+        yield 'second connection Ecotone opens no transaction on' => [StreamConfiguration::forDefault('second_connection'), DbalConfiguration::createWithDefaults(), $onDefaultConnection, self::APPEND_ON_CONNECTION_WITHOUT_TRANSACTIONS];
     }
 
     #[DataProvider('appendsInATransactionOnAnotherConnection')]
-    public function test_a_console_command_appends_after_the_connection_is_added_to_its_dbal_transaction(EventSourcingConfiguration $eventStore, DbalConfiguration $refusedDbal, object $refusedHandler, string $text): void
+    public function test_a_console_command_appends_after_the_connection_is_added_to_its_dbal_transaction(StreamConfiguration $eventStore, DbalConfiguration $refusedDbal, object $refusedHandler, string $text): void
     {
         $refused = $this->application($eventStore, $refusedDbal, $refusedHandler);
         $this->assertAppendRefused($text, fn () => $refused->runConsoleCommand('voucher:use_in_named_transaction', ['voucherId' => 'voucher-1']));
@@ -302,7 +302,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     }
 
     #[DataProvider('appendsInATransactionOnAnotherConnection')]
-    public function test_a_command_handler_appends_after_the_connection_is_added_to_its_dbal_transaction(EventSourcingConfiguration $eventStore, DbalConfiguration $refusedDbal, object $refusedHandler, string $text): void
+    public function test_a_command_handler_appends_after_the_connection_is_added_to_its_dbal_transaction(StreamConfiguration $eventStore, DbalConfiguration $refusedDbal, object $refusedHandler, string $text): void
     {
         $refused = $this->application($eventStore, $refusedDbal->withTransactionOnCommandBus(false), $refusedHandler);
         $this->assertAppendRefused($text, fn () => $refused->getCommandBus()->sendWithRouting('voucher.use_in_named_transaction', 'voucher-1'));
@@ -315,12 +315,12 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
 
     public static function backfillsWithTransactionsSwitchedOff(): iterable
     {
-        yield 'default connection' => [EventSourcingConfiguration::createWithDefaults(), DbalConfiguration::createWithDefaults(), self::BACKFILL_ON_DEFAULT_CONNECTION];
-        yield 'second connection Ecotone opens transactions on' => [EventSourcingConfiguration::create('second_connection'), self::transactionsOnBothConnections(), self::BACKFILL_ON_SECOND_CONNECTION];
+        yield 'default connection' => [StreamConfiguration::forDefault(), DbalConfiguration::createWithDefaults(), self::BACKFILL_ON_DEFAULT_CONNECTION];
+        yield 'second connection Ecotone opens transactions on' => [StreamConfiguration::forDefault('second_connection'), self::transactionsOnBothConnections(), self::BACKFILL_ON_SECOND_CONNECTION];
     }
 
     #[DataProvider('backfillsWithTransactionsSwitchedOff')]
-    public function test_the_backfill_works_after_transactions_on_console_commands_are_enabled(EventSourcingConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
+    public function test_the_backfill_works_after_transactions_on_console_commands_are_enabled(StreamConfiguration $eventStore, DbalConfiguration $dbal, string $text): void
     {
         $refused = $this->application($eventStore, $dbal->withTransactionOnConsoleCommands(false));
         $this->storeEventWithoutTag($refused);
@@ -335,7 +335,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
     #[DataProvider('settingsWithoutTransactionOnTheSecondConnection')]
     public function test_the_backfill_works_after_transactions_are_opened_on_the_second_connection_too(DbalConfiguration $dbal): void
     {
-        $eventStore = EventSourcingConfiguration::create('second_connection');
+        $eventStore = StreamConfiguration::forDefault('second_connection');
         $refused = $this->application($eventStore, $dbal);
         $this->storeEventWithoutTag($refused);
         $this->assertBackfillRefused(self::BACKFILL_ON_CONNECTION_WITHOUT_TRANSACTIONS, $refused);
@@ -410,7 +410,7 @@ final class TaggedWriteWithoutTransactionWaysOutTest extends EventSourcingMessag
         );
     }
 
-    private function application(EventSourcingConfiguration $eventStore, DbalConfiguration $dbal, object ...$services): ConfiguredMessagingSystem
+    private function application(StreamConfiguration $eventStore, DbalConfiguration $dbal, object ...$services): ConfiguredMessagingSystem
     {
         $handler = new class () {
             #[CommandHandler('voucher.use')]

@@ -4,119 +4,89 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Messaging\Unit\Handler\Logger;
 
+use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\LogAfter;
-use Ecotone\Api\ExtensionObject\MediaType;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
+use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Logging\LoggingLevel;
 use Ecotone\Api\Messaging\MessageHeaders;
-use Ecotone\Messaging\Conversion\ArrayToJson\ArrayToJsonConverter;
-use Ecotone\Messaging\Conversion\AutoCollectionConversionService;
-use Ecotone\Messaging\Conversion\ObjectToSerialized\SerializingConverter;
-use Ecotone\Messaging\Handler\Logger\LoggingInterceptor;
-use Ecotone\Messaging\Handler\Logger\StubLoggingGateway;
-use Ecotone\Messaging\Support\InvalidArgumentException;
-use Ecotone\Test\StaticMessageBuilder;
-
-use function json_encode;
-
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
-use Ramsey\Uuid\Uuid;
+use stdClass;
+use Stringable;
+use Symfony\Component\Uid\Uuid;
 
-/**
- * Class LoggingServiceTest
- * @package Test\Ecotone\Messaging\Unit\Handler\Logger
- * @author Dariusz Gafka <support@simplycodedsoftware.com>
- *
- * @internal
- */
 /**
  * licence Apache-2.0
  * @internal
  */
-class LoggingInterceptorTest extends TestCase
+final class LoggingInterceptorTest extends TestCase
 {
-    public function test_throwing_exception_if_wrong_log_level_passed()
+    public function test_throwing_exception_if_wrong_log_level_passed(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionCode(MessagingErrorCode::LoggingLevelUnknown->value);
 
         LoggingLevel::create('bla', false);
     }
 
-    public function test_serializing_payload_if_is_not_primitive()
+    public function test_after_logging_serializes_an_object_without_a_json_converter(): void
     {
-        $loggingService = new StubLoggingGateway();
-        $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
-            new SerializingConverter(),
-        ]));
+        $payload = new stdClass();
+        $payload->order = 'coffee';
 
-        $payload = ['some'];
-        $message = StaticMessageBuilder::withPayload($payload)->build();
-
-        $loggingInterceptor->logAfter($message, new LogAfter(LogLevel::DEBUG, false));
-
-        $logs = $loggingService->getLogs();
-        $this->assertCount(1, $logs);
-        $this->assertEquals(LogLevel::DEBUG, $logs[0]->level);
-        $this->assertEquals(addslashes(serialize($payload)), $logs[0]->message);
+        self::assertSame([addslashes(serialize($payload)), []], $this->loggedReply($payload));
     }
 
-    public function test_calling_to_string_method_if_possible()
+    public function test_after_logging_uses_the_string_representation_of_an_object(): void
     {
-        $loggingService = new StubLoggingGateway();
-        $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
-            new SerializingConverter(),
-        ]));
+        $payload = Uuid::v7();
 
-        $payload = Uuid::uuid4();
-        $message = StaticMessageBuilder::withPayload($payload)->build();
-
-        $loggingInterceptor->logAfter($message, new LogAfter(LogLevel::DEBUG, false));
-        $logs = $loggingService->getLogs();
-        $this->assertCount(1, $logs);
-        $this->assertEquals(LogLevel::DEBUG, $logs[0]->level);
-        $this->assertEquals($payload->toString(), $logs[0]->message);
+        self::assertSame([(string) $payload, []], $this->loggedReply($payload));
     }
 
-    public function test_serializing_payload_to_json_if_converter_available()
+    public function test_full_message_logging_includes_the_headers(): void
     {
-        $loggingService = new StubLoggingGateway();
-        $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
-            new ArrayToJsonConverter(),
-        ]));
-
-        $payload = ['some'];
-        $message = StaticMessageBuilder::withPayload($payload)
-                    ->setContentType(MediaType::createApplicationXPHPWithTypeParameter('array'))
-                    ->build();
-
-        $loggingInterceptor->logAfter($message, new LogAfter(LogLevel::DEBUG, false));
-        $logs = $loggingService->getLogs();
-        $this->assertCount(1, $logs);
-        $this->assertEquals(LogLevel::DEBUG, $logs[0]->level);
-        $this->assertEquals(json_encode($payload), $logs[0]->message);
+        [$message, $context] = $this->loggedReply('coffee', 'order.full');
+        self::assertSame('coffee', $message);
+        $headers = json_decode($context['headers'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('order-1', $headers[MessageHeaders::MESSAGE_CORRELATION_ID]);
+        self::assertArrayHasKey(MessageHeaders::MESSAGE_ID, $headers);
+        self::assertArrayHasKey(MessageHeaders::TIMESTAMP, $headers);
     }
 
-    public function test_logging_full_message()
+    private function loggedReply(mixed $payload, string $route = 'order.reply'): array
     {
-        $loggingService = new StubLoggingGateway();
-        $loggingInterceptor = new LoggingInterceptor($loggingService, AutoCollectionConversionService::createWith([
-            new ArrayToJsonConverter(),
-        ]));
+        $handler = new class () {
+            #[CommandHandler('order.reply')]
+            #[LogAfter(LogLevel::DEBUG)]
+            public function reply(mixed $order): mixed
+            {
+                return $order;
+            }
 
-        $payload = 'some';
-        $message = StaticMessageBuilder::withPayload($payload)->build();
+            #[CommandHandler('order.full')]
+            #[LogAfter(LogLevel::DEBUG, logFullMessage: true)]
+            public function full(mixed $order): mixed
+            {
+                return $order;
+            }
+        };
+        $logger = new class () extends AbstractLogger {
+            public array $records = [];
 
-        $loggingInterceptor->logAfter($message, new LogAfter(LogLevel::DEBUG, true));
-        $logs = $loggingService->getLogs();
-        $this->assertCount(1, $logs);
-        $this->assertEquals(LogLevel::DEBUG, $logs[0]->level);
-        $this->assertEquals($payload, $logs[0]->message);
-        $this->assertEquals([
-            'headers' => json_encode([
-                'timestamp' => $message->getHeaders()->get(MessageHeaders::TIMESTAMP),
-                'id' => $message->getHeaders()->get(MessageHeaders::MESSAGE_ID),
-                'correlationId' => $message->getHeaders()->getCorrelationId(),
-            ]),
-        ], $logs[0]->context);
+            public function log($level, string|Stringable $message, array $context = []): void
+            {
+                if ($level === LogLevel::DEBUG) {
+                    $this->records[] = [(string) $message, $context];
+                }
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([$handler::class], [$handler, 'logger' => $logger], enabledModules: []);
+        $ecotone->sendCommandWithRouting($route, $payload, metadata: [MessageHeaders::MESSAGE_CORRELATION_ID => 'order-1']);
+
+        self::assertCount(1, $logger->records);
+
+        return $logger->records[0];
     }
 }

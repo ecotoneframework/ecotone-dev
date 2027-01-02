@@ -178,6 +178,12 @@ the exception or the constants of `ModulePackageList`.
   `#[ServiceContext]` method. Each enabled module has a valid package name.
 - **Verified by:** `eval:symfony-orders-setup`, `eval:module-name-typo`
 
+### 2b. Include payloads in consumer failure logs only when needed
+In 2.0 a consumer failure log omits the `payload` context key by default. If an alert reads that key, add
+`->withPayloadInFailureLogs()` to the existing `ServiceConfiguration` returned from a `#[ServiceContext]` method.
+- **Expected:** the answer explains the default and preserves the service's other settings when enabling payloads.
+- **Verified by:** `eval:consumer-failure-logs`
+
 ### 3. A `#[ServiceContext]` class has no constructor dependencies
 Ecotone instantiates the configuration class itself while it reads its configuration, so the class is never
 fetched from the Symfony container, and a constructor with parameters is refused at bootstrap.

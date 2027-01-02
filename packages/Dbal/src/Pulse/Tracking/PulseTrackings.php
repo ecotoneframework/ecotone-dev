@@ -250,7 +250,7 @@ final class PulseTrackings
             $query = null;
         }
         if (! $query instanceof stdClass) {
-            throw InvalidArgumentException::create('A Pulse trackings query payload must be a JSON object such as ' . self::EXAMPLE . ", but `{$payload}` was sent.", DbalPulseErrorCode::TrackingsPayloadNotJsonObject);
+            throw InvalidArgumentException::create('A Pulse trackings query payload must be a JSON object such as ' . self::EXAMPLE . '.', DbalPulseErrorCode::TrackingsPayloadNotJsonObject);
         }
 
         return $query;

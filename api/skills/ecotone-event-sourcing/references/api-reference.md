@@ -25,7 +25,6 @@ readonly class FromStream
     public function __construct(
         public string $stream,
         public ?string $aggregateType = null,
-        public string $eventStoreReferenceName = EventStore::class,
     )
 }
 ```
@@ -43,9 +42,7 @@ Source: `Ecotone\Api\EventSourcing\Stream`
 class Stream
 {
     public function __construct(
-        private ?string $name = null,
-        private ?string $legacyStreamName = null,
-        private string $connectionReferenceName = DbalConnectionReference::DEFAULT,
+        string $name,
     )
 }
 ```
@@ -55,8 +52,32 @@ class Ecotone scans (or on a handler method), it declares a stream for `EventSto
 `EventStreamEmitter::linkTo()`. Without it an aggregate uses `ecotone_event_stream`. It is refused at bootstrap on a
 `#[Projection]` class: a projection names where it emits with `#[EmitToStream]`.
 
-`legacyStreamName` addresses a table created by Ecotone 1.x (`_<sha1(streamName)>`) so 1.x data can be read and
-appended to without migrating it.
+It carries the name only; a connection or a legacy name on it is refused at bootstrap.
+
+## StreamConfiguration
+
+Source: `Ecotone\Api\EventSourcing\StreamConfiguration`, returned from a `#[ServiceContext]` method. One for each stream
+that is not simply on the connection of the default stream:
+
+```php
+final class StreamConfiguration
+{
+    public static function create(string $streamName): self;
+    public static function createdByEcotone1(string $streamName): self;
+    public static function forDefault(?string $connection = null, string $tableName = 'ecotone_event_stream'): self;
+    public function withConnection(string $connection): self;
+}
+```
+
+- `create('orders')->withConnection('orders_connection')` stores the stream in the table `orders` of that connection, and
+  declares it: no `#[Stream]` is needed for a stream only `EventStore::appendTo()` names
+- `createdByEcotone1('App\Order')` addresses the table Ecotone 1.x created (`_<sha1(streamName)>`), so 1.x data is read and
+  appended to without migrating it
+- `forDefault('events_connection', 'shop_events')` moves the default stream; `tableName` selects its table, the stream stays
+  `ecotone_event_stream`. Every stream without a connection of its own follows it
+- refused at bootstrap: two configurations of one stream, and the default stream configured by its name
+- the database setup creates the table of each stream, and with Dynamic Consistency Boundary its tag tables, on its
+  connection
 
 ## EmitToStream Attribute
 
@@ -67,9 +88,7 @@ Source: `Ecotone\Api\EventSourcing\EmitToStream`
 final class EmitToStream
 {
     public function __construct(
-        public readonly ?string $stream = null,
-        public readonly ?string $legacyStreamName = null,
-        public readonly string $connectionReferenceName = DbalConnectionReference::DEFAULT,
+        string $stream,
     )
 }
 ```
@@ -79,12 +98,10 @@ Placed on a `#[Projection]` class, it names the stream `EventStreamEmitter::emit
 writes to `ecotone_event_stream`.
 
 - `#[EmitToStream('order_list_updates')]` -- a new stream, stored in the table of that name
-- `#[EmitToStream(legacyStreamName: 'projection_order_list')]` -- the stream Ecotone 1.x emitted to
-  (`projection_<projection name>`, table `_<sha1(...)>`); the stream keeps its 1.x name
-- both arguments, or neither, are refused at bootstrap; so is the attribute on a class that is not a projection
-- `connectionReferenceName:` stores the emitted stream on another DBAL connection
-- refused at bootstrap too: a stream another `#[Stream]` or `#[EmitToStream]` declares in a different table or on a
-  different connection
+- `#[EmitToStream('projection_order_list')]` with `StreamConfiguration::createdByEcotone1('projection_order_list')` -- the
+  stream Ecotone 1.x emitted to (`projection_<projection name>`, table `_<sha1(...)>`)
+- the attribute on a class that is not a projection is refused at bootstrap
+- the connection of the emitted stream is in its `StreamConfiguration`
 - a projection may emit to a stream it reads, but must not handle an event it emits or links itself, whichever stream
   the event goes to: it runs inside itself until the process dies at its memory limit
 
@@ -98,7 +115,6 @@ readonly class FromAggregateStream
 {
     public function __construct(
         public string $aggregateClass,
-        public string $eventStoreReferenceName = EventStore::class,
     )
 }
 ```
@@ -115,13 +131,15 @@ final readonly class FromTaggedStream
 {
     public function __construct(
         public string $tag,
-        public string $eventStoreReferenceName = EventStore::class,
+        public ?string $connection = null,
     )
 }
 ```
 
 Requires `#[Partitioned]` (no header name): the partition key is the event's value of `$tag`. Reads through
 `EventStore::loadByCriteria(EventCriteria::tag($tag, $value)->afterTagSequence($position)->limit($batchSize))`.
+`connection` names the connection whose tags are read, for criteria with `EventCriteria::onConnection()`; left out, it is the
+one of the default stream. A connection no stream is on is refused.
 Repeating it, or combining it with `#[FromStream]`/`#[FromAggregateStream]`, is refused.
 
 ## PartitionTagValue Parameter Attribute (Enterprise)

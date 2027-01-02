@@ -62,6 +62,9 @@ final class TagStreamSource implements StreamSource
         $streamFilter = $this->streamFilterRegistry->provide($projectionName)[0];
 
         $criteria = EventCriteria::tag($streamFilter->tag, $partitionKey)->afterTagSequence((int) $lastPosition)->limit($count);
+        if ($streamFilter->connection !== null) {
+            $criteria = $criteria->onConnection($streamFilter->connection);
+        }
         if ($streamFilter->eventNames !== []) {
             $criteria = $criteria->ofTypes(...$streamFilter->eventNames);
         }

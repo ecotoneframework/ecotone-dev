@@ -34,7 +34,7 @@ final class OpenCoreInMemoryTagCollaborator implements InMemoryTagCollaborator
     {
     }
 
-    public function valuesOfTag(string $tagName): array
+    public function valuesOfTag(string $tagName, ?string $connection): array
     {
         throw DynamicConsistencyBoundaryDisabled::exception();
     }

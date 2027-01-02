@@ -53,14 +53,9 @@ final class DbalTagTables
 
     public function missingTablesException(string $streamName): ConfigurationException
     {
-        $streamConnectionReferenceName = $this->streamTableRegistry->connectionReferenceFor($streamName);
-        if ($this->tagTableManager->isSetUpOn($streamConnectionReferenceName)) {
-            return ConfigurationException::create($this->tagTableManager->getMissingTableInstructions(), DbalEventSourcingErrorCode::TagTablesMissing);
-        }
-
         return ConfigurationException::create(
-            $this->tagTableManager->getTaggedEventOnOtherConnectionInstructions(streamName: $streamName, streamConnectionReferenceName: $streamConnectionReferenceName),
-            DbalEventSourcingErrorCode::TaggedEventOnOtherConnectionThanEventStore
+            $this->tagTableManager->getMissingTableInstructionsOn($this->streamTableRegistry->connectionReferenceFor($streamName)),
+            DbalEventSourcingErrorCode::TagTablesMissing
         );
     }
 }

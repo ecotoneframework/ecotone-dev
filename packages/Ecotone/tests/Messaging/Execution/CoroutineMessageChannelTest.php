@@ -628,6 +628,38 @@ final class CoroutineMessageChannelTest extends TestCase
         $this->assertSame([['payload', 'handling failed', 'failed-tenant']], $handler->failures);
     }
 
+    #[DataProvider('headers_the_channel_refuses')]
+    public function test_a_message_the_channel_refuses_for_its_header_reaches_the_error_channel_of_the_bus_with_that_refusal(string $header, mixed $value): void
+    {
+        $handler = new class () {
+            public array $failures = [];
+
+            #[Asynchronous('async')]
+            #[CommandHandler('handle', endpointId: 'handle.endpoint')]
+            public function handle(string $payload): void
+            {
+            }
+
+            #[InternalHandler('failures')]
+            public function failed(string $payload, #[Header(ErrorContext::EXCEPTION_MESSAGE)] string $exception, #[Header(ErrorContext::EXCEPTION_CODE)] int $code, #[Header('tenant')] string $tenant): void
+            {
+                $this->failures[] = [$payload, strtok($exception, '.'), $code, $tenant];
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting([CoroutineChannelCommandBusWithErrorChannel::class], [$handler], extensionObjects: [CoroutineMessageChannelBuilder::create('async')], licenceKey: LicenceTesting::VALID_LICENCE);
+
+        CoroutineTesting::runAtOnce(static fn () => $ecotone->getGateway(CoroutineChannelCommandBusWithErrorChannel::class)->sendWithRouting('handle', 'payload', metadata: [$header => $value, 'tenant' => 'acme']));
+
+        $given = is_string($value) ? 'text that is not a number' : 'a value of type ' . $value::class;
+        $this->assertSame([['payload', "Coroutine message channel `async` cannot take a message whose `{$header}` header is {$given}", MessagingErrorCode::HeaderValueOfWrongType->value, 'acme']], $handler->failures);
+    }
+
+    public static function headers_the_channel_refuses(): iterable
+    {
+        yield 'delay' => [MessageHeaders::DELIVERY_DELAY, 'tomorrow'];
+        yield 'priority' => [MessageHeaders::PRIORITY, Duration::seconds(1)];
+    }
+
     public function test_console_consumer_start_is_refused(): void
     {
         $ecotone = $this->bootstrap_channel();
@@ -2340,6 +2372,11 @@ final class CoroutineChannelCommand
     public function __construct(public readonly Closure $callback)
     {
     }
+}
+
+#[ErrorChannel('failures')]
+interface CoroutineChannelCommandBusWithErrorChannel extends CommandBus
+{
 }
 
 interface CoroutineChannelGateway

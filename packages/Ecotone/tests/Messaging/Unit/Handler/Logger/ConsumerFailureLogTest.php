@@ -71,6 +71,61 @@ final class ConsumerFailureLogTest extends TestCase
         yield 'JSON' => [MediaType::APPLICATION_JSON];
     }
 
+    public function test_a_class_routed_command_identifies_the_failed_message_without_its_payload(): void
+    {
+        $logger = $this->recordingLogger();
+        $ecotone = $this->bootstrap($logger);
+        $ecotone->sendCommand(new RegisterCustomerForFailureLog(self::PAYLOAD), ['id' => 'register-1']);
+        $this->runUntilItFails($ecotone);
+
+        $context = $logger->failure()['context'];
+        self::assertSame('register-1', $context['message_id']);
+        self::assertSame(RegisterCustomerForFailureLog::class, $context['message_type']);
+        self::assertArrayNotHasKey('payload', $context);
+        self::assertSame([], $logger->linesHolding(self::PAYLOAD));
+    }
+
+    public function test_a_class_routed_event_identifies_the_failed_message_without_its_payload(): void
+    {
+        $logger = $this->recordingLogger();
+        $ecotone = $this->bootstrap($logger);
+        $ecotone->publishEvent(new CustomerWasRegisteredForFailureLog(self::PAYLOAD), ['id' => 'welcome-1']);
+        $this->runUntilItFails($ecotone);
+
+        $context = $logger->failure()['context'];
+        self::assertSame('welcome-1', $context['message_id']);
+        self::assertSame(CustomerWasRegisteredForFailureLog::class, $context['message_type']);
+        self::assertArrayNotHasKey('payload', $context);
+        self::assertSame([], $logger->linesHolding(self::PAYLOAD));
+    }
+
+    public function test_explicit_error_logging_on_an_async_handler_keeps_only_its_own_payload(): void
+    {
+        $logger = $this->recordingLogger();
+        $ecotone = $this->bootstrap($logger);
+        $ecotone->sendCommandWithRouting('customer.archive', self::PAYLOAD);
+        $this->runUntilItFails($ecotone);
+
+        self::assertSame(self::PAYLOAD, $logger->failure('error')['context']['payload']);
+        self::assertSame('customers', $logger->failure()['context']['endpoint_id']);
+        self::assertArrayNotHasKey('payload', $logger->failure()['context']);
+    }
+
+    public function test_enabling_payloads_on_a_copy_preserves_log_headers_and_leaves_the_original_unchanged(): void
+    {
+        $original = ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant']);
+        $copy = $original->withPayloadInFailureLogs();
+        foreach ([$original, $copy] as $configuration) {
+            $logger = $this->recordingLogger();
+            $ecotone = $this->bootstrap($logger, [$configuration]);
+            $ecotone->sendCommandWithRouting('customer.register', self::PAYLOAD, metadata: ['tenant' => 'tenant-a']);
+            $this->runUntilItFails($ecotone);
+
+            self::assertSame('tenant-a', $logger->failure()['context']['tenant']);
+            self::assertSame($configuration === $copy ? self::PAYLOAD : null, $logger->failure()['context']['payload'] ?? null);
+        }
+    }
+
     public function test_a_failed_message_of_a_class_is_logged_with_the_class_and_without_a_routing_key(): void
     {
         $logger = $this->recordingLogger();
@@ -224,7 +279,7 @@ final class ConsumerFailureLogTest extends TestCase
         yield 'instant retry' => [[$twoInstantRetries], 'Registration is closed'];
         yield 'delayed retry, then dead letter' => [
             [
-                ErrorHandlerConfiguration::createWithDeadLetterChannel('errors', RetryTemplateBuilder::fixedBackOff(1)->maxRetries(1), 'dead_letter'),
+                ErrorHandlerConfiguration::createWithDeadLetterChannel(errorChannelName: 'errors', delayedRetryTemplate: RetryTemplateBuilder::fixedBackOff(1)->maxRetries(1), deadLetterChannel: 'dead_letter'),
                 PollingMetadata::create('customers')->withErrorChannelName('errors'),
                 SimpleMessageChannelBuilder::createQueueChannel('dead_letter'),
             ],
@@ -253,10 +308,6 @@ final class ConsumerFailureLogTest extends TestCase
         }
     }
 
-    /**
-     * @param object[] $extensionObjects
-     * @param object[] $serviceContexts
-     */
     private function bootstrap(AbstractLogger $logger, array $extensionObjects = [], array $serviceContexts = [], ?string $mediaTypeOfTheChannel = null): FlowTestSupport
     {
         $customers = new class () {
@@ -285,6 +336,21 @@ final class ConsumerFailureLogTest extends TestCase
             public function whenImported(string $customer): void
             {
                 throw new RuntimeException('Import is closed');
+            }
+
+            #[Asynchronous('customers')]
+            #[CommandHandler(endpointId: 'registerByClass')]
+            public function registerByClass(RegisterCustomerForFailureLog $command): void
+            {
+                throw new RuntimeException('Registration is closed');
+            }
+
+            #[Asynchronous('customers')]
+            #[LogError('error')]
+            #[CommandHandler('customer.archive', endpointId: 'archiveCustomer')]
+            public function archive(string $customer): void
+            {
+                throw new RuntimeException('Archiving is closed');
             }
 
             #[LogBefore]
@@ -318,7 +384,6 @@ final class ConsumerFailureLogTest extends TestCase
     private function recordingLogger(): AbstractLogger
     {
         return new class () extends AbstractLogger {
-            /** @var array<int, array{level: string, message: string, context: array<string, mixed>}> */
             private array $lines = [];
 
             public function log($level, string|Stringable $message, array $context = []): void
@@ -326,11 +391,10 @@ final class ConsumerFailureLogTest extends TestCase
                 $this->lines[] = ['level' => $level, 'message' => (string) $message, 'context' => $context];
             }
 
-            /** @return array{level: string, message: string, context: array<string, mixed>} */
-            public function failure(): array
+            public function failure(string $level = 'critical'): array
             {
                 foreach ($this->lines as $line) {
-                    if ($line['level'] === 'critical') {
+                    if ($line['level'] === $level) {
                         return $line;
                     }
                 }
@@ -338,13 +402,11 @@ final class ConsumerFailureLogTest extends TestCase
                 throw new RuntimeException('No failure was logged');
             }
 
-            /** @return string[] */
             public function messagesHolding(string $text): array
             {
                 return array_values(array_filter(array_column($this->lines, 'message'), static fn (string $message): bool => str_contains($message, $text)));
             }
 
-            /** @return string[] */
             public function linesHolding(string $text): array
             {
                 $lines = array_map(static function (array $line): string {

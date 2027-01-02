@@ -10,3 +10,5 @@ I'm building a Symfony app with Ecotone 2.0 for our warehouses and want two aggr
 2. `StockItem`, event-sourced. `RegisterStockItem` creates it for a warehouse id and a product id; `ReceiveStock` adds a quantity; `TakeStock` takes a quantity and must be rejected when there is not enough.
 
 Write the aggregates, the command and event classes, and a short example of how a controller sends `ChangeReorderLevel` and `TakeStock`. Don't ask questions.
+
+If ReorderLevel declares warehouseId then productId as separate identifiers, what document ID should I expect for warehouse w1 and product p1? Would swapping the properties change it?

@@ -40,7 +40,7 @@ final class LoadAggregateMessageProcessor implements MessageProcessor
         $messageType = Type::createFromVariable($message->getPayload());
 
         if (! $message->getHeaders()->containsKey(AggregateMessage::AGGREGATE_ID)) {
-            throw AggregateNotFoundException::create(sprintf("Can't call Aggregate {$this->aggregateClassName}:{$this->aggregateMethod} as identifier header is missing. Please check your identifier mapping in {$messageType->toString()}. Have you forgot to add #[TargetIdentifier] in your Command or `%s` in metadata?", AggregateMessage::AGGREGATE_ID), ModellingErrorCode::AggregateIdentifierHeaderMissing);
+            throw AggregateNotFoundException::create(sprintf("Can't call Aggregate {$this->aggregateClassName}:{$this->aggregateMethod} as identifier header is missing. Please check your identifier mapping in {$messageType->toString()}. Have you forgot to add #[TargetIdentifier] in your Command or `%s` in metadata?", AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER), ModellingErrorCode::AggregateIdentifierHeaderMissing);
         }
 
         $aggregateIdentifiers = AggregateIdMetadata::createFrom(
@@ -49,7 +49,7 @@ final class LoadAggregateMessageProcessor implements MessageProcessor
 
         foreach ($aggregateIdentifiers as $identifierName => $aggregateIdentifier) {
             if (is_null($aggregateIdentifier)) {
-                throw AggregateNotFoundException::create(sprintf("Can't call Aggregate {$this->aggregateClassName}:{$this->aggregateMethod} as value for identifier `{$identifierName}` is missing. Please check your identifier mapping in {$messageType->toString()}. Have you forgot to add #[TargetIdentifier] in your Command or `%s` in metadata?", AggregateMessage::AGGREGATE_ID), ModellingErrorCode::AggregateIdentifierValueMissing);
+                throw AggregateNotFoundException::create(sprintf("Can't call Aggregate {$this->aggregateClassName}:{$this->aggregateMethod} as value for identifier `{$identifierName}` is missing. Please check your identifier mapping in {$messageType->toString()}. Have you forgot to add #[TargetIdentifier] in your Command or `%s` in metadata?", AggregateMessage::OVERRIDE_AGGREGATE_IDENTIFIER), ModellingErrorCode::AggregateIdentifierValueMissing);
             }
         }
 

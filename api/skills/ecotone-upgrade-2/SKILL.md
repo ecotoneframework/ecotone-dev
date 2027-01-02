@@ -262,6 +262,11 @@ changes in behaviour, the 1.x tables that can be dropped later, and what was not
   it starts 2.0 workers and traffic; the report ends by naming the next release and the condition for it.
 - **Verified by:** `eval:event-sourced-shop`
 
+### 11. Rewrite document IDs for multiple identifiers
+A state-stored aggregate or saga with several identifiers needs every identifier in its new document ID.
+- **Expected:** write the document under a JSON object with string values in alphabetical order of identifier names, regardless of property order.
+- **Verified by:** `eval:composite-document`
+
 ## References
 
 - [references/data.md](references/data.md) - stored data: streams, projections, documents, snapshots, queues, the

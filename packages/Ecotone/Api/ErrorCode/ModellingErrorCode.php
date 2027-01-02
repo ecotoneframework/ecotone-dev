@@ -100,4 +100,5 @@ enum ModellingErrorCode: int implements ErrorCode
     case RepositoryNotAvailableForAggregate = 30088;
     case EventSourcedAggregateWithSeveralIdentifiers = 30089;
     case OneOfSeveralAggregateIdentifiersMissing = 30090;
+    case NextStepMappingGivesNoIdentifier = 30091;
 }

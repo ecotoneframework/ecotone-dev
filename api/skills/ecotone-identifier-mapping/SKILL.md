@@ -160,6 +160,18 @@ When the aggregate keeps its identity in a property of another name, a public me
   carrying `#[IdentifierMethod('<identifier name>')]`; messages then carry a property of that identifier name.
 - **Verified by:** `eval:order-and-shipping`
 
+### 7. A synchronous next handler uses its own mapping
+
+When a handler is the next step of another one (`outputChannelName`), its own mapping decides which aggregate is called.
+When the identifier names match, omit the mapping to reuse the previous identifier. A field can supply an identifier the mapping omits.
+If the mapping names an identifier but supplies no value for it, a matching field cannot replace it. After another
+aggregate this fails with code 30091. After the same aggregate the previous identifier is kept in full. With an asynchronous service step between two aggregates the
+identifier of the first one is used, whatever the mapping gives: give their identifiers different names there.
+A header the mapping reads is given by the sender or by an `#[After(changeHeaders: true)]` interceptor of the step before; one
+from a `#[Before]` or `#[Presend]` interceptor of the next handler comes too late.
+- **Expected:** map the next handler to its own identifier before it runs, explain missing values and distinguish a queued service step.
+- **Verified by:** `eval:ticket-to-order-next-step`
+
 ## Additional resources
 
 - [API Reference](references/api-reference.md) — Attribute signatures and parameter details for `#[Identifier]`, `#[TargetIdentifier]`, `#[IdentifierMethod]`, `identifierMapping`, and `identifierMetadataMapping`. Load when you need exact constructor parameters, types, or expression syntax.

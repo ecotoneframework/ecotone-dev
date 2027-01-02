@@ -148,7 +148,7 @@ final class StateStoredAggregateWithSeveralIdentifiersTest extends DbalMessaging
         $ecotone->sendCommand(new StockProductForStateStoredTest(warehouseId: 'w1', productId: 'p1', quantity: 10));
 
         $this->expectException(ConcurrencyException::class);
-        $this->expectExceptionMessage('Aggregate ' . StockItemForStateStoredTest::class . ' {"warehouseId":"w1","productId":"p1"} was loaded at version 1');
+        $this->expectExceptionMessage('Aggregate ' . StockItemForStateStoredTest::class . ' {"productId":"p1","warehouseId":"w1"} was loaded at version 1');
 
         $ecotone->sendCommandWithRouting(
             'stock.takeWhile',
@@ -236,14 +236,14 @@ final class StateStoredAggregateWithSeveralIdentifiersTest extends DbalMessaging
         self::assertFalse($ecotone->getSaga(TransferForStateStoredTest::class, ['source' => 'w3', 'target' => 'w2'])->finished);
     }
 
-    public function test_the_document_id_is_a_json_object_of_every_identifier_in_the_declared_order(): void
+    public function test_the_document_id_is_a_json_object_of_every_identifier_in_alphabetical_order_of_their_names(): void
     {
         $ecotone = $this->bootstrap(inDocumentStore: true);
         $warehouseId = 'w"1/' . 'ż' . self::LINE_SEPARATOR . self::PARAGRAPH_SEPARATOR;
 
         $ecotone->sendCommand(new StockProductForStateStoredTest(warehouseId: $warehouseId, productId: 'p1', quantity: 10));
 
-        $documentId = '{"warehouseId":"w\"1/' . 'ż' . self::LINE_SEPARATOR . self::PARAGRAPH_SEPARATOR . '","productId":"p1"}';
+        $documentId = '{"productId":"p1","warehouseId":"w\"1/' . 'ż' . self::LINE_SEPARATOR . self::PARAGRAPH_SEPARATOR . '"}';
         self::assertSame(10, $this->storedUnder($ecotone, StockItemForStateStoredTest::class, $documentId)->quantity);
         self::assertSame(10, $this->quantityOf($ecotone, $warehouseId, 'p1'));
     }
@@ -254,7 +254,7 @@ final class StateStoredAggregateWithSeveralIdentifiersTest extends DbalMessaging
 
         $ecotone->sendCommand(new StockProductForStateStoredTest(warehouseId: 'w1', productId: 7, quantity: 10));
 
-        self::assertSame(10, $this->storedUnder($ecotone, StockItemForStateStoredTest::class, '{"warehouseId":"w1","productId":"7"}')->quantity);
+        self::assertSame(10, $this->storedUnder($ecotone, StockItemForStateStoredTest::class, '{"productId":"7","warehouseId":"w1"}')->quantity);
         self::assertSame(10, $ecotone->sendQueryWithRouting('stock.quantity', metadata: ['aggregate.id' => ['warehouseId' => 'w1', 'productId' => '7']]));
     }
 
@@ -353,7 +353,7 @@ final class StateStoredAggregateWithSeveralIdentifiersTest extends DbalMessaging
 
     private function warehouseIdForADocumentIdOf(int $characters): string
     {
-        return str_repeat('ż', $characters - mb_strlen('{"warehouseId":"","productId":"p1"}'));
+        return str_repeat('ż', $characters - mb_strlen('{"productId":"p1","warehouseId":""}'));
     }
 
     private function quantityOf(FlowTestSupport $ecotone, string $warehouseId, string $productId): int

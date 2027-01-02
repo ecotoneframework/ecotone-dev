@@ -46,6 +46,11 @@ enum DbalEventSourcingErrorCode: int implements ErrorCode
     case DefaultStreamConfiguredByName = 40538;
     case StreamSettingOnEventSourcingConfiguration = 40539;
     case StreamTableOnDefaultConnection = 40542;
+    case CounterMigrationWithoutTransaction = 40543;
+    case CounterMigrationWithoutCompositeAggregate = 40544;
+    case ConflictingAggregateCounters = 40545;
+    case AggregateCounterChangedDuringMigration = 40546;
+    case InvalidCompositeCounter = 40547;
     case StreamTableConfiguredTwice = 40548;
     case DefaultStreamTableNameEmpty = 40549;
     case EventStoreNameOnEventSourcingConfiguration = 40551;

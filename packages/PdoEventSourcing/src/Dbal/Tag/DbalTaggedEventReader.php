@@ -50,7 +50,7 @@ final class DbalTaggedEventReader
 
     public function loadByCriteria(DbalEventStore $eventStore, Connection $connection, string $streamName, EventCriteria $criteria): LoadedEvents
     {
-        $criteria = $this->tagResolver->withIdentifiersInDeclaredOrder($criteria);
+        $criteria = $this->tagResolver->withIdentifiersInAlphabeticalOrder($criteria);
         $tags = $this->tagResolver->tagsOfCriteria($criteria);
         if ($tags === []) {
             return new LoadedEvents([], AppendCondition::empty());

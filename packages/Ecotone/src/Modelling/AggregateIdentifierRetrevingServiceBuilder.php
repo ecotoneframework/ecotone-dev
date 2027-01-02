@@ -38,6 +38,8 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
     /** @var array<string, array<string, string|null>> Per-class identifier mappings */
     private array $perClassIdentifierMappings = [];
 
+    private string $handlerReadingItsMappingBeforeTheCarriedIdentifier = '';
+
     /**
      * @param ClassDefinition[] $handledMessageClassDefinitions
      */
@@ -59,13 +61,21 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
         return new self($aggregateClassName, $metadataIdentifierMapping, $identifierMapping, $handledMessageClassDefinitions, $interfaceToCallRegistry);
     }
 
+    public function readingMappingBeforeTheCarriedIdentifierFor(string $handlerName): self
+    {
+        $self = clone $this;
+        $self->handlerReadingItsMappingBeforeTheCarriedIdentifier = $handlerName;
+
+        return $self;
+    }
+
     /**
      * @inheritDoc
      */
     public function compile(MessagingContainerBuilder $builder): Definition
     {
-        return new Definition(
-            AggregateIdentifierRetrevingService::class,
+        $identifiers = new Definition(
+            AggregateIdentifierResolver::class,
             [
                 $this->aggregateClassName->getClassType()->toString(),
                 Reference::to(ConversionService::REFERENCE_NAME),
@@ -78,6 +88,16 @@ class AggregateIdentifierRetrevingServiceBuilder implements CompilableBuilder
                 Reference::to(AggregateDefinitionRegistry::class),
             ]
         );
+        if ($this->handlerReadingItsMappingBeforeTheCarriedIdentifier !== '' && ($this->identifierMapping !== [] || $this->metadataIdentifierMapping !== [])) {
+            $mapping = new Definition(NextStepIdentifierMapping::class, [
+                $this->handlerReadingItsMappingBeforeTheCarriedIdentifier,
+                $this->identifierMapping !== [] ? 'identifierMapping' : 'identifierMetadataMapping',
+                $this->aggregateClassName->getClassType()->toString(),
+            ]);
+            $identifiers = new Definition(ResolveNextStepIdentifier::class, [$identifiers, $mapping]);
+        }
+
+        return new Definition(AggregateIdentifierRetrevingService::class, [$identifiers]);
     }
 
     /**

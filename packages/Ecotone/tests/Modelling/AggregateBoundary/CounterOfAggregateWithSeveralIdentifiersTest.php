@@ -66,7 +66,7 @@ final class CounterOfAggregateWithSeveralIdentifiersTest extends TestCase
 
         $ecotone->sendCommandWithRouting('boundarySeat.reserve', metadata: ['aggregate.id' => $identifiers]);
 
-        $this->assertSame(2, $this->counterOf($ecotone, EventCriteria::tag('aggregate_BoundarySeat', '{"venue":"hall/1","number":"b,c"}')));
+        $this->assertSame(2, $this->counterOf($ecotone, EventCriteria::tag('aggregate_BoundarySeat', '{"number":"b,c","venue":"hall/1"}')));
         $this->assertSame(2, $this->counterOf($ecotone, EventCriteria::aggregate(BoundarySeatForSeveralIdentifiersCounterTest::class, $identifiers)));
     }
 
@@ -77,7 +77,7 @@ final class CounterOfAggregateWithSeveralIdentifiersTest extends TestCase
         $ecotone->sendCommandWithRouting('boundarySeat.add', ['venue' => 'hall/1', 'number' => 'b,c']);
 
         $this->expectException(DecisionModelConcurrencyException::class);
-        $this->expectExceptionMessage('BoundarySeat {"venue":"hall/1","number":"b,c"} changed since it was loaded');
+        $this->expectExceptionMessage('BoundarySeat {"number":"b,c","venue":"hall/1"} changed since it was loaded');
 
         $ecotone->sendCommand(new SellTicketForFetchedSeatForSeveralIdentifiersCounterTest($identifiers));
     }
@@ -89,7 +89,7 @@ final class CounterOfAggregateWithSeveralIdentifiersTest extends TestCase
         $ecotone->sendCommandWithRouting('boundarySeat.add', ['venue' => 'hall/1', 'number' => 'b,c']);
 
         $this->expectException(DecisionModelConcurrencyException::class);
-        $this->expectExceptionMessage('BoundarySeat {"venue":"hall/1","number":"b,c"} changed since it was loaded');
+        $this->expectExceptionMessage('BoundarySeat {"number":"b,c","venue":"hall/1"} changed since it was loaded');
 
         $ecotone->sendCommand(new SellTicketWithinBoundaryForSeveralIdentifiersCounterTest($identifiers));
     }
@@ -130,7 +130,7 @@ final class CounterOfAggregateWithSeveralIdentifiersTest extends TestCase
             #[CommandHandler]
             public function sell(SellTicketWithinBoundaryForSeveralIdentifiersCounterTest $command, #[Reference] EventStore $eventStore): array
             {
-                $eventStore->appendTo('seats_of_another_service', [new SeatSavedForSeveralIdentifiersCounterTest('{"venue":"hall/1","number":"b,c"}')]);
+                $eventStore->appendTo('seats_of_another_service', [new SeatSavedForSeveralIdentifiersCounterTest('{"number":"b,c","venue":"hall/1"}')]);
 
                 return [new TicketSoldForSeveralIdentifiersCounterTest('t-1')];
             }
@@ -224,8 +224,8 @@ final class CounterOfAggregateWithSeveralIdentifiersTest extends TestCase
 
     public static function textsOfAllIdentifiers(): iterable
     {
-        yield 'declared order' => ['{"venue":"hall/1","number":"b,c"}'];
-        yield 'another order' => ['{"number":"b,c","venue":"hall/1"}'];
+        yield 'alphabetical order' => ['{"number":"b,c","venue":"hall/1"}'];
+        yield 'another order' => ['{"venue":"hall/1","number":"b,c"}'];
     }
 
     #[DataProvider('textsOfAllIdentifiers')]

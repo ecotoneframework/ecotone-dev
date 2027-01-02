@@ -286,6 +286,8 @@ holds it with `#[TargetIdentifier]`.
 `#[EventSourcingAggregate]` command handlers return events and assign nothing; `#[Apply]` methods rebuild the state,
 including the identifier from the creation event — otherwise saving fails with "has no identifier assigned".
 `#[Apply]` methods have no side effects, because they run again on every load.
+Check the requested business rules in the command handler before returning events. Keep examples to the specified
+rejections. If a further restriction on a value seems useful, ask about it before adding it.
 - **Expected:** event-sourced command handlers return an `array` of event objects without writing properties, and
   the `#[Apply]` for the creation event assigns the `#[Identifier]` property.
 - **Verified by:** `eval:order-and-wallet`
@@ -321,7 +323,7 @@ object with the same identifier, or `$this` when nothing changes. Events are rec
 
 ### 7. Several identifiers only on a state-stored aggregate or saga
 Several `#[Identifier]` properties are for state-stored `#[Aggregate]` and `#[Saga]` classes: Ecotone stores the aggregate
-under all of them, and each needs a value. An `#[EventSourcingAggregate]` or `#[EventSourcingSaga]` with several is refused at
+under all of them, and each needs a value. Its document ID is a JSON object with string values in alphabetical order of identifier names, independent of property order. An `#[EventSourcingAggregate]` or `#[EventSourcingSaga]` with several is refused at
 bootstrap: give it one `#[Identifier]` made of all the values (`"w1:p1"`), assigned in the `#[Apply]` of the first event, and
 keep the values as plain properties. An Eloquent or Tempest model has one identifier too, its primary key.
 - **Expected:** an event-sourced class has exactly one `#[Identifier]`, built from every value that identifies it, with the values

@@ -685,7 +685,7 @@ Outside the third rule above, a counter is never bumped blindly, except by `back
 state-based `#[Aggregate]` alike; `#[Saga]` and `#[EventSourcingSaga]` are process managers and are exempt — keeps
 one counter per instance in `ecotone_tag_versions`: tag name `aggregate_<AggregateType>`, tag value the aggregate's
 identifier. For an event-sourced aggregate that is the string the stream's `aggregate_id` column stores. For a
-state-based aggregate with several identifiers it is a JSON object of all of them in the order the class declares them;
+state-based aggregate with several identifiers it is a JSON object of all of them in alphabetical order of their names;
 an event-sourced aggregate has exactly one (§14, *An aggregate with several identifiers is stored under all of them*). Every save of the aggregate bumps it with the same guarded `UPDATE` a tag uses. The counter is never indexed:
 `loadByCriteria()` on it returns no events, only its captured version, and the aggregate is still loaded from its
 own stream or repository, snapshots included.
@@ -4210,6 +4210,29 @@ hand-built `AppendCondition::forAggregate()` may now see the refusal it was alwa
 
 ### An aggregate with several identifiers is stored under all of them, and an event-sourced one is refused
 
+**Stop writers before migrating Dynamic Consistency Boundary counters.** Old and new processes can count the same
+state-stored aggregate in different rows of `ecotone_tag_versions`. When this happens, a save can be lost or a decision
+can be appended against stale state. A rolling upgrade is unsafe for these aggregates.
+
+1. Stop all applications, consumers and scheduled jobs that can write those counters. Back up the table.
+2. With the new code and console transactions enabled on the event store connection, run
+   `ecotone:event-store:migrate-aggregate-counters CountedSeat` for each counted composite aggregate, replacing
+   `CountedSeat` with its `#[AggregateType]`. For a tenant database, add the configured tenant header,
+   for example `--header=tenant:tenant_a`. Repeat for every tenant before restarting any writers.
+   The command groups rows by the alphabetical key, keeps the nonzero version and removes redundant zero placeholders.
+   Running it again leaves migrated rows unchanged.
+3. If two rows for one key have nonzero versions, even equal ones, the command refuses the migration (40545). Keep writers stopped.
+   Check the aggregate and its save history against your backup. Reconcile any conflicting saves and keep one authoritative
+   row with the verified version in a transaction. Never assume the versions can be added. Run the command again.
+4. Discard old `AppendCondition` instances and read the aggregates again before writing. Run only upgraded writers.
+   Before rolling back, stop writers again and restore the old key order with the current versions.
+
+**An installation of the main branch between 1 January 2027 and this change** stored such an aggregate under all its
+identifiers already, but in the order the class declares them. Where that is not the alphabetical order, its document id, the
+`_aggregate_id` header of its events and its `#[PartitionDeadLetter]` key change once more: documents stored meanwhile are not
+found until you write them again under the new id, and messages held under the old key are replayed as in step 7 below. No
+release wrote them like this.
+
 This concerns only classes with more than one identifier (`#[Identifier]` or `#[IdentifierMethod]`, inherited ones and those
 from a trait included). A class with one identifier keeps its document id, headers and keys as they were.
 
@@ -4224,9 +4247,9 @@ identifiers was accepted at bootstrap although its events are stored under one a
 - **An `#[EventSourcingAggregate]` or `#[EventSourcingSaga]` with several identifiers is refused at bootstrap**, whichever
   repository stores it, your own included, with a `ConfigurationException` (code 30089) naming the class and its identifiers.
 - **A state-stored aggregate or saga is stored under all its identifiers.** The document id is a JSON object of every
-  identifier in the order the class declares them, its own and its traits' properties first, then those of its parents, then
-  `#[IdentifierMethod]` names: `{"warehouseId":"w1","productId":"p1"}`. Every value is written as a string. The order in
-  which a message, `aggregate.id` or `#[Fetch]` gives them does not matter. `aggregate.id` given as an array also reaches an
+  identifier in alphabetical order of their names: `{"productId":"p1","warehouseId":"w1"}`. Underscores and upper case do not
+  count: `order_id` and `orderId` have the same place. Every value is written as a string. The order in which the class
+  declares them, or a message, `aggregate.id` or `#[Fetch]` gives them, does not matter. `aggregate.id` given as an array also reaches an
   aggregate of another service or of a composable unit now, where it arrived as text and was taken for the first identifier.
 - **A document id longer than 255 characters is refused** before anything is written (code 50059). With DCB enabled the
   aggregate's counter tag has the same limit and refuses first (code 40033).
@@ -4245,9 +4268,10 @@ identifiers was accepted at bootstrap although its events are stored under one a
   no state-stored `#[Repository]` of its own, otherwise when a command, query or save reaches the repository of Eloquent or Tempest. A
   model your own `#[Repository]` stores works as before. Doctrine ORM entities with a composite key work as before.
 - **The `_aggregate_id` header of an event recorded by such an aggregate is that JSON text**, with slashes and letters outside
-  ASCII written as they are: `{"venue":"hall/Łódź","number":"7"}`. A handler in the same process received an array before. After
+  ASCII written as they are: `{"number":"7","venue":"hall/Łódź"}`. A handler in the same process received an array before. After
   a channel it received `{"venue":"hall\/\u0141\u00f3d\u017a","number":7}`, or no header when no JSON converter was registered.
-  The Kafka record key of these events becomes that JSON text too.
+  The Kafka record key of these events becomes that JSON text too, so events recorded before and after the upgrade may lie in
+  different partitions.
 - **`#[PartitionDeadLetter]` keys of such an aggregate are its class name, a colon and that JSON text**, for the commands it
   handles and for the events it records. The key of a command joined the values with a comma in the order they were
   given, so `('a,b', 'c')` and `('a', 'b,c')` held each other back, and one aggregate addressed in another order was not held
@@ -4276,8 +4300,8 @@ identifiers was accepted at bootstrap although its events are stored under one a
    shared their last identifier, only one of them was kept.
 3. **During the deployment** processes of the old version do not find the documents of the new one, nor the other way round.
    Stop the consumers and requests that change these aggregates while you deploy.
-4. **Later changes:** renaming or reordering `#[Identifier]` properties of such a class changes its document id. Treat it as a
-   data migration.
+4. **Later changes:** renaming an `#[Identifier]` property of such a class changes its document id and its counter tag, and can
+   change the order of the identifiers. Treat it as a data migration. Moving the properties in the class changes neither.
 5. **Eloquent and Tempest:** make the primary key of the model its only identifier and leave the other values as plain
    attributes, or store the aggregate elsewhere or with your own `#[Repository]`.
 6. **A handler reading `_aggregate_id`** of such an aggregate receives a string: decode it with `json_decode($aggregateId, true)`. An
@@ -5674,6 +5698,75 @@ through:
 KafkaMessageChannelBuilder::create('failed_orders')
     ->withHeaderMapping('tenant,_aggregate_id,routingSlip,contentType,__TypeId__,ecotone_retry_number');
 ```
+
+### The Kafka key of an aggregate with several identifiers joins them in alphabetical order of their names
+
+**Before:** a message for an aggregate with several identifiers, sent to a Kafka channel, got a record key that joins the
+identifier values with a comma in the order the class declares them, or the one in which the sender gave them in
+`aggregate.id`: `1,2` for `orderId` 1 and `lineId` 2. One aggregate could so have two keys.
+
+**Now:** the values are joined in alphabetical order of the identifier names, whatever order the class declares: `2,1`,
+as `lineId` comes before `orderId`. Underscores and upper case do not count: `order_id` and `orderId` have the same place.
+An aggregate with one identifier, or one whose identifiers were in that order already, keeps its key. Renaming an identifier
+can change the order, and the key with it.
+
+**How to adapt:** the key of such an aggregate changes, so its messages sent before and after the upgrade may lie in
+different partitions, and can then be handled in another order than they were sent. If that order matters, let the
+consumers handle the messages that wait in the topic before the first process of this version sends. If something outside
+Ecotone reads the key, adapt it to the new order.
+
+### The `identifierMapping` of a handler that is the next step of another one is used
+
+**Before:** when a handler sent its result on with `outputChannelName` to a handler of an aggregate whose identifiers have
+the same names as those of the aggregate called before, the `identifierMapping` or `identifierMetadataMapping` of the next
+handler was ignored: it was called with the identifier of the aggregate before. Ticket 7 passing its result to an order
+handler whose mapping names order 42 changed order 7, or failed when there was none.
+
+Without a mapping, the order of the identifier names mattered. For example, a ticket carried
+`['tenant' => 't', 'id' => 7]` into an order handler declaring `id` before `tenant`. The order mismatch let the
+message select order 42 for tenant `t`.
+
+**Now:** the mapping decides, where the message tells which aggregate was called before:
+
+```php
+#[CommandHandler('order.note', identifierMapping: ['id' => "headers['orderId']"])]
+public function note(string $note): void
+```
+
+A message property can complete an identifier only if the mapping does not name it. A missing mapped value cannot be
+replaced by a property of the same name. An incomplete identifier is refused with code 30091 after a step of
+another aggregate. After a step of the same aggregate, that aggregate is called again, as before. An empty text is a value:
+after a step of the same aggregate the command now fails as not found, where that aggregate was called before. A mapping that
+fails, for example because a service it asks throws, returns its error in both cases, where it was not evaluated before. An
+`aggregate.id` a sender gives still wins over the mapping.
+
+Without a mapping, a complete set of the same identifier names now carries over in any order. The example above selects
+order 7 for tenant `t`. If the ticket carries extra identifiers, the order handler reads its own identifiers from the command.
+
+A header the mapping reads has to be in the message when the step before is done: put there by the sender, or by an
+`#[After(changeHeaders: true)]` interceptor of the step before. One given by a `#[Before]` or `#[Presend]` interceptor of the
+next handler itself comes too late.
+
+**How to adapt:** if such a mapping of your application was ignored until now, and you relied on the identifier of the
+aggregate called before, remove the mapping from that handler. Otherwise it calls another aggregate instance than before.
+If you relied on a different declaration order to select order 42 from the message, explicitly map the intended values,
+for example `identifierMapping: ['id' => 'payload.id', 'tenant' => 'payload.tenant']`.
+Changes made to a wrong aggregate before the upgrade are not undone.
+
+Nothing changes with an asynchronous service step between the two aggregates: behind a queue the message no longer tells
+which aggregate was called before, and the mapping is not used. Give their identifiers different names there.
+
+### A handler output now connects to the command handler with that explicit input in the message flow graph
+
+**Before:** `getMessageFlowGraph()` showed the output channel of the first handler and the command route of the next
+handler separately. The graph stopped at the channel even when the next handler ran.
+
+**Now:** when `outputChannelName` matches the explicit routing key of a command handler, the graph includes an
+`INPUT` edge from that channel to the handler. Two producers using the same output channel still give one input edge
+per matching endpoint. Runtime routing is unchanged.
+
+**How to adapt:** update exact graph assertions and stored graph comparisons to include the new edge. No handler
+configuration needs to change.
 
 ### `#[WithoutDatabaseTransaction]` no longer switches deduplication off; `#[WithoutDeduplication]` does
 

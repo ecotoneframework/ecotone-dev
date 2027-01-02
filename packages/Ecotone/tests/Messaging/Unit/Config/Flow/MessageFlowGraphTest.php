@@ -111,6 +111,33 @@ final class MessageFlowGraphTest extends TestCase
         ], $graph);
     }
 
+    public function test_output_reaches_only_the_command_endpoint_with_the_matching_explicit_input(): void
+    {
+        $service = new class () {
+            #[CommandHandler('order.note', endpointId: 'order.noting')]
+            #[CommandHandler('order.note.other', endpointId: 'order.other')]
+            public function note(string $note): void
+            {
+            }
+
+            #[CommandHandler('ticket.close', endpointId: 'ticket.closing', outputChannelName: 'order.note')]
+            public function close(string $note): string
+            {
+                return $note;
+            }
+
+            #[CommandHandler('ticket.cancel', endpointId: 'ticket.cancelling', outputChannelName: 'order.note')]
+            public function cancel(string $note): string
+            {
+                return $note;
+            }
+        };
+        $graph = EcotoneLite::bootstrapFlowTesting(containerOrAvailableServices: [$service], enabledModules: [], licenceKey: LicenceTesting::VALID_LICENCE)->getMessageFlowGraph();
+
+        self::assertSame(['handler:order.noting'], array_map(fn (FlowEdge $edge) => $edge->to, $graph->edgesOfKind(FlowEdgeKind::INPUT, 'channel:order.note')));
+        self::assertFalse($graph->hasNode('channel:order.note.other'));
+    }
+
     public function test_command_and_query_routed_by_routing_key(): void
     {
         $service = new class () {

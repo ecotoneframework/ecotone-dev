@@ -31,6 +31,7 @@ use Ecotone\Test\StubLogger;
 
 use function getenv;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -139,6 +140,125 @@ final class KafkaMessageChannelTest extends TestCase
         $this->assertEquals($calendarId, $calendarHistory[0]['metadata'][KafkaHeader::KAFKA_SOURCE_PARTITION_KEY_HEADER_NAME]);
     }
 
+    public static function metadataNamingBothIdentifiers(): iterable
+    {
+        yield 'identifiers of the command' => [[]];
+        yield 'aggregate.id in the order the class declares' => [['aggregate.id' => ['orderId' => '1', 'lineId' => '2']]];
+        yield 'aggregate.id in another order' => [['aggregate.id' => ['lineId' => '2', 'orderId' => '1']]];
+    }
+
+    #[DataProvider('metadataNamingBothIdentifiers')]
+    public function test_the_record_key_of_a_command_joins_the_identifiers_in_the_alphabetical_order_of_their_names(array $metadata): void
+    {
+        $orderLine = new #[Aggregate] class () {
+            #[Identifier]
+            private string $orderId;
+            #[Identifier]
+            private string $lineId;
+            private array $recordKeys = [];
+
+            #[CommandHandler('orderLine.add')]
+            public static function add(array $command): self
+            {
+                $orderLine = new self();
+                $orderLine->orderId = $command['orderId'];
+                $orderLine->lineId = $command['lineId'];
+
+                return $orderLine;
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler(endpointId: 'orderLine.ship')]
+            public function ship(ShipOrderLineForRecordKeyTest $command, #[Header(KafkaHeader::KAFKA_SOURCE_PARTITION_KEY_HEADER_NAME)] string $recordKey): void
+            {
+                $this->recordKeys[] = $recordKey;
+            }
+
+            #[QueryHandler('orderLine.recordKeys')]
+            public function recordKeys(): array
+            {
+                return $this->recordKeys;
+            }
+        };
+        $topicName = Uuid::v7()->toRfc4122();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$orderLine::class],
+            containerOrAvailableServices: [KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection()],
+            extensionObjects: [KafkaMessageChannelBuilder::create('async', topicName: $topicName, messageGroupId: $topicName)],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $ecotone->sendCommandWithRouting('orderLine.add', ['orderId' => '1', 'lineId' => '2']);
+
+        $ecotone->sendCommand(new ShipOrderLineForRecordKeyTest(orderId: '1', lineId: '2'), metadata: $metadata);
+        $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
+
+        $this->assertSame(['2,1'], $ecotone->sendQueryWithRouting('orderLine.recordKeys', metadata: ['aggregate.id' => ['orderId' => '1', 'lineId' => '2']]));
+    }
+
+    public function test_kafka_sorts_names_without_case_or_underscores_and_breaks_ties_by_original_name(): void
+    {
+        $item = new #[Aggregate] class () {
+            #[Identifier]
+            private string $orders = 'orders';
+            #[Identifier]
+            private string $order_id = 'order_id';
+            #[Identifier]
+            private string $orderId = 'orderId';
+            #[Identifier]
+            private string $order2 = 'order2';
+            #[Identifier]
+            private string $order10 = 'order10';
+            #[Identifier]
+            private string $order1 = 'order1';
+            #[Identifier]
+            private string $order = 'order';
+            #[Identifier]
+            private string $id_b = 'id_b';
+            #[Identifier]
+            private string $idB = 'idB';
+            #[Identifier]
+            private string $ida = 'ida';
+            #[Identifier]
+            private string $id_a = 'id_a';
+            private array $keys = [];
+
+            #[CommandHandler('item.add')]
+            public static function add(): self
+            {
+                return new self();
+            }
+
+            #[Asynchronous('async')]
+            #[CommandHandler('item.ship', endpointId: 'item.shipping')]
+            public function ship(#[Header(KafkaHeader::KAFKA_SOURCE_PARTITION_KEY_HEADER_NAME)] string $key): void
+            {
+                $this->keys[] = $key;
+            }
+
+            #[QueryHandler('item.keys')]
+            public function keys(): array
+            {
+                return $this->keys;
+            }
+        };
+        $topic = Uuid::v7()->toRfc4122();
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            classesToResolve: [$item::class],
+            containerOrAvailableServices: [KafkaBrokerConfiguration::class => ConnectionTestCase::getConnection()],
+            extensionObjects: [KafkaMessageChannelBuilder::create('async', topicName: $topic, messageGroupId: $topic)],
+            enabledModules: [ModulePackageList::KAFKA_PACKAGE],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+        $names = ['orders', 'order_id', 'orderId', 'order2', 'order10', 'order1', 'order', 'id_b', 'idB', 'ida', 'id_a'];
+        $metadata = ['aggregate.id' => array_combine($names, $names)];
+        $ecotone->sendCommandWithRouting('item.add');
+        $ecotone->sendCommandWithRouting('item.ship', 'ship', metadata: $metadata);
+        $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
+
+        self::assertSame(['id_a,ida,idB,id_b,order,order1,order10,order2,orderId,order_id,orders'], $ecotone->sendQueryWithRouting('item.keys', metadata: $metadata));
+    }
+
     public function test_the_record_key_of_an_event_of_an_aggregate_with_several_identifiers_names_them_all(): void
     {
         $shelf = new #[Aggregate] class () {
@@ -188,7 +308,7 @@ final class KafkaMessageChannelTest extends TestCase
         $ecotone->sendCommandWithRouting('shelf.add', ['shelf' => 7, 'warehouse' => 'hall/Łódź']);
         $ecotone->run('async', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1, executionTimeLimitInMilliseconds: 5000));
 
-        $this->assertSame(['{"warehouse":"hall/Łódź","shelf":"7"}'], $ecotone->sendQueryWithRouting('shelf.recordKeys'));
+        $this->assertSame(['{"shelf":"7","warehouse":"hall/Łódź"}'], $ecotone->sendQueryWithRouting('shelf.recordKeys'));
     }
 
     public function test_forcing_partition_key()
@@ -690,4 +810,11 @@ final class KafkaMessageChannelTest extends TestCase
 
 final class ShelfAddedForRecordKeyTest
 {
+}
+
+final readonly class ShipOrderLineForRecordKeyTest
+{
+    public function __construct(public string $orderId, public string $lineId)
+    {
+    }
 }

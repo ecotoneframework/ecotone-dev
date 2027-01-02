@@ -97,6 +97,8 @@ final class MessageFlowDiscovery
     private array $ownerByClass = [];
     /** @var array<string, string> event name => event class */
     private array $namedEvents = [];
+    /** @var array<string, array<string, true>> */
+    private array $commandHandlersByInputChannel = [];
     /** @var array<string, AnnotatedFinding> */
     private array $handlerRegistrations = [];
     /** @var array{service: string, channel: string}|null */
@@ -144,6 +146,7 @@ final class MessageFlowDiscovery
         $this->discoverRouters();
         $this->discoverSplitters();
         $this->discoverTransformers();
+        $this->connectCommandHandlersToOutputs();
         $this->discoverOrchestrators();
         $this->discoverInterceptors();
         $this->discoverAppliedEvents();
@@ -273,6 +276,9 @@ final class MessageFlowDiscovery
             $distributed = $registration->hasAnnotation(Distributed::class);
             $handlerId = $this->registerHandler($registration, $handlerKind, ['routingKeys' => $routingKeys, 'distributed' => $distributed]);
 
+            if ($annotation instanceof CommandHandler && $annotation->getInputChannelName() !== '') {
+                $this->commandHandlersByInputChannel['channel:' . $annotation->getInputChannelName()][$handlerId] = true;
+            }
             foreach ($routingKeys as $routingKey) {
                 $message = $this->messageNode($routingKey, $messageKind, handled: true);
                 $this->edges[] = new FlowEdge($message->id, $handlerId, FlowEdgeKind::ROUTED_TO);
@@ -542,6 +548,19 @@ final class MessageFlowDiscovery
     private function endpointNodeId(AnnotatedFinding $registration, IdentifiedAnnotation $annotation, string $prefix): string
     {
         return $prefix . ':' . ($annotation->isEndpointIdGenerated() ? $registration->getClassName() . '::' . $registration->getMethodName() : $annotation->getEndpointId());
+    }
+
+    private function connectCommandHandlersToOutputs(): void
+    {
+        foreach ($this->edges as $edge) {
+            if ($edge->kind !== FlowEdgeKind::OUTPUT) {
+                continue;
+            }
+            foreach ($this->commandHandlersByInputChannel[$edge->to] ?? [] as $handlerId => $_) {
+                $this->edges[] = new FlowEdge(from: $edge->to, to: $handlerId, kind: FlowEdgeKind::INPUT);
+            }
+            unset($this->commandHandlersByInputChannel[$edge->to]);
+        }
     }
 
     private function registerOutput(string $handlerId, string $outputChannelName): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\EventSourcing\Integration;
 
+use Ecotone\Api\Attribute\ServiceContext;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\EventSourcing\Event;
@@ -25,6 +26,64 @@ use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
  */
 final class StreamConfigurationTest extends EventSourcingMessagingTestCase
 {
+    public function test_two_service_context_methods_cannot_configure_the_same_stream(): void
+    {
+        $services = new class () {
+            #[ServiceContext]
+            public function orders(): StreamConfiguration
+            {
+                return StreamConfiguration::create('orders');
+            }
+
+            #[ServiceContext]
+            public function otherOrders(): StreamConfiguration
+            {
+                return StreamConfiguration::create('orders')->withConnection('second_connection');
+            }
+        };
+
+        $exception = $this->refusalOf(fn () => $this->bootstrapFlowTesting(
+            classesToResolve: [$services::class],
+            containerOrAvailableServices: [$services, self::getConnectionFactory(), 'second_connection' => $this->connectionForTenantB()],
+            enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
+        ));
+
+        self::assertSame(DbalEventSourcingErrorCode::StreamConfiguredTwice->value, $exception->getCode());
+        self::assertStringContainsString("The stream 'orders' is configured twice", $exception->getMessage());
+    }
+
+    #[DataProvider('streamsSharingATable')]
+    public function test_two_streams_cannot_own_one_table_on_the_same_connection(array $settings, string $table, string $first, string $second): void
+    {
+        $exception = $this->refusalOf(fn () => $this->bootstrap($settings, setUpTables: false));
+
+        self::assertSame(DbalEventSourcingErrorCode::StreamTableConfiguredTwice->value, $exception->getCode());
+        self::assertStringContainsString("Table '{$table}' on connection", $exception->getMessage());
+        self::assertStringContainsString($first, $exception->getMessage());
+        self::assertStringContainsString($second, $exception->getMessage());
+        self::assertStringContainsString('Use a different table or connection', $exception->getMessage());
+    }
+
+    public static function streamsSharingATable(): iterable
+    {
+        $legacy = StreamConfiguration::createdByEcotone1('App\Order');
+        $table = '_' . sha1('App\Order');
+
+        yield 'attribute and moved default' => [[StreamConfiguration::forDefault('second_connection', 'orders')], 'orders', "StreamConfiguration::forDefault('second_connection', tableName: 'orders')", "#[Stream('orders')]"];
+        yield 'named and default' => [[StreamConfiguration::forDefault(tableName: 'invoices'), StreamConfiguration::create('invoices')], 'invoices', "StreamConfiguration::forDefault(tableName: 'invoices')", "StreamConfiguration::create('invoices')"];
+        yield 'legacy and default' => [[StreamConfiguration::forDefault(tableName: $table), $legacy], $table, "StreamConfiguration::forDefault(tableName: '{$table}')", "StreamConfiguration::createdByEcotone1('App\Order')"];
+        yield 'legacy and named' => [[$legacy, StreamConfiguration::create($table)], $table, "StreamConfiguration::createdByEcotone1('App\Order')", "StreamConfiguration::create('{$table}')"];
+    }
+
+    public function test_one_table_name_on_two_connections_keeps_separate_histories(): void
+    {
+        $store = $this->bootstrap([StreamConfiguration::forDefault(tableName: 'orders'), StreamConfiguration::create('orders')->withConnection('second_connection')])->getGateway(EventStore::class);
+        $store->appendTo('orders', [self::orderPlaced()]);
+
+        self::assertCount(1, $store->load('orders'));
+        self::assertCount(0, $store->load('ecotone_event_stream'));
+    }
+
     public function test_a_stream_is_stored_on_the_connection_of_its_configuration(): void
     {
         $this->bootstrap([StreamConfiguration::create('orders')->withConnection('second_connection')])
@@ -220,8 +279,7 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
 
     public function test_the_set_up_command_lists_the_streams_that_follow_the_moved_default_stream(): void
     {
-        $line = "These streams have no StreamConfiguration with a connection, so they are on connection 'second_connection', where the default stream is: 'orders'. Before, a #[Stream] without a connection was on the default connection '" . DbalConnectionFactory::class . "'. "
-            . "If the events of one are there, add StreamConfiguration::create('<stream>')->withConnection('" . DbalConnectionFactory::class . "'); otherwise StreamConfiguration::create('<stream>')->withConnection('second_connection') ends this line for it.";
+        $line = "Add StreamConfiguration::create('orders')->withConnection(DbalConnectionFactory::class)";
         $moved = StreamConfiguration::forDefault('second_connection');
 
         foreach ([[], ['initialize' => true]] as $options) {
@@ -229,6 +287,19 @@ final class StreamConfigurationTest extends EventSourcingMessagingTestCase
         }
         self::assertSame('', $this->linesOfTheSetUp([], []));
         self::assertSame('', $this->linesOfTheSetUp([$moved, StreamConfiguration::create('orders')->withConnection('second_connection')], []));
+    }
+
+    public function test_setup_advice_preserves_the_existing_stream_configuration_even_when_both_tables_exist(): void
+    {
+        $this->bootstrap([]);
+        $moved = StreamConfiguration::forDefault('second_connection');
+        $this->bootstrap([$moved, StreamConfiguration::create('orders')->withConnection('second_connection')]);
+
+        $lines = $this->linesOfTheSetUp([$moved, StreamConfiguration::create('orders'), StreamConfiguration::createdByEcotone1('App\Order')], []);
+
+        self::assertStringContainsString("Change the existing configuration to StreamConfiguration::create('orders')->withConnection(DbalConnectionFactory::class)", $lines);
+        self::assertStringContainsString("Change the existing configuration to StreamConfiguration::createdByEcotone1('App\Order')->withConnection(DbalConnectionFactory::class)", $lines);
+        self::assertStringContainsString('If the table exists on both connections, check both histories', $lines);
     }
 
     public function test_the_set_up_command_keeps_its_lines_out_of_the_sql_and_logs_them(): void

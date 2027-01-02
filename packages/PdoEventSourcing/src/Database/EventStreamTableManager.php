@@ -30,7 +30,7 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
     /**
      * @param array<string> $tableNames
      * @param array<string> $aggregateTableNames
-     * @param array<string, array{stream: string, configuration: string}> $streamsWithoutConnection
+     * @param array<string, array{stream: string, configuration: string, configured: bool}> $streamsWithoutConnection
      * @param array<ConnectionFactory|null> $defaultConnectionFactories
      */
     public function __construct(

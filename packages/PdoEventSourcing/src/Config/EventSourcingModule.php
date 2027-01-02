@@ -326,8 +326,7 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
      */
     private function buildStreamTableRegistry(array $extensionObjects): StreamTableRegistry
     {
-        $streamConfigurations = ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects);
-        StreamConfigurationGuard::assertEveryStreamIsConfiguredOnce($streamConfigurations);
+        $streamConfigurations = StreamConfigurationGuard::indexedByStreamName(ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects));
 
         $defaultConnection = self::defaultStreamOnNamedConnectionIn($extensionObjects)->connection ?? DbalConnectionReference::DEFAULT;
         $streams = [
@@ -348,12 +347,14 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             ];
         }
 
+        StreamConfigurationGuard::assertOneStreamPerTable($streams, $streamConfigurations);
+
         return StreamTableRegistry::createWith($streams, $defaultConnection);
     }
 
     /**
      * @param object[] $extensionObjects
-     * @return array<string, array{stream: string, configuration: string}> by the name of the table
+     * @return array<string, array{stream: string, configuration: string, configured: bool}>
      */
     private function streamsWithoutConnection(array $extensionObjects, StreamTableRegistry $streamTableRegistry): array
     {
@@ -361,16 +362,12 @@ final class EventSourcingModule extends NoExternalConfigurationModule implements
             return [];
         }
 
-        $configurations = [];
-        foreach (ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects) as $streamConfiguration) {
-            $configurations[$streamConfiguration->streamName] = $streamConfiguration;
-        }
-
+        $configurations = StreamConfigurationGuard::indexedByStreamName(ExtensionObjectResolver::resolve(StreamConfiguration::class, $extensionObjects));
         $streams = [];
         foreach (array_diff($streamTableRegistry->declaredStreamNames(), [StreamTableRegistry::DEFAULT_STREAM]) as $streamName) {
             $configuration = $configurations[$streamName] ?? StreamConfiguration::create($streamName);
             if ($configuration->connection === null) {
-                $streams[$configuration->tableName] = ['stream' => $streamName, 'configuration' => StreamConfigurationGuard::inPhp($configuration)];
+                $streams[$configuration->tableName] = ['stream' => $streamName, 'configuration' => StreamConfigurationGuard::inPhp($configuration), 'configured' => isset($configurations[$streamName])];
             }
         }
 

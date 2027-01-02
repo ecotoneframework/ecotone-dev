@@ -5800,14 +5800,18 @@ by hand and has a table of that name on both connections: it reads the other tab
 | `EventSourcingConfiguration::create('events_connection')` | `StreamConfiguration::forDefault('events_connection')` | is refused at bootstrap (40539) |
 | `EventSourcingConfiguration::withDefaultEventStreamTableName('shop_events')` | `StreamConfiguration::forDefault(tableName: 'shop_events')` | is refused at bootstrap (40552) |
 
+Two different streams targeting one table on the same connection are refused at startup (40548), because either would
+read the other's events. Give the default stream a distinct table with `StreamConfiguration::forDefault(tableName: 'shop_events')`
+or choose another connection for the named stream. The same table name on two different connections is supported.
+
 Each refusal shows the configuration to write, with the values found. Two configurations of one stream are refused
 (40537), and so is the default stream configured by its name (40538). A configuration declares its stream, so a stream that
 only `EventStore::appendTo()` names needs no `#[Stream]` beside it.
-**How to adapt:** replace what the table names. Everything `EventSourcingConfiguration` decided with its connection follows
+**How to adapt:** replace what the table names. An empty default table name is refused with 40549. Everything `EventSourcingConfiguration` decided with its connection follows
 `StreamConfiguration::forDefault()`: every stream without a connection of its own, and the counters of state-based
 aggregates. An application with every stream on the default connection, in its own table, changes nothing.
 
-**Update error handlers and monitoring.** An empty default table name is refused with 40549.
+**Update error handlers and monitoring.**
 For `#[Stream]` without a name (40503) or with an empty name (40504), catch `ConfigurationException` in place of
 `InvalidArgumentException`. Remove references to these retired cases of `DbalEventSourcingErrorCode`:
 

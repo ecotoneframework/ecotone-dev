@@ -16,7 +16,7 @@ use function implode;
 final class MissingEventStreamTable
 {
     /**
-     * @param array<string, array{stream: string, configuration: string}> $streamsWithoutConnection
+     * @param array<string, array{stream: string, configuration: string, configured: bool}> $streamsWithoutConnection
      */
     public function __construct(private ?string $consoleInvocationPrefix = null, private array $streamsWithoutConnection = [])
     {

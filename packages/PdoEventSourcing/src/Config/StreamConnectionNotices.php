@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ecotone\EventSourcing\Config;
 
-use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Dbal\Database\DatabaseSetupNotice;
 use Ecotone\EventSourcing\StreamTableRegistry;
 use Ecotone\Projecting\StreamFilter;
@@ -15,7 +14,7 @@ use Ecotone\Projecting\StreamFilter;
 final class StreamConnectionNotices
 {
     /**
-     * @param array<string, array{stream: string, configuration: string}> $streamsWithoutConnection
+     * @param array<string, array{stream: string, configuration: string, configured: bool}> $streamsWithoutConnection
      * @param array<string, StreamFilter[]> $projectionStreamFilters
      * @return DatabaseSetupNotice[]
      */
@@ -27,10 +26,15 @@ final class StreamConnectionNotices
         $notices = [];
         if ($streamsWithoutConnection !== []) {
             $streamNames = implode("', '", array_column($streamsWithoutConnection, 'stream'));
-            $default = DbalConnectionReference::DEFAULT;
+            $advice = [];
+            foreach ($streamsWithoutConnection as $stream) {
+                $action = $stream['configured'] ? 'Change the existing configuration to' : 'Add';
+                $advice[] = "{$action} {$stream['configuration']}->withConnection(DbalConnectionFactory::class) to keep the stream on the default connection, or use {$stream['configuration']}->withConnection('{$connection}') to select the new one.";
+            }
             $notices[] = new DatabaseSetupNotice(
-                "These streams have no StreamConfiguration with a connection, so they are on connection '{$connection}', where the default stream is: '{$streamNames}'. Before, a #[Stream] without a connection was on the default connection '{$default}'. "
-                . "If the events of one are there, add StreamConfiguration::create('<stream>')->withConnection('{$default}'); otherwise StreamConfiguration::create('<stream>')->withConnection('{$connection}') ends this line for it."
+                "These streams follow connection '{$connection}', where the default stream is: '{$streamNames}'. A #[Stream] without a connection used to select the default connection. "
+                . 'If the table exists on both connections, check both histories before starting the application. Reading the other table can hide existing events. '
+                . implode(' ', $advice)
             );
         }
 

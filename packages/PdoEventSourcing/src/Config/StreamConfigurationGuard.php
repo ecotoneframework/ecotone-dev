@@ -17,8 +17,9 @@ final class StreamConfigurationGuard
 {
     /**
      * @param StreamConfiguration[] $streamConfigurations
+     * @return array<string, StreamConfiguration>
      */
-    public static function assertEveryStreamIsConfiguredOnce(array $streamConfigurations): void
+    public static function indexedByStreamName(array $streamConfigurations): array
     {
         $configured = [];
         foreach ($streamConfigurations as $streamConfiguration) {
@@ -33,6 +34,30 @@ final class StreamConfigurationGuard
                 );
             }
             $configured[$streamConfiguration->streamName] = $streamConfiguration;
+        }
+
+        return $configured;
+    }
+
+    /**
+     * @param array<string, array{table: string, connection: string}> $streams
+     * @param array<string, StreamConfiguration> $configurations
+     */
+    public static function assertOneStreamPerTable(array $streams, array $configurations): void
+    {
+        $owners = [];
+        foreach ($streams as $name => ['table' => $table, 'connection' => $connection]) {
+            $first = $owners[$connection][$table] ?? null;
+            if ($first !== null) {
+                $firstSetting = isset($configurations[$first]) ? self::inPhp($configurations[$first]) : "#[Stream('{$first}')]";
+                $secondSetting = isset($configurations[$name]) ? self::inPhp($configurations[$name]) : "#[Stream('{$name}')]";
+                throw ConfigurationException::create(
+                    "Table '{$table}' on connection '{$connection}' would hold both '{$first}' and '{$name}' because of {$firstSetting} and {$secondSetting}. Each stream would read the other stream's events. "
+                    . "Use a different table or connection for one stream. Set the default table with StreamConfiguration::forDefault(tableName: '<table>') or select another connection with ->withConnection('<connection>') on the named stream's StreamConfiguration.",
+                    DbalEventSourcingErrorCode::StreamTableConfiguredTwice,
+                );
+            }
+            $owners[$connection][$table] = $name;
         }
     }
 

@@ -883,6 +883,17 @@ final class PulseTracesTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
+    public function test_a_trace_detail_that_is_not_a_json_object_is_refused(string $implementation): void
+    {
+        $this->bootstrap($implementation);
+
+        $reply = $this->ask('ecotone.pulse.traces.trace', 'private-trace-request');
+
+        self::assertSame('A Pulse trace query payload must be a JSON object such as {"traceId": "0af7651916cd43dd8448eb211c80319c"}.', $reply['message']);
+        self::assertStringNotContainsString('private-trace-request', $reply['message']);
+    }
+
+    #[DataProvider('implementations')]
     public function test_a_trace_list_without_a_flow_type_is_refused(string $implementation): void
     {
         $this->bootstrap($implementation);

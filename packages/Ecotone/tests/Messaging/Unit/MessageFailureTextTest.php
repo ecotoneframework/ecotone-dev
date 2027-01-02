@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace Test\Ecotone\Messaging\Unit;
 
 use Ecotone\Api\Attribute\Around;
+use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
 use Ecotone\Api\Attribute\InternalHandler;
 use Ecotone\Api\Attribute\MessageGateway;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Attribute\Splitter;
 use Ecotone\Api\ErrorCode\HandlerErrorCode;
+use Ecotone\Api\ErrorCode\MessagingErrorCode;
+use Ecotone\Api\ExtensionObject\SimpleMessageChannelBuilder;
 use Ecotone\Api\Interceptor\MethodInvocation;
 use Ecotone\Api\Lite\EcotoneLite;
+use Ecotone\Api\Messaging\BatchMessage;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
+use Ecotone\Test\LicenceTesting;
 use Exception;
 use PHPUnit\Framework\TestCase;
 
@@ -78,6 +84,34 @@ final class MessageFailureTextTest extends TestCase
             } catch (Exception $exception) {
                 self::assertSame('A message cannot contain another message as its payload. Pass the payload of Message with id `' . $message->getHeaders()->getMessageId() . '` using getPayload().', $exception->getMessage());
             }
+        }
+    }
+
+    public function test_a_nested_message_in_a_batch_is_identified_without_its_payload_or_headers(): void
+    {
+        $handler = new class () {
+            #[CommandHandler('orders.batch', outputChannelName: 'orders')]
+            public function batch(string $order, #[Reference] MessageBuilder $builder): BatchMessage
+            {
+                return BatchMessage::constructEmpty()->append(
+                    $builder->withPayload($order)->setHeader(MessageHeaders::MESSAGE_ID, 'nested-order')->setHeader('recipient', 'private@example.org')->build()
+                );
+            }
+        };
+        $ecotone = EcotoneLite::bootstrapFlowTesting(
+            [$handler::class],
+            [$handler],
+            extensionObjects: [SimpleMessageChannelBuilder::createQueueChannel('orders')],
+            enabledModules: [],
+            licenceKey: LicenceTesting::VALID_LICENCE,
+        );
+
+        try {
+            $ecotone->sendCommandWithRouting('orders.batch', 'private-order');
+            self::fail();
+        } catch (Exception $exception) {
+            self::assertSame(MessagingErrorCode::GenericMessagePayloadIsAnotherMessage->value, $exception->getCode());
+            self::assertSame('A message cannot contain another message as its payload. Pass the payload of Message with id `nested-order` using getPayload().', $exception->getMessage());
         }
     }
 

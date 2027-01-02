@@ -320,6 +320,7 @@ jobs:
         packages/Redis/tests/Integration/CoroutineExecutionsTest.php
         packages/Sqs/tests/Integration/CoroutineExecutionsTest.php
         packages/Kafka/tests/Integration/CoroutineExecutionsTest.php
+        packages/Kafka/tests/Integration/StopOfAConsumerTest.php
         Monorepo/CrossModuleTests/Tests/CoroutineOutboxTest.php
         packages/Dbal/tests/Integration/CoroutineManagerRegistryTest.php
     steps:

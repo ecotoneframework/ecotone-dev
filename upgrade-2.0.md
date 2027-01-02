@@ -3401,6 +3401,40 @@ group assigns its partitions, and a run on an idle topic lasts at least ten seco
 **How to adapt:** nothing. A run that relied on the floor to give a rebalance time after a consumer joined later keeps
 its execution time limit at or above ten seconds.
 
+### The receive timeout of `KafkaConsumerConfiguration` takes effect
+
+**Before:** `KafkaConsumerConfiguration::withReceiveTimeoutInMilliseconds()` was ignored. A consumer waited ten seconds
+for a message, or as long as `KafkaMessageChannelBuilder::withReceiveTimeout()` said.
+
+**Now:** the consumer of the endpoint the configuration names waits that long: a `#[KafkaConsumer]`, or a Kafka message
+channel, also one read through a dynamic channel. A receive timeout set on the message channel wins over it, and with
+neither it stays at ten seconds. While the consumer has no partition assigned yet, it still waits at least ten seconds.
+
+**How to adapt:** nothing when you did not call it. If you did and want the old wait, remove the call.
+
+### Stopping one Kafka consumer leaves other endpoints running
+
+**Before:** when two endpoints polled the same Kafka channel in one process, stopping one closed both consumers.
+If the other endpoint was still handling a message, it could receive that message again.
+
+**Now:** when an endpoint finishes polling, it closes only its own Kafka consumers.
+For all transports, a run that ends before its first poll leaves the channel alone. Custom channels should
+release resources allocated during polling in `onConsumerStop()`. The endpoint still emits `OnConsumerStop`.
+
+**How to adapt:** no configuration change is needed. Stop each endpoint when it finishes its work.
+
+### A dynamic message channel stops the channels it polled
+
+**Before:** a Kafka consumer behind a dynamic channel could keep its partitions until the process ended.
+Another application in the same group could then wait for messages that the stopped consumer still held.
+
+**Now:** when the run ends, the dynamic channel calls `onConsumerStop()` once on each channel it polled,
+including channels that returned no message. If a callback fails, the other callbacks still run and the first
+failure reaches the caller.
+
+**How to adapt:** Kafka consumers leave their groups automatically. If you supply a custom `PollableChannel`,
+make sure its `onConsumerStop()` releases the resources used by that run and allows the next run to poll again.
+
 ### A Kafka consumer reads every assigned partition before it counts a receive as empty
 
 **Before:** a Kafka consumer took the end of one partition (`enable.partition.eof`, which

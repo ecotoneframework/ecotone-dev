@@ -163,18 +163,6 @@ parameters:
 			path: packages/Ecotone/src/EventSourcing/EventSourcedRepositoryAdapter.php
 
 		-
-			message: '#^Call to an undefined method Ecotone\\Api\\Messaging\\MessageChannel\:\:receive\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: packages/Ecotone/src/Messaging/Channel/DynamicChannel/DynamicMessageChannel.php
-
-		-
-			message: '#^Call to an undefined method Ecotone\\Api\\Messaging\\MessageChannel\:\:receiveWithTimeout\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: packages/Ecotone/src/Messaging/Channel/DynamicChannel/DynamicMessageChannel.php
-
-		-
 			message: '#^Property Ecotone\\Messaging\\Channel\\EventDrivenChannelInterceptorAdapter\:\:\$messageChannel \(Ecotone\\Messaging\\SubscribableChannel\) does not accept Ecotone\\Api\\Messaging\\MessageChannel\.$#'
 			identifier: assign.propertyType
 			count: 1

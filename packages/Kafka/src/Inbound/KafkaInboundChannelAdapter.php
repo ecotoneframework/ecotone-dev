@@ -47,7 +47,7 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         protected KafkaAdmin                 $kafkaAdmin,
         protected InboundMessageConverter    $inboundMessageConverter,
         protected ConversionService          $conversionService,
-        protected int                       $receiveTimeoutInMilliseconds,
+        protected ?int                      $receiveTimeoutInMilliseconds,
         private LoggingGateway $loggingGateway,
         private int $commitIntervalInMessages,
         public readonly string $channelName,
@@ -64,9 +64,10 @@ final class KafkaInboundChannelAdapter implements MessagePoller
         $consumer = $this->kafkaAdmin->getConsumer(endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, consumersInTheProcess: $consumption->coroutines);
         $batchCommitCoordinator = $this->kafkaAdmin->getBatchCommitCoordinator(consumer: $consumer, endpointId: $endpointId, channelName: $channelName, groupMember: $consumption->groupMember, commitIntervalInMessages: $this->commitIntervalInMessages, intervalCommit: $consumption->intervalCommit);
 
+        $receiveTimeoutInMilliseconds = $this->kafkaAdmin->getRdKafkaConfiguration($channelName)->resolveReceiveTimeoutInMilliseconds($this->receiveTimeoutInMilliseconds);
         $timeoutInMilliseconds = $pollingMetadata->executionTimeLimitInMilliseconds > 0
-            ? min($pollingMetadata->executionTimeLimitInMilliseconds, $this->receiveTimeoutInMilliseconds)
-            : $this->receiveTimeoutInMilliseconds;
+            ? min($pollingMetadata->executionTimeLimitInMilliseconds, $receiveTimeoutInMilliseconds)
+            : $receiveTimeoutInMilliseconds;
         if ($timeoutInMilliseconds <= self::MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING && $consumer->getAssignment() === []) {
             $timeoutInMilliseconds = self::MINIMUM_REQUIRED_TIME_FOR_LOAD_BALANCING;
         }
@@ -120,13 +121,14 @@ final class KafkaInboundChannelAdapter implements MessagePoller
     public function onConsumerStop(): void
     {
         $consumption = ExecutionScope::existingStateOf($this, KafkaConsumptionOfExecution::class);
-        if ($consumption === null) {
+        $stoppingConsumer = $consumption?->takeConsumerThatPolledLast();
+        if ($stoppingConsumer === null) {
             return;
         }
 
-        foreach ($consumption->consumed() as [$endpointId, $channelName]) {
+        foreach ($stoppingConsumer['channelNames'] as $channelName) {
             $this->kafkaAdmin->closeConsumer(
-                endpointId: $endpointId,
+                endpointId: $stoppingConsumer['endpointId'],
                 channelName: $channelName,
                 groupMember: $consumption->groupMember,
                 servingTheGroup: $consumption->sharesTheProcessWithOtherCoroutines

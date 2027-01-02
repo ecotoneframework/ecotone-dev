@@ -12,6 +12,7 @@ use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\EventSourcing\Event;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Projecting\FromStream;
@@ -41,7 +42,7 @@ final class EnumStoredThroughConverterByEcotone1xTest extends TestCase
                 return $this->statuses;
             }
         };
-        $legacyParcels = new #[Stream(legacyStreamName: 'legacy_parcels')] class () {
+        $legacyParcels = new #[Stream('legacy_parcels')] class () {
         };
         $converter = new class () {
             #[Converter]
@@ -59,6 +60,7 @@ final class EnumStoredThroughConverterByEcotone1xTest extends TestCase
         $ecotone = EcotoneLite::bootstrapFlowTesting(
             [$legacyParcels::class, StoredParcelMoved::class, $converter::class, $projection::class],
             [$projection, $converter, DbalConnectionFactory::class => new DbalConnectionFactory(getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@127.0.0.1:5432/ecotone')],
+            extensionObjects: [StreamConfiguration::createdByEcotone1('legacy_parcels')],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
         );
         $ecotone->deleteProjection('parcel_statuses');

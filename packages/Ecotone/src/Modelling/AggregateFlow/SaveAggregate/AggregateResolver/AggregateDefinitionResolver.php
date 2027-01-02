@@ -79,7 +79,7 @@ final class AggregateDefinitionResolver
         if (class_exists(Stream::class)) {
             foreach ($classDefinition->getClassAnnotations() as $annotation) {
                 if ($annotation instanceof Stream) {
-                    return $annotation->getName();
+                    return $annotation->name;
                 }
             }
         }
@@ -92,7 +92,7 @@ final class AggregateDefinitionResolver
         if (class_exists(Stream::class)) {
             $streamAttribute = $finder->findAttributeForClass($aggregateClass, Stream::class);
             if ($streamAttribute !== null) {
-                return $streamAttribute->getName();
+                return $streamAttribute->name;
             }
         }
 

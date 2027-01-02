@@ -48,7 +48,7 @@ final class FlowTrackingScenarioConformanceTest extends DbalMessagingTestCase
                 TracingConfiguration::createWithDefaults()->withSpanRecorder(InMemorySpanRecorder::class),
                 ...$scenario->extensionObjects,
             ],
-            enabledModules: [ModulePackageList::DBAL_PACKAGE],
+            enabledModules: array_unique([...$scenario->enabledModules, ModulePackageList::DBAL_PACKAGE]),
             licenceKey: LicenceTesting::VALID_LICENCE,
             testConfiguration: TestConfiguration::createWithDefaults()->withDefaultInstantRetries(false),
         )->setupDatabaseTables(initializeProjections: false);

@@ -13,6 +13,7 @@ class PartitionBatchExecutorHandler
 
     public function __construct(
         private ProjectionRegistry $projectionRegistry,
+        private StreamFilterRegistry $streamFilterRegistry,
     ) {
     }
 
@@ -22,12 +23,11 @@ class PartitionBatchExecutorHandler
         int $offset = 0,
         string $streamName = '',
         ?string $aggregateType = null,
-        string $eventStoreReferenceName = '',
         bool $shouldReset = false,
         ?string $tag = null,
     ): void {
         $projectingManager = $this->projectionRegistry->get($projectionName);
-        $streamFilter = new StreamFilter($streamName, $aggregateType, $eventStoreReferenceName, tag: $tag);
+        $streamFilter = new StreamFilter($streamName, $aggregateType, tag: $tag, connection: $this->connectionDeclaredFor($projectionName, $tag));
 
         foreach ($projectingManager->getPartitionProvider()->partitions($streamFilter, $limit, $offset) as $partition) {
             if ($shouldReset) {
@@ -36,5 +36,16 @@ class PartitionBatchExecutorHandler
                 $projectingManager->executeUntilCaughtUp($partition);
             }
         }
+    }
+
+    private function connectionDeclaredFor(string $projectionName, ?string $tag): ?string
+    {
+        foreach ($this->streamFilterRegistry->provide($projectionName) as $streamFilter) {
+            if ($tag !== null && $streamFilter->tag === $tag) {
+                return $streamFilter->connection;
+            }
+        }
+
+        return null;
     }
 }

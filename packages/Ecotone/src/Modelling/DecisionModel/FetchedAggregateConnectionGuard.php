@@ -48,10 +48,9 @@ final class FetchedAggregateConnectionGuard
         return ConfigurationException::create(sprintf(
             "%1\$s is fetched into %2\$s, which appends to stream '%3\$s' on %4\$s, but changes of %1\$s are tracked %5\$s, "
             . 'so a change saved while the handler decides would not be noticed. '
-            . "Let %2\$s append on the connection of the aggregate, with #[Stream('<stream>', connectionReferenceName: '%6\$s')]%7\$s, "
+            . "Let %2\$s append on the connection of the aggregate, with #[Stream('<stream>')] on it and StreamConfiguration::create('<stream>')->withConnection('%6\$s')%7\$s, "
             . 'or fetch the aggregate in a separate handler. '
-            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
-            . 'Two reference names count as two connections, also when they lead to one database.',
+            . TagConnections::STORED_EVENTS_STAY . ' ' . TagConnections::TWO_NAMES_OF_ONE_DATABASE,
             $aggregateClass,
             $handler->key(),
             $handler->streamName(),
@@ -59,7 +58,7 @@ final class FetchedAggregateConnectionGuard
             $tagConnections->describePlaceCountingSavesOf($aggregateClass),
             $tagConnections->connectionOfStream($tagConnections->streamCountingSavesOf($aggregateClass)),
             $tagConnections->countsSavesBesideTheStreamOf($aggregateClass)
-                ? ", or store the aggregate on the connection of the handler, with connectionReferenceName: '{$tagConnections->connectionOfStream($handler->streamName())}' in a #[Stream] on {$aggregateClass}"
+                ? ", or store the aggregate on the connection of the handler, with #[Stream('<stream>')] on {$aggregateClass} and StreamConfiguration::create('<stream>')->withConnection('{$tagConnections->connectionOfStream($handler->streamName())}')"
                 : '',
         ), DecisionModelErrorCode::FetchedAggregateOnOtherConnection);
     }

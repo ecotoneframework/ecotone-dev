@@ -825,15 +825,26 @@ final class PulseDeadLettersTest extends DbalMessagingTestCase
         self::assertSame($deadLettersBefore, $this->deadLetterCount());
     }
 
-    #[DataProvider('implementations')]
-    public function test_a_payload_that_is_not_a_json_object_is_refused(string $implementation): void
+    public static function non_object_actions(): iterable
+    {
+        foreach (self::implementations() as $name => [$implementation]) {
+            foreach (['delete', 'replay'] as $action) {
+                yield "{$name} {$action}" => [$implementation, 'ecotone.pulse.dead_letter.' . $action];
+            }
+        }
+    }
+
+    #[DataProvider('non_object_actions')]
+    public function test_a_payload_that_is_not_a_json_object_is_refused(string $implementation, string $routingKey): void
     {
         $this->bootstrap($implementation);
+        $this->deadLetter(messageId: 'm-1', messageName: 'order.place', exceptionClass: 'RuntimeException', exceptionMessage: 'boom', failedAt: self::FAILED_AT);
 
         $deadLettersBefore = $this->deadLetterCount();
-        $reply = $this->ask('ecotone.pulse.dead_letter.delete', 'nope');
+        $reply = $this->ask($routingKey, 'private-dead-letter-request');
 
-        self::assertStringContainsString('A Pulse dead letter action payload must be a JSON object such as {"messageIds": ["id-1"]} or {"filter": {"messageName": "order.place"}}, but `nope` was sent.', $reply['message']);
+        self::assertSame('A Pulse dead letter action payload must be a JSON object such as {"messageIds": ["id-1"]} or {"filter": {"messageName": "order.place"}}.', $reply['message']);
+        self::assertStringNotContainsString('private-dead-letter-request', $reply['message']);
         self::assertSame($deadLettersBefore, $this->deadLetterCount());
     }
 

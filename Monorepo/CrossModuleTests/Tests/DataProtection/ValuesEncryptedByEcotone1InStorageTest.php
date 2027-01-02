@@ -20,9 +20,9 @@ use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalDeadLetterBuilder;
 use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\EventSourcing\Event;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\InstantRetryConfiguration;
 use Ecotone\Api\ExtensionObject\MediaType;
@@ -162,7 +162,7 @@ final class ValuesEncryptedByEcotone1InStorageTest extends TestCase
         return EcotoneLite::bootstrapFlowTesting(
             [Ecotone1Card::class, Ecotone1CardRegistered::class, Ecotone1CustomerProfile::class, Ecotone1Payment::class, LegacyMembership::class, LegacyMembershipStarted::class, LegacyTierConverter::class, ...array_map(static fn (object $handler): string => $handler::class, $handlers)],
             [new LegacyTierConverter(), DbalConnectionFactory::class => $this->connectionFactory(), ...$handlers],
-            [DataProtectionConfiguration::create('2026', Key::loadFromAsciiSafeString(self::ECOTONE_1_KEY)), EventSourcingConfiguration::createWithDefaults(), ...$extensions],
+            [DataProtectionConfiguration::create('2026', Key::loadFromAsciiSafeString(self::ECOTONE_1_KEY)), StreamConfiguration::createdByEcotone1('cards_of_ecotone_1'), StreamConfiguration::createdByEcotone1('memberships_of_ecotone_1'), ...$extensions],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE, ModulePackageList::DATA_PROTECTION_PACKAGE, ModulePackageList::JMS_CONVERTER_PACKAGE],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
@@ -197,7 +197,7 @@ final class Ecotone1CardRegistered
 }
 
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: 'cards_of_ecotone_1')]
+#[Stream('cards_of_ecotone_1')]
 final class Ecotone1Card
 {
     use WithAggregateVersioning;
@@ -277,7 +277,7 @@ final class LegacyMembershipStarted
 }
 
 #[EventSourcingAggregate]
-#[Stream(legacyStreamName: 'memberships_of_ecotone_1')]
+#[Stream('memberships_of_ecotone_1')]
 final class LegacyMembership
 {
     use WithAggregateVersioning;

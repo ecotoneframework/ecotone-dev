@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ecotone\EventSourcing\Database;
 
 use Doctrine\DBAL\Connection;
-use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Dbal\Database\DbalTableManager;
 use Ecotone\Dbal\Database\MissingTableInstructions;
@@ -107,48 +106,16 @@ final class TagTableManager implements DbalTableManager
 
     public function getMissingTableInstructions(): string
     {
+        return $this->getMissingTableInstructionsOn($this->connectionReferenceName);
+    }
+
+    public function getMissingTableInstructionsOn(string $connectionReferenceName): string
+    {
         return MissingTableInstructions::build(
             featureName: self::FEATURE_NAME,
             tableName: self::TAGGED_EVENTS_TABLE . ', ' . self::TAG_VERSIONS_TABLE,
             consoleInvocationPrefix: $this->consoleInvocationPrefix,
-            connectionReferenceName: $this->connectionReferenceName,
+            connectionReferenceName: $connectionReferenceName,
         );
-    }
-
-    public function isSetUpOn(string $connectionReferenceName): bool
-    {
-        return $this->connectionReferenceName === $connectionReferenceName;
-    }
-
-    public function getTaggedEventOnOtherConnectionInstructions(string $streamName, string $streamConnectionReferenceName): string
-    {
-        $eventStoreConnection = self::describe($this->connectionReferenceName);
-        $streamConnection = self::describe($streamConnectionReferenceName);
-
-        return sprintf(
-            "The '%s, %s' table required by the '%s' feature does not exist on %s, where event stream '%s' is stored. "
-            . 'Ecotone sets the tag tables up on %s only, where the event store is, so ecotone:migration:database:setup does not create them on %s, '
-            . 'and although a decision appending there reads its tags there, #[FromTaggedStream] projections do not, nor does EventStore::loadByCriteria() with a plain tag. '
-            . 'Keep a stream with tagged events on the connection of the event store: declare it with %s, '
-            . 'or append the tagged events to a stream that is already stored there. '
-            . 'Changing the connection of a #[Stream] leaves the events it already holds on the old connection: move them first, otherwise the next decision reads an empty history. '
-            . 'If its events do not need tags, remove #[EventTag] from their classes. '
-            . 'An event-sourced aggregate always writes tags while Dynamic Consistency Boundary is enabled: keep its stream there too, or remove DynamicConsistencyBoundaryConfiguration.',
-            self::TAGGED_EVENTS_TABLE,
-            self::TAG_VERSIONS_TABLE,
-            self::FEATURE_NAME,
-            $streamConnection,
-            $streamName,
-            $eventStoreConnection,
-            $streamConnection,
-            $this->connectionReferenceName === DbalConnectionReference::DEFAULT
-                ? "#[Stream('{$streamName}')]"
-                : "#[Stream('{$streamName}', connectionReferenceName: '{$this->connectionReferenceName}')]",
-        );
-    }
-
-    private static function describe(string $connectionReferenceName): string
-    {
-        return $connectionReferenceName === DbalConnectionReference::DEFAULT ? 'the default connection' : "connection '{$connectionReferenceName}'";
     }
 }

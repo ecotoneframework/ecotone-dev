@@ -20,6 +20,7 @@ use Ecotone\Api\EventSourcing\DynamicConsistencyBoundaryConfiguration;
 use Ecotone\Api\EventSourcing\EventCriteria;
 use Ecotone\Api\EventSourcing\EventStore;
 use Ecotone\Api\EventSourcing\Stream;
+use Ecotone\Api\EventSourcing\StreamConfiguration;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\TestConfiguration;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
@@ -121,6 +122,7 @@ final class AggregateBackedDecisionModelLegacyStreamDbalTest extends EventSourci
             extensionObjects: [
                 DynamicConsistencyBoundaryConfiguration::createWithDefaults(),
                 DbalConfiguration::createWithDefaults(),
+                StreamConfiguration::createdByEcotone1(LegacyWalletForAggregateBackedDbalTest::LEGACY_STREAM_NAME),
             ],
             enabledModules: [ModulePackageList::DBAL_PACKAGE, ModulePackageList::EVENT_SOURCING_PACKAGE],
             pathToRootCatalog: __DIR__ . '/../../',
@@ -198,7 +200,7 @@ final readonly class LegacyPayoutRequestedForAggregateBackedDbalTest
 
 #[EventSourcingAggregate]
 #[AggregateType('LegacyDbalWallet')]
-#[Stream(legacyStreamName: LegacyWalletForAggregateBackedDbalTest::LEGACY_STREAM_NAME)]
+#[Stream(LegacyWalletForAggregateBackedDbalTest::LEGACY_STREAM_NAME)]
 final class LegacyWalletForAggregateBackedDbalTest
 {
     use WithAggregateVersioning;

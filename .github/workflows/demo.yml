@@ -7,6 +7,8 @@ on:
       - 'packages/**'
       - 'apps/Pulse/**'
       - '.github/workflows/demo.yml'
+      - 'bin/ci-compose-pull.sh'
+      - 'bin/test-ci-compose-pull.py'
   push:
     branches:
       - '**'
@@ -17,6 +19,8 @@ on:
       - 'packages/**'
       - 'apps/Pulse/**'
       - '.github/workflows/demo.yml'
+      - 'bin/ci-compose-pull.sh'
+      - 'bin/test-ci-compose-pull.py'
 
 concurrency:
   group: demo-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
@@ -105,6 +109,9 @@ jobs:
         runtime: [php, swoole]
     steps:
       - uses: actions/checkout@v4
+
+      - name: Test transient registry pull handling
+        run: python3 bin/test-ci-compose-pull.py
 
       - name: Start the demo, run a rush and check Pulse and Jaeger, on the demo's PHP 8.5 image
         env:

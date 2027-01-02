@@ -28,7 +28,7 @@ final class OpenTelemetryFlowConformanceTest extends TracingTestCase
             $scenario->classesToResolve,
             [...$scenario->services, TracerProviderInterface::class => self::prepareTracer($exporter)],
             $scenario->extensionObjects,
-            enabledModules: [ModulePackageList::TRACING_PACKAGE],
+            enabledModules: array_unique([...$scenario->enabledModules, ModulePackageList::TRACING_PACKAGE]),
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
         $exporter->getStorage()->exchangeArray([]);

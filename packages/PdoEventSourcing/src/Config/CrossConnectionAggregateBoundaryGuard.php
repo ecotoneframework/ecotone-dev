@@ -6,7 +6,6 @@ namespace Ecotone\EventSourcing\Config;
 
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
-use Ecotone\Api\EventSourcing\EventSourcingConfiguration;
 use Ecotone\Dbal\Configuration\StorageKeptInMemory;
 use Ecotone\Messaging\Config\ConfigurationException;
 
@@ -39,7 +38,7 @@ final class CrossConnectionAggregateBoundaryGuard
     public static function assertEveryStateStoredAggregateSavesOnTheEventStoreConnection(
         array $stateStoredAggregateClasses,
         bool $eventStoreKeptInMemory,
-        EventSourcingConfiguration $eventSourcingConfiguration,
+        string $eventStoreConnection,
         DbalConfiguration $dbalConfiguration,
         StorageKeptInMemory $storageKeptInMemory,
     ): void {
@@ -47,7 +46,6 @@ final class CrossConnectionAggregateBoundaryGuard
             return;
         }
 
-        $eventStoreConnection = $eventSourcingConfiguration->getConnectionReferenceName();
         foreach ($stateStoredAggregateClasses as $aggregateClass) {
             $repository = self::dbalRepositoryOf($aggregateClass, $dbalConfiguration, $storageKeptInMemory);
             if ($repository === null || $repository['connection'] === $eventStoreConnection) {
@@ -57,11 +55,12 @@ final class CrossConnectionAggregateBoundaryGuard
             throw ConfigurationException::create(sprintf(
                 "State-based aggregate %s is saved by the %s on connection '%s', but Dynamic Consistency Boundary keeps the aggregate's counter on the event store's connection '%s' -- "
                 . 'the counter and the aggregate would commit in two transactions, so a failure between them would leave the boundary broken. '
-                . 'Save the aggregate on the event store connection, or move the event store onto the repository connection.',
+                . 'Save the aggregate on the event store connection, or move the event store onto the repository connection with StreamConfiguration::forDefault(%s), once its events are there.',
                 $aggregateClass,
                 $repository['name'],
                 $repository['connection'],
                 $eventStoreConnection,
+                StreamConfigurationGuard::connectionInPhp($repository['connection']),
             ), DbalEventSourcingErrorCode::AggregateSavedOnOtherConnectionThanEventStore);
         }
     }

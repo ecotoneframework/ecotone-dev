@@ -58,6 +58,27 @@ final class StreamTableRegistry implements DefinedObject
     }
 
     /**
+     * @return string[]
+     */
+    public function connectionReferenceNames(): array
+    {
+        return array_values(array_unique([$this->defaultConnectionReferenceName, ...array_column($this->streams, 'connection')]));
+    }
+
+    /**
+     * @return string[]
+     */
+    public function streamNamesOn(string $connectionReferenceName): array
+    {
+        return array_keys(array_filter($this->streams, static fn (array $stream): bool => $stream['connection'] === $connectionReferenceName));
+    }
+
+    public function isDefaultConnection(string $connectionReferenceName): bool
+    {
+        return $connectionReferenceName === $this->defaultConnectionReferenceName;
+    }
+
+    /**
      * @return array<string> Table names declared for the given connection
      */
     public function tablesFor(string $connectionReferenceName): array

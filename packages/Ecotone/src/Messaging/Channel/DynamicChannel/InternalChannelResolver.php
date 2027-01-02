@@ -8,7 +8,7 @@ use Ecotone\Api\ErrorCode\MessagingErrorCode;
 use Ecotone\Api\Messaging\MessageChannel;
 use Ecotone\Api\Messaging\PollableChannel;
 use Ecotone\Messaging\Handler\ChannelResolver;
-use Ecotone\Messaging\Support\Assert;
+use Ecotone\Messaging\Support\InvalidArgumentException;
 
 /**
  * licence Apache-2.0
@@ -16,7 +16,7 @@ use Ecotone\Messaging\Support\Assert;
 final class InternalChannelResolver implements ChannelResolver
 {
     /**
-     * @param array{channel: MessageChannel[]|PollableChannel[], name: string} $internalChannels
+     * @param array<array{channel: MessageChannel, name: string}> $internalChannels
      */
     public function __construct(
         private ChannelResolver $channelResolver,
@@ -24,18 +24,22 @@ final class InternalChannelResolver implements ChannelResolver
     ) {
     }
 
-    public function resolve(MessageChannel|string $channelName): MessageChannel
+    public function resolve(MessageChannel|string $channelName): PollableChannel
     {
         foreach ($this->internalChannels as $internalChannel) {
             if ($internalChannel['name'] === $channelName) {
-                Assert::isTrue($internalChannel['channel'] instanceof PollableChannel, "Dynamic Message Channels can only be used together with Pollable Channels. Internal channel {$channelName} is not pollable", code: MessagingErrorCode::DynamicChannelInternalChannelNotPollable);
+                if (! $internalChannel['channel'] instanceof PollableChannel) {
+                    throw InvalidArgumentException::create("Dynamic Message Channels can only be used together with Pollable Channels. Internal channel {$channelName} is not pollable", code: MessagingErrorCode::DynamicChannelInternalChannelNotPollable);
+                }
 
                 return $internalChannel['channel'];
             }
         }
 
         $messageChannel = $this->channelResolver->resolve($channelName);
-        Assert::isTrue($messageChannel instanceof PollableChannel, "Dynamic Message Channels can only be used together with Pollable Channels. Channel {$channelName} is not pollable", code: MessagingErrorCode::DynamicChannelNotPollable);
+        if (! $messageChannel instanceof PollableChannel) {
+            throw InvalidArgumentException::create("Dynamic Message Channels can only be used together with Pollable Channels. Channel {$channelName} is not pollable", code: MessagingErrorCode::DynamicChannelNotPollable);
+        }
 
         return $messageChannel;
     }

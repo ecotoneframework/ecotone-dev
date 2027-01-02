@@ -22,6 +22,7 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
     /**
      * @param array<string> $tableNames
      * @param array<string> $aggregateTableNames
+     * @param StreamTablePlacementCheck[] $placementChecks
      */
     public function __construct(
         private array $tableNames,
@@ -29,6 +30,7 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
         private ?string $consoleInvocationPrefix = null,
         private ?string $connectionReferenceName = null,
         private array $aggregateTableNames = [],
+        private array $placementChecks = [],
     ) {
     }
 
@@ -57,6 +59,10 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
 
     public function getCreateTableSql(Connection $connection): string|array
     {
+        foreach ($this->placementChecks as $check) {
+            $check->assertCanCreateOn($connection);
+        }
+
         $schema = EventStreamSchemaFactory::for($connection);
         $statements = [];
         foreach ($this->tableNames as $tableName) {
@@ -118,7 +124,7 @@ final class EventStreamTableManager implements DbalTableManager, TableGainingCol
 
     public function getDefinition(): Definition
     {
-        return new Definition(self::class, [$this->tableNames, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName, $this->aggregateTableNames]);
+        return new Definition(self::class, [$this->tableNames, $this->isUsed, $this->consoleInvocationPrefix, $this->connectionReferenceName, $this->aggregateTableNames, array_map(static fn (StreamTablePlacementCheck $check) => $check->getDefinition(), $this->placementChecks)]);
     }
 
     public function getMissingTableInstructions(): string

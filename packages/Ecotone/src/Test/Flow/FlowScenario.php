@@ -19,6 +19,7 @@ final class FlowScenario
      * @param array<string|int, object> $services
      * @param list<object> $extensionObjects
      * @param list<FlowStage> $stages
+     * @param string[] $enabledModules
      */
     public function __construct(
         public readonly string $name,
@@ -27,6 +28,7 @@ final class FlowScenario
         public readonly array $extensionObjects,
         public readonly array $stages,
         public readonly bool $needsACoroutineRuntime = false,
+        public readonly array $enabledModules = [],
     ) {
     }
 

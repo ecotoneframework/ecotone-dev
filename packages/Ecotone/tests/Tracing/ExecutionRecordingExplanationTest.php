@@ -768,7 +768,7 @@ final class ExecutionRecordingExplanationTest extends TracingTestCase
                 $scenario->classesToResolve,
                 [...$scenario->services],
                 [...$scenario->extensionObjects, TracingConfiguration::createWithDefaults()->withLevel(TracingLevel::Framework)],
-                enabledModules: [],
+                enabledModules: $scenario->enabledModules,
                 licenceKey: LicenceTesting::VALID_LICENCE,
                 initialTime: new DateTimeImmutable('2026-11-22 10:00:00'),
             );

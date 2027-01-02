@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ecotone\Kafka\Inbound;
 
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
-use Ecotone\Api\Kafka\KafkaConsumerConfiguration;
 use Ecotone\Api\Kafka\KafkaHeader;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Kafka\Configuration\KafkaAdmin;
@@ -48,7 +47,7 @@ final class KafkaInboundChannelAdapterBuilder extends InterceptedChannelAdapterB
 
     protected bool $declareOnStartup = self::DECLARE_ON_STARTUP_DEFAULT;
 
-    private int $receiveTimeoutInMilliseconds = KafkaConsumerConfiguration::DEFAULT_RECEIVE_TIMEOUT;
+    private ?int $receiveTimeoutInMilliseconds = null;
 
     private int $commitIntervalInMessages = 1;
 

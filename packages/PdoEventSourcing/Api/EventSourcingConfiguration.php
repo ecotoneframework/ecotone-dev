@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Ecotone\Api\EventSourcing;
 
-use Ecotone\Api\Dbal\ExtensionObject\DbalConnectionReference;
 use Ecotone\Api\EventSourcing\ErrorCode\DbalEventSourcingErrorCode;
 use Ecotone\Api\ExtensionObject\BaseEventSourcingConfiguration;
 use Ecotone\Api\Scheduling\Duration;
+use Ecotone\EventSourcing\Config\StreamSettingOnEventSourcingConfigurationGuard;
 use Ecotone\Messaging\Config\ConfigurationException;
 
 /**
@@ -21,24 +21,22 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
     public const GAP_TRACKING_CUT_OFF_AFTER_IN_HOURS = 8;
 
     private int $loadBatchSize = self::LOAD_BATCH_SIZE;
-    private string $defaultEventStreamTableName = self::DEFAULT_EVENT_STREAM_TABLE_NAME;
-    public readonly string $eventStoreReferenceName;
-    private string $connectionReferenceName;
     private int $gapTrackingMaxPositionsBehind = self::GAP_TRACKING_MAX_POSITIONS_BEHIND;
     private Duration $gapTrackingCutOffAfter;
 
-    private function __construct(string $connectionReferenceName = DbalConnectionReference::DEFAULT, string $eventStoreReferenceName = EventStore::class)
+    private function __construct()
     {
-        $this->eventStoreReferenceName = $eventStoreReferenceName;
-        $this->connectionReferenceName = $connectionReferenceName;
         $this->gapTrackingCutOffAfter = Duration::hours(self::GAP_TRACKING_CUT_OFF_AFTER_IN_HOURS);
 
         parent::__construct();
     }
 
-    public static function create(string $connectionReferenceName = DbalConnectionReference::DEFAULT, string $eventStoreReferenceName = EventStore::class): static
+    public static function create(?string $connectionReferenceName = null, ?string $eventStoreReferenceName = null): static
     {
-        return new self($connectionReferenceName, $eventStoreReferenceName);
+        StreamSettingOnEventSourcingConfigurationGuard::assertNoConnectionIsNamed($connectionReferenceName);
+        StreamSettingOnEventSourcingConfigurationGuard::assertNoEventStoreIsNamed($eventStoreReferenceName);
+
+        return new self();
     }
 
     public static function createWithDefaults(): static
@@ -60,9 +58,7 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
 
     public function withDefaultEventStreamTableName(string $defaultEventStreamTableName): static
     {
-        $this->defaultEventStreamTableName = $defaultEventStreamTableName;
-
-        return $this;
+        throw StreamSettingOnEventSourcingConfigurationGuard::tableOfDefaultStreamIsNamed($defaultEventStreamTableName);
     }
 
     public function withGapTracking(int $maxPositionsBehind = self::GAP_TRACKING_MAX_POSITIONS_BEHIND, ?Duration $cutOffAfter = null): static
@@ -93,15 +89,5 @@ final class EventSourcingConfiguration extends BaseEventSourcingConfiguration
     public function getLoadBatchSize(): int
     {
         return $this->loadBatchSize;
-    }
-
-    public function getDefaultEventStreamTableName(): string
-    {
-        return $this->defaultEventStreamTableName;
-    }
-
-    public function getConnectionReferenceName(): string
-    {
-        return $this->connectionReferenceName;
     }
 }

@@ -290,10 +290,11 @@ final class OrderListProjection { #[EventHandler] public function when(OrderPlac
   #[EmitToStream('order_list_updates')]                              // a new stream
   final class OrderList { /* ... $eventStreamEmitter->emit([new OrderListUpdated($orderId)]); */ }
 
-  #[EmitToStream(legacyStreamName: 'projection_order_list')]        // the stream Ecotone 1.x emitted to
+  #[EmitToStream('projection_order_list')]                          // the stream Ecotone 1.x emitted to, with
+  // StreamConfiguration::createdByEcotone1('projection_order_list') returned from a #[ServiceContext] method
   ```
   Ecotone 1.x emitted to the stream `projection_<projection name>`, stored in the table
-  `_<sha1('projection_<projection name>')>`. `#[EmitToStream(legacyStreamName: 'projection_order_list')]` keeps
+  `_<sha1('projection_<projection name>')>`. `StreamConfiguration::createdByEcotone1('projection_order_list')` keeps
   appending to that table under the same stream name, so the events 1.x emitted stay where they are and a projection
   reading the stream with `#[FromStream('projection_order_list')]` continues from its stored position. Take the name
   from the `real_stream_name` column of the `event_streams` table, not from the code. `#[EmitToStream]` also declares
@@ -395,34 +396,48 @@ subsection below.
 - Delete `withSingleStreamPersistenceStrategy()`, `withPartitionStreamPersistenceStrategy()`,
   `withStreamPerAggregatePersistenceStrategy()`, `withSimpleStreamPersistenceStrategy()`, `withPersistenceStrategyFor()`
   and `withCustomPersistenceStrategy()`. They are gone; the single-table layout is the only one.
-- `#[Stream]` (`Ecotone\Api\EventSourcing\Stream`) keeps its name and gains two arguments:
+- `#[Stream]` (`Ecotone\Api\EventSourcing\Stream`) carries the name of the stream, as on 1.x. Where the stream is stored
+  is configured once, with `StreamConfiguration` (`Ecotone\Api\EventSourcing\StreamConfiguration`):
 
   ```php
   #[EventSourcingAggregate]
-  #[Stream('orders_stream', connectionReferenceName: DbalConnectionReference::DEFAULT)]
+  #[Stream('orders_stream')]
   final class Order { /* ... */ }
+
+  #[ServiceContext]
+  public function ordersStream(): StreamConfiguration
+  {
+      return StreamConfiguration::create('orders_stream')->withConnection('orders_connection');
+  }
   ```
 
-  The first argument is the stream name **and** the table name. `connectionReferenceName` lets one aggregate live on a
-  different DBAL connection. Aggregates with no `#[Stream]` use `ecotone_event_stream`.
+  The name of the stream is also the name of its table. A stream without a configuration is on the connection of the
+  default stream, and needs none. Aggregates with no `#[Stream]` use the default stream, `ecotone_event_stream`, which
+  `StreamConfiguration::forDefault(connection, tableName)` moves to another connection or table.
 - **Keeping your 1.x data where it is.** A 1.x stream lives in `_<sha1(streamName)>`, where the stream name was your
-  `#[Stream]` value or, if you had none, the aggregate class name. Point the aggregate at it and nothing has to move:
+  `#[Stream]` value or, if you had none, the aggregate class name. Keep that name and say that 1.x created the stream, and
+  nothing has to move:
 
   ```php
   #[EventSourcingAggregate]
-  #[Stream(legacyStreamName: 'App\Domain\Order')]   // reads and appends to _<sha1('App\Domain\Order')>
+  #[Stream('App\Domain\Order')]
   final class Order { /* ... */ }
+
+  #[ServiceContext]
+  public function orderStream(): StreamConfiguration
+  {
+      return StreamConfiguration::createdByEcotone1('App\Domain\Order');   // reads and appends to _<sha1('App\Domain\Order')>
+  }
   ```
 
   The legacy table keeps its 1.x schema — Ecotone writes the same five columns (`event_id`, `event_name`, `payload`,
   `metadata`, `created_at`) — so there is no migration, no downtime and no new command to run, except for the `simple`
   layout on MySQL and MariaDB (below). Once every stream is
   addressed, the orphaned `event_streams` catalogue table can be dropped by hand; nothing reads it any more.
-  Use `legacyStreamName` on its own rather than naming the table (`#[Stream('_a94a8fe5ccb19ba61c4c0873d391e987982fbbd3')]`):
+  Use `createdByEcotone1()` rather than naming the table (`#[Stream('_a94a8fe5ccb19ba61c4c0873d391e987982fbbd3')]`):
   a projection's stored position is kept under the stream name, so a global 1.x `#[ProjectionV2]` continues where it
   stopped only when the stream keeps its 1.x name. Under any other name it finds no position and replays the whole
-  stream into the read model it already filled. A new name beside the old one
-  (`#[Stream('orders', legacyStreamName: 'order_stream')]`) is refused at bootstrap for that reason.
+  stream into the read model it already filled.
 - **If you were on the `aggregate` (stream-per-aggregate) layout,** there is one table per aggregate *instance*
   (`_sha1('Order-123')`). No attribute can address those. Copy their rows into one table — the column layout is
   unchanged, so `INSERT INTO ecotone_event_stream (event_id, event_name, payload, metadata, created_at) SELECT
@@ -470,13 +485,13 @@ subsection below.
   include it, or by having a global projection with `#[FromStream]` and no `aggregateType` handle it instead.
 - **`EventStreamEmitter`.** `emit()` writes to the stream the projection names with `#[EmitToStream]`, defaulting to
   `ecotone_event_stream`, with and without an Enterprise licence; it no longer invents a `projection_<name>` stream.
-  A projection that emitted on 1.x keeps its stream with `#[EmitToStream(legacyStreamName: 'projection_<name>')]`
-  (§3). `linkTo($streamName, ...)` still takes an explicit target, but the stream must be declared by a `#[Stream]`
-  or `#[EmitToStream]` attribute somewhere — an unknown name is a configuration error instead of a table created
+  A projection that emitted on 1.x keeps its stream with `#[EmitToStream('projection_<name>')]` and
+  `StreamConfiguration::createdByEcotone1('projection_<name>')` (§3). `linkTo($streamName, ...)` still takes an explicit
+  target, but the stream must be declared by a `#[Stream]`, an `#[EmitToStream]` or a `StreamConfiguration` somewhere — an unknown name is a configuration error instead of a table created
   behind your back. `emit()` is for projections only: called from any other handler it throws
   `ConfigurationException` naming `linkTo()` as the way to write events from there.
-- **Tables are declared, not discovered.** Every stream table — including one declared with a non-default
-  `connectionReferenceName` — is registered with `ecotone:migration:database:setup` under the `event_stream` feature,
+- **Tables are declared, not discovered.** Every stream table — including one that `StreamConfiguration` puts on
+  another connection — is registered with `ecotone:migration:database:setup` under the `event_stream` feature,
   grouped by the connection it lives on; see §8 for the `--connection` option and how the missing-table error names the
   right connection and command. Nothing creates a missing stream table on first write any more, on any engine (§8);
   an `EcotoneLite` flow test's bootstrap sets the tables up on whichever connection each stream is declared for.
@@ -538,17 +553,13 @@ subsection below.
   always the `(aggregate_type, aggregate_id, aggregate_version)` unique index, not the lock, and `GapAwarePosition`
   already tolerates the gaps the lock used to shrink. It defaulted to off, so most applications see no behaviour
   change; delete any call to `withWriteLockStrategy()`.
-- **`EventSourcingConfiguration::withEventStreamTableName()` is renamed `withDefaultEventStreamTableName()`, and
-  names a different table.** **Before:** it named Prooph's stream catalogue, default `event_streams` — the registry of
-  which streams exist, not where any event was stored. **Now:** there is no catalogue, and
-  `withDefaultEventStreamTableName()` (with `getDefaultEventStreamTableName()`, default
-  `EventSourcingConfiguration::DEFAULT_EVENT_STREAM_TABLE_NAME`, `ecotone_event_stream`) names the table the default
-  stream is stored in: every aggregate with no `#[Stream]`, `FlowTestSupport::withEvents()`, projections of the default
-  stream and `ecotone:migration:database:setup` all use it. The old name is not kept as an alias, because a 1.x call
-  that renamed the catalogue would otherwise move every aggregate's events into the catalogue's table. **How to
-  adapt:** delete a 1.x `withEventStreamTableName()` call — the catalogue it configured is no longer read, and can be
-  dropped by hand. Call `withDefaultEventStreamTableName()` only to store the default stream's events in a table other
-  than `ecotone_event_stream`.
+- **`EventSourcingConfiguration::withEventStreamTableName()` is gone.** **Before:** it named Prooph's stream catalogue,
+  default `event_streams` — the registry of which streams exist, not where any event was stored. **Now:** there is no
+  catalogue. **How to adapt:** delete the call; the catalogue is no longer read and can be dropped by hand. The table of
+  the default stream — every aggregate with no `#[Stream]`, `FlowTestSupport::withEvents()`, projections of the default
+  stream — is `ecotone_event_stream`. Only to store its events in another table, return
+  `StreamConfiguration::forDefault(tableName: '<table>')` from a `#[ServiceContext]` method. Do not pass the name of the
+  catalogue there: every aggregate's events would go into the catalogue's table.
 - **`EventStore::create()` is removed.** **Before:** `create(string $streamName, array $streamEvents = [], array $streamMetadata = [])`
   opened a stream, created its table if it was missing, and appended any events given. **Now:** the method is gone from
   the interface and from every implementation. Stream tables are created by `ecotone:migration:database:setup`
@@ -871,8 +882,8 @@ public function dbal(): DbalConfiguration
 }
 ```
 
-Ecotone opens these transactions on the default connection only. With the event store on another connection
-(`EventSourcingConfiguration::create('second_connection')`), name that connection too, and choose the one that keeps the
+Ecotone opens these transactions on the default connection only. With the default stream on another connection
+(`StreamConfiguration::forDefault('second_connection')`), name that connection too, and choose the one that keeps the
 dead letters and the deduplication:
 
 ```php
@@ -1654,7 +1665,8 @@ The removed configuration, one by one:
   runtime, once the append finds no table (a table your own migration created keeps working). Both apply to the database event store; the in-memory event store of a flow test has no tables, and
   still opens a stream on its first append. **How to adapt:** add `#[Stream('<name>')]` to the class that owns the
   stream's events — an event-sourced aggregate or any class Ecotone scans — or `#[EmitToStream('<name>')]` to the
-  projection that emits to it, and run the setup.
+  projection that emits to it, or return `StreamConfiguration::create('<name>')` from a `#[ServiceContext]` method, and run
+  the setup.
 - In an `EcotoneLite` flow test, nothing: the bootstrap sets up the tables of every connection the test registers.
   A test that must see a table missing opts out with
   `TestConfiguration::createWithDefaults()->withDatabaseTablesSetUpOnBootstrap(false)`; a Symfony, Laravel or Tempest
@@ -1732,13 +1744,13 @@ SQLite it also works inside one, because DDL is transactional there.
 **Before (early 2.0):** `ecotone:migration:database:setup` was wired to a single `DatabaseSetupManager`, bound to
 whichever connection `DbalConfiguration::withDefaultConnectionReferenceNames()` (or the DBAL default) resolved to. A
 feature declared on any other connection — most commonly an event stream declared with
-`#[Stream('orders_stream', connectionReferenceName: 'secondary')]` — was written to and read from correctly, but its
+`StreamConfiguration::create('orders_stream')->withConnection('secondary')` — was written to and read from correctly, but its
 table was invisible to the command: absent from the status table, `--sql`, and `--missing`, and the missing-table
 `ConfigurationException` told you to run a command that only ever touched the default connection.
 
 **Now:** Ecotone builds one `DatabaseSetupManager` per connection it can see declared in your configuration — the
-default connection(s), plus the connection named by every feature that accepts a `connectionReferenceName`
-(`#[Stream]`, `DbalConfiguration::withDeduplication()`, `withDeadLetter()`, `withDocumentStore()`, and each
+default connection(s), plus the connection named by every feature that accepts one
+(`StreamConfiguration`, `DbalConfiguration::withDeduplication()`, `withDeadLetter()`, `withDocumentStore()`, and each
 `CustomDeadLetterGateway`'s connection) — and a
 `DatabaseSetupManagerRegistry` that holds all of them. `DatabaseSetupManager::class` still resolves to the default
 connection's manager for backward compatibility.
@@ -1878,14 +1890,14 @@ serialization media type and default error channel survived the merge; every oth
 
 **Now:** `ServiceConfiguration` is an extension object like `DbalConfiguration`: it holds the application settings
 only - `withServiceName()`, `withDefaultSerializationMediaType()`, `withDefaultErrorChannel()`,
-`withConsumerMemoryLimit()`, `withConnectionRetryTemplate()`, `withHeadersInLogContext()` - and is returned from exactly
-one `#[ServiceContext]` method (or passed once in `EcotoneLite`'s `extensionObjects:`). Nothing is merged: a second
-one is refused at bootstrap, naming both origins:
+`withConsumerMemoryLimit()`, `withConnectionRetryTemplate()`, `withHeadersInLogContext()`,
+`withPayloadInFailureLogs()` - and is returned from exactly one `#[ServiceContext]` method (or passed once in
+`EcotoneLite`'s `extensionObjects:`). Nothing is merged: a second one is refused at bootstrap, naming both origins:
 `ConfigurationException: Ecotone was given more than one ServiceConfiguration: App\Billing::first() and
 App\Shipping::second() each return one. Ecotone reads exactly one ServiceConfiguration, so it cannot tell which
-serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate or
-headersInLogContext to apply. Keep one #[ServiceContext] method returning ServiceConfiguration::createWithDefaults()
-and move every with*() call onto it.`
+serviceName, defaultSerializationMediaType, defaultErrorChannel, defaultMemoryLimit, connectionRetryTemplate,
+headersInLogContext or withPayloadInFailureLogs to apply. Keep one #[ServiceContext] method returning
+ServiceConfiguration::createWithDefaults() and move every with*() call onto it.`
 
 The framework configuration keeps only what has to be known before the `#[ServiceContext]` methods can be found:
 `namespaces`, `loadSrcNamespaces` / `loadAppNamespaces`, `enabledModulePackageNames`, `test` and `licenceKey`. The
@@ -2014,15 +2026,13 @@ under its interface's `::class`, so its container id is the class's FQCN and mov
 | `DeadLetterGateway` | `Ecotone\Dbal\Recoverability\DeadLetterGateway` | `Ecotone\Api\Dbal\Gateway\DeadLetterGateway` | |
 | `SerializerGateway` (1.x `Serializer`, renamed; §7) | `Ecotone\Messaging\Gateway\Converter\Serializer` | `Ecotone\Api\Gateway\SerializerGateway` | |
 | `EcotoneClockInterface` | `Ecotone\Messaging\Scheduling\EcotoneClockInterface` | `Ecotone\Api\Gateway\EcotoneClockInterface` | |
-| `EventStore` (§13b) | `Ecotone\EventSourcing\EventStore` | `Ecotone\Api\EventSourcing\EventStore` | `EventSourcingConfiguration::create(eventStoreReferenceName:)`, `#[FromStream]` and `#[FromAggregateStream]`'s `eventStoreReferenceName` |
+| `EventStore` (§13b) | `Ecotone\EventSourcing\EventStore` | `Ecotone\Api\EventSourcing\EventStore` | |
 
 **Code that names these by `::class` is unaffected** once its import is updated: a constructor or handler parameter
 typed `CommandBus`, `$container->get(CommandBus::class)`, `$app->make(EventStore::class)`,
 `$ecotone->getGateway(DeadLetterGateway::class)`, and every default in the last column follow the class. **What breaks
 is the 1.x id spelled as a string**: a Symfony `services.yaml` argument or alias such as `'@Ecotone\Modelling\CommandBus'`,
-a Laravel `app('Ecotone\EventSourcing\EventStore')` or a binding keyed on the old name, an
-`EventSourcingConfiguration::create(eventStoreReferenceName: 'Ecotone\EventSourcing\EventStore')`, a
-`#[FromStream('orders', eventStoreReferenceName: 'Ecotone\EventSourcing\EventStore')]`, or a publisher, distributed bus or
+a Laravel `app('Ecotone\EventSourcing\EventStore')` or a binding keyed on the old name, or a publisher, distributed bus or
 document store reference passed as the old string. Nothing is registered under the old id any more, so a lookup
 fails, and a reference name that was meant to match the default now names a separate service. A clock you registered
 yourself under the old `EcotoneClockInterface` id is not the one Ecotone uses: it looks the clock up under the new id
@@ -2124,8 +2134,7 @@ use Ecotone\Api\EventSourcing\EventStore;
 
 **How to adapt:** replace the import; the row is in `upgrade/namespace-map-2.0.csv`. Same interface name, same
 methods. **The gateway's container id moves with the class**, from `Ecotone\EventSourcing\EventStore` to
-`Ecotone\Api\EventSourcing\EventStore`, and so does the default `eventStoreReferenceName` of
-`EventSourcingConfiguration::create()`, `#[FromStream]` and `#[FromAggregateStream]` — the table in §13 lists what
+`Ecotone\Api\EventSourcing\EventStore` — the table in §13 lists what
 breaks: a lookup or reference spelling the 1.x id as a string. Only `EventStore::RAW_REFERENCE`, a string constant,
 is unchanged: still `'ecotone.eventSourcing.eventStore.instance'`.
 
@@ -3034,15 +3043,10 @@ projection consumes, which it never was. On 1.x `emit()` wrote to `projection_<p
 #[Stream] is declared on the projection App\OrderList, where it could be read as the stream the projection reads or as the stream it emits to. Replace it with #[EmitToStream('order_list_updates')] to make EventStreamEmitter::emit() write there, which also declares the stream for EventStreamEmitter::linkTo(). The streams the projection reads are named with #[FromStream] or #[FromAggregateStream]; to declare a stream it reads, move #[Stream('order_list_updates')] to the class that owns the stream's events, or to any other class Ecotone scans.
 ```
 
-`#[EmitToStream]` on a class that is not a projection, with both a stream and a `legacyStreamName`, or with neither,
-is refused at bootstrap as well. So is a stream that another `#[Stream]` or `#[EmitToStream]` declares in a different
-table or on a different connection. Several projections may emit to one stream, and a `#[Stream]` on another class may
-declare the same stream the same way. A projection may emit to a stream it reads, `ecotone_event_stream` included.
-`#[EmitToStream('ecotone_event_stream')]` means the default stream as `EventSourcingConfiguration` stores it, in the
-table of `withDefaultEventStreamTableName()` on the configured connection, so it behaves as leaving the attribute out;
-naming the default stream with a `legacyStreamName`, or with a `connectionReferenceName` other than the configured
-one, is refused at bootstrap. A `#[Stream('ecotone_event_stream')]` on a class means the configured default stream in
-the same way, where it used to move the default stream to a table named `ecotone_event_stream`. A projection must not handle an
+`#[EmitToStream]` on a class that is not a projection is refused at bootstrap as well. Several projections may emit to
+one stream, and a `#[Stream]` on another class may declare the same stream. A projection may emit to a stream it reads, `ecotone_event_stream` included.
+`#[EmitToStream('ecotone_event_stream')]` and a `#[Stream('ecotone_event_stream')]` on a class mean the default stream,
+where `StreamConfiguration::forDefault()` puts it, so they behave as leaving the attribute out. A projection must not handle an
 event it emits or links itself, whichever stream the event goes to (see "A projection must not handle an event it
 writes itself"). The name of the emitting projection reaches `emit()` in the message header
 `ecotone_projection_emitting_projection`. It is not stored on the emitted event, and reading it is Enterprise, as
@@ -3050,27 +3054,26 @@ writes itself"). The name of the emitting projection reaches `emit()` in the mes
 
 **How to adapt:**
 
-- A projection carrying `#[Stream('name')]` because it emits: replace it with `#[EmitToStream('name')]`, keeping
-  `legacyStreamName:` and `connectionReferenceName:` as they are. Under a licence the events keep landing in the same
+- A projection carrying `#[Stream('name')]` because it emits: replace it with `#[EmitToStream('name')]`. A
+  legacy name or a connection it carried moves to `StreamConfiguration`. Under a licence the events keep landing in the same
   stream.
 - The same projection **without a licence** wrote its emitted events to `ecotone_event_stream` on those betas. After
   the change new events go to the named stream and the earlier ones stay in `ecotone_event_stream`. To keep one
   stream, either leave the attribute out, so `emit()` keeps writing to `ecotone_event_stream`, or copy the emitted
   events into the named stream before the release.
-- A projection that emitted on 1.x: add `#[EmitToStream(legacyStreamName: 'projection_<projection name>')]`, with the
-  name read from `event_streams.real_stream_name` (§3).
+- A projection that emitted on 1.x: add `#[EmitToStream('projection_<projection name>')]` and
+  `StreamConfiguration::createdByEcotone1('projection_<projection name>')`, with the name read from `event_streams.real_stream_name` (§3).
 - A projection carrying `#[Stream]` to declare a stream it reads, as a projection run in a composable unit did: move
   the attribute to another class the application scans.
 - An application on an earlier 2.0 beta that combined `#[Stream('ecotone_event_stream')]` on any class with
   `EventSourcingConfiguration::withDefaultEventStreamTableName()` or with an `EventSourcingConfiguration` on a
   non-default connection: on those betas the attribute won, and the whole default stream (every aggregate without its
   own `#[Stream]`, and what projections emitted there) was stored in the table `ecotone_event_stream` on the default
-  connection. Now the configuration wins, so the application reads and writes the configured table, and the events
+  connection. Now `StreamConfiguration::forDefault()` decides, so the application reads and writes the configured table, and the events
   written on the betas are no longer read. **Nothing refuses this at bootstrap.** Keep them in one of two ways, before
   the release:
-  - point the configuration at where the events are: drop `withDefaultEventStreamTableName()` (the default table
-    name is `ecotone_event_stream`) and create the configuration on the default connection,
-    `EventSourcingConfiguration::createWithDefaults()`; or
+  - point the configuration at where the events are: leave `StreamConfiguration::forDefault()` out, which is the table
+    `ecotone_event_stream` on the default connection; or
   - copy the events into the configured table, with the application stopped, in the order they were recorded:
     `INSERT INTO <configured_table> (event_id, event_name, payload, metadata, created_at) SELECT event_id,
     event_name, payload, metadata, created_at FROM ecotone_event_stream ORDER BY no`. When the configured connection
@@ -3400,6 +3403,40 @@ group assigns its partitions, and a run on an idle topic lasts at least ten seco
 
 **How to adapt:** nothing. A run that relied on the floor to give a rebalance time after a consumer joined later keeps
 its execution time limit at or above ten seconds.
+
+### The receive timeout of `KafkaConsumerConfiguration` takes effect
+
+**Before:** `KafkaConsumerConfiguration::withReceiveTimeoutInMilliseconds()` was ignored. A consumer waited ten seconds
+for a message, or as long as `KafkaMessageChannelBuilder::withReceiveTimeout()` said.
+
+**Now:** the consumer of the endpoint the configuration names waits that long: a `#[KafkaConsumer]`, or a Kafka message
+channel, also one read through a dynamic channel. A receive timeout set on the message channel wins over it, and with
+neither it stays at ten seconds. While the consumer has no partition assigned yet, it still waits at least ten seconds.
+
+**How to adapt:** nothing when you did not call it. If you did and want the old wait, remove the call.
+
+### Stopping one Kafka consumer leaves other endpoints running
+
+**Before:** when two endpoints polled the same Kafka channel in one process, stopping one closed both consumers.
+If the other endpoint was still handling a message, it could receive that message again.
+
+**Now:** when an endpoint finishes polling, it closes only its own Kafka consumers.
+For all transports, a run that ends before its first poll leaves the channel alone. Custom channels should
+release resources allocated during polling in `onConsumerStop()`. The endpoint still emits `OnConsumerStop`.
+
+**How to adapt:** no configuration change is needed. Stop each endpoint when it finishes its work.
+
+### A dynamic message channel stops the channels it polled
+
+**Before:** a Kafka consumer behind a dynamic channel could keep its partitions until the process ended.
+Another application in the same group could then wait for messages that the stopped consumer still held.
+
+**Now:** when the run ends, the dynamic channel calls `onConsumerStop()` once on each channel it polled,
+including channels that returned no message. If a callback fails, the other callbacks still run and the first
+failure reaches the caller.
+
+**How to adapt:** Kafka consumers leave their groups automatically. If you supply a custom `PollableChannel`,
+make sure its `onConsumerStop()` releases the resources used by that run and allows the next run to poll again.
 
 ### A Kafka consumer reads every assigned partition before it counts a receive as empty
 
@@ -4398,7 +4435,7 @@ which were already public and writable. A call to a removed method fails with PH
 | `Ecotone\Api\Kafka\KafkaConsumer` | `getGroupId()`, `getCommitIntervalInMessages()` | `$groupId`, `$commitIntervalInMessages` |
 | `Ecotone\Api\Kafka\KafkaPublisherConfiguration` | `getBrokerConfigurationReference()`, `getDefaultTopicName()` | `$brokerConfigurationReference`, `$defaultTopicName` |
 | `Ecotone\Api\Laravel\LaravelConnectionReference` | `getLaravelConnectionName()` | `$laravelConnectionName` |
-| `Ecotone\Api\EventSourcing\EventSourcingConfiguration` | `getEventStoreReferenceName()` | `$eventStoreReferenceName` |
+| `Ecotone\Api\EventSourcing\EventSourcingConfiguration` | `getEventStoreReferenceName()` | gone: the event store is always `Ecotone\Api\EventSourcing\EventStore` |
 | `Ecotone\Api\Tempest\TempestConnectionReference` | `getConfigTag()` | `$configTag` |
 | `Ecotone\Api\ExtensionObject\ChannelInitializationConfiguration` | `isAutomaticChannelInitializationEnabled()` | `$automaticChannelInitialization` |
 | `Ecotone\Api\EventSourcing\MetadataMatcher` | `data()` | `$data` |
@@ -5428,6 +5465,65 @@ context key of its own, here `tenant`:
 ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])
 ```
 
+### The failure log of a message consumer names the message and leaves its payload out
+
+**Before:** when a message failed in a consumer, the critical log line had the whole payload under the context key `payload`,
+beside `exception`. It did not say which message failed, or where.
+
+**Now:** the line has the same level and the same text, and these context keys in place of `payload`:
+
+| Key | Value |
+|---|---|
+| `exception` | the exception, as before |
+| `message_id`, `correlation_id`, `parent_id` | the ids of the message |
+| the headers of `withHeadersInLogContext()` | each under its own name |
+| `channel` | the message channel the message was consumed from |
+| `endpoint_id` | the endpoint id of the consumer |
+| `message_type` | the type the message was stored with, or the class of its payload; left out when there is none |
+| `routing_key` | the routing key it was sent with, when `message_type` is missing or is not a class |
+
+What `#[LogBefore]`, `#[LogAfter]` and `#[LogError]` log is unchanged: they keep the payload.
+
+**How to adapt:** rebuild the compiled container when deploying. If you read payloads in the failure log, switch them on. The key `payload` is then there as before, next to
+the new ones:
+
+```php
+#[ServiceContext]
+public function serviceConfiguration(): ServiceConfiguration
+{
+    return ServiceConfiguration::createWithDefaults()->withPayloadInFailureLogs();
+}
+```
+
+### Message errors no longer quote the message
+
+**Before:** a delivery, splitting or message construction error could include the whole message.
+Pulse could repeat a rejected request body, and header validation could repeat the value.
+
+**Now:** these errors identify messages by ID, describe the expected request or name the offending header.
+The database channel reports a negative time to
+live without its value. This applies even when `withPayloadInFailureLogs()` is enabled.
+
+**How to adapt:** use the message ID to locate the failed message. Match exceptions by their codes instead of
+parsing the old text.
+
+### JMS conversion errors describe the failure without quoting the rejected value
+
+**Before:** the exception text and the previous exception could both include the value JMS rejected.
+A runtime or invalid argument exception thrown by an application converter was wrapped as a conversion failure.
+An unknown backing value for an enum could escape the default JMS handler as a `ValueError`.
+
+**Now:** the JMS converter reports the source and target types and the kind of failure. It includes the property
+path and expected type when JMS supplies them, or the line and column of malformed XML. The original JMS exception
+is left out of the chain. Exceptions from application converters pass through the JMS converter unchanged.
+The default enum handler now reports an unknown backing value as a `ConversionException` with code
+`JMSConverterErrorCode::ConversionFailed` (22506).
+
+**How to adapt:** use the reported position to check the input against the target type. If you catch conversion
+errors around a serializer gateway, also handle exceptions your own converters throw. Keep sensitive values out of
+those exceptions. If you caught `ValueError` for invalid enum input, catch
+`Ecotone\Messaging\Conversion\ConversionException` and check for code 22506. Other conversion failures share this code.
+
 ### A delay, priority, time to live or content type sent with the message wins over the handler's attribute
 
 **Before:** `#[Delayed]` and `#[TimeToLive]` took `shouldReplaceExistingHeader`, `true` by default, and `#[Priority]`
@@ -5751,8 +5847,8 @@ events meanwhile raises `maxPositionsBehind`.
 
 ### A projection reads its streams on their own connection
 
-**Before:** with the event store on another connection (`EventSourcingConfiguration::create('events_connection')`), or
-one stream declared there (`#[Stream('orders', connectionReferenceName: 'events_connection')]`), events were stored on
+**Before:** with the default stream on another connection (`StreamConfiguration::forDefault('events_connection')`), or
+one stream configured there (`StreamConfiguration::create('orders')->withConnection('events_connection')`), events were stored on
 that connection, but Ecotone looked for them on the default one. A `#[Partitioned]` or `#[FromTaggedStream]` projection
 listed its partitions there, so a trigger, `ecotone:projection:backfill` and `ecotone:projection:rebuild` found none
 and handled nothing, or failed with a missing-table error. A global projection read its events there.
@@ -5761,7 +5857,7 @@ over streams of several connections reads each on its own, also when they are di
 missing-table error names the connection that was read. With everything on the default connection nothing changes, and
 a multi-tenant connection still reads the database of the active tenant. The projection state stays on the default
 connection.
-**How to adapt:** nothing, when the event store and every stream are on the default connection. Otherwise:
+**How to adapt:** nothing, when every stream is on the default connection. Otherwise:
 
 - Run `ecotone:projection:backfill` or `ecotone:projection:rebuild` for a `#[Partitioned]` or `#[FromTaggedStream]`
   projection whose earlier backfill or rebuild found no partitions.
@@ -5792,16 +5888,18 @@ for the next one, and events of that tenant were left out without an error: alwa
 `#[Partitioned]`, and for a partitioned one where two tenants had the same partition, such as an equal aggregate id or
 tag value. A partitioned projection whose ids are unique over all tenants handled every event.
 **Now:** Ecotone refuses every such projection at bootstrap (error code 42517), also a `#[Partitioned]` one whose ids
-are unique over all tenants. The message names the projection, the stream and the connection of the tenants. One of
+are unique over all tenants. The message names the projection, the stream or tag and the connection of the tenants. One of
 several streams on that connection is enough, and it is the stream named in the attribute that counts, also when a
-`#[StreamSource]` of the application reads the events or the event store has another reference name. The same holds for
+`#[StreamSource]` of the application reads the events. For `#[FromTaggedStream]`, the named connection counts.
+Without one, the tag is read on the connection of the default stream. The same guard applies to
 an `EventStreamingChannelAdapter`. In an application with a `#[StateStorage]` class, the refusal comes at the first run
 of a projection that no such class takes; a projection it takes is not refused. Neither is a projection over a
 connection that is not multi-tenant, nor anything when the tenants are registered as the default connection.
 **How to adapt:** make the tenants the default connection, so that events and state are both kept per tenant:
 
-1. Leave the reference name out of `MultiTenantConfiguration`, and remove it from `EventSourcingConfiguration::create()`
-   and from every `#[Stream]` that names it.
+1. Leave the reference name out of `MultiTenantConfiguration`, and remove it from every `StreamConfiguration`
+   and `#[FromTaggedStream]` that names it. If the default stream is on a different connection, explicitly name
+   `DbalConnectionFactory::class` on the streams and tag reads that should use the tenant connection.
 2. Register the connection that is the default one now under a name of its own instead, and name it in everything that
    is to stay there (the table below):
 
@@ -5857,29 +5955,124 @@ is triggered with a tenant, such as by `ecotone:projection:backfill <name> --hea
 `#[Polling]` the events of each tenant run it. An `EventStreamingChannelAdapter` cannot read events that are split by
 tenant: store the events it is to send on a connection that is not multi-tenant.
 
-### The tag tables are set up on the event store's connection
+### A stream is configured once, with `StreamConfiguration`
 
-**Before:** Ecotone read and wrote `ecotone_tagged_events` and `ecotone_tag_versions` on the connection of the event
-store, but `ecotone:migration:database:setup` and `$ecotone->setupDatabaseTables()` created them on the default
-connection. With `EventSourcingConfiguration::create('events_connection')` the first tagged event failed with a
-missing-table error, unless the application had created the two tables there itself.
-**Now:** the setup creates them on the connection of the event store, and the missing-table error names it. With the
-event store on the default connection nothing changes.
-**How to adapt:** with the event store on another connection, run `ecotone:migration:database:setup --initialize`
-after the upgrade; tables that already exist there are kept. Tag tables an earlier setup created on the default
-connection stay there. The event store does not use them for its own streams, and Ecotone does not drop them.
+A stream is in one table of one database, but two attributes could say two different things about it, and the last one
+won without an error. `StreamConfiguration`, returned from a `#[ServiceContext]` method, is the one place now:
 
-Keep every stream with tagged events on the connection of the event store. A tagged event appended to a `#[Stream]` on
-another connection writes its tags beside that stream, where `EventStore::loadByCriteria()` with a tag and
-`#[FromTaggedStream]` do not find it and raise no error. With the event store on `events_connection` and such a stream on the default connection, a new setup no longer
-creates tag tables on the default connection, so that append is refused with an error naming both connections (error
-code 40535); an existing installation keeps its tables and behaves as before. With `DynamicConsistencyBoundaryConfiguration`
-an event-sourced aggregate always writes tags, so its stream belongs on the connection of the event store too.
+```php
+#[ServiceContext]
+public function streams(): array
+{
+    return [
+        StreamConfiguration::forDefault('events_connection', 'shop_events'),    // ecotone_event_stream: connection and table
+        StreamConfiguration::create('orders')->withConnection('orders_connection'),
+        StreamConfiguration::createdByEcotone1('App\Domain\Invoice'),           // the table _<sha1> of Ecotone 1.x
+    ];
+}
+```
+
+**Who has to check before the first start:** an application whose event store is on another connection than the default one
+and that has a `#[Stream]` without a connection. Such a stream was on the **default** connection; now it is on the
+connection of the **default stream**. Ecotone tells it in three places: `ecotone:migration:database:setup` lists these
+streams, it refuses to create an empty table for a stream whose table is on the default connection (error code 40542), and the
+error of a missing stream table names `StreamConfiguration`. **None of them reaches an application that creates its tables
+by hand and has a table of that name on both connections: it reads the other table without an error.** So, for each
+`#[Stream]` and `#[EmitToStream]` without a connection, look which of the two connections has the events
+(`SELECT COUNT(*) FROM <stream>` on both), and configure the stream there before the first start:
+`StreamConfiguration::create('<stream>')->withConnection('<connection>')`.
+
+| Before | Now | Who still sets it |
+|---|---|---|
+| `#[Stream('orders', connectionReferenceName: 'orders_connection')]`, the same on `#[EmitToStream]` | `#[Stream('orders')]` and `StreamConfiguration::create('orders')->withConnection('orders_connection')` | is refused at bootstrap (40541) |
+| `#[Stream(legacyStreamName: 'App\Order')]`, the same on `#[EmitToStream]` | `#[Stream('App\Order')]` and `StreamConfiguration::createdByEcotone1('App\Order')` | is refused at bootstrap (40541) |
+| `EventSourcingConfiguration::create('events_connection')` | `StreamConfiguration::forDefault('events_connection')` | is refused at bootstrap (40539) |
+| `EventSourcingConfiguration::withDefaultEventStreamTableName('shop_events')` | `StreamConfiguration::forDefault(tableName: 'shop_events')` | is refused at bootstrap (40552) |
+
+Two different streams targeting one table on the same connection are refused at startup (40548), because either would
+read the other's events. Give the default stream a distinct table with `StreamConfiguration::forDefault(tableName: 'shop_events')`
+or choose another connection for the named stream. The same table name on two different connections is supported.
+A 1.x stream on the default stream connection can still be read by its original name and its hashed table name.
+Declare the original name with `StreamConfiguration::createdByEcotone1()` and leave the hashed name without a
+separate configuration.
+
+If the 1.x stream lives on another connection, such as `sales`, use its original name for every reader and writer
+and configure it with `StreamConfiguration::createdByEcotone1('App\Order')->withConnection('sales')`. A bare hash
+would read from the default stream connection, and configuring the hash on `sales` as a second stream triggers 40548.
+Before resuming projections, check both databases for events and check the stream names in stored projection positions.
+If a position under the hash cannot be reused under the original name, rebuild that projection from the verified history.
+
+Each refusal shows the configuration to write, with the values found. Two configurations of one stream are refused
+(40537), and so is the default stream configured by its name (40538). A configuration declares its stream, so a stream that
+only `EventStore::appendTo()` names needs no `#[Stream]` beside it.
+**How to adapt:** replace what the table names. An empty default table name is refused with 40549. Everything `EventSourcingConfiguration` decided with its connection follows
+`StreamConfiguration::forDefault()`: every stream without a connection of its own, and the counters of state-based
+aggregates. An application with every stream on the default connection, in its own table, changes nothing.
+
+**Update error handlers and monitoring.**
+For `#[Stream]` without a name (40503) or with an empty name (40504), catch `ConfigurationException` in place of
+`InvalidArgumentException`. Remove references to these retired cases of `DbalEventSourcingErrorCode`:
+
+- `LegacyStreamRenamed` (40510) and `EmitToStreamNamingTwoStreams` (40528). An obsolete attribute setting now gives
+  40541. Keep the 1.x stream name and use `StreamConfiguration::createdByEcotone1()` for its table.
+- `EmittedStreamDeclaredInTwoPlaces` (40532) and `EmitToDefaultStreamStoredElsewhere` (40534). Several writers can
+  name the same stream. A duplicate configuration gives 40537. Configuring the reserved default name with
+  `create()` gives 40538. Use `forDefault()` instead.
+
+### The event store has one name
+
+**Before:** `EventSourcingConfiguration::create(eventStoreReferenceName: 'orders_store')` registered the event store under a
+name of its own, and `#[FromStream]`, `#[FromAggregateStream]` and `#[FromTaggedStream]` took an `eventStoreReferenceName`.
+The attributes did not follow it: a projection naming another event store read the events of the default one, or none,
+without an error.
+**Now:** there is one event store, always injected as `Ecotone\Api\EventSourcing\EventStore`, and every projection reads it.
+Naming one is refused at bootstrap, also by position: with error code 40550 on an attribute, 40551 on the configuration.
+**How to adapt:** remove the argument. An application that injects its event store under its own name injects `EventStore`,
+or gives it an alias in its own container. A stream that is to be stored elsewhere gets a `StreamConfiguration` (above).
+Batches of a backfill or a rebuild queued before the upgrade run as before.
+
+### The tag tables are set up on the connection of every stream
+
+**Before:** `ecotone:migration:database:setup` and `$ecotone->setupDatabaseTables()` created `ecotone_tagged_events` and
+`ecotone_tag_versions` on one connection only. A tagged event of a stream on another connection failed with a missing-table
+error, unless the application had created the two tables there itself.
+**Now:** with Dynamic Consistency Boundary enabled, the setup creates them on the connection of every stream, the
+missing-table error names the connection, and `ecotone:event-store:verify-schema` checks each. With one connection
+nothing changes.
+**How to adapt:** with streams on several connections, run `ecotone:migration:database:setup --initialize` after the
+upgrade; tables that already exist are kept. Ecotone does not drop tag tables on a connection no stream is on.
+
+For missing tag tables on a secondary connection, replace checks for `TaggedEventOnOtherConnectionThanEventStore`
+(40535) with `TagTablesMissing` (40521). Run setup on the connection the error names.
+
+**Review deletion scripts before running them.** `ecotone:migration:database:delete --feature=event_tags --force`
+now drops both tag tables on every registered stream connection, including tables created manually. Preview the
+command without `--force` and restrict it with `--connection=<connection>` before deleting anything.
+
+### A read by tag names the connection it reads
+
+Tags are counted on each connection on its own. `#[FromTaggedStream('customer')]` and
+`EventStore::loadByCriteria(EventCriteria::tag('customer', $id))` read the connection of the default stream, and did not see
+an event with the tag in a stream of another connection. **Now** both can name it:
+
+```php
+#[FromTaggedStream('customer', connection: 'orders_connection')]
+
+$eventStore->loadByCriteria(EventCriteria::tag('customer', $id)->onConnection('orders_connection'));
+```
+
+A connection no stream is on is refused: at bootstrap for a projection, at the load for criteria (error code 40540). Criteria
+combined with `or()` keep the connection each of them names, and reaching over two connections is refused as before (40039).
+**A read that names none raises no error when its tag also lies on another connection.** The set-up command names every
+projection that reads so while streams are on several connections; for criteria, check the calls of `loadByCriteria()`.
+**How to adapt:** nothing with one connection. Otherwise name the connection in each read by tag. A projection moved to another
+connection this way has read other events until then: rebuild it. The in-memory event store of a flow test keeps the tags of each connection
+apart in the same way.
 
 ### A decision reads its tags on the connection of the stream it appends to
 
-This concerns only applications with `DynamicConsistencyBoundaryConfiguration` and a `#[Stream]` on another connection
-than the event store, or a decision handler whose `#[Stream]` has a `legacyStreamName`. Otherwise nothing changes.
+This concerns only applications with `DynamicConsistencyBoundaryConfiguration` and a stream on another connection
+than the default stream, or a decision handler appending to a stream created by Ecotone 1.x. Otherwise nothing changes.
 
 **Before:** decision models, `#[DecisionBoundary]` criteria and `#[Fetch]`ed aggregates were always read on the
 connection of the event store, while the append checked them on the connection of the handler's stream. A handler
@@ -5903,15 +6096,15 @@ over two connections is refused:
 The in-memory event store of a flow test refuses the same.
 **How to adapt:** use one stream connection for everything a decision reads and writes, or split the decision into two
 separate handlers, one for each connection. Two reference names of one database count as two connections: use one of
-them for all streams of a decision. Changing the `connectionReferenceName` of a `#[Stream]` leaves the events it already
+them for all streams of a decision. Changing the connection of a stream in `StreamConfiguration` leaves the events it already
 holds on the old connection: move them first, otherwise the next decision reads an empty history. A handler that declares a `#[Stream]` on another connection, but until now only read
 tags of the event store's connection, reads beside its own stream now: drop the `#[Stream]` if it appends nothing there. A query handler in a class or
 aggregate whose `#[Stream]` serves its command handlers cannot drop it: move the query handler to a class without
 `#[Stream]`, and it reads on the connection of the event store as before.
-An installation without tag tables on that connection gets error code 40535, as the setup creates them on the connection
-of the event store only.
+An installation without tag tables on that connection runs the setup, which creates them on the connection of every
+stream.
 
-**A decision handler whose `#[Stream]` has a `legacyStreamName`** is affected on one connection too.
+**A decision handler whose stream was created by Ecotone 1.x** is affected on one connection too.
 **Before:** a service handler with a decision model or a `#[DecisionBoundary]` appended to the table name of that stream.
 On another connection than the event store's this was refused (error code 40513), and on the event store's connection an
 event without an aggregate was stored although a projection with `#[Partitioned]` or `#[FromAggregateStream]` reads the
@@ -6755,7 +6948,7 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
    classes (§14, *One default RabbitMQ connection name for both drivers*).
 7. Replace `AmqpDistributedBusConfiguration` with `DistributedServiceMap` while still on 1.x, and empty the old queues before 2.0 (§6). It requires an Enterprise licence; write to support@simplycodedsoftware.com for a trial.
 8. Move v1 projections to `#[Projection]` + `#[FromAggregateStream]`/`#[FromStream]`, give `#[ProjectionState]` parameters a default, and run `ecotone:projection:rebuild` for former v1 projections (§3).
-9. Drop the persistence-strategy calls, and decide per aggregate whether it moves to `ecotone_event_stream` or stays on its 1.x table via `#[Stream(legacyStreamName: ...)]`; replace `#[FromStream(Aggregate::class)]` with `#[FromAggregateStream(Aggregate::class)]` (§4).
+9. Drop the persistence-strategy calls, and decide per aggregate whether it moves to `ecotone_event_stream` or stays on its 1.x table via `StreamConfiguration::createdByEcotone1()`; replace `#[FromStream(Aggregate::class)]` with `#[FromAggregateStream(Aggregate::class)]` (§4).
 10. Rename `#[ServiceActivator]` to `#[InternalHandler]`, checking positional arguments (§7a). Add an explicit `endpointId` to every `#[Asynchronous]` `#[InternalHandler]` (§14).
 11. Review changed defaults (§9) and set explicit values where the old behaviour is required.
 12. Provide an Enterprise licence key (trial: support@simplycodedsoftware.com) if you use multi-tenancy (§2), the distributed bus (§6), `changingHeaders: true` on internal handlers, `#[ChannelInterceptor]`, `#[Fetch]` or consumers on more than one coroutine (`ecotone:run --coroutines`) (§14).

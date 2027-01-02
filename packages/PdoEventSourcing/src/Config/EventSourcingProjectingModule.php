@@ -25,7 +25,6 @@ use Ecotone\Api\Projecting\ProjectionStateGateway;
 use Ecotone\Dbal\Connection\ConnectionUsedByEcotone;
 use Ecotone\Dbal\Database\DbalTableManagerReference;
 use Ecotone\EventSourcing\Database\ProjectionStateTableManager;
-use Ecotone\EventSourcing\Database\TagTableManager;
 use Ecotone\EventSourcing\Dbal\DbalEventStore;
 use Ecotone\EventSourcing\Dbal\Tag\DbalTagIndex;
 use Ecotone\EventSourcing\EventSerializer;
@@ -39,7 +38,9 @@ use Ecotone\EventSourcing\Projecting\ProjectionInvariantGuard;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreAggregateStreamSource;
 use Ecotone\EventSourcing\Projecting\StreamSource\EventStoreGlobalStreamSource;
 use Ecotone\EventSourcing\Projecting\StreamSource\TablesReadUnderSeveralReferenceNames;
+use Ecotone\EventSourcing\Projecting\TagPartitionSource;
 use Ecotone\EventSourcing\StreamTableRegistry;
+use Ecotone\EventSourcing\Tagging\TagConnections;
 use Ecotone\Lite\Test\Configuration\EventStoreKeptInMemory;
 use Ecotone\Messaging\Config\Annotation\AnnotationModule;
 use Ecotone\Messaging\Config\Annotation\ModuleConfiguration\ExtensionObjectResolver;
@@ -317,12 +318,14 @@ final class EventSourcingProjectingModule implements AnnotationModule
         }
 
         if ($this->tagPartitionedProjectionNames !== [] && ! EventStoreKeptInMemory::isDecidedBy($extensionObjects)) {
+            $tagConnections = TagConnections::resolveFrom($extensionObjects);
             $messagingConfiguration->registerServiceDefinition(
                 DbalTagPartitionProvider::class,
                 new Definition(DbalTagPartitionProvider::class, [
                     new Reference(DbalEventStore::class),
                     new Definition(DbalTagIndex::class),
-                    new Reference(TagTableManager::class),
+                    TagPartitionSource::definitionsFor($tagConnections, $consoleInvocationPrefix),
+                    $tagConnections->connectionOfStream(StreamTableRegistry::DEFAULT_STREAM),
                     $this->tagPartitionedProjectionNames,
                 ])
             );

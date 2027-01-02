@@ -35,6 +35,7 @@ final class AggregateBackedDecisionModelInstance
      * @param class-string $aggregateClassName
      * @param array<string, mixed> $identifiers
      * @param class-string[] $handledEventClasses
+     * @param string[] $storedEventNames
      */
     public function __construct(
         private readonly string $modelClassName,
@@ -43,6 +44,7 @@ final class AggregateBackedDecisionModelInstance
         private readonly string $streamName,
         private readonly array $identifiers,
         private readonly array $handledEventClasses,
+        private readonly array $storedEventNames,
     ) {
     }
 
@@ -58,7 +60,7 @@ final class AggregateBackedDecisionModelInstance
 
     public function foldShape(): string
     {
-        return DecisionModelFoldShape::of($this->modelClassName, $this->handledEventClasses, [$this->aggregateType]);
+        return DecisionModelFoldShape::of(modelClass: $this->modelClassName, handledEventClasses: $this->storedEventNames, scopeNames: [$this->aggregateType]);
     }
 
     public function modelClassName(): string
@@ -92,6 +94,14 @@ final class AggregateBackedDecisionModelInstance
     public function handledEventClasses(): array
     {
         return $this->handledEventClasses;
+    }
+
+    /**
+     * @return string[]
+     */
+    public function storedEventNames(): array
+    {
+        return $this->storedEventNames;
     }
 
     public function describeInstance(): string

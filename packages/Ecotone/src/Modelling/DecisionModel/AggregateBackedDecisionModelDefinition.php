@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ecotone\Modelling\DecisionModel;
 
+use Ecotone\EventSourcing\Mapping\EventMapper;
+
 /**
  * licence Enterprise
  *
@@ -79,15 +81,33 @@ final class AggregateBackedDecisionModelDefinition
     /**
      * @param array<string, mixed> $identifiers
      */
-    public function instanceFor(array $identifiers): AggregateBackedDecisionModelInstance
+    public function instanceFor(array $identifiers, EventMapper $eventMapper): AggregateBackedDecisionModelInstance
     {
         return new AggregateBackedDecisionModelInstance(
-            $this->className,
-            $this->aggregateClassName,
-            $this->aggregateType,
-            $this->streamName,
-            $identifiers,
-            $this->handledEventClasses,
+            modelClassName: $this->className,
+            aggregateClassName: $this->aggregateClassName,
+            aggregateType: $this->aggregateType,
+            streamName: $this->streamName,
+            identifiers: $identifiers,
+            handledEventClasses: $this->handledEventClasses,
+            storedEventNames: $this->storedEventNames($eventMapper),
         );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function storedEventNames(EventMapper $eventMapper): array
+    {
+        $namesFromBeforeTheyWereNamed = $this->handledEventClasses;
+        $storedEventNames = $namesFromBeforeTheyWereNamed;
+        foreach ($this->handledEventClasses as $handledEventClass) {
+            $eventName = $eventMapper->mapEventTypeToName($handledEventClass);
+            if ($eventName !== $handledEventClass) {
+                $storedEventNames[] = $eventName;
+            }
+        }
+
+        return $storedEventNames;
     }
 }

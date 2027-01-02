@@ -85,7 +85,13 @@ final class StreamFilterRegistryModule implements AnnotationModule
             }
 
             foreach ($annotationFinder->getAnnotationsForClass($classname, FromTaggedStream::class) as $taggedStreamAttribute) {
-                $streamFilters[$projectionName][] = new StreamFilter('', null, array_map(static fn (string $eventName): string => $eventClassesByName[$eventName] ?? $eventName, $eventNames), $taggedStreamAttribute->tag, $taggedStreamAttribute->connection);
+                $streamFilters[$projectionName][] = new StreamFilter(
+                    streamName: '',
+                    aggregateType: null,
+                    eventNames: array_values(array_unique(array_map(static fn (string $eventName): string => $eventClassesByName[$eventName] ?? $eventName, $eventNames))),
+                    tag: $taggedStreamAttribute->tag,
+                    connection: $taggedStreamAttribute->connection,
+                );
             }
 
             $isStreamingProjection = $annotationFinder->findAttributeForClass($classname, Streaming::class) !== null;
@@ -98,6 +104,17 @@ final class StreamFilterRegistryModule implements AnnotationModule
         }
 
         return $streamFilters;
+    }
+
+    /**
+     * @param array<class-string, string> $namedEvents
+     * @return string[]
+     */
+    private static function storedNamesOf(string $eventType, array $namedEvents): array
+    {
+        $classesCarryingTheName = array_keys(array: $namedEvents, filter_value: $eventType, strict: true);
+
+        return [$namedEvents[$eventType] ?? $eventType, $eventType, ...$classesCarryingTheName];
     }
 
     /**
@@ -152,7 +169,7 @@ final class StreamFilterRegistryModule implements AnnotationModule
 
                 $subclasses = array_filter($knownClasses, static fn (string $className): bool => is_subclass_of($className, $route));
                 foreach ([$route, ...$subclasses] as $eventType) {
-                    $projectionEventNames[$projectionName][] = $namedEvents[$eventType] ?? $eventType;
+                    array_push($projectionEventNames[$projectionName], ...self::storedNamesOf($eventType, $namedEvents));
                 }
             }
         }

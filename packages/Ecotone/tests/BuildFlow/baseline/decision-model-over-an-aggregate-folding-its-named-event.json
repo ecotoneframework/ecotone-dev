@@ -1,0 +1,112 @@
+{
+    "formatVersion": 3,
+    "scenario": "decision model over an aggregate folding its named event",
+    "wiring": {
+        "nodes": [
+            {"id":"aggregate:Ecotone\\Test\\Flow\\Fixture\\FlowWallet","kind":"aggregate","label":"FlowWallet","attributes":{"class":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet","eventSourced":true}},
+            {"id":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","kind":"channel","label":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","attributes":{"framework":true,"name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","pollable":false,"registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","kind":"channel","label":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","attributes":{"framework":true,"name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","pollable":false,"registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","kind":"channel","label":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","attributes":{"framework":true,"name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","pollable":false,"registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","kind":"channel","label":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","attributes":{"framework":true,"name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","pollable":false,"registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"channel:class@anonymous#1::review.target","kind":"channel","label":"class@anonymous#1::review.target","attributes":{"framework":true,"name":"class@anonymous#1::review.target","pollable":false,"registeredBy":"Ecotone\\Modelling\\Config\\MessageHandlerRoutingModule"}},
+            {"id":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","kind":"internalHandler","label":"ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","attributes":{"class":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor","framework":true,"inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","method":"process","registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","kind":"internalHandler","label":"ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","attributes":{"class":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor","framework":true,"inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","method":"process","registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","kind":"internalHandler","label":"ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","attributes":{"class":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor","framework":true,"inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","method":"process","registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","kind":"internalHandler","label":"ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","attributes":{"class":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor","framework":true,"inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","method":"process","registeredBy":"Ecotone\\Modelling\\Config\\AggregateModule"}},
+            {"id":"handler:class@anonymous#1::review","kind":"commandHandler","label":"class@anonymous#1::review","attributes":{"class":"class@anonymous#1","distributed":false,"endpointId":null,"method":"review","owner":null,"returnsEvents":true,"routingKeys":["Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet"]}},
+            {"id":"interceptor:Ecotone\\Messaging\\Handler\\Logger\\Config\\MessageHandlerLogger::aroundCommandHandler","kind":"interceptor","label":"MessageHandlerLogger::aroundCommandHandler","attributes":{"class":"Ecotone\\Messaging\\Handler\\Logger\\Config\\MessageHandlerLogger","framework":true,"method":"aroundCommandHandler","position":"around","registeredBy":"Ecotone\\Messaging\\Config\\Annotation\\ModuleConfiguration\\MethodInterceptor\\MethodInterceptorModule"}},
+            {"id":"interceptor:Ecotone\\Modelling\\DecisionModel\\DecisionModelAppendInterceptor::append","kind":"interceptor","label":"DecisionModelAppendInterceptor::append","attributes":{"class":"Ecotone\\Modelling\\DecisionModel\\DecisionModelAppendInterceptor","framework":true,"method":"append","position":"around","registeredBy":"Ecotone\\Modelling\\DecisionModel\\Config\\DecisionModelModule"}},
+            {"id":"interceptor:Ecotone\\Modelling\\DecisionModel\\DecisionModelBatchLoader::load","kind":"interceptor","label":"DecisionModelBatchLoader::load","attributes":{"class":"Ecotone\\Modelling\\DecisionModel\\DecisionModelBatchLoader","framework":true,"method":"load","position":"before","registeredBy":"Ecotone\\Modelling\\DecisionModel\\Config\\DecisionModelModule"}},
+            {"id":"interceptor:Ecotone\\Tracing\\TracingInterceptor::traceHandlerEndpoint","kind":"interceptor","label":"TracingInterceptor::traceHandlerEndpoint","attributes":{"class":"Ecotone\\Tracing\\TracingInterceptor","framework":true,"method":"traceHandlerEndpoint","position":"around","registeredBy":"Ecotone\\Tracing\\Config\\TracingModule"}},
+            {"id":"message:Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet","kind":"command","label":"FlowReviewWallet","attributes":{"class":"Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet","handled":true,"routingKey":"Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet"}},
+            {"id":"message:Ecotone\\Test\\Flow\\Fixture\\FlowWalletReviewed","kind":"event","label":"FlowWalletReviewed","attributes":{"class":"Ecotone\\Test\\Flow\\Fixture\\FlowWalletReviewed","handled":false,"routingKey":"Ecotone\\Test\\Flow\\Fixture\\FlowWalletReviewed"}}
+        ],
+        "edges": [
+            {"from":"handler:class@anonymous#1::review","to":"message:Ecotone\\Test\\Flow\\Fixture\\FlowWalletReviewed","kind":"emits","attributes":{"inferred":true,"via":"return"}},
+            {"from":"channel:class@anonymous#1::review.target","to":"handler:class@anonymous#1::review","kind":"input","attributes":{"consumer":"eventDriven","framework":true}},
+            {"from":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","to":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","kind":"input","attributes":{"consumer":"eventDriven","framework":true}},
+            {"from":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","to":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","kind":"input","attributes":{"consumer":"eventDriven","framework":true}},
+            {"from":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","to":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","kind":"input","attributes":{"consumer":"eventDriven","framework":true}},
+            {"from":"channel:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","to":"endpoint:Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","kind":"input","attributes":{"consumer":"eventDriven","framework":true}},
+            {"from":"handler:class@anonymous#1::review","to":"interceptor:Ecotone\\Messaging\\Handler\\Logger\\Config\\MessageHandlerLogger::aroundCommandHandler","kind":"interceptedBy","attributes":{"framework":true}},
+            {"from":"handler:class@anonymous#1::review","to":"interceptor:Ecotone\\Modelling\\DecisionModel\\DecisionModelAppendInterceptor::append","kind":"interceptedBy","attributes":{"framework":true}},
+            {"from":"handler:class@anonymous#1::review","to":"interceptor:Ecotone\\Modelling\\DecisionModel\\DecisionModelBatchLoader::load","kind":"interceptedBy","attributes":{"framework":true}},
+            {"from":"handler:class@anonymous#1::review","to":"interceptor:Ecotone\\Tracing\\TracingInterceptor::traceHandlerEndpoint","kind":"interceptedBy","attributes":{"framework":true}},
+            {"from":"message:Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet","to":"handler:class@anonymous#1::review","kind":"routedTo","attributes":[]},
+            {"from":"endpoint:ecotone.modelling.bus.command_by_name","to":"channel:class@anonymous#1::review.target","kind":"routesTo","attributes":{"framework":true,"routingKeys":["Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet"]}}
+        ],
+        "withoutNodes": [],
+        "withoutEdges": []
+    },
+    "build": {
+        "ledger": [
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"channel","name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","builder":"SimpleMessageChannelBuilder","pollable":false},
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"channel","name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","builder":"SimpleMessageChannelBuilder","pollable":false},
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"channel","name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","builder":"SimpleMessageChannelBuilder","pollable":false},
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"channel","name":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","builder":"SimpleMessageChannelBuilder","pollable":false},
+            {"module":"Ecotone\\Modelling\\Config\\MessageHandlerRoutingModule","kind":"channel","name":"class@anonymous#1::review.target","builder":"SimpleMessageChannelBuilder","pollable":false},
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"handler","name":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","builder":"service activator","inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","target":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process"},
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"handler","name":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","builder":"service activator","inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","target":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process"},
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"handler","name":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","builder":"service activator","inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","target":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process"},
+            {"module":"Ecotone\\Modelling\\Config\\AggregateModule","kind":"handler","name":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","builder":"service activator","inputChannel":"Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","target":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process"},
+            {"module":"Ecotone\\Modelling\\Config\\MessageHandlerRoutingModule","kind":"handler","name":"class@anonymous#1::review","builder":"service activator","inputChannel":"class@anonymous#1::review.target","target":"class@anonymous#1::review"},
+            {"module":"Ecotone\\Modelling\\DecisionModel\\Config\\DecisionModelModule","kind":"interceptor","name":"around Ecotone\\Modelling\\DecisionModel\\DecisionModelAppendInterceptor::append","position":"around","target":"Ecotone\\Modelling\\DecisionModel\\DecisionModelAppendInterceptor::append"},
+            {"module":"Ecotone\\Modelling\\DecisionModel\\Config\\DecisionModelModule","kind":"interceptor","name":"before Ecotone\\Modelling\\DecisionModel\\DecisionModelBatchLoader::load","position":"before","target":"Ecotone\\Modelling\\DecisionModel\\DecisionModelBatchLoader::load"},
+            {"module":"Ecotone\\Lite\\Test\\Configuration\\EcotoneTestSupportModule","kind":"service","name":"Ecotone\\EventSourcing\\EventStore\\AppendStrategy\\AppendStrategy","class":"Ecotone\\EventSourcing\\EventStore\\AppendStrategy\\AppendStrategy","enterprise":"Ecotone\\EventSourcing\\EventStore\\AppendStrategy\\DynamicConsistencyBoundaryStrategy","openCore":"Ecotone\\EventSourcing\\EventStore\\AppendStrategy\\StandardConsistencyBoundaryStrategy"},
+            {"module":"Ecotone\\Lite\\Test\\Configuration\\EcotoneTestSupportModule","kind":"service","name":"Ecotone\\EventSourcing\\EventStore\\Tag\\InMemoryTagCollaborator","class":"Ecotone\\EventSourcing\\EventStore\\Tag\\InMemoryTagCollaborator","enterprise":"Ecotone\\EventSourcing\\EventStore\\Tag\\EnterpriseInMemoryTagCollaborator","openCore":"Ecotone\\EventSourcing\\EventStore\\Tag\\OpenCoreInMemoryTagCollaborator"},
+            {"module":"Ecotone\\EventSourcing\\Tagging\\Config\\EventTaggingModule","kind":"service","name":"Ecotone\\EventSourcing\\Tagging\\EventStoreAggregateCounter","class":"Ecotone\\EventSourcing\\Tagging\\EventStoreAggregateCounter"},
+            {"module":"Ecotone\\EventSourcing\\Tagging\\Config\\EventTaggingModule","kind":"service","name":"Ecotone\\Modelling\\Repository\\AggregateCounter","class":"Ecotone\\Modelling\\Repository\\AggregateCounter","enterprise":"Ecotone\\EventSourcing\\Tagging\\EventStoreAggregateCounter","openCore":"Ecotone\\Modelling\\Repository\\OpenCoreAggregateCounter"},
+            {"module":"Ecotone\\Modelling\\DecisionModel\\Config\\DecisionModelModule","kind":"service","name":"decisionModel.appendInterceptor","class":"Ecotone\\Modelling\\DecisionModel\\DecisionModelAppendInterceptor"},
+            {"module":"Ecotone\\Modelling\\DecisionModel\\Config\\DecisionModelModule","kind":"service","name":"decisionModel.batchLoader.class@anonymous#1::review","class":"Ecotone\\Modelling\\DecisionModel\\DecisionModelBatchLoader"},
+            {"module":"Ecotone\\Modelling\\DecisionModel\\Config\\DecisionModelModule","kind":"service","name":"decisionModel.eventSourcingExecutor.Ecotone\\Test\\Flow\\Fixture\\FlowWalletBalance","class":"Ecotone\\Modelling\\EventSourcingExecutor\\ApplyMethodExecutor"}
+        ],
+        "chains": [
+            {"handler":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","layers":["event driven consumer of Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load","aggregate identifier read from the message","aggregate loaded from its repository","loaded aggregate returned as the result","routing slip: the result goes to the next channel on it","part completion Ecotone\\Messaging\\Handler\\Gathering\\GatheringPartCompletion with an Enterprise licence, Ecotone\\Messaging\\Handler\\Gathering\\NullPartCompletion in open core","reply channel of the message"]},
+            {"handler":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","layers":["event driven consumer of Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_load.load.nullable","aggregate identifier read from the message","aggregate loaded from its repository","loaded aggregate returned as the result","routing slip: the result goes to the next channel on it","part completion Ecotone\\Messaging\\Handler\\Gathering\\GatheringPartCompletion with an Enterprise licence, Ecotone\\Messaging\\Handler\\Gathering\\NullPartCompletion in open core","reply channel of the message"]},
+            {"handler":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","layers":["event driven consumer of Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save","aggregate identifier read from the message","aggregate saved to its repository","routing slip: the result goes to the next channel on it","part completion Ecotone\\Messaging\\Handler\\Gathering\\GatheringPartCompletion with an Enterprise licence, Ecotone\\Messaging\\Handler\\Gathering\\NullPartCompletion in open core","reply channel of the message"]},
+            {"handler":"Ecotone\\Messaging\\Handler\\Processor\\ChainedMessageProcessor::process on Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","layers":["event driven consumer of Ecotone\\Test\\Flow\\Fixture\\FlowWallet.will_save.save.test_setup_state","aggregate identifier read from the message","aggregate state stored for a test","routing slip: the result goes to the next channel on it","part completion Ecotone\\Messaging\\Handler\\Gathering\\GatheringPartCompletion with an Enterprise licence, Ecotone\\Messaging\\Handler\\Gathering\\NullPartCompletion in open core","reply channel of the message"]},
+            {"handler":"class@anonymous#1::review","layers":["event driven consumer of {generated}.target","step Ecotone\\Tracing\\TracedDecisionModelBatchLoader::load(Ecotone\\Api\\Messaging\\Message $message)","around interceptor Ecotone\\Modelling\\DecisionModel\\DecisionModelAppendInterceptor::append","around interceptor Ecotone\\Messaging\\Handler\\Logger\\Config\\MessageHandlerLogger::aroundCommandHandler","around interceptor Ecotone\\Tracing\\TracingInterceptor::traceHandlerEndpoint","handler class@anonymous#1::review(Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet $command, Ecotone\\Test\\Flow\\Fixture\\FlowWalletBalance $wallet)","routing slip: the result goes to the next channel on it","part completion Ecotone\\Messaging\\Handler\\Gathering\\GatheringPartCompletion with an Enterprise licence, Ecotone\\Messaging\\Handler\\Gathering\\NullPartCompletion in open core","reply channel of the message"]}
+        ],
+        "withoutLedger": [],
+        "withoutChains": []
+    },
+    "trace": [
+        {"depth":0,"name":"send command","destination":"Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet","kind":"Server","status":"Ok"},
+        {"depth":1,"name":"Decision Models: class@anonymous::review","kind":"Internal","status":"Ok"},
+        {"depth":1,"name":"process class@anonymous::review","kind":"Server","status":"Ok"},
+        {"depth":1,"name":"Conditional Append: ecotone_event_stream","kind":"Internal","status":"Ok"},
+        {"depth":1,"name":"send event","destination":"Ecotone\\Test\\Flow\\Fixture\\FlowWalletReviewed","kind":"Server","status":"Ok"}
+    ],
+    "execution": [
+        {"process": "send command Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet, class@anonymous::review", "steps": [
+            {"depth":1,"label":"gateway CommandBus::send","hints":[{"key":"returns","value":"array","shownInLines":false}]},
+            {"depth":2,"label":"before MessageHeadersPropagatorInterceptor::propagateHeaders","hints":[{"key":"returns","value":"array","shownInLines":false}]},
+            {"depth":2,"label":"around TracingInterceptor::traceCommandBus"},
+            {"depth":3,"label":"span send command Ecotone\\Test\\Flow\\Fixture\\FlowReviewWallet"},
+            {"depth":4,"label":"around MessageHeadersPropagatorInterceptor::storeHeaders"},
+            {"depth":5,"label":"around DeliveryConfirmationInterceptor::await"},
+            {"depth":6,"label":"direct channel ecotone.modelling.bus.command_by_name"},
+            {"depth":7,"label":"route to {generated#1}.target","hints":[{"key":"chosen by","value":"class FlowReviewWallet","shownInLines":true}]},
+            {"depth":7,"label":"direct channel {generated#1}.target"},
+            {"depth":8,"label":"before TracedDecisionModelBatchLoader::load","hints":[{"key":"returns","value":"array","shownInLines":false}]},
+            {"depth":9,"label":"span Decision Models: class@anonymous::review"},
+            {"depth":10,"label":"apply FlowWalletCredited to FlowWalletBalance","hints":[{"key":"service","value":"EnterpriseAggregateMethodInvoker","shownInLines":false}]},
+            {"depth":8,"label":"around DecisionModelAppendInterceptor::append"},
+            {"depth":9,"label":"around MessageHandlerLogger::aroundCommandHandler"},
+            {"depth":10,"label":"around TracingInterceptor::traceHandlerEndpoint"},
+            {"depth":11,"label":"span process class@anonymous::review"},
+            {"depth":12,"label":"handler class@anonymous::review","hints":[{"key":"returns","value":"array","shownInLines":false}]},
+            {"depth":9,"label":"span Conditional Append: ecotone_event_stream"},
+            {"depth":9,"label":"gateway EventBus::publish","hints":[{"key":"returns","value":"nothing","shownInLines":false}]},
+            {"depth":10,"label":"before MessageHeadersPropagatorInterceptor::propagateHeaders","hints":[{"key":"returns","value":"array","shownInLines":false}]},
+            {"depth":10,"label":"around TracingInterceptor::traceEventBus"},
+            {"depth":11,"label":"span send event Ecotone\\Test\\Flow\\Fixture\\FlowWalletReviewed"},
+            {"depth":12,"label":"around MessageHeadersPropagatorInterceptor::storeHeaders"},
+            {"depth":13,"label":"direct channel ecotone.modelling.bus.event_by_name"},
+            {"depth":14,"label":"route to no channel","hints":[{"key":"chosen by","value":"class FlowWalletReviewed","shownInLines":true}]},
+            {"depth":14,"label":"no hand-over","hints":[{"key":"outcome","value":"nothing returned by the chain","shownInLines":true}]},
+            {"depth":8,"label":"reply to the reply channel of the request","hints":[{"key":"payload","value":"array","shownInLines":false}]},
+            {"depth":7,"label":"no hand-over","hints":[{"key":"outcome","value":"nothing returned by the router","shownInLines":true}]}
+        ]}
+    ]
+}

@@ -96,6 +96,6 @@ class MySqlEventStreamSchema implements EventStreamSchema
 
     public function booleanLiteral(bool $value): string
     {
-        return var_export($value, true);
+        return "'" . var_export($value, true) . "'";
     }
 }

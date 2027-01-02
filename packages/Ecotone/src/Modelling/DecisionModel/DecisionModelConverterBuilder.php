@@ -7,6 +7,7 @@ namespace Ecotone\Modelling\DecisionModel;
 use Closure;
 use Ecotone\Api\Attribute\Fetch;
 use Ecotone\Api\ErrorCode\DecisionModelErrorCode;
+use Ecotone\EventSourcing\Mapping\EventMapper;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\AttributeDeclaration;
 use Ecotone\Messaging\Config\Container\Definition;
@@ -109,6 +110,7 @@ final class DecisionModelConverterBuilder implements ParameterConverterBuilder
         return new Definition(AggregateBackedDecisionModelLoader::class, [
             ...$this->commonLoaderArguments($interfaceToCall),
             Reference::to(AggregateDefinitionRegistry::class),
+            Reference::to(EventMapper::class),
         ]);
     }
 

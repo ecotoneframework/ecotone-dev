@@ -262,6 +262,10 @@ class PersonWasRegistered
 
 - Default revision is 1 when no attribute present
 - `#[NamedEvent]` decouples class name from stored event type -- allows renaming classes safely
+- Events stored before the class got its name keep the class name as their type. A projection handler of the class, or
+  of the name (`#[EventHandler('person.was_registered')]`), gets both, as long as the class is not renamed or moved
+- Give a class its name while no process without the name runs: a global projection run by one moves past the events
+  stored under the name without an error. If that happened, run `ecotone:projection:rebuild <name>`
 
 ## 4. Event Store
 

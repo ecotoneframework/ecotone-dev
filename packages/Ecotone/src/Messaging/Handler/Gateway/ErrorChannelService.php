@@ -59,7 +59,7 @@ final class ErrorChannelService
         ?string $relatedPolledChannelName,
         ?string $routingSlip = null,
     ): void {
-        $outboundMessage = $this->outboundMessageConverter->prepare($requestMessage, $this->conversionService);
+        $outboundMessage = $this->outboundMessageConverter->prepareFailedMessage($requestMessage, $this->conversionService);
         $messageBuilder = $this->messageBuilder->withPayload($outboundMessage->getPayload())
             ->setMultipleHeaders($outboundMessage->getHeaders())
             ->setMultipleHeaders($this->convertLeftOutHeadersOf($requestMessage, $relatedPolledChannelName));

@@ -167,10 +167,12 @@ public function multiTenant(): MultiTenantConfiguration
 The file reads `loadAppNamespaces`, `namespaces`, `enabledModulePackageNames`, `test` and `licenceKey`; any other key
 is refused at bootstrap. The service name, default error channel, serialization media type and similar settings are a
 `ServiceConfiguration` returned from one `#[ServiceContext]` method.
+An unknown name in `enabledModulePackageNames` prevents bootstrap. Check spelling and case against the names in
+the exception or the constants of `ModulePackageList`.
 - **Expected:** `config/ecotone.php` contains no key outside those five; the service name and error channel are set
   with `ServiceConfiguration::createWithDefaults()->withServiceName(...)->withDefaultErrorChannel(...)` in a
-  `#[ServiceContext]` method.
-- **Verified by:** `eval:laravel-orders-setup`
+  `#[ServiceContext]` method. Each enabled module has a valid package name.
+- **Verified by:** `eval:laravel-orders-setup`, `eval:module-name-typo`
 
 ### 2b. Include payloads in consumer failure logs only when needed
 In 2.0 a consumer failure log omits the `payload` context key by default. If an alert reads that key, add

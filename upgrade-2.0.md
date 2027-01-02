@@ -74,6 +74,14 @@ self::assertCount(1, $ecotone->sendQueryWithRouting('orders.all'));
   `ConfigurationException: Ecotone does not recognise the \`skippedModulePackageNames\` key in config/ecotone.php. Since
   Ecotone 2.0 it is \`enabledModulePackageNames\`, and its meaning is inverted: …` **How to adapt:** rename or remove
   the key the message names; for `skippedModulePackageNames`, list the packages to load instead of the ones to skip.
+- **A name that is no module package is refused at bootstrap.** **Before:** a name in the list of packages to load that is
+  not the name of a module package, such as a misspelled `'dbla'` or the removed `'asynchronous'`, was ignored: the
+  application started without the modules the name was meant for. **Now:** `enabledModulePackageNames` (Symfony, Laravel,
+  Tempest) and `enabledModules:` of `EcotoneLite` throw a `ConfigurationException` with the code `10070`, which names
+  every unknown name and lists the packages that can be loaded. Names are case-sensitive. The name of an Ecotone package
+  that is not installed is still accepted and loads nothing. **How to adapt:** correct the name, best by using the constants
+  of `ModulePackageList`, or remove it. Remove the package name of a module of your own too: such a module is
+  loaded without being listed.
 - A handler referencing an unregistered channel fails at bootstrap with
   `ConfigurationException: Registered asynchronous endpoint \`orderHandler\`, however channel configuration for \`orders\` was not
   provided. Register it with SimpleMessageChannelBuilder::createQueueChannel('orders') as a ServiceConfiguration extension object
@@ -3499,6 +3507,18 @@ of a channel; a cron set with `withCron()` and a fixed rate expression set with 
 **How to adapt:** nothing for most applications. An application that relied on the fixed rate to slow its consumer
 down limits it with `withHandledMessageLimit()` and runs it on a schedule, or throttles in its handler.
 
+### `KafkaBrokerConfiguration` no longer takes `setupForTesting`
+
+**Before:** the constructor of `KafkaBrokerConfiguration` and `createWithDefaults()` took a second argument,
+`$setupForTesting`, described as switching Kafka to a single partition for tests. Nothing read it, so it had no effect.
+
+**Now:** the argument and the property are removed, and the configuration holds the bootstrap servers alone.
+
+**How to adapt:** remove the argument. Given by name (`setupForTesting: true`) it fails with PHP's
+`Unknown named parameter $setupForTesting`. Given by position
+(`KafkaBrokerConfiguration::createWithDefaults(['localhost:9092'], true)`) it raises no error: PHP ignores an extra
+argument, and the configuration works as before.
+
 ### A RabbitMQ, Redis or SQS message consumer polls continuously
 
 **Before:** an endpoint consuming a queue directly (`#[RabbitConsumer]`, or a `#[MessageConsumer]` set up with
@@ -4430,7 +4450,7 @@ which were already public and writable. A call to a removed method fails with PH
 | `Ecotone\Api\Amqp\AmqpStreamChannelBuilder` | `getMessageGroupId()` | `$messageGroupId` |
 | `Ecotone\Api\Dbal\ExtensionObject\DatabaseSetupManagerRegistry` | `getAllManagers()` | `$managersByConnectionReferenceName` |
 | `Ecotone\Api\Dbal\ExtensionObject\MultiTenantConfiguration` | `getTenantHeaderName()`, `getTenantToConnectionMapping()`, `getDefaultConnectionName()` | `$tenantHeaderName`, `$tenantToConnectionMapping`, `$defaultConnectionName` |
-| `Ecotone\Api\Kafka\KafkaBrokerConfiguration` | `getBootstrapServers()`, `isSetupForTesting()` | `$bootstrapServers`, `$setupForTesting` |
+| `Ecotone\Api\Kafka\KafkaBrokerConfiguration` | `getBootstrapServers()` (`isSetupForTesting()` is removed without a replacement, see *`KafkaBrokerConfiguration` no longer takes `setupForTesting`*) | `$bootstrapServers` |
 | `Ecotone\Api\Kafka\KafkaConsumer` | `getGroupId()`, `getCommitIntervalInMessages()` | `$groupId`, `$commitIntervalInMessages` |
 | `Ecotone\Api\Kafka\KafkaPublisherConfiguration` | `getBrokerConfigurationReference()`, `getDefaultTopicName()` | `$brokerConfigurationReference`, `$defaultTopicName` |
 | `Ecotone\Api\Laravel\LaravelConnectionReference` | `getLaravelConnectionName()` | `$laravelConnectionName` |
@@ -5559,6 +5579,20 @@ honour the attribute is refused, whatever the later ones can do, and a later cha
 
 **How to adapt:** remove the attribute, lower a fixed SQS delay to 15 minutes or less, or move the handler to a
 channel that delays or expires messages (DBAL, AMQP, Redis).
+
+### `withDefaultTimeToLive()` is refused on an SQS and a RabbitMQ stream channel
+
+**Before:** `SqsBackedMessageChannelBuilder` and `AmqpStreamChannelBuilder` accepted `withDefaultTimeToLive()` and
+ignored it: a message older than the time to live was still handled.
+
+**Now:** a default time to live other than `0` is a `ConfigurationException` at bootstrap with the code `11093`,
+also when the channel is an internal channel of a dynamic channel. The existing `#[TimeToLive]` refusal keeps code `11044`.
+The message names the channel. `0` is still accepted and has no effect, and the DBAL, RabbitMQ queue and Redis channels expire messages as before.
+
+**How to adapt:** remove `withDefaultTimeToLive()`: the application behaves as it did. To have old messages dropped,
+use a channel that expires them, or limit at the broker how long it keeps them: the message retention period of the SQS
+queue (60 seconds to 14 days), or the `max-age` of the RabbitMQ stream. Both apply to the whole queue, and RabbitMQ
+removes whole segments of a stream, so a message can stay longer than its `max-age`.
 
 ### `#[Priority]` on an asynchronous handler orders the messages waiting in a DBAL, in-memory or coroutine channel
 

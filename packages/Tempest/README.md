@@ -155,6 +155,9 @@ the arguments `EcotoneConfig` reads. The 1.x `skippedModulePackageNames` and the
 refused with their replacement: `skippedModulePackageNames` listed packages to skip, `enabledModulePackageNames` lists
 packages to load.
 
+A name in `enabledModulePackageNames` that is no module package is refused at bootstrap too, with the list of names that
+can be loaded.
+
 ## Console Commands
 
 Ecotone registers Tempest console commands automatically:

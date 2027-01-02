@@ -2,11 +2,14 @@
 
 namespace Ecotone\Enqueue;
 
+use Ecotone\Api\ErrorCode\HandlerAttributeErrorCode;
 use Ecotone\Api\ExtensionObject\FinalFailureStrategy;
 use Ecotone\Api\ExtensionObject\MediaType;
+use Ecotone\Api\ExtensionObject\TimeToLiveMessageChannelBuilder;
 use Ecotone\Messaging\Channel\FinalFailureStrategyChannelBuilder;
 use Ecotone\Messaging\Channel\HighThroughputPublishingChannelBuilder;
 use Ecotone\Messaging\Channel\MessageChannelWithSerializationBuilder;
+use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\MessagingContainerBuilder;
 use Ecotone\Messaging\MessageConverter\HeaderMapper;
@@ -126,6 +129,10 @@ abstract class EnqueueMessageChannelBuilder implements MessageChannelWithSeriali
 
     public function compile(MessagingContainerBuilder $builder): Definition
     {
+        if ($this instanceof TimeToLiveMessageChannelBuilder && ! $this->supportsTimeToLive() && ($this->outboundChannelAdapter->getDefaultTimeToLive() ?? 0) !== 0) {
+            throw ConfigurationException::create("Message channel `{$this->getMessageChannelName()}` has a default time to live, set with withDefaultTimeToLive(), but it does not expire messages, so a message would stay in the channel until it is handled. Remove withDefaultTimeToLive() from the channel, or use a message channel that expires messages. To have old messages dropped anyway, limit at the broker how long it keeps them.", HandlerAttributeErrorCode::DefaultTimeToLiveOnChannelThatDoesNotExpire);
+        }
+
         $serviceConfiguration = $builder->getServiceConfiguration();
         if (! $this->getConversionMediaType() && $serviceConfiguration->defaultSerializationMediaType) {
             $this->withDefaultConversionMediaType($serviceConfiguration->defaultSerializationMediaType);

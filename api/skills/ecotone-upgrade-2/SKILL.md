@@ -44,9 +44,15 @@ application and wants a single release, follow [references/data.md](references/d
 
 ## Before the first release
 
-Start from a clean git tree. Run the tests and record the result. Find how the application is run (containers, console,
-workers) and a database you may use: a local or staging copy, never production. Back it up and record what it holds
-(rule 1) before updating any package or fixing any deprecations. Only then move to the latest 1.x and fix its deprecations.
+Start from a clean git tree and keep the installed 1.x version for the first two steps.
+
+1. Find how the application runs (containers, console, workers) and select a local or staging copy of its database,
+   never production. Run the tests and record the result.
+2. **Before editing code or updating any dependency**, back up that database and save the baseline in rule 1. Include
+   row counts, queued messages, dead letters and the application's answers for real IDs. Keep this record outside the
+   source tree. Use it to compare the results after every release.
+3. Only after saving that baseline, move to the latest 1.x if needed and fix deprecations. Check the same data and
+   read paths again before preparing release 1.
 
 ## Release 1: prepare, on 1.x
 
@@ -99,9 +105,9 @@ Start only when no v1 projection is left and release 1's schema is deployed.
 ## Rules
 
 ### 1. Record the stored data before changing anything
-On 1.x, save to a file outside the application's source: the row count of every Ecotone table and every stream table, the
-messages waiting per queue, and the answers of the application's own read paths (queries, console commands, pages) for a
-few real ids of each aggregate, saga and projection. On a copy with little data, create some first through the
+On the original 1.x version, record the row count of every Ecotone table and stream table, the messages waiting
+in each queue and the dead letters. Save the answers of the application's own read paths (queries, console commands,
+pages) for a few real IDs of each aggregate, saga and projection. On a copy with little data, create some first through the
 application, and leave at least one message waiting in a queue and one in the dead letter. Leave new ones waiting again
 right before the rehearsal of release 3, so that 2.0 handles messages written by 1.x.
 - **Expected:** a baseline exists before the first edit, covering aggregates, sagas, projections, waiting messages and
@@ -204,6 +210,12 @@ the endpoint id into an output channel. Name every argument after the first:
 - **Expected:** each positional `#[ServiceActivator]` argument keeps its meaning through a named argument, and
   `new Duration(...)`, `fromDateInterval()` and statement-form `with*()` calls are reviewed.
 - **Verified by:** `eval:event-sourced-shop`
+
+### 6a. Check the names of enabled module packages before deploying 2.0
+Bootstrap rejects unknown entries in `enabledModulePackageNames`. Compare each name with `ModulePackageList`.
+The old `asynchronous` package name is gone. Keep the module that supplies the channel, such as `dbal`.
+- **Expected:** remove `asynchronous` from the enabled list and keep the asynchronous handlers and their channel.
+- **Verified by:** `eval:obsolete-module-name`
 
 ### 7. Say which defaults changed, and keep the old one only where the application depends on it
 Review the [changed defaults](references/code-changes.md#defaults-that-changed) against the handlers. The one to look for:

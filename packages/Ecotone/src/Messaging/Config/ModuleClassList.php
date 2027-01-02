@@ -266,7 +266,7 @@ class ModuleClassList
             ModulePackageList::SYMFONY_PACKAGE => self::SYMFONY_MODULES,
             ModulePackageList::TEMPEST_PACKAGE => self::TEMPEST_MODULES,
             ModulePackageList::DATA_PROTECTION_PACKAGE => self::DATA_PROTECTION_MODULES,
-            default => throw ConfigurationException::create(sprintf('Given unknown package name %s. Available packages name are: %s', $packageName, implode(',', self::packageNames())), MessagingSystemErrorCode::UnknownPackageName)
+            default => throw self::unknownPackageNames([$packageName])
         };
     }
 
@@ -286,8 +286,33 @@ class ModuleClassList
             ModulePackageList::SYMFONY_PACKAGE => 'ecotone/symfony-bundle',
             ModulePackageList::TEMPEST_PACKAGE => 'ecotone/tempest',
             ModulePackageList::DATA_PROTECTION_PACKAGE => 'ecotone/data-protection',
-            default => throw ConfigurationException::create(sprintf('Given unknown package name %s. Available packages name are: %s', $packageName, implode(',', self::packageNames())), MessagingSystemErrorCode::UnknownPackageName)
+            default => throw self::unknownPackageNames([$packageName])
         };
+    }
+
+    /**
+     * @param string[] $packageNames
+     */
+    public static function refuseUnknownPackageNames(array $packageNames): void
+    {
+        $unknownPackageNames = array_values(array_unique(array_diff($packageNames, self::packageNames())));
+        if ($unknownPackageNames !== []) {
+            throw self::unknownPackageNames($unknownPackageNames);
+        }
+    }
+
+    /**
+     * @param string[] $unknownPackageNames
+     */
+    private static function unknownPackageNames(array $unknownPackageNames): ConfigurationException
+    {
+        $unknown = implode('`, `', $unknownPackageNames);
+        [$described, $correction] = count($unknownPackageNames) === 1
+            ? ['which is not the name of a module package, so it would load nothing', 'Correct the name or remove it']
+            : ['which are not names of module packages, so they would load nothing', 'Correct the names or remove them'];
+        $available = implode('`, `', array_diff(self::packageNames(), [ModulePackageList::TEST_PACKAGE]));
+
+        return ConfigurationException::create("The module packages to load (`enabledModulePackageNames` in the framework configuration, `enabledModules:` of EcotoneLite) were given `{$unknown}`, {$described}. {$correction}. The packages that can be loaded are: `{$available}`. Take the name from ModulePackageList.", MessagingSystemErrorCode::UnknownPackageName);
     }
 
     /**

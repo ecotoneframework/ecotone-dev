@@ -177,6 +177,7 @@ code,case
 11090,HandlerAttributeErrorCode::SplitterWithoutIterableReturnType
 11091,HandlerAttributeErrorCode::SplitterGatheringHandlerWithoutEndpointId
 11092,HandlerAttributeErrorCode::SplitterHandlerWithoutOutputChannel
+11093,HandlerAttributeErrorCode::DefaultTimeToLiveOnChannelThatDoesNotExpire
 12001,LicenceErrorCode::OpenSslExtensionMissing
 12002,LicenceErrorCode::InvalidLicenceKey
 12003,LicenceErrorCode::LicenceExpired

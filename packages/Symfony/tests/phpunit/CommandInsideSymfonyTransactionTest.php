@@ -20,7 +20,7 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Symfony\SymfonyConnectionReference;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
@@ -47,18 +47,13 @@ final class CommandInsideSymfonyTransactionTest extends TestCase
         $this->connection->close();
     }
 
-    public static function commands(): iterable
+    #[TestWith(['order.store', false])]
+    #[TestWith(['order.store', true])]
+    #[TestWith(['order.store.deduplicated', false])]
+    #[TestWith(['order.store.deduplicated', true])]
+    public function test_a_command_failing_inside_a_doctrine_transaction_is_attempted_once_and_handled_when_sent_again(string $routingKey, bool $throughRegistry): void
     {
-        foreach (['order.store', 'order.store.deduplicated'] as $routingKey) {
-            yield $routingKey . ' on a Doctrine DBAL connection' => [$routingKey, SymfonyConnectionReference::defaultConnection('default')];
-            yield $routingKey . ' on a Doctrine manager registry' => [$routingKey, SymfonyConnectionReference::defaultManagerRegistry('default')];
-        }
-    }
-
-    #[DataProvider('commands')]
-    public function test_a_command_failing_inside_a_doctrine_transaction_is_attempted_once_and_handled_when_sent_again(string $routingKey, SymfonyConnectionReference $connectionReference): void
-    {
-        $ecotone = $this->bootstrap($connectionReference);
+        $ecotone = $this->bootstrap($this->defaultConnection($throughRegistry));
 
         $failure = $this->connection->transactional(fn () => $this->failureOf($ecotone, $routingKey));
         $attemptsInsideTransaction = $ecotone->sendQueryWithRouting('order.attempts');
@@ -70,10 +65,13 @@ final class CommandInsideSymfonyTransactionTest extends TestCase
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
     }
 
-    #[DataProvider('commands')]
-    public function test_a_command_outside_of_a_doctrine_transaction_is_retried(string $routingKey, SymfonyConnectionReference $connectionReference): void
+    #[TestWith(['order.store', false])]
+    #[TestWith(['order.store', true])]
+    #[TestWith(['order.store.deduplicated', false])]
+    #[TestWith(['order.store.deduplicated', true])]
+    public function test_a_command_outside_of_a_doctrine_transaction_is_retried(string $routingKey, bool $throughRegistry): void
     {
-        $ecotone = $this->bootstrap($connectionReference);
+        $ecotone = $this->bootstrap($this->defaultConnection($throughRegistry));
 
         $failure = $this->failureOf($ecotone, $routingKey);
 
@@ -82,17 +80,12 @@ final class CommandInsideSymfonyTransactionTest extends TestCase
         self::assertSame(['fails once'], $this->connection->fetchFirstColumn('SELECT failure FROM symfony_transaction_orders'));
     }
 
-    public static function connectionsBesideTheDefaultOne(): iterable
-    {
-        yield 'Doctrine DBAL connection' => [SymfonyConnectionReference::createForConnection('beside', 'beside')];
-        yield 'Doctrine manager registry' => [SymfonyConnectionReference::createForManagerRegistry('beside', referenceName: 'beside')];
-    }
-
-    #[DataProvider('connectionsBesideTheDefaultOne')]
-    public function test_a_command_is_not_retried_inside_a_transaction_on_a_symfony_connection_registered_beside_the_default_one(SymfonyConnectionReference $besideTheDefaultOne): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_command_is_not_retried_inside_a_transaction_on_a_symfony_connection_registered_beside_the_default_one(bool $throughRegistry): void
     {
         $connection = $this->openConnection();
-        $ecotone = $this->bootstrap(SymfonyConnectionReference::defaultConnection('default'), connections: ['beside' => $connection], connectionReferences: [$besideTheDefaultOne]);
+        $ecotone = $this->bootstrap(SymfonyConnectionReference::defaultConnection('default'), connections: ['beside' => $connection], connectionReferences: [$this->namedConnection('beside', $throughRegistry)]);
 
         $failure = $connection->transactional(fn () => $this->failureOf($ecotone, 'order.store'));
         $connection->close();
@@ -101,16 +94,11 @@ final class CommandInsideSymfonyTransactionTest extends TestCase
         self::assertSame(1, $ecotone->sendQueryWithRouting('order.attempts'));
     }
 
-    public static function connectionsThatAreNotConfigured(): iterable
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_registered_symfony_connection_that_is_not_configured_does_not_stop_commands_that_do_not_use_it(bool $throughRegistry): void
     {
-        yield 'Doctrine DBAL connection' => [SymfonyConnectionReference::createForConnection('other', 'other')];
-        yield 'Doctrine manager registry' => [SymfonyConnectionReference::createForManagerRegistry('other', referenceName: 'other')];
-    }
-
-    #[DataProvider('connectionsThatAreNotConfigured')]
-    public function test_a_registered_symfony_connection_that_is_not_configured_does_not_stop_commands_that_do_not_use_it(SymfonyConnectionReference $notConfigured): void
-    {
-        $ecotone = $this->bootstrap(SymfonyConnectionReference::defaultConnection('default'), connectionReferences: [$notConfigured]);
+        $ecotone = $this->bootstrap(SymfonyConnectionReference::defaultConnection('default'), connectionReferences: [$this->namedConnection('other', $throughRegistry)]);
 
         $failure = $this->failureOf($ecotone, 'order.store');
 
@@ -118,15 +106,30 @@ final class CommandInsideSymfonyTransactionTest extends TestCase
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
     }
 
-    #[DataProvider('connectionsThatAreNotConfigured')]
-    public function test_a_command_is_not_retried_inside_a_doctrine_transaction_beside_a_registered_connection_that_is_not_configured(SymfonyConnectionReference $notConfigured): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_command_is_not_retried_inside_a_doctrine_transaction_beside_a_registered_connection_that_is_not_configured(bool $throughRegistry): void
     {
-        $ecotone = $this->bootstrap(SymfonyConnectionReference::defaultConnection('default'), connectionReferences: [$notConfigured]);
+        $ecotone = $this->bootstrap(SymfonyConnectionReference::defaultConnection('default'), connectionReferences: [$this->namedConnection('other', $throughRegistry)]);
 
         $failure = $this->connection->transactional(fn () => $this->failureOf($ecotone, 'order.store'));
 
         self::assertSame('the order failed', $failure);
         self::assertSame(1, $ecotone->sendQueryWithRouting('order.attempts'));
+    }
+
+    private function defaultConnection(bool $throughRegistry): SymfonyConnectionReference
+    {
+        return $throughRegistry
+            ? SymfonyConnectionReference::defaultManagerRegistry('default')
+            : SymfonyConnectionReference::defaultConnection('default');
+    }
+
+    private function namedConnection(string $name, bool $throughRegistry): SymfonyConnectionReference
+    {
+        return $throughRegistry
+            ? SymfonyConnectionReference::createForManagerRegistry($name, referenceName: $name)
+            : SymfonyConnectionReference::createForConnection($name, $name);
     }
 
     private function openConnection(): Connection

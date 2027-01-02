@@ -25,7 +25,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Projecting\FromStream;
 use Ecotone\Api\Projecting\Projection;
 use Interop\Queue\ConnectionFactory;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Test\Ecotone\EventSourcing\EventSourcingMessagingTestCase;
 
@@ -52,13 +52,8 @@ final class CommandSentByProjectionTest extends EventSourcingMessagingTestCase
         parent::tearDown();
     }
 
-    public static function runs(): iterable
-    {
-        yield 'triggered' => ['trigger'];
-        yield 'backfilled' => ['backfill'];
-    }
-
-    #[DataProvider('runs')]
+    #[TestWith(['trigger'])]
+    #[TestWith(['backfill'])]
     public function test_a_command_of_a_projection_that_fails_once_is_handled_by_the_next_trigger(string $run): void
     {
         $ecotone = $this->bootstrap(failures: 1);
@@ -74,7 +69,8 @@ final class CommandSentByProjectionTest extends EventSourcingMessagingTestCase
         self::assertSame(['order-1'], $this->reservations());
     }
 
-    #[DataProvider('runs')]
+    #[TestWith(['trigger'])]
+    #[TestWith(['backfill'])]
     public function test_a_command_of_a_projection_that_always_fails_leaves_nothing_and_is_attempted_once_per_trigger(string $run): void
     {
         $ecotone = $this->bootstrap(failures: 100);
@@ -116,17 +112,20 @@ final class CommandSentByProjectionTest extends EventSourcingMessagingTestCase
         self::assertSame(['order-1'], $this->reservations());
     }
 
-    public static function streamConnections(): iterable
+    public function test_a_command_is_not_retried_inside_a_transaction_on_the_connection_of_its_event_store(): void
+    {
+        $this->assertOneAttemptOnStreamConnection(extensionObjects: [EventSourcingConfiguration::create('of_streams')]);
+    }
+
+    public function test_a_command_is_not_retried_inside_a_transaction_on_the_connection_of_one_stream(): void
     {
         $stream = new #[Stream('orders_of_other_connection', connectionReferenceName: 'of_streams')] class () {
         };
 
-        yield 'the event store' => [[EventSourcingConfiguration::create('of_streams')], []];
-        yield 'one stream' => [[], [$stream::class]];
+        $this->assertOneAttemptOnStreamConnection(classes: [$stream::class]);
     }
 
-    #[DataProvider('streamConnections')]
-    public function test_a_command_is_not_retried_inside_a_transaction_on_the_connection_of_its_streams(array $extensionObjects, array $classes): void
+    private function assertOneAttemptOnStreamConnection(array $extensionObjects = [], array $classes = []): void
     {
         $connectionOfStreams = $this->connectionForTenantB();
         $ecotone = $this->bootstrap(failures: 1, extensionObjects: $extensionObjects, services: ['of_streams' => $connectionOfStreams], classes: $classes);

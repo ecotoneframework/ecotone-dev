@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Tempest\Dbal;
 
-use Closure;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Deduplicated;
 use Ecotone\Api\Attribute\QueryHandler;
@@ -17,7 +16,7 @@ use Ecotone\Api\Lite\EcotoneLite;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Api\Tempest\TempestConnectionReference;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
@@ -48,19 +47,16 @@ final class CommandInsideTempestTransactionTest extends TestCase
         GenericContainer::setInstance(null);
     }
 
-    public static function commands(): iterable
-    {
-        foreach (['order.store', 'order.store.deduplicated', 'order.store.deduplicated.without.transaction'] as $routingKey) {
-            yield $routingKey . ' on the default connection' => [$routingKey, static fn (): TempestConnectionReference => TempestConnectionReference::defaultConnection(), null];
-            yield $routingKey . ' on a tagged connection' => [$routingKey, static fn (): TempestConnectionReference => TempestConnectionReference::create(self::CONFIG_TAG, DbalConnectionFactory::class), self::CONFIG_TAG];
-        }
-    }
-
-    #[DataProvider('commands')]
-    public function test_a_command_failing_inside_a_tempest_transaction_is_attempted_once_and_handled_when_sent_again(string $routingKey, Closure $connectionReference, ?string $tag): void
+    #[TestWith(['order.store', null])]
+    #[TestWith(['order.store', self::CONFIG_TAG])]
+    #[TestWith(['order.store.deduplicated', null])]
+    #[TestWith(['order.store.deduplicated', self::CONFIG_TAG])]
+    #[TestWith(['order.store.deduplicated.without.transaction', null])]
+    #[TestWith(['order.store.deduplicated.without.transaction', self::CONFIG_TAG])]
+    public function test_a_command_failing_inside_a_tempest_transaction_is_attempted_once_and_handled_when_sent_again(string $routingKey, ?string $tag): void
     {
         $tempestConnection = $this->registerTempestConnection($tag);
-        $ecotone = $this->bootstrap($connectionReference(), $tempestConnection);
+        $ecotone = $this->bootstrap($this->connectionReference($tag), $tempestConnection);
         $transactionManager = new GenericTransactionManager($tempestConnection);
 
         $transactionManager->begin();
@@ -75,11 +71,16 @@ final class CommandInsideTempestTransactionTest extends TestCase
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
     }
 
-    #[DataProvider('commands')]
-    public function test_a_command_after_a_tempest_transaction_ended_is_retried(string $routingKey, Closure $connectionReference, ?string $tag): void
+    #[TestWith(['order.store', null])]
+    #[TestWith(['order.store', self::CONFIG_TAG])]
+    #[TestWith(['order.store.deduplicated', null])]
+    #[TestWith(['order.store.deduplicated', self::CONFIG_TAG])]
+    #[TestWith(['order.store.deduplicated.without.transaction', null])]
+    #[TestWith(['order.store.deduplicated.without.transaction', self::CONFIG_TAG])]
+    public function test_a_command_after_a_tempest_transaction_ended_is_retried(string $routingKey, ?string $tag): void
     {
         $tempestConnection = $this->registerTempestConnection($tag);
-        $ecotone = $this->bootstrap($connectionReference(), $tempestConnection);
+        $ecotone = $this->bootstrap($this->connectionReference($tag), $tempestConnection);
         $transactionManager = new GenericTransactionManager($tempestConnection);
 
         $transactionManager->begin();
@@ -177,6 +178,13 @@ final class CommandInsideTempestTransactionTest extends TestCase
         }
 
         return null;
+    }
+
+    private function connectionReference(?string $tag): TempestConnectionReference
+    {
+        return $tag === null
+            ? TempestConnectionReference::defaultConnection()
+            : TempestConnectionReference::create($tag, DbalConnectionFactory::class);
     }
 
     private function bootstrap(TempestConnectionReference $connectionReference, Connection $tempestConnection, array $connectionReferences = []): FlowTestSupport

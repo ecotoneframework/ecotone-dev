@@ -16,7 +16,7 @@ use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\SymfonyBundle\EcotoneSymfonyBundle;
 use Interop\Queue\ConnectionFactory;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
@@ -48,15 +48,12 @@ final class CommandInsideTransactionOnPrivateConnectionTest extends TestCase
         (new Filesystem())->remove($this->cacheDirectory);
     }
 
-    public static function connectionFactories(): iterable
-    {
-        foreach (['connection from a DSN' => 'fromDsn', 'Doctrine DBAL connection' => 'fromConnection', 'Doctrine manager registry' => 'fromManagerRegistry'] as $name => $factoryMethod) {
-            yield $name . ' as a private service' => [$factoryMethod, false];
-            yield $name . ' as a public service' => [$factoryMethod, true];
-        }
-    }
-
-    #[DataProvider('connectionFactories')]
+    #[TestWith(['fromDsn', false])]
+    #[TestWith(['fromDsn', true])]
+    #[TestWith(['fromConnection', false])]
+    #[TestWith(['fromConnection', true])]
+    #[TestWith(['fromManagerRegistry', false])]
+    #[TestWith(['fromManagerRegistry', true])]
     public function test_a_command_failing_inside_a_transaction_on_the_connection_service_is_attempted_once_and_nothing_is_stored(string $factoryMethod, bool $isPublic): void
     {
         $container = $this->bootedKernel($factoryMethod, $isPublic)->getContainer();
@@ -75,7 +72,12 @@ final class CommandInsideTransactionOnPrivateConnectionTest extends TestCase
         self::assertSame(0, $orders->stored());
     }
 
-    #[DataProvider('connectionFactories')]
+    #[TestWith(['fromDsn', false])]
+    #[TestWith(['fromDsn', true])]
+    #[TestWith(['fromConnection', false])]
+    #[TestWith(['fromConnection', true])]
+    #[TestWith(['fromManagerRegistry', false])]
+    #[TestWith(['fromManagerRegistry', true])]
     public function test_a_command_outside_of_a_transaction_on_the_connection_service_is_retried_and_stored_once(string $factoryMethod, bool $isPublic): void
     {
         $container = $this->bootedKernel($factoryMethod, $isPublic)->getContainer();

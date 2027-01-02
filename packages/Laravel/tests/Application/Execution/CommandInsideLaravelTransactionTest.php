@@ -19,7 +19,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Test\LicenceTesting;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\DB;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
@@ -49,15 +49,10 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         DB::connection()->disconnect();
     }
 
-    public static function commands(): iterable
-    {
-        yield 'command in a savepoint of Ecotone' => ['order.store', true];
-        yield 'deduplicated command in a savepoint of Ecotone' => ['order.store.deduplicated', true];
-        yield 'command without a transaction of Ecotone' => ['order.store', false];
-        yield 'deduplicated command without a transaction of Ecotone' => ['order.store.deduplicated', false];
-    }
-
-    #[DataProvider('commands')]
+    #[TestWith(['order.store', true])]
+    #[TestWith(['order.store.deduplicated', true])]
+    #[TestWith(['order.store', false])]
+    #[TestWith(['order.store.deduplicated', false])]
     public function test_a_command_failing_inside_a_laravel_transaction_is_attempted_once(string $routingKey, bool $transactionOnCommandBus): void
     {
         $ecotone = $this->bootstrap($transactionOnCommandBus);
@@ -69,7 +64,10 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         self::assertSame($transactionOnCommandBus ? [] : ['always fails'], DB::table('laravel_transaction_orders')->pluck('failure')->all());
     }
 
-    #[DataProvider('commands')]
+    #[TestWith(['order.store', true])]
+    #[TestWith(['order.store.deduplicated', true])]
+    #[TestWith(['order.store', false])]
+    #[TestWith(['order.store.deduplicated', false])]
     public function test_a_command_that_failed_inside_a_laravel_transaction_is_handled_when_sent_again(string $routingKey, bool $transactionOnCommandBus): void
     {
         $ecotone = $this->bootstrap($transactionOnCommandBus);
@@ -131,7 +129,10 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         self::assertSame(1, $ecotone->sendQueryWithRouting('order.attempts'));
     }
 
-    #[DataProvider('commands')]
+    #[TestWith(['order.store', true])]
+    #[TestWith(['order.store.deduplicated', true])]
+    #[TestWith(['order.store', false])]
+    #[TestWith(['order.store.deduplicated', false])]
     public function test_a_command_of_a_tenant_is_retried_in_its_own_transaction_and_attempted_once_inside_a_laravel_transaction_of_that_tenant(string $routingKey, bool $transactionOnCommandBus): void
     {
         $connection = config('database.connections.' . config('database.default'));
@@ -154,7 +155,10 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts', metadata: ['tenant' => 'second']));
     }
 
-    #[DataProvider('commands')]
+    #[TestWith(['order.store', true])]
+    #[TestWith(['order.store.deduplicated', true])]
+    #[TestWith(['order.store', false])]
+    #[TestWith(['order.store.deduplicated', false])]
     public function test_a_command_after_a_laravel_transaction_ended_is_retried(string $routingKey, bool $transactionOnCommandBus): void
     {
         $ecotone = $this->bootstrap($transactionOnCommandBus);

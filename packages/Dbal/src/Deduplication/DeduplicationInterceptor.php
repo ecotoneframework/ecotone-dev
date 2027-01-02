@@ -17,7 +17,6 @@ use Ecotone\Messaging\Handler\ClosureExpression\AttributeExpressionExecutor;
 use Ecotone\Messaging\Handler\ClosureExpression\ExecutorFor;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 use Ecotone\Messaging\Support\InvalidArgumentException;
-use Throwable;
 
 /**
  * licence Apache-2.0
@@ -59,15 +58,8 @@ final class DeduplicationInterceptor
         }
 
         if ($this->handledMessages->recordsBeforeHandling()) {
-            $handledAtInMilliseconds = $this->clock->now()->unixTime()->inMilliseconds();
-            $this->handledMessages->recordHandled($key, $handledAtInMilliseconds);
-            try {
-                $result = $methodInvocation->proceed();
-            } catch (Throwable $failure) {
-                $this->takeBackRecordOfFailedMessage(key: $key, handledAtInMilliseconds: $handledAtInMilliseconds, failure: $failure);
-
-                throw $failure;
-            }
+            $this->handledMessages->recordHandled($key, $this->clock->now()->unixTime()->inMilliseconds());
+            $result = $methodInvocation->proceed();
         } else {
             $result = $methodInvocation->proceed();
             $this->handledMessages->recordHandled($key, $this->clock->now()->unixTime()->inMilliseconds());
@@ -75,18 +67,6 @@ final class DeduplicationInterceptor
         $this->logger->info('Message was stored in deduplication table.', $this->logContextOf($key));
 
         return $result;
-    }
-
-    private function takeBackRecordOfFailedMessage(DeduplicationKey $key, int $handledAtInMilliseconds, Throwable $failure): void
-    {
-        try {
-            $this->handledMessages->takeBackHandled(key: $key, handledAtInMilliseconds: $handledAtInMilliseconds, failure: $failure);
-        } catch (Throwable $refusal) {
-            $this->logger->info(
-                'Message failed and the database refused to take back its deduplication record. The record is removed when the transaction is rolled back.',
-                [...$this->logContextOf($key), 'exception' => $refusal],
-            );
-        }
     }
 
     public function removeExpiredMessages(): void

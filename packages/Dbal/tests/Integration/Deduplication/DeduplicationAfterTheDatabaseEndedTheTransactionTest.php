@@ -61,13 +61,15 @@ final class DeduplicationAfterTheDatabaseEndedTheTransactionTest extends TestCas
         self::assertSame(1, $anotherConsumer->sendQueryWithRouting('payment.attempts'));
     }
 
-    #[TestWith(['DATABASE_MYSQL'])]
-    #[TestWith(['DATABASE_MARIADB'])]
-    public function test_a_message_another_consumer_handled_after_the_server_ended_the_transaction_of_the_first_one_is_handled_once(string $dsnVariable): void
+    #[TestWith(['DATABASE_MYSQL', self::NOW])]
+    #[TestWith(['DATABASE_MYSQL', self::A_MINUTE_LATER])]
+    #[TestWith(['DATABASE_MARIADB', self::NOW])]
+    #[TestWith(['DATABASE_MARIADB', self::A_MINUTE_LATER])]
+    public function test_a_message_another_consumer_handled_after_the_server_ended_the_transaction_of_the_first_one_is_handled_once(string $dsnVariable, string $otherTime): void
     {
         $dsn = $this->dsnFrom($dsnVariable);
         $setUp = $this->paymentTableOn($dsn);
-        $anotherConsumer = $this->consumer(connection: $dsn, consumerName: 'another consumer', initialTime: self::A_MINUTE_LATER);
+        $anotherConsumer = $this->consumer(connection: $dsn, consumerName: 'another consumer', initialTime: $otherTime);
         $firstConsumer = $this->consumer(connection: $dsn, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: function (Connection $connection) use ($anotherConsumer): void {
             $connection->executeStatement('ROLLBACK');
             $this->pay($anotherConsumer);
@@ -81,14 +83,14 @@ final class DeduplicationAfterTheDatabaseEndedTheTransactionTest extends TestCas
         self::assertSame(1, $firstConsumer->sendQueryWithRouting('payment.attempts'));
     }
 
-    public function test_a_message_whose_deadlock_was_rolled_back_to_a_savepoint_of_the_handler_is_handled_when_sent_again(): void
+    public function test_rolling_back_only_the_handlers_savepoint_preserves_the_payment_and_skips_a_resend(): void
     {
         $dsn = $this->dsnFrom('DATABASE_DSN');
         if (! str_starts_with($dsn, 'pgsql')) {
             $this->markTestSkipped('MySQL and MariaDB end the whole transaction on a deadlock, and SQLite knows none: only PostgreSQL can continue from a savepoint');
         }
         $connectionFactory = new DbalConnectionFactory($dsn);
-        $this->paymentTableOn($dsn);
+        $payments = $this->paymentTableOn($dsn);
         $consumer = $this->consumer(connection: $connectionFactory, consumerName: 'first consumer', initialTime: self::NOW, afterStoring: static function (Connection $connection): void {
             $connection->transactional(static fn () => throw new DeadlockException(new class ('deadlock detected', '40P01') extends AbstractException {
             }, null));
@@ -102,7 +104,8 @@ final class DeduplicationAfterTheDatabaseEndedTheTransactionTest extends TestCas
         });
         $this->pay($consumer);
 
-        self::assertSame(2, $consumer->sendQueryWithRouting('payment.attempts'));
+        self::assertSame(1, $consumer->sendQueryWithRouting('payment.attempts'));
+        self::assertSame(['first consumer'], $payments->fetchFirstColumn('SELECT consumer FROM deadlock_payments'));
     }
 
     private function dsnFrom(string $dsnVariable): string

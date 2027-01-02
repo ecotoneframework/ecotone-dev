@@ -68,7 +68,7 @@ final class CommandInsideLaravelTransactionTest extends TestCase
     #[TestWith(['order.store.deduplicated', true])]
     #[TestWith(['order.store', false])]
     #[TestWith(['order.store.deduplicated', false])]
-    public function test_a_command_that_failed_inside_a_laravel_transaction_is_handled_when_sent_again(string $routingKey, bool $transactionOnCommandBus): void
+    public function test_resending_after_catching_the_failure_inside_a_laravel_transaction(string $routingKey, bool $transactionOnCommandBus): void
     {
         $ecotone = $this->bootstrap($transactionOnCommandBus);
 
@@ -80,15 +80,23 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         self::assertSame('the order failed', $failure);
         self::assertNull($failureWhenSentAgain);
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
+        self::assertSame($transactionOnCommandBus ? 1 : 2, DB::table('laravel_transaction_orders')->count());
     }
 
-    public function test_a_deduplicated_command_without_a_database_transaction_that_failed_inside_a_laravel_transaction_is_handled_once_when_sent_again(): void
+    #[TestWith([true, 1])]
+    #[TestWith([false, 2])]
+    public function test_resending_a_deduplicated_command_without_a_bus_transaction_after_a_laravel_failure(bool $rollBack, int $expectedOrders): void
     {
         $ecotone = $this->bootstrap(transactionOnCommandBus: true);
 
         DB::beginTransaction();
         $failure = $this->failureOf($ecotone, routingKey: 'order.store.deduplicated.without.transaction', failure: 'fails once');
         $attemptsOfFirstCommand = $ecotone->sendQueryWithRouting('order.attempts');
+        if ($rollBack) {
+            DB::rollBack();
+            DB::beginTransaction();
+        }
+
         $this->failureOf($ecotone, routingKey: 'order.store.deduplicated.without.transaction', failure: 'fails once');
         $this->failureOf($ecotone, routingKey: 'order.store.deduplicated.without.transaction', failure: 'fails once');
         DB::commit();
@@ -96,6 +104,7 @@ final class CommandInsideLaravelTransactionTest extends TestCase
         self::assertSame('the order failed', $failure);
         self::assertSame(1, $attemptsOfFirstCommand);
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
+        self::assertSame($expectedOrders, DB::table('laravel_transaction_orders')->count());
     }
 
     public function test_a_command_is_not_retried_inside_a_transaction_on_a_laravel_connection_registered_beside_the_default_one(): void

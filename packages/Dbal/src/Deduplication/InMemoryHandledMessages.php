@@ -10,8 +10,6 @@ use Ecotone\Api\Messaging\ConcurrencyException;
 
 use function json_encode;
 
-use Throwable;
-
 /**
  * licence Apache-2.0
  */
@@ -39,13 +37,6 @@ final class InMemoryHandledMessages implements HandledMessages
         }
 
         $this->handledAt[$this->keyOf($key)] = $handledAtInMilliseconds;
-    }
-
-    public function takeBackHandled(DeduplicationKey $key, int $handledAtInMilliseconds, Throwable $failure): void
-    {
-        if (($this->handledAt[$this->keyOf($key)] ?? null) === $handledAtInMilliseconds) {
-            unset($this->handledAt[$this->keyOf($key)]);
-        }
     }
 
     public function removeHandledBefore(int $thresholdInMilliseconds): void

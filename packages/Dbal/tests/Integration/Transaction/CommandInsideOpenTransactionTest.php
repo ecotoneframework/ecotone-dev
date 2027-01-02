@@ -129,11 +129,11 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         self::assertSame(['always fails'], $this->stored());
     }
 
-    #[TestWith(['store', true])]
-    #[TestWith(['store', false])]
-    #[TestWith(['store.deduplicated', true])]
-    #[TestWith(['store.deduplicated', false])]
-    public function test_a_command_that_failed_inside_the_transaction_of_the_application_is_handled_when_sent_again(string $routingKey, bool $instantRetry): void
+    #[TestWith(['store', true, 2])]
+    #[TestWith(['store', false, 2])]
+    #[TestWith(['store.deduplicated', true, 1])]
+    #[TestWith(['store.deduplicated', false, 1])]
+    public function test_resending_after_catching_the_failure_inside_the_transaction_of_the_application(string $routingKey, bool $instantRetry, int $expectedAttempts): void
     {
         $ecotone = $this->bootstrap(instantRetry: $instantRetry);
 
@@ -141,14 +141,14 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         $this->send($ecotone, routingKey: $routingKey, failure: 'fails once');
 
         self::assertSame('the command failed', $failure?->getMessage());
-        self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
+        self::assertSame($expectedAttempts, $ecotone->sendQueryWithRouting('attempts'));
     }
 
-    #[TestWith(['store', true])]
-    #[TestWith(['store', false])]
-    #[TestWith(['store.deduplicated', true])]
-    #[TestWith(['store.deduplicated', false])]
-    public function test_a_command_that_failed_inside_an_outer_command_is_handled_when_sent_again(string $routingKey, bool $instantRetry): void
+    #[TestWith(['store', true, 2])]
+    #[TestWith(['store', false, 2])]
+    #[TestWith(['store.deduplicated', true, 1])]
+    #[TestWith(['store.deduplicated', false, 1])]
+    public function test_resending_after_catching_the_failure_inside_an_outer_command(string $routingKey, bool $instantRetry, int $expectedAttempts): void
     {
         $ecotone = $this->bootstrap(instantRetry: $instantRetry);
 
@@ -157,20 +157,25 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         $this->send($ecotone, routingKey: $routingKey, failure: 'fails once');
 
         self::assertSame(1, $attemptsInsideOuterCommand);
-        self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
+        self::assertSame($expectedAttempts, $ecotone->sendQueryWithRouting('attempts'));
     }
 
-    public function test_a_deduplicated_command_that_failed_and_was_handled_when_sent_again_is_skipped_the_third_time(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_catching_and_committing_a_failed_deduplicated_command_preserves_its_partial_write_and_skips_resends(bool $instantRetry): void
     {
-        $ecotone = $this->bootstrap();
+        $ecotone = $this->bootstrap(instantRetry: $instantRetry);
+        $send = fn () => $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'fails once');
 
-        $this->getConnection()->transactional(function () use ($ecotone): void {
-            $this->failureOf(fn () => $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'fails once'));
-            $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'fails once');
-            $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'fails once');
+        $this->getConnection()->transactional(function () use ($send): void {
+            self::assertSame('the command failed', $this->failureOf($send)?->getMessage());
+            $send();
         });
+        $send();
 
-        self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
+        self::assertSame(['fails once'], $this->stored());
+        self::assertSame(1, $ecotone->sendQueryWithRouting('attempts'));
+        self::assertSame(0, $this->notifiedAfterRunning($ecotone));
     }
 
     #[TestWith(['store'])]
@@ -184,18 +189,13 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         $this->getConnection()->transactional(fn () => $this->send($ecotone, routingKey: $routingKey, failure: 'fails in the database'));
     }
 
-    public function test_a_deduplication_record_the_database_refuses_to_take_back_is_logged(): void
+    public function test_a_deduplicated_command_can_be_sent_again_after_rolling_back_a_failed_statement(): void
     {
-        if (! $this->getConnection()->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-            $this->markTestSkipped('Only PostgreSQL refuses every statement after a failed one until the transaction is rolled back');
-        }
-        $entries = new ArrayObject();
-        $ecotone = $this->bootstrap(services: ['logger' => $this->logger($entries)]);
+        $ecotone = $this->bootstrap();
 
         $failure = $this->failureOf(fn () => $this->getConnection()->transactional(fn () => $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'fails in the database')));
 
         self::assertInstanceOf(TableNotFoundException::class, $failure);
-        self::assertContains('Message failed and the database refused to take back its deduplication record. The record is removed when the transaction is rolled back.', array_column($entries->getArrayCopy(), 'message'));
 
         $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'never fails');
 
@@ -287,7 +287,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         $ecotone = $this->bootstrap();
         $ecotone->sendCommandWithRouting('fail.once.asynchronously');
 
-        $failure = $this->getConnection()->transactional(fn () => $this->failureOf(fn () => $ecotone->run('notifications', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1))));
+        $failure = $this->failureOf(fn () => $this->getConnection()->transactional(fn () => $ecotone->run('notifications', ExecutionPollingMetadata::createWithTestingSetup(handledMessageLimit: 1))));
 
         self::assertSame('the command failed', $failure?->getMessage());
         self::assertSame(1, $ecotone->sendQueryWithRouting('attempts'));

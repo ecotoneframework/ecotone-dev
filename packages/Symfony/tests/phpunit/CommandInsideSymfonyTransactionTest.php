@@ -47,11 +47,11 @@ final class CommandInsideSymfonyTransactionTest extends TestCase
         $this->connection->close();
     }
 
-    #[TestWith(['order.store', false])]
-    #[TestWith(['order.store', true])]
-    #[TestWith(['order.store.deduplicated', false])]
-    #[TestWith(['order.store.deduplicated', true])]
-    public function test_a_command_failing_inside_a_doctrine_transaction_is_attempted_once_and_handled_when_sent_again(string $routingKey, bool $throughRegistry): void
+    #[TestWith(['order.store', false, 2])]
+    #[TestWith(['order.store', true, 2])]
+    #[TestWith(['order.store.deduplicated', false, 1])]
+    #[TestWith(['order.store.deduplicated', true, 1])]
+    public function test_resending_after_catching_the_failure_inside_a_doctrine_transaction(string $routingKey, bool $throughRegistry, int $expectedAttempts): void
     {
         $ecotone = $this->bootstrap($this->defaultConnection($throughRegistry));
 
@@ -62,7 +62,7 @@ final class CommandInsideSymfonyTransactionTest extends TestCase
         self::assertSame('the order failed', $failure);
         self::assertSame(1, $attemptsInsideTransaction);
         self::assertNull($failureWhenSentAgain);
-        self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
+        self::assertSame($expectedAttempts, $ecotone->sendQueryWithRouting('order.attempts'));
     }
 
     #[TestWith(['order.store', false])]

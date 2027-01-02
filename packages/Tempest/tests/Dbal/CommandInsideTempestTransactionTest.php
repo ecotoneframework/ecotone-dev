@@ -53,7 +53,7 @@ final class CommandInsideTempestTransactionTest extends TestCase
     #[TestWith(['order.store.deduplicated', self::CONFIG_TAG])]
     #[TestWith(['order.store.deduplicated.without.transaction', null])]
     #[TestWith(['order.store.deduplicated.without.transaction', self::CONFIG_TAG])]
-    public function test_a_command_failing_inside_a_tempest_transaction_is_attempted_once_and_handled_when_sent_again(string $routingKey, ?string $tag): void
+    public function test_resending_after_catching_the_failure_inside_a_tempest_transaction(string $routingKey, ?string $tag): void
     {
         $tempestConnection = $this->registerTempestConnection($tag);
         $ecotone = $this->bootstrap($this->connectionReference($tag), $tempestConnection);
@@ -69,6 +69,33 @@ final class CommandInsideTempestTransactionTest extends TestCase
         self::assertSame(1, $attemptsInsideTransaction);
         self::assertNull($failureWhenSentAgain);
         self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
+        $orders = $tempestConnection->prepare('SELECT COUNT(*) FROM tempest_transaction_orders');
+        $orders->execute();
+        self::assertSame(2, (int) $orders->fetchColumn());
+    }
+
+    #[TestWith(['order.store', null])]
+    #[TestWith(['order.store', self::CONFIG_TAG])]
+    #[TestWith(['order.store.deduplicated', null])]
+    #[TestWith(['order.store.deduplicated', self::CONFIG_TAG])]
+    #[TestWith(['order.store.deduplicated.without.transaction', null])]
+    #[TestWith(['order.store.deduplicated.without.transaction', self::CONFIG_TAG])]
+    public function test_resending_after_rolling_back_a_tempest_transaction_stores_one_order(string $routingKey, ?string $tag): void
+    {
+        $tempestConnection = $this->registerTempestConnection($tag);
+        $ecotone = $this->bootstrap($this->connectionReference($tag), $tempestConnection);
+        $transactionManager = new GenericTransactionManager($tempestConnection);
+
+        $transactionManager->begin();
+        self::assertSame('the order failed', $this->failureOf($ecotone, $routingKey));
+        $transactionManager->rollback();
+        $failure = $this->failureOf($ecotone, $routingKey);
+
+        self::assertNull($failure);
+        self::assertSame(2, $ecotone->sendQueryWithRouting('order.attempts'));
+        $orders = $tempestConnection->prepare('SELECT COUNT(*) FROM tempest_transaction_orders');
+        $orders->execute();
+        self::assertSame(1, (int) $orders->fetchColumn());
     }
 
     #[TestWith(['order.store', null])]

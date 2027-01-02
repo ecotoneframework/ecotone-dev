@@ -6,10 +6,8 @@ namespace Ecotone\Dbal\Deduplication;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Types\Types;
 use Ecotone\Api\Dbal\ErrorCode\DatabaseErrorCode;
 use Ecotone\Api\Dbal\ErrorCode\DeduplicationErrorCode;
@@ -19,8 +17,6 @@ use Ecotone\Dbal\Database\DeduplicationTableManager;
 use Ecotone\Enqueue\CachedConnectionFactory;
 use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\MessagingException;
-use PDOException;
-use Throwable;
 
 /**
  * licence Apache-2.0
@@ -28,7 +24,6 @@ use Throwable;
 final class DbalHandledMessages implements HandledMessages
 {
     public const DEFAULT_DEDUPLICATION_TABLE = 'ecotone_deduplication';
-    private const MYSQL_DEADLOCK = 1213;
 
     public function __construct(
         private CachedConnectionFactory $connectionFactory,
@@ -90,25 +85,6 @@ final class DbalHandledMessages implements HandledMessages
         }
     }
 
-    public function takeBackHandled(DeduplicationKey $key, int $handledAtInMilliseconds, Throwable $failure): void
-    {
-        $connection = $this->connection();
-        if (! $connection->isTransactionActive() || $this->hasDeadlockEndedTheTransaction($connection, $failure)) {
-            return;
-        }
-
-        $connection->delete(
-            table: $this->tableManager->getTableName(),
-            criteria: [
-                'message_id' => $key->messageId,
-                'consumer_endpoint_id' => $key->consumerEndpointId,
-                'routing_slip' => $key->routingSlip,
-                'handled_at' => $handledAtInMilliseconds,
-            ],
-            types: ['handled_at' => Types::BIGINT],
-        );
-    }
-
     public function removeHandledBefore(int $thresholdInMilliseconds): void
     {
         if (! $this->tableManager->isUsed()) {
@@ -142,21 +118,6 @@ final class DbalHandledMessages implements HandledMessages
         } catch (TableNotFoundException) {
             throw ConfigurationException::create($this->tableManager->getMissingTableInstructions(), DatabaseErrorCode::MissingTable);
         }
-    }
-
-    private function hasDeadlockEndedTheTransaction(Connection $connection, Throwable $failure): bool
-    {
-        if (! $connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
-            return false;
-        }
-
-        for ($cause = $failure; $cause !== null; $cause = $cause->getPrevious()) {
-            if ($cause instanceof DeadlockException || ($cause instanceof PDOException && ($cause->errorInfo[1] ?? null) === self::MYSQL_DEADLOCK)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function connection(): Connection

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\Ecotone\Dbal\Integration\Transaction;
 
+use ArrayObject;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
@@ -62,7 +63,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         parent::setUp();
 
         foreach ([$this->connectionForTenantA(), $this->connectionForTenantB()] as $connectionFactory) {
-            $connection = $connectionFactory->createContext()->getDbalConnection();
+            $connection = self::connectionOf($connectionFactory);
             $connection->executeStatement('DROP TABLE IF EXISTS ' . self::TABLE);
             $connection->executeStatement('CREATE TABLE ' . self::TABLE . ' (command VARCHAR(50))');
         }
@@ -188,13 +189,13 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         if (! $this->getConnection()->getDatabasePlatform() instanceof PostgreSQLPlatform) {
             $this->markTestSkipped('Only PostgreSQL refuses every statement after a failed one until the transaction is rolled back');
         }
-        $logger = $this->logger();
-        $ecotone = $this->bootstrap(services: ['logger' => $logger]);
+        $entries = new ArrayObject();
+        $ecotone = $this->bootstrap(services: ['logger' => $this->logger($entries)]);
 
         $failure = $this->failureOf(fn () => $this->getConnection()->transactional(fn () => $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'fails in the database')));
 
         self::assertInstanceOf(TableNotFoundException::class, $failure);
-        self::assertContains('Message failed and the database refused to take back its deduplication record. The record is removed when the transaction is rolled back.', $logger->messages);
+        self::assertContains('Message failed and the database refused to take back its deduplication record. The record is removed when the transaction is rolled back.', array_column($entries->getArrayCopy(), 'message'));
 
         $this->send($ecotone, routingKey: 'store.deduplicated', failure: 'never fails');
 
@@ -205,18 +206,18 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
     #[TestWith([CommandBusRetryingInsideOpenTransaction::class])]
     public function test_a_failed_command_that_an_open_transaction_kept_from_being_retried_is_logged_once(string $commandBus): void
     {
-        $logger = $this->logger();
-        $ecotone = $this->bootstrap(classes: [CommandBusRetryingInsideOpenTransaction::class], services: ['logger' => $logger], licenceKey: LicenceTesting::VALID_LICENCE);
+        $entries = new ArrayObject();
+        $ecotone = $this->bootstrap(classes: [CommandBusRetryingInsideOpenTransaction::class], services: ['logger' => $this->logger($entries)], licenceKey: LicenceTesting::VALID_LICENCE);
 
         $this->getConnection()->transactional(fn () => $this->failureOf(fn () => $ecotone->getGateway($commandBus)->sendWithRouting('store', 'fails once')));
 
-        self::assertSame(['info: ' . self::NOT_RETRIED_INSIDE_OPEN_TRANSACTION . ' Failure: the command failed'], $this->loggedAboutOpenTransaction($logger));
+        self::assertSame([['level' => 'info', 'message' => self::NOT_RETRIED_INSIDE_OPEN_TRANSACTION, 'failure' => 'the command failed']], $this->loggedAboutOpenTransaction($entries));
     }
 
     public function test_a_command_that_would_not_have_been_retried_logs_nothing_about_an_open_transaction(): void
     {
-        $logger = $this->logger();
-        $ecotone = $this->bootstrap(classes: [CommandBusRetryingOtherFailures::class], services: ['logger' => $logger], licenceKey: LicenceTesting::VALID_LICENCE, instantRetry: false);
+        $entries = new ArrayObject();
+        $ecotone = $this->bootstrap(classes: [CommandBusRetryingOtherFailures::class], services: ['logger' => $this->logger($entries)], licenceKey: LicenceTesting::VALID_LICENCE, instantRetry: false);
 
         $this->getConnection()->transactional(function () use ($ecotone): void {
             $this->send($ecotone, routingKey: 'store', failure: 'never fails');
@@ -225,17 +226,17 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         });
 
         self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
-        self::assertSame([], $this->loggedAboutOpenTransaction($logger));
+        self::assertSame([], $this->loggedAboutOpenTransaction($entries));
     }
 
     public function test_a_command_retried_outside_of_any_transaction_logs_nothing_about_an_open_transaction(): void
     {
-        $logger = $this->logger();
-        $ecotone = $this->bootstrap(services: ['logger' => $logger]);
+        $entries = new ArrayObject();
+        $ecotone = $this->bootstrap(services: ['logger' => $this->logger($entries)]);
 
         $this->failureOf(fn () => $this->send($ecotone, routingKey: 'store', failure: 'always fails'));
 
-        self::assertSame([], $this->loggedAboutOpenTransaction($logger));
+        self::assertSame([], $this->loggedAboutOpenTransaction($entries));
     }
 
     #[TestWith(['store'])]
@@ -354,12 +355,14 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
 
     public function test_a_command_is_not_retried_inside_a_transaction_on_the_connection_named_on_a_handler(): void
     {
-        $this->assertOneAttemptOnSecondConnection(classes: [StoringOnNamedConnection::class], services: [new StoringOnNamedConnection()]);
+        $handler = $this->handlerStoringOnNamedConnection();
+        $this->assertOneAttemptOnSecondConnection(classes: [$handler::class], services: [$handler]);
     }
 
     public function test_a_command_is_not_retried_inside_a_transaction_on_the_object_manager_connection_named_on_a_handler(): void
     {
-        $this->assertOneAttemptOnSecondConnection(classes: [StoringThroughNamedObjectManager::class], services: [new StoringThroughNamedObjectManager()]);
+        $handler = $this->handlerStoringThroughNamedObjectManager();
+        $this->assertOneAttemptOnSecondConnection(classes: [$handler::class], services: [$handler]);
     }
 
     private function assertOneAttemptOnSecondConnection(?DbalConfiguration $dbalConfiguration = null, array $extensionObjects = [], array $classes = [], array $services = []): void
@@ -371,22 +374,22 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             extensionObjects: $extensionObjects,
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
-        $secondConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $secondConnection = self::connectionOf($this->connectionForTenantB());
 
         $secondConnection->transactional(fn () => $this->failureOf(fn () => $ecotone->sendCommandWithRouting('withoutDatabase')));
 
         self::assertSame(1, $ecotone->sendQueryWithRouting('attempts'));
     }
 
-    #[TestWith([StoringOnNamedConnection::class])]
-    #[TestWith([StoringThroughNamedObjectManager::class])]
-    public function test_a_command_storing_on_the_connection_its_handler_names_leaves_nothing_behind_when_it_fails_inside_a_transaction_on_it(string $handlerClass): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_command_storing_on_the_connection_its_handler_names_leaves_nothing_behind_when_it_fails_inside_a_transaction_on_it(bool $throughObjectManager): void
     {
-        $handler = new $handlerClass();
-        $secondConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $handler = $throughObjectManager ? $this->handlerStoringThroughNamedObjectManager() : $this->handlerStoringOnNamedConnection();
+        $secondConnection = self::connectionOf($this->connectionForTenantB());
         $ecotone = $this->bootstrap(
             classes: [$handler::class],
-            services: [$handler, 'second' => $this->connectionForTenantBWithManagerRegistry([__DIR__ . '/../../Fixture/ORM/Person'])],
+            services: [$handler, 'second' => $this->connectionForTenantBWithManagerRegistry([])],
             licenceKey: LicenceTesting::VALID_LICENCE,
         );
 
@@ -423,7 +426,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
     public function test_a_command_is_retried_while_the_application_holds_a_transaction_on_a_connection_ecotone_does_not_use(): void
     {
         $ecotone = $this->bootstrap();
-        $secondConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $secondConnection = self::connectionOf($this->connectionForTenantB());
 
         $secondConnection->transactional(fn () => $ecotone->sendCommandWithRouting('withoutDatabase'));
 
@@ -447,7 +450,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
     public function test_a_command_is_not_retried_while_the_application_holds_a_transaction_on_another_connection(): void
     {
         $ecotone = $this->bootstrap(dbalConfiguration: $this->onTwoConnections(), services: ['second' => $this->connectionForTenantB()]);
-        $secondConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $secondConnection = self::connectionOf($this->connectionForTenantB());
 
         $failure = $secondConnection->transactional(fn () => $this->failureOf(fn () => $this->send($ecotone, routingKey: 'store', failure: 'fails once')));
 
@@ -458,7 +461,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
     public function test_a_command_is_not_retried_while_the_application_holds_a_transaction_on_the_connection_of_a_message_channel(): void
     {
         $ecotone = $this->bootstrap(services: ['outbox' => $this->connectionForTenantB()], channelConnection: 'outbox');
-        $outboxConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $outboxConnection = self::connectionOf($this->connectionForTenantB());
 
         $outboxConnection->transactional(fn () => $this->failureOf(fn () => $this->send($ecotone, routingKey: 'store', failure: 'always fails')));
 
@@ -503,7 +506,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
     public function test_a_command_is_not_retried_inside_a_transaction_the_application_opened_on_the_connection_of_its_tenant(): void
     {
         $ecotone = $this->bootstrapWithTenants($this->withoutTransactionOnCommandBus());
-        $connectionOfTenant = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $connectionOfTenant = self::connectionOf($this->connectionForTenantB());
 
         $failure = $connectionOfTenant->transactional(fn () => $this->failureOf(fn () => $ecotone->sendCommandWithRouting('withoutDatabase', metadata: ['tenant' => 'tenant_b'])));
 
@@ -526,7 +529,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             }
         };
         $ecotone = $this->bootstrapWithTenants(DbalConfiguration::createWithDefaults(), handlers: [$handler]);
-        $connectionOfTenantA = $this->connectionForTenantA()->createContext()->getDbalConnection();
+        $connectionOfTenantA = self::connectionOf($this->connectionForTenantA());
 
         $connectionOfTenantA->transactional(static fn () => $ecotone->sendCommandWithRouting('storeForTenant', metadata: ['tenant' => 'tenant_b']));
 
@@ -566,7 +569,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             handlers: [$handler],
             multiTenantConfiguration: MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'tenant_a_connection'], defaultConnectionName: 'tenant_b_connection'),
         );
-        $defaultConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $defaultConnection = self::connectionOf($this->connectionForTenantB());
         $order = static function () use ($ecotone, $defaultConnection): void {
             $defaultConnection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'order']);
             $ecotone->sendCommandWithRouting('placeOrder');
@@ -592,7 +595,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             $this->withoutTransactionOnCommandBus(),
             multiTenantConfiguration: MultiTenantConfiguration::createWithDefaultConnection(tenantHeaderName: 'tenant', tenantToConnectionMapping: ['tenant_a' => 'tenant_a_connection'], defaultConnectionName: 'tenant_b_connection'),
         );
-        $defaultConnection = $this->connectionForTenantB()->createContext()->getDbalConnection();
+        $defaultConnection = self::connectionOf($this->connectionForTenantB());
 
         $failure = $defaultConnection->transactional(fn () => $this->failureOf(static fn () => $ecotone->sendCommandWithRouting('withoutDatabase')));
 
@@ -600,13 +603,29 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         self::assertSame(1, $ecotone->sendQueryWithRouting('attempts'));
     }
 
-    public function test_a_command_is_retried_while_another_execution_holds_a_transaction_of_the_application(): void
+    public function test_a_new_execution_retries_while_the_original_database_connection_has_an_open_transaction(): void
+    {
+        $original = $this->getConnection();
+        $connectionFactory = DbalConnection::createWithCopiesForConcurrentExecutions($original);
+        $ecotone = $this->bootstrap(services: [DbalConnectionFactory::class => $connectionFactory]);
+        $otherExecution = new Fiber(static fn () => $ecotone->sendCommandWithRouting('withoutDatabase'));
+
+        $original->transactional(static fn () => $otherExecution->start());
+
+        self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_a_command_is_retried_while_another_execution_holds_a_transaction_of_the_application(bool $copyExistingConnection): void
     {
         $this->skipWhenTwoConnectionsCannotWriteAtOnce();
-        $connectionFactory = new DbalConnectionFactory(self::databaseDsn());
+        $connectionFactory = $copyExistingConnection
+            ? DbalConnection::createWithCopiesForConcurrentExecutions($this->getConnection())
+            : new DbalConnectionFactory(self::databaseDsn());
         $ecotone = $this->bootstrap(services: [DbalConnectionFactory::class => $connectionFactory]);
 
-        $insideTransaction = new Fiber(fn () => $connectionFactory->createContext()->getDbalConnection()->transactional(function () use ($ecotone): ?Throwable {
+        $insideTransaction = new Fiber(fn () => self::connectionOf($connectionFactory)->transactional(function () use ($ecotone): ?Throwable {
             Fiber::suspend();
 
             return $this->failureOf(fn () => $this->send($ecotone, routingKey: 'store', failure: 'always fails'));
@@ -724,6 +743,38 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         self::assertSame(2, $ecotone->sendQueryWithRouting('attempts'));
     }
 
+    private function handlerStoringOnNamedConnection(): object
+    {
+        return new class () {
+            private int $attempts = 0;
+
+            #[CommandHandler('storeOnNamedConnection')]
+            public function store(#[CurrentConnection('second')] Connection $connection): void
+            {
+                $connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'on named connection']);
+                if (++$this->attempts === 1) {
+                    throw new RuntimeException('the command failed');
+                }
+            }
+        };
+    }
+
+    private function handlerStoringThroughNamedObjectManager(): object
+    {
+        return new class () {
+            private int $attempts = 0;
+
+            #[CommandHandler('storeOnNamedConnection')]
+            public function store(#[CurrentConnectionObjectManager('second')] EntityManagerInterface $entityManager): void
+            {
+                $entityManager->getConnection()->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'on named connection']);
+                if (++$this->attempts === 1) {
+                    throw new RuntimeException('the command failed');
+                }
+            }
+        };
+    }
+
     private function onTwoConnections(): DbalConfiguration
     {
         return DbalConfiguration::createWithDefaults()
@@ -737,27 +788,27 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         $ecotone->sendCommandWithRouting($routingKey, $failure, metadata: [MessageHeaders::MESSAGE_ID => self::COMMAND_ID]);
     }
 
-    private function logger(): LoggerInterface
+    private function logger(ArrayObject $entries): LoggerInterface
     {
-        return new class () extends AbstractLogger {
-            public array $messages = [];
-            public array $levels = [];
-            public array $failures = [];
+        return new class ($entries) extends AbstractLogger {
+            public function __construct(private ArrayObject $entries)
+            {
+            }
 
             public function log($level, string|Stringable $message, array $context = []): void
             {
-                $this->levels[] = $level;
-                $this->messages[] = (string) $message;
-                $this->failures[] = ($context['exception'] ?? null)?->getMessage();
+                $this->entries[] = [
+                    'level' => $level,
+                    'message' => (string) $message,
+                    'failure' => ($context['exception'] ?? null)?->getMessage(),
+                ];
             }
         };
     }
 
-    private function loggedAboutOpenTransaction(LoggerInterface $logger): array
+    private function loggedAboutOpenTransaction(ArrayObject $entries): array
     {
-        $logged = array_map(static fn (string $level, string $message, ?string $failure): string => "{$level}: {$message} Failure: {$failure}", $logger->levels, $logger->messages, $logger->failures);
-
-        return array_values(array_filter($logged, static fn (string $message): bool => str_contains($message, 'already open')));
+        return array_values(array_filter($entries->getArrayCopy(), static fn (array $entry): bool => str_contains($entry['message'], 'already open')));
     }
 
     private function failureOf(Closure $send): ?Throwable
@@ -771,9 +822,17 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
         return null;
     }
 
+    public static function connectionOf(ConnectionFactory $connectionFactory): Connection
+    {
+        $context = $connectionFactory->createContext();
+        assert(method_exists($context, 'getDbalConnection'));
+
+        return $context->getDbalConnection();
+    }
+
     private function stored(?ConnectionFactory $connectionFactory = null): array
     {
-        return ($connectionFactory ?? $this->getConnectionFactory())->createContext()->getDbalConnection()
+        return self::connectionOf($connectionFactory ?? $this->getConnectionFactory())
             ->fetchFirstColumn('SELECT command FROM ' . self::TABLE . ' ORDER BY command');
     }
 
@@ -820,7 +879,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             public function store(string $failure, #[Reference] CommandBus $commandBus, #[Reference(DbalConnectionFactory::class)] ConnectionFactory $connectionFactory): void
             {
                 $commandBus->sendWithRouting('notify');
-                $connection = $connectionFactory->createContext()->getDbalConnection();
+                $connection = CommandInsideOpenTransactionTest::connectionOf($connectionFactory);
                 $connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => $failure]);
                 if ($failure === 'never fails') {
                     return;
@@ -859,7 +918,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             #[CommandHandler('storeTwice')]
             public function storeTwice(string $command, #[Reference(DbalConnectionFactory::class)] ConnectionFactory $connectionFactory): void
             {
-                $connection = $connectionFactory->createContext()->getDbalConnection();
+                $connection = CommandInsideOpenTransactionTest::connectionOf($connectionFactory);
                 $connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => $command]);
                 $connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => $command]);
             }
@@ -867,7 +926,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             #[CommandHandler('storeAndSuspend')]
             public function storeAndSuspend(string $command, #[Reference(DbalConnectionFactory::class)] ConnectionFactory $connectionFactory): void
             {
-                $connectionFactory->createContext()->getDbalConnection()->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => $command]);
+                CommandInsideOpenTransactionTest::connectionOf($connectionFactory)->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => $command]);
                 Fiber::suspend();
             }
 
@@ -892,7 +951,7 @@ final class CommandInsideOpenTransactionTest extends DbalMessagingTestCase
             #[CommandHandler('storeOnSecondConnection')]
             public function storeOnSecondConnection(string $command, #[Reference('second')] ConnectionFactory $secondConnectionFactory): void
             {
-                $secondConnectionFactory->createContext()->getDbalConnection()->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => $command]);
+                CommandInsideOpenTransactionTest::connectionOf($secondConnectionFactory)->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => $command]);
                 if ($command === 'fails once' && ++$this->attempts === 1) {
                     throw new RuntimeException('the command failed');
                 }
@@ -953,34 +1012,6 @@ final class StoreInsideOpenTransaction
 {
     public function __construct(public readonly string $failure)
     {
-    }
-}
-
-final class StoringOnNamedConnection
-{
-    private int $attempts = 0;
-
-    #[CommandHandler('storeOnNamedConnection')]
-    public function store(#[CurrentConnection('second')] Connection $connection): void
-    {
-        $connection->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'on named connection']);
-        if (++$this->attempts === 1) {
-            throw new RuntimeException('the command failed');
-        }
-    }
-}
-
-final class StoringThroughNamedObjectManager
-{
-    private int $attempts = 0;
-
-    #[CommandHandler('storeOnNamedConnection')]
-    public function store(#[CurrentConnectionObjectManager('second')] EntityManagerInterface $entityManager): void
-    {
-        $entityManager->getConnection()->insert(CommandInsideOpenTransactionTest::TABLE, ['command' => 'on named connection']);
-        if (++$this->attempts === 1) {
-            throw new RuntimeException('the command failed');
-        }
     }
 }
 

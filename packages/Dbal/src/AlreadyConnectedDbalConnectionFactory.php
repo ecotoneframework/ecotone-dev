@@ -50,19 +50,18 @@ final class AlreadyConnectedDbalConnectionFactory implements \Ecotone\Enqueue\Co
 
     public function connectionInUse(): ?Connection
     {
-        if ($this->copiesForConcurrentExecutions !== null && ExecutionScope::isConcurrent()) {
-            return $this->copiesForConcurrentExecutions->connectionInUse();
-        }
+        $pool = $this->poolForCurrentExecution();
 
-        return $this->connection;
+        return $pool === null ? $this->connection : $pool->connectionInUse();
     }
 
     public function getConnection(): Connection
     {
-        if ($this->copiesForConcurrentExecutions !== null && ExecutionScope::isConcurrent()) {
-            return $this->copiesForConcurrentExecutions->connectionOfCurrentExecution();
-        }
+        return $this->poolForCurrentExecution()?->connectionOfCurrentExecution() ?? $this->connection;
+    }
 
-        return $this->connection;
+    private function poolForCurrentExecution(): ?ConnectionPool
+    {
+        return ExecutionScope::isConcurrent() ? $this->copiesForConcurrentExecutions : null;
     }
 }

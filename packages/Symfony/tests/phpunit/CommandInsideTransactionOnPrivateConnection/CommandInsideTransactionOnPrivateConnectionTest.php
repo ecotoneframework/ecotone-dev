@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Test;
+namespace Test\CommandInsideTransactionOnPrivateConnection;
 
+use Closure;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
+use Ecotone\Api\Attribute\CommandHandler;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnection;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ManagerRegistryProvider;
@@ -28,7 +31,6 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Kernel;
-use Test\CommandInsideTransactionOnPrivateConnection\OrderStore;
 
 /**
  * licence Apache-2.0
@@ -90,6 +92,12 @@ final class CommandInsideTransactionOnPrivateConnectionTest extends TestCase
         self::assertSame(1, $orders->stored());
     }
 
+    #[CommandHandler('order.store')]
+    public static function storeOrder(#[Reference] OrderStore $orders): void
+    {
+        $orders->store();
+    }
+
     private function bootedKernel(string $factoryMethod, bool $isPublic): PrivateConnectionKernel
     {
         $kernel = new PrivateConnectionKernel(cacheDirectory: $this->cacheDirectory, factoryMethod: $factoryMethod, isPublic: $isPublic);
@@ -133,7 +141,7 @@ final class PrivateConnectionKernel extends Kernel
 
     public function getProjectDir(): string
     {
-        return __DIR__;
+        return dirname(__DIR__);
     }
 
     public function getCacheDir(): string
@@ -150,7 +158,7 @@ final class PrivateConnectionKernel extends Kernel
     {
         $container->extension('ecotone', [
             'loadSrcNamespaces' => false,
-            'namespaces' => ['Test\\CommandInsideTransactionOnPrivateConnection'],
+            'namespaces' => [__NAMESPACE__],
             'enabledModulePackageNames' => [ModulePackageList::SYMFONY_PACKAGE, ModulePackageList::DBAL_PACKAGE],
         ]);
         $services = $container->services();
@@ -171,5 +179,54 @@ final class PrivateConnectionKernel extends Kernel
     private static function dsn(): string
     {
         return getenv('DATABASE_DSN') ?: 'pgsql://ecotone:secret@localhost:5432/ecotone';
+    }
+}
+
+/**
+ * licence Apache-2.0
+ */
+final class OrderStore
+{
+    private int $attempts = 0;
+
+    public function __construct(private readonly ConnectionFactory $connectionFactory)
+    {
+    }
+
+    public function store(): void
+    {
+        $this->connection()->insert('private_connection_orders', ['order_id' => 1]);
+        if (++$this->attempts === 1) {
+            throw new RuntimeException('the order failed');
+        }
+    }
+
+    public function createTable(): void
+    {
+        $this->connection()->executeStatement('DROP TABLE IF EXISTS private_connection_orders');
+        $this->connection()->executeStatement('CREATE TABLE private_connection_orders (order_id INT)');
+    }
+
+    public function insideTransaction(Closure $work): mixed
+    {
+        return $this->connection()->transactional($work);
+    }
+
+    public function attempts(): int
+    {
+        return $this->attempts;
+    }
+
+    public function stored(): int
+    {
+        return (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM private_connection_orders');
+    }
+
+    private function connection(): Connection
+    {
+        $context = $this->connectionFactory->createContext();
+        assert(method_exists($context, 'getDbalConnection'));
+
+        return $context->getDbalConnection();
     }
 }

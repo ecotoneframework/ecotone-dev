@@ -75,6 +75,16 @@ final class InMemoryHeldPartitions implements HeldPartitions
         return $this->heldAs($deadLetterId)['position'] ?? null;
     }
 
+    public function holdsAt(string $deadLetterId, DeadLetterPartition $partition, int $position): bool
+    {
+        $held = $this->heldAs($deadLetterId);
+
+        return $held !== null
+            && $held['trackingName'] === $partition->trackingName
+            && $held['partitionKey'] === $partition->partitionKey
+            && $held['position'] === $position;
+    }
+
     public function oldestOf(DeadLetterPartition $partition): ?string
     {
         foreach ($this->held as $held) {

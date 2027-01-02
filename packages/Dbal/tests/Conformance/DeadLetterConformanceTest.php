@@ -15,6 +15,7 @@ use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Configuration\CustomDeadLetterGateway;
 use Ecotone\Messaging\Support\InvalidArgumentException;
 use Ecotone\Test\StaticMessageBuilder;
+use Fiber;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\Ecotone\Dbal\DbalMessagingTestCase;
 
@@ -232,14 +233,53 @@ final class DeadLetterConformanceTest extends DbalMessagingTestCase
         self::assertSame('order tea', $custom->show('m-2')->getPayload());
     }
 
+    #[DataProvider('implementations')]
+    public function test_a_handler_that_replays_the_same_message_id_from_another_dead_letter_leaves_neither_of_them_holding_it(string $implementation): void
+    {
+        $default = $this->bootstrap($implementation);
+        $custom = $this->customGateway;
+        $custom->deleteAll();
+        $default->store($this->failedMessage(messageId: 'm-1', payload: 'order coffee', failedAt: 1_700_000_100, headers: [MessageHeaders::ROUTING_SLIP => self::REPLAYED_CHANNEL]));
+        $custom->store($this->failedMessage(messageId: 'm-1', payload: 'order tea', failedAt: 1_700_000_100, headers: [MessageHeaders::ROUTING_SLIP => self::REPLAYED_CHANNEL]));
+        $this->replayed->whileHandling['order coffee'] = static fn () => $custom->replayAll();
+
+        $default->replay('m-1');
+
+        self::assertSame([['order tea', 'order coffee'], 0, 0], [$this->replayed->payloads, $default->count(), $custom->count()]);
+    }
+
+    #[DataProvider('implementations')]
+    public function test_two_replays_of_the_same_message_id_from_two_dead_letters_at_once_leave_neither_of_them_holding_it(string $implementation): void
+    {
+        $default = $this->bootstrap($implementation);
+        $custom = $this->customGateway;
+        $custom->deleteAll();
+        $default->store($this->failedMessage(messageId: 'm-1', payload: 'order coffee', failedAt: 1_700_000_100, headers: [MessageHeaders::ROUTING_SLIP => self::REPLAYED_CHANNEL]));
+        $custom->store($this->failedMessage(messageId: 'm-1', payload: 'order tea', failedAt: 1_700_000_100, headers: [MessageHeaders::ROUTING_SLIP => self::REPLAYED_CHANNEL]));
+        $this->replayed->whileHandling = ['order coffee' => static fn () => Fiber::suspend(), 'order tea' => static fn () => Fiber::suspend()];
+        $ofDefault = new Fiber(static fn () => $default->replay('m-1'));
+        $ofCustom = new Fiber(static fn () => $custom->replay('m-1'));
+
+        $ofDefault->start();
+        $ofCustom->start();
+        $ofDefault->resume();
+        $ofCustom->resume();
+
+        self::assertSame([['order coffee', 'order tea'], 0, 0], [$this->replayed->payloads, $default->count(), $custom->count()]);
+    }
+
     private function bootstrap(string $implementation): DeadLetterGateway
     {
         $this->replayed = new class () {
             public array $payloads = [];
+            public array $whileHandling = [];
 
             #[InternalHandler(DeadLetterConformanceTest::REPLAYED_CHANNEL)]
             public function replayed(string $payload): void
             {
+                if (isset($this->whileHandling[$payload])) {
+                    ($this->whileHandling[$payload])();
+                }
                 $this->payloads[] = $payload;
             }
         };

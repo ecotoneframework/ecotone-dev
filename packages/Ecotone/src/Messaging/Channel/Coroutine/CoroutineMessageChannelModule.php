@@ -34,6 +34,7 @@ use Ecotone\Messaging\Config\ConfigurationException;
 use Ecotone\Messaging\Config\Container\Definition;
 use Ecotone\Messaging\Config\Container\Reference;
 use Ecotone\Messaging\Config\ModuleReferenceSearchService;
+use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncEndpointAnnotationContext;
 use Ecotone\Messaging\Endpoint\PollingConsumer\AsyncHandlerAnnotationRegistry;
 use Ecotone\Messaging\Handler\Gateway\ErrorChannelService;
 use Ecotone\Messaging\Handler\Gathering\HandlersRecordingIntoOneGroup;
@@ -254,6 +255,8 @@ final class CoroutineMessageChannelModule extends NoExternalConfigurationModule 
             new Reference(ErrorChannelService::class),
             new Reference(LoggingGateway::class),
             new Reference(CoroutineMessageChannelUnsentMessages::class),
+            new Reference(AsyncHandlerAnnotationRegistry::class),
+            new Reference(AsyncEndpointAnnotationContext::class),
             $errorChannelNamesApart,
             array_keys(array_diff_key($errorChannelNames, $errorChannelNamesApart)),
         ]));

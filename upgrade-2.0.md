@@ -5012,6 +5012,34 @@ for the life of the container. `PULSE_RUNTIME=swoole` runs on the Swoole extensi
 - An image built from your own Dockerfile with OpenSwoole is refused at start with `PULSE_RUNTIME=swoole`: use the
   published image, or build Swoole with `--enable-swoole-pgsql` as `apps/Pulse/Dockerfile` does.
 
+### Replaying a held partition key keeps the entry until its handler succeeds (Enterprise, `ecotone/dbal`)
+
+**Before** an ordered replay removed the entry as soon as the queue accepted the message. A consumer that finished
+before the send returned could replay the same entry again. On a coroutine channel this could repeat indefinitely.
+
+**Now** the message stays in the dead letter while queued. Even the last message holds its key until its handler
+succeeds. The consumer removes that entry before releasing the next message. If the handler fails, the new failure
+replaces the previous one at the same position. If releasing the next message fails, the consumer logs the failure
+and stops advancing that key. The message it already handled stays removed.
+
+Previously a late replay could overwrite a newer failure or remove a replacement at the same position.
+The consumer now ignores stale outcomes. If another replay changes the failure during the write, the newer
+failure and later messages stay held. With `stopOnError` enabled, the consumer reports `ConcurrencyException`
+(code `51025`). With the default dead letter error channel and `stopOnError` disabled, the consumer can
+finish without reporting the conflict to the caller. Check the exception context in the error log.
+If the handler committed and deletion lost a race with a newer failure, Ecotone treats that cleanup
+conflict as permanent so delayed retries cannot repeat the committed work. Failures inside the transaction
+and conflicts while recording a handler failure keep their existing recovery behavior.
+
+**How to adapt** let the consumer finish before replaying the key again. A visible entry may already be queued.
+After a conflict, inspect `ecotone:deadletter:list` and check whether the handler already committed.
+Manual replay can repeat its effects if deduplication is disabled or its record has expired.
+After a release error, check the channel and use `ecotone:deadletter:replay <messageId>` on the oldest remaining entry.
+Drain queued replays, upgrade the console and restart all consumers on the new version before replaying again.
+An old console removes the entry as soon as it sends the message. An old consumer expects the sender to remove it,
+so it can select the same entry again after handling a replay sent by the new console. Unpartitioned messages and
+`--ignorePartitionOrder` keep their previous behaviour. No new column is needed for replay.
+
 ### The dead letter table gains three columns for held partition keys (Enterprise, `ecotone/dbal`)
 
 **Before:** `ecotone_error_messages` had four columns: `message_id`, `failed_at`, `payload` and `headers`.
@@ -5386,6 +5414,15 @@ A message that is only logged is lost. It is logged as well when its error chann
 channel of the consumer of the channel (`PollingMetadata`) and `#[ErrorChannel]` on a handler or a bus are for failures of
 the handler and are not used here.
 
+Where the handler of the failed message has `#[PartitionDeadLetter]` and the message goes to the DBAL dead letter, its
+partition key is held from then on: later messages of the key follow it there and are replayed behind it. The key is the one
+of that handler, also when the sender is an asynchronous handler that holds a key of its own.
+
+On a coroutine channel one replay call handles all held messages of a key, each inside the call of the one before it: 1500 of
+them took 15 to 18 seconds and 92 MB. Replay a key that holds many from the console, with enough memory:
+`php -d memory_limit=1G bin/console ecotone:deadletter:replay <messageId>`, in Laravel
+`php -d memory_limit=1G artisan ecotone:deadletter:replay <messageId>`.
+
 Where the interceptor fails after the channel has taken the message, the message is handled once and goes to no error
 channel. One line at error level says that it is handled and which failure came after it.
 
@@ -5420,6 +5457,26 @@ coroutine channel that is its own error channel logs the message as lost, or fai
 
 If the handler fails, the message returns to the dead letter as before, and its next replay does not run the interceptors.
 
+A handler takes its own `#[ErrorChannel]` or `#[DelayedRetry]` in
+`#[Asynchronous('async', asynchronousExecution: [new ErrorChannel('failures')])]`. The next two changes depend on it.
+
+In a flow test without `PollingMetadata` for the channel, `replay()` threw the exception of a failed handler that has neither
+`#[ErrorChannel]` nor `#[DelayedRetry]` with a `deadLetterChannel`. Now the message goes to the default error channel there too, as in
+production, and `replay()` returns: assert the message on the error channel or in the dead letter in place of the exception.
+Without a default error channel the exception is thrown as before. A handler with `#[ErrorChannel]`, or with
+`#[DelayedRetry]` and a `deadLetterChannel`, used its own channel before and still does.
+
+An asynchronous handler that replays a message of a coroutine channel and then fails itself:
+
+- **Before:** its own message went to the error channel of its consumer or to the default one, without a partition key.
+- **Now:** it goes to the `#[ErrorChannel]` or `#[DelayedRetry]` of that handler. Where the handler has neither, it still goes
+  to the error channel of its consumer or to the default one. In both cases it is held under the key of the handler's own
+  `#[PartitionDeadLetter]`.
+- **How to adapt:** nothing, unless you look for these failures on the error channel of the consumer or on the default one.
+
+The trace of a replay that runs the interceptors holds a span `send <channel>`, because the interceptors run as at a
+send. Nothing is sent to the channel there.
+
 The message is recognised by the header `ecotone.coroutine_message_channel.not_sent`, which holds the names of the channels
 it did not pass. Ecotone sets and removes it and passes it through a queue whatever its header mapping; a value in the
 metadata of a caller is ignored. When a named channel is no longer registered as a coroutine channel, the message fails with
@@ -5449,13 +5506,13 @@ A `deliveryDelay` on the message is not waited for at a replay, as before.
 header and its value, in the context key `headers`: tokens and personal data in the metadata ended up in the log. The text
 of the line read ``Coroutine message channel `async` dropped a message after endpoint `order.notify.endpoint` failed.``
 
-**Now:** the text reads "lost a message after endpoint" in place of "dropped a message after endpoint". The context key
-`header_names` holds the names of the headers in place of `headers`. `message_id`, `correlation_id` and `parent_id` have
-keys of their own. `channel`, `endpoint_id` and `exception` are as before.
+**Now:** the text reads "lost a message after endpoint" in place of "dropped a message after endpoint", and the advice
+behind it names the default error channel too. The context key `header_names` holds the names of the headers in place
+of `headers`. `message_id`, `correlation_id` and `parent_id` have keys of their own. `channel`, `endpoint_id` and `exception` are as before.
 
 **How to adapt:** in an alert or a log query that matches the text, replace "dropped a message after endpoint" with "lost a
-message after endpoint". Where a log query reads a value from `headers`, name that header. It is then a
-context key of its own, here `tenant`:
+message after endpoint" and match only that beginning of the line, not the advice behind it. Where a log query reads a value
+from `headers`, name that header. It is then a context key of its own, here `tenant`:
 
 ```php
 ServiceConfiguration::createWithDefaults()->withHeadersInLogContext(['tenant'])
@@ -6765,3 +6822,4 @@ These changes are not implemented. Nothing here affects an upgrade to 2.0.
 17. Move framework YAML/PHP config options into `#[ServiceContext]` (§12).
 18. With `ecotone/data-protection`: keep every 1.x key configured, check that every key name in use is configured, set `withBackwardCompatibilityKeyFor1x()` if the 1.x default key was not the one passed to `create()`, and upgrade every reader of a protected channel or stream before 2.0 writes to it (§14).
 19. Where a channel leaves a header out with `withHeaderMapping()` because it must not leave the process: that header now stands in the error message of a failed send and in the dead letter table; remove it in front of the error channel if it must not (§14, *An error message of a failed send keeps the headers the channel's mapping leaves out*).
+20. Where commands send to a coroutine message channel: before you deploy, check the dead letter and the waiting delayed retries for commands that failed with the exception of an interceptor of that channel, as they can be stored already (§14, *A failure after the commit is no failure of the command that sent to a coroutine message channel*).

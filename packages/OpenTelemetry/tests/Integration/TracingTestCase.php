@@ -7,6 +7,7 @@ namespace Test\Ecotone\OpenTelemetry\Integration;
 use function json_encode;
 
 use OpenTelemetry\API\Trace\TracerProviderInterface;
+use OpenTelemetry\SDK\Trace\IdGeneratorInterface;
 use OpenTelemetry\SDK\Trace\SpanDataInterface;
 use OpenTelemetry\SDK\Trace\SpanExporter\InMemoryExporter;
 use OpenTelemetry\SDK\Trace\SpanExporterInterface;
@@ -19,12 +20,11 @@ use PHPUnit\Framework\TestCase;
  */
 abstract class TracingTestCase extends TestCase
 {
-    public static function prepareTracer(SpanExporterInterface $exporter): TracerProviderInterface
+    public static function prepareTracer(SpanExporterInterface $exporter, ?IdGeneratorInterface $idGenerator = null): TracerProviderInterface
     {
         return new TracerProvider(
-            new SimpleSpanProcessor(
-                $exporter
-            )
+            new SimpleSpanProcessor($exporter),
+            idGenerator: $idGenerator,
         );
     }
 
@@ -82,8 +82,8 @@ abstract class TracingTestCase extends TestCase
         $changedStructure = $tree;
 
         foreach ($tree as $nodeId => $node) {
-            if ($nodeId === $searchedParentId) {
-                if (in_array($searchedSpanId, array_keys($node['children']))) {
+            if ($node['details']['span_id'] === $searchedParentId) {
+                if (array_key_exists($searchedSpanId, $node['children'])) {
                     continue;
                 }
 

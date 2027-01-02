@@ -53,6 +53,8 @@ final class FrameworkHeaders
         MessageHeaders::TRACESTATE => true,
         MessageHeaders::TRACING_DELIVERY => true,
         MessageHeaders::DEAD_LETTER_PARTITION_RELEASE => true,
+        MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID => true,
+        MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY => true,
         MessageHeaders::DEAD_LETTER_PARTITION_ORDER_IGNORED => true,
         MessageHeaders::DEAD_LETTER_PARTITION_TRACKING_NAME => true,
         MessageHeaders::DEAD_LETTER_PARTITION_KEY => true,

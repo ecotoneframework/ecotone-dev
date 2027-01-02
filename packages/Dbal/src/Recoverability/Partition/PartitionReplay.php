@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Ecotone\Dbal\Recoverability\Partition;
 
+use Ecotone\Api\Messaging\Message;
+use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterHandler;
-use Ecotone\Dbal\Recoverability\DeadLetterStore;
 use Ecotone\Messaging\Gateway\MessagingEntrypointService;
+use Ecotone\Messaging\Handler\Logger\LoggingGateway;
+use Throwable;
 
 /**
  * licence Enterprise
@@ -30,22 +33,33 @@ final class PartitionReplay
 {
     public function __construct(
         private HeldPartitions $heldPartitions,
-        private DeadLetterStore $deadLetterStore,
+        private PartitionKeyDeadLetterStore $deadLetterStore,
         private DeadLetterHandler $deadLetterHandler,
         private MessagingEntrypointService $messagingEntrypoint,
+        private LoggingGateway $logger,
     ) {
     }
 
-    public function continueWith(DeadLetterPartition $partition): bool
+    public function complete(Message $handledMessage, DeadLetterPartition $partition): void
     {
-        $nextDeadLetterId = $this->heldPartitions->oldestOf($partition);
-        if ($nextDeadLetterId === null) {
-            return false;
-        }
-        if ($this->deadLetterStore->find($nextDeadLetterId) !== null) {
-            $this->deadLetterHandler->replay($nextDeadLetterId, $this->messagingEntrypoint);
+        if ($handledMessage->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
+            $entry = ReleasedPartitionEntry::from($handledMessage, $partition);
+            if ($this->heldPartitions->oldestOf($partition) !== $entry->id || ! $this->deadLetterStore->deleteReleased($entry)) {
+                return;
+            }
         }
 
-        return true;
+        try {
+            $nextDeadLetterId = $this->heldPartitions->oldestOf($partition);
+            if ($nextDeadLetterId !== null) {
+                $this->deadLetterHandler->replay($nextDeadLetterId, $this->messagingEntrypoint);
+            }
+        } catch (Throwable $failure) {
+            $this->logger->error(
+                message: "The replayed message was handled, but releasing the next message of partition key `{$partition->partitionKey}` of `{$partition->trackingName}` failed. Check the channel and resume with ecotone:deadletter:replay <messageId> for the oldest remaining message of this key.",
+                context: $handledMessage,
+                additionalContext: ['exception' => $failure],
+            );
+        }
     }
 }

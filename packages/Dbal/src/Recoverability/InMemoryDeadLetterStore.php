@@ -50,13 +50,31 @@ final class InMemoryDeadLetterStore implements DeadLetterStore
             $messageId = Uuid::v7()->toRfc4122();
         }
 
-        $this->messages[$messageId] = [
+        $this->messages[$messageId] = $this->failureOf($message);
+
+        return $messageId;
+    }
+
+    public function updateFailure(string $deadLetterId, Message $message, callable $stillHeld): void
+    {
+        $failure = $this->failureOf($message);
+        if ($stillHeld()) {
+            $this->messages[$deadLetterId] = $failure;
+        }
+    }
+
+    /**
+     * @return array{payload: mixed, headers: array<string, mixed>, failedAt: int}
+     */
+    private function failureOf(Message $message): array
+    {
+        $headers = $message->getHeaders()->headers();
+
+        return [
             'payload' => $message->getPayload(),
             'headers' => json_decode(json_encode($this->headerMapper->mapFromMessageHeaders($headers, $this->conversionService), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_IGNORE), true, 512, JSON_THROW_ON_ERROR),
             'failedAt' => (int) $headers[MessageHeaders::TIMESTAMP],
         ];
-
-        return $messageId;
     }
 
     public function list(int $limit, int $offset): array

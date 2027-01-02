@@ -9,7 +9,9 @@ use Ecotone\Api\Attribute\AsynchronousRunningEndpoint;
 use Ecotone\Api\Attribute\Before;
 use Ecotone\Api\Attribute\CommandHandler;
 use Ecotone\Api\Attribute\Header;
+use Ecotone\Api\Attribute\Headers;
 use Ecotone\Api\Attribute\PartitionDeadLetter;
+use Ecotone\Api\Attribute\Reference;
 use Ecotone\Api\Dbal\DbalConnectionFactory;
 use Ecotone\Api\Dbal\ExtensionObject\DbalBackedMessageChannelBuilder;
 use Ecotone\Api\Dbal\ExtensionObject\DbalConfiguration;
@@ -17,6 +19,7 @@ use Ecotone\Api\Dbal\Gateway\DeadLetterGateway;
 use Ecotone\Api\ExtensionObject\ExecutionPollingMetadata;
 use Ecotone\Api\ExtensionObject\ModulePackageList;
 use Ecotone\Api\ExtensionObject\ServiceConfiguration;
+use Ecotone\Api\Gateway\CommandBus;
 use Ecotone\Api\Interceptor\Precedence;
 use Ecotone\Api\Lite\Test\FlowTestSupport;
 use Ecotone\Api\Messaging\ErrorContext;
@@ -454,7 +457,7 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
-    public function test_a_partition_key_stays_held_by_the_messages_still_in_the_dead_letter_while_its_oldest_one_is_on_its_way_back(string $implementation): void
+    public function test_the_oldest_message_stays_in_the_dead_letter_until_its_replay_is_handled(string $implementation): void
     {
         $ecotone = $this->bootstrap($implementation);
         $this->place($ecotone, 'broken', orderId: '1', messageId: 'm-1');
@@ -463,7 +466,33 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
 
         $ecotone->getGateway(DeadLetterGateway::class)->replay('m-1');
 
-        self::assertSame(['1' => ['m-2']], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame(['1' => ['m-1', 'm-2']], $this->heldMessageIdsByPartitionKey($ecotone));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_replay_arriving_behind_an_older_failure_keeps_one_copy_at_its_position(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->place(ecotone: $ecotone, item: 'coffee', orderId: '1', messageId: 'm-2');
+        $this->consume($ecotone);
+
+        $ecotone->sendCommandWithRouting(routingKey: 'partitionDeadLetter.place', command: 'coffee', metadata: [
+            'orderId' => '1',
+            'id' => 'm-2',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASE => '2',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID => 'm-2',
+        ]);
+        $this->consume($ecotone);
+
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        self::assertSame(2, $deadLetter->count());
+        self::assertSame(['1' => ['m-1', 'm-2']], $this->heldMessageIdsByPartitionKey($ecotone));
+        $this->orders->broken = [];
+        $deadLetter->replayAll();
+        $this->consume($ecotone);
+        self::assertSame(['1:broken', '1:coffee'], $this->orders->placed);
+        self::assertSame(0, $deadLetter->count());
     }
 
     #[DataProvider('implementations')]
@@ -502,6 +531,136 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
 
         self::assertSame(['1:broken', '1:faulty'], $this->orders->placed);
         self::assertSame(0, $ecotone->getGateway(DeadLetterGateway::class)->count());
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_late_failed_delivery_cannot_restore_an_entry_removed_by_a_successful_replay(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->place(ecotone: $ecotone, item: 'coffee', orderId: '1', messageId: 'm-2');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->broken = ['late'];
+        $deadLetter->replay('m-1');
+        $ecotone->sendCommandWithRouting(routingKey: 'partitionDeadLetter.place', command: 'late', metadata: [
+            'orderId' => '1',
+            'id' => 'late-delivery',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASE => '1',
+            MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID => 'm-1',
+        ]);
+        $this->consume($ecotone);
+
+        self::assertContains('late', $this->orders->attempted);
+        self::assertSame(['1:broken', '1:coffee'], $this->orders->placed);
+        self::assertSame(0, $deadLetter->count());
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_late_failure_leaves_another_key_reusing_the_dead_letter_id_alone(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->broken = ['broken', 'replacement'];
+        $this->place(ecotone: $ecotone, item: 'replacement', orderId: '2', messageId: 'm-1');
+        $deadLetter->replay('m-1');
+        $deadLetter->delete('m-1');
+        $this->consume($ecotone);
+
+        self::assertSame(1, $deadLetter->count());
+        self::assertSame(['2' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame('cannot place replacement', $deadLetter->show('m-1')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_late_success_cannot_remove_a_different_message_at_the_same_id_key_and_position(string $implementation): void
+    {
+        $ecotone = $this->bootstrap($implementation);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $this->orders->broken = ['replacement'];
+        $this->place(ecotone: $ecotone, item: 'replacement', orderId: '1', messageId: 'm-1');
+        $deadLetter->replay('m-1');
+        $deadLetter->delete('m-1');
+        $this->consume($ecotone);
+
+        self::assertSame(['1:broken'], $this->orders->placed);
+        self::assertSame(['1' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame('cannot place replacement', $deadLetter->show('m-1')->getHeaders()->get(ErrorContext::EXCEPTION_MESSAGE));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_the_expected_entry_is_only_available_to_the_ordered_replay(string $implementation): void
+    {
+        $handler = new class () {
+            public array $parent = [];
+            public array $child = [];
+
+            #[PartitionDeadLetter(partitionHeaderName: 'orderId', trackingName: 'orders')]
+            #[Asynchronous('partitionDeadLetter.orders')]
+            #[CommandHandler('partitionDeadLetter.place', endpointId: 'partitionDeadLetter.place.endpoint')]
+            public function place(string $item, #[Headers] array $headers, #[Reference] CommandBus $bus): void
+            {
+                $this->parent = $headers;
+                $bus->sendWithRouting(routingKey: 'partitionDeadLetter.child', command: $item);
+
+                throw new RuntimeException("cannot place {$item}");
+            }
+
+            #[CommandHandler('partitionDeadLetter.child')]
+            public function child(string $item, #[Headers] array $headers): void
+            {
+                $this->child = $headers;
+            }
+        };
+        $ecotone = $this->bootstrapWithHandler(implementation: $implementation, handler: $handler);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $deadLetter->replay('m-1');
+        $this->consume($ecotone);
+
+        self::assertArrayHasKey(MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY, $handler->parent);
+        self::assertArrayNotHasKey(MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY, $handler->child);
+        self::assertFalse($deadLetter->show('m-1')->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY));
+    }
+
+    #[DataProvider('implementations')]
+    public function test_a_repeated_failure_of_an_anonymous_handler_keeps_one_entry_at_its_original_position(string $implementation): void
+    {
+        $handler = new class () {
+            public string $failure = 'first failure';
+
+            #[PartitionDeadLetter(partitionHeaderName: 'orderId')]
+            #[Asynchronous('partitionDeadLetter.orders')]
+            #[CommandHandler('partitionDeadLetter.place', endpointId: 'partitionDeadLetter.place.endpoint')]
+            public function place(string $item): void
+            {
+                throw new RuntimeException($this->failure);
+            }
+        };
+        $ecotone = $this->bootstrapWithHandler(implementation: $implementation, handler: $handler);
+        $this->place(ecotone: $ecotone, item: 'broken', orderId: '1', messageId: 'm-1');
+        $this->place(ecotone: $ecotone, item: 'coffee', orderId: '1', messageId: 'm-2');
+        $this->consume($ecotone);
+        $deadLetter = $ecotone->getGateway(DeadLetterGateway::class);
+        $handler->failure = 'replay failed';
+        $deadLetter->replay('m-1');
+        $this->consume($ecotone);
+
+        self::assertSame(2, $deadLetter->count());
+        $positions = [];
+        foreach ($deadLetter->list(limit: 10, offset: 0) as $entry) {
+            $positions[$entry->getMessageId()] = $entry->partitionPosition;
+            if ($entry->getMessageId() === 'm-1') {
+                self::assertSame('replay failed', $entry->getMessage());
+            }
+        }
+        ksort($positions);
+        self::assertSame(['m-1' => 1, 'm-2' => 2], $positions);
     }
 
     #[DataProvider('implementations')]
@@ -545,14 +704,14 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     }
 
     #[DataProvider('implementations')]
-    public function test_a_partition_key_is_not_held_while_its_last_message_is_on_its_way_back_and_is_held_again_when_that_message_fails(string $implementation): void
+    public function test_the_last_message_holds_its_key_during_replay_and_after_another_failure(string $implementation): void
     {
         $ecotone = $this->bootstrap($implementation);
         $this->place($ecotone, 'broken', orderId: '1', messageId: 'm-1');
         $this->consume($ecotone);
 
         $ecotone->getGateway(DeadLetterGateway::class)->replay('m-1');
-        self::assertSame([], $this->heldMessageIdsByPartitionKey($ecotone));
+        self::assertSame(['1' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));
 
         $this->consume($ecotone);
         self::assertSame(['1' => ['m-1']], $this->heldMessageIdsByPartitionKey($ecotone));
@@ -684,9 +843,14 @@ final class PartitionDeadLetterConformanceTest extends DbalMessagingTestCase
     {
         $this->orders = new PartitionedOrders();
 
+        return $this->bootstrapWithHandler(implementation: $implementation, handler: $this->orders, interceptors: $interceptors);
+    }
+
+    private function bootstrapWithHandler(string $implementation, object $handler, array $interceptors = []): FlowTestSupport
+    {
         $ecotone = $this->bootstrapFlowTesting(
-            classesToResolve: [PartitionedOrders::class, ...array_map(static fn (object $interceptor): string => $interceptor::class, $interceptors)],
-            containerOrAvailableServices: [$this->orders, ...$interceptors, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
+            classesToResolve: [$handler::class, ...array_map(static fn (object $interceptor): string => $interceptor::class, $interceptors)],
+            containerOrAvailableServices: [$handler, ...$interceptors, ...($implementation === 'in-memory' ? [] : [DbalConnectionFactory::class => $this->getConnectionFactory()])],
             extensionObjects: [
                 ServiceConfiguration::createWithDefaults()->withDefaultErrorChannel('dbal_dead_letter'),
                 DbalConfiguration::createWithDefaults()->withDeadLetter(true),

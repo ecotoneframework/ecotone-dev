@@ -28,11 +28,21 @@ use Ecotone\Messaging\Execution\ExecutionScope;
 class AsyncEndpointAnnotationContext
 {
     /**
+     * @template T
      * @param object[] $annotations
+     * @param callable(): T $execute
+     * @return T
      */
-    public function setAnnotations(array $annotations): void
+    public function executeWith(array $annotations, callable $execute): mixed
     {
-        $this->currentAnnotations()->items = $annotations;
+        $current = $this->currentAnnotations();
+        $annotationsBefore = $current->items;
+        $current->items = $annotations;
+        try {
+            return $execute();
+        } finally {
+            $current->items = $annotationsBefore;
+        }
     }
 
     /**
@@ -41,11 +51,6 @@ class AsyncEndpointAnnotationContext
     public function getCurrentAnnotations(): array
     {
         return $this->currentAnnotations()->items;
-    }
-
-    public function clear(): void
-    {
-        $this->currentAnnotations()->items = [];
     }
 
     private function currentAnnotations(): ExecutionList

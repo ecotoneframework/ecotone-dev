@@ -182,7 +182,7 @@ final class DeadLetterHandler
 
         $this->flowTracking->publishingStepsAfterCommit(fn () => $this->flowTracking->storingSpansOf(function () use ($messagingEntrypoint, $message, $messageId): void {
             $messagingEntrypoint->sendMessage($message);
-            $this->deadLetterStore->delete($messageId);
+            $this->replayOrder->afterSending(deadLetterId: $messageId, message: $message, store: $this->deadLetterStore);
         }));
     }
 }

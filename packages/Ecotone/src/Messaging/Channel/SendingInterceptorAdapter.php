@@ -100,7 +100,7 @@ abstract class SendingInterceptorAdapter implements MessageChannelInterceptorAda
             foreach ($executedInterceptors as $channelInterceptor) {
                 try {
                     if ($reportedFailure !== null && $channelInterceptor instanceof SendRetryChannelInterceptor) {
-                        $recovery = $channelInterceptor->recover($messageToSend, $sendingChannel, $reportedFailure);
+                        $recovery = $channelInterceptor->recover(message: $messageToSend, messageChannel: $sendingChannel, exception: $reportedFailure);
                         $shouldThrow = $shouldThrow && $recovery === SendRecovery::Failed;
                         $reportedFailure = $recovery === SendRecovery::Delivered ? null : $reportedFailure;
 

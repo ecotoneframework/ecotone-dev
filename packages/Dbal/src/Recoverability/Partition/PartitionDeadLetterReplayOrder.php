@@ -8,6 +8,7 @@ use Ecotone\Api\Messaging\Message;
 use Ecotone\Api\Messaging\MessageBuilder;
 use Ecotone\Api\Messaging\MessageHeaders;
 use Ecotone\Dbal\Recoverability\DeadLetterReplayOrder;
+use Ecotone\Dbal\Recoverability\DeadLetterStore;
 use Ecotone\Messaging\Handler\Logger\LoggingGateway;
 
 /**
@@ -79,9 +80,22 @@ final class PartitionDeadLetterReplayOrder implements DeadLetterReplayOrder
             return $message;
         }
 
+        $headers = [$positionHeader => (string) $position];
+        if ($positionHeader === MessageHeaders::DEAD_LETTER_PARTITION_RELEASE) {
+            $headers[MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID] = $deadLetterId;
+            $headers[MessageHeaders::DEAD_LETTER_PARTITION_EXPECTED_ENTRY] = ReleasedPartitionEntry::fingerprint($message);
+        }
+
         return $this->messageBuilder->fromMessage($message)
             ->removeHeaders([MessageHeaders::DEAD_LETTER_PARTITION_TRACKING_NAME, MessageHeaders::DEAD_LETTER_PARTITION_KEY, MessageHeaders::DEAD_LETTER_PARTITION_POSITION])
-            ->setHeader($positionHeader, (string) $position)
+            ->setMultipleHeaders($headers)
             ->build();
+    }
+
+    public function afterSending(string $deadLetterId, Message $message, DeadLetterStore $store): void
+    {
+        if (! $message->getHeaders()->containsKey(MessageHeaders::DEAD_LETTER_PARTITION_RELEASED_ID)) {
+            $store->delete($deadLetterId);
+        }
     }
 }

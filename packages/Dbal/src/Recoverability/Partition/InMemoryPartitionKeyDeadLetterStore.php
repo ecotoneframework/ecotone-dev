@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Ecotone\Dbal\Recoverability\Partition;
 
 use Ecotone\Api\Messaging\Message;
-use Ecotone\Dbal\Recoverability\DeadLetterStore;
+use Ecotone\Dbal\Recoverability\InMemoryDeadLetterStore;
 
 /**
  * licence Enterprise
@@ -28,9 +28,32 @@ use Ecotone\Dbal\Recoverability\DeadLetterStore;
 final class InMemoryPartitionKeyDeadLetterStore implements PartitionKeyDeadLetterStore
 {
     public function __construct(
-        private DeadLetterStore $deadLetterStore,
+        private InMemoryDeadLetterStore $deadLetterStore,
         private InMemoryHeldPartitions $heldPartitions,
     ) {
+    }
+
+    public function updateFailure(ReleasedPartitionEntry $entry, Message $message): void
+    {
+        $this->deadLetterStore->updateFailure(deadLetterId: $entry->id, message: $message, stillHeld: fn () => $this->stillHeld($entry));
+    }
+
+    public function deleteReleased(ReleasedPartitionEntry $entry): bool
+    {
+        if (! $this->stillHeld($entry)) {
+            return false;
+        }
+        $this->delete($entry->id);
+
+        return true;
+    }
+
+    private function stillHeld(ReleasedPartitionEntry $entry): bool
+    {
+        $stored = $this->deadLetterStore->find($entry->id);
+
+        return $stored !== null && $entry->matches($stored)
+            && $this->heldPartitions->holdsAt(deadLetterId: $entry->id, partition: $entry->partition, position: $entry->position);
     }
 
     public function storeUnderPartitionKey(Message $message, DeadLetterPartition $partition, ?int $position): string

@@ -150,9 +150,10 @@ final class PartitionDeadLetterRegistration
             PartitionReplay::class,
             new Definition(PartitionReplay::class, [
                 Reference::to(HeldPartitions::class),
-                Reference::to(DbalDeadLetterBuilder::storeReferenceFor(DeadLetterGateway::class)),
+                Reference::to(DbalDeadLetterBuilder::storeReferenceFor(DeadLetterGateway::class) . self::PARTITION_KEY_STORE_SUFFIX),
                 Reference::to(DeadLetterHandler::class . '.' . DeadLetterGateway::class),
                 Reference::to(MessagingEntrypointService::class),
+                Reference::to(LoggingGateway::class),
             ])
         );
         $configuration->registerServiceDefinition(

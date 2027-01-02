@@ -875,6 +875,7 @@ code,case
 51022,DeadLetterErrorCode::PartitionDeadLetterWithoutDbalDeadLetterChannel
 51023,DeadLetterErrorCode::PartitionHeldInDeadLetter
 51024,DeadLetterErrorCode::PartitionKeyNotCalculated
+51025,DeadLetterErrorCode::PartitionReplayConflict
 52001,DataProtectionErrorCode::Ecotone1ValueUnreadable
 52002,DataProtectionErrorCode::HexInputInvalid
 52003,DataProtectionErrorCode::EncodedDataTooShort

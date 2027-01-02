@@ -172,8 +172,12 @@ Check the code that owns the transaction.
 - Laravel's `RefreshDatabase` and `DatabaseTransactions` wrap the test in a transaction.
   Use `DatabaseMigrations` or `DatabaseTruncation` to test the command bus retry.
 
-Let a failed `#[Deduplicated]` command roll back before resending. Catching the failure inside the
-transaction and resending can repeat the first attempt’s writes. A transaction started on PDO or with
+Let a failed `#[Deduplicated]` command roll back before resending. If you catch the failure and commit a
+shared Doctrine DBAL transaction, a partial write and the deduplication record can both survive. A resend
+with the same key skips the handler while the record exists. When Laravel or Tempest owns the transaction
+and the command bus runs without one, resending before rollback can repeat a partial write.
+Drain affected transactions and restart all senders on the updated version before relying on one attempt.
+Older senders still use their original retry policy. A transaction started on PDO or with
 raw SQL can go undetected. Open it through the registered DBAL connection. In Tempest, a tagged database
 connection now opens on first use. Call `connect()` during startup if you need to validate it early.
 
